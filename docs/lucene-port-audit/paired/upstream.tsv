@@ -4982,6 +4982,156 @@ j-u70d-24418	24418		unresolved	Static utility class constructor.
 j-u70d-24443	24443	57262	parallel	Byte dot score conversion.
 j-u70d-24445	24445-24446	57260-57261	parallel	Unit interval score conversions.
 j-u70d-24447	24447	64599	partial	Float finite guard in vector document construction.
+j-u76d-39712	39712-39713		unresolved	Token stream test equality and hash.
+j-u76d-39763	39763-39764	88640-88643	partial	DOT rendering without file helper.
+j-u76d-39765	39765		unresolved	Integer array conversion.
+j-u76d-39787	39787-39789		unresolved	Farsi collation ranges.
+j-u76d-39790	39790-39791		unresolved	Threaded collation checks.
+j-u76d-39823	39823-39824		unresolved	Byte analyzer factory.
+j-u76d-39826	39826	88504	partial	Mock character filter constructor variant.
+j-u76d-39858	39858-39859		unresolved	Mark and readiness APIs.
+j-u76d-39872	39872,39876	88591-88593	partial	Tokenizer builder options.
+j-u76d-39890	39890		unresolved	UTF16 byte attribute.
+j-u76d-39905	39905-39907		unresolved	Token identity and clone methods.
+j-u76d-39909	39909	88618	partial	Copy helper. Payload ownership unresolved.
+j-u76d-39920	39920,39923	88654	partial	Position validation. End and dump unresolved.
+j-u76d-39929	39929		unresolved	Emoji Unicode 12.1 test.
+j-u76d-39930	39930		unresolved	Unicode 12.1 word break suite.
+j-u76d-40347	40347-40350	90760-90761,90763,90766	partial	Geo generators in utility. Dispatch unresolved.
+j-u76d-40400	40400-40402		unresolved	Points format test wrapper.
+j-u76d-40400-1	40467-40469		unresolved	Points format test wrapper.
+j-u76d-40481	40481-40482		unresolved	Earth debugger setup.
+j-u76d-40483	40483-40488		unresolved	Polygon and rectangle rendering.
+j-u76d-40489	40489-40493		unresolved	Coordinate lines points circles and final output.
+j-u76d-40494	40494-40496		unresolved	Debug inverse distance and wrapping.
+j-u76d-40520	40520		unresolved	SVG output.
+j-u76d-40522	40522-40523		unresolved	Shape import.
+j-u76d-40528	40528		unresolved	XY triangle utility.
+j-u76d-42062	42062-42063,42065		unresolved	Bulk assertion accessor cost display.
+j-u76d-42079	42079		unresolved	Asserting searcher display.
+j-u76d-42081	42081-42085	74152-74156	partial	Scorer assertions outside collector.
+j-u76d-42089	42089-42094	74171-74181	partial	Collector checks. Competitive iterator wrapping unresolved.
+j-u76d-42095	42095-42102	74179-74181	partial	Batch count and range vs stream state.
+j-u76d-42116	42116-42118	74134,74141,81716	partial	Guard and scorer wrap vs asserting query.
+j-u76d-42119	42119-42125		unresolved	Asserting query identity introspection rewrite visitor.
+j-u76d-42126	42126,42129	74141-74142	partial	Asserting scorer construction.
+j-u76d-42128	42128	74156	partial	Competitive threshold through scorer.
+j-u76d-42132	42132,42138,42140,42152		unresolved	Assertion delegate access child enumeration and display.
+j-u76d-42145	42145	74164-74165	partial	Batch scoring vs intoBitSet.
+j-u76d-42154	42154	74141	partial	Guarded scorer instead of weight.
+j-u76d-42156	42156	92119,92246	partial	Test base wraps matches.
+j-u76d-42161	42161		unresolved	Top level scoring clause marker.
+j-u76d-42200	42200	81742	partial	Test variant display.
+j-u76d-42203	42203-42204	81746-81747	partial	Rewrite and delegation. Visit unresolved.
+j-u76d-42205	42205-42207	75524,75543	partial	Block scorer without weight lifecycle.
+j-u76d-42208	42208-42214	75547-75551	partial	Block cursor and eager scores.
+j-u76d-42215	42215-42218	75545-75546,75552-75553	parallel	Block boundaries shallow advance and maximum.
+j-u76d-42219	42219		unresolved	Explanation delegation unresolved.
+j-u76d-42228	42228	92192	parallel	Shared doc cursor.
+j-u76d-42255	42255-42262	92217	partial	Explicit vs automatic explanation checks.
+j-u76d-42277	42277-42278	81745-81747	partial	Test variant rewrite.
+j-u76d-42279	42279-42282	75524,81745	partial	Disable bulk dispatch. Supplier cost unresolved.
+j-u76d-42283	42283-42286	81742-81743,81746	partial	Display equality only.
+j-u76d-42304	42304		unresolved	Explicit matches teardown.
+j-u76d-42315	42315-42316		unresolved	Term match identity.
+j-u76d-42320	42320-42323	92262-92264	partial	Equality probes without anonymous query object.
+j-u76d-42331	42331-42342	92268-92269	partial	Reader padding vs empty terms DV vectors and nearest search.
+j-u76d-42343	42343-42355	92268-92269	partial	Padding vs metadata and lifecycle overrides.
+j-u76d-42362	42362,42364	92275-92276	partial	Score delivered with hit.
+j-u76d-42373	42373-42374	81747-81748	partial	Random approximation construction and rewrite.
+j-u76d-42375	42375-42378	81742-81743,81746	partial	Delegation display and equality. Visitor and hash unresolved.
+j-u76d-42379	42379-42382	75524	partial	Scorer dispatch vs weight and count.
+j-u76d-42383	42383-42384	75525,75530	partial	Random scorer setup and two phase availability.
+j-u76d-42385	42385-42388	75526,75533-75535	parallel	Score bounds and document ID.
+j-u76d-42389	42389-42390	75525-75530	partial	Approximation on scorer.
+j-u76d-42391	42391-42393	75531-75532,75536	parallel	Match confirmation cost and run end.
+j-u76d-42394	42394-42397	75525,75527-75529	partial	Approximate cursor and cost.
+j-u76d-42406	42406		unresolved	Explicit class teardown.
+j-u76d-42406-1	42162		unresolved	Explicit class teardown.
+j-u76d-42418	42418-42420		unresolved	Shard key equality and display.
+j-u76d-42438	42438,42441,42444		unresolved	Explicit shard release close and finish.
+j-u76d-42454	42454-42455		unresolved	One document fixture omitted per similarities.rs 7-8.
+j-u76d-42456	42456	92378	partial	Explicit similarity input.
+j-u76e-41793	41793,41795	92092,92624	partial	Disable sync through MockFs flag and directory sync instead of wrapping normal and asynchronous channels.
+j-u76e-41800	41800-41805		unresolved	Asynchronous file channel wrapper, state and storage operations unlocated.
+j-u76e-41806	41806-41812		unresolved	Asynchronous lock, read and write future and handler forwarding unlocated.
+j-u76e-41813	41813-41818		unresolved	Wrapped directory stream lifecycle and mapped path iterator unlocated.
+j-u76e-41819	41819-41823		unresolved	FilterFileChannel setup and scalar or scattering I/O wrappers unlocated.
+j-u76e-41824	41824-41830		unresolved	Channel cursor, size, truncation, force and transfer delegation unlocated.
+j-u76e-41831	41831-41836		unresolved	Channel positioned I/O, mapping, locking and close delegation unlocated.
+j-u76e-41837	41837-41844		unresolved	FilterFileStore identity, read-only state and space accounting unlocated.
+j-u76e-41845	41845-41848		unresolved	Store attribute queries and view delegation unlocated.
+j-u76e-41849	41849-41854,41868		unresolved	FilterFileSystem setup, provider, lifecycle and delegate access unlocated.
+j-u76e-41855	41855-41862		unresolved	Wrapped roots and file-store iterators unlocated.
+j-u76e-41863	41863-41867		unresolved	File attribute support, path matcher, identity lookup and watch services unlocated.
+j-u76e-41869	41869-41876		unresolved	Filter provider scheme, filesystem creation, path lookup and wrapping unlocated.
+j-u76e-41877	41877-41880	92086,92099-92100	partial	Directory creation and removal or rename fault hooks only. No general provider or copy forwarding found.
+j-u76e-41881	41881-41888		unresolved	Same-file, visibility, access, file-store and attribute operations unlocated.
+j-u76e-41889	41889-41893		unresolved	Generic stream and channel opening delegation unlocated.
+j-u76e-41894	41894-41895		unresolved	Directory stream wrapped filter callbacks unlocated.
+j-u76e-41896	41896-41899		unresolved	Link handling and conditional file deletion delegation unlocated.
+j-u76e-41900	41900-41902		unresolved	Provider unwrap, shutdown and formatting unlocated.
+j-u76e-41903	41903-41909		unresolved	FilterInputStream2 creation, read overloads, skip, available and close unlocated.
+j-u76e-41910	41910-41912		unresolved	Input mark and reset forwarding unlocated.
+j-u76e-41913	41913-41918		unresolved	FilterOutputStream2 scalar and bulk write, flush and close delegation unlocated.
+j-u76e-41919	41919-41922,41954-41956		unresolved	FilterPath creation, wrapping and provider-specific unwrapping unlocated.
+j-u76e-41923	41923-41929		unresolved	Delegated path components and subpath selection unlocated.
+j-u76e-41930	41930-41939		unresolved	Prefix and suffix tests, normalization, resolution and relativization unlocated.
+j-u76e-41940	41940-41946		unresolved	Path conversion and watch registration unlocated.
+j-u76e-41947	41947-41953		unresolved	Path iterator, comparison and identity forwarding unlocated.
+j-u76e-41957	41957-41965		unresolved	Seekable byte channel wrapper, cursor and I/O forwarding unlocated.
+j-u76e-41966	41966	92084,92088	partial	Configuration holds handle limit checked on open. Java annotation accessor unlocated.
+j-u76e-41974	41974-41975	92088-92089,92612,92620	partial	Directory input open and drop change handle counts. No general tracked input stream.
+j-u76e-41976	41976-41978,41981-41983		unresolved	Wrapped input and output stream identity and display overrides unlocated.
+j-u76e-41979	41979-41980	92088-92089,92594,92611,92622	partial	Output creation and drop track directory handles only.
+j-u76e-41984	41984-41988		unresolved	Tracked file-channel opening, close notification and identity overrides unlocated.
+j-u76e-41989	41989-41993		unresolved	Tracked asynchronous channel lifecycle and identity overrides unlocated.
+j-u76e-41994	41994-41998		unresolved	Tracked seekable byte-channel lifecycle and identity overrides unlocated.
+j-u76e-41999	41999-42004		unresolved	Tracked filtered directory stream, close notification and identity overrides unlocated.
+j-u76e-42009	42009-42010		unresolved	Mock filesystem wrapper factory and equality tests unlocated.
+j-u76e-42011	42011-42014		unresolved	URI round trips including non-ASCII path cases unlocated.
+j-u76e-42015	42015-42016		unresolved	Filtered and glob directory stream tests unlocated.
+j-u76e-42017	42017	92081	partial	Mock configuration consumes shuffle seed. No standalone ShuffleFS wrapper.
+j-u76e-42018	42018-42020		unresolved	MockFs docs lines 16-18 state sorted directory listings bypass shuffled stream iteration.
+j-u76e-42021	42021-42023		unresolved	VerboseFS setup, event reporting and display path helper unlocated.
+j-u76e-42024	42024-42028		unresolved	Verbose directory creation, deletion, copy, move and attribute logging unlocated.
+j-u76e-42029	42029-42033		unresolved	Logging of destructive channel opens and output streams unlocated.
+j-u76e-42034	42034-42036		unresolved	Link creation and conditional deletion logging unlocated.
+j-u76e-42043	42043,42046	92088,92096-92097	partial	MockFs tracks file names, not Java file keys with path fallback.
+j-u76e-42051	42051		unresolved	Windows path wrapper creation unlocated.
+j-u76e-42052	42052-42054		unresolved	WindowsPath wrapping, resolution and invalid-path guard unlocated.
+j-u76e-42465	42465-42466		unresolved	Chunk-size-selectable test directory factory overloads unlocated.
+j-u76e-42467	42467	92458-92460	partial	General group VInt coverage, explicit multi-block chunk case unlocated.
+j-u76e-42468	42468-42469		unresolved	Chunked clone and slice close propagation tests unlocated.
+j-u76e-42470	42470-42473	92434,92453	partial	General EOF seek coverage. Chunked zero, end and slice matrix unlocated.
+j-u76e-42474	42474-42477	92442,92447-92448	partial	Random access and nested slice checks without explicit chunk-size sweep.
+j-u76e-42478	42478-42479		unresolved	Random chunk-size selection and chunk shape assertions unlocated.
+j-u76e-42480	42480-42482	92411-92412,92419-92420	partial	Aligned and unaligned primitive reads only. Explicit cross-chunk byte, long and float cases unresolved.
+j-u76e-42509	42509,42529-42530		unresolved	Base directory suite documents close detection and repeated close omissions for Rust ownership.
+j-u76e-42544	42544-42546		unresolved	Base directory suite omits isLoaded and sliced residency tests.
+j-u76e-42547	42547		unresolved	Wrapper class enumeration unlocated.
+j-u76e-42553	42553-42554	92474,92476-92477	partial	Boolean check-on-close toggle only. Term-vector cross-check and check level controls unresolved.
+j-u76e-42565	42565		unresolved	Lock stress helper diagnostic toString override unlocated.
+j-u76e-42577	42577-42578		unresolved	Mock wrapper docs lines 44-47 explicitly omit input clone count and verbosity.
+j-u76e-42607	42607		unresolved	Failure context and handle records do not establish Java exception open stack trace enrichment.
+j-u76e-42623	42623		unresolved	Failure reset returning self unlocated.
+j-u76e-42632	42632		unresolved	Mock directory checksum-input override unlocated.
+j-u76e-42633	42633	86526	partial	Directory trait default supplies copy operation. No final mock override identified.
+j-u76e-42634	42634	92614	partial	Open state observable. No Java ensureOpen forwarding method located.
+j-u76e-42637	42637-42638		unresolved	Mock input open and access checks absent from borrowed buffer interface.
+j-u76e-42639	42639-42641		unresolved	Per-input clone and slice confinement wrappers unlocated.
+j-u76e-42642	42642-42648		unresolved	No mock input cursor, prefetch, residency, context or length interception identified.
+j-u76e-42649	42649-42655		unresolved	No mock wrapper for scalar and bulk byte, float and fixed integer reads.
+j-u76e-42656	42656-42663		unresolved	No mock wrapper for string, variable integer, skip or collection reads.
+j-u76e-42664	42664		unresolved	Mock input diagnostic toString unlocated.
+j-u76e-42669	42669	92608,92610	partial	Output handle validity checked in write and close hooks. Standalone ensureOpen unresolved.
+j-u76e-42673	42673	92607-92609	partial	Generic disk and write hooks. Dedicated copyBytes preflight and forwarding unlocated.
+j-u76e-42676	42676		unresolved	Raw directory checksum-input override unlocated.
+j-u76e-42677	42677-42680		unresolved	Serial I/O counter initialization, lifetime and count access unlocated.
+j-u76e-42681	42681-42684		unresolved	Serial checksum and ordinary input instrumentation and wrapper constructors unlocated.
+j-u76e-42685	42685-42688		unresolved	Per-read serial accounting and prefetch tracking unlocated.
+j-u76e-42689	42689-42696		unresolved	Counting wrapper seek, slice, clone, residency and close forwarding unlocated.
+j-u76e-42697	42697	92612,92620	partial	Open sets a slow-close flag and input drop delays release. No separate subclass constructor.
 j-uniform-docset	9327	56951	partial	Seen-doc set vs final count only.
 j-uniform-impacts	9286	56929	partial	Postings retrieval only. Impact support uncertain.
 j-uniform-pointers	9334,9336,9338-9339	56945,56952-56956	partial	Pointer and last term setters vs stored fields, getters and serialization.

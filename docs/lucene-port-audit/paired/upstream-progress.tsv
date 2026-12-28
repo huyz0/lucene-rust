@@ -12,7 +12,7 @@ automaton	port	345	319	3	9	14	0	0
 backward-codecs	port	2780	694	0	797	1289	0	0
 benchmark	harness	1076	0	0	0	0	1076	0
 classification	port	109	97	0	7	5	0	0
-codecs	port	2965	2229	36	438	262	0	119
+codecs	port	2965	2256	35	417	257	0	146
 compression	port	48	43	0	1	4	0	0
 document	port	1426	981	0	300	145	0	0
 expressions	port	256	119	0	109	28	0	0
@@ -21,7 +21,7 @@ fst	port	368	267	0	58	43	0	0
 geo	port	427	399	0	0	28	0	0
 grouping	port	265	233	0	17	15	0	0
 highlighter	port	860	735	3	62	60	0	1
-index	port	3996	2330	128	924	614	0	98
+index	port	3996	2336	126	920	614	0	104
 join	port	470	365	6	39	60	0	147
 memory	port	202	160	0	31	11	0	0
 misc	port	364	262	9	40	53	0	0
@@ -37,8 +37,8 @@ spatial-extras	port	792	660	14	30	88	0	8
 spatial3d	port	1307	1123	45	83	56	0	0
 store	port	671	312	3	295	61	0	4
 suggest	port	625	526	0	42	57	0	0
-test-framework	harness	3549	1041	0	0	0	2508	0
+test-framework	harness	3549	2349	12	154	362	672	0
 tools	tool	1463	0	0	0	0	1463	0
 util	port	2257	617	3	356	1281	0	1
-vector-search	port	1169	665	21	306	177	0	171
+vector-search	port	1169	669	21	304	175	0	175
 vectorization	port	381	141	0	218	22	0	14

@@ -2323,6 +2323,288 @@ a75-88658	88658-88659	39925	Pair input and output vocabulary lines.
 a75-88660	88660	39926	Tab-separated vocabulary assertions.
 a75-88661	88661-88663	39927-39928	Zip entry loading for paired and tab-separated vocabulary.
 a75-88664	88664-88665	39925-39928	Line and vocabulary fixtures.
+a76-90998	90998-90999	40754,40762	Compound suite random fields hook and segment info.
+a76-91000	91000-91002	40734-40736	Compound writer and reader helper setup.
+a76-91003	91003-91004	40755-40756	Sequential and random file creation.
+a76-91005	91005-91008	40757-40760	Stream seek and file contents comparison.
+a76-91009	91009	40761	Create large compound files.
+a76-91010	91010-91012	40734-40736	Empty single and two-file archives.
+a76-91013	91013-91014	40740	Parameterized in-memory large file case.
+a76-91015	91015-91016	40741	Member listing instead of underlying directory listing.
+a76-91017	91017-91022	40742-40746	Reject mutations sync and lock creation.
+a76-91023	91023-91025	40747-40749	Random files large file counts and clone lifetimes.
+a76-91026	91026-91029	40750-40751	Random direct and cloned stream access.
+a76-91030	91030	40737	Single drop adaptation of double-close test.
+a76-91031	91031-91032,91035-91039	40738	Forward non-output directory operations during context checks.
+a76-91033	91033-91034,91040	40738-40739	Observe output size estimate rather than Java IOContext.
+a76-91041	91041	40764	Member bytes and reader errors replace resource name inspection.
+a76-91042	91042-91043	40752-40753	Absent file and read beyond EOF.
+a76-91044	91044-91046	40765-40766	Header and checksum refusal.
+a76-91047	91047	40767	Corruption probe instead of bytes-read tracking.
+a76-91048	91048-91049	40772-40779	Empty skipper and term dictionary assertions after all values merge away.
+a76-91050	91050-91053	40772-40779	Shared sorted set and numeric merge-away setup and checks.
+a76-91054	91054-91057	40772-40775	Skipper empty survivor cases across four value families.
+a76-91058	91058-91061	40776-40779	Large-segment variants after merging away every populated value.
+a76-91062	91062	40780	Maximum value count with skip index.
+a76-91063	91063	40785,40798,40812,40825,40838	Per-kind randomized document population.
+a76-91064	91064	40786,40799,40813,40826,40839	Typed test value wrappers.
+a76-91065	91065	40786,40799,40813,40826	Select iterator variant for wrapper.
+a76-91066	91066	40789-40790,40792,40802-40804,40806,40816-40817,40819,40829-40831,40833,40843-40844,40846	Collect current range extrema and cardinality.
+a76-91067	91067-91069	40787-40788,40791,40800-40801,40805,40814-40815,40818,40827-40828,40832,40841-40842,40845	Skipper wrapper positioning and document ID.
+a76-91070	91070-91072	40793,40807,40820,40834-40837,40840	Assert sequential and randomized skip traversal.
+a76-91073	91073-91076	40784,40797,40811,40824	Parameterized numeric sorted numeric sorted and sorted set skipper tests.
+a76-91077	91077	40781-40783	Select randomized size for skipper suites.
+a76-91078	91078-91080	40781-40783	Numeric skipper sizes.
+a76-91081	91081-91083	40794-40796	Sorted numeric skipper sizes.
+a76-91084	91084-91086	40808-40810	Sorted skipper sizes.
+a76-91087	91087-91089	40821-40823	Sorted set skipper sizes.
+a76-91090	91090-91091	40847	Mismatched doc values field scenario and documents.
+a76-91092	91092-91095	40858	Random bitset population and consumption driver.
+a76-91096	91096-91105	40848-40857	Dense and sparse intoBitSet cases for five value families.
+a76-91106	91106	40768	Compute compression directory size.
+a76-91107	91107-91110	40769-40771	Numeric compression bounds on unique date and outlier datasets.
+a76-91111	91111		Skipper suite registration check.
+a76-91112	91112-91113	40835	Rust fixtures for absent skip index or missing values.
+a76-91114	91114	40878	Random field generation.
+a76-91115	91115-91117	40861,40871,40877	Field metadata write read and segment identity helpers.
+a76-91118	91118	40879	Create field information.
+a76-91119	91119-91121	40861,40871	Finish metadata round trip and check norms.
+a76-91122	91122	40861	Single-field case.
+a76-91123	91123	40862	Attribute round trip rather than mutation refusal.
+a76-91124	91124-91125	40864,40866,40868,40870	Shared operation failpoints.
+a76-91126	91126-91129	40863,40865,40867,40869	Output and input lifecycle exceptions.
+a76-91130	91130	40873	Random field type.
+a76-91131	91131	40871	Randomized field info round trip using draw-order field names.
+a76-91132	91132-91133	40875-40876	Compare field collection and per-field data.
+a76-91134	91134-91136	40888,40890,40892	Base random document extension and stability controls.
+a76-91137	91137-91138		Plain writer and mock analyzer helpers.
+a76-91139	91139	42811-42813	Delegate randomized writer configuration with test controls.
+a76-91140	91140-91144		Shared writer and directory setup.
+a76-91145	91145-91146	40891	Commit before forceMerge in test wrappers.
+a76-91147	91147		Shared index sort configuration.
+a76-91148	91148	43106	Slow addIndexes adaptation through committed directory.
+a76-91149	91149	42794	Assert and return sole leaf.
+a76-91150	91150-91151		Global document and live lookup fixtures.
+a76-91152	91152-91153	41334	Resolve unique ID directly from live postings instead of first ranked result.
+a76-91154	91154-91157		Stored field retrieval fixtures.
+a76-91158	91158-91159	40889	Filter codec files and aggregate bytes by extension.
+a76-91160	91160-91161	40891	Merge stability with non-compound tiered configuration.
+a76-91162	91162	40917	Injected failure classification.
+a76-91163	91163-91164	40916	Random fault test drops and reopens writer after each failure.
+a76-91165	91165	40943	File byte mutation substitutes for full read tracking wrappers.
+a76-91166	91166-91168		Read and write test files.
+a76-91169	91169	41284	Bounded random byte array for stored field suites.
+a76-91170	91170		Codec file naming fixture.
+a76-91171	91171-91172	40944,40948	Initialize KNN suite and randomized fields.
+a76-91173	91173	40892	KNN suite opts out of merge stability via inherited hook.
+a76-91174	91174-91175	40990-40991	Random similarity and encoding.
+a76-91176	91176-91178	41006-41008	Float unit and byte vector generation.
+a76-91179	91179-91182	40948,40950	KNN dimension and document field fixtures.
+a76-91183	91183-91184		Index or expect document failure helpers.
+a76-91185	91185-91186	41000-41005	Random vector document and key insertion helpers.
+a76-91187	91187	40993-40994	Configure index sort fixture by key.
+a76-91188	91188-91198	40986-40989,41012-41013	Adapt committed leaf flat readers and ordinals to vector iteration tests.
+a76-91199	91199-91204	40996-40999	Open graph and execute nearest queries with codec visit accounting and no query fallback.
+a76-91205	91205-91206	40950-40951	Field constructor valid and invalid input with explicit similarity.
+a76-91207	91207-91209	40953-40954	Same index dimension and similarity changes checked against field info errors.
+a76-91210	91210-91212	40955,40964	Two-writer dimension and similarity conflicts.
+a76-91213	91213-91215	40956,40958	Float and byte vector fields differing across merges.
+a76-91216	91216-91218	40962-40963	Writer-level buffered RAM deltas replace KNN writer accounting.
+a76-91219	91219-91221	40965-40967	Directory addIndexes combinations.
+a76-91222	91222-91224	40968-40973	Incompatible schemas on addIndexes, reader paths use committed directory merges.
+a76-91225	91225-91227	40974-40976	Reject repeated vectors oversized dimension and empty inputs.
+a76-91228	91228	40979	Invalid vector field usage excludes mutable setters.
+a76-91229	91229-91231	40980-40982	Deleted vector docs missing fields and sparse vectors.
+a76-91232	91232-91235	40986-40987	Score each flat ordinal and verify document order in place of paired iterators.
+a76-91236	91236-91238	40988-40989	Empty float and byte values with scorer still available.
+a76-91239	91239	40992	Owned vector values exercised without alias mutation.
+a76-91240	91240-91242	40993-40994	Index sorting for float and byte vector fields.
+a76-91243	91243	40995	Multiple vector fields per index.
+a76-91244	91244-91246	40996-40997	Random float and byte indexing and nearest search.
+a76-91247	91247-91248	40998-40999	Visit limits and randomized graph updates.
+a76-91249	91249	41009	CheckIndex vector counts replace printed report.
+a76-91250	91250-91251	41010-41011	Similarity identifiers and encoding ordinals.
+a76-91252	91252-91253	41012-41013	Advance through ordinal lookup and verify document correspondence.
+a76-91254	91254	41019	Reverse field ordering to simulate mismatched numbers.
+a76-91255	91255-91257	40977-40978	SimpleText and default codec transitions using adapting directory.
+a76-91258	91258-91259	41037-41038	Non-fixed bit wrapper access and length.
+a76-91260	91260-91261	41036	Live document file IO helpers.
+a76-91262	91262	41036	Fixed and generic bit serialization paths.
+a76-91263	91263	41032-41034	Choose randomized document limit.
+a76-91264	91264-91266	41032-41034	Dense empty and sparse live document cases.
+a76-91267	91267	41035	Parameterized overflow case with smaller default.
+a76-91268	91268		Rust failure text fixture.
+a76-91269	91269-91271	41039-41041	Merge policy factory and assertion hooks.
+a76-91272	91272-91273	41042,41044	Mock random policy exclusion checks.
+a76-91274	91274-91276	41068,41070	Simulation setup and size configuration hooks.
+a76-91277	91277-91281	41046-41048,41050-41051	Merge context deletion counts and active segments.
+a76-91282	91282	41047-41048	Simulated segment deletion accessor.
+a76-91283	91283	41052,41055	Simulated segment carrying size in place of fake directory lookup.
+a76-91284	91284-91285	41065	Apply simulated merge and accumulate byte costs.
+a76-91286	91286	41066	Apply simulated deletes.
+a76-91287	91287-91288		Instantiate and access policy suite.
+a76-91289	91289	41042	Force merge not required by comparing resulting segments rather than intercepting scheduler.
+a76-91290	91290	41044	Forced deletes planning.
+a76-91291	91291-91292	41067-41068	Append-only merge simulations.
+a76-91293	91293-91294	41069-41070	Update merge simulations.
+a76-91295	91295	41071	Pathological merge guard.
+a76-91296	91296	41042	Select all segments to merge.
+a76-91297	91297	41124	Norms randomized field generation.
+a76-91298	91298-91299	41121-41122	Canned similarity supplies predetermined norms.
+a76-91300	91300	41074,41076,41078,41080,41082,41084	Bounded suppliers for byte short and long.
+a76-91301	91301-91304	41086,41088,41090,41092,41094,41096,41098,41100,41102	Full range small sets and zero-heavy suppliers.
+a76-91305	91305-91308	41104,41106,41108,41110,41112,41114,41116,41118	Byte outlier and common value distributions.
+a76-91309	91309-91312	41119	Density and indexed norm fixture construction.
+a76-91313	91313-91316	41119-41120	Leaf traversal and norm versus numeric comparisons.
+a76-91317	91317-91324	41073,41075,41077,41079,41081,41083,41085,41087	Dense and sparse numeric ranges.
+a76-91325	91325-91331	41089,41091,41093,41095,41097,41099,41101	Small distinct sets and zero-heavy cases.
+a76-91332	91332-91338	41103,41105,41107,41109,41111,41113,41115,41117	Outlier and common value cases including parameterized big runs.
+a76-91339	91339	41126	Norms empty after populated documents removed.
+a76-91340	91340	41127-41128	Concurrent CheckIndex on directory instead of shared reader check.
+a76-91341	91341-91343	41129-41130	Independent dense and sparse iterators.
+a76-91344	91344-91346	41131,41173-41174	Random field setup default directory and disabled merge stability.
+a76-91347	91347-91349	41132,41136	Shared log policy int point and binary point fixtures.
+a76-91350	91350-91352	41133-41135,41137-41139,41141-41143	Basic merge and deleted-segment point visitor.
+a76-91353	91353-91355	41132,41136	Basic and merged BKD round trips.
+a76-91356	91356	41140	All point documents deleted within one segment.
+a76-91357	91357-91358	41144-41145	Injection classification and bounded point failure runs.
+a76-91359	91359-91364	41146-41149	Random multivalue equal and dimension-restricted point data.
+a76-91365	91365	41172	Random big integer generation.
+a76-91366	91366-91367	23903-23904,41150	Fixed-width integer byte conversion for big point fixture.
+a76-91368	91368-91371	41150-41153	Multidimensional big integer indexing and intersect visitor.
+a76-91372	91372-91374	41154-41157	Tiny medium and parameterized large binary point runs.
+a76-91375	91375-91376	41158-41160	Verify wrappers and flatten binary point dimensions.
+a76-91377	91377-91379	41161	Fixture field creation document insertion and deletions.
+a76-91380	91380	41161	Verify points over randomized index and expected data.
+a76-91381	91381-91384	41162-41164	Dimension-aware relation and visit callbacks.
+a76-91385	91385	41171	Switch index with committed directory replacing direct reader merge.
+a76-91386	91386-91394	41165-41168	Count and visit subtrees with additional child size and cell checks.
+a76-91395	91395-91396	41169	Value node containment checks replace stateful cursor return navigation.
+a76-91397	91397-91399	21051-21053	Exact-point specialization of the point count visitor.
+a76-91400	91400	21049-21050	Exact value counting with live document fallback for multivalued or deleted leaves.
+a76-91401	91401-91402	41170,41175	Add indexes and merge missing field scenarios.
+a76-91403	91403-91405	41176-41183	Document count estimates using direct inputs instead of anonymous PointValues.
+a76-91406	91406-91409	41202-41208	Remapped point fields and document-order visitor.
+a76-91410	91410-91412		Rust exact point duplicate crossing and signed bound fixtures.
+a76-91413	91413	41246	Randomized postings fields.
+a76-91414	91414	41767	Build per-test postings and exercise index options at weaker levels.
+a76-91415	91415-91421	41211-41217	Docs through payload and offset matrix and random configuration.
+a76-91422	91422-91423	41219-41220	Second independent postings instead of reused enum.
+a76-91424	91424-91425	41221-41222	Field filtering and minimal document fixtures.
+a76-91426	91426-91427	41221-41222	Empty fields and empty terms.
+a76-91428	91428-91430	41223-41224	Request frequencies or positions absent from index.
+a76-91431	91431	41225	Deleted-field ghosts.
+a76-91432	91432	41226,41229	Tiered writer for postings cases.
+a76-91433	91433	41226	Disorder scenario.
+a76-91434	91434	41227-41228	Binary search at leaf boundaries.
+a76-91435	91435	41229	Multilevel ghosts.
+a76-91436	91436-91437	41237-41245	Shared flag cases with independent enum checks replacing reuse.
+a76-91438	91438-91443	41237-41238,41240,41242,41244-41245	Docs frequencies positions offsets payloads and all flags.
+a76-91444	91444-91445	41247	Parameterized line file documents.
+a76-91446	91446	41248	Reorder fields in source indexes instead of mismatched reader.
+a76-91447	91447-91448	41249	Parameterized document run end checks.
+a76-91449	91449	41273	Randomized segment metadata fields.
+a76-91450	91450-91451	41251,41270	Write and parse segment files adding the self file in fixture.
+a76-91452	91452-91457	41251-41257	Segment identities file sets and round trip helpers.
+a76-91458	91458-91460	41251-41253	Files block marker and self registration.
+a76-91461	91461-91464	41254-41255	Metadata map round trip by pairs with no immutability check.
+a76-91465	91465-91466	41256-41257	Unique ID and version round trips.
+a76-91467	91467-91468	41260-41261	Random sort fields and sort round trip.
+a76-91469	91469-91470	41263,41265,41267,41269	Directory failpoint fixture replacing Java stack checks.
+a76-91471	91471-91474	41262,41264,41266,41268	Output creation and close and input open and close exceptions.
+a76-91475	91475-91476	41270	Random segment data with file and diagnostics insertion order.
+a76-91477	91477	41271	Assert read segment matches expected.
+a76-91478	91478	41274	Random stored fields.
+a76-91479	91479-91481	41275-41278	Shared field and integer fixtures.
+a76-91482	91482-91483	41275-41276	Random stored documents and field order.
+a76-91484	91484	41277	Binary subslice in place of backing array offset.
+a76-91485	91485-91488	41278-41281	Numeric index bit selective loading and empty documents.
+a76-91489	91489	41282-41283	Concurrent stored field reads.
+a76-91490	91490-91492	41285	SimpleText and default writer merges with auxiliary term deletes.
+a76-91493	91493	41295	Filter reader merge omits stored field reversal because directory inputs bypass reader wrappers.
+a76-91494	91494-91495	41296	Parameterized large document checks.
+a76-91496	91496	41297	Bulk merge with deletions.
+a76-91497	91497	41298	Mismatched field numbers via source field insertion order.
+a76-91498	91498-91500	41299	Construct expected documents and verify sorted index.
+a76-91501	91501	41300	Line file documents.
+a76-91502	91502	41301	Term vector option flags.
+a76-91503	91503	41301	Display Java names for option combinations.
+a76-91504	91504-91505	41304-41305	Field type and randomized vector fields.
+a76-91506	91506	41314	Build random token data.
+a76-91507	91507	41316	Detect payload presence.
+a76-91508	91508	41317-41324	Materialize token values directly in lieu of custom stream accessors.
+a76-91509	91509	41315	Random payload generation.
+a76-91510	91510-91512	41325-41328	Random document factory and conversion.
+a76-91513	91513	41329-41331	Compare decoded vector fields and seek back to all terms.
+a76-91514	91514	41333	Add ID field.
+a76-91515	91515-91516	41331	Reader and equality helpers for vectors.
+a76-91517	91517-91520	41335-41338	Rare and frequent vectors many fields and mixed options.
+a76-91521	91521	41303	Draw allowed options.
+a76-91522	91522	41339	Random vector documents.
+a76-91523	91523-91524	41340	Merge driver including randomized long sort.
+a76-91525	91525-91528	41341-41344	Merge combinations with sort and deletions.
+a76-91529	91529	41345-41346	Concurrent vector clone exercise.
+a76-91530	91530-91531	41347-41356	Shared term-vector postings checks with fresh iterators.
+a76-91532	91532-91537	41347,41349,41351,41353,41355-41356	Frequency position offset payload and all-flags variants.
+a76-91538	91538-91539	41357-41359	Shared default writer and successful integrity checks.
+a76-91540	91540	41357	Deleted document statistics and named segment checks with partial report.
+a76-91541	91541-91542	41358-41359	Checksums-only and verbose checks.
+a76-91543	91543	41360	Test write lock via exorcise because read check does not lock.
+a76-91601	91601	41397	Legacy randomized field setup.
+a76-91602	91602-91611	41431-41433	Shared iterator positioning and typed value reads for legacy comparisons.
+a76-91612	91612-91621	41420,41468,41510-41512	Dictionary projection seeking ordinals and intersection helpers over owned values.
+a76-91622	91622-91623	41412,41417,41467	Empty dictionary checks and compiled intersections for merge tests.
+a76-91624	91624-91629		Legacy writer document reader and index-check fixture helpers.
+a76-91630	91630-91631	41412,41417,41467,41504,41509,41513-41517	Merge all populated values away in small and large segments.
+a76-91632	91632-91635	41398-41402	Shared term and document setup with live postings in place of scored query.
+a76-91636	91636-91640	41398-41402	Numeric float and binary examples and compression patterns.
+a76-91641	91641-91644	41403-41405	Mixed-value fields and field name permutations.
+a76-91645	91645-91648	41406-41407	Two-document numeric and merged checks with ID lookup.
+a76-91649	91649-91651	41408-41409	Large numeric range cases and shared driver.
+a76-91652	91652-91654	41410-41412	Binary values single merged and merged away.
+a76-91655	91655-91659	41413-41417	Sorted bytes single multiple merged and removed.
+a76-91660	91660-91661	41418-41419	Newline bytes and missing sorted values.
+a76-91662	91662-91663	41420	Sorted dictionary enumeration and seeking.
+a76-91664	91664-91666	41421-41422	Empty sorted and binary one-document cases.
+a76-91667	91667-91668	41423-41424	Very large allowed binary and sorted bytes.
+a76-91669	91669-91670	41425-41426	Codec byte ownership cases check contents only on owned Rust vectors.
+a76-91671	91671-91672	41427-41428	Simple values and randomized sorted bytes.
+a76-91673	91673-91674	41429-41431	Numeric and stored field comparison and iterator assertions.
+a76-91675	91675-91677	41430,41432	Shared stored string binary and positioning helpers.
+a76-91678	91678-91681	41429-41430,41432-41433	Repeated sorted numeric and numeric stored field comparisons.
+a76-91682	91682-91691	41434-41443	Dense and sparse Boolean through long distributions.
+a76-91692	91692-91698	41444,41451,41456	Binary and sorted field fixture and iterator adapters.
+a76-91699	91699-91700	41444	Binary random bytes versus stored fields driver.
+a76-91701	91701-91703	41445-41447	Fixed length binary sparse and dense comparisons.
+a76-91704	91704-91706	41448-41450	Variable length binary sparse and dense comparisons.
+a76-91707	91707-91712	41451-41456	Sorted values dense sparse and fixed or variable comparisons.
+a76-91713	91713-91714	41457-41460	Shared randomized writer and sorted set helpers.
+a76-91715	91715-91718	41457-41459	Sorted set one value multiple fields and merged documents.
+a76-91719	91719-91722	41460-41462	Ordered and unordered sets and multiple documents.
+a76-91723	91723-91727	41463-41466	First or last missing sorted set with or without merge.
+a76-91728	91728-91729	41467-41468	Sorted set removal and term enumeration.
+a76-91730	91730-91733	41469-41470	Sorted set stored comparisons with repeated value driver.
+a76-91734	91734	41471	Fixed length sorted set versus stored.
+a76-91735	91735-91739	41472-41475	Sorted numeric single missing multiple and few-set comparisons.
+a76-91740	91740-91746	41476-41482	Sorted set lengths single values few unique sets and many per document.
+a76-91747	91747-91749	41483-41485	Dense and sparse GCD compression.
+a76-91750	91750-91752	41486-41488	Zero sparse zero and minimum boundaries.
+a76-91753	91753-91757	41489-41491	Numeric missing values and merge cases.
+a76-91758	91758-91761	41492-41494	Binary missing values and merge cases.
+a76-91762	91762-91767	41495-41496	Concurrent reader tests and leaf validation using local dictionary walks.
+a76-91768	91768-91770	41497-41498	Second threaded leaf checking suite.
+a76-91771	91771-91772	41499-41500	Third threaded suite with parameterized sizes.
+a76-91773	91773-91774	41501	Empty binary page boundaries with configurable size.
+a76-91775	91775-91776	41502-41509	Sorted numeric document fixtures.
+a76-91777	91777-91779	41502-41504	Single sorted number missing and removal.
+a76-91780	91780-91784	41505-41509	Two sorted numbers duplicates missing and merge variants.
+a76-91785	91785-91787	41510-41512	Independent advance of sorted and set enums using independently opened values.
+a76-91788	91788-91792	41513-41517	Large-segment merge-away tests across five kinds.
+a76-91793	91793	41527	Shared random advance driver.
+a76-91794	91794-91795	41518-41523	Numeric and binary advance with iterator setup.
+a76-91796	91796-91797	41524-41526	High sorted set ordinal iteration with parameterized size.
+a76-91798	91798		Legacy registration fixture.
+a76-91799	91799-91800		Rust dictionary order and automaton edge fixtures.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -4381,6 +4663,230 @@ b75-93049	93049-93052	43088,43090,43092	Construct test codec with one format for
 b75-93053	93053-93060	43054	ZipInputStream substitute with local header parsing and archive cursor.
 b75-93061	93061-93065	43054	Zip descriptors, size and CRC checks, inflate and entry iteration.
 b75-93066	93066-93068		Zip fixtures, stored and compressed entry tests.
+b76-88666	88666-88668	39931	Suppression name lookup and membership.
+b76-88669	88669-88682	39936-39945	Codec delegate interface, display and format access.
+b76-88683	88683-88691	39936	Independently supply default codec and format instances for initialization.
+b76-88692	88692-88695	39946-39948	Configure per-field selector hooks and defaults.
+b76-88696	88696-88697,88699-88700,88702-88703		Escaped router cloning and pointer identity.
+b76-88698	88698	39933	Per-field postings selector route.
+b76-88701	88701	39934	Per-field doc-values selector route.
+b76-88704	88704	39935	Per-field KNN selector route.
+b76-88705	88705	39936	Initialize eager formats, suppression and cached selectors.
+b76-88706	88706-88708,88710-88711	39936	Expose codec metadata, hooks and suppression state.
+b76-88709	88709,88730		Count Rust selector allocations.
+b76-88712	88712,88729	39945	Codec display and debug output.
+b76-88713	88713-88714	39937,39940	Postings and doc-values format access.
+b76-88715	88715,88727-88728	39944	Public versus cached KNN routing.
+b76-88716	88716-88718	39946-39948	Choose postings, doc values and KNN by field.
+b76-88719	88719-88721	39936	Field infos, segment info and compound passthrough.
+b76-88722	88722-88726	39938-39939,39941-39943	Suppression-aware vectors, stored fields, norms, live docs and points.
+b76-88731	88731	39932	Enforce reader thread ownership.
+b76-88732	88732-88734		Allocation, suppression and thread check tests.
+b76-88735	88735-88787		Doc-values mock producer, cursor, consumer, skipper and format checks.
+b76-88788	88788	39953-39957	Framework assertion error conversion.
+b76-88789	88789-88799	40676,40678-40687	Skipper delegate method contract.
+b76-88800	88800-88808	39960-39968	Producer getter, lifecycle and integrity interface.
+b76-88809	88809-88814	39953-39958	Consumer iterator and close interface.
+b76-88815	88815-88817	39949-39951	Doc-values format delegate interface.
+b76-88818	88818,88822-88823	39949-39951	Construct asserting format and wrap consumer and producer.
+b76-88819	88819-88821	39949	Expose format delegate and name.
+b76-88824	88824	39952	Create asserting doc-values consumer.
+b76-88825	88825-88826	39952	Access consumer delegate.
+b76-88827	88827	39953	Validate numeric field then pass original producer.
+b76-88828	88828	39954	Validate binary field and forward.
+b76-88829	88829	39955	Validate sorted ordinals and dictionary.
+b76-88830	88830	39956	Validate sorted numeric counts and order.
+b76-88831	88831	39957	Validate sorted-set ordinals and dictionary.
+b76-88832	88832	39958	Consumer close assertions.
+b76-88833	88833	39959	Create asserting producer.
+b76-88834	88834-88835	39959	Access producer delegate.
+b76-88836	88836-88837	39960-39965	Check field membership and declared type.
+b76-88838	88838	39969	Producer display.
+b76-88839	88839-88843	39960-39964	Wrap typed doc-values iterators.
+b76-88844	88844	39965	Wrap optional skipper.
+b76-88845	88845-88847	39966-39968	Producer close, integrity and merge acquisition.
+b76-88848	88848-88851	40548,40675-40677	Skipper creation, owner, iteration and advance checks.
+b76-88852	88852-88861	40678-40687	Skipper level bounds, values, counts and aggregate stats.
+b76-88862	88862-88872	40676,40678-40687	Adapt native skipper to test delegate.
+b76-88873	88873-88875	39951	Native column producer construction, lookup and display.
+b76-88876	88876-88882	39960-39964	Column cursor setup, offsets, counts and dictionary lookup.
+b76-88883	88883-88887	40617-40620,40623	Iterate native column documents for asserting wrappers.
+b76-88888	88888-88892	40624,40635,40646-40648	Native numeric, binary and sorted values.
+b76-88893	88893-88898	40659-40660,40670-40673	Native multi-value counts, values and ordinals.
+b76-88899	88899-88902	39965-39968	Native producer skipper and lifecycle.
+b76-88903	88903-88906	39949-39951	Native doc-values format and output factories.
+b76-88907	88907-88908	39953-39958	Snapshot consumer inputs into native columns and close.
+b76-88909	88909-88911	39936,39945	Installed asserting codec construction and display.
+b76-88912	88912-88916	39936,39945-39948	Configure installed selector, points and display overrides.
+b76-88917	88917	39936	Installed codec name.
+b76-88918	88918-88923	39937-39939,39941-39943	Installed codec writer factory dispatch.
+b76-88924	88924-88926	39946-39948	Installed per-field codec selection.
+b76-88927	88927-88933	39953-39958	Validate installed doc-values inputs with checked consumer.
+b76-88934	88934-88994		KNN vector callback, reader, merge, writer and search tests.
+b76-88995	88995	39981	Vector assertion failure conversion.
+b76-88996	88996-88999	42055,42057-42059	AcceptDocs interface and wrapper detection.
+b76-89000	89000-89002	42055-42056	Wrap once and check acceptance thread.
+b76-89003	89003-89005	42057-42059	Validate bits, cost and fresh iterator.
+b76-89006	89006-89010	42055-42059	Wrapper identity and forwarding.
+b76-89011	89011-89018	42057-42059	Concrete accepted-bit iterator and accessors.
+b76-89019	89019-89023	39985	Vector values and ordinal delegate interface.
+b76-89024	89024-89033	39982-39999	Native vector reader contract including graph, merge lifecycle and searches.
+b76-89034	89034	39981	Construct asserting KNN reader.
+b76-89035	89035-89036	39981	Expose vector reader delegate.
+b76-89037	89037-89038	39983-39986	Field and fresh vector iterator validation.
+b76-89039	89039	39990-39992,39994	Reject ordinary-only operations on merge handles.
+b76-89040	89040-89041	39983-39986	Check float and byte values before returning.
+b76-89042	89042-89043	39987-39988,39990-39991	Guard typed searches and wrap accept docs.
+b76-89044	89044	39982	Reader integrity delegation.
+b76-89045	89045-89046	39989,39992-39993,39995	Acquire merge reader and track completion.
+b76-89047	89047-89048	39996,39999	Off-heap bytes and graph access.
+b76-89049	89049	39994,39998	Validate close and merge completion lifecycle.
+b76-89050	89050-89057	39975-39980	KNN writer callback, merge and task interfaces.
+b76-89058	89058	39974	Create asserting KNN writer.
+b76-89059	89059-89060	39974	Expose KNN writer delegate.
+b76-89061	89061-89063	39975-39977	Forward add, flush and per-field merge.
+b76-89064	89064-89066	39978-39980	Writer finish, close and RAM accounting.
+b76-89067	89067-89068,89071-89072	39970-39972	Format factory interface and delegate handles.
+b76-89069	89069-89070,89073-89074	39970-39973	Construct KNN format, expose dimensions and wrap reader and writer.
+b76-89075	89075-89077	39972,39982	Native Lucene99 file open, checks and field IDs.
+b76-89078	89078	39987-39988	Native vector document filter.
+b76-89079	89079-89088	39983-39986	Native float and byte ordinals and iterator bridge.
+b76-89089	89089-89096	25813-25814	Translate native collected ordinals to documents.
+b76-89097	89097-89100	39983-39988	Native KNN value and graph search delegate.
+b76-89101	89101-89106	39982,39989,39995-39996,39998-39999	Native integrity, merge, memory, graph and close.
+b76-89107	89107-89112	40005-40008	Checked bits access and mask including signed inputs.
+b76-89113	89113-89115	40011-40013	Live document delegate contract.
+b76-89116	89116-89119	40006-40008,40010	Live-doc wrapper construction and checked bits.
+b76-89120	89120-89122	40011-40013	Validate deleted count and forward both iterators.
+b76-89123	89123-89133	40010-40013	Dense bitset backing and document iteration for native delegate.
+b76-89134	89134	40000-40001	Bind live-doc format delegate.
+b76-89135	89135	40002	Check maxDoc and deletion count.
+b76-89136	89136-89138	40000-40001,40003	Read, validate and write live docs and enumerate files.
+b76-89139	89139-89141	40004,40009	Wrapper display forwarding.
+b76-89142	89142-89144		Live-doc display and padding tests.
+b76-89145	89145-89146	39942,40001	Installed live-doc writer validation.
+b76-89147	89147-89152		Installed live-doc writer fixtures and errors.
+b76-89153	89153-89173		Norms format fixtures and lifecycle tests.
+b76-89174	89174	40017,40020	Norms field eligibility helper.
+b76-89175	89175-89182	40014-40015,40017-40018,40020-40023	Norms format, producer and consumer traits.
+b76-89183	89183-89185	40014-40015	Configure format and expose delegate.
+b76-89186	89186-89188	40014-40016	Open wrapped norms producer and consumer.
+b76-89189	89189-89190	40016	Access norms consumer.
+b76-89191	89191-89192	40017-40018	Validate norms producer before forwarding and close twice.
+b76-89193	89193	40019	Create asserting norms producer.
+b76-89194	89194-89195	40019	Expose norms producer.
+b76-89196	89196-89200	40020-40024	Norms iterator, thread, close, integrity, merge and display.
+b76-89201	89201-89206	40014-40015,40017-40018	Native norms adapters, consumer and lifecycle checks.
+b76-89207	89207-89215	40020	Native numeric cursor and norms backing variants.
+b76-89216	89216-89220	40020-40024	Native producer and merge lifecycle delegation.
+b76-89221	89221-89233		Installed norms writer fixtures.
+b76-89234	89234,89236-89238	39941,40014,40017-40018	Install norms writer and validate native field writes.
+b76-89235	89235,89239-89248	40017,40020-40023	Bridge native producer, cursor and errors to assertion checks.
+b76-89249	89249-89283		Points format and visitor fixtures.
+b76-89284	89284-89286	40027-40028,40033	Point factory and merge reader delegate contract.
+b76-89287	89287,89290-89291	40025-40028	Initialize format and open asserting points readers and writers.
+b76-89288	89288-89289	40025-40026	Expose format delegate.
+b76-89292	89292	40035	Construct asserting writer.
+b76-89293	89293-89294	40035	Expose writer delegate.
+b76-89295	89295,89299	40036	Validate field dimensions before write.
+b76-89296	89296-89298	40037-40039	Merge directly, finish and double-close.
+b76-89300	89300-89305	39943,40027,40036-40039	Installed points writer and assertion routing.
+b76-89306	89306	39932	Assert current thread.
+b76-89307	89307	40029	Construct asserting points reader.
+b76-89308	89308-89309	40029	Access reader delegate.
+b76-89310	89310-89314	40030-40034	Wrap points values, check integrity, close, merge and display.
+b76-89315	89315-89317	40548,40688-40690	Create checked point values and validate statistics and access.
+b76-89318	89318-89325	40691-40698	Wrap point tree and expose checked dimensions, bounds and counts.
+b76-89326	89326-89329	40700-40703	Clone and navigate checked tree.
+b76-89330	89330-89332	40704-40706	Tree bounds and size.
+b76-89333	89333-89334	40707-40708	Wrap visitor at doc ID and value visits.
+b76-89335	89335-89339	40709-40713	Verify visitor bounds, relation, order and growth budget.
+b76-89340	89340-89348	40031	Native point access and closed-handle errors.
+b76-89349	89349-89356	40027-40034	Native format factories, point reader and merge lifecycle.
+b76-89357	89357-89368		Installed postings routing and merge fixtures.
+b76-89369	89369-89384		Postings format, validation and input fixtures.
+b76-89385	89385-89394	40052	Field, term enumeration and postings interface for post-write checks.
+b76-89395	89395-89400	40052	Document, position, offset and payload callbacks.
+b76-89401	89401-89406	40052-40053	Consumer protocol and merge field view.
+b76-89407	89407-89415	40040-40049	Producer and postings factory delegate contracts.
+b76-89416	89416,89420-89422	40040-40042,40051	Create format and construct wrapped consumer and producer.
+b76-89417	89417-89419,89423-89424	40040,40051	Expose format metadata and consumer delegate.
+b76-89425	89425,89427	40052	Re-enumerate after successful write to check terms and postings order.
+b76-89426	89426	40053	Consumer double close.
+b76-89428	89428-89430,89432-89433	39937,40041,40052-40053	Installed writer and post-write input validation.
+b76-89431	89431	40052	Merge through installed consumer.
+b76-89434	89434-89442	40052	Borrow native fields and term iterators with requested posting flags.
+b76-89443	89443-89453	40052	Adapt native document, frequency and positional data to validation callbacks.
+b76-89454	89454	40043	Wrap fields producer.
+b76-89455	89455-89456	40043	Access producer delegate.
+b76-89457	89457-89459	40045-40047	Enumerate fields and wrap terms.
+b76-89460	89460-89463	40044,40048-40050	Reader integrity, double close, merge and display.
+b76-89464	89464-89472	40052	Native model fields, terms and posting enumeration.
+b76-89473	89473-89480	40052	Model document and occurrence traversal.
+b76-89481	89481-89484	40052-40053	Native output encoding consumer and write lifecycle.
+b76-89485	89485-89494	40043-40050	Native read model, integrity, close and merge lifecycle.
+b76-89495	89495-89497	40040-40042	Native postings format bridge.
+b76-89498	89498-89506	40046,40566-40569	Model term statistics and position capabilities.
+b76-89507	89507-89513	40046,40572,40574,40576-40578,40580	Model cursor, term seeking, statistics and postings.
+b76-89514	89514	40549	Wrap codec leaf.
+b76-89515	89515	40549	Access leaf delegate.
+b76-89516	89516-89518	39960-39964,40020	Check field capabilities before typed reads.
+b76-89519	89519-89523	40549,40729	Leaf accounting, metadata and cache helper passthrough.
+b76-89524	89524	40000,40002,40725	Validate installed live-doc view.
+b76-89525	89525	40046,40550	Installed posting terms assertions.
+b76-89526	89526-89530	39960-39964,40714-40718	Validate and wrap five installed doc-values kinds.
+b76-89531	89531-89532	40020,40031,40720-40721	Installed norms and point validation.
+b76-89533	89533-89534	39983-39986	Installed vector value checks without fresh iterator.
+b76-89535	89535-89536	40058,40082	Installed stored document and owned vector retrieval.
+b76-89537	89537,89540-89541	40549	Sort, singleton and integrity passthrough.
+b76-89538	89538	40728	Core cache helper.
+b76-89539	89539	39965,40719	Installed skipper wrapper.
+b76-89542	89542	40688,40690	Assert point statistics on construction.
+b76-89543	89543-89545	40707-40709	Visitor wraps whole intersection and estimate rather than each tree visit.
+b76-89546	89546-89552	40692-40698	Expose checked point statistics.
+b76-89553	89553-89556	40709,40713	Track visitor budget, dimensional slicing and cell relation.
+b76-89557	89557-89560	40710-40712	Validate single and bulk point visits, order and growth.
+b76-89561	89561-89565	40544-40546	Open and refresh codec-aware reader with selected leaf wrapping.
+b76-89566	89566-89568,89570-89571	40545	Directory reader accounting and child handles.
+b76-89569	89569	40547	Reader cache helper.
+b76-89572	89572-89577	40054-40055,40057,40059,40061	Stored-field reader and format contract.
+b76-89578	89578-89580	40054-40055	Bind format and expose delegate.
+b76-89581	89581-89583	40054-40055,40064	Open stored fields and initialize asserting writer.
+b76-89584	89584-89585	40064	Writer delegate access.
+b76-89586	89586-89587	40065-40066	Track document start, count and finish.
+b76-89588	89588-89589	40067-40073	FieldValue and DataInput callbacks replace overloads.
+b76-89590	89590-89593	40074-40077	Final count, double close, memory and resources.
+b76-89594	89594-89595	40056	Set reader and merge lifecycle state.
+b76-89596	89596-89597,89600	40056	Stored reader delegate and maxDoc.
+b76-89598	89598-89599	40058,40060	Reader integrity and owner-checked document visitation.
+b76-89601	89601-89604	40057,40059,40061,40063	Close, cloning, merge instance and display.
+b76-89605	89605-89614	40054-40055,40057-40061,40063	Native stored-field reader and factory adapters.
+b76-89615	89615-89617		Stored-field count, closed handle and visitor tests.
+b76-89618	89618-89623		Installed stored writer fixtures.
+b76-89624	89624-89625	39939,40055	Install checked stored-fields factory.
+b76-89626	89626-89631	40065-40075	Installed document lifecycle, typed field and finish checks.
+b76-89632	89632-89634	40081,40083,40085	Owned term vector reader lifecycle interface.
+b76-89635	89635-89637	40078-40079	Bind term vector format delegate.
+b76-89638	89638-89640	40078-40079,40087	Create wrapped reader and writer.
+b76-89641	89641-89642	40087	Expose writer delegate.
+b76-89643	89643,89653	40097-40098	Term vector writer resource accounting.
+b76-89644	89644-89647	40088-40091	Assert document and field lifecycle.
+b76-89648	89648-89650	40092-40094	Assert term frequency, positions and term completion.
+b76-89651	89651-89652	40095-40096	Finish and double-close writer.
+b76-89654	89654	40094	Forward proximity input via position callbacks.
+b76-89655	89655	40080	Construct asserting term vectors reader.
+b76-89656	89656-89657	40080	Expose reader delegate.
+b76-89658	89658-89663	40081-40086	Owned vector retrieval, integrity, close, clone, merge and display.
+b76-89664	89664-89674	40078-40086	SimpleText owned term vector reader, handle lifecycle and factory.
+b76-89675	89675-89676		Independent reader and merge alias tests.
+b76-89677	89677-89694		Installed term-vector writer callback and failure fixtures.
+b76-89695	89695-89696	39938,40079	Install asserting term vector factory.
+b76-89697	89697-89698	40087	Convert framework and native writer errors.
+b76-89699	89699-89708	40088-40097	Adapt native sink methods to framework protocol.
+b76-89709	89709	40087	Construct installed term vector writer.
+b76-89710	89710-89713	40088-40091	Installed document and field assertion lifecycle.
+b76-89714	89714-89716	40092-40094	Installed term and position checks.
+b76-89717	89717-89719	40095-40097	Installed finish, close and memory forwarding.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -7316,6 +7822,291 @@ c75-92650	92650	42830	Optional virus checker over temporary filesystem.
 c75-92651	92651	42843	Build selected filesystem and apply wrapping.
 c75-92652	92652	42845	Match codec file names when copying.
 c75-92653	92653-92654		Codec pattern and shuffle fixtures.
+c76-89720	89720	40099-40100	Fixed-gap constructor.
+c76-89721	89721	40107-40108	Variable gap fixed interval.
+c76-89722	89722	40103-40104	Variable gap frequency and interval.
+c76-89723	89723,89728	10532	Postings names.
+c76-89724	89724,89731	40102,40106,40110	Open block term readers with selected index.
+c76-89725	89725,89727,89730	40101,40105,40109	Write dictionary and postings using chosen gap policy.
+c76-89726	89726,89729		Expose dictionary file extensions.
+c76-89732	89732-89733		Writer failure, optional postings and missing index fixtures.
+c76-89734	89734-89735	40111-40112	Small per-field Bloom set and saturation behavior.
+c76-89736	89736-89739	40113-40115	Bloom postings constructor and delegates.
+c76-89740	89740-89742	40113	Dictionary format registration and file extension mapping.
+c76-89743	89743-89744	40114-40115	Bloom dictionary read and write implementation.
+c76-89745	89745	40116	Bloom description.
+c76-89746	89746-89748		Saturation and missing dictionary group fixtures.
+c76-89749	89749		Error conversion.
+c76-89750	89750-89752	40117	Configure large term dictionary block sizes.
+c76-89753	89753-89754,89758	10136,10328	Name and wrapped delegate.
+c76-89755	89755-89756,89759	40118	Stable direct postings override.
+c76-89757	89757	40117	Description of test codec.
+c76-89760	89760-89761	10329-10332,10334-10339	Forward all other components.
+c76-89762	89762-89763		Inspect configured postings and output.
+c76-89764	89764-89766	10977-10981	Lucene104 reader and customized postings consumer.
+c76-89767	89767	11045-11048,11054	Encode term documents and positions.
+c76-89768	89768-89769	10321,10486,11044	Gather norms and encode grouped fields.
+c76-89770	89770-89771		Validate lifecycle and indexed fields.
+c76-89772	89772-89774	10321-10323	Direct postings write, merge and close.
+c76-89775	89775-89783		Compression selectors, settings identity, validation and random sequence checks.
+c76-89784	89784-89788	40123,40140	Compression mode identity, null and display representation.
+c76-89789	89789-89795	40128-40137,40145-40146	Compression variant names, suffix, modes and constructor settings.
+c76-89796	89796-89803	40125-40127	Shared format settings and descriptions.
+c76-89804	89804-89805,89810-89811	40123-40124	Construct component codec with suffix and optional custom delegate.
+c76-89806	89806	40119	Explicit six-way randomized codec selection.
+c76-89807	89807	40120	Full random settings.
+c76-89808	89808	40121	Reasonable settings.
+c76-89809	89809	40122	Random settings with caller-controlled suffix.
+c76-89812	89812-89814	10136,10328	Codec name, variant and delegate.
+c76-89815	89815-89816	40125-40126	Expose selected stored fields and term vector formats.
+c76-89817	89817-89819		Account for shared storage and map delegate.
+c76-89820	89820	40127	Component codec description.
+c76-89821	89821-89822	10329-10334,10337-10339	Delegate unselected components.
+c76-89823	89823-89827	40119-40122	Random source contract and bounded draws.
+c76-89828	89828-89831	40123-40126	Convert configured compression mode to writer-installed format.
+c76-89832	89832	40127	Installed codec description.
+c76-89833	89833-89834		Installation settings and invalid mode fixtures.
+c76-89835	89835-89836	40344	Default connectivity codec.
+c76-89837	89837-89838	40345	Explicit connectivity and delegate.
+c76-89839	89839-89840,89844	10136,10328	Codec name and wrapped delegate.
+c76-89841	89841,89845-89846	40346	Direct KNN routing override.
+c76-89842	89842-89843	40344-40345	Codec display helpers.
+c76-89847	89847-89848	10329-10338	Forward non-KNN components.
+c76-89849	89849	12073	HNSW description.
+c76-89850	89850-89856	12069	Configured graph format metadata and merge parameters.
+c76-89857	89857	12072	Dimension limit.
+c76-89858	89858	12070	Direct graph flush through configured writer.
+c76-89859	89859	12071	Graph reader factory.
+c76-89860	89860		Enumerate output files.
+c76-89861	89861-89862		Format display, dimensions and connection bounds.
+c76-89863	89863-89876		Failing codec and accessor probes.
+c76-89877	89877-89879		Name storage and factory forwarding fixtures.
+c76-89880	89880-89891	10136-10147	Codec name and component interface.
+c76-89892	89892-89893	40147	Snapshot delegate name in owned storage.
+c76-89894	89894,89897		Name allocation accounting.
+c76-89895	89895-89896,89900	10136,40147	Initialize shared random codec and expose stable delegated name.
+c76-89898	89898-89899		Inspect delegate and random state.
+c76-89901	89901-89905	40148-40152	Fresh doc values, field info, live docs, norms and postings wrappers.
+c76-89906	89906-89910	40153-40157	Fresh segment, stored, vector, compound and point wrappers.
+c76-89911	89911	10339	KNN format passed through unwrapped.
+c76-89912	89912	40158	Cranky codec display.
+c76-89913	89913-89919		Compound delegate, injected creation failure and empty archive.
+c76-89920	89920-89921	40160-40161	Compound operation interface.
+c76-89922	89922-89923	11331-11332	Native compound read and write.
+c76-89924	89924,89927-89928	40159-40161	Guard compound creation and delegate opening.
+c76-89925	89925-89926		Expose compound delegate.
+c76-89929	89929-89938		Record source getter and integrity callbacks.
+c76-89939	89939-89946		Lazy merge consumer, ordinal mapping and callback ordering.
+c76-89947	89947-89948		Column validation allocation and failure priority.
+c76-89949	89949-89957		Doc values dictionaries, input and error builders.
+c76-89958	89958-89965		Owned columns, identity maps, lifecycle and malformed data.
+c76-89966	89966-89968	40163,40167-40171	Common failure and column type discrimination.
+c76-89969	89969-89975	10309-10315	Producer getter, skipper and integrity contract.
+c76-89976	89976	11421	Producer close hook.
+c76-89977	89977-89982	10203-10207,40166	Add column families and close contract.
+c76-89983	89983	10208	Generic doc values merge dispatch.
+c76-89984	89984-89986	10211,10223,10234	Numeric, binary and sorted numeric merged field adapters.
+c76-89987	89987-89988	10258,10275	Sorted and sorted-set merged fields.
+c76-89989	89989-89990	10208,10278	Source field and column selection.
+c76-89991	89991	10260,10277	Ordinal mapping for merged dictionaries.
+c76-89992	89992-89994	10213,10225,10236,10262,10279	Construct typed lazy mapped view and materialize on request.
+c76-89995	89995-89999	10212,10224,10235,10259,10276	Mapped producer callbacks.
+c76-90000	90000-90001	10315,11421	Mapped view has no source ownership.
+c76-90002	90002-90004	10213-10214,10225,10236,10262,10279	Build merged column rows including multivalued fields.
+c76-90005	90005-90007	40162-40164	Format name and factory contract.
+c76-90008	90008	40162	Construct named cranky format.
+c76-90009	90009-90010,90015-90016		Access wrapped doc value components.
+c76-90011	90011-90013	40162-40164	Delegate name and producer, guard consumer creation.
+c76-90014	90014	40165	Create cranky consumer.
+c76-90017	90017-90022	40166-40171	Inject field add failures and close faults.
+c76-90023	90023-90024	11406,11411	Owned producer and decoded column access.
+c76-90025	90025-90030	10309-10314	Typed getter and skipper implementation on owned columns.
+c76-90031	90031-90032	10315,11421	Owned producer integrity and lifecycle.
+c76-90033	90033-90035	11346-11347	Checksum and output file helpers.
+c76-90036	90036-90041	11349,11371-11372,11387,11390	Add typed native fields from supplied columns.
+c76-90042	90042	11347	Native doc values consumer close.
+c76-90043	90043-90047	11349,11371-11372,11387,11390	Extra column structure, ordering, document and ordinal checks.
+c76-90048	90048-90050	11402-11405	Lucene90 format factories.
+c76-90051	90051-90054		Unsupported mapped callback reentry fixtures.
+c76-90055	90055-90056	40173-40174	Field infos operation contract.
+c76-90057	90057		Derive field info filename.
+c76-90058	90058-90059	11914,11925	Native field metadata read and write.
+c76-90060	90060,90063-90064	40172-40174	Guard field metadata writes and pass reads through.
+c76-90061	90061-90062		Access delegate.
+c76-90065	90065-90070		Empty reader allocation, failure order and real file fixtures.
+c76-90071	90071-90072	40147	Shared fault draws and I/O errors.
+c76-90073	90073	40147	Construct installed codec using shared seed.
+c76-90074	90074-90079	40150-40152,40154-40155,40157	Supply installed writer factories.
+c76-90080	90080	40161,40163,40166-40171,40174,40222	Combined native write guard in place of nested component wrappers.
+c76-90081	90081-90082	40225-40226	Stored writer creation and fault guard.
+c76-90083	90083-90088	40227,40229-40238	Installed stored document and field events.
+c76-90089	90089-90090	40243-40244	Guard term vector creation and dispatch.
+c76-90091	90091-90100	40246-40256	Installed term vector writes and close.
+c76-90101	90101-90103	40180,40182-40184	Installed norms consumer and close.
+c76-90104	90104-90109	40186,40188-40192	Installed point write, merge and close guards.
+c76-90110	90110-90113	10322,40215,40217-40219	Installed postings write, merge and close.
+c76-90114	90114	40177	Installed live docs write guard.
+c76-90115	90115-90117	40176-40178	Live docs delegation contract.
+c76-90118	90118-90119		Directory error conversion and file naming.
+c76-90120	90120-90122	11621-11622,11625,11627	Native live bits and deletion file list.
+c76-90123	90123-90126	40175-40178	Cranky wrapper guards only writes.
+c76-90127	90127-90134		Live document fixtures and error ordering.
+c76-90135	90135-90138		Norms delegate and guard ordering.
+c76-90139	90139-90145		Native norms failures, output closure and invalid values.
+c76-90146	90146		Norms error adaptation.
+c76-90147	90147-90150	40180-40181,40183-40184	Norms consumer and factory interfaces.
+c76-90151	90151	40179	Construct cranky norms wrapper.
+c76-90152	90152-90153,90157-90158		Access backing components.
+c76-90154	90154-90156	40180-40182	Guard writer and pass producer through.
+c76-90159	90159-90160	40183-40184	Add-field precheck and post-close fault injection.
+c76-90161	90161-90162	11664,11678	Read norms and verify native integrity.
+c76-90163	90163		Build norms file name.
+c76-90164	90164-90165	11634-11635	Native norms consumer and producer.
+c76-90166	90166-90167	11629-11630	Native norms writes and close.
+c76-90168	90168-90175		Streaming point source capacity and error fixtures.
+c76-90176	90176-90179		Native point opening and cleanup failures.
+c76-90180	90180-90187		Merge validation, deletion, field numbering and map fixtures.
+c76-90188	90188-90190		Output failure precedence and closure.
+c76-90191	90191-90192	40189-40195	Common point error and probabilistic guard.
+c76-90193	90193-90196	16789,16793-16795	Visitor callbacks including capacity hint.
+c76-90197	90197-90205	16780-16788	Point tree contract.
+c76-90206	90206-90213	16779,16802-16808	Point values tree, bounds, shape and counts.
+c76-90214	90214-90216	10498-10499,40194-40195,40213	Point reader operations.
+c76-90217	90217	11697	Native optimized merge eligibility.
+c76-90218	90218-90221	10502,10504,10527-10528	Point writer operation contract.
+c76-90222	90222-90223	40186-40187	Point format factory interface.
+c76-90224	90224	40185	Configure cranky point format.
+c76-90225	90225-90226,90230-90231,90237-90238		Expose backing point components.
+c76-90227	90227-90228	40186-40187	Wrap point reader and writer factories.
+c76-90229	90229	40188	Construct point writer wrapper.
+c76-90232	90232-90235	40189-40192	Point write, finalization, merge and close guard order.
+c76-90236	90236,90239-90241	40193-40195,40213	Point reader creation, wrapped values, integrity and close.
+c76-90242	90242-90249	40196,40206-40212	Cranky point values tree and metadata.
+c76-90250	90250-90253	40197-40200	Cranky tree clone and navigation.
+c76-90254	90254-90258	40201-40205	Cranky tree bounds, counts and visitor dispatch.
+c76-90259	90259-90261	11686-11688	Lucene90 point reader field, integrity and close.
+c76-90262	90262	11697	Native merge source exposure.
+c76-90263	90263-90271	11686,16779,16802-16808	Expose BKD metadata and native tree as point values.
+c76-90272	90272-90275	16789,16793-16795	Bridge BKD intersection callbacks.
+c76-90276	90276-90284	16780-16788	Native tree movement and visits.
+c76-90285	90285	11682-11683	Derive points file name.
+c76-90286	90286-90287	11682-11683,11685,11689-11692	Create native points outputs and reader.
+c76-90288	90288-90290	11693,11698	Validate writer state and publish BKD fields.
+c76-90291	90291-90293	11694-11696	Point additions from intersect visitor.
+c76-90294	90294-90300	11697	Buffer one merge leaf per source and stream mapped points.
+c76-90301	90301-90304	11693,11697-11699	Write fields, finish, native or generic merge and close.
+c76-90305	90305-90312		Postings segment construction, integrity and recoverable errors.
+c76-90313	90313-90318		Merge event order and optional norms callback fixtures.
+c76-90319	90319-90320	40215,40218-40219	Error and fault probability helper.
+c76-90321	90321-90323	10321	Materialize and sort owned posting fields.
+c76-90324	90324-90325	10325-10326	Fields producer integrity and close.
+c76-90326	90326-90327	10486	Norms source contract and implementation.
+c76-90328	90328-90330	10321-10323	Consumer write, close and merge contract.
+c76-90331	90331	10322	Mapped postings materialization for inherited merge.
+c76-90332	90332-90334	10532-10534	Postings format contract.
+c76-90335	90335,90338	40214	Cranky postings construction and delegated name.
+c76-90336	90336-90337,90342-90343		Access delegated postings components.
+c76-90339	90339-90341	40215-40217	Guard and wrap consumer, pass producer through.
+c76-90344	90344-90345	40218-40219	Write and close fault order.
+c76-90346	90346	10980	Retrieve native posting output.
+c76-90347	90347-90349	10325-10326,10992	Materialize native postings, check and close.
+c76-90350	90350-90351	10981,10987	Native file lookup and header checking.
+c76-90352	90352-90354	10977-10981	Native postings format factories.
+c76-90355	90355-90356	10321,10323,11056	Concrete field write and close.
+c76-90357	90357		List native output files.
+c76-90358	90358-90363		Segment info callbacks, shared random state and native file fixtures.
+c76-90364	90364-90365	40221-40222	Segment metadata reader and writer contract.
+c76-90366	90366-90367	12177,12179	Native segment metadata operations.
+c76-90368	90368,90371-90372	40220-40222	Delegate segment reads and guard writes.
+c76-90369	90369-90370		Expose delegate.
+c76-90373	90373-90381		Throwing stored field writer.
+c76-90382	90382-90391		Stored field guard order, creation failures and abort fixtures.
+c76-90392	90392		Adapt stored field errors.
+c76-90393	90393-90401	10574-10583,10586,10597,40239-40240	Stored writer callback contract including data input.
+c76-90402	90402-90403	40224-40225	Stored format factory interface.
+c76-90404	90404	40223	Cranky stored format configuration.
+c76-90405	90405-90406,90410-90411		Expose underlying stored components.
+c76-90407	90407-90409	40224-40226	Reader passthrough and fault-injecting writer construction.
+c76-90412	90412	40230-40238	Shared pre-delegation guard.
+c76-90413	90413-90414	40230-40231	Document boundary events.
+c76-90415	90415-90416	40232-40238	Typed field overloads and separate data input path.
+c76-90417	90417-90421	40227-40229,40239-40240	Finalization, generic merge, close and resource reporting.
+c76-90422	90422-90425	10570,11752,11767,17874	Source document visits and integrity bridge.
+c76-90426	90426-90433	10587-10596	Merge visitor remaps fields and writes typed values.
+c76-90434	90434-90435	10584-10586	Ordered mapped stored document merge.
+c76-90436	90436-90438	11700-11703	Native stored format factories.
+c76-90439	90439-90444	11770-11772,11777-11783,11787	Native compressed document writes and output lifecycle.
+c76-90445	90445-90446	40239-40240	Resource delegation in concrete writer.
+c76-90447	90447-90458		Recording term vector writer and sample data.
+c76-90459	90459-90462		Proximity, sorted merge and lifecycle fixtures.
+c76-90463	90463-90464		Term vector I/O error adaptation.
+c76-90465	90465-90468	10602,17953,40242-40243	Term vector format and reader operations.
+c76-90469	90469-90477	10606-10613,10619	Writer document, field and term event contract.
+c76-90478	90478	40256	Memory usage hook.
+c76-90479	90479,90481-90482	10614	Default proximity decoding and occurrence addition.
+c76-90480	90480,90483-90484	10615-10618	Replay merged term vectors through writer callbacks.
+c76-90485	90485	40241	Configure cranky term vectors.
+c76-90486	90486,90490-90491		Access wrapped vector components.
+c76-90487	90487-90488	40242-40243	Pass reader through and guard writer.
+c76-90489	90489	40244	Create fault-injecting vector writer.
+c76-90492	90492	40257	Report child resources.
+c76-90493	90493	40245-40255	Shared event guard.
+c76-90494	90494-90500	40248-40254	Document, field, term and position guards.
+c76-90501	90501-90503	40246-40247,40256	Finish, close and memory reporting.
+c76-90504	90504-90505	40245,40255	Proximity and merge entry guards.
+c76-90506	90506-90508	9152,9155,9206	SimpleText read and integrity.
+c76-90509	90509-90510	9150-9151	SimpleText term vector factories.
+c76-90511	90511-90518	9207-9211,10607,10609,10611	SimpleText event writer.
+c76-90519	90519-90521	9212-9213,9217	SimpleText finalization, close and memory.
+c76-90522	90522	40261,40264	Seeded writer and reader choice.
+c76-90523	90523-90524	40262-40263	Random gap selection across fields.
+c76-90525	90525-90528	40258-40260	Mock random initialization and seed draw.
+c76-90529	90529-90530	40261,40264	Selected writer and seed-driven reader.
+c76-90531	90531-90534	40258,40264	Long-lived dictionary registry and seed extension.
+c76-90535	90535-90537	40261,40264	Dictionary and postings file routing.
+c76-90538	90538	10535	Format display.
+c76-90539	90539-90541		Seed sequence, gap stream and optional file controls.
+c76-90542	90542-90543	10148,10536	Register test format names for lookup rather than Java SPI discovery.
+c76-90544	90544-90549		RAM postings, malformed input and format lifetime fixtures.
+c76-90550	90550	40288,40297	Validate UTF8 terms and form UTF16 dictionary ordering keys.
+c76-90551	90551-90553	40265,40315-40316	RAMOnly format and id-backed reader and writer.
+c76-90554	90554-90557	40266-40268,40270	Field traversal, terms and integrity.
+c76-90558	90558-90559	40284-40285,40315	Writer token and input routing.
+c76-90560	90560-90561	40285,40287-40294	Validate options and materialize complete postings.
+c76-90562	90562-90570	40272-40280	Terms enumeration, aggregate statistics and capabilities.
+c76-90571	90571-90574	40295-40297,40300	Term cursor, next and seek ceiling.
+c76-90575	90575-90577	40301-40303	Frequency statistics and postings retrieval.
+c76-90578	90578-90583	40305-40309,40314	Document navigation and frequency.
+c76-90584	90584-90587	40310-40313	Positions, offsets and payload.
+c76-90588	90588-90591	40315-40316	Dictionary adapter naming, errors and file extensions.
+c76-90592	90592-90593	40315-40316	Write and resolve token through dictionary adapter.
+c76-90594	90594-90596	40316	Bypass disk postings and expose RAM postings through reader trait.
+c76-90597	90597		Dictionary fallback fixture.
+c76-90598	90598	41657-41660	Install selected codec mappings in native writer.
+c76-90599	90599,90602	41661	Format choice descriptions.
+c76-90600	90600-90601,90603	41655-41656	Shared field mapping cache and instance storage.
+c76-90604	90604	41655-41656	Choose stable field-specific formats.
+c76-90605	90605-90607	41659-41660	Retain native postings and doc values instances.
+c76-90608	90608-90609	41662	BKD construction settings.
+c76-90610	90610	41663	Randomized split selection.
+c76-90611	90611	41649	Random points writer factory.
+c76-90612	90612		Random codec display fixture.
+c76-90613	90613-90614		ROT13 damaged blocks, encoding flags and optional files.
+c76-90615	90615-90616	40317-40318	Add or discard seven-byte prefix and shift wrapped bytes.
+c76-90617	90617-90618	40319-40322	Untracked block transform and decoder.
+c76-90619	90619	40325	Reset shared encoding flags.
+c76-90620	90620		Snapshot atomic encoding indicators.
+c76-90621	90621-90622	40330-40335	Track block transform and write together.
+c76-90623	90623	40328,40332,40341	Track dictionary encoding for both formats.
+c76-90624	90624	40329,40331,40342	Track field metadata encoding.
+c76-90625	90625	40338	Tracked block decoder.
+c76-90626	90626-90628	40323-40324	Configure uniform split format with recorded dictionary setting.
+c76-90629	90629-90630	40326-40327,40336-40337	Uniform split consumer and producer with separate posting inputs.
+c76-90631	90631-90632	40323-40324	Register uniform split dictionary with writer.
+c76-90633	90633-90635	40339-40340,40343	Shared-terms variant and factories.
+c76-90636	90636-90637	40339	Shared-terms registration adapter.
+c76-90638	90638-90639	40336,40343	Load file parts by extension.
+c76-90640	90640-90641	10535	Format descriptions.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -9219,6 +10010,158 @@ d75-92383	92383	42405	Fixed layout corpus fixture.
 d75-92384	92384-92386	41668-41673	Random index writing for search fixtures.
 d75-92387	92387-92389	41695,41701	Read back segments and numeric values.
 d75-92390	92390-92391	42163,42405	Open searcher for fixture or custom similarity.
+d76-90822	90822-90825		Callback trace and value probes.
+d76-90826	90826-90841		Spy DV iterators for movement and typed reads.
+d76-90842	90842-90849		Callback order state transition and error assertions.
+d76-90850	90850	40549	Leaf setup and counts.
+d76-90851	90851-90854	40549,40714-40721	Delegate and field metadata checks.
+d76-90855	90855-90857,90859	40549	Reader counts leaves and fields.
+d76-90858	90858,90874	40728-40729	Cache identity forwarding.
+d76-90860	90860	40725	Live docs accessor only.
+d76-90861	90861	40550	Asserting terms lookup.
+d76-90862	90862-90867	40714-40718,40720	DV and norms wrappers.
+d76-90868	90868	40721	Point wrapper.
+d76-90869	90869-90870		Vector values delegation distinct from nearest vector search.
+d76-90871	90871	40552,40555	Stored document dispatch.
+d76-90872	90872	40551,40558	Term vector dispatch.
+d76-90873	90873,90876-90877		Index sort singleton and integrity delegation.
+d76-90875	90875	40719	Skipper lookup.
+d76-90878	90878-90879	40544-40546	Directory leaf wrapping.
+d76-90880	90880-90882	40562-40563,40569	Terms construction iteration and intersection.
+d76-90883	90883-90886	40566-40568	Size and aggregate term statistics.
+d76-90887	90887-90890	40562	Term capability forwarding.
+d76-90891	90891-90892	40564-40565	Term extrema.
+d76-90893	90893-90896	40571,40574,40578	Cursor state iteration and current term.
+d76-90897	90897-90898	40580-40581	Seek ceil and exact.
+d76-90899	90899-90900	40576-40577	Current frequencies.
+d76-90901	90901-90902	40572-40573	Postings and impacts creation.
+d76-90903	90903-90906	40575,40579,40583-40584	Ordinal and state seeks.
+d76-90907	90907-90911	40587-40589,40591-40592	Validate postings initialization and positions.
+d76-90912	90912-90914	40588-40590	Document movement.
+d76-90915	90915		Forward postings cost.
+d76-90916	90916-90920	40591-40595	Frequency position offset and payload.
+d76-90921	90921-90925	40600,40608-40611	Impacts cursor creation and movement.
+d76-90926	90926-90930	40603-40607	Impacts position payload and frequency.
+d76-90931	90931-90932	40601-40602	Shallow advance and impacts retrieval.
+d76-90933	90933-90941	40617-40620,40623,40628-40631,40634,40639-40642,40645,40652-40655,40658,40663-40666,40669	Shared DV state machine including exact advance and cost.
+d76-90942	90942-90943	40616,40624	Numeric reader and current value.
+d76-90944	90944-90945	40627,40635	Binary reader and current bytes.
+d76-90946	90946-90950	40638,40646-40649	Sorted ord lookup and cardinality.
+d76-90951	90951-90953	40650-40651,40659-40660	Sorted numeric count and per-value access.
+d76-90954	90954	40659-40660	Batched values access.
+d76-90955	90955-90957	40661-40662,40670-40671	Sorted set count and next ordinal.
+d76-90958	90958	40670-40671	Batched ordinals.
+d76-90959	90959-90961	40672-40674	Sorted set lookups and count.
+d76-90962	90962-90966	40675-40678	Skipper lifecycle level validation and advance.
+d76-90967	90967-90975	40679-40687	Skipper ranges counts and global extrema.
+d76-90976	90976		Boxed skipper clone.
+d76-90977	90977-90979	40688-40690	Point wrapper and stats checks.
+d76-90980	90980-90981	40691,40707-40708	Direct intersection and estimate rather than tree navigation.
+d76-90982	90982-90988	40692-40698	Point bounds dimensions size and count.
+d76-90989	90989-90992	40709,40712-40713	Visitor construction budget and containment checks.
+d76-90993	90993-90997	40710-40713	Cell comparison visits and growth.
+d76-91544	91544-91553	41361-41362	Fixed field type definitions and term vector options.
+d76-91554	91554-91558	41361-41362	Build field groups values and document.
+d76-91559	91559-91562	41363-41366	Write count and construct helper documents.
+d76-91563	91563-91567	42811-42813	Configuration knobs and separate RNG streams.
+d76-91568	91568-91571	42796-42799,43068	Rare and bounded random choices.
+d76-91572	91572-91576	42813	Memory units and policy access.
+d76-91577	91577	42828	Mutable configuration changes.
+d76-91578	91578	42823	Random policy configuration.
+d76-91579	91579	42818,42822,42825-42827	Log merge variants.
+d76-91580	91580	42819,42824	Tiered settings.
+d76-91581	91581	42820-42821	Alcoholic policy construction.
+d76-91582	91582	42815-42817	Choose random policy.
+d76-91583	91583-91586	42811-42813	Build and apply test writer configuration.
+d76-91587	91587-91588	42931	Detect merge policy kind.
+d76-91589	91589	42931	Nightly bounds.
+d76-91590	91590	42828	Mutate live writer configuration.
+d76-91591	91591-91592	41230-41232	Inverted write format and consumer.
+d76-91593	91593-91595	41233	Walk and check incoming postings.
+d76-91596	91596	41233	Merge through consumer.
+d76-91597	91597	41234	Close consumer.
+d76-91598	91598-91600	41230	Inverted write driver document construction and test.
+d76-91801	91801	41621	Random candidate shuffle.
+d76-91802	91802,91804	41395-41396	Force-only policy construction and ordinary merge suppression.
+d76-91803	91803,91805-91815	41395	Delegate remaining merge policy operations and settings.
+d76-91816	91816-91817	40536-40537	Alcoholic policy setup and fixed offset hour.
+d76-91818	91818	41619	Random stream lock.
+d76-91819	91819-91820	41619-41620	Mock random setup and nonbulk toggle.
+d76-91821	91821	41626	Random one merge choice.
+d76-91822	91822-91826	41621-41625	Choose normal forced deletes flush and compound merges.
+d76-91827	91827-91828	41625	Access compound settings.
+d76-91829	91829-91830	41626-41627	Random merge constructor and reader wrapping.
+d76-91831	91831-91832	41630-41634	Reverse document order and remap IDs.
+d76-91833	91833-91835	41640-41643	Per thread primary key construction lookup and reopen.
+d76-91836	91836	41640	Document base accessor.
+d76-91837	91837-91839	41644-41647	Track nested point cells on compare.
+d76-91840	91840-91846		Random codec selection fixtures.
+d76-91847	91847-91851	41657-41658,41661	Codec names split seed and diagnostics.
+d76-91852	91852-91854	41655-41656	Java field hash shuffle and selection.
+d76-91855	91855-91856	41657-41658	Random codec setup with exclusion list.
+d76-91857	91857-91862	41657-41660	Installed formats names exclusions and seed access.
+d76-91863	91863-91864		Mapping counters.
+d76-91865	91865-91866	41655-41656	Per field postings and DV selection.
+d76-91867	91867	41648	Points format selection.
+d76-91868	91868	41664-41666,41668	Writer environment.
+d76-91869	91869-91872	41668-41672	Random writer constructors and configuration.
+d76-91873	91873-91879	41672	Expose writer source config counters and test stream.
+d76-91880	91880-91881	41700,42828	Random merge setting and live changes.
+d76-91882	91882-91883	41673,41680	Document and group addition.
+d76-91884	91884-91885	41678-41679	Random flush commit and sequential buffers.
+d76-91886	91886-91889	41681-41683	Soft delete decisions and updates.
+d76-91890	91890	41684-41685	Index addition.
+d76-91891	91891-91893	41686-41688	Numeric binary and general DV updates.
+d76-91894	91894-91895	41689-41690	Delete by term and query.
+d76-91896	91896-91898	41691-41692,41694	Commit options and delete all.
+d76-91899	91899,91904-91906	41695,41701	Reader options NRT and soft delete field.
+d76-91900	91900	41696-41697	Force merge deletes.
+d76-91901	91901-91903	41698-41700	Random force merge controls.
+d76-91907	91907-91909	41702-41703,41708	Close merge and flush.
+d76-91910	91910	41752,41758	Synthetic norm for doc.
+d76-91911	91911-91915	41760	Options index features and flags.
+d76-91916	91916-91917	41711-41712	Seed postings generation.
+d76-91918	91918-91925	41713-41721	Document frequency positions offsets payload and advance.
+d76-91926	91926-91927	41710	Tester construction and seed setup.
+d76-91928	91928	41750	Explicit documents transpose postings instead of FieldsConsumer input.
+d76-91929	91929-91931	41764-41766	Field and threaded or single terms verification.
+d76-91932	91932-91938	41760	Enum verification bitsets blocks impact levels and competition.
+d76-91939	91939-91942	41765	Byte automaton and UTF8 test helpers.
+d76-91943	91943-91950		Replay threading flags and impact fixtures.
+d76-91951	91951-91958	40540,41369-41373,41393-41394	Leaf view defaults shared by wrappers.
+d76-91959	91959-91962	40539-40540,40543	All deleted reader and cache behavior.
+d76-91963	91963-91965	41367-41368,41387	Field filter inclusion and display.
+d76-91966	91966-91972	41374-41380	Filter stored visitor callbacks.
+d76-91973	91973-91979	41368-41373,41393-41394	Field metadata stored docs vectors and cache.
+d76-91980	91980-91981	41606,41615	Shuffle metadata and renumber fields.
+d76-91982	91982-91988	41607-41614	Mismatched typed visitor.
+d76-91989	91989	41577,41603	Shared document remapping.
+d76-91990	91990	41601	Remap term vector metadata.
+d76-91991	91991-91994	41600-41603	Mismatched leaf constructor fields and document.
+d76-91995	91995	41601	Leaf vector projection.
+d76-91996	91996-91999	41568-41569,41572,41577	Mismatched codec constructor fields and document.
+d76-92000	92000	41569	Codec term vector view.
+d76-92001	92001-92002	41595-41598	Wrap mismatched directory leaves.
+d76-92003	92003,92008	41635,41637-41638	Own cache key setup and accessor.
+d76-92004	92004-92007,92009-92010	41637	Composite view and child reader accessors.
+d76-92011	92011-92015	41768-41769	Suppressing scheduler configuration and diagnostics.
+d76-92016	92016	41768-41769	Handle exception and inspect cause chain.
+d76-92017	92017-92019	41768	Suppression on merge sync and close.
+d76-92020	92020-92032		Scheduler source error and cause chain fixtures.
+d76-92033	92033-92034		Thread error text and locking.
+d76-92035	92035-92036	41783,41788	Warm and read test documents.
+d76-92037	92037-92039	41776-41779,41782-41783	98cec2656 documents mutable writer constraint. Rust 127,192-202,1008-1029 shares one writer lock among indexers while search can overlap. Java 115-135,140-151,262-343 callers issue writes directly. Revisit concurrency coverage only.
+d76-92040	92040-92042	41770,41776-41777,41780	Subdocument batches and deletions.
+d76-92043	92043-92046	41771	Current reader and searcher access.
+d76-92047	92047-92050	41771,41774	Searcher manager refresh and currency.
+d76-92051	92051-92054	41772,41774,41786	Manager setup reopen loop and final acquisition.
+d76-92055	92055-92056	41788	Diagnostics and merge checks.
+d76-92057	92057-92059	41784-41785	Launch and run search threads.
+d76-92060	92060	41774	NRT search loop.
+d76-92061	92061-92065	41774,41788	Join workers retry reopens and scoped searcher access.
+d76-92066	92066-92067	41790-41791	Execute query and smoke test.
+d76-92068	92068-92069	41788	Final verification and test lifecycle.
+d76-92070	92070-92075		Worker failure reopen and final state fixtures.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

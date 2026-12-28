@@ -25,7 +25,7 @@ bindings	integration	408	0	0	0	0	0	0	0	0	0
 classification	port	221	0	0	0	12	0	0	0	0	0
 codecs	extension	123	0	0	0	0	123	0	0	0	0
 codecs	harness	50	23	0	1273	102	50	23	0	1273	102
-codecs	port	5002	734	0	2	0	5002	734	0	2	0
+codecs	port	5029	707	0	2	0	5029	707	0	2	0
 compression	harness	0	0	0	38	25	0	0	0	38	18
 compression	integration	39	0	0	0	0	0	0	0	0	0
 compression	port	172	0	0	2	3	129	0	0	0	0
@@ -48,7 +48,7 @@ highlighter	harness	0	0	0	0	164	0	0	0	0	0
 highlighter	port	1561	0	0	0	125	0	0	0	0	0
 index	extension	697	0	0	0	0	367	0	0	0	0
 index	harness	12	2	0	1936	36	12	2	0	1936	17
-index	port	5674	1058	0	153	455	4678	1007	0	34	0
+index	port	5680	1052	0	153	455	4684	1001	0	34	0
 inference	harness	0	0	0	0	62	0	0	0	0	0
 inference	integration	230	0	0	0	0	0	0	0	0	0
 join	harness	0	0	0	53	2	0	0	0	53	2
@@ -91,14 +91,14 @@ store	harness	0	1	0	466	23	0	1	0	466	10
 store	port	851	5	0	33	321	539	0	0	0	0
 suggest	harness	0	0	0	30	54	0	0	0	30	0
 suggest	port	1193	1	0	0	98	32	0	0	0	0
-test-framework	harness	2588	33	0	70	5635	0	0	0	0	0
+test-framework	harness	7126	4	0	70	1126	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
 util	port	1429	38	0	36	1566	743	0	0	0	0
 vector-search	extension	1037	0	0	0	0	2	0	0	0	0
 vector-search	harness	0	0	0	283	181	0	0	0	283	4
-vector-search	port	1072	354	0	73	77	804	352	0	41	2
+vector-search	port	1076	350	0	73	77	808	348	0	41	2
 vector-search	unresolved	406	0	0	0	0	406	0	0	0	0
 vectorization	harness	0	18	0	25	0	0	18	0	25	0
 vectorization	port	284	37	0	0	203	143	0	0	0	0
