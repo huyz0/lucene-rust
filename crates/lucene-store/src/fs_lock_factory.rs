@@ -365,6 +365,7 @@ impl FsLockFactory for SimpleFsLockFactory {
             path: lock_file,
             creation_time,
             closed: AtomicBool::new(false),
+            closing: Mutex::new(()),
         }))
     }
 }
@@ -374,6 +375,9 @@ struct SimpleFsLock {
     path: PathBuf,
     creation_time: SystemTime,
     closed: AtomicBool,
+    /// `synchronized close()`: a second closer waits for the first and then
+    /// does nothing, rather than removing the next holder's file.
+    closing: Mutex<()>,
 }
 
 impl fmt::Debug for SimpleFsLock {
@@ -407,6 +411,7 @@ impl Lock for SimpleFsLock {
     /// lock if things have gone wrong, so it is validated first and any
     /// failure is a [`Error::LockReleaseFailed`].
     fn close(&self) -> Result<()> {
+        let _closing = crate::lock::lock_ignoring_poison(&self.closing);
         if self.closed.load(Ordering::Acquire) {
             return Ok(());
         }

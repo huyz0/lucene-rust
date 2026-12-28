@@ -65,13 +65,13 @@ pub fn writer_error(e: index_writer::Error) -> Status {
         | index_writer::Error::IndexSortChangedMidBuffer(_)
         | index_writer::Error::IndexSortWithBlocksAndNoParentField
         | index_writer::Error::BlocksWithIndexSortNeedParentField
-        | index_writer::Error::UnsortedReplacement
         | index_writer::Error::DocValuesUpdateOnIndexSortField { .. }
         | index_writer::Error::DuplicateDocValuesField(_)
         | index_writer::Error::MergeSortDisagreement { .. }
         | index_writer::Error::InvalidMergeRate(_)
         | index_writer::Error::InvalidMergeScheduler(_)
         | index_writer::Error::MergeAdmissionPolicy
+        | index_writer::Error::StoredOnlyUpdate
         | index_writer::Error::AddIndexes(_) => Status::InvalidArgument,
         // I/O, decode and corrupt-index failures; `MergeAbortedException` is an
         // `IOException` in Java.

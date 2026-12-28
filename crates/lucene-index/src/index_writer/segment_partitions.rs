@@ -201,13 +201,15 @@ impl IndexWriter<'_> {
 
     /// [`Self::flush`] for a writer holding buffers of other partitions: the
     /// active one first, then each set aside, each to its own segment with
-    /// its own deletes. A failure leaves the buffer that failed active and
-    /// the rest set aside.
+    /// its own deletes. The partition [`Self::set_buffer_partition`] named
+    /// stays the active one. A failure keeps the buffer that failed and the
+    /// rest.
     pub(super) fn flush_parked(&mut self) -> Result<()> {
+        let selected = self.pending_partition.clone();
         let mut rest = std::mem::take(&mut self.parked);
         let result = self.flush_buffers(&mut rest);
         self.parked = rest;
-        result
+        result.and(self.set_buffer_partition(selected.as_deref()))
     }
 
     fn flush_buffers(&mut self, rest: &mut Vec<ParkedBuffer>) -> Result<()> {

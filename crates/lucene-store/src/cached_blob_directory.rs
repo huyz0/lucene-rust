@@ -451,7 +451,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
     }
 
     /// Deletes the pending files no input is open over any more.
-    fn delete_pending(&self) -> Result<()> {
+    fn delete_pending(&self) {
         let ready: Vec<String> = lock_ignoring_poison(&self.pending)
             .iter()
             .filter(|n| !self.is_open(n))
@@ -459,14 +459,14 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
             .collect();
         for name in ready {
             self.forget(&name);
+            // A delete the store refuses stays pending, for the next retry.
             match self.blob.delete_file(&name) {
-                Ok(()) => {}
-                Err(e) if e.is_no_such_file() => {}
-                Err(e) => return Err(e),
+                Err(e) if !e.is_no_such_file() => {}
+                _ => {
+                    lock_ignoring_poison(&self.pending).remove(&name);
+                }
             }
-            lock_ignoring_poison(&self.pending).remove(&name);
         }
-        Ok(())
     }
 
     /// Opens `name`, decoded by the codec `codec` builds from its stored
@@ -1089,7 +1089,7 @@ impl<S: BlobStore + 'static> PageFiller for CachedFile<S> {
 
 impl<S: BlobStore + 'static> Directory for CachedBlobDirectory<S> {
     fn list_all(&self) -> Result<Vec<String>> {
-        self.delete_pending()?;
+        self.delete_pending();
         let forgets = self.forgets.load(Ordering::Acquire);
         let mut names = match self.store.list_with_sizes()? {
             Some(listed) => {
@@ -1162,7 +1162,7 @@ impl<S: BlobStore + 'static> Directory for CachedBlobDirectory<S> {
     }
 
     fn create_output(&self, name: &str) -> Result<FsIndexOutput> {
-        self.delete_pending()?;
+        self.delete_pending();
         if self.is_pending(name) {
             // Its old bytes are still being read from the store.
             return Err(Error::Io(std::io::Error::new(
@@ -1170,8 +1170,11 @@ impl<S: BlobStore + 'static> Directory for CachedBlobDirectory<S> {
                 format!("file \"{name}\" is pending delete and still open"),
             )));
         }
+        // Forgotten only once the name is this output's: a refused duplicate
+        // must leave the existing file's open readers protected.
+        let out = self.blob.create_output(name)?;
         self.forget(name);
-        self.blob.create_output(name)
+        Ok(out)
     }
 
     fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
@@ -1184,18 +1187,24 @@ impl<S: BlobStore + 'static> Directory for CachedBlobDirectory<S> {
 
     fn rename(&self, source: &str, dest: &str) -> Result<()> {
         self.refuse_pending(source)?;
-        self.delete_pending()?;
+        self.delete_pending();
         self.forget(dest);
         self.blob.store().copy(source, dest)?;
+        // The copy may have replaced a file still pending delete.
+        lock_ignoring_poison(&self.pending).remove(dest);
         self.blob.bundle_move(source, dest);
-        self.delete_file(source)?;
+        // `dest` is published: a source that cannot be deleted now is left
+        // pending, not reported as a rename that did not happen.
+        if self.delete_file(source).is_err() {
+            lock_ignoring_poison(&self.pending).insert(source.to_string());
+        }
         self.blob.bundle_publish(dest);
         Ok(())
     }
 
     fn delete_file(&self, name: &str) -> Result<()> {
         self.refuse_pending(name)?;
-        self.delete_pending()?;
+        self.delete_pending();
         if self.is_open(name) {
             if !self.store.exists(name)? {
                 return Err(Error::no_such_file(name));
@@ -1216,7 +1225,7 @@ impl<S: BlobStore + 'static> Directory for CachedBlobDirectory<S> {
     }
 
     fn pending_deletions(&self) -> Result<BTreeSet<String>> {
-        self.delete_pending()?;
+        self.delete_pending();
         Ok(lock_ignoring_poison(&self.pending).clone())
     }
 }
@@ -1225,7 +1234,7 @@ impl<S: BlobStore + 'static> Drop for CachedBlobDirectory<S> {
     /// Deletes the pending files whose inputs are closed by now, as
     /// `FSDirectory.close` retries its pending deletes.
     fn drop(&mut self) {
-        let _ = self.delete_pending();
+        self.delete_pending();
     }
 }
 

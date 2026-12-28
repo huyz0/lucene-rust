@@ -7299,33 +7299,43 @@ fn a_fully_deleted_segment_is_dropped_exactly_where_real_lucene_drops_it() {
 /// able to keep a segment the *hard* delete count has written off.
 #[test]
 fn keep_fully_deleted_segments_suppresses_the_drop() {
-    let tmp = tempdir("keep-fully-deleted");
-    let dir = FsDirectory::open(&tmp);
-    let mut writer = seq_writer(&dir);
-    writer.set_merge_policy(Some(MergePolicyConfig {
+    // A merge would drop the emptied segment by the other route
+    // (`execute_merge`'s zero-live-document check), so keep the policy from
+    // proposing one.
+    let config = MergePolicyConfig {
         keep_fully_deleted_segments: true,
-        // A merge would drop the emptied segment by the other route
-        // (`execute_merge`'s zero-live-document check), so keep the policy
-        // from proposing one.
         max_merged_segment_size: 0,
         ..MergePolicyConfig::default()
-    }));
-    writer.add_document(doc_with_body("a", "shared")).unwrap();
-    writer.add_document(doc_with_body("b", "shared")).unwrap();
-    writer.flush().unwrap();
-    writer
-        .delete_documents_by_term(&[body_term("shared")])
-        .unwrap();
-    writer.add_document(doc_with_body("c", "other")).unwrap();
-    let infos = writer.commit().unwrap().clone();
+    };
+    for pluggable in [false, true] {
+        let tmp = tempdir("keep-fully-deleted");
+        let dir = FsDirectory::open(&tmp);
+        let mut writer = seq_writer(&dir);
+        if pluggable {
+            writer.set_merge_policy(None);
+            writer.set_pluggable_merge_policy(Some(std::sync::Arc::new(
+                merge_policy::api::TieredMergePolicy::new(config.clone()),
+            )));
+        } else {
+            writer.set_merge_policy(Some(config.clone()));
+        }
+        writer.add_document(doc_with_body("a", "shared")).unwrap();
+        writer.add_document(doc_with_body("b", "shared")).unwrap();
+        writer.flush().unwrap();
+        writer
+            .delete_documents_by_term(&[body_term("shared")])
+            .unwrap();
+        writer.add_document(doc_with_body("c", "other")).unwrap();
+        let infos = writer.commit().unwrap().clone();
 
-    assert_eq!(
-        infos.segments.len(),
-        2,
-        "the emptied segment must be kept when the policy says so"
-    );
-    assert_eq!(infos.segments[0].del_count, 2);
-    assert_eq!(visible_ids(&dir, &infos), vec!["c"]);
+        assert_eq!(
+            infos.segments.len(),
+            2,
+            "the emptied segment must be kept when the policy says so"
+        );
+        assert_eq!(infos.segments[0].del_count, 2);
+        assert_eq!(visible_ids(&dir, &infos), vec!["c"]);
+    }
 }
 
 #[test]
@@ -9762,6 +9772,16 @@ fn set_vector_field_validates_its_field() {
         Err(Error::UnsupportedVectorField(_, 0))
     ));
     writer.set_vector_field(Some("v")).unwrap();
+    // A refused field takes nothing from the one buffered vectors are for.
+    assert!(writer.set_vector_field(Some("missing")).is_err());
+    assert_eq!(writer.cfg.vector_fields.len(), 1);
+    writer.set_max_docs(1);
+    let add = |w: &mut IndexWriter<'_>| {
+        w.add_document_with_vectors(doc("a"), vec![DocumentVector::float32("v", vec![1.0; 4])])
+    };
+    add(&mut writer).unwrap();
+    assert!(matches!(add(&mut writer), Err(Error::TooManyDocs(1))));
+    assert_eq!(writer.pending_doc_count(), 1);
     assert!(matches!(
         writer.add_vector_field("v"),
         Err(Error::DuplicateVectorField(_))
@@ -10109,7 +10129,7 @@ fn read_index_sort(dir: &FsDirectory, sci: &SegmentCommitInfo) -> Option<Vec<Ind
 
 /// Reads back one NUMERIC doc-values column of a *freshly flushed*
 /// segment (no doc-values generation), in doc order.
-fn read_base_numeric_column(
+pub(crate) fn read_base_numeric_column(
     dir: &FsDirectory,
     sci: &SegmentCommitInfo,
     field_number: i32,
@@ -11882,7 +11902,7 @@ fn a_replacement_outside_the_buffer_is_refused_under_an_index_sort() {
     let err = writer
         .update_document_with_sources(&[], "id", b"a", row.clone())
         .unwrap_err();
-    assert!(err.to_string().contains("index sort"), "{err}");
+    assert!(matches!(err, Error::StoredOnlyUpdate), "{err}");
     assert!(writer.segment_infos().segments.is_empty());
     // The writer goes on as it was: the sort can be set again.
     writer.set_index_sort(Some(&sort)).unwrap();
@@ -12910,4 +12930,69 @@ fn a_document_past_the_position_limit_is_refused() {
     );
     writer.add_document(doc(&["a", "b"])).unwrap();
     assert_eq!(writer.pending_doc_count(), 1);
+}
+
+/// The immediate update holds `max_docs` like the buffered one, before it
+/// writes anything.
+#[test]
+fn an_update_with_sources_holds_the_document_limit() {
+    let tmp = tempdir("update-limit");
+    let dir = FsDirectory::open(&tmp);
+    let fields = vec![stored_only_field("id", 0)];
+    let mut w = IndexWriter::open(&dir, fields, "Lucene104", version()).unwrap();
+    w.set_max_docs(1);
+    w.add_document(doc("a")).unwrap();
+    w.commit().unwrap();
+    let before = dir.list_all().unwrap();
+    let refused = w
+        .update_document_with_sources(&[], "id", b"a", doc("b"))
+        .unwrap_err();
+    assert!(matches!(refused, Error::TooManyDocs(1)), "{refused}");
+    assert_eq!(dir.list_all().unwrap(), before);
+}
+
+/// A with-sources update or delete that fails after writing live docs
+/// deletes them: the retry writes the same generation.
+#[test]
+fn a_failed_commit_with_sources_can_be_retried() {
+    struct RefuseOnce(std::sync::atomic::AtomicBool);
+    impl lucene_store::directory::FsFaults for RefuseOnce {
+        fn check_delete(&self, _: &std::path::Path) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn check_rename(&self, _: &std::path::Path, _: &std::path::Path) -> std::io::Result<()> {
+            if self.0.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                return Err(std::io::Error::other("disk full"));
+            }
+            Ok(())
+        }
+    }
+    let fx = open_fixture();
+    for update in [false, true] {
+        let tmp = tempdir("retry-with-sources");
+        let faults = std::sync::Arc::new(RefuseOnce(true.into()));
+        let dir = FsDirectory::open(&tmp).with_fs_faults(faults);
+        let mut w = writer_seeded_with_fixture(&dir, &fx, vec![stored_only_field("id", 0)]);
+        let sources = [SegmentDeleteSource {
+            segment_name: "_0",
+            fields: &fx.fields,
+            doc_in: None,
+            live_docs: None,
+            max_doc: fx.max_doc,
+        }];
+        let run = |w: &mut IndexWriter| {
+            if update {
+                w.update_document_with_sources(&sources, "id", b"id0", doc("r"))
+                    .map(|_| ())
+            } else {
+                w.delete_documents_with_sources(&sources, "id", b"id0")
+                    .map(|_| ())
+            }
+        };
+        let before = dir.list_all().unwrap();
+        assert!(run(&mut w).is_err());
+        assert_eq!(dir.list_all().unwrap(), before);
+        run(&mut w).unwrap();
+        assert_eq!(w.segment_infos().segments[0].del_count, 1);
+    }
 }

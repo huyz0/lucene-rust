@@ -1128,11 +1128,7 @@ fn is_live(live_docs: Option<&lucene_util::fixed_bit_set::FixedBitSet>, doc: i32
 }
 
 /// Stored-fields doc count vs `.si`'s declared `doc_count`. Skipped (not
-/// failed) if the segment has no stored-fields files at all -- a
-/// stored-fields-less segment is not itself a defect this check is
-/// responsible for catching (nothing in this port's scope writes such a
-/// segment, but a hand-built or externally-produced one legitimately
-/// could).
+/// failed) if the segment of another codec than Lucene's has no such files.
 fn check_stored_fields_doc_count(
     dir: &dyn Directory,
     commit: &SegmentCommitInfo,
@@ -1144,6 +1140,15 @@ fn check_stored_fields_doc_count(
     let fdm_name = si.files.iter().find(|f| f.ends_with(".fdm"));
     let (fdt_name, fdx_name, fdm_name) = match (fdt_name, fdx_name, fdm_name) {
         (Some(t), Some(x), Some(m)) => (t, x, m),
+        // Every Lucene codec's segments have them, a field stored or not:
+        // `SegmentCoreReaders` opens them unconditionally.
+        (None, None, None) if commit.codec_name.starts_with("Lucene") => {
+            checks.push(Check::fail(
+                "stored_fields.doc_count_matches_si",
+                "segment has no stored-fields files",
+            ));
+            return;
+        }
         (None, None, None) => return,
         _ => {
             checks.push(Check::fail(
@@ -2248,34 +2253,6 @@ fn check_doc_id_runs(cursor: &mut postings::LazyDocsCursor<'_>) -> Result<(), St
     Ok(())
 }
 
-/// `ImpactsEnum.getImpacts()` of the Lucene104 `BlockImpactsEnum`, as
-/// `(getDocIdUpTo(level), getImpacts(level))` per level: level 0 is the
-/// current block's (a tail block, whose extent is unknown, answers
-/// `(MAX_VALUE, 1)`), level 1 the current level-1 span's when the term has
-/// one; a field without frequencies has the one level `(1, 1)` up to
-/// `NO_MORE_DOCS`.
-fn impacts_levels(
-    cursor: &mut postings::LazyDocsCursor<'_>,
-    has_freqs: bool,
-) -> Vec<(i32, Vec<postings::Impact>)> {
-    let dummy = |freq| vec![postings::Impact { freq, norm: 1 }];
-    if !has_freqs {
-        return vec![(postings::NO_MORE_DOCS, dummy(1))];
-    }
-    let level0_up_to = cursor.level0_last_doc_id();
-    let level0 = if level0_up_to == postings::NO_MORE_DOCS {
-        dummy(i32::MAX)
-    } else {
-        cursor.level0_impacts().to_vec()
-    };
-    let mut levels = vec![(level0_up_to, level0)];
-    let level1_up_to = cursor.level1_last_doc_id();
-    if level1_up_to != postings::NO_MORE_DOCS {
-        levels.push((level1_up_to, cursor.level1_impacts().to_vec()));
-    }
-    levels
-}
-
 /// Java: `CheckIndex.checkImpacts(impacts, lastTarget)`, over owned impact
 /// snapshots. Shared by this index checker and the test framework's asserting
 /// impacts iterator. Equal level bounds are allowed.
@@ -2364,16 +2341,6 @@ pub fn check_impacts(
     Ok(())
 }
 
-/// The largest frequency the impacts allow up to `max`: that of the first
-/// level reaching it, `MAX_VALUE` when none does.
-fn max_freq_up_to(levels: &[(i32, Vec<postings::Impact>)], max: i32) -> i32 {
-    levels
-        .iter()
-        .find(|(up_to, _)| *up_to >= max)
-        .and_then(|(_, impacts)| impacts.last())
-        .map_or(i32::MAX, |i| i.freq)
-}
-
 /// `String.hashCode()`, which Java's impacts walk derives its targets from.
 fn java_string_hash(s: &str) -> i32 {
     s.encode_utf16()
@@ -2417,7 +2384,7 @@ fn check_term_impacts<'d>(
         }
         if doc > max {
             cursor.advance_shallow(doc).map_err(|e| e.to_string())?;
-            let levels = impacts_levels(&mut cursor, has_freqs);
+            let levels = postings_check::impacts_levels(&mut cursor, has_freqs);
             check_impacts(&levels, doc)?;
             max = levels[0].0;
             max_freq = levels[0].1.last().map_or(0, |i| i.freq);
@@ -2446,9 +2413,9 @@ fn check_term_impacts<'d>(
             let hashed = hash.wrapping_mul(31).wrapping_add(target) & 0x1ff;
             max = target.wrapping_add(hashed.min(NO_MORE.wrapping_sub(target)));
             cursor.advance_shallow(target).map_err(|e| e.to_string())?;
-            let levels = impacts_levels(&mut cursor, has_freqs);
+            let levels = postings_check::impacts_levels(&mut cursor, has_freqs);
             check_impacts(&levels, doc)?;
-            max_freq = max_freq_up_to(&levels, max);
+            max_freq = postings_check::max_freq_up_to(&levels, max);
         }
         doc = if advance {
             cursor.advance(target)
@@ -2480,9 +2447,9 @@ fn check_term_impacts<'d>(
             let hashed = hash.wrapping_mul(31).wrapping_add(doc) & 0x1ff;
             max = doc.wrapping_add(hashed.min(NO_MORE.wrapping_sub(doc)));
             cursor.advance_shallow(doc).map_err(|e| e.to_string())?;
-            let levels = impacts_levels(&mut cursor, has_freqs);
+            let levels = postings_check::impacts_levels(&mut cursor, has_freqs);
             check_impacts(&levels, doc)?;
-            max_freq = max_freq_up_to(&levels, max);
+            max_freq = postings_check::max_freq_up_to(&levels, max);
         }
         if freq_of(&cursor) > max_freq {
             return Err(format!(
@@ -3561,38 +3528,57 @@ fn cached_base_column<'c>(
 /// "advanceExact returns true", which is what
 /// `PendingSoftDeletes.countSoftDeletes` counts over the soft-deletes field.
 ///
-/// Only the two doc-values types a soft-deletes field can have; separate from
-/// [`sort_key_values`], which reads one of three columns depending on the
-/// `SortField` kind.
+/// Of any doc-values type, as `FieldExistsQuery.getDocValuesDocIdSetIterator`.
 fn doc_values_presence(
     dvd: &[u8],
     meta: &doc_values::DocValuesMeta,
     fi: &field_infos::FieldInfo,
     max_doc: i32,
 ) -> Result<Vec<bool>, String> {
+    use field_infos::DocValuesType;
     let mut present = Vec::with_capacity(max_doc.max(0) as usize);
+    let missing = || format!("no {:?} doc-values entry", fi.doc_values_type);
+    // SORTED and single-valued SORTED_SET columns are read by their ordinals,
+    // a NUMERIC column; multi-valued ones are a SORTED_NUMERIC column.
+    let (mut single, mut multi) = (None, None);
     match fi.doc_values_type {
-        field_infos::DocValuesType::Numeric => {
-            let entry = meta
-                .numeric_entry(fi.number)
-                .ok_or("no NUMERIC doc-values entry")?;
-            let mut reader = doc_values::NumericReader::new(dvd, entry);
+        DocValuesType::Numeric => {
+            single = Some(meta.numeric_entry(fi.number).ok_or_else(missing)?);
+        }
+        DocValuesType::Sorted => {
+            single = Some(&meta.sorted_entry(fi.number).ok_or_else(missing)?.ords);
+        }
+        DocValuesType::SortedNumeric => {
+            multi = Some(meta.sorted_numeric_entry(fi.number).ok_or_else(missing)?);
+        }
+        DocValuesType::SortedSet => {
+            match &meta.sorted_set_entry(fi.number).ok_or_else(missing)?.kind {
+                doc_values::SortedSetKind::Single(sorted) => single = Some(&sorted.ords),
+                doc_values::SortedSetKind::Multi { ords, .. } => multi = Some(ords),
+            }
+        }
+        DocValuesType::Binary => {
+            let entry = meta.binary_entry(fi.number).ok_or_else(missing)?;
+            let mut reader = doc_values::BinaryReader::new(dvd, entry);
             for doc in 0..max_doc {
                 present.push(reader.value(doc).map_err(|e| e.to_string())?.is_some());
             }
         }
-        field_infos::DocValuesType::SortedNumeric => {
-            let entry = meta
-                .sorted_numeric_entry(fi.number)
-                .ok_or("no SORTED_NUMERIC doc-values entry")?;
-            let mut reader = doc_values::SortedNumericReader::new(dvd, entry);
-            let mut values = Vec::new();
-            for doc in 0..max_doc {
-                reader.values(doc, &mut values).map_err(|e| e.to_string())?;
-                present.push(!values.is_empty());
-            }
+        DocValuesType::None => return Err("field has no doc values".to_string()),
+    }
+    if let Some(entry) = single {
+        let mut reader = doc_values::NumericReader::new(dvd, entry);
+        for doc in 0..max_doc {
+            present.push(reader.value(doc).map_err(|e| e.to_string())?.is_some());
         }
-        other => return Err(format!("field has doc-values type {other:?}")),
+    }
+    if let Some(entry) = multi {
+        let mut reader = doc_values::SortedNumericReader::new(dvd, entry);
+        let mut values = Vec::new();
+        for doc in 0..max_doc {
+            reader.values(doc, &mut values).map_err(|e| e.to_string())?;
+            present.push(!values.is_empty());
+        }
     }
     Ok(present)
 }

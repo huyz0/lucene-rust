@@ -730,3 +730,35 @@ fn a_segment_joins_the_writers_others_or_is_not_there() {
     .unwrap();
     assert!(w.write_buffered(&buffer, [buffered(1)]).is_err());
 }
+
+/// The buffer's documents are read through the target's fields, so every
+/// property of a field that says how has to match.
+#[test]
+fn a_field_with_other_columns_or_points_is_refused() {
+    let dir = ByteBuffersDirectory::new();
+    let buffer = VersionBuffer::new(&writer(&dir)).unwrap();
+    let change: [fn(&mut FieldInfo); 3] = [
+        |f| f.doc_values_type = DocValuesType::SortedNumeric,
+        |f| f.doc_values_skip_index_type = DocValuesSkipIndexType::Range,
+        |f| {
+            (
+                f.point_dimension_count,
+                f.point_index_dimension_count,
+                f.point_num_bytes,
+            ) = (2, 2, 2)
+        },
+    ];
+    for (changed, change) in [COUNT, COUNT, PLACE].into_iter().zip(change) {
+        let other = ByteBuffersDirectory::new();
+        let mut w = IndexWriter::open(&other, Vec::new(), "Lucene104", VERSION).unwrap();
+        w.enable_explicit_documents().unwrap();
+        for mut f in fields() {
+            if f.number == changed {
+                change(&mut f);
+            }
+            w.register_field(f).unwrap();
+        }
+        let refused = w.write_buffered(&buffer, []).unwrap_err();
+        assert!(refused.to_string().contains("not the version buffer's"));
+    }
+}

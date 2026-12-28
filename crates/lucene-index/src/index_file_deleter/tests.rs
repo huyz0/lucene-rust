@@ -734,3 +734,79 @@ fn a_copied_si_lists_files_named_for_the_segment_it_now_belongs_to() {
         vec!["_5.fdt", "_5.si", "_5_Lucene90_0.dvd", "segments_1"]
     );
 }
+
+/// A policy installed on an open writer is initialized with its commits, so
+/// a snapshot can be taken at once.
+#[test]
+fn a_policy_installed_later_is_initialized() {
+    use crate::deletion_policy::{KeepOnlyLastCommitDeletionPolicy, SnapshotDeletionPolicy};
+    let tmp = tempdir("late-policy");
+    let dir = FsDirectory::open(&tmp);
+    let mut deleter =
+        IndexFileDeleter::open(&dir, &infos(0, vec![]), DeletionPolicy::KeepAll).unwrap();
+    let a = seed_segment(&dir, "_0", 1, &[]);
+    write(&dir, "segments_1", b"placeholder");
+    deleter.checkpoint(&infos(1, vec![a]), true).unwrap();
+    let policy = Arc::new(SnapshotDeletionPolicy::new(Box::new(
+        KeepOnlyLastCommitDeletionPolicy,
+    )));
+    deleter.set_custom_policy(policy.clone()).unwrap();
+    assert_eq!(policy.snapshot().unwrap().generation(), 1);
+}
+
+/// One undeletable file does not keep the other dropped commits' files.
+#[test]
+fn every_dropped_commit_is_released_when_one_fails() {
+    use crate::hook_directory::{HookDirectory, Op};
+    let tmp = tempdir("drop-all");
+    let dir = HookDirectory::new(FsDirectory::open(&tmp), |op, name| {
+        if (op, name) == (Op::Delete, "segments_1") {
+            return Err(std::io::Error::other("access denied"));
+        }
+        Ok(())
+    });
+    let mut deleter =
+        IndexFileDeleter::open(&dir, &infos(0, vec![]), DeletionPolicy::KeepAll).unwrap();
+    for gen in 1..=4u8 {
+        let sci = seed_segment(&dir.inner, &format!("_{gen}"), gen, &[]);
+        write(&dir.inner, &format!("segments_{gen}"), b"placeholder");
+        deleter
+            .checkpoint(&infos(i64::from(gen), vec![sci]), true)
+            .unwrap();
+    }
+    assert!(deleter.drop_commits(&[1, 2]).is_err());
+    assert_eq!(deleter.commit_generations(), [3, 4]);
+    assert_eq!(deleter.ref_count("segments_2"), 0);
+    assert!(!tmp.join("segments_2").exists() && !tmp.join("_2.si").exists());
+}
+
+/// Decisions follow the commit, not its place in the list.
+#[test]
+fn a_custom_policy_may_reorder_the_commits() {
+    use crate::deletion_policy::{IndexCommit, IndexDeletionPolicy, Result};
+    #[derive(Debug)]
+    struct Reversing;
+    impl IndexDeletionPolicy for Reversing {
+        fn on_init(&self, commits: &mut [IndexCommit]) -> Result<()> {
+            self.on_commit(commits)
+        }
+        fn on_commit(&self, commits: &mut [IndexCommit]) -> Result<()> {
+            commits.reverse();
+            commits.last_mut().unwrap().delete();
+            Ok(())
+        }
+    }
+    let tmp = tempdir("reordering");
+    let dir = FsDirectory::open(&tmp);
+    let mut deleter =
+        IndexFileDeleter::open(&dir, &infos(0, vec![]), DeletionPolicy::KeepAll).unwrap();
+    for gen in 1..=3u8 {
+        let sci = seed_segment(&dir, &format!("_{gen}"), gen, &[]);
+        write(&dir, &format!("segments_{gen}"), b"placeholder");
+        deleter
+            .checkpoint(&infos(i64::from(gen), vec![sci]), true)
+            .unwrap();
+    }
+    deleter.set_custom_policy(Arc::new(Reversing)).unwrap();
+    assert_eq!(deleter.commit_generations(), [2, 3]);
+}

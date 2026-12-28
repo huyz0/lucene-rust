@@ -526,13 +526,11 @@ impl<'d> IndexFileDeleter<'d> {
     }
 
     /// [`Self::set_policy`] with a pluggable [`IndexDeletionPolicy`]:
-    /// `revisitPolicy()` runs its `on_commit` over the live commits at once.
+    /// its `on_init` runs over the live commits at once, as it would had the
+    /// writer been opened with it.
     pub fn set_custom_policy(&mut self, policy: Arc<dyn IndexDeletionPolicy>) -> Result<()> {
         self.custom = Some(policy);
-        if self.commits.is_empty() {
-            return Ok(());
-        }
-        self.apply_policy(false)
+        self.apply_policy(true)
     }
 
     /// `IndexFileDeleter.revisitPolicy()`: run the policy's `on_commit` over
@@ -579,11 +577,20 @@ impl<'d> IndexFileDeleter<'d> {
                 .into_iter()
                 .partition(|c| Some(c.generation) != newest && generations.contains(&c.generation));
         self.commits = kept;
-        for commit in doomed {
-            self.dec_ref_all(&commit.files)?;
-        }
+        self.release_commits(&doomed)?;
         self.forget_dead_segments();
         Ok(())
+    }
+
+    /// `deleteCommits()`: releases every one of `doomed`'s files, and only
+    /// then returns the first failure. The commits are already off the list,
+    /// so one skipped here would hold its files for the writer's lifetime.
+    fn release_commits(&mut self, doomed: &[CommitPoint]) -> Result<()> {
+        let mut first = Ok(());
+        for commit in doomed {
+            first = first.and(self.dec_ref_all(&commit.files));
+        }
+        first
     }
 
     /// The generations of every live commit point, oldest first.
@@ -918,19 +925,14 @@ impl<'d> IndexFileDeleter<'d> {
             } else {
                 policy.on_commit(&mut list)?;
             }
-            let commits = std::mem::take(&mut self.commits);
-            let mut doomed = Vec::new();
-            for (commit, decided) in commits.into_iter().zip(&list) {
-                if decided.is_deleted() {
-                    doomed.push(commit);
-                } else {
-                    self.commits.push(commit);
-                }
-            }
-            for commit in doomed {
-                self.dec_ref_all(&commit.files)?;
-            }
-            return Ok(());
+            // By generation: the policy may have reordered its list.
+            let deleted = crate::deletion_policy::deleted_generations(&list);
+            let (doomed, kept): (Vec<CommitPoint>, Vec<CommitPoint>) =
+                std::mem::take(&mut self.commits)
+                    .into_iter()
+                    .partition(|c| deleted.contains(&c.generation));
+            self.commits = kept;
+            return self.release_commits(&doomed);
         }
         if self.policy == DeletionPolicy::KeepAll || self.commits.len() < 2 {
             return Ok(());
@@ -939,10 +941,7 @@ impl<'d> IndexFileDeleter<'d> {
         #[allow(clippy::arithmetic_side_effects)]
         let keep_from = self.commits.len() - 1;
         let doomed: Vec<CommitPoint> = self.commits.drain(..keep_from).collect();
-        for commit in doomed {
-            self.dec_ref_all(&commit.files)?;
-        }
-        Ok(())
+        self.release_commits(&doomed)
     }
 
     /// `FileDeleter.delete(Collection<String>)`'s two passes: every `segments_N`

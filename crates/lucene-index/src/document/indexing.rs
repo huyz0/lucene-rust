@@ -246,8 +246,8 @@ impl<'n> FieldSchema<'n> {
     /// number without building a `FieldInfo`.
     fn matches(&self, registered: &FieldInfo) -> bool {
         let indexed = self.index_options != IndexOptions::None;
-        !(indexed && self.store_term_vector)
-            && registered.index_options == self.index_options
+        registered.index_options == self.index_options
+            && registered.store_term_vectors == (indexed && self.store_term_vector)
             && registered.omit_norms == (indexed && self.omit_norms)
             && registered.doc_values_type == self.doc_values_type
             && registered.doc_values_skip_index_type == self.doc_values_skip_index
@@ -1394,6 +1394,21 @@ fn check_stored_string(name: &str, len: usize) -> super::Result<()> {
     Ok(())
 }
 
+/// `SortedDocValuesWriter.addValue` and `SortedSetDocValuesWriter.addValue`:
+/// a value of the column's dictionary is no longer than a term.
+pub(crate) fn check_dictionary_value(
+    name: &str,
+    dv: DocValuesType,
+    len: usize,
+) -> super::Result<()> {
+    if len > MAX_TERM_LENGTH && matches!(dv, DocValuesType::Sorted | DocValuesType::SortedSet) {
+        return Err(illegal(format!(
+            "DocValuesField \"{name}\" is too large, must be <= {MAX_TERM_LENGTH}"
+        )));
+    }
+    Ok(())
+}
+
 /// `IndexingChain.indexDocValue`: the value the doc-values writer takes.
 fn index_doc_value(field: &dyn IndexableField, dv: DocValuesType) -> super::Result<StoredValue> {
     match dv {
@@ -1408,12 +1423,15 @@ fn index_doc_value(field: &dyn IndexableField, dv: DocValuesType) -> super::Resu
             }),
         DocValuesType::Binary | DocValuesType::Sorted | DocValuesType::SortedSet => field
             .binary_value()
-            .map(|b| StoredValue::Binary(b.into_owned()))
             .ok_or_else(|| {
                 illegal(format!(
                     "field=\"{}\": null value not allowed",
                     field.name()
                 ))
+            })
+            .and_then(|b| {
+                check_dictionary_value(field.name(), dv, b.len())?;
+                Ok(StoredValue::Binary(b.into_owned()))
             }),
         DocValuesType::None => unreachable!("only called for a doc-values field"),
     }

@@ -420,8 +420,7 @@ fn write_field_updates_inner(
         &sci.segment_id,
         &lucene_util::base36::to_base36(fi_gen),
     );
-    write_file(dir, &fnm_name, &fnm)?;
-    created.push(fnm_name.clone());
+    write_file(dir, &fnm_name, &fnm, created)?;
     sci.advance_field_infos_gen();
     sci.field_infos_files = vec![fnm_name];
 
@@ -496,8 +495,7 @@ fn finish_generation(
     let mut files: Vec<String> = Vec::with_capacity(3);
     for (ext, bytes) in [("dvm", &dvm), ("dvd", &dvd), ("dvs", &dvs)] {
         let name = generation_file_name(&segment, gen, per_field_suffix, ext);
-        write_file(dir, &name, bytes)?;
-        created.push(name.clone());
+        write_file(dir, &name, bytes, created)?;
         files.push(name);
     }
 
@@ -1000,8 +998,17 @@ fn base_codec_suffix(file_name: &str, segment_name: &str, ext: &str) -> String {
         .to_string()
 }
 
-fn write_file(dir: &dyn Directory, name: &str, bytes: &[u8]) -> Result<()> {
+/// Writes `name`, recording it in `created` as soon as it exists
+/// (`TrackingDirectoryWrapper.createOutput`): a failed write or close leaves
+/// a file behind too.
+fn write_file(
+    dir: &dyn Directory,
+    name: &str,
+    bytes: &[u8],
+    created: &mut Vec<String>,
+) -> Result<()> {
     let mut out = dir.create_output(name)?;
+    created.push(name.to_owned());
     out.write_bytes(bytes);
     out.close()?;
     Ok(())

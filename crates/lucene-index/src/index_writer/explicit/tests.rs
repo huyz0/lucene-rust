@@ -912,6 +912,10 @@ fn invalid_vectors_are_refused_at_add_time() {
             vec![DocumentVector::float32("v", vec![1.0])],
         ),
         ("repeated field", vec![ok(), ok()]),
+        (
+            "not finite",
+            vec![DocumentVector::float32("v", vec![1.0, f32::NAN])],
+        ),
     ];
     for (what, vectors) in cases {
         let err = w.cfg.validate_explicit_vectors(&vectors).expect_err(what);
@@ -2503,4 +2507,22 @@ fn trusted_adds_check_only_in_debug_builds() {
     assert!(off
         .add_explicit_documents_trusted(vec![doc(&f, 3)])
         .is_err());
+}
+
+/// A writer of native documents refuses explicit ones with vectors in every
+/// build: it would read their doc values from their stored fields.
+#[test]
+fn explicit_documents_with_vectors_need_an_explicit_writer() {
+    let tmp = TempDir::new("explicit-vectors-native");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    let e = w
+        .add_explicit_documents_with_vectors(
+            None,
+            vec![ExplicitDocument::default()],
+            vec![Vec::new()],
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("not enabled"), "{e}");
+    assert_eq!(w.pending_doc_count(), 0);
 }

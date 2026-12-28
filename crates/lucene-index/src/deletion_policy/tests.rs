@@ -124,14 +124,14 @@ fn persistent_snapshots_survive_reopen() {
         OpenMode::Append,
     )
     .unwrap();
-    assert_eq!(q.snapshots_policy().snapshot_count(), 2);
+    assert_eq!(q.snapshot_count(), 2);
     let mut c = commits(4);
     q.on_init(&mut c).unwrap();
     assert_eq!(deleted(&c), vec![1, 2]);
     q.release_gen(3).unwrap();
     q.release(&s).unwrap();
     assert!(q.release_gen(3).is_err());
-    assert_eq!(q.snapshots_policy().snapshot_count(), 0);
+    assert_eq!(q.snapshot_count(), 0);
     let mut c = commits(4);
     q.on_commit(&mut c).unwrap();
     assert_eq!(deleted(&c), vec![1, 2, 3]);
@@ -192,12 +192,146 @@ fn failed_snapshot_writes_restore_the_previous_pin_count() {
         dir.crash_after(1);
         if let Some(commit) = snapshot {
             assert!(policy.release(&commit).is_err());
-            assert_eq!(policy.snapshots_policy().snapshot_count(), 1);
+            assert_eq!(policy.snapshot_count(), 1);
         } else {
             assert!(policy.snapshot().is_err());
-            assert_eq!(policy.snapshots_policy().snapshot_count(), 0);
+            assert_eq!(policy.snapshot_count(), 0);
         }
         assert!(dir.crashed());
         assert_eq!(policy.last_save_file(), prior);
     }
+}
+
+/// A primary that reverses the list it is handed and drops the oldest commit.
+#[derive(Debug)]
+struct Reversing;
+impl IndexDeletionPolicy for Reversing {
+    fn on_init(&self, _: &mut [IndexCommit]) -> Result<()> {
+        Ok(())
+    }
+    fn on_commit(&self, commits: &mut [IndexCommit]) -> Result<()> {
+        commits.reverse();
+        commits.last_mut().unwrap().delete();
+        Ok(())
+    }
+}
+
+#[test]
+fn a_primary_may_reorder_its_list() {
+    let p = SnapshotDeletionPolicy::new(Box::new(Reversing));
+    p.on_init(&mut commits(2)).unwrap();
+    let mut c = commits(3);
+    p.on_commit(&mut c).unwrap();
+    assert_eq!(deleted(&c), [1]);
+}
+
+/// Java's monitor is reentrant: a primary may read its owner's snapshots.
+#[test]
+fn a_primary_may_ask_its_owner_for_the_snapshots() {
+    #[derive(Debug, Default)]
+    struct Asking(std::sync::OnceLock<std::sync::Weak<SnapshotDeletionPolicy>>);
+    impl IndexDeletionPolicy for Arc<Asking> {
+        fn on_init(&self, commits: &mut [IndexCommit]) -> Result<()> {
+            self.on_commit(commits)
+        }
+        fn on_commit(&self, commits: &mut [IndexCommit]) -> Result<()> {
+            let owner = self.0.get().unwrap().upgrade().unwrap();
+            if owner.snapshot_count() == 0 {
+                KeepOnlyLastCommitDeletionPolicy.on_commit(commits)?;
+            }
+            Ok(())
+        }
+    }
+    let asking = Arc::new(Asking::default());
+    let p = Arc::new(SnapshotDeletionPolicy::new(Box::new(Arc::clone(&asking))));
+    asking.0.set(Arc::downgrade(&p)).unwrap();
+    let mut c = commits(2);
+    p.on_init(&mut c).unwrap();
+    assert_eq!(deleted(&c), [1]);
+    p.snapshot().unwrap();
+    let mut c = commits(3);
+    p.on_commit(&mut c).unwrap();
+    assert!(deleted(&c).is_empty());
+}
+
+/// A policy that runs while a release is being written still sees the pin:
+/// the write may fail, and then the commit is still snapshotted.
+#[test]
+fn a_commit_stays_pinned_until_its_release_is_written() {
+    use crate::hook_directory::{HookDirectory, Op};
+    let tmp = TempDir::new("release-pins");
+    let shared: Arc<std::sync::OnceLock<Arc<PersistentSnapshotDeletionPolicy>>> = Arc::default();
+    let during = Arc::new(Mutex::new(None));
+    let (policy, seen) = (Arc::clone(&shared), Arc::clone(&during));
+    let dir = HookDirectory::new(
+        lucene_store::FsDirectory::open(tmp.path()),
+        move |op, name| {
+            if (op, name) != (Op::Create, "snapshots_1") {
+                return Ok(());
+            }
+            let mut c = commits(2);
+            policy.get().unwrap().on_commit(&mut c).unwrap();
+            *seen.lock().unwrap() = Some(deleted(&c));
+            Err(std::io::Error::other("disk full"))
+        },
+    );
+    let p = Arc::new(
+        PersistentSnapshotDeletionPolicy::new(
+            Box::new(KeepOnlyLastCommitDeletionPolicy),
+            Arc::new(dir),
+            OpenMode::CreateOrAppend,
+        )
+        .unwrap(),
+    );
+    shared.set(Arc::clone(&p)).unwrap();
+    p.on_init(&mut commits(1)).unwrap();
+    let s = p.snapshot().unwrap();
+    assert!(p.release_gen(s.generation()).is_err());
+    assert_eq!(during.lock().unwrap().take(), Some(vec![]));
+    assert_eq!(p.snapshot_count(), 1);
+    assert_eq!(p.index_commit(1).as_ref(), Some(&s));
+    assert_eq!(p.snapshots().len(), 1);
+}
+
+/// A stored snapshots file that cannot be opened fails the policy, leaving
+/// every stored file for the next attempt.
+#[test]
+fn an_unreadable_snapshots_file_keeps_the_stored_pins() {
+    use crate::hook_directory::{HookDirectory, Op};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let tmp = TempDir::new("snapshots-open");
+    let write = |name: &str, gen: i64| {
+        let mut bytes = Vec::new();
+        codec_util::write_header(&mut bytes, "snapshots", 0);
+        bytes.write_vint(1);
+        bytes.write_vlong(gen);
+        bytes.write_vint(1);
+        std::fs::write(tmp.path().join(name), bytes).unwrap();
+    };
+    write("snapshots_3", 7);
+    write("snapshots_4", 8);
+    let busy = Arc::new(AtomicBool::new(true));
+    let refuse = Arc::clone(&busy);
+    let dir: Arc<dyn Directory> = Arc::new(HookDirectory::new(
+        lucene_store::FsDirectory::open(tmp.path()),
+        move |op, name| {
+            if (op, name) == (Op::Open, "snapshots_4") && refuse.load(Ordering::SeqCst) {
+                return Err(std::io::Error::other("too many open files"));
+            }
+            Ok(())
+        },
+    ));
+    let open = || {
+        PersistentSnapshotDeletionPolicy::new(
+            Box::new(NoDeletionPolicy),
+            Arc::clone(&dir),
+            OpenMode::Append,
+        )
+    };
+    assert!(open().is_err());
+    assert_eq!(dir.list_all().unwrap(), ["snapshots_3", "snapshots_4"]);
+    busy.store(false, Ordering::SeqCst);
+    let p = open().unwrap();
+    p.on_init(&mut commits(8)).unwrap();
+    assert_eq!(p.snapshots()[0].generation(), 8);
 }
