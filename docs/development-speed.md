@@ -222,3 +222,36 @@ toolchain and data. Unknown inputs require fresh evidence.
 Keep task-specific helpers outside tracked paths. Promote a recurring helper
 with a stable interface, tests and a documented owner when in scope. Never
 put personal checkout paths, private logs or credentials in shared tooling.
+
+## Compiler caches and disk budgets
+
+Docker builds share the `lucene-rust-sccache` volume across worktrees.
+Each checkout keeps its own Cargo target volume. The compiler cache defaults
+to 10 GiB (`SCCACHE_CACHE_SIZE=10G`). To troubleshoot with plain Cargo, run
+`RUSTC_WRAPPER= CARGO_INCREMENTAL=1 scripts/docker-test.sh cargo build`.
+
+For native builds, install sccache on PATH. On x86-64 or ARM64 Linux,
+`deps/install-sccache.sh` installs the checksum-verified release into
+Cargo's bin directory. Run `scripts/enable-sccache.sh` once per checkout.
+This writes an ignored `.cargo/sccache.toml` that disables incremental builds
+and enables the wrapper for ordinary Cargo commands. Remove that file to
+opt out. Native worktrees share the user's disk cache, separate from Docker.
+Run `sccache --show-stats` to check hits and size. Cargo can reuse fresh
+outputs directly without calling the compiler.
+
+The Docker wrapper checks a combined target budget of 200 GiB
+(`DOCKER_TARGETS_MAX_GB`) before and after builds under its machine lock.
+It evicts the largest detached target volumes first. Only volumes created
+with the `lucene-rust.cache=target` label are eligible. The current target,
+attached volumes and older unlabelled targets count toward the budget but
+are protected. Set `DOCKER_AUTO_PRUNE=0` to disable cross-worktree eviction
+and Docker builder pruning. The registry, corpus and sccache have separate
+storage and are excluded from the target budget.
+
+The per-checkout threshold is 160 GiB (`TARGET_MAX_GB`). Under pressure,
+preflight trims older Cargo outputs, including superseded build variants
+older than 14 days on Cargo 1.101. If still over budget it drops the
+regenerable coverage tree. Coverage runs without debug information or
+incremental state and checks the threshold again after reporting in Docker.
+These are cleanup thresholds. A running build or protected volumes can
+temporarily exceed them. Inspect usage with `docker system df -v`.

@@ -24,7 +24,11 @@ PASS = "a\t200\t100\t2\tok\n"
 
 class GateTests(unittest.TestCase):
     def setUp(self):
-        work = tempfile.TemporaryDirectory()
+        # Docker's /tmp is noexec. A skipped cargo stand-in launches a real
+        # release build under the bind mount instead of the target volume.
+        target = Path(os.environ.get("CARGO_TARGET_DIR", HERE.parent / "target")).resolve()
+        target.mkdir(parents=True, exist_ok=True)
+        work = tempfile.TemporaryDirectory(dir=target)
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
         self.query = self.root / "queries"

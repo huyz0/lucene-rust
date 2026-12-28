@@ -1,3 +1,5 @@
+include = [{ path = "sccache.toml", optional = true }]
+
 # Build for x86-64-v3 (Haswell, 2013+: AVX2, BMI1/2, FMA, LZCNT, MOVBE, POPCNT)
 # on Linux x86_64 -- the deployment target.
 #
