@@ -701,6 +701,103 @@ j-a47-text-set	13513-13514	64289,64303,64314	partial	TextField constructor retur
 j-a47-type-eq	12625	64235-64237,64239	partial	Rust mod:182 derives PartialEq across fields including frozen, Java equality ignores freeze state.
 j-a47-type-hash	12624		unresolved	mod:182 derives PartialEq without Hash.
 j-a47-validation	13666		unresolved	Private utility constructor replaced by static Rust functions.
+j-a81-29805	29805-29807		unresolved	Swing frame ownership and GUI startup. Rust Luke CLI is a separate fixture driver.
+j-a81-29830	29830-29835		unresolved	User index history and persistence.
+j-a81-29836	29836-29837		unresolved	Theme preference.
+j-a81-29838	29838-29844		unresolved	Persisted index opening and writer options.
+j-a81-29845	29845-29849		unresolved	Analysis panel controls and click handling.
+j-a81-29850	29850-29851	93243-93244	partial	Normal and stepwise result requests versus headless analysis.
+j-a81-29852	29852,29856-29857		unresolved	Chain dialog and analysis event dispatch.
+j-a81-29853	29853-29855	93239-93242	partial	Analyzer construction and selection without tab notification.
+j-a81-29861	29861-29870		unresolved	Commit panel layout, files and segment tables and mouse handlers.
+j-a81-29871	29871	93295-93296,93299	partial	Selected generation metadata, files and segments versus headless getters.
+j-a81-29872	29872	93302-93304	partial	Segment detail model data without the Swing detail view.
+j-a81-29873	29873-29878,29880		unresolved	Selection events, directory and index lifecycle and panel clearing.
+j-a81-29879	29879	93294	partial	Generation selector population versus commit list.
+j-a81-29881	29881-29888		unresolved	Files table schema and rows.
+j-a81-29889	29889-29896		unresolved	Segment table schema and rows.
+j-a81-29900	29900-29909		unresolved	Document panel layout, term controls, help and popup registration.
+j-a81-29910	29910-29912	93328,93330-93332	partial	Term navigation and frequency actions use matching headless cursor operations only.
+j-a81-29913	29913		unresolved	Reset Swing position table.
+j-a81-29914	29914-29915	93333-93335	partial	First and next term document with positions. No table controller.
+j-a81-29916	29916,29927-29929	93322,93324	partial	Current and latest document display backed by max doc and field retrieval only.
+j-a81-29917	29917	93278,93411	partial	MLT handoff to search tab versus headless query and command.
+j-a81-29918	29918		unresolved	Open add-document dialog.
+j-a81-29919	29919	93336	partial	Retrieve term vectors for a popup. Rust model only.
+j-a81-29920	29920	93337	partial	Retrieve doc values for a popup. Rust model only.
+j-a81-29921	29921-29925		unresolved	Read displayed stored cells, open detail and copy selections to clipboard.
+j-a81-29926	29926	93331,93333	partial	Cross-panel browse term invokes seek and first document. Cursor only.
+j-a81-29930	29930-29938		unresolved	Navigation, MLT, add and context menu listeners.
+j-a81-29939	29939-29943		unresolved	Document detail and copy action listeners.
+j-a81-29944	29944	93321-93322	partial	Populate controls on open versus headless field names and count.
+j-a81-29945	29945		unresolved	Clear document panel on close.
+j-a81-29946	29946-29953		unresolved	Position table model and column presentation.
+j-a81-29954	29954-29962		unresolved	Document table columns, row formatting and flag labels.
+j-a81-29971	29971		unresolved	Window theme operator.
+j-a81-29985	29985-29989		unresolved	Menu bar creation and file, tools and help menus.
+j-a81-29990	29990-29993		unresolved	Index dialog, reopen and close commands.
+j-a81-29994	29994-30000		unresolved	Theme switch actions and window exit.
+j-a81-30001	30001-30004		unresolved	Optimize, check, about and export dialog launchers.
+j-a81-30005	30005-30009		unresolved	Menu enablement through index and directory events.
+j-a81-30102	30102-30110		unresolved	Tab selection, ordering and index lifecycle.
+j-a81-30111	30111-30114		unresolved	Table column descriptor interface.
+j-a81-30115	30115-30122		unresolved	Shared Swing table row and column accessors.
+j-a81-30123	30123-30128		unresolved	Confirmation message and callback dialog.
+j-a81-30141	30141-30147		unresolved	Filter dialog selection, callback and mode setup.
+j-a81-30148	30148-30151		unresolved	Filter parameter edit dialogs and click handling.
+j-a81-30152	30152-30162		unresolved	Editable filter table with renderer.
+j-a81-30182	30182-30187		unresolved	Token attributes dialog and input state.
+j-a81-30188	30188-30198		unresolved	Attribute table schema and display rows.
+j-a81-30230	30230-30237		unresolved	Column value popup, header and list.
+j-a81-30238	30238-30245		unresolved	Interactive decoder selection, label lookup and clipboard.
+j-a81-30260	30260-30265		unresolved	Stored value detail dialog.
+j-a81-30266	30266-30271		unresolved	Vector popup inputs and construction.
+j-a81-30272	30272-30278		unresolved	Vector result table model.
+j-a81-30286	30286-30292		unresolved	Check dialog, log and controller setup.
+j-a81-30293	30293-30297		unresolved	Check dialog index and directory observer.
+j-a81-30298	30298-30299	93439	partial	Background check delegates to index tools. Rust headless check only.
+j-a81-30300	30300-30301		unresolved	Completion and check result message.
+j-a81-30302	30302-30303	62918	partial	Luke tools explicitly omit repair. Separate CheckIndex exorcise backend only, no Swing worker.
+j-a81-30304	30304		unresolved	Repair completion UI.
+j-a81-30322	30322-30332		unresolved	Export dialog selectors, destination chooser and status.
+j-a81-30333	30333-30334	93283,93443	partial	Background terms export versus headless export command. Worker lifecycle absent.
+j-a81-30335	30335-30337		unresolved	Export completion and index observer.
+j-a81-30338	30338-30341		unresolved	Delimiter descriptions and selection.
+j-a81-30361	30361-30367		unresolved	Optimize dialog controller and log view.
+j-a81-30368	30368-30369	93438	partial	Background optimize versus direct headless merge operation.
+j-a81-30370	30370-30372		unresolved	Optimize completion and index observer.
+j-a81-30373	30373-30378		unresolved	Explanation popup, hit ID and explanation injection.
+j-a81-30379	30379-30381		unresolved	Explanation tree traversal and node construction.
+j-a81-30382	30382-30384	93426	partial	Clipboard traversal versus headless explanation string. No copy action.
+j-a81-30394	30394-30399		unresolved	Custom analyzer header, chain and configuration layouts.
+j-a81-30400	30400-30401		unresolved	Directory picker and external JAR loading. Rust analysis explicitly excludes JAR loading.
+j-a81-30402	30402	93240	partial	Analyzer configuration submission versus headless custom builder.
+j-a81-30403	30403-30410		unresolved	Select and edit chain components and parameters.
+j-a81-30411	30411-30412		unresolved	Model attachment and chain reset.
+j-a81-30413	30413-30415	93236-93238	partial	Populate factory choices versus headless component enumeration.
+j-a81-30416	30416-30422		unresolved	Update filter lists and tokenizer or filter parameter state.
+j-a81-30423	30423-30431		unresolved	Custom chain configuration and edit event dispatch.
+j-a81-30451	30451-30453		unresolved	Stepwise result panel interface and table clearing.
+j-a81-30493	30493-30498		unresolved	Search analyzer display and chain interaction.
+j-a81-30499	30499		unresolved	Analyzer tab operator.
+j-a81-30500	30500-30506		unresolved	Search field selector, load all toggle and change listener.
+j-a81-30507	30507-30516		unresolved	Editable field selection table model.
+j-a81-30517	30517-30518		unresolved	Field selection operator contract.
+j-a81-30540	30540-30542		unresolved	MLT tab analyzer, field and configuration contract.
+j-a81-30609	30609-30612		unresolved	Generic dialog creation and opening.
+j-a81-30613	30613		unresolved	Desktop exception handler.
+j-a81-30614	30614-30618		unresolved	Font, hyperlink and HTML icon rendering.
+j-a81-30625	30625-30627		unresolved	Image icon loading.
+j-a81-30628	30628-30630		unresolved	Swing list item extraction.
+j-a81-30631	30631-30633		unresolved	Localized message lookup.
+j-a81-30634	30634-30639		unresolved	Desktop numeric array conversions and long parsing.
+j-a81-30643	30643-30645		unresolved	Transparent tab styling and border painting.
+j-a81-30646	30646-30650		unresolved	Swing table setup, enabling and column lookup.
+j-a81-30662	30662		unresolved	INI section writer.
+j-a81-30663	30663-30664		unresolved	INI option access.
+j-a81-30665	30665-30671		unresolved	INI preferences persistence, sections and typed values.
+j-a81-30672	30672-30673		unresolved	INI section parsing.
+j-a81-30675	30675		unresolved	Desktop callback interface.
 j-automaton-visited	14146-14147	56973-56974,79790	partial	AutomatonTermsEnum:94-106 generation marks mirrored in specialized uniformsplit/intersect:413-426. Generic filtered_terms_enum:195 separate.
 j-b47-bounds	13240,13247-13248	64533,64545	partial	Stored bounds passed by value to root comparison replace mutable resettable rectangle.
 j-b47-cache	13382,13389		unresolved	Default leaf cache eligibility and weight forwarding.
@@ -980,6 +1077,142 @@ j-c47-xy-sort-id	13579-13581	73880	partial	PartialEq and Debug derives sort.rs:6
 j-c47-xy-text	13525		unresolved	Geometry query rendering.
 j-c47-xy-top	13538	73901	partial	Top passed directly to comparator.
 j-c47-xy-visitor	13621	73805-73806,73813,73817	partial	XY component matcher vs visitor delegation.
+j-c81-29808	29808-29809		unresolved	Message broker instance and receiver registration
+j-c81-29810	29810-29815		unresolved	Status, unknown error and clearing protocol
+j-c81-29816	29816-29818		unresolved	Recent index history preferences
+j-c81-29819	29819-29824		unresolved	Index opener and writer preferences
+j-c81-29825	29825-29828		unresolved	Color theme preference and background mapping
+j-c81-29829	29829		unresolved	Desktop preferences factory
+j-c81-29858	29858-29860	93239-93242	partial	Analyzer creation by class or custom configuration and current selection
+j-c81-29897	29897-29899		unresolved	Component operator registry lookup and registration
+j-c81-29963	29963	93331	partial	Browse term operator, headless model seek only
+j-c81-29964	29964-29965	93322,93324	partial	Document display operator, headless document retrieval
+j-c81-29966	29966-29967	93330,93333	partial	Term and posting navigation through documents model
+j-c81-29968	29968-29970		unresolved	Logs panel creation and layout
+j-c81-29972	29972-29976		unresolved	Main window, message panel and color theme
+j-c81-29977	29977-29980		unresolved	Window directory and index lifecycle notifications
+j-c81-29981	29981-29984		unresolved	Status receiver, failure and clearing
+j-c81-30010	30010-30013		unresolved	Overview panel assembly and layout
+j-c81-30014	30014-30019		unresolved	Term counts and top term widgets, menu and selection
+j-c81-30020	30020	93265,93390	partial	Selected field top term retrieval and headless listing
+j-c81-30021	30021-30022		unresolved	Cross-tab browse and search navigation
+j-c81-30023	30023-30024		unresolved	Selected row to field and term conversion
+j-c81-30025	30025-30029		unresolved	Overview selection, popup and navigation listeners
+j-c81-30030	30030	93265,93377-93387,93389	partial	Overview metadata and sorted counts, desktop observer absent
+j-c81-30031	30031		unresolved	Overview close and control reset
+j-c81-30032	30032-30039		unresolved	Term counts columns and table model
+j-c81-30040	30040-30047		unresolved	Top terms columns and table model
+j-c81-30048	30048-30052		unresolved	Search panel composition, settings and query input widgets
+j-c81-30053	30053-30056		unresolved	Results header, table assembly and mouse handling
+j-c81-30057	30057-30059		unresolved	Term query mode widget enablement
+j-c81-30060	30060	93276,93410	partial	Parse and display query, CLI parses before search
+j-c81-30061	30061	93276,93412	partial	Search collection context, desktop term mode and controls separate
+j-c81-30062	30062-30063	93276,93422-93423	partial	Next and previous page under CLI navigation
+j-c81-30064	30064	93278,93411-93412	partial	MLT panel runs generated query, CLI mlt only prints it
+j-c81-30065	30065	93410,93427-93428	partial	Parser selection with configured analyzer via search model
+j-c81-30066	30066	93277,93417-93418	partial	Page values and hit rendering, no Swing table in CLI
+j-c81-30067	30067		unresolved	Interactive deletion confirmation
+j-c81-30068	30068	93409,93441	partial	Delete current query via model, no panel lifecycle
+j-c81-30069	30069	93276,93426	partial	Results popup explain action has CLI equivalent, menu absent
+j-c81-30070	30070	93412	partial	Term-triggered search target only, panel mode not mirrored
+j-c81-30071	30071	93278,93411	partial	MLT invocation from document selection, query generation only
+j-c81-30072	30072-30073		unresolved	Exact-hit checkbox state and enablement
+j-c81-30074	30074-30080		unresolved	Parse, query, navigation and confirmation action listeners
+j-c81-30081	30081		unresolved	Results context menu event forwarding
+j-c81-30082	30082	93403,93405-93408	partial	Search model and field discovery on index open, not observer registration
+j-c81-30083	30083		unresolved	Search panel teardown
+j-c81-30084	30084-30085		unresolved	Search tab identifiers and selection index
+j-c81-30086	30086-30093		unresolved	Search result columns and Swing table models
+j-c81-30094	30094-30095		unresolved	Cross-tab term and MLT dispatch interface
+j-c81-30096	30096-30097		unresolved	Exact-hit widget operator interface
+j-c81-30098	30098-30101		unresolved	Tab switch proxy and callback
+j-c81-30129	30129-30134		unresolved	Help dialog text, construction and layout
+j-c81-30135	30135-30140		unresolved	Analysis chain inspection dialog and chain display
+j-c81-30163	30163-30169		unresolved	Editor mode, component target, parameters and callback binding
+j-c81-30170	30170-30171		unresolved	Edit parameter dialog construction and content
+j-c81-30172	30172	93230-93231,93280	partial	CLI reads component parameters, no GUI update callback
+j-c81-30173	30173-30181		unresolved	Parameter grid column metadata and editing
+j-c81-30199	30199-30203		unresolved	Add document dialog creation and content layout
+j-c81-30204	30204-30209		unresolved	Header, field editor, type help and footer controls
+j-c81-30210	30210		unresolved	Add document analyzer binding
+j-c81-30211	30211		unresolved	Form submission and edited field validation
+j-c81-30212	30212		unresolved	Reflective NewField conversion to typed indexable fields
+j-c81-30213	30213	93440	partial	Add prepared document through tools model, no editor
+j-c81-30214	30214-30215		unresolved	Document dialog index observer lifecycle
+j-c81-30216	30216-30224		unresolved	Editable field table model and column metadata
+j-c81-30225	30225-30228		unresolved	Options and field renderers and mouse actions
+j-c81-30229	30229		unresolved	Analyzer assignment in add document dialog operator
+j-c81-30246	30246-30250		unresolved	Index options dialog factory and composition
+j-c81-30251	30251-30255		unresolved	Index, vector, doc value and point controls
+j-c81-30256	30256-30259		unresolved	Edited field binding, option persistence and available types
+j-c81-30279	30279-30285		unresolved	About dialog and sections
+j-c81-30305	30305-30309		unresolved	Create dialog setup and composition
+j-c81-30310	30310-30312		unresolved	Creation options and action buttons
+j-c81-30313	30313-30315		unresolved	Index and data directory choosers
+j-c81-30316	30316-30317	93285,93442	partial	Create empty or populate from data directory, CLI lacks Swing worker
+j-c81-30318	30318		unresolved	Failure cleanup file deletion visitor
+j-c81-30319	30319-30321		unresolved	Creation completion, form reset and close
+j-c81-30342	30342-30346		unresolved	Open dialog setup and composition
+j-c81-30347	30347-30349		unresolved	Basic and expert settings and button assembly
+j-c81-30350	30350-30353		unresolved	Directory browsing, prior path, read-only and writer toggles
+j-c81-30354	30354	93260	partial	CLI opens FS directory and reader, no desktop no-reader choice
+j-c81-30355	30355-30358		unresolved	Open form state for reader, read-only and writer policy
+j-c81-30359	30359-30360		unresolved	Close dialog and persist opening history
+j-c81-30385	30385-30386		unresolved	Custom analysis model binding and state reset
+j-c81-30387	30387-30388	93240,93281	partial	Custom filter lists in analyzer setup, no panel mutations
+j-c81-30389	30389-30393	93230-93231,93280-93281	partial	CLI component parameter construction, no editor getters or callbacks
+j-c81-30432	30432		unresolved	Simple analysis operator model binding
+j-c81-30433	30433	93243	partial	Analysis request context, no operator dispatch
+j-c81-30434	30434		unresolved	Simple analysis clear operation
+j-c81-30435	30435-30438		unresolved	Simple analysis display creation, click listener and model binding
+j-c81-30439	30439	93243,93281	partial	Single-pass token analysis rendered headlessly
+j-c81-30440	30440		unresolved	Token grid clearing
+j-c81-30441	30441-30442	93248,93282	partial	Attribute display context, no popup and CLI omits some attributes
+j-c81-30443	30443-30450		unresolved	Token table columns and model
+j-c81-30454	30454-30458		unresolved	Step analysis panel, scroll, click and model binding
+j-c81-30459	30459	93244,93281	partial	Analysis stages and text outputs, CLI renders lines
+j-c81-30460	30460		unresolved	Step analysis table clearing
+j-c81-30461	30461-30462	93248,93282	partial	Attribute display context, CLI suppresses selected classes
+j-c81-30463	30463-30470		unresolved	Step row header metadata and model
+j-c81-30471	30471-30478		unresolved	Character filter output columns and table model
+j-c81-30479	30479-30492		unresolved	Named token grid, headers, cell access and label shortening
+j-c81-30519	30519-30524		unresolved	MLT parameter, analyzer and field selection widgets
+j-c81-30525	30525-30526		unresolved	Analyzer and field list panel updates
+j-c81-30527	30527	93278,93397,93411	partial	MLT config input context, CLI fields and minimum frequencies
+j-c81-30528	30528-30529		unresolved	MLT field selection load and change listener
+j-c81-30530	30530-30539		unresolved	MLT field columns, editability and value updates
+j-c81-30543	30543-30546		unresolved	Parser selection and general settings widgets
+j-c81-30547	30547-30550		unresolved	Phrase, fuzzy, date and point settings controls
+j-c81-30551	30551-30552	93407-93408	partial	Searchable and range field list consumers, model supplies fields
+j-c81-30553	30553-30554	93275,93410	partial	Parser config and default field, CLI exposes subset
+j-c81-30555	30555-30557		unresolved	Parser selection events and whitespace checkbox
+j-c81-30558	30558-30567		unresolved	Point type column metadata and editable model
+j-c81-30568	30568-30569		unresolved	Searchable field list assignment interface
+j-c81-30570	30570-30571	93275	partial	Parser settings access context, no tab operator
+j-c81-30572	30572-30574		unresolved	Similarity pane and settings controls
+j-c81-30575	30575	93275,93412	partial	Similarity options used by headless search
+j-c81-30576	30576		unresolved	TF-IDF control state
+j-c81-30577	30577	93275	partial	Similarity options context, no pane interface
+j-c81-30578	30578-30581		unresolved	Sort pane creation, controls and model binding
+j-c81-30582	30582	93406	partial	Sortable field discovery context only
+j-c81-30583	30583-30584	93275-93276,93425	partial	Two panel sort slots versus one CLI sort and reverse flag
+j-c81-30585	30585-30586	93424	partial	Selected field sort inference via model
+j-c81-30587	30587-30589		unresolved	Sort widget reset, exact hits and name list
+j-c81-30590	30590-30591		unresolved	Sort model and field binding contract
+j-c81-30592	30592	93275-93276	partial	Sort readout context, no tab operator
+j-c81-30593	30593-30597		unresolved	New field creation and deletion marker property
+j-c81-30598	30598-30604		unresolved	Editable field name, class selection and field type reset
+j-c81-30605	30605-30608		unresolved	Field storage and value form properties
+j-c81-30619	30619-30621		unresolved	Help header table renderer
+j-c81-30622	30622-30624		unresolved	Header click and popup routing
+j-c81-30640	30640-30641		unresolved	Desktop string helper and utility constructor
+j-c81-30642	30642		unresolved	Desktop style constants holder
+j-c81-30651	30651-30652		unresolved	Text area print stream and flush
+j-c81-30653	30653-30655		unresolved	Clickable URL label and browser dispatch
+j-c81-30656	30656-30657		unresolved	INI loading and persistence contract
+j-c81-30658	30658-30660		unresolved	INI mutation and typed retrieval
+j-c81-30661	30661		unresolved	INI section reader
+j-c81-30674	30674		unresolved	INI section writer
 j-capq-allocation	14436-14438		unresolved	ConcurrentApproximatePriorityQueue:33–71 derives shard count and allocates locks and queues. concurrent_writer:602 slot allocation does not create such a priority queue.
 j-capq-membership	14441-14442		unresolved	ConcurrentApproximatePriorityQueue:137–173 scans locked queues for contains and removal. Fixed concurrent_writer slots lack this queue contract.
 j-capq-scheduling	14439-14440	63708-63709	partial	ConcurrentApproximatePriorityQueue:73–134 locked add and poll under DWPT pool free list. concurrent_writer:1261–1294 reuses last slot, scans try-write guards then waits on selected slot. No priority ordering inferred.
@@ -1098,6 +1331,83 @@ j-d47-13325	13325,13328		unresolved	Numeric set RAM and cacheability.
 j-d47-13341	13341-13342,13344	73945	partial	Sorted-set identity fallback and rendering EX238.
 j-d47-13350	13350,13355	73465	partial	Count shortcut and cache eligibility unresolved beyond scoring.
 j-d47-13368	13368-13370	73475-73476	partial	Empty sorted skipper interval and cost vs empty bulk scorer.
+j-d81-26822	26822,26827	93168,93171	partial	Command scope vs object and close.
+j-d81-26828	26828	93211	partial	CLI entry vs class construction.
+j-d81-26832	26832,26835	93220-93222	partial	Term visitor setup and delegation.
+j-d81-26836	26836-26842		unresolved	Association aggregation and drill demo.
+j-d81-26843	26843-26849,26852-26856		unresolved	Custom facet set demo fast and exact matching.
+j-d81-26850	26850-26851,26857-26863		unresolved	Date temperature encoder and matcher demo.
+j-d81-26864	26864-26872		unresolved	Distance facets bounding and drill demo.
+j-d81-26873	26873-26877		unresolved	Dynamic range demo.
+j-d81-26878	26878-26882		unresolved	Expression aggregation demo.
+j-d81-26883	26883-26887		unresolved	Multiple category lists demo.
+j-d81-26888	26888-26897		unresolved	Range facets top children and drill demo.
+j-d81-26898	26898-26902,26906-26914,26918		unresolved	Sandbox facet demo search and drill flows.
+j-d81-26903	26903-26905,26915-26917		unresolved	Sandbox range aggregation demo.
+j-d81-26919	26919-26929		unresolved	Simple taxonomy facets and drill demo.
+j-d81-26930	26930-26936		unresolved	Sorted set facets demo.
+j-d81-26937	26937-26941		unresolved	String value count demo.
+j-d81-26949	26949	93186	partial	Dictionary reader lifetime vs close.
+j-d81-29767	29767-29769		unresolved	Desktop handler observer registry.
+j-d81-29770	29770-29778		unresolved	Desktop directory lifecycle and state.
+j-d81-29779	29779-29780		unresolved	Directory observer.
+j-d81-29781	29781-29787		unresolved	Desktop singleton index handler lifecycle.
+j-d81-29788	29788-29794		unresolved	Desktop index options and state.
+j-d81-29795	29795-29796		unresolved	Index observer.
+j-d81-29797	29797-29804		unresolved	Desktop reader directory and writer state.
+j-d81-30679	30679-30681	93376	partial	Base model field names vs shared function.
+j-d81-30682	30682-30687	93248-93249	partial	Token and attribute records.
+j-d81-30688	30688-30696	93244,93250	partial	Named step trace and filtered text.
+j-d81-30704	30704		unresolved	External jar API explicitly excluded in analysis.rs.
+j-d81-30706	30706	93235	partial	Analyzer model construction.
+j-d81-30707	30707		unresolved	Jar loading explicitly excluded.
+j-d81-30724	30724-30728	93230-93232	partial	Config fields and components.
+j-d81-30735	30735-30739	93290	partial	Commit record.
+j-d81-30748	30748-30749	93292	partial	Commit model construction.
+j-d81-30760	30760	93292-93293	partial	Commit map lookup.
+j-d81-30763	30763-30766	93296	partial	Commit file record.
+j-d81-30767	30767-30776	93298-93301	partial	Segment record and detail lookup.
+j-d81-30777	30777-30781	93337-93338	partial	DV result representation.
+j-d81-30783	30783	93338	partial	DV adapter in reader.
+j-d81-30792	30792,30794-30795,30798,30803-30805,30808	93324	partial	Document field metadata record.
+j-d81-30823	30823	93320	partial	Document model construction.
+j-d81-30838	30838-30841	93326-93331	partial	Field and term cursor resets.
+j-d81-30842	30842-30843	93333-93334	partial	Postings cursor transitions.
+j-d81-30844	30844-30848,30850	93335,93340	partial	Posting offsets and payload record.
+j-d81-30851	30851-30855,30857-30860,30862-30863	93336	partial	Vector terms and position records.
+j-d81-30864	30864	93336	partial	Vector adapter in reader.
+j-d81-30866	30866,30875		unresolved	Path and directory identity interface.
+j-d81-30867	30867-30874	93378-93385	partial	Overview counts version and format.
+j-d81-30876	30876-30879	93386-93390	partial	Commit and term summary.
+j-d81-30880	30880	93377	partial	Overview model construction.
+j-d81-30882	30882,30891		unresolved	Overview implementation path and directory exposure.
+j-d81-30896	30896	93391	partial	Count terms setup.
+j-d81-30900	30900-30904	93390	partial	Term stats from top terms.
+j-d81-30906	30906	93390	partial	Top terms setup.
+j-d81-30908	30908-30912,30914-30917	93397,93411	partial	MLT config fields and query.
+j-d81-30918	30918-30920,30922-30924,30927-30930,30932,30934-30939,30941-30943,30946	93395,93427-93428	partial	Parser struct fields and parser setup.
+j-d81-30921	30921,30925-30926,30931,30940,30944-30945,30947-30948		unresolved	Date locale zone type map and config rendering absent from struct.
+j-d81-30963	30963	93403	partial	Search model construction.
+j-d81-30983	30983-30990,30992	93417-93418	partial	Result hit fields and paging records.
+j-d81-30993	30993-31002	93396,93413	partial	Similarity options and searcher setup.
+j-d81-31003	31003		unresolved	Similarity configuration display.
+j-d81-31006	31006		unresolved	Luke repair interface.
+j-d81-31012	31012-31013	93434-93435	partial	Tools model construction.
+j-d81-31018	31018		unresolved	Luke repair implementation.
+j-d81-31024	31024-31030		unresolved	Directory discovery and lifecycle no shared Luke utility located.
+j-d81-31033	31033-31034	93438-93439	partial	Optimize and check via tools.
+j-d81-31035	31035		unresolved	Luke repair entry unresolved.
+j-d81-31038	31038	93387	partial	Commit user data.
+j-d81-31040	31040-31042	93323-93324,93376	partial	Liveness and field metadata.
+j-d81-31044	31044	93327	partial	Terms access.
+j-d81-31045	31045-31049	93338	partial	DV type readers.
+j-d81-31050	31050		unresolved	Static utility constructor.
+j-d81-31051	31051-31066	93358-93359,93365	partial	Message fields via parser and document conversion.
+j-d81-31074	31074		unresolved	Static byte utility constructor.
+j-d81-31075	31075-31080		unresolved	Immutable GUI log record.
+j-d81-31081	31081-31086		unresolved	Circular log publication and listeners.
+j-d81-31087	31087-31088		unresolved	Log record formatting.
+j-d81-31089	31089-31090		unresolved	GUI logger creation.
 j-deletion-base-init	15554		unresolved	IndexDeletionPolicy protected constructor has no separate trait initialization.
 j-delta-memory	9311-9312		unresolved	Serializer memory.
 j-delta-pointers	9305-9307	57147-57148	parallel	Three base pointer getters vs crate-visible fields lines 47–51.

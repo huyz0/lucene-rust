@@ -2833,6 +2833,306 @@ a78-66522	66522-66527	17161	Stored field copy eligibility, corruption and trunca
 a78-66528	66528-66530	17154	Minimum source version propagation.
 a78-66531	66531-66535	17155	Per-field routing attributes and format assignment.
 a78-66536	66536-66538		Parallel term range partitioning and equivalence to serial.
+a79-43365	43365		Date grid rounding.
+a79-43366	43366-43369		Sparse and dense key ordinals.
+a79-43370	43370-43371		Top bucket selection and histogram order.
+a79-43372	43372-43376		Window iteration and cardinality.
+a79-43377	43377-43378		Point path detection and hashing.
+a79-43379	43379-43383		Civil date conversion and calendar boundaries.
+a79-43384	43384		Range matching.
+a79-43385	43385-43394		Bucket fixtures and bounded scans.
+a79-43395	43395-43401		Numeric terms, point counting and key limits.
+a79-43402	43402-43405		Histogram and range point shortcuts.
+a79-43406	43406-43410		Multivalue windows, missing values and cardinality.
+a79-43411	43411-43412		Keyword thresholds and missing terms.
+a79-43413	43413-43417		Composite sorted leads and page iteration.
+a79-43418	43418-43423		Keyword bucket ordering, tree validation and point bounds.
+a79-43424	43424	21742	Top hits comparison.
+a79-43425	43425		Significant term collection.
+a79-43426	43426-43427	21708,21711	Sorted top hits comparison.
+a79-43428	43428-43430		Nested joins, function filter and galloping.
+a79-43431	43431-43432		Calendar and keyword cardinality.
+a79-43433	43433-43438		Regional zone naming, intervals and bucket counts.
+a79-43439	43439-43441		Geo point and cell collections.
+a79-43442	43442-43448		Weighted windows, multivalues and average.
+a79-43449	43449-43452		Mixed significant text, term and geo metrics.
+a79-43453	43453-43454		Composite point termination.
+a79-43455	43455-43465		Scripted value provider fixtures.
+a79-43466	43466-43468		Replacement and mapped scripts with date fallback.
+a79-43469	43469-43470		Scalar top hits and invalid ordinals.
+a79-43610	43610-43611		Scaled and half float encoding.
+a79-43612	43612-43616		Sum of squares, long windows, NaN and compensation.
+a79-43617	43617-43622		Window extrema, stored conversion and dense statistics.
+a79-43738	43738-43739		Keyed sorting and state merge.
+a79-43740	43740-43743		Digest state fingerprint and NaN refusal.
+a79-57635	57635-57638		Span field masking and metadata errors.
+a79-57639	57639	19290	Nested Boolean limits.
+a79-57640	57640		Bucket overflow reporting.
+a79-57641	57641-57643		Source visitor termination and deferred or derived output.
+a79-57772	57772-57777		Ingest plans, documents and output counters.
+a79-57778	57778-57783		Plan registration, fast path, UTF length and sortable encoding.
+a79-57784	57784-57792		JSON shape traversal, fragments and nulls.
+a79-57793	57793-57798		Scalar, text and object arrays and limits.
+a79-57799	57799-57803		Throughput, repeated keys, integers, source bytes and hints.
+a79-57804	57804-57810		Geo and boolean ingestion and fragment probes.
+a79-57811	57811-57814		Nested document limits and shapes.
+a79-57815	57815-57819		Multi-field copying, date input and keyword limits.
+a79-57820	57820-57826		Prepared source metadata, sequence sorting and verification.
+a79-57922	57922-57927		Request and recall tuning state.
+a79-57928	57928-57931		JSON, exploration and nested request options.
+a79-57932	57932-57934		Grouping, collapse and malformed sections.
+a79-57947	57947-57951		Program bytecode builders.
+a79-57952	57952-57955		Arithmetic rounding, function parity and refusals.
+a79-57970	57970-57971		Hamming alignment and binary selection.
+a79-57972	57972-57979		Float and byte scoring request identity and validation.
+a79-57980	57980-57983		Sparse scores, value encodings and zero norms.
+a79-58002	58002-58006		Closed view guards, overlays, values and child vectors.
+a79-58007	58007-58010		Live writer and merge fixtures.
+a79-58011	58011-58015		Fetch and search sharing, source injection, partitions and incomplete files.
+a79-58266	58266-58271		Expression fixtures, leaves and fields.
+a79-58272	58272-58277		Wide, geo, score and aggregation expressions and context validation.
+a79-58278	58278-58280		Date and keyword views, batch rollback and source lookup.
+a79-58281	58281-58284		Interval filters, exceptions and script contexts.
+a79-58285	58285-58286		Similarity and script identity.
+a79-58287	58287-58290		Terms set, aggregation, missing dates and sort recovery.
+a79-58291	58291-58293		Build feature and script requirements.
+a79-58409	58409-58414	20951	Positional and multi-phrase node decoding.
+a79-58415	58415-58418		Fuzzy, substring, point range and similar document nodes.
+a79-58419	58419-58423		Wrappers, joins, base scores, pattern and vector target validation.
+a79-58424	58424-58427		Visitor state, minimum score and invalid document scores.
+a79-58476	58476-58479		Shard collectors, significant and nested terms.
+a79-58480	58480-58483		Composite tags, metrics and order validation.
+a79-58484	58484-58485		Random ID and geo decay.
+a79-58486	58486-58488		Script failures, numeric wire and filtered weights.
+a79-58489	58489-58491		Parent join resolution and request diagnostics.
+a79-58492	58492-58494		Query index and reader fixtures.
+a79-58500	58500-58502		Geo sort, comparator and metric wire validation.
+a79-58503	58503-58506		Hybrid replacement, minimum and hit limits.
+a79-58577	58577-58584		JSON parser, glob matching and prefix helpers.
+a79-58585	58585-58589		Host filter reference and equivalence probes.
+a79-58590	58590-58594		Object, array, escaped names and encoded filter behavior.
+a79-58595	58595-58596		Random document differential fixtures.
+a79-58663	58663-58666		Vector axes, value encodings and product schemas.
+a79-58667	58667-58669		Analyzed operation instances and validation.
+a79-58670	58670		Similarity in external vector schemas.
+a79-58712	58712-58713		Completion postings and live buffer compatibility.
+a79-58714	58714-58716		Scheduler refresh validation.
+a79-60639	60639-60646		Function score, decay and weight helpers.
+a79-60647	60647-60651		Combination modes, random scores and decay.
+a79-60652	60652-60654		NaN semantics, descriptions and malformed functions.
+a79-60655	60655-60656		Max similarity request fixtures.
+a79-60657	60657-60658		Encoding parity and validation.
+a79-60659	60659-60669		Nested query requests and parent cache sharing.
+a79-60670	60670-60675	33894	Span request gaps and decoding.
+a79-60676	60676-60681		Interval source construction and malformed nodes.
+a79-60682	60682-60684		Combined fields and fuzz seeds.
+a79-60685	60685-60686		Score benchmark input.
+a79-60687	60687-60690		Script loop and numeric value benchmark.
+a79-60691	60691-60696		Script blob and case builders.
+a79-60697	60697-60704	22399-22400	Scripted similarity, norms and negative scores.
+a79-60705	60705-60707		Script filter, scoring and functions.
+a79-60708	60708-60710		Scripted aggregation and value prefixes.
+a79-60711	60711-60713		Terms set thresholds and narrowing.
+a79-60714	60714-60716		Script values, equality and check costs.
+a79-60717	60717-60719		Metric map folding and benchmark encoding.
+a79-60720	60720-60723		JavaScript score fixtures.
+a79-60724	60724-60728		Score, filter, sort and failure handling.
+a79-60729	60729-60731		Pattern phrase decoding helpers.
+a79-60732	60732-60733		Message matching and malformed input.
+a79-60734	60734-60737		Query fixtures and reference matches.
+a79-60738	60738-60739	20827	Multi-term matching.
+a79-60740	60740-60744		Synonyms, value ranges and covering nodes.
+a79-60745	60745		Distance feature request.
+a79-60746	60746-60751		Sparse and feature scoring fixtures.
+a79-60752	60752-60754		Indexing thread priority.
+a79-60755	60755-60770		Engine writer handles, commit and stats setup.
+a79-60771	60771-60775		Codec selection, adaptive, compressed and sparse writer modes.
+a79-60776	60776-60779		Partitions, max docs and buffer storage.
+a79-60780	60780-60784		Reordering, sparse refusal and merge compression.
+a79-60785	60785-60788		Index options, hot tier and IVF clusters.
+a79-60789	60789-60796		Merge and warmer callbacks, scheduling and policy.
+a79-60797	60797-60798		Payload document and shard updates.
+a79-60799	60799-60803	15709	Refresh snapshots and reader holds.
+a79-60804	60804-60805		Refusal and status conversion.
+a79-60806	60806-60812		Live lookup and buffered search visibility.
+a79-60813	60813-60816		Warmer refresh, staleness and reader retention.
+a79-60817	60817-60823		View publication, growth and keyword runs.
+a79-60824	60824-60826		Refresh benchmark setup.
+a79-60827	60827-60839		Synthetic terms, points, sampling and timing probes.
+a79-60840	60840-60844		Substring and derived sources with vector fixtures.
+a79-60845	60845-60850		Live vector tail timing and buffered search.
+a79-60851	60851-60854		Vector output, ingest retry, discarded operations and adaptive restoration.
+a79-60910	60910-60913		Foreign error message lifetime.
+a79-60914	60914	15638	Bridge term statistics.
+a79-60915	60915-60917	21708	Sorted search and refusal.
+a79-60918	60918-60921		Aggregate result buffers and parity.
+a79-60922	60922-60924		Parent cache, collapse and cached aggregation.
+a79-60925	60925-60929		Profile ownership, script check and analyzer reuse.
+a79-60957	60957-60963		Aggregation request trees.
+a79-60964	60964-60967		Segment cache, numeric terms and invalid trees.
+a79-60968	60968-60969		Percentile and HDR codecs.
+a79-60970	60970-60974		Top hits, significance and composite encodings.
+a79-60975	60975-60979		Handle collection, result layout and input agreement.
+a79-60986	60986-60989	17873	Stored document and column retrieval.
+a79-60990	60990-60996	17874	Prefetch, deferred values and missing or large records.
+a79-60997	60997-61001		Typed output, source filtering and batch agreement.
+a79-61014	61014-61022		Highlight input and result builders.
+a79-61023	61023-61028	29064	Offset sources, field matching, analysis limits and phrases.
+a79-61029	61029-61031		Option errors and thread-local cache.
+a79-61032	61032-61036	29064	Query visitors and vector offset fallback.
+a79-61037	61037-61038		Host Thai boundary callback.
+a79-61054	61054-61062		Vector highlighter blob builders.
+a79-61063	61063-61069	29162	Fragments, matched fields, no match and exception parity.
+a79-61070	61070-61072		Foreign output and malformed input.
+a79-61084	61084-61089		Plain highlight blob fixtures.
+a79-61090	61090-61091	28448	Fragment content and boundaries.
+a79-61092	61092		Request and buffer errors.
+a79-61093	61093-61095	28448	Fuzzy weights and span state.
+a79-61096	61096-61098		Eviction, failure and prefix expansion.
+a79-61111	61111-61118		Reader opening, term and Boolean fixture builders.
+a79-61119	61119-61120		Compatibility index and completion support.
+a79-61121	61121-61122	15638-15639	Distributed field statistics.
+a79-61123	61123-61126		Run helpers and closed or deleted readers.
+a79-61127	61127-61131		Sort blobs and geo key decoding.
+a79-61132	61132-61140		Hybrid collector options, order, collapse and termination.
+a79-61141	61141-61146		Nested, keyword and index sort decoding.
+a79-61147	61147	15638	Exact document frequency.
+a79-61148	61148-61152		Early termination, concurrent counts and minimum scores.
+a79-61153	61153-61156	21708,21711	Sorted collector tracking and slice reduction.
+a79-61157	61157-61167		Terms and metric blobs, aggregation counts and bad sort input.
+a79-61168	61168-61171	20265,21742	Query scores and hit count thresholds.
+a79-61172	61172-61177		Live masks, handle validation and reopen.
+a79-61178	61178-61180		Document score node and malformed request decoding.
+a79-61181	61181-61188		Geo request encoders.
+a79-61189	61189-61190	12855	Geo nodes and distance search.
+a79-61191	61191-61192	19361,19525	Constant and boost wrapper handling.
+a79-61193	61193-61198		Nested query builders and tree blobs.
+a79-61199	61199-61200	20284	Rewrite and search requests.
+a79-61201	61201	20951	Phrase scoring.
+a79-61202	61202	21630	Term statistics overrides.
+a79-61203	61203	20827	Multi-term tree expansion.
+a79-61204	61204		Point range opening.
+a79-61205	61205-61206	20951	Phrase errors and field capabilities.
+a79-61207	61207-61209		Match-all, empty and malformed trees.
+a79-61210	61210-61214		Collapse and host sort key format.
+a79-61215	61215	21096	Rescore ordering.
+a79-61216	61216-61220		Hidden fields, masked documents and view arguments.
+a79-61221	61221-61223		Search profiling and changing host mask.
+a79-61259	61259-61270		SQL table, shard and row fixtures.
+a79-61271	61271-61275		Statement reads, host masks and engine replacement.
+a79-61276	61276-61279		Analyzer, status and router behavior.
+a79-61280	61280-61284		SQL overhead and masked Arrow streaming.
+a79-61331	61331-61334		Text and tensor codecs and handle refusals.
+a79-61335	61335-61337		Embedding, sparse and tokenizer handles.
+a79-61338	61338-61341		Highlight, extraction and TorchScript adapters.
+a79-61373	61373-61376		Remote call callbacks, postprocessing and failures.
+a79-61377	61377-61380		Credential, script and provider adapter fixtures.
+a79-61395	61395-61396		Model library path selection.
+a79-61397	61397		TorchScript model outputs.
+a79-61417	61417-61420		Production source allocation policy scanner fixtures.
+a79-61435	61435-61438		Sparse attributes and forward fixture.
+a79-61439	61439-61441		Segment files, no fields and handle lifetime.
+a79-61476	61476		Page cache metrics.
+a79-61477	61477-61482		Path binding and encrypted writes.
+a79-61483	61483-61487		Read advice, provider errors and cache bindings.
+a79-68231	68231-68237		Sentence punctuation, abbreviation, whitespace and UTF offsets.
+a79-68238	68238-68240		Word and token assignment against reference splits.
+a79-68241	68241-68245		Model output, absent answers and chunk validation.
+a79-68246	68246-68249		Multi-chunk coverage and tagging boundaries.
+a79-68267	68267		Batch job identifiers.
+a79-68268	68268-68273		Built-in processor fixture values.
+a79-68274	68274-68276		Embedding, multimodal and ranking inputs.
+a79-68277	68277-68279		Embedding and reranking output.
+a79-68280	68280-68281		Header escaping and nulls.
+a79-68282	68282-68287		Connector request and response builders.
+a79-68288	68288-68293		Parameter substitution, scripts, rerank and cancellation.
+a79-68294	68294-68299		Headers, structured tensors, script conversion and payload defaults.
+a79-68453	68453-68455		Tokenizer and model conventions.
+a79-68456	68456-68459		Pool modes, empty rows and shape rejection.
+a79-68460	68460-68462		Normalization, batch axes and pooling names.
+a79-69121	69121-69125		Array size, access, store coercion and negative indexes.
+a79-69126	69126-69127		Defaults, literals and array helpers.
+a79-69143	69143-69148		Set order, bulk mutation and constructors.
+a79-69149	69149-69154		Queries, wrappers, algorithms, navigation and reductions.
+a79-69155	69155-69160		Mutation errors, ordering, copies and factories.
+a79-69255	69255-69260		Reference argument encoding and result comparison.
+a79-69261	69261-69265		Malformed calls and library output parity.
+a79-69266	69266-69269		Matcher and collection differential checks.
+a79-69270	69270-69274		Indexed mutation, insertion and immutable lists.
+a79-69275	69275-69279		Queue, constructor, sublist and comparator behavior.
+a79-69299	69299-69302		Callback fixtures.
+a79-69303	69303-69306		Computation, entry predicates, grouping and path errors.
+a79-69307	69307-69311		Map mutation, equality and hashing.
+a79-69312	69312-69315		Navigation, immutable maps, constructors and nested paths.
+a79-69316	69316-69318		Entry views, factories and navigable maps.
+a79-69347	69347-69350		Unary and binary arithmetic parity.
+a79-69351	69351-69353		Special values, rounding, scaling and IEEE remainder.
+a79-69388	69388-69392		Moving function replay, lookup and script calls.
+a79-69393	69393-69396		Numeric invocation helpers.
+a79-69397	69397-69400		Primitive wrapper static methods.
+a79-69401	69401-69402		Boxed receivers, radix and decoding.
+a79-69413	69413-69416		Object identity, system clock and base methods.
+a79-69417	69417-69418		Script exception construction.
+a79-69434	69434-69438		Pattern, matcher and VM scaffolding.
+a79-69439	69439-69442		Flags, matching, replacement and split.
+a79-69443	69443-69446		Java syntax translation, escapes, folding and group references.
+a79-69474	69474		Bit mixer parity.
+a79-69475	69475-69482		Scoring environment, value and decay helpers.
+a79-69483	69483-69485		Saturation, sigmoid, numeric decay and random scores.
+a79-69519	69519-69524		Formatting flags, floating output and exceptions.
+a79-69525	69525-69527		Builder edits, lengths and constructors.
+a79-69528	69528-69531		Formatting differential and floating conversions.
+a79-69532	69532-69533		Base64 decode parity.
+a79-69534	69534-69536		String indexing, search and equality.
+a79-69537	69537-69541		Rewriting, encoding, regions and format errors.
+a79-69542	69542-69545		String construction and builder edits.
+a79-69591	69591-69600		Shared script VM, invocation and value helpers.
+a79-69601	69601-69604		Static resolution, conversions and collection constructors.
+a79-69605	69605-69608		Dynamic properties and document dates.
+a79-69609	69609-69612		Collectors, stream widening and invalid stages.
+a79-69613	69613-69619		Temporal field fixtures.
+a79-69620	69620-69624		Zoned, BCE, instant and single-field access.
+a79-69625	69625-69628		Month, weekday, unit and mixed temporal endpoints.
+a79-69629	69629-69637		Temporal constants and invocation probes.
+a79-69638	69638-69641		Zoned access, arithmetic, truncation and comparison.
+a79-69642	69642-69646		Instant, duration and offset methods.
+a79-69647	69647-69650		Static temporal fixtures.
+a79-69651	69651-69655		Duration, instant, offset, enum and zone factories.
+a79-69656	69656-69662		Calendar round trips, arithmetic, printing and invalid values.
+a79-69663	69663-69668		Temporal invocation fixtures.
+a79-69669	69669-69674		Java temporal parity, static lookup and missing signatures.
+a79-69675	69675-69679		Comparison, type preservation, eras and unit lengths.
+a79-69851	69851-69852		Request release and limits.
+a79-69853	69853-69855		Nested text, recursive scopes and cycles.
+a79-69856	69856-69858		Unlimited requests, unwind cleanup and text semantics.
+a79-69885	69885-69886		Class registry coverage and uniqueness.
+a79-69887	69887-69890		Site, view cast, register and lambda validation.
+a79-70108	70108-70110		Semantic analyzer result and error probes.
+a79-70111	70111-70116		Scope, narrowing, loop control and returns.
+a79-70117	70117-70121		Operator, literal, call and symbol diagnostics.
+a79-70122	70122-70128		Static, dynamic and null-safe receiver resolution.
+a79-70129	70129-70134		Boxing, property access, shifts and increment.
+a79-70135	70135-70140		Collections, references, indexed expressions and iteration.
+a79-70141	70141-70144		Exceptions, lambdas, regex and conditional types.
+a79-70145	70145-70148		Locale, optional, streams and contexts.
+a79-70149	70149-70153		Division, nulls, assignment, captures and method references.
+a79-70259	70259-70263		Front end parsing helpers.
+a79-70264	70264-70269		Operator precedence, casts, postfixes and lambdas.
+a79-70270	70270-70277		Literal parsing, statement ambiguity, comments and error bounds.
+a79-70278	70278-70285		Type lookup, overloads, constructors and assignability.
+a79-70322	70322-70324		IR string construction, member operations and bad constants.
+a79-70355	70355		Map tombstone compaction.
+a79-70423	70423-70425		Evaluation and result fixtures.
+a79-70426	70426-70428		Parameter absence, unsupported input and nulls.
+a79-70440	70440		Register move propagation.
+a79-70543	70543-70545		Array names, covariance and collection interfaces.
+a79-70546	70546-70548		Integral conversion and array casts.
+a79-72278	72278-72283		Script host, memory, params and batch setup.
+a79-72284	72284-72291		Expression, score and filter outputs and field access.
+a79-72292	72292-72295		Diagnostics, isolation and frozen parameters.
+a79-72296	72296-72300		Lazy columns, oversized results and throw location.
+a79-72301	72301-72304		Allocation, runtime and host limits.
+a79-72305	72305-72310		Reuse, JSON params, diagnostics, throughput and host panic.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -5354,6 +5654,250 @@ b78-81312	81312-81318	17479-17482	Sparse field and combined hard and soft visibi
 b78-81319	81319-81324,81330,81333-81334	17479-17482	Build effective live sets across dense, empty and missing fields.
 b78-81325	81325-81329,81331-81332,81335		Overlay marking and reset cannot revive hard deletions.
 b78-81336	81336-81341		Invalid presence, negative counts and live-mask bounds.
+b79-50497	50497-50501		Legacy binary quantized field construction and open helpers.
+b79-50502	50502-50504	4394,4404,4407,4419	Fixture groups, merge scoring and empty byte fields.
+b79-50505	50505-50507	4401-4402,4416	Metadata rejection and score bounds.
+b79-50545	50545-50546		Legacy high-group-first integers and frame metadata.
+b79-50547	50547-50551	5881	Open Lucene90 dictionary and traverse in-place term index.
+b79-50552	50552-50557	5881-5882	Damaged term index, missing prefix blocks and malformed fields.
+b79-50570	50570-50573	5534	Fixed-width legacy block encoding, round trip and width guards.
+b79-50574	50574-50575		Patched blocks, exceptions and prefix sum.
+b79-50588	50588-50590		Retired vector file and walk helpers.
+b79-50591	50591-50594	5615,5626,5632	Retired graph formats, traversal and search edges.
+b79-50595	50595-50597	5616-5618	Graph file mutations, header mismatch and truncation.
+b79-50640	50640-50642	4394,6663	Retired quantized format names and fixture open.
+b79-50643	50643-50644	4428,6677	Raw scoring fallback and ordinal bounds.
+b79-50665	50665-50671		Retired scalar vector file and compression fixtures.
+b79-50672	50672-50674	6663,6671,6684-6685	Real and synthetic quantized vectors including empty fields.
+b79-50675	50675-50676	6668,6683	Invalid vector calls and metadata.
+b79-50677	50677-50678		Scalar packing and Java maximum behavior.
+b79-50726	50726-50733		Legacy skip pointer and term fixture generation.
+b79-50734	50734-50735	5799-5802	Locate target posting block through nested skips.
+b79-50736	50736-50737	5800,5802	Reject malformed skip data and invalid child offsets.
+b79-51955	51955-51960	11269-11270	Deflate unit fixtures and Java dictionary compatibility.
+b79-51961	51961-51965	11269-11270	Malformed compressed lengths, destination bounds and truncation.
+b79-51966	51966-51972	11273-11274	Empty, tiny, repeated and dictionary boundary round trips.
+b79-53264	53264-53268	25710	Scorer doubles and visited reset.
+b79-53269	53269-53272	25687,25695,25775-25794	Queue ties, insertion and collector trimming.
+b79-53273	53273-53280	25756-25757,25759-25760,25770	Neighbor ordering, rejection and diversity.
+b79-53281	53281-53286	25799,25805,25807-25808	On heap graph numbering and entry changes.
+b79-53287	53287-53290	25659,25701	Visit estimates and small graph construction.
+b79-53291	53291-53293	25828-25831	Seeded entry point traversal.
+b79-53294	53294-53298	25704,25708	Graph nearest hits, filtering and entry selection.
+b79-53299	53299-53301	25659,25664,25676	Low connectivity, diversity and graph exposure.
+b79-53302	53302		Float next up semantics.
+b79-53303	53303-53307	25749-25753	Join set coverage and gain helpers.
+b79-53308	53308-53314	25732-25734	Merge ordinals, deletions and missing nodes.
+b79-53315	53315-53330	25731-25733,25735	Invalid graph doubles and merge bounds.
+b79-53331	53331-53339	25735,25832-25836	Initialized graph copying and deletion repair.
+b79-53340	53340-53347	25707,25711-25712	Incomplete graph traversal doubles and stop conditions.
+b79-53491	53491-53500	25599,25610,25612	Concurrent graph visibility and worker comparisons.
+b79-53501	53501-53505	25597,25610	Worker failure and configuration rejection.
+b79-53566	53566-53578	12095,12120,12136	HNSW round trips, graph absence and field sharing.
+b79-53579	53579-53581	12105,12113	Writer limits and invalid node seeks.
+b79-53582	53582-53590	12092-12094	Graph, filtered and exhaustive search routing.
+b79-53591	53591-53602	12080-12081,12084,12105	Metadata and graph mutation sweeps.
+b79-53603	53603-53616	12132,12134,12138	Graph reuse, deletion, concurrent merge and invalid sources.
+b79-53617	53617-53619	25565,25704	Filtered graph strategy and validation.
+b79-53620	53620		Base graph pinning.
+b79-53893	53893-53897	25117	Slice decoder differential cases, truncation and short matches.
+b79-53898	53898-53907	25117	Literal, overlap, dictionary, length extensions and invalid output bounds.
+b79-53908	53908-53918	25154	Round trips across size, repetition and edge matches.
+b79-53919	53919-53922	25116,25141,25155	Common prefix width, preset and reused fast tables.
+b79-53923	53923-53925	25147,25155	High-compression reuse and dictionary comparison.
+b79-53926	53926-53930	25117	Zero-output consumption and medium match copy differential.
+b79-54456	54456-54460		Valid metadata fixture and configuration error helpers.
+b79-54461	54461-54470	24838,24840-24841	Dimension and leaf limits plus packed-size overflow.
+b79-54471	54471-54472	24871	Leaf count and min/max validity.
+b79-54473	54473-54476	24838	Writer rejects invalid dimensions and leaf size.
+b79-54477	54477-54483		Packed tree offset overflow and metadata mutation visitor.
+b79-54484	54484-54490		Sortable range visitor and brute-force oracle.
+b79-54491	54491-54497	16796	Range intersections across widths, scratch modes, dimensions and duplicates.
+b79-54498	54498-54504	16789-16795	Single-document versus bulk range, bitset and run visits.
+b79-54505	54505	11686	Unknown point field validation.
+b79-54506	54506-54510	24965	Presorted fast path versus general tree and equal-key order.
+b79-54511	54511-54516	24909	Malformed split descriptor, byte lengths and pointer overflow.
+b79-54517	54517-54519		Range width and count-only fixtures.
+b79-54520	54520-54523	24899-24900	Subtree sizing for unbalanced and exact leaf counts.
+b79-54524	54524-54531	16798-16800	Point estimates and range counts against per-value traversal.
+b79-54548	54548-54550		Dimension copying, refill and byte encoders.
+b79-54551	54551-54558	25015-25021,25028	Decode continuous, bitmap, delta and legacy document blocks.
+b79-54559	54559-54560	24898,24909	Packed tree leaf pointers.
+b79-54561	54561-54568	24913-24918	Unique, low-cardinality and compressed leaves including bad counts.
+b79-54569	54569-54574	25019,25023-25027	Packed 21 and 24 bit layouts and bitset count mismatch.
+b79-54575	54575-54580		Empty point index and framing helpers.
+b79-54581	54581-54582	11697	Empty and sorted one-dimensional merges.
+b79-54583	54583-54585	11685	Point index opening and identity validation.
+b79-54586	54586-54593	24961,24963,24965	Single and multileaf round trips across fields and dimensions.
+b79-54594	54594-54599	24878,24882-24883,24913	Tree cell containment, wrong field and multidimensional relation.
+b79-54600	54600-54605		Point comparison and visit fixtures.
+b79-54606	54606-54612	24963,24977	Three dimensions, trailing data, capacity boundaries and low variation.
+b79-54613	54613-54618	24838,24945	Packed field, count, dimensions and segment identity rejection.
+b79-54619	54619-54624	24914-24918,25024	Damaged run, prefix, point count and packed ID checks.
+b79-54625	54625-54628	24838,24909	Block byte budgets, pointer and depth bounds.
+b79-54629	54629		Packed point membership across vote patterns.
+b79-54630	54630-54635	24902-24903	Bulk unordered visits for inside leaves.
+b79-54636	54636-54640	24904	Crossing cell callbacks retain paired values.
+b79-54766	54766-54771	11693	Buffered point flush and field identity checks.
+b79-54772	54772-54774	11697-11698	Merge completion, flush state and file collision.
+b79-54775	54775-54779		Split policy callbacks for points write and finish.
+b79-54780	54780-54785	11693,11697-11699	Writer operation fixture exercises merge, finish and close.
+b79-55471	55471-55475	11089-11090,11129	Quantized field round trips, asymmetric scoring and empty inputs.
+b79-55476	55476-55480	11139,11146,11149-11150	Merge centroid selection and record parts.
+b79-57195	57195-57198	12011-12013,12017	Repacked vector file corruption sweep.
+b79-57199	57199-57209	24419-24423,24428,24432,24444	Field setup and float or byte similarity references.
+b79-57210	57210-57217	12026,12029,12031-12032	Empty fields, dense access, exhaustive ranks and bounds.
+b79-57218	57218-57219	12026	Sparse and bulk ordinal mapping.
+b79-57220	57220-57224		Half float storage, conversion and streamed merges.
+b79-57225	57225-57227	12043,12058	Writer input and field data validation.
+b79-57228	57228-57234	12011-12013,12035	Metadata versions, encoding and file extent errors.
+b79-57235	57235-57241	12049	Merged bytes, remapping, deletion and field absence.
+b79-57242	57242	12028	Document to ordinal cursor behavior.
+b79-60595	60595-60596		FAISS visit tracking and epoch wrap.
+b79-67570	67570-67575		Half and bfloat rounding references.
+b79-67576	67576-67581		IVF names, encoding ranges and unaligned floats.
+b79-67596	67596-67602	36038,36041,36045	IVF cluster initialization and refinement with sandbox algorithm context.
+b79-67603	67603-67604		SOAR secondary assignments and neighbor exclusions.
+b79-67605	67605-67607	36046	Full assignment comparisons.
+b79-67608	67608-67617		Cluster reuse, size adjustment and hint validation.
+b79-67618	67618-67619		Ragged inputs and banded means.
+b79-67810	67810-67813		Exact, quantized and tree routing.
+b79-67814	67814-67817		Empty, degenerate and invalid parent routing.
+b79-77803	77803-77807		Walk planning and adaptive beam limits.
+b79-77808	77808-77809	22070-22074	Heap and shared collector offers.
+b79-77810	77810-77811	21812-21814	Similarity thresholds and explicit result collection.
+b79-77812	77812-77814	21665-21670,22070-22074	Saturation, deadline and multi leaf termination.
+b79-77910	77910-77914		Recall target and effort ladder.
+b79-77915	77915-77919		Warmup and sampling budgets.
+b79-77920	77920-77926		Simulated adaptive effort transitions.
+b79-82590	82590-82595	19065,25701	Acceptance counts and filtered walk planning.
+b79-82596	82596-82600	19059-19060,19070	Hit order, empty rewrite, leaf k and builders.
+b79-82601	82601-82602	19063	Similarity ordinals and accept mask filtering.
+b79-82603	82603-82609	19075-19076,25828	Reentrant seeded walks with scorer doubles.
+b79-82610	82610-82614	19073	Exact search ranking and early end.
+b79-82615	82615-82619	29320,29332-29351	Parent blocks and diversified selection.
+b79-82620	82620-82621	19071	Rank traversal and sparse acceptance.
+b79-82622	82622-82624	19065,21665	Deadline and sparse filtered graph routing.
+b79-82625	82625-82626	19060,19074	Rewritten scores and leaf fixtures.
+b79-82886	82886-82889		Sparse query preprocessing, scoring and filters.
+b79-82890	82890-82893		Sparse serialization, malformed data and pruning.
+b79-82910	82910-82916		Cluster postings format, missing metadata and corruption.
+b79-82944	82944-82947		Sparse attributes and query token reduction.
+b79-82948	82948-82950		Sparse ranking, quantization and absent values.
+b79-82982	82982-82987		Sparse feature selection, posting scaling and summaries.
+b79-82988	82988-82994		Sparse field clustering, generator and registration.
+b79-85955	85955-85962	22612-22618,22621	Memory file publication, collisions and mutations.
+b79-85963	85963-85964	22732,22734	Copy and default lock.
+b79-85965	85965-85973		Publish hooks and preallocated sized outputs.
+b79-86001	86001-86016		Blob read buffers and ranged fallback doubles.
+b79-86017	86017-86024		Remote paging, prefetch, length and mutation visibility.
+b79-86025	86025-86029		Decoded page layout and transforms.
+b79-86030	86030-86040		Versioned store identity and invalidation.
+b79-86041	86041-86050		Local staging, spill, deferred reads and refunds.
+b79-86051	86051-86057		Heap and spill budgets with and without demand paging.
+b79-86058	86058-86067		Bundled entries, range residency and stale data fallback.
+b79-86068	86068-86077		Kept tier versioned key reuse.
+b79-86204	86204-86210		Crash fixture synchronization, publication and armed failure.
+b79-86211	86211-86214		Undo of deletions and renames across crash.
+b79-86238	86238-86245	22684	Group decoding doubles and scalar comparison.
+b79-86246	86246-86249	22689	Bulk integers, cursor and bounds.
+b79-86250	86250-86264	22685-22686,22691-22692	Variable and zigzag bounds and malformed tails.
+b79-86265	86265-86270	22684	Grouped vint tails and truncation.
+b79-86271	86271-86272		Big endian assembly helpers.
+b79-86273	86273-86279	22693,22695-22696	String parsing and collection limits.
+b79-86280	86280-86285	22682,22687-22688	Little endian and bulk long reads.
+b79-86286	86286-86298	22846,22850-22851,22854	Slice bounds, seek and independent clones.
+b79-86360	86360-86364,86368	22703-22704,22706,22708	Signed and variable encodings.
+b79-86365	86365-86367	22713-22714	Group packing and short tails.
+b79-86369	86369-86371	22701-22702,22709,22711-22712	Strings, fixed widths and collections.
+b79-86372	86372-86373		Rust vector sink traits and length.
+b79-86406	86406-86408	22863,22866	Read advice and mapping residency probes.
+b79-86409	86409-86410	22844,22851	Input lifetime and shared slices.
+b79-86411	86411-86415	17088,17093	Commit generation and file naming.
+b79-86416	86416-86426	22730	Directory doubles for debug and small file reads.
+b79-86427	86427-86430	17094,22729	Pending names and rename publication.
+b79-86431	86431-86437	22740,22742,22746	Filesystem create, list, mapped slice and missing files.
+b79-86438	86438-86441	17102-17103	Latest commit discovery and failure cases.
+b79-86442	86442-86444,86446-86447	22746-22747,22757	Deferred deletion retries and temporary name collisions.
+b79-86445	86445	42532	Direct BaseDirectoryTestCase existing output refusal scenario extended to missing roots and mapped directories.
+b79-86448	86448-86458	22722,22730,22753	Directory forwarding and trait defaults.
+b79-86459	86459-86466		Mock filesystem virus checker controls.
+b79-86467	86467-86469		Tracked inputs and ordered deferred pairs.
+b79-86653	86653-86658	22773-22774,22777-22778	Extension routing and temporary outputs.
+b79-86659	86659-86660	22772	Missing directories and list errors.
+b79-86661	86661-86670	22774,22782	Aligned member routing doubles.
+b79-86694	86694-86699,86704	22764-22766,22944-22950	Native filesystem lock lifetime and exclusion.
+b79-86700	86700-86703	23000-23005	Simple lock acquisition and file replacement.
+b79-86726	86726-86734	22746,22870	Output write sizes, creation and pending errors.
+b79-86735	86735-86736	22749	Named file synchronization.
+b79-86737	86737-86747	22984-22990	Limiter pause and abort doubles.
+b79-86748	86748-86755		Injected write and close faults.
+b79-86831	86831-86834	23011-23014	Sleeping wrapper retry limits.
+b79-86835	86835-86845		Close input forwarding doubles.
+b79-86846	86846	22891-22896	Lock validity checks on mutation.
+b79-86866	86866-86868,86873	22933,22938	NRT write size admission.
+b79-86869	86869-86872		Virus checker delegation.
+b79-86874	86874-86876	22930,22935,22937,22942	NRT mutations and drop flush.
+b79-86877	86877-86880	22927,22939	NRT temporary output, locks and configured capacity.
+b79-86937	86937-86942		Page geometry, coalescing and disk eviction.
+b79-86943	86943-86950		Concurrent fetch limits, shared misses and error propagation.
+b79-86951	86951-86956		Read ahead profiles, listing and eviction ceilings.
+b79-87004	87004-87013		Persistent tier reload, identity and content checks.
+b79-87014	87014-87017		Kept tier eviction and concurrent access.
+b79-87018	87018-87023		Edited tier metadata validation.
+b79-87024	87024-87025		Tier save lifecycle.
+b79-87045	87045-87050		Disk slot sizing, packing and failed writes.
+b79-87051	87051-87056		Read counts and prefix listing.
+b79-87057	87057-87062		Second chance eviction and pin retention.
+b79-87100	87100-87118		Paged filesystem access and file lifecycle.
+b79-87119	87119-87124		Decoded opens and failed unit reads.
+b79-87125	87125-87132		Container member geometry and local range readers.
+b79-87133	87133-87136		Mapping lifetimes and filesystem write estimates.
+b79-87223	87223-87229		Page fill and residency fixtures.
+b79-87230	87230-87236		Sequential and interleaved read ahead windows.
+b79-87237	87237-87243		Fault errors, address prefetch and pager modes.
+b79-87244	87244-87253		Pin sharing, admission and parallel eviction.
+b79-87254	87254-87262		Short or abandoned fills and registration errors.
+b79-87263	87263-87266		Expiry, eviction and budget adjustment.
+b79-87443	87443-87448		Store wrapper file lifecycle and round trips.
+b79-87449	87449-87452		Wrapper metadata, copy and directory operations.
+b79-87453	87453-87455		Wrapper public error handling.
+b79-95130	95130-95133	26396-26397,26402-26403	Quantizer geometry, packing and reconstruction.
+b79-95134	95134-95136	26441,26449,26453	Legacy sampled quantiles.
+b79-95137	95137-95138	26456	Quantized similarity and nearest queue.
+b79-95285	95285		Byte prefetch bounds.
+b79-95286	95286	24419,24422	Float SIMD reference checks.
+b79-95287	95287-95289,95300	24450	Threshold masks, search and counts.
+b79-95290	95290-95291		SIMD bitset union and expansion.
+b79-95292	95292-95294,95303-95304		Lookup table accumulation and rejection paths.
+b79-95295	95295-95297,95305		SIMD residual comparisons and quantization bounds.
+b79-95298	95298-95299		Prefix sum scalar comparison.
+b79-95301	95301-95302		Mixed precision dot and half widening.
+b79-95656	95656-95657		Aligned float byte views.
+b79-95658	95658-95660,95677	24423,24427,24432-24433	Signed and unsigned byte kernel references.
+b79-95661	95661-95665	24424-24426,24434-24437	Packed int4 operations and lengths.
+b79-95666	95666-95671	24438-24439	Bit and dibit scalar references and lengths.
+b79-95672	95672-95673	24428,24440	XOR distance and normalization.
+b79-95674	95674-95676	24451	Rounding, min max quantization and lengths.
+b79-95809	95809-95814	26396,26402	OSQ estimation, binary codes and persisted state.
+b79-95815	95815-95817		OSQ wrapper dimension checks and fast scan blocks.
+b79-95859	95859-95867		Product quantizer training, reconstruction and scoring error.
+b79-95868	95868-95871		Code block scoring and centroid retargeting.
+b79-95872	95872-95877		Training, state and encoding errors.
+b79-95878	95878-95879		Cluster recovery and product quantizer registry.
+b79-95959	95959-95968		RaBitQ distribution and error fixtures.
+b79-95969	95969-95972		Bit width and estimator quality.
+b79-95973	95973-95977		State, rotation, window and zero residuals.
+b79-95978	95978-95983		Block scoring, centroids, layout, microbenchmark and input sizes.
+b79-96027	96027-96033		Walsh Hadamard transform references and shape errors.
+b79-96034	96034-96041		Orthogonality, mixing and width checks.
+b79-96042	96042-96048		Rotation registry, state and estimation error.
+b79-96049	96049-96054		Rotation scoring and centroid bounds.
+b79-96132	96132-96136		Quantizer registry, prepared centroids and margins.
+b79-96137	96137-96139		Distribution based error bound checks.
+b79-96140	96140-96144		Default block scoring and bounds doubles.
+b79-96184	96184-96188		Zstd frame length, dictionary requirements, corruption and level tests.
+b79-96189	96189-96190		Reusable decompressor and trained dictionary fixtures.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -8810,6 +9354,292 @@ c78-86163	86163-86166	10171-10172	Checksum retrieval
 c78-86167	86167-86170	10157-10158,10161	Index headers and lengths
 c78-86171	86171-86177	10155-10156,10171-10172	Header writes and expected length checks
 c78-86178	86178-86180	10167	Footer and full file write
+c79-43769	43769-43771		Shared text and stream inputs
+c79-43772	43772-43778	9591-9592,9600	Analyzer reuse, close and thread lifecycle
+c79-43779	43779-43784	9593	Mock filter and normalization errors
+c79-43785	43785-43796	9626-9627	Reader, component and normalization wrapper delegation
+c79-43797	43797-43799		Component and materialization cases
+c79-43886	43886-43895		Attribute clearing, custom state and reflection
+c79-43896	43896-43898		Floating attribute representation
+c79-43899	43899-43904		End state, capture, term bytes, validation and UTF-16
+c79-43995	43995-44003		Canned automaton token inputs and walk helpers
+c79-44004	44004-44006	9842-9843	Token stream synonyms, holes and final offsets
+c79-44007	44007-44009		Builder merging, automaton paths and cycles
+c79-44054	44054-44057	115-116	HTML stripping, entities and escaped tags
+c79-44411	44411-44414		Java map iteration, resizing, collision and string hash
+c79-44415	44415-44419		Parsed numbers, argument consumption and split limits
+c79-44469	44469-44475		Factory build, exception and accessor checks
+c79-44476	44476-44479		Conditional factory override fixture
+c79-44480	44480-44482		Argument, dictionary and character reader failures
+c79-44483	44483-44487		Tokenizer coverage, language, size limits and dictionary defaults
+c79-44546	44546-44549		Custom analyzer factory names, builder and conditional steps
+c79-44810	44810-44813		Tokenizer factory construction and arguments
+c79-44845	44845-44848		XML argument shape
+c79-44849	44849-44852		Encoding detection, declarations, UTF-8 and charset names
+c79-44895	44895-44905		Canned graph input and filter methods
+c79-44906	44906-44909	9786,9788	Graph walks, passthrough and size limits
+c79-45216	45216-45220		Hunspell dictionary, flags and affix cases
+c79-45221	45221-45222		String and n-gram helpers
+c79-45223	45223-45224	1221	Stem filter and unique stems
+c79-45225	45225-45228		Suggestions, cancellation and alias validation
+c79-45584	45584-45588		Thai whitespace, stream and character assertion helpers
+c79-45589	45589-45595	2505-2506	TestThaiCharFilter examples for vowels, marks and empty input
+c79-45596	45596-45597	2505-2506	Small read offsets and TestThaiCharFilter random invariants
+c79-45598	45598-45608	2522	TestThaiNormalizer decomposition, tone ordering and dangling marks
+c79-45609	45609	2522	Normalizer edge cases and keywords
+c79-45610	45610-45616	2530	TestThaiRepeatFilter attached, standalone and repeated marks
+c79-45617	45617	2530,2533	Long runs and reset
+c79-45862	45862-45868		Decimal locale, parsing, formatting and numeric conversion
+c79-46124	46124-46127		Morphological keys, trie walking and FST builder
+c79-46128	46128-46132		FST byte layouts, malformed input and reader behavior
+c79-46377	46377-46379	2113	Pattern tokenizer and helpers
+c79-46380	46380-46383	2097,2099	Replacement capture, offsets and empty matches
+c79-46384	46384-46385		Simple patterns and partial matches
+c79-46864	46864	2786	Arabic Snowball possessives
+c79-46903	46903	3111	Swedish Snowball suffixes
+c79-47044	47044-47045	9795	Lowercase and caseless comparison
+c79-47046	47046-47054	9892	Token boundaries, scripts, numbers and separators
+c79-47055	47055-47066	9892	Accents, punctuation, mixed scripts and joining characters
+c79-47067	47067-47068	9795,9892	Lowercasing and token stream behavior
+c79-47069	47069-47070	9805	Stop filter trailing increments and stream agreement
+c79-47071	47071	1998,2011	Gram end increments
+c79-47072	47072-47073	435	Keyword end offset and analyzer gap defaults
+c79-47074	47074-47078	9805	Stopword positions and analyzer lifecycle cases
+c79-47079	47079-47085		English and French stop lists
+c79-47086	47086-47087		Analyzer stopword configuration
+c79-47088	47088-47095	1531,1533,1535	ASCII folding behavior
+c79-47096	47096-47107	806-811	Porter suffix steps and stemming cases
+c79-47108	47108-47109		Analyzer stemming configuration
+c79-47110	47110-47116	2413	Single synonym injection and filter order
+c79-47117	47117-47122		Bidirectional rule expansion and composition
+c79-47123	47123-47131	2413,2415	Multiword synonyms, alternatives and precedence
+c79-47132	47132-47133		Default analyzer compatibility
+c79-47134	47134-47140	434-435	Keyword preservation, reuse and offsets
+c79-47141	47141-47144		UTF-16 offsets, lengths and keyword builder
+c79-47145	47145-47151	1996,2009	Gram positions, originals and short terms
+c79-47152	47152-47155	1994-1995,2007-2008	Invalid gram sizes
+c79-47156	47156-47160	1996,2009	Gram Unicode boundaries and multiple tokens
+c79-47161	47161-47166	2854	English Snowball composition, apostrophes and first suffix step
+c79-47167	47167-47173	2854	Snowball exceptions, consonants and short roots
+c79-47174	47174-47179	2854	Later suffix steps and non-domain inputs
+c79-47280	47280-47284	2604	Whitespace, length, surrogate and predicate behavior
+c79-47285	47285-47288		Reader boundary and UTF-8 scanner checks
+c79-47326	47326-47328		Backtracking regex construct matching
+c79-47329	47329-47333		Stack overflow, long nesting and deep backtracking
+c79-47466	47466-47471		Java regex class, case and anchor syntax
+c79-47472	47472-47475		Matcher search, groups, state and replacement
+c79-47476	47476-47479		Index mapping, code points and replacement progress
+c79-47577	47577-47581		Scanner table, corruption and dropped buffer fixtures
+c79-47582	47582-47586		Scanner reads, refill boundaries and offsets
+c79-48111	48111-48116		Normalization forms, append, filtering and decomposition
+c79-48608	48608-48614		Unicode set range insertion and symbol references
+c79-48615	48615-48619		Set queries, literals, operators, properties and errors
+c79-48620	48620-48621		Set algebra and unescaping
+c79-49204	49204-49207		CFSA2 read, write and malformed offsets
+c79-49208	49208-49211		Separator traversal, cycles, lookup and target arcs
+c79-49212	49212-49214		FSA5 arc encoding, integer boundaries and readback
+c79-50114	50114-50118		Serialized primitives, shared and cyclic references, malformed input
+c79-50156	50156-50162		Egothor stream builders and data input
+c79-50163	50163-50165		Trie lookup, corruption and patch length
+c79-50166	50166-50168		MultiTrie2 and plain table cases
+c79-58744	58744-58748	27021-27023,27035-27037	JavaScript precedence, conversion, variables and functions
+c79-58749	58749-58751		Value read failure
+c79-58752	58752-58755	27029,27031	Syntax errors, literal size and nesting limits
+c79-58756	58756-58757	27057	Java math edges and quote normalization
+c79-58880	58880-58885	26994-26997	Expression bindings, validation and score dependency
+c79-58886	58886-58893		Batch value source fixtures and reads
+c79-58894	58894-58898		Variable resolution and source properties
+c79-58934	58934-58938	27225-27226,27234	TestDrillDownQuery dimension combinations, filters and custom queries
+c79-58939	58939-58941	27234-27235	Equality, query accessors and rejection cases
+c79-58957	58957-58962		Drill sideways query, paging and mode helpers
+c79-58963	58963-58966	27244-27247	TestDrillSideways dimension and base query cases
+c79-58967	58967-58971	27252-27255	Paging, slicing, empty indexes, errors and hit collectors
+c79-59013	59013-59016		Segment drill and total helpers
+c79-59017	59017-59019	27264-27266	Per-segment hits, missed dimensions and manager cardinality
+c79-59020	59020-59021		Filtered facet iterator
+c79-59028	59028-59032	27292-27294,27349-27350	Field validation, build order and refusals
+c79-59049	59049-59052	27295-27296,27444-27446	Single and multi facet query building and validation
+c79-59067	59067-59072	27299-27301	Numeric conversion, label and result formatting, equality and hash
+c79-59092	59092-59096	27303-27306	Live document intersection and iteration
+c79-59097	59097-59106		Mock iterator, exact hit traversal and bit population
+c79-59137	59137-59140		Set iteration, representation threshold and float comparison
+c79-59141	59141-59144	27318,27321-27322,27326	Matching documents, reduction, top hits and segment completion
+c79-59145	59145-59150		Range builder and collector differential
+c79-59151	59151-59153		Bit set bounds and retained memory
+c79-59154	59154-59162		Sorted and scaled paging, mock score source and scan reuse
+c79-59206	59206-59209		Mock facet retrieval callbacks
+c79-59210	59210-59211	27312-27313	Top dimension defaults and validation
+c79-59218	59218-59223	27552-27554	Facet set numeric packing, dimensions and decoder errors
+c79-59250	59250-59256	27550,27588	Exact and range matcher dimensions and validation
+c79-59274	59274-59278	27578	Stored facet set match counting and malformed values
+c79-59360	59360-59361	27372-27377	Long value single and count-all paths
+c79-59391	59391-59395	27399-27407	Multi-double fields, singleton and long conversion
+c79-59436	59436-59437	27449-27452	TestMultipleIndexFields per-dimension dispatch
+c79-59444	59444-59447	27462-27466	Multi-long singleton and conversion
+c79-59480	59480-59483	27494-27496,27501-27502	Random sequence, sample size and few hits
+c79-59484	59484-59487	27502-27503,27505	Sample amortization, selection and manager reduction
+c79-59509	59509-59510	27590	Double exclusive endpoints, NaN and empty rejection
+c79-59518	59518	27627-27628	Double range document count
+c79-59533	59533-59535	27636	Dynamic weighted range partition and remainder
+c79-59538	59538-59539	27648,27677-27678	Long endpoint normalization and wrapped source
+c79-59546	59546-59550	27683-27686	Exclusive, overlapping, empty and elementary range counts
+c79-59569	59569-59574	27700-27701	Long range fast match, segment coverage and hits
+c79-59588	59588-59591	27727	Range child ranking and empty results
+c79-59607	59607-59608		Range query display and value access
+c79-59626	59626-59629	27755	Range-on-range intersections and binary input
+c79-59638	59638-59639		Range-on-range long and double cases
+c79-59651	59651-59660	27785-27788,27795	Sorted set input, validation, state access and deep paths
+c79-59661	59661-59664	27810-27811	Concurrent count parity, remap and reader ownership
+c79-59665	59665-59667		Segment chunking and word-aligned splits
+c79-59704	59704-59706	27519-27522	String counts, empty reader and bad ordinal
+c79-59741	59741-59743	27840-27841	Association field encoding, labels and rendering
+c79-59755	59755-59758	28026,28030	TestDirectoryTaxonomyReader ordinal and path lookup
+c79-59759	59759-59762	28020	Arrays, caches, reopen and recreated taxonomy
+c79-59763	59763-59764	28026,28030	Cache limits and missing paths
+c79-59792	59792-59794	28053	Ancestor insertion and category fixture
+c79-59795	59795-59799	28060-28064,28085	Writer open modes, epochs, commit and rollback
+c79-59800	59800-59802	28067,28086-28087	Delete, replace and cache fill
+c79-59803	59803-59805	28070	Taxonomy import and ordinal mapping
+c79-59806	59806	28058	Cache eviction
+c79-59878	59878		Enriched writer debug and dereference
+c79-59885	59885-59890	28099,28107	Taxonomy array chunk growth and invalid parent checks
+c79-59911	59911-59917	27846-27850	Label hash, order, subpath and equality
+c79-59918	59918-59920	27845	Component validation, length and term conversion
+c79-59949	59949-59954	27856	TestTaxonomyFacetCounts basic, missing and selective counts
+c79-59955	59955-59958	27856-27857	Wrong field, dimension totals, deletion and absent values
+c79-59959	59959-59962	27856	Invalid and sparse ordinals, mapped hits and selective counts
+c79-59971	59971-59972	27897	LRU order and eviction
+c79-59997	59997-60007		Synthetic sorted numeric document stream and remap input
+c79-60008	60008-60011	27904,27907	Facet ordinal remapping, pass-through and invalid ordinals
+c79-60039	60039-60042	27919	Taxonomy stats buffering and writer failures
+c79-60048	60048	27930	Searcher and taxonomy commit refresh
+c79-60067	60067-60070	27942-27943	Float association aggregation and weighted rollup
+c79-60071	60071-60073	27939-27943	Retained scores and selective float aggregation
+c79-60081	60081-60085	27946	Integer association sums, maxima, filtering and defaults
+c79-60086	60086-60087	27946	Large selective integer association count
+c79-60092	60092-60095	27950-27952	TestTaxonomyFacetLabels enumeration and invalid ordinals
+c79-60103	60103-60106		Ordinal storage, float comparison, missing labels and density
+c79-60107	60107-60108	27986	Top dimension replacement and ordinal bounds
+c79-60158	60158-60170		Mock taxonomy arrays, reference counting and lookup callbacks
+c79-60171	60171-60173	27997-27998,28000,28007,28009-28010	Reader convenience methods and reference lifetime
+c79-60204	60204-60206	28119-28124	TestCharBlockArray block boundaries and defaults
+c79-60223	60223-60226	28130-28132	TestLabelToOrdinal in-memory ordinal allocation fixture
+c79-60232	60232-60234	28139-28140	LRU writer cache eviction and collision safety
+c79-60243	60243-60248	28148,28151-28153,28156	Name cache prefix, eviction, hashed keys and capacity
+c79-60270	60270-60276		Facet and association document and index builders
+c79-60277	60277-60280		Query and hit collection helpers
+c79-60281	60281-60283		TestTaxonomyFacetCounts basic config and documents
+c79-60284	60284-60285		TestTaxonomyFacetAssociations config and index
+c79-60286	60286		Path head extraction
+c79-60287	60287-60295		Multi-value fixture files, metadata and expected counts
+c79-60296	60296-60298	27342-27343,27356-27358	Dimension config and path encoding
+c79-60299	60299-60303	27788	Flat ordinal ranges and label constraints
+c79-60304	60304-60306	27787	Hierarchical links and mixed dimensions
+c79-60307	60307-60312	27769,27774	Absent counts and multi-valued dimension totals
+c79-60313	60313-60319	27763-27766	Path validation, specific values, ordering and truncation
+c79-60320	60320-60325	27627-27628,27700-27701	Range totals for multivalue, missing and unmatched documents
+c79-60326	60326-60327		Segment ordinal remapping and malformed inputs
+c79-60328	60328-60336	27763-27764	Child ranking, tie order, saturation and empty dimensions
+c79-60337	60337-60341	27590,27648	Exclusive bounds, sortable bits and invalid ranges
+c79-60342	60342-60344	27627-27628	Double range decoding, counting and errors
+c79-60345	60345-60348	27727-27728	Top range order, truncation and limits
+c79-60349	60349-60353	27810-27811	Fixture counts, ordinal membership and matching sets
+c79-60354	60354-60358		Top facet ranking, ties and decode errors
+c79-60359	60359-60361		Range fixture metadata and field helpers
+c79-60362	60362-60367	27700-27701	Range partitions, overlaps and endpoint inclusivity
+c79-60368	60368-60372	27700-27701	Missing values, hit filtering, order and decode failure
+c79-60373	60373-60376	27681-27685	Brute force counter and reordered range reference
+c79-60377	60377-60379		Integer and float entry and drain helpers
+c79-60380	60380-60386	23979,23981,27541	Queue eviction, overflow, floating order and bounds
+c79-60387	60387-60391	23979,23981,23987-23988,27541	Original one-based queue retained solely as test oracle
+c79-60392	60392-60393	27541	Heap differential over ties and NaNs
+c79-70812	70812-70816	34185,34236	Classic settings, phrase splitting and escaping
+c79-70817	70817-70819	34185	Clause overflow and invalid slop or fuzzy settings
+c79-70820	70820-70824	34131-34133	Multi-field parse helpers, error conversion and depth
+c79-70825	70825-70836		Classic callback override fixtures
+c79-70837	70837-70838	34211,34215,34223-34224,34226-34228	Classic override dispatch
+c79-70839	70839-70847		Partial and failing override implementation
+c79-70848	70848-70850		Override error, omitted leaves and boost preservation
+c79-70871	70871-70873	34287,34298,34300	Phrase rendering, field consistency and equality
+c79-70874	70874-70875	34295-34297	Boolean-to-span rewrite and unrevised phrase behavior
+c79-70900	70900-70902		Date fixture parsing and generator clock
+c79-70903	70903-70906		Short formats, numeric extremes, rolling year and time zones
+c79-70907	70907-70909		Locale refusal, supported patterns and wrapping
+c79-71200	71200-71202		Flexible query lexer and unescape helpers
+c79-71203	71203-71207	34694	Standard parser defaults, missing fields and numeric overflow
+c79-71208	71208-71210		Node building, configuration and failure cases
+c79-71211	71211-71212		Flexible token manager function and range keywords
+c79-71421	71421-71425		Term fallback, clause conversion and parser rewrite selection
+c79-71426	71426-71428		Boolean occurrence, leaf and span rendering
+c79-71429	71429-71430		Cross-parser date settings and nesting limits
+c79-71499	71499-71501		XML analyzer, parser and error helpers
+c79-71502	71502-71506		XML element tree, entities, declarations and syntax
+c79-71507	71507-71510	35483-35484	XML user query, span children and minimum-match validation
+c79-71511	71511-71514		XML point bounds, exception names and character validation
+c79-71515	71515-71516		Extra XML builders and LikeThis fields
+c79-74049	74049-74059		Mock document scorer with two-phase checks
+c79-74060	74060-74063		Collector callbacks
+c79-74064	74064-74069		Live document oracle, subset and strategy fixtures
+c79-74070	74070-74075	27274-27276,27279-27280	Strategy agreement, sparse dimensions, confirmation and scoring
+c79-74076	74076-74079	27274	Range rejection, cleanup, absent collectors and failures
+c79-75402	75402-75404	33773	Ordered term fusion reference
+c79-75405	75405-75408	33971,34011	Span widths, disjunction repetitions and rounded frequency
+c79-75409	75409-75411		Field selection, missing segments and position reads
+c79-75448	75448-75449		Span match collection
+c79-75450	75450-75454		Ordered and compact pair execution, statistics and sparse misses
+c79-76423	76423-76425		Function index and query helpers
+c79-76426	76426-76428		Java numeric formatting, mutable values and range comparison
+c79-76429	76429-76436		Typed value getter equivalence
+c79-76437	76437-76450		Mock typed source descriptions, sorting and rejection
+c79-76451	76451-76454	32062,32067,32069-32070	Query preparation, scoring, explanations and bridges
+c79-76455	76455-76456		Vector validation and nested function collection
+c79-76457	76457-76461		Composite leaf, source and pattern fixtures
+c79-76462	76462-76466		Batch versus scalar value, range, position and score-dependent behavior
+c79-76467	76467-76470		Search hit parity with batch execution
+c79-76471	76471-76476	32094-32096	Boost handling and score source mocks
+c79-76477	76477-76484	32801-32802	Deferred global scale scan, confirmation and source mocks
+c79-77090	77090-77101		Synthetic interval iterator, walk and term helpers
+c79-77102	77102-77104	33248,33267-33268	Heap, disjunction and minimal interval ordering
+c79-77105	77105-77107	33264-33266,33271-33279	Relative filters, extension and minimum match
+c79-77108	77108-77110		Script filter callbacks and acceptance
+c79-77335	77335-77340		Interval occurrence and fallback fixtures
+c79-77341	77341-77345	33206	Leaf, conjunction, disjunction and wrapper match metadata
+c79-77551	77551-77554		Source factory, display and equality
+c79-77555	77555-77558	33248-33251	Disjunction pull-up, limits and scoring validation
+c79-77559	77559-77560	33262-33263	Multi-term source expansion bounds
+c79-78434	78434-78436	33601	Stored numbers, hash order and term scoring queue
+c79-78437	78437-78439	33607-33608	Statistics, settings, query rewrite and rendering
+c79-78725	78725-78728		Ordered and unordered span walk helpers
+c79-78729	78729-78737	33784,33788	Unordered transposition, overlap, gap and end tracking
+c79-78738	78738-78743	33773,33775	Ordered minimal walks, exhaustion and multiple clauses
+c79-79260	79260-79261		Literal normalization and recursion guard
+c79-79262	79262-79264		Clause and term expectation helpers
+c79-79265	79265-79270	34120,34123-34130	Multi-field expansion, boosts and grouping
+c79-79271	79271-79275	34130-34133	Multi-field analysis, field cardinality and errors
+c79-79276	79276-79280	34144-34145	Conjunction aliases, negation and prohibited clauses
+c79-79281	79281-79287	34144-34148	Operator defaults, grouping and dangling operators
+c79-79288	79288-79294	34149,34213,34228	Phrase slop, fuzzy suffix and boost order
+c79-79295	79295-79300	34145,34148-34149	Default fields, quotes and occurrence modifiers
+c79-79301	79301-79306	34224,34227-34228	Wildcard, prefix and fuzzy distances
+c79-79307	79307-79310	34224,34226	Escapes, field analysis and regular expressions
+c79-79311	79311-79317	34147-34149	Parentheses, boost and escaped syntax
+c79-79318	79318-79321		Unterminated or unmatched syntax
+c79-79322	79322-79329	34215	Mixed, inclusive and exclusive range delimiters
+c79-79330	79330-79336		Numeric range bounds, stars and field defaults
+c79-79337	79337-79345		Numeric range syntax errors, overflow and boosts
+c79-79346	79346-79354		Empty queries, invalid modifiers and malformed grouping
+c79-79355	79355-79359		Range and field syntax, quote and regexp errors
+c79-79360	79360-79363	34211-34212	Analyzer omission, stopwords and split terms
+c79-79364	79364-79369	34213,34224,34226-34228	Multi-term normalization and phrase analysis
+c79-79370	79370-79371		End-to-end exclusive numeric bounds
+c79-81584	81584-81585	33694	Payload function combination and negative or NaN scores
+c79-81586	81586-81588	33641,33676	Payload decoder, matcher and rendering cases
+c79-81632	81632-81636		Span clause constraints, rewrite and weight term checks
+c79-81637	81637-81641		Synthetic leaf positions and collector
+c79-81642	81642-81644	33917-33919	Position walks, explanations and gaps
+c79-81645	81645-81651	33850,33857,33866	Clause limits, global expansion and nested rewrite
+c79-82789	82789-82791		DL4J Base64 and numeric parsing
+c79-82792	82792-82796		Model records, malformed input, line limits and archives
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -11122,6 +11952,311 @@ d78-82150	82150-82156		Segment bounds adaptive and batch traversal.
 d78-82749	82749-82757		Leaf counts and rewrite.
 d78-82758	82758-82764		Pair masked and bit sliced counts.
 d78-82765	82765-82770		Large dense and multi term.
+d79-50405	50405-50409		UTF8 complement and dead states.
+d79-50410	50410-50415		Random superset checks.
+d79-50416	50416-50418		Construction and shared paths.
+d79-50877	50877-50885		Block unpack and errors.
+d79-50886	50886-50892		Encode minima and widths.
+d79-50893	50893-50894		Streaming.
+d79-51846	51846-51851		Completion payload weights and dedup.
+d79-51852	51852-51857		Field load errors and defaults.
+d79-52018	52018-52023		Monotonic metadata and floor.
+d79-52024	52024-52031		Invalid widths access and floor.
+d79-52032	52032-52040		Round trips and reader agreement.
+d79-52050	52050-52056		Width reference and visitation.
+d79-52057	52057-52062		Errors round trips padding and dispatch.
+d79-52698	52698-52705		FST byte builders.
+d79-52706	52706-52711		Label access.
+d79-52712	52712-52719		Single and empty keys.
+d79-52720	52720-52729		Direct array corruption and cycles.
+d79-52730	52730-52732		Direct addressing.
+d79-52733	52733-52736		Continuous arcs.
+d79-52737	52737-52739		Binary search arcs.
+d79-52740	52740-52745		Metadata errors.
+d79-52746	52746-52753		Outputs and borrowed reads.
+d79-52754	52754-52758		Multibyte and arc access.
+d79-52759	52759-52763		Target next and stop.
+d79-52764	52764-52774		FST round trips.
+d79-52775	52775-52778		Borrowed and large builds.
+d79-52779	52779-52787		Iteration and errors.
+d79-52788	52788-52799		Exact floor and ceiling seeks.
+d79-52800	52800-52806		Enum next and node sharing.
+d79-52807	52807-52810		Positive and pair outputs.
+d79-52811	52811-52817		Integer encoding and lookup.
+d79-52959	52959-52965		Compiler output algebra sharing and errors.
+d79-53073	53073-53079		Floor and integer enum.
+d79-53757	53757-53764		IDVersion posting and file fixtures.
+d79-53765	53765-53773		Version validation seeks and state.
+d79-53774	53774-53782		Metadata and field corruption.
+d79-54326	54326-54332		Width size and bounds.
+d79-54333	54333-54335		Writer round trips.
+d79-55335	55335-55342		Compile helpers literal and whole term.
+d79-55343	55343-55346		Quantifiers.
+d79-55347	55347-55355		Character classes escapes.
+d79-55356	55356-55363		Composition and special atoms.
+d79-55364	55364-55369		Intervals and nesting.
+d79-55370	55370-55380		Malformed expressions.
+d79-55381	55381-55389		Repetition semantics.
+d79-55390	55390-55395		Bound errors.
+d79-55396	55396-55404		Prefix extraction.
+d79-55405	55405-55411		Dead prefixes and acceptance.
+d79-56591	56591-56598		Suggest encoding validation and building.
+d79-56599	56599-56608		Top N completion cases.
+d79-61799	61799-61807		Group ordering and merges.
+d79-61808	61808-61813		Block range facet and head collectors.
+d79-61814	61814-61821		Queue comparisons sort and hashes.
+d79-61822	61822-61825		Index setup.
+d79-61947	61947-61951		UTF16 and config.
+d79-61952	61952-61957		Passage scores and fragment limits.
+d79-61958	61958-61965		Formatting overlaps and escaping.
+d79-61966	61966-61975		Window placement bounds and multibyte.
+d79-61976	61976-61983		Offset sources and analysis.
+d79-61984	61984-61995		Sentence splitting and snippets.
+d79-62177	62177-62182		Plain integration query fixtures.
+d79-62183	62183-62188		Fragment field and no match rules.
+d79-62189	62189-62195		Span fallback and Unicode.
+d79-62219	62219-62225		Token helpers gradient and encoding.
+d79-62226	62226-62234		Scoring spans IDF and fragments.
+d79-62235	62235-62242		Vector token sources and passages.
+d79-62243	62243-62254		Matches iterator mocks.
+d79-62255	62255-62262		Stored offsets overlap and encoding.
+d79-62421	62421-62425		Unified integration fixture.
+d79-62426	62426-62434		Query fragments and HTML.
+d79-62435	62435-62439		Value boundaries and analysis.
+d79-62440	62440-62449		Phrase prefix and spans.
+d79-62450	62450-62455		Passage selection analysis and masking.
+d79-62480	62480-62485		Passage scoring and formatting.
+d79-62486	62486-62489		Empty enums and comparison.
+d79-62490	62490-62496		Offset mock and merge.
+d79-63888	63888-63902		Column tuple and dictionary mocks.
+d79-63903	63903-63909		Numeric batch adapters.
+d79-63910	63910-63912		TestColumnBatchVectorColumn float and byte validation outside queue.
+d79-63913	63913-63914		Column validation and sparse views.
+d79-63915	63915-63923		Adapter validation and write.
+d79-63924	63924-63934		Binary token and stored columns.
+d79-64346	64346-64349		Sortable points and bounds.
+d79-64350	64350-64352		Numeric fields.
+d79-64410	64410-64416		Triangle layout and rotation.
+d79-64417	64417-64421		Shape field factories.
+d79-64489	64489-64496		Shape DV encoding and reader.
+d79-64497	64497-64502		Tessellation centroid and corrupt trees.
+d79-64548	64548-64558		Document writer field and inversion.
+d79-64559	64559-64572		Token stream mocks.
+d79-64573	64573-64576		Field reuse and zero norms.
+d79-64577	64577-64578		TestIndexWriterExceptions per field finish failure outside queue.
+d79-64579	64579-64580		Stored length and vector indexing.
+d79-64581	64581-64582		Illegal vector dimension and similarity changes and dimension limit per upstream tests.
+d79-64583	64583		Default accessors.
+d79-64584	64584-64587		Analyzer and inversion errors.
+d79-64588	64588-64593		Term vectors settings and ordering.
+d79-64594	64594		testDeleteAllVectorDocs merge.
+d79-64595	64595		TestIndexSorting inconsistent schema flush.
+d79-64596	64596-64597		Shared field access.
+d79-67887	67887-67892		Up to two outputs.
+d79-67893	67893-67896		List algebra and errors.
+d79-68550	68550-68556		Monitor hits batching and registration.
+d79-68627	68627-68634		Selection oracle and replacement.
+d79-68700	68700-68704		Monitor persistence fixtures.
+d79-68705	68705-68709		Listener callbacks.
+d79-68710	68710-68715		Updates directory metadata and decomposition.
+d79-71517	71517-71525		Copy replica and job mocks.
+d79-71526	71526-71529		Checksum encoding and order.
+d79-71530	71530-71533		Reuse cancel and takeover.
+d79-71574	71574-71582		Local replica and source mocks.
+d79-71583	71583-71585		Stream length and job failure.
+d79-71586	71586-71593		Scripted job callbacks.
+d79-71594	71594-71597		Scheduling replacement and drop.
+d79-72062	72062-72067		Facet index and naive ranges.
+d79-72068	72068-72072		Reducers and recorder mocks.
+d79-72073	72073-72079		Elementary intervals and histogram search.
+d79-73682	73682-73686		Spatial relation mocks and transpose.
+d79-73687	73687-73690		Distance and point checks.
+d79-73753	73753-73756		Shape fixture.
+d79-73757	73757-73760		Rectangle XY and DV.
+d79-73818	73818-73821		Missing and geo3d ordering.
+d79-73822	73822-73825		Extension and decoded distances.
+d79-73917	73917-73922		Geo schema and multiplicity.
+d79-73923	73923-73928		Cartesian numeric and geo3d.
+d79-74008	74008-74015		Search setup points DV range.
+d79-74016	74016-74019		Feature pivot and query.
+d79-74020	74020-74021		Long set and testEmptyScoringWindowInsideRange.
+d79-74022	74022-74028		Range skip and distance.
+d79-74029	74029		TestSkipBlockRangeIterator and TestDocValuesRangeIterator run ends.
+d79-74030	74030		TestDocValuesOrdinalSetIterator false positive.
+d79-74031	74031		TestDocValuesQueries same field points.
+d79-74032	74032-74033		TestDocValuesQueries dense skipper primary sort blocks.
+d79-74034	74034-74038		Score and clause helpers.
+d79-74039	74039-74044		Feature saturation boost fuzzy.
+d79-74831	74831-74834		Block positioning.
+d79-74835	74835-74841		Competitive collector bulk and child traversal.
+d79-77612	77612-77618		Numeric and term sets and ordinal blocks.
+d79-77619	77619-77624		Collection and global ordinals.
+d79-77625	77625-77630		Numeric and term joins.
+d79-77778	77778-77787		Parent block validation.
+d79-77788	77788-77793		Join index fixture.
+d79-77794	77794-77799		Query explanation matches and sorting.
+d79-77800	77800-77802		Reader and diversification.
+d79-78397	78397-78405		Analysis positions and payloads.
+d79-78406	78406-78410		Freeze queries values and points.
+d79-78411	78411-78417		Field and analyzer mocks.
+d79-78418	78418-78431		Stored visitor and leaf differential.
+d79-83276	83276-83283		Spatial fixture and quad helpers.
+d79-83284	83284-83288		Construction buffering and heatmap.
+d79-83289	83289-83294		Shape queries and facets.
+d79-83912	83912-83918		Java and brute distance path pruning.
+d79-84329	84329-84337		Sphere probe harness.
+d79-84338	84338-84343		Bbox circle polygon solid and stream.
+d79-84344	84344-84351		Tiling DV and nesting.
+d79-84870	84870-84877		Context format and relations.
+d79-84878	84878-84883		Shapes bounds and distance.
+d79-84884	84884-84890		Codec parsing nesting and validation.
+d79-85350	85350-85360		Spatial tree construction S2 and quad.
+d79-85361	85361-85366		Calendar dates and number range.
+d79-85367	85367-85375		Depth tokens and iteration.
+d79-85512	85512-85517		Spatial4j relation distance and codec.
+d79-87678	87678-87684		Suggest hits and duplicate rejection.
+d79-87685	87685-87689		Collector scoring and ties.
+d79-87788	87788-87797		Infix rows and leaves.
+d79-87798	87798-87803		Ranking prefix ngrams and updates.
+d79-87869	87869-87872		Word wrapper and empty input.
+d79-87873	87873-87883		Rich input and buffered replay.
+d79-87884	87884-87894		Sorted metadata and bounds.
+d79-93159	93159-93167		Demo index arguments traversal dictionary and failures.
+d79-93177	93177-93184		Demo KNN dictionary floats and embeddings.
+d79-93205	93205-93210		Demo search arguments stored fields and parsing.
+d79-93983	93983-93988		Fixed bit range and count model.
+d79-93989	93989-93998		Word conversion clearing and storage.
+d79-93999	93999-94002		Access bounds.
+d79-94003	94003-94007		Naive traversal and cardinality.
+d79-94008	94008-94013		Boolean operations and update.
+d79-94122	94122-94126		GEMM oracle and dimensions.
+d79-94191	94191-94195		Grid and bounding skip.
+d79-94226	94226-94232		Slab bounds and containment oracle.
+d79-94433	94433-94437		GeoJSON errors Unicode and depth.
+d79-94499	94499-94501		Square and degeneracy.
+d79-94502	94502-94506		Split monitor callbacks.
+d79-94675	94675-94680		Inflate corpus oracle and distance.
+d79-94681	94681-94685		Malformed stream bit builders.
+d79-94757	94757-94763		LZ4 reference common bytes stop and resume.
+d79-94778	94778-94785		MaxSim kernel oracle padding and sizes.
+d79-94786	94786-94789		Half floats and transpose.
+d79-95260	95260-95266		S2 projections hierarchy and rounding.
+d79-95460	95460-95468		Sparse bit structure random operations growth and access.
+d79-95538	95538-95543		Exponent power hyperbolic and large inputs.
+d79-95544	95544-95549		Trigonometry special values and roots.
+d79-95604	95604-95611		Term identity lookup and emptiness.
+d79-95612	95612-95614		Dedup collisions and scale.
+d79-95642	95642-95649		Temporary directory lifecycle and path traits.
+d79-95650	95650-95655		Cleanup panic and retention.
+d80-93149	93149-93155		CLI exceptions and Java formatting
+d80-93156	93156-93158		CLI conversion
+d80-93168	93168-93171	26823	Index command errors and writer
+d80-93172	93172-93175	26824-26825	Paths and walk
+d80-93176	93176	26826	Index document
+d80-93185	93185-93186	26946	Dictionary open
+d80-93187	93187-93188	26947-26948	Lookup dimension
+d80-93189	93189	26957	RAM
+d80-93190	93190-93193	26950-26952	Build dictionary
+d80-93194	93194-93195	26953-26955	Parse lines
+d80-93196	93196	26956	Write vector
+d80-93197	93197	26958	Filter setup
+d80-93198	93198	26960	Reset
+d80-93199	93199	26959	Token
+d80-93200	93200-93201	26961-26962	End result
+d80-93202	93202-93204	26942-26945	Embedding
+d80-93211	93211-93214	26829	Search command input
+d80-93215	93215-93217,93223	26830	Paging and stored fields
+d80-93218	93218-93219,93222	26831	Semantic query
+d80-93220	93220	26834	Extract terms
+d80-93221	93221	26833	Field acceptance
+d80-93224	93224-93226		Tool execution
+d80-93227	93227-93228		Usage and exceptions
+d80-93229	93229		Classpath setup
+d80-93230	93230-93232	30729-30734	Custom analyzer configuration
+d80-93233	93233-93235	30714	Analysis defaults and setup
+d80-93236	93236-93238,93245-93247	30697-30699,30708-30710	SPI discovery
+d80-93239	93239-93242	30700-30701,30703,30713,30715-30716	Analyzer construction and selection
+d80-93243	93243-93244	30702,30705,30711,30717	Analyze and step trace
+d80-93248	93248-93249	30712,30718	Token analysis and attributes
+d80-93250	93250	30723	Character stream
+d80-93251	93251-93255	30719-30722	List token stream replay
+d80-93256	93256-93258		Analysis checks
+d80-93259	93259-93264		Headless Luke dispatch
+d80-93265	93265-93270		Overview documents postings
+d80-93271	93271-93273		Commit and field output
+d80-93274	93274-93278		Search results MLT
+d80-93279	93279-93282		Analysis options tokens
+d80-93283	93283-93286		Export creation and copy
+d80-93287	93287-93289		CLI checks
+d80-93290	93290-93293	30740,30750-30752	Commit model setup and lookup
+d80-93294	93294-93296	30741-30743,30753-30755	Commits and files
+d80-93297	93297-93301	30744,30756,30761	Segment info and details
+d80-93302	93302-93305	30745-30747,30757-30759	Segment metadata
+d80-93306	93306-93309	30793,30796,30802,30806	Field metadata names and norms
+d80-93310	93310-93312	30799-30801	Field values
+d80-93313	93313-93317	30782,30807,30849,30856,30861	Document model rendering
+d80-93318	93318		Term display
+d80-93319	93319-93323	30809-30811,30824-30826	Document model reader and liveness
+d80-93324	93324-93325,93339	30790-30791,30797,30812,30827	Fields stored values and norms
+d80-93326	93326-93331	30813-30816,30828-30831	Term cursor and seek
+d80-93332	93332	30820,30835	Frequency
+d80-93333	93333-93335,93340	30817-30819,30832-30834	Postings and positions
+d80-93336	93336	30821,30836,30865	Term vectors
+d80-93337	93337-93338	30784-30789,30822,30837	DV dispatch
+d80-93341	93341-93342		Document rendering
+d80-93343	93343-93347	30676-30678	Luke exceptions and Java error names
+d80-93348	93348-93349	31073	Bytes decode and display
+d80-93350	93350-93352		Java style map and list rendering
+d80-93353	93353	30762	Display size
+d80-93354	93354-93357		Formatting checks
+d80-93358	93358,93361,93365	31071	Parse header and body
+d80-93359	93359,93362-93364	31067	Message fields
+d80-93360	93360	31068	Message analyzer
+d80-93366	93366-93368	31069-31070,31072	Message traversal
+d80-93369	93369-93373		Message parser and traversal
+d80-93374	93374	30898-30899	Term count ordering
+d80-93375	93375	30905	Term stats display
+d80-93376	93376	31043	Merged field names
+d80-93377	93377-93383	30881,30883-30888	Overview counts and deletions
+d80-93384	93384-93385,93392-93393	30889-30890,31036-31037	Version and format
+d80-93386	93386-93387	30892-30893	Commit data
+d80-93388	93388	31043	Field names
+d80-93389	93389,93391	30894,30897-30899,31039	Term counting and sorting
+d80-93390	93390	30895,30907	Top terms
+d80-93394	93394	30890	Header format
+d80-93395	93395	30933	Parser defaults
+d80-93396	93396	30978	Similarity config for construction
+d80-93397	93397	30913	MLT defaults
+d80-93398	93398-93402	30980	Sort type and field construction
+d80-93403	93403-93408	30949-30952,30964-30967	Field discovery and filtering
+d80-93409	93409-93410,93427-93428	30953-30954,30968-30971	Current query and parser dispatch
+d80-93411	93411	30955,30972	MLT
+d80-93412	93412-93416	30956-30957,30973-30975	Search session execution
+d80-93417	93417-93418	30982,30991	Result and field extraction
+d80-93419	93419-93423	30958-30959,30976-30977	Paging and session errors
+d80-93424	93424-93425	30961-30962,30979-30980	Sort inference
+d80-93426	93426	30960,30981	Explain
+d80-93429	93429-93433		Luke sorting and paging
+d80-93434	93434-93437	31014-31015,31031-31032	Reader guard and writer setup
+d80-93438	93438-93439	31004-31005,31016-31017	Optimize and check
+d80-93440	93440-93441	31007-31008,31019-31020	Add and delete
+d80-93442	93442	31009-31010,31021-31022	Create index
+d80-93443	93443	31011,31023	Term export
+d80-93444	93444-93445		Close and failure handling
+d80-93446	93446-93452		Commit lifecycle and errors
+d80-93453	93453		Binary entry
+d80-93454	93454	31298,31300	Term info CLI
+d80-93455	93455	31299	Term statistics
+d80-93456	93456	31300	Usage
+d80-93457	93457	31301-31302	High frequency terms CLI
+d80-93458	93458	31302	Usage
+d80-93459	93459-93460	31309	Merge policy options
+d80-93461	93461	31310	Merge command
+d80-93462	93462-93466	31309	Parsing fixtures
+d80-93467	93467	31434	Splitter CLI
+d80-93468	93468	31434	Usage
+d80-93469	93469-93470	31441	Multi pass command
+d80-93471	93471-93473	31441	Arguments
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
