@@ -9,7 +9,7 @@
 #
 # It also pins the two toolchains the gate is defined against, so
 # `gen-fixtures.sh` and `verify-write-path.sh` produce identical bytes here and
-# in CI: Rust 1.97.1 (rust-toolchain.toml) and a JDK new enough for Lucene
+# in CI: Rust 1.101.0 (rust-toolchain.toml) and a JDK new enough for Lucene
 # 10.6.1, whose jars are baked in so a test run needs no network.
 
 FROM eclipse-temurin:21-jdk
@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Pinned to match rust-toolchain.toml. Kept as an ARG so a toolchain bump is a
 # one-line diff here and in that file, reviewed together.
-ARG RUST_VERSION=1.97.1
+ARG RUST_VERSION=1.101.0
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
 ENV PATH=/usr/local/cargo/bin:$PATH
 RUN curl -fsSL https://sh.rustup.rs \

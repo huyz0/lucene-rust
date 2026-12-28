@@ -505,6 +505,10 @@ pub fn get_one(block: &[u8], index: usize) -> Result<i64, Error> {
 #[inline(always)]
 fn unpack_fixed<const B: usize>(packed: &[u8], out: &mut [i64]) {
     let mask = (1u64 << B).wrapping_sub(1);
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut groups = out.chunks_exact_mut(8);
     let mut start = 0usize;
     for chunk in &mut groups {

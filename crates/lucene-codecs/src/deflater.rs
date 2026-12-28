@@ -192,6 +192,10 @@ impl StaticTables {
             code += 1;
         }
         let mut bl_count = [0u16; MAX_BITS + 1];
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for n in 0..=L_CODES + 1 {
             let l = match n {
                 0..=143 => 8,

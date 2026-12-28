@@ -158,6 +158,10 @@ struct FxHasher(u64);
 impl std::hash::Hasher for FxHasher {
     fn write(&mut self, bytes: &[u8]) {
         const K: u64 = 0x51_7c_c1_b7_27_22_0a_95;
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let mut words = bytes.chunks_exact(8);
         for w in &mut words {
             let v = u64::from_le_bytes(w.try_into().expect("an 8-byte chunk"));

@@ -108,14 +108,14 @@ impl VectorEncoding {
         assert_eq!(Some(out.len()), self.vector_bytes(v.len()));
         match self {
             VectorEncoding::F32 => {
-                for (o, x) in out.chunks_exact_mut(4).zip(v) {
+                for (o, x) in out.as_chunks_mut::<4>().0.iter_mut().zip(v) {
                     o.copy_from_slice(&x.to_le_bytes());
                 }
                 v.iter().all(|x| x.is_finite())
             }
             VectorEncoding::F16 => {
                 let mut finite = true;
-                for (o, &x) in out.chunks_exact_mut(2).zip(v) {
+                for (o, &x) in out.as_chunks_mut::<2>().0.iter_mut().zip(v) {
                     let h = f32_to_f16(x);
                     finite &= h & 0x7c00 != 0x7c00;
                     o.copy_from_slice(&h.to_le_bytes());
@@ -124,7 +124,7 @@ impl VectorEncoding {
             }
             VectorEncoding::Bf16 => {
                 let mut finite = true;
-                for (o, &x) in out.chunks_exact_mut(2).zip(v) {
+                for (o, &x) in out.as_chunks_mut::<2>().0.iter_mut().zip(v) {
                     let h = f32_to_bf16(x);
                     finite &= h & 0x7f80 != 0x7f80;
                     o.copy_from_slice(&h.to_le_bytes());
@@ -164,18 +164,18 @@ impl VectorEncoding {
             VectorEncoding::F32 => match vector_util::le_f32s(bytes) {
                 Some(v) => out.copy_from_slice(v),
                 None => {
-                    for (o, b) in out.iter_mut().zip(bytes.chunks_exact(4)) {
+                    for (o, b) in out.iter_mut().zip(bytes.as_chunks::<4>().0) {
                         *o = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
                     }
                 }
             },
             VectorEncoding::F16 => {
-                for (o, b) in out.iter_mut().zip(bytes.chunks_exact(2)) {
+                for (o, b) in out.iter_mut().zip(bytes.as_chunks::<2>().0) {
                     *o = f16_to_f32(u16::from_le_bytes([b[0], b[1]]));
                 }
             }
             VectorEncoding::Bf16 => {
-                for (o, b) in out.iter_mut().zip(bytes.chunks_exact(2)) {
+                for (o, b) in out.iter_mut().zip(bytes.as_chunks::<2>().0) {
                     *o = bf16_to_f32(u16::from_le_bytes([b[0], b[1]]));
                 }
             }

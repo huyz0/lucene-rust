@@ -271,20 +271,28 @@ macro_rules! numeric_point_factories {
 
 numeric_point_factories!(
     /// `IntPoint`'s queries.
-    int_point, IntPoint, i32
+    int_point,
+    IntPoint,
+    i32
 );
 numeric_point_factories!(
     /// `LongPoint`'s queries.
-    long_point, LongPoint, i64
+    long_point,
+    LongPoint,
+    i64
 );
 numeric_point_factories!(
     /// `FloatPoint`'s queries (`FloatPoint.nextUp`/`nextDown` for exclusive
     /// bounds are `lucene_index::document::FloatPoint`'s).
-    float_point, FloatPoint, f32
+    float_point,
+    FloatPoint,
+    f32
 );
 numeric_point_factories!(
     /// `DoublePoint`'s queries.
-    double_point, DoublePoint, f64
+    double_point,
+    DoublePoint,
+    f64
 );
 
 /// `BinaryPoint`'s queries.
@@ -464,7 +472,11 @@ macro_rules! numeric_field_factories {
 
 numeric_field_factories!(
     /// `IntField`'s queries and sort field.
-    int_field, int_point, i32, SortType::Int, i64::from
+    int_field,
+    int_point,
+    i32,
+    SortType::Int,
+    i64::from
 );
 numeric_field_factories!(
     /// `LongField`'s queries, sort field and distance feature query.

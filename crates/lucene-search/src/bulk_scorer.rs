@@ -2630,6 +2630,10 @@ impl MaxScore {
         let n = legs.len();
         let first_window_lead = self.first_essential.min(n - 1);
         let mut window_max = NO_MORE_DOCS;
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for k in first_window_lead..n {
             let i = self.order[k];
             if filter_cost.is_some_and(|c| legs[i].leg_cost() < c) {

@@ -121,7 +121,9 @@ impl SparseVector {
 /// pair are ignored, as `DataInputStream.available()` loops do.
 pub fn decode_forward(bytes: &[u8]) -> Vec<(u32, f32)> {
     bytes
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .map(|c| {
             let token = i32::from_be_bytes([c[0], c[1], c[2], c[3]]);
             let value = f32::from_be_bytes([c[4], c[5], c[6], c[7]]);

@@ -42,7 +42,9 @@ pub unsafe extern "C" fn ffi_knn_train(
             .filter(|v| v.len().is_multiple_of(4))
             .ok_or(FfiStatus::InvalidArgument)?;
         let rows = data
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]))
             .collect();
         let model = lucene_index::faiss_vectors::train_template(factory, params, space, dim, rows)

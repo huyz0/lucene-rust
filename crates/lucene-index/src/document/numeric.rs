@@ -224,12 +224,22 @@ macro_rules! typed_point {
 typed_point!(
     /// `IntPoint`: an `int` point in 1..=8 dimensions (`set_dimensions` makes every
     /// dimension an index dimension, capped at `MAX_INDEX_DIMENSIONS`).
-    IntPoint, i32, 4, int_to_sortable_bytes, sortable_bytes_to_int, Int
+    IntPoint,
+    i32,
+    4,
+    int_to_sortable_bytes,
+    sortable_bytes_to_int,
+    Int
 );
 typed_point!(
     /// `LongPoint`: a `long` point in 1..=8 dimensions (`set_dimensions` makes every
     /// dimension an index dimension, capped at `MAX_INDEX_DIMENSIONS`).
-    LongPoint, i64, 8, long_to_sortable_bytes, sortable_bytes_to_long, Long
+    LongPoint,
+    i64,
+    8,
+    long_to_sortable_bytes,
+    sortable_bytes_to_long,
+    Long
 );
 typed_point!(
     /// `FloatPoint`: a `float` point in 1..=8 dimensions (`set_dimensions` makes every
@@ -508,7 +518,14 @@ numeric_field!(
 numeric_field!(
     /// `LongField`: a `LongPoint` and a `SORTED_NUMERIC` doc value of the
     /// value.
-    LongField, i64, 8, LongPoint, |v: i64| v, |v: i64| v, Long, Long
+    LongField,
+    i64,
+    8,
+    LongPoint,
+    |v: i64| v,
+    |v: i64| v,
+    Long,
+    Long
 );
 numeric_field!(
     /// `FloatField`: a `FloatPoint` and a `SORTED_NUMERIC` doc value of

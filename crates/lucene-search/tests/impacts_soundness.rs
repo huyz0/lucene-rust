@@ -310,7 +310,7 @@ fn real_norms_make_the_bound_tighter_than_norm_one() {
     for ((last_a, a), (last_b, b)) in with.level0_impacts.iter().zip(&without.level0_impacts) {
         assert_eq!(last_a, last_b);
         assert_eq!(
-            b.as_slice().len(),
+            b.len(),
             1,
             "the normless arm still writes exactly one (maxFreq, 1) impact"
         );

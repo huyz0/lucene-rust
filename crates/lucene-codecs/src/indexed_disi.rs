@@ -552,8 +552,8 @@ impl<'a> DisiCursor<'a> {
             Method::Dense => {
                 let first_word = ((start & 0xFFFF) >> 6) as usize;
                 let bytes = &self.dense_bitmap[first_word * 8..(first_word + words.len()) * 8];
-                for (w, chunk) in words.iter_mut().zip(bytes.chunks_exact(8)) {
-                    *w = u64::from_le_bytes(chunk.try_into().expect("8 bytes"));
+                for (w, chunk) in words.iter_mut().zip(bytes.as_chunks::<8>().0) {
+                    *w = u64::from_le_bytes(*chunk);
                 }
                 Ok(Some(self.index))
             }
@@ -807,8 +807,8 @@ impl<'a> DisiCursor<'a> {
         if from < to {
             let mut ones = 0u32;
             let mut last = self.word;
-            for chunk in self.dense_bitmap[from..to].chunks_exact(8) {
-                last = u64::from_le_bytes(chunk.try_into().expect("8 bytes"));
+            for chunk in self.dense_bitmap[from..to].as_chunks::<8>().0 {
+                last = u64::from_le_bytes(*chunk);
                 ones += last.count_ones();
             }
             self.word = last;

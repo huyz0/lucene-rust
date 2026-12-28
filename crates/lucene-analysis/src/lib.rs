@@ -289,15 +289,15 @@ pub(crate) fn utf16_len(s: &str) -> usize {
     let (mut continuations, mut four_byte_leads) = (0usize, 0usize);
     for block in bytes.chunks(31 * 8) {
         let (mut cont_lanes, mut lead_lanes) = (0u64, 0u64);
-        let mut words = block.chunks_exact(8);
-        for w in &mut words {
-            let w = u64::from_le_bytes([w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]]);
+        let (words, tail) = block.as_chunks::<8>();
+        for &word in words {
+            let w = u64::from_le_bytes(word);
             cont_lanes = cont_lanes.wrapping_add((w >> 7) & !(w >> 6) & LANES);
             lead_lanes = lead_lanes.wrapping_add((w >> 4) & (w >> 5) & (w >> 6) & (w >> 7) & LANES);
         }
         continuations += (cont_lanes.wrapping_mul(LANES) >> 56) as usize;
         four_byte_leads += (lead_lanes.wrapping_mul(LANES) >> 56) as usize;
-        for &b in words.remainder() {
+        for &b in tail {
             continuations += usize::from(b & 0xc0 == 0x80);
             four_byte_leads += usize::from(b >= 0xf0);
         }

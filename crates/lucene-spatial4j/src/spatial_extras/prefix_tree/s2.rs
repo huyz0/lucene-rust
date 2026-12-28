@@ -172,11 +172,11 @@ impl S2PrefixTreeCell {
             let this_level = i as i32;
             let pos = pixel(b).ok_or_else(|| bad(b))?;
             // first child at level
-            id = id.wrapping_sub(id & id.wrapping_neg()).wrapping_add(
+            id = id.wrapping_sub(id.isolate_lowest_one()).wrapping_add(
                 1i64.wrapping_shl((2 * (MAX_LEVEL - this_level * tree.arity)) as u32),
             );
             // next until pos
-            id = id.wrapping_add(pos.wrapping_mul((id & id.wrapping_neg()).wrapping_shl(1)));
+            id = id.wrapping_add(pos.wrapping_mul(id.isolate_lowest_one().wrapping_shl(1)));
         }
         Ok(Some(S2CellId::new(id)))
     }

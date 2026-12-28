@@ -110,6 +110,10 @@ fn dfa() -> &'static Dfa {
         };
         for (state, &row) in ZZ_ROWMAP.iter().enumerate() {
             d.attribute[state] = ZZ_ATTRIBUTE[state];
+            #[expect(
+                clippy::needless_range_loop,
+                reason = "Keep the absolute index and the original range bounds."
+            )]
             for class in 0..32usize {
                 if let Some(&next) = ZZ_TRANS.get(usize::from(row) + class) {
                     if class <= MAX_CLASS {

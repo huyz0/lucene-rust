@@ -1023,7 +1023,7 @@ impl SegmentQueryCache {
         }
         // Reserve against the process-wide cap; the segment's share goes
         // back when its cache is dropped.
-        let reserved = TOTAL_COLUMN_BYTES.fetch_update(
+        let reserved = TOTAL_COLUMN_BYTES.try_update(
             std::sync::atomic::Ordering::Relaxed,
             std::sync::atomic::Ordering::Relaxed,
             |t| t.checked_add(bytes).filter(|&n| n <= total_column_budget()),
@@ -1063,7 +1063,7 @@ impl SegmentQueryCache {
         }
         let reserved = bytes <= MAX_TERMS_COLUMN_BYTES
             && TOTAL_COLUMN_BYTES
-                .fetch_update(
+                .try_update(
                     std::sync::atomic::Ordering::Relaxed,
                     std::sync::atomic::Ordering::Relaxed,
                     |t| t.checked_add(bytes).filter(|&n| n <= total_column_budget()),

@@ -23,7 +23,15 @@ pub fn bytes_difference(prior: &[u8], current: &[u8]) -> Option<usize> {
     // Eight bytes at a time, like Java's vectorised `Arrays.mismatch`: the
     // first differing byte of two little-endian words is the lowest non-zero
     // byte of their xor.
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut ac = a.chunks_exact(8);
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut bc = b.chunks_exact(8);
     let mut i = 0;
     for (x, y) in (&mut ac).zip(&mut bc) {
@@ -67,6 +75,10 @@ pub fn murmurhash3_x86_32(data: &[u8], seed: i32) -> i32 {
     const C1: u32 = 0xcc9e_2d51;
     const C2: u32 = 0x1b87_3593;
     let mut h1 = seed as u32;
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut blocks = data.chunks_exact(4);
     for block in &mut blocks {
         let mut k1 = u32::from_le_bytes([block[0], block[1], block[2], block[3]]);
@@ -107,6 +119,10 @@ pub fn murmurhash3_x64_128(data: &[u8], seed: i32) -> [i64; 2] {
     const C2: u64 = 0x4cf5_ad43_2745_937f;
     let mut h1 = seed as u32 as u64;
     let mut h2 = h1;
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut blocks = data.chunks_exact(16);
     for block in &mut blocks {
         let mut w = [0u8; 8];

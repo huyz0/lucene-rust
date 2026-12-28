@@ -478,7 +478,9 @@ fn document_vector(c: &mut Cursor<'_>) -> Result<DocumentVector, Status> {
             )?;
             let mut v = try_with_capacity(dim)?;
             v.extend(
-                raw.chunks_exact(4)
+                raw.as_chunks::<4>()
+                    .0
+                    .iter()
                     .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
             );
             DocumentVector::float32(name, v)

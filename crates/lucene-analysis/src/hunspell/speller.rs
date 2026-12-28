@@ -520,14 +520,10 @@ impl<'d> Hunspell<'d> {
                 return false;
             }
         }
-        if d.check_compound_triple
+        !(d.check_compound_triple
             && chars[break_pos - 1] == chars[break_pos]
             && (break_pos > offset + 1 && chars[break_pos - 2] == chars[break_pos - 1]
-                || break_pos + 1 < length && chars[break_pos] == chars[break_pos + 1])
-        {
-            return false;
-        }
-        true
+                || break_pos + 1 < length && chars[break_pos] == chars[break_pos + 1]))
     }
 
     /// `checkCompoundRules`.

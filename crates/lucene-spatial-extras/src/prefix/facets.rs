@@ -169,12 +169,10 @@ impl Visitor for CountingVisitor<'_, '_> {
         }
         // Short-circuits a discriminating filter near the facet level, or
         // where it is cheap (docFreq 1).
-        if (cell.level() == self.facet_level - 1 || t.doc_freq()? == 1)
-            && !self.has_docs_at_this_term(t)?
-        {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(
+            !((cell.level() == self.facet_level - 1 || t.doc_freq()? == 1)
+                && !self.has_docs_at_this_term(t)?),
+        )
     }
 
     fn visit_leaf(

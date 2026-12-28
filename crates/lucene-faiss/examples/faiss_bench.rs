@@ -25,19 +25,25 @@ fn main() {
     let which = a.get(4).map_or("both", String::as_str);
     let (n, d, raw) = read_bin(&format!("{prefix}.base.fbin"));
     let mut base: Vec<f32> = raw
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect();
     let (_, _, rawq) = read_bin(&format!("{prefix}.query.fbin"));
     let mut queries: Vec<f32> = rawq
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect();
     queries.truncate(nq * d);
     let (_, kg, rawg) = read_bin(&format!("{prefix}.gt.ibin"));
     let gt: Vec<i32> = rawg
-        .chunks_exact(4)
-        .map(|c| i32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| i32::from_le_bytes(*c))
         .collect();
     if cosine {
         for v in base.chunks_exact_mut(d).chain(queries.chunks_exact_mut(d)) {

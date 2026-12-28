@@ -3,8 +3,10 @@ pub fn read_bin<T>(path: &str, decode: fn([u8; 4]) -> T) -> (usize, usize, Vec<T
     let bytes = std::fs::read(path).unwrap_or_else(|error| invalid(format!("{path}: {error}")));
     let (rows, columns) = shape(&bytes).unwrap_or_else(|error| invalid(format!("{path}: {error}")));
     let data = bytes[8..]
-        .chunks_exact(4)
-        .map(|v| decode(v.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|v| decode(*v))
         .collect();
     (rows, columns, data)
 }

@@ -82,7 +82,9 @@ fn unhex(s: &str) -> Vec<u8> {
         "invalid hex: {s}"
     );
     s.as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|h| u8::from_str_radix(std::str::from_utf8(h).unwrap(), 16).unwrap())
         .collect()
 }

@@ -33,7 +33,7 @@ fn unit(seed: u64, n: usize) -> Vec<f32> {
             ((s >> 40) as f32 / (1u64 << 24) as f32) - 0.5
         })
         .collect();
-    for t in v.chunks_exact_mut(DIM) {
+    for t in v.as_chunks_mut::<DIM>().0 {
         let norm = t.iter().map(|x| x * x).sum::<f32>().sqrt();
         t.iter_mut().for_each(|x| *x /= norm);
     }

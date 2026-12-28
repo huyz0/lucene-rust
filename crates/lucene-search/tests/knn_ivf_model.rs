@@ -178,10 +178,12 @@ fn train(id: &str, factory: &dyn QuantizerFactory) -> Arc<SharedModel> {
     let data: Vec<f32> = (0..DOCS).flat_map(vector).collect();
     let clustering = kmeans::cluster(&data, DIM, 24, &KMeansParams::default(), Metric::L2);
     let mut residuals = Vec::with_capacity(data.len());
-    for v in data.chunks_exact(DIM) {
+    for v in data.as_chunks::<DIM>().0 {
         let (c, _) = clustering
             .centroids
-            .chunks_exact(DIM)
+            .as_chunks::<DIM>()
+            .0
+            .iter()
             .enumerate()
             .map(|(i, c)| {
                 (

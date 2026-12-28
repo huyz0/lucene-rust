@@ -202,7 +202,9 @@ impl QuantizerFactory for ProductFactory {
             )));
         }
         let books: Vec<f32> = state[6..]
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
             .collect();
         if books.iter().any(|v| !v.is_finite()) {
@@ -497,7 +499,9 @@ mod tests {
                 q.encode(row, &[], &mut code);
                 let book = |s: usize| {
                     let book = &q.state()[6 + 4 * s * n..6 + 4 * (s + 1) * n];
-                    book.chunks_exact(4)
+                    book.as_chunks::<4>()
+                        .0
+                        .iter()
                         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                         .collect::<Vec<_>>()
                 };

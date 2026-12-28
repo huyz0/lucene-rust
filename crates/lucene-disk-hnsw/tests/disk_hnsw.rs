@@ -549,7 +549,9 @@ fn converts_a_stock_lucene99_graph() {
             &from_stock.nodes[start + layout.record_offset(node).unwrap()..][..layout.record_len()];
         let count = u16::from_le_bytes([rec[4], rec[5]]) as usize;
         let stored: Vec<i32> = rec[layout.neighbors_start()..]
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .take(count)
             .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
             .collect();

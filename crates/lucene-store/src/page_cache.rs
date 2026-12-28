@@ -534,7 +534,7 @@ impl Drop for SpillReservation {
     fn drop(&mut self) {
         let _ = self
             .open
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |open| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |open| {
                 Some(open.saturating_sub(self.bytes))
             });
     }
@@ -918,7 +918,7 @@ impl PageCache {
     fn reserve_heap_bytes(&self, bytes: u64, explicit: bool) -> Result<SpillReservation> {
         let budget = self.config.heap_budget;
         self.heap_open
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |open| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |open| {
                 open.checked_add(bytes).filter(|total| *total <= budget)
             })
             .map_err(|open| {
@@ -990,7 +990,7 @@ impl PageCache {
             (&self.spill_open, self.config.spill_budget)
         };
         counter
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |open| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |open| {
                 open.checked_add(bytes).filter(|total| *total <= budget)
             })
             .map_err(|open| {

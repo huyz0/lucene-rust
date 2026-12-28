@@ -403,6 +403,10 @@ impl<'f, 's> TermsWriter<'f, 's> {
         } else {
             Some(Vec::new())
         };
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for i in start..end {
             match &mut self.pending[i] {
                 PendingEntry::Term(t) => {

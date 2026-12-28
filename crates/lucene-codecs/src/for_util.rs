@@ -1320,7 +1320,7 @@ fn encode_generic<W: DataOutput>(
     // and capacity check run 1/16th as often.
     for words in tmp[..num_ints_per_shift].chunks(16) {
         let mut bytes = [0u8; 64];
-        for (dst, w) in bytes.chunks_exact_mut(4).zip(words) {
+        for (dst, w) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
             dst.copy_from_slice(&w.to_le_bytes());
         }
         out.write_bytes(&bytes[..4 * words.len()]);

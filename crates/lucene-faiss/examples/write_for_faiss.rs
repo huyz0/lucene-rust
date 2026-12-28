@@ -9,8 +9,10 @@ fn main() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/faiss");
     let x: Vec<f32> = std::fs::read(root.join("hnsw_idmap_l2.vectors"))
         .unwrap()
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect();
     for (name, factory) in [
         ("flat", "IVF4,Flat"),

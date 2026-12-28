@@ -114,7 +114,9 @@ impl<'a> ByteReader<'a> {
     pub fn u16s(&mut self, n: usize) -> Result<Vec<u16>, IcuError> {
         let bytes = self.take(n.checked_mul(2).ok_or_else(underflow)?)?;
         Ok(bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| {
                 if self.big_endian {
                     u16::from_be_bytes([b[0], b[1]])
@@ -129,7 +131,9 @@ impl<'a> ByteReader<'a> {
     pub fn i32s(&mut self, n: usize) -> Result<Vec<i32>, IcuError> {
         let bytes = self.take(n.checked_mul(4).ok_or_else(underflow)?)?;
         Ok(bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|b| {
                 let a = [b[0], b[1], b[2], b[3]];
                 if self.big_endian {
@@ -147,7 +151,9 @@ impl ByteReader<'_> {
     pub fn i64s(&mut self, n: usize) -> Result<Vec<i64>, IcuError> {
         let bytes = self.take(n.checked_mul(8).ok_or_else(underflow)?)?;
         Ok(bytes
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .map(|b| {
                 let a = [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]];
                 if self.big_endian {

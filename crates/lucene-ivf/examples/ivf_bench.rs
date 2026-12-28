@@ -60,8 +60,10 @@ fn read_bin<T: Copy>(path: &str, decode: fn([u8; 4]) -> T) -> (usize, usize, Vec
     let n = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
     let d = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
     let data = bytes[8..]
-        .chunks_exact(4)
-        .map(|c| decode(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| decode(*c))
         .collect();
     (n, d, data)
 }

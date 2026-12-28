@@ -10,8 +10,10 @@ fn main() {
     let n = u32::from_le_bytes(b[0..4].try_into().unwrap()) as usize;
     let d = u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize;
     let x: Vec<f32> = b[8..]
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect();
     let ids: Vec<i64> = (0..n as i64).collect();
     for desc in ["IDMap,Flat", "IDMap,IVF1015,Flat", "IDMap,HNSW16"] {

@@ -110,7 +110,7 @@ scripts/docker-test.sh bash                     # a shell inside it
 ```
 
 It caps memory (16 GiB, swap disabled), CPUs, pids and `/tmp`, and pins both
-toolchains the gate is defined against (Rust 1.97.1, JDK 21) with the Lucene
+toolchains the gate is defined against (Rust 1.101.0, JDK 21) with the Lucene
 10.5.0 jars baked in — so fixture generation and write-path verification are
 reproducible and offline. The cap is not bureaucracy: an unbounded local build
 has repeatedly exhausted this project's WSL2 VM and killed the running session,

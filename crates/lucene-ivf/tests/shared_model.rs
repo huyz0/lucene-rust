@@ -50,7 +50,9 @@ fn params() -> IvfParams {
 
 fn nearest(v: &[f32], centroids: &[f32]) -> usize {
     centroids
-        .chunks_exact(DIM)
+        .as_chunks::<DIM>()
+        .0
+        .iter()
         .enumerate()
         .map(|(i, c)| {
             (
@@ -68,7 +70,7 @@ fn nearest(v: &[f32], centroids: &[f32]) -> usize {
 fn model(id: &str, data: &[f32], factory: &dyn QuantizerFactory) -> Arc<SharedModel> {
     let clustering = kmeans::cluster(data, DIM, 60, &KMeansParams::default(), Metric::L2);
     let mut residuals = Vec::with_capacity(data.len());
-    for v in data.chunks_exact(DIM) {
+    for v in data.as_chunks::<DIM>().0 {
         let c = nearest(v, &clustering.centroids);
         let centroid = &clustering.centroids[c * DIM..(c + 1) * DIM];
         residuals.extend(v.iter().zip(centroid).map(|(a, b)| a - b));
@@ -145,7 +147,7 @@ fn a_pq_model_field_names_its_model_and_finds_the_neighbours() {
     assert_eq!(f.model().map(|m| (m.id(), m.crc())), Some(("m1", CRC)));
     let queries = dataset(20, 20, 9);
     let mut total = 0.0;
-    for q in queries.chunks_exact(DIM) {
+    for q in queries.as_chunks::<DIM>().0 {
         let truth = r.exact_search(3, q, 10, None).unwrap();
         let hits = r.search(3, q, &SearchParams::new(10, 8, 60), None).unwrap();
         assert_eq!(hits.len(), 10);
@@ -161,7 +163,7 @@ fn a_flat_model_field_is_exact_at_full_probe() {
     let docs: Vec<i32> = (0..1500).collect();
     let r = open_with(&write(&m, &docs, &data), &[Arc::clone(&m)]).unwrap();
     let queries = dataset(10, 15, 5);
-    for q in queries.chunks_exact(DIM) {
+    for q in queries.as_chunks::<DIM>().0 {
         let truth = r.exact_search(3, q, 10, None).unwrap();
         let hits = r
             .search(3, q, &SearchParams::new(10, m.nlist(), 0), None)

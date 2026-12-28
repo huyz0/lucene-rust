@@ -46,8 +46,10 @@ fn read_bin(path: &str) -> (usize, usize, Vec<f32>) {
     let n = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
     let d = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
     let data = bytes[8..]
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect();
     (n, d, data)
 }

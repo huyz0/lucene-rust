@@ -69,7 +69,7 @@ impl FlagParsing {
             }
             FlagParsing::DoubleAscii => {
                 let mut flags = Vec::with_capacity(raw.len() / 2);
-                for pair in raw.chunks_exact(2) {
+                for pair in raw.as_chunks::<2>().0 {
                     let (f1, f2) = (pair[0], pair[1]);
                     if f1 >= 256 || f2 >= 256 {
                         return Err(HunspellError::IllegalArgument(format!(

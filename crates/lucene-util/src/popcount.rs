@@ -56,6 +56,10 @@ pub(crate) fn zip(a: &[u64], b: &[u64], op: Op) -> usize {
 /// loop is then bound by that dependency chain rather than by the
 /// instruction's throughput.
 pub(crate) fn scalar_words(words: &[u64]) -> usize {
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut chunks = words.chunks_exact(4);
     let mut acc = [0usize; 4];
     for w in &mut chunks {
@@ -73,7 +77,15 @@ pub(crate) fn scalar_words(words: &[u64]) -> usize {
 
 /// [`scalar_words`] over `op` of two equal-length slices.
 pub(crate) fn scalar_zip(a: &[u64], b: &[u64], op: Op) -> usize {
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut ac = a.chunks_exact(4);
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut bc = b.chunks_exact(4);
     let mut acc = [0usize; 4];
     for (x, y) in (&mut ac).zip(&mut bc) {
@@ -102,6 +114,10 @@ mod avx512 {
     /// The CPU supports AVX-512F and VPOPCNTDQ.
     #[target_feature(enable = "avx512f,avx512vpopcntdq")]
     pub(super) unsafe fn words(words: &[u64]) -> usize {
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let mut chunks = words.chunks_exact(16);
         let (mut s0, mut s1) = (_mm512_setzero_si512(), _mm512_setzero_si512());
         for c in &mut chunks {
@@ -162,7 +178,15 @@ mod avx512 {
             OR => Op::Or,
             _ => Op::AndNot,
         };
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let mut ac = a.chunks_exact(16);
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let mut bc = b.chunks_exact(16);
         let (mut s0, mut s1) = (_mm512_setzero_si512(), _mm512_setzero_si512());
         for (x, y) in (&mut ac).zip(&mut bc) {

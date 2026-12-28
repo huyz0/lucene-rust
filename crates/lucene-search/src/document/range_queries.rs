@@ -370,19 +370,31 @@ macro_rules! range_factories {
 
 range_factories!(
     /// `IntRange`'s queries.
-    int_range, int_range_doc_values_field, IntRange, i32
+    int_range,
+    int_range_doc_values_field,
+    IntRange,
+    i32
 );
 range_factories!(
     /// `LongRange`'s queries.
-    long_range, long_range_doc_values_field, LongRange, i64
+    long_range,
+    long_range_doc_values_field,
+    LongRange,
+    i64
 );
 range_factories!(
     /// `FloatRange`'s queries.
-    float_range, float_range_doc_values_field, FloatRange, f32
+    float_range,
+    float_range_doc_values_field,
+    FloatRange,
+    f32
 );
 range_factories!(
     /// `DoubleRange`'s queries.
-    double_range, double_range_doc_values_field, DoubleRange, f64
+    double_range,
+    double_range_doc_values_field,
+    DoubleRange,
+    f64
 );
 
 /// `InetAddressRange`'s queries.

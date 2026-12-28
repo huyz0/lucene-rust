@@ -106,6 +106,10 @@ impl<'o, O: DataOutput> MonotonicBlockPackedWriter<'o, O> {
             self.values[off - 1].wrapping_sub(self.values[0]) as f32 / (off - 1) as f32
         };
         let mut min = self.values[0];
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for i in 1..off {
             let actual = self.values[i];
             let exp = expected(min, avg, i as i64);
@@ -114,6 +118,10 @@ impl<'o, O: DataOutput> MonotonicBlockPackedWriter<'o, O> {
             }
         }
         let mut max_delta = 0i64;
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for i in 0..off {
             self.values[i] = self.values[i].wrapping_sub(expected(min, avg, i as i64));
             max_delta = max_delta.max(self.values[i]);

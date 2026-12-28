@@ -80,6 +80,10 @@ impl ComponentHash {
     fn of(s: &str) -> Self {
         let bytes = s.as_bytes();
         let mut h = mix(0, bytes.len() as u64);
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let mut chunks = bytes.chunks_exact(8);
         for chunk in &mut chunks {
             let mut w = [0u8; 8];
