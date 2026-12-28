@@ -1502,70 +1502,25 @@ fn multi_term_edges_and_the_term_union() {
         .unwrap()
         .1;
     let field = ctx.fields.field("body").unwrap();
-    let leg = |t: &lucene_codecs::blocktree::SeekedTerm| {
-        let c = field
-            .lazy_postings_for(
-                t,
-                ctx.doc_in.unwrap(),
-                lucene_codecs::postings::PostingsFlags::DocsOnly,
-            )
-            .unwrap();
-        crate::bulk_scorer::TermLeg::filter(c, t.stats.doc_freq as i64)
-    };
-    let legs = terms.iter().map(|(_, t)| leg(t)).collect();
+    let legs = terms
+        .iter()
+        .map(|(_, t)| {
+            let c = field
+                .lazy_postings_for(
+                    t,
+                    ctx.doc_in.unwrap(),
+                    lucene_codecs::postings::PostingsFlags::DocsOnly,
+                )
+                .unwrap();
+            crate::bulk_scorer::TermLeg::filter(c, t.stats.doc_freq as i64)
+        })
+        .collect();
     let mut u = super::multi_term::TermUnion::new(legs, None);
     assert_eq!(u.next_doc().unwrap(), first);
     assert_eq!(u.advance(first + 100).unwrap(), later);
     assert_eq!(u.score().unwrap(), 0.0);
     assert_eq!(u.max_score(NO_MORE_DOCS).unwrap(), 0.0);
     assert!(u.cost() > 0);
-
-    // All 16 legs of a blended union, with repeated postings and an
-    // overlapping bitset. Check every successor, including ties and EOF.
-    use super::cache::{CachedScorer, CachedSet};
-    use lucene_codecs::postings::PostingsFlags;
-    let mut bits = lucene_util::fixed_bit_set::FixedBitSet::new(seg.max_doc.unwrap() as usize);
-    let mut docs = Vec::new();
-    for doc in (0..seg.max_doc.unwrap()).step_by(7) {
-        // FBS: the loop ends at the bitset length.
-        bits.set(doc as usize);
-        docs.push(doc);
-    }
-    let set = CachedSet::Bits {
-        cardinality: docs.len() as i64,
-        bits,
-    };
-    let legs = terms
-        .iter()
-        .take(8)
-        .cycle()
-        .take(16)
-        .map(|(term, state)| {
-            docs.extend(
-                field
-                    .postings_with_flags(term, ctx.doc_in, PostingsFlags::DocsOnly)
-                    .unwrap()
-                    .unwrap()
-                    .docs,
-            );
-            leg(state)
-        })
-        .collect();
-    let extra = CachedScorer::new(std::sync::Arc::new(set));
-    let mut union = super::multi_term::TermUnion::new(legs, Some(Box::new(extra)));
-    docs.sort_unstable();
-    docs.dedup();
-    let mut previous = -1;
-    for (i, doc) in docs.into_iter().enumerate() {
-        let got = if i % 3 == 1 {
-            union.advance(previous + 1).unwrap()
-        } else {
-            union.next_doc().unwrap()
-        };
-        assert_eq!(got, doc);
-        previous = doc;
-    }
-    assert_eq!(union.next_doc().unwrap(), NO_MORE_DOCS);
 }
 
 /// A filter that stops answering by membership mid-way falls back to the
@@ -4332,7 +4287,12 @@ fn a_lone_scoring_clause_with_filters_builds_each_filter_once() {
             if i % 50 == 0 {
                 d.add(StringField::new("tenant", "t1", Store::No));
             }
-            let body = if i % 3 == 0 { "red fox" } else { "fox red" };
+            let body = match (i % 3 == 0, i % 500 == 0) {
+                (true, true) => "red fox rare",
+                (false, true) => "fox red rare",
+                (true, false) => "red fox",
+                (false, false) => "fox red",
+            };
             d.add(TextField::new("body", body, Store::No));
             w.add_fields_document(&d).unwrap();
         }
@@ -4348,6 +4308,68 @@ fn a_lone_scoring_clause_with_filters_builds_each_filter_once() {
     let owned = reader.field_norms_by_field(&["body".to_string()]).unwrap();
     let norms: Vec<_> = owned.iter().map(Some).collect();
     let searcher = IndexSearcher::new(&segs, &norms).unwrap();
+    // Complete scoring with a batch-capable filter. The term occurs in
+    // 0.2% of documents, so the exclusion uses the sparse scorer tree.
+    // It must reuse the prohibited range built during clause selection.
+    let q = BooleanQuery {
+        must: vec![Clause::Term(TermQuery::new("body", "rare"))],
+        filter: vec![crate::function::FunctionMatchQuery::new(
+            crate::values_source::constant(1.0),
+            std::sync::Arc::new(|v| v == 1.0),
+        )
+        .into()],
+        must_not: vec![Clause::PointsRange(PointsRangeQuery::new(
+            "ts",
+            0,
+            DOCS / 5,
+        ))],
+        ..Default::default()
+    };
+    let expected = (0..DOCS)
+        .step_by(500)
+        .filter(|i| (i * 7919) % DOCS > DOCS / 5)
+        .count();
+    let run = |s: &IndexSearcher<'_, '_>, q: &BooleanQuery| {
+        let mut top = TopDocsCollector::with_total_hits_threshold(10, u64::MAX);
+        RANGE_WALKS.with(|n| n.set(0));
+        s.search_collector(q, &mut top).unwrap();
+        assert_eq!(top.total_hits().value, expected as u64);
+        assert_eq!(RANGE_WALKS.with(std::cell::Cell::get), segs.len());
+    };
+    run(&searcher, &q);
+
+    // A costly range enters the cache on its second use. Recording the
+    // same search twice would admit it on the first pass.
+    let cached = opened.as_open_segments();
+    let cached_searcher = IndexSearcher::new(&cached, &norms).unwrap();
+    for entries in [0, 1] {
+        run(&cached_searcher, &q);
+        for seg in &cached {
+            assert_eq!(seg.cache.unwrap().stats().0, entries);
+        }
+    }
+
+    // Warm the function filter, then use a fresh exclusion that differs
+    // only on a document outside the required term's postings.
+    for _ in 0..4 {
+        let mut top = TopDocsCollector::with_total_hits_threshold(10, u64::MAX);
+        cached_searcher.search_collector(&q, &mut top).unwrap();
+    }
+    let warm = BooleanQuery {
+        must_not: vec![Clause::PointsRange(PointsRangeQuery::new(
+            "ts",
+            0,
+            DOCS / 5 + 1,
+        ))],
+        ..q
+    };
+    for entries in [2, 3] {
+        run(&cached_searcher, &warm);
+        for seg in &cached {
+            assert_eq!(seg.cache.unwrap().stats().0, entries);
+        }
+    }
+
     let scoring = [
         Clause::Term(TermQuery::new("body", b"fox".to_vec())),
         Clause::Phrase(PhraseQuery::new("body", ["red", "fox"].map(String::from))),

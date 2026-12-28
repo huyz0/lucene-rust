@@ -1795,6 +1795,9 @@ pub(crate) fn bulk_boolean_own<'a>(
     // `booleanScorer()`: the positive clauses' bulk scorer, if there is one.
     let required = must.len() + filter.len();
     let all_legs = |v: &[(Child<'a>, &Clause)]| v.iter().all(|(c, _)| c.is_leg());
+    // `BooleanScorerSupplier.booleanScorer` uses the scorer tree when the
+    // positive side visits at most 0.3% of documents and has exclusions.
+    let sparse_limit = ctx.max_doc.map(|max| 3 * i64::from(max) / 1000);
     let positive: Option<Bulk<'a>> = if required == 0 {
         if should.len() == 1 {
             let (c, clause) = should.pop().expect("one optional clause");
@@ -1967,6 +1970,23 @@ pub(crate) fn bulk_boolean_own<'a>(
             // a range, a prefix): Lucene's `ConjunctionScorer` under
             // `DefaultBulkScorer`, a batch at a time.
             let (c, _) = must.pop().expect("one scoring clause");
+            // Decide before consuming the children, even after a two-phase
+            // filter warms into a cached set. A rebuild would sample the
+            // same clauses twice and repeat expensive range walks.
+            if !must_not.is_empty()
+                && sparse_limit.is_some_and(|limit| {
+                    c.cost() <= limit || filter.iter().any(|(child, _)| child.cost() <= limit)
+                })
+            {
+                return bulk_tree_of(
+                    vec![c],
+                    children(filter),
+                    children(should),
+                    must_not,
+                    msm,
+                    mode,
+                );
+            }
             let filter_scorer = filter_of(std::mem::take(&mut filter));
             if filter_scorer.two_phase() {
                 if !filter_scorer.batch_matches() || !super::batches_on() {
@@ -2318,13 +2338,8 @@ pub(crate) fn bulk_boolean_own<'a>(
         if must_not.is_empty() {
             return Ok(Some(positive));
         }
-        // `booleanScorer()` declines a required side matching at most 0.3% of
-        // the documents: `ReqExclScorer` avoids bulk-loading the prohibited
-        // matches.
-        if let Some(max_doc) = ctx.max_doc {
-            if positive.cost() <= 3 * i64::from(max_doc) / 1000 {
-                return bulk_boolean_tree(ctx, q, boost, mode);
-            }
+        if sparse_limit.is_some_and(|limit| positive.cost() <= limit) {
+            return bulk_boolean_tree(ctx, q, boost, mode);
         }
         let mut excluded: Vec<BoxScorer<'a>> = must_not
             .into_iter()
