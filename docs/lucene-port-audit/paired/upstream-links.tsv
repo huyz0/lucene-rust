@@ -1006,7 +1006,7 @@ j-compression-ctor	J97e1723bcd	10629		R11049f6c8d
 j-compression-lifetime	J97e1723bcd	10633,10636,10639,10642,10645		
 j-core-reader-listeners	J6f7328d7ba	17036-17037		R18079d0ebc,Rdb79d20f64
 j-corrupt-segment-metadata	J717a118af7	14495-14496		Rf5928091aa
-j-cosine-copy	Jbe3f7cc369	11176,11180		R46689ddd0f
+j-cosine-copy	Jbe3f7cc369	11176	11180	R46689ddd0f
 j-cosine-delegate	Jbe3f7cc369	11177-11179,11181-11182		R46689ddd0f,Rbca631e05e
 j-cr35-base	J3ba26aef3f	14392,14420		
 j-cr35-columns	J3ba26aef3f	14395-14396		Rf6693936f7
@@ -4637,7 +4637,7 @@ j-vector-consumer-lifetime	Jc2ecffce83	18145,18149-18150		R4dc30874ee
 j-vector-encoding-width	J5df4fb59fd	18134		Rbca631e05e
 j-visitor-base-constructor	Jac30773684	17862		
 j-vsf-byte	J730afefd20	18136,18138,18140,18142,18144		Rbca631e05e
-j-vsf-float	J730afefd20	18135,18137,18139,18141,18143		Rbca631e05e
+j-vsf-float	J730afefd20		18135,18137,18139,18141,18143	Rbca631e05e
 j-z042-bytes	J69524685ef	9930,9935-9938		Rb741952030
 j-z042-char	J8ae7bf5e09	9748,9751,9753-9754,9759-9761		R2955a77c17,R815dcce0e6
 j-z042-char-spi	Ja84b05db30	9737-9738,9744		Rf539a02c9e

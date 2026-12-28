@@ -1633,6 +1633,67 @@ a68-sparse-size	94748	24287	Sparse memory accounting.
 a68-sparse-word	95495	24268	Read sparse word or absent zero.
 a68-util-tests	93864-93865		Powers and bit permutation tests.
 a68-words	94014-94015	23541,23548	Word sizing and ghost checks.
+a69-53348	53348	12069	Format maxConn range validation.
+a69-53349	53349-53350,53354-53355		Sequential vector read-ahead hints and row clipping.
+a69-53351	53351-53352,53356	25816-25818	Random ordinal score, ordinal limit and bulk scores.
+a69-53353	53353,53423,53440		Optional scattered vector and adjacency prefetch hooks.
+a69-53357	53357	25837	Updateable scorer origin.
+a69-53358	53358-53359	25775-25778	Queue construction and heap-order transform.
+a69-53360	53360-53362	25782-25784	Sortable score and tie-breaking node packing.
+a69-53363	53363-53370	25779-25781,25785-25789	Bounded insert, removal, inspection and reset.
+a69-53371	53371-53372	19047-19048,21730-21731,25684	Shared top-k and unlimited builder collector construction.
+a69-53373	53373-53378	19049-19053,21735,25685,25690-25694	Size, k and visit budget accounting.
+a69-53379	53379-53380	21732-21733,25695-25696	Competitive score and collection.
+a69-53381	53381-53384	25686-25689	Builder result queue drain and reuse.
+a69-53385	53385	21734	Top-doc extraction.
+a69-53386	53386-53392,53394-53400	19049-19054,19056,20391-20397,21732-21733	Collector interface and concrete forwarding.
+a69-53393	53393	22052,22058,25709	Strategy notification on expanded blocks.
+a69-53401	53401-53405	25754-25755,25763-25765,25774	Neighbor storage allocation, bounds and score access.
+a69-53406	53406-53409	25756-25757,25766,25768	Ordered and pending append, reset and indexed removal.
+a69-53410	53410-53412	25759-25761	Sort pending neighbors, insert and prune on overflow.
+a69-53413	53413-53414	25770-25771	Rightmost insertion in both orders.
+a69-53415	53415-53416	25772-25773	Diversity pruning candidate and pairwise checks.
+a69-53417	53417-53421	25618-25619,25621-25623	Graph metadata contract.
+a69-53422	53422	25617,25620,25625	Caller-owned adjacency buffer replaces cursor contract.
+a69-53424	53424	25624,25634	Sorted level membership.
+a69-53425	53425-53426	25795	On-heap construction with optional fixed capacity.
+a69-53427	53427-53430	25796,25799,25804	Node insertion, level membership and mutable or shared neighbor access.
+a69-53431	53431	12122,12131	Remap graph and lists before sorted flush.
+a69-53432	53432-53433	25807-25808	Initial and promoted entry publication.
+a69-53434	53434-53438	25797-25798,25803,25805-25806	On-heap metadata and ordinal ceiling.
+a69-53439	53439	25796,25800-25802	Bulk on-heap neighbor copy instead of incremental cursor.
+a69-53441	53441	25634,25809-25810	On-heap sorted level traversal.
+a69-53442	53442	25701	Visit estimate.
+a69-53443	53443-53447	25702,25708-25710	Dense visited words with touched list and clear threshold. Revisit sparse Java selection and retained memory.
+a69-53448	53448	25703	Search scratch allocation.
+a69-53449	53449	25543	Ordinary entry descent then bottom beam.
+a69-53450	53450	25543,25828-25831	Seeded entry path bypasses descent.
+a69-53451	53451	25543,25565-25566,25705	Filter selectivity parameters and search entry.
+a69-53452	53452	25544,25569-25577	Filtered beam expansion and local queues.
+a69-53453	53453	25713	Graph ordinal capacity from highest node.
+a69-53454	53454-53455	25710	Bulk width and scratch preparation.
+a69-53456	53456	25542,25708,25711-25712	Greedy descent and adjacency traversal.
+a69-53457	53457	25541,25544,25707,25709,25711-25712	Level beam, seed scoring and neighbor batches.
+a69-53458	53458	25708-25709	Explicit adjacency range and width defense at traversal.
+a69-53459	53459	25709	Competitive threshold next float helper.
+a69-53460	53460-53461	25653-25658	New and seeded graph builder state.
+a69-53462	53462	25590,25659,25665-25666	Build through ordinals.
+a69-53463	53463,53485	25595,25664	Builder graph borrow and ownership transfer.
+a69-53464	53464		Mutable scorer exposure.
+a69-53465	53465	25677	Random level assignment.
+a69-53466	53466-53468	25591-25592,25667-25669	Ordinary and seeded insertion with shared level walk.
+a69-53469	53469-53471	25671-25673,25676	Select diverse links and update reverse edges.
+a69-53472	53472-53474	25832-25833	Join set selection, degree and coverage.
+a69-53475	53475-53477	25834-25836	Gain and node packing.
+a69-53478	53478-53480	25737-25738,25743-25744	Graph initialization, remapping and pruning.
+a69-53481	53481-53482	25682-25683,25745	Repair disconnected nodes and add connections.
+a69-53483	53483	25746	Upper level rebalance with seeded randomness.
+a69-53484	53484	25750-25752	Merge orchestration and residual ordinals.
+a69-53486	53486	25753	Fold additional graph into builder.
+a69-53487	53487	25744	Count surviving neighbors before pruning.
+a69-53488	53488	25753	Old to merged ordinal lookup on graph fold.
+a69-53489	53489	25675	Drain builder collector into scratch.
+a69-53490	53490	12142	Writer graph threshold.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -3073,6 +3134,73 @@ b68-text-view	95267-95272		Shared Rust string access, allocation identity, displ
 b68-version	95723-95725	24456-24458	Version constants, validation and bit encoding.
 b68-version-error	95720	24454	Format version parse failures.
 b68-version-tests	95740-95744		Version ordering, parsing and supplied digit conversion fixtures.
+b69-55481	55481	11085,11089-11090,11107	Corruption reporting for header and field checks.
+b69-55482	55482		Bridge codec and util similarity enums.
+b69-55483	55483	11146	Index record code packing across encodings.
+b69-55484	55484	11075	Write corrective terms.
+b69-55485	55485	11129,11139	Four-byte data alignment at flush and merge.
+b69-55486	55486	11079,11126	Quantized writer headers.
+b69-55487	55487	11158	Validate preassembled sorted documents and component count.
+b69-55488	55488	11128-11130,11154,11173	Unsorted flush computes centroid and normalizes cosine before writing quantized rows.
+b69-55489	55489	11135,11137,11139,11145,11180	Merge quantized rows from supplied live raw values.
+b69-55490	55490-55491	11133-11134	Metadata and both footers.
+b69-55492	55492	24419	Float centroid dot.
+b69-55493	55493	11149-11150	Weighted centroid merge or live recomputation.
+b69-55494	55494	11080,11085,11089,11094,11106	Open both files and verify checksums.
+b69-55495	55495-55496	11085	Arc metadata detached then attached to borrowed data.
+b69-55497	55497-55498	11089	Expose field entries and lookup by number.
+b69-55499	55499-55500	11104-11105	Count with raw fallback and centroid accessor.
+b69-55501	55501	11108,11229,26428	Load quantized values from field and data.
+b69-55502	55502-55503	11090,11107	Parse entries and check region bounds.
+b69-55504	55504-55506	11217-11218,11224,26424	Dimension size and scalar encoding.
+b69-55507	55507		Field similarity accessor.
+b69-55508	55508-55509	11221,11225,26425-26426	Centroid and dot.
+b69-55510	55510-55512,55514	11219,11222,26422	Packed record and correction access including fused split.
+b69-55513	55513,55529,55535,55541		Record prefetch for ordinal batches.
+b69-55515	55515-55516	11241-11242,11245	Sparse ord to doc and doc cursor.
+b69-55517	55517	11186,26397	Decode float and restore centroid.
+b69-55518	55518-55520	11074	Packed dot and corrective reconstruction including NaN maximum.
+b69-55521	55521,55523-55524	11059,11092	Borrowed and owned query scorer setup with one quantization.
+b69-55522	55522		Diagnostic quantized query accessor.
+b69-55525	55525-55526,55531-55532		Explicit row read ahead for owned and borrowed scorers.
+b69-55527	55527,55533	11060	Query scoring against target ordinal.
+b69-55528	55528,55534	25818,25822	Query scorer upper bound.
+b69-55530	55530		Distinguish shared metadata extension by codec name.
+b69-55536	55536	11113	Asymmetric query side materialization.
+b69-55537	55537-55538	11062,11064-11065,11069-11070	Symmetric and asymmetric merge scorer construction.
+b69-55539	55539,55542	11066-11067,11071-11072,25837	Select source ordinal and score node.
+b69-55540	55540	25839	Merge scorer upper bound.
+b69-55543	55543	11111-11112,26430	Choose merge supplier based on encoding and query data.
+b69-55544	55544	11100	Exhaustive quantized search returning ranked ordinals via no graph dispatch.
+b69-95139	95139	24444	Max inner product scaling.
+b69-95140	95140	18135,18137,18139,18141,18143	Float similarity for legacy neighbor scoring.
+b69-95141	95141-95143	26409,26413,26421	Wire identifiers and encoding selection by bit count.
+b69-95144	95144-95148	26412,26414-26415,26417-26418	Asymmetry and per-side widths.
+b69-95149	95149-95151	26416,26419-26420	Discrete dimension and packed lengths.
+b69-95152	95152-95154	26406	Double clamp with Java min max semantics.
+b69-95155	95155-95156	26395-26396,26436,26451,26457	Float extrema helpers across centered stats, legacy score and sampling.
+b69-95157	95157-95158	26393-26394	Default and parameterized optimized quantizer.
+b69-95159	95159-95162	26395-26396	Shared centering and per-width codes for single or multiple widths.
+b69-95163	95163-95164	26398-26399	Anisotropic loss and interval optimizer.
+b69-95165	95165	26397	Restore codes to floats.
+b69-95166	95166	26400	Discretize dimension.
+b69-95167	95167-95169	26401-26403	Half byte transpose and binary packing.
+b69-95170	95170-95171	26404-26405	Dibit transpose and inverse.
+b69-95172	95172-95173	11227-11228	Nibble packing moved to util.
+b69-95174	95174	26431,26433,26435,26437	Legacy similarity selection and state.
+b69-95175	95175	26432,26434,26436,26438-26439	Legacy distance and adjusted dot scoring.
+b69-95176	95176-95179	26440-26443	Legacy quantizer setup quantize correction update and dequantize.
+b69-95180	95180-95183	26444-26447	Legacy quantizer state accessors.
+b69-95184	95184	26449	Reservoir selection.
+b69-95185	95185-95186	26450-26451	Fixed confidence calibration with explicit or default sample bound.
+b69-95187	95187	26452,26454	Automatic interval sample gathering and fitting.
+b69-95188	95188	26448	Quantizer display.
+b69-95189	95189	26453	Sample quantile extraction.
+b69-95190	95190-95191	26457-26461	Native nth selection with Java float comparison for interval tails.
+b69-95192	95192-95194	26462-26464	Running mean and variance.
+b69-95195	95195-95197	26456	Pairwise nearest neighbors with sorted bounded lists in place of HitQueue.
+b69-95198	95198	26455	Interval grid search.
+b69-95199	95199-95200	26465-26466	Score error correlator setup and evaluation.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -5210,6 +5338,71 @@ c68-vlong	95746-95747	22706-22707	Raw signed and unsigned shifts, compare Java n
 c68-zig-int	95753-95754	23214,23216	Integer zigzag.
 c68-zig-long	95751-95752	23215,23217	Long zigzag.
 c68-zig-test	95755-95759		Zigzag boundaries.
+c69-53506	53506-53512	25795-25796,25799	Chunked node slots and level storage replacing fixed graph arrays.
+c69-53513	53513-53514	25597-25599,25605,25607	Wrap merge input and recover owned graph after workers join.
+c69-53515	53515-53516	25796,25799	Access and install level nodes.
+c69-53517	53517-53518	25807-25808	Conditional entry publication and promotion.
+c69-53519	53519-53523	25797-25798,25803,25805-25806	Shared graph view state.
+c69-53524	53524	25614-25615,25718	Read-locked neighbor copy with node-local lock.
+c69-53525	53525	25809-25810	Shared graph level membership.
+c69-53526	53526	25610-25612	Claim worker batches and skip initialized nodes.
+c69-53527	53527	25677	Per-worker random level.
+c69-53528	53528	25612,25667	Worker insertion with entry acquisition and promotion.
+c69-53529	53529	25671-25673,25719	Diverse neighbor selection and reciprocal writes under node locks.
+c69-53530	53530	25597-25599,25608-25609	Configure workers, share progress and join merge threads. Recheck Java finish and abort paths.
+c69-53531	53531-53536		Growing realtime graph, published prefix and entry history.
+c69-53537	53537-53542		Single inserter over live shared graph.
+c69-53543	53543-53549		Read view restricted to published ordinal prefix.
+c69-53550	53550		Bounds conversion for node indexing.
+c69-53551	53551	25722	Root reachability predicate.
+c69-53552	53552-53553	25723-25724	Component size summaries per level.
+c69-53554	53554	25725	Component discovery and bookkeeping.
+c69-53555	53555	25726	Mark nodes reached by depth-first traversal.
+c69-53556	53556-53565		Synthetic graph view and connectivity fixtures.
+c69-53621	53621		Local corruption error construction.
+c69-53622	53622	12117-12118,12120,12136-12137	Serialize graph pair and frame field records.
+c69-53623	53623	25730	Concurrent base reuse threshold scales by worker count vs fixed Java 40 percent.
+c69-53624	53624	12132,12134,25731,25733	Sequential base selection, graph initialization and full build fallback.
+c69-53625	53625	12138,25563,25599	Concurrent merge initializes one base and distributes remaining ordinals.
+c69-53626	53626-53627	25730,25734	Live-vector counts and graph reuse eligibility.
+c69-53628	53628	25564,25732	Map old ordinals through merged documents and track initialized positions.
+c69-53629	53629	12136	Graph adjacency and offset serialization.
+c69-53630	53630	12137	Field descriptor and level metadata serialization.
+c69-53631	53631	12074,12079-12081	Open metadata and graph data with field checks.
+c69-53632	53632	6455-6458	Reuse decoded legacy Lucene95 metadata with version-zero graph bytes.
+c69-53633	53633-53634		Expose version and field table.
+c69-53635	53635-53636	12074	Borrow graph data separately from retained reader metadata.
+c69-53637	53637	12091	Field number lookup.
+c69-53638	53638	12090,12098	Vector count from field metadata.
+c69-53639	53639	10701,12095-12096	Retrieve field graph or signal empty graph.
+c69-53640	53640-53641	12082-12084,12103	Decode field tags and graph level structures.
+c69-53642	53642	12104	Construct off-heap view and offset readers.
+c69-53643	53643-53646	12106,12109-12111	Graph cardinality, levels, entry and connectivity.
+c69-53647	53647	12105,12107-12108	Decode whole neighbor list instead of cursor exposure.
+c69-53648	53648	12105	Neighbor data prefetch for pending graph traversal.
+c69-53649	53649	12112	Sorted level membership.
+c69-53650	53650	12092-12094	Top-k entry with caller-managed scorer and document translation.
+c69-53651	53651	12094,22055,22060-22062	Collector dispatch between graph, seeded or filtered traversal and exact scan.
+c69-53652	53652	12094	Flush exhaustive ordinals using block maximum competition.
+c69-54362	54362		Shared-model quantizer test.
+c69-54363	54363-54364	12064,12069	Default graph settings and parameter checks.
+c69-54365	54365-54369		IVF format configuration and model parameters.
+c69-54370	54370-54373		Quantized and disk HNSW engine formats.
+c69-54374	54374-54375		Product-code settings.
+c69-54376	54376-54381		Faiss engine and stock codec configuration.
+c69-54382	54382	12065,12069	Standard HNSW parameters.
+c69-54383	54383-54384		Plugin-compatible Hamming and half-float format selection only.
+c69-54385	54385	10969-10971	Scalar-quantized HNSW settings.
+c69-54386	54386	11078	Flat scalar encoding selection.
+c69-54387	54387-54388		Named wrapper and file delegate.
+c69-54389	54389	10350	SPI name routing includes extra engines.
+c69-54390	54390-54391		Access graph and encoding options across enum variants.
+c69-54392	54392	10348,10351	Wrapper-specific dynamic registration.
+c69-54393	54393	10352	Resolve built-ins and registered formats by name.
+c69-54394	54394	12237-12238	Suffix encoding including unsuffixed direct mode.
+c69-54395	54395		Unsuffixed single-format grouping.
+c69-54396	54396	12214,12216,12221	Group by format value vs upstream identity and assign per-name suffixes.
+c69-54397	54397-54401		Routing, format options and parameter fixtures.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -6473,6 +6666,63 @@ d68-95248	95248	37426	Cell token rendering.
 d68-95249	95249-95253	37405,37421-37422	External curve encoding and inverse.
 d68-95254	95254-95256	37419,37426	Unsigned ordering and display.
 d68-95257	95257-95259	37417	Cell vertices for shape conversion.
+d69-77950	77950-77952	19064-19065	Batched IVF reads per segment without global merge.
+d69-82554	82554-82556	19065-19066,19071	Direct local query dispatch outside rewrite.
+d69-82587	82587	21283,21294-21295,21298	Live seed docs to ordinals.
+d69-82588	82588-82589	21281-21282,21295	Filter missing vectors by ordinal cursor.
+d69-93962	93962-93967	19033,19041-19042,26717	Native SIMD detection and caps versus provider lookup.
+d69-93968	93968-93973		Build baseline validation and diagnostics.
+d69-93974	93974-93980		CPU detection assertions.
+d69-95280	95280-95281		Byte mask and literal membership in wildcard walk.
+d69-95282	95282-95283		Packed point suffix counting and range visitation.
+d69-95284	95284		Tail and alignment comparison.
+d69-95306	95306-95308	10988	Prefix sums of decoded postings.
+d69-95309	95309-95310,95314-95317	18987,19026,24450,26704	Lower bound probes masks and scalar or AVX2 scan.
+d69-95311	95311-95313	19026	Count below threshold in block.
+d69-95318	95318	18971,26634-26635	Fused multiply add.
+d69-95319	95319-95321	26637,26639,26641	Lane reductions.
+d69-95322	95322,95339-95340,95346,95353	18972,19011,24419,26636-26637	Float dot sequential scalar AVX2 and NEON.
+d69-95323	95323,95341-95342,95347,95354	18974,19013,24422,26640-26641	Float squared distance kernels.
+d69-95324	95324,95343,95345,95349,95355	18973,19012,24420,26638-26639	Float cosine components.
+d69-95325	95325-95327,95357	26395-26396	OSQ and RaBitQ residual statistics.
+d69-95328	95328-95330,95358	26396	Residual quantization with error sum.
+d69-95331	95331-95335,95359-95360		OSQ and RaBitQ nibble lookup construction.
+d69-95336	95336-95338		Half float vector widening.
+d69-95344	95344,95348,95356	18973,26639	Cosine with reusable query norm.
+d69-95350	95350-95352	26637,26639,26641	Spill SIMD registers for reductions.
+d69-95361	95361-95362	23572	Word OR for FixedBitSet.
+d69-95363	95363-95369		Nibble table accumulation for OSQ and RaBitQ.
+d69-95370	95370-95373	11000,11002	Unary posting expansion.
+d69-95374	95374-95375		Architecture prefetch hints.
+d69-95376	95376-95382		IVF routing seven bit query dot single or four rows.
+d69-95678	95678		Cast aligned little endian vectors.
+d69-95679	95679-95680	24419-24423	Dimension validation.
+d69-95681	95681-95682	18975,19014,24432,26651	Signed byte dot.
+d69-95683	95683-95684	18976,19019,24433,26652	Unsigned byte dot.
+d69-95685	95685	26657-26660,26688-26690	Shared AVX2 dot and squared distance.
+d69-95686	95686	26651,26657	Signed SIMD dot.
+d69-95687	95687	26652,26657	Unsigned SIMD dot.
+d69-95688	95688	26682-26683,26688	Signed or unsigned SIMD distance.
+d69-95689	95689	18977,19015,24434,26661	Int4 unpacked dot.
+d69-95690	95690-95692	18978,19016,24435,26667,26669	Single packed int4 dot.
+d69-95693	95693	18980,19017,24437,26671	Both packed dot.
+d69-95694	95694-95695	18982,19021,24423,26682	Signed byte squared distance.
+d69-95696	95696-95698	18981,19020,24421,26675,26678-26681	Cosine integer sums.
+d69-95699	95699	18983,19022,24424,26691	Unpacked int4 distance.
+d69-95700	95700	18984,19023,24425,26696	Single packed distance.
+d69-95701	95701	18985,19024,24426,26700	Double packed distance.
+d69-95702	95702-95703	18986,19025,24427,26683	Unsigned byte distance.
+d69-95704	95704-95705	18988-18989,18992,19027,24438,26705-26707,26711-26712	Bit plane stripe dot.
+d69-95706	95706	18990-18991,19028,24439,26708-26710	Dibit dot.
+d69-95707	95707	24440-24442	XOR population count.
+d69-95708	95708	24429	Unit length check.
+d69-95709	95709	24428,24430	Normalize and zero handling.
+d69-95710	95710	24431	Add vectors.
+d69-95711	95711	24448	Float zero predicate.
+d69-95712	95712	24449	Byte zero predicate.
+d69-95713	95713-95715	18996-18998	Rounding and quantization.
+d69-95716	95716-95718	18993,19029,24451,26713	Min max NaN handling and quantization.
+d69-95719	95719	18994,18997,19030,24452,26714	Recompute scalar offset.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
