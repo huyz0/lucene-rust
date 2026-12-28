@@ -33,7 +33,7 @@ document	extension	0	0	0	0	43	0	0	0	0	0
 document	harness	0	3	0	158	43	0	3	0	158	43
 document	port	2135	439	0	3	3	2135	439	0	3	3
 engine	harness	0	0	0	0	220	0	0	0	0	0
-engine	integration	252	1	0	0	769	0	0	0	0	0
+engine	integration	1022	0	0	0	0	0	0	0	0	0
 expressions	harness	0	0	0	0	33	0	0	0	0	0
 expressions	port	271	0	0	0	137	0	0	0	0	0
 facet	harness	0	0	0	31	445	0	0	0	31	0
@@ -48,7 +48,7 @@ highlighter	harness	0	0	0	0	164	0	0	0	0	0
 highlighter	port	1561	0	0	0	125	0	0	0	0	0
 index	extension	0	25	0	339	333	0	25	0	339	3
 index	harness	12	2	0	1936	36	12	2	0	1936	17
-index	port	5667	1064	0	153	456	4672	1013	0	34	0
+index	port	5669	1063	0	153	455	4673	1012	0	34	0
 inference	harness	0	0	0	0	62	0	0	0	0	0
 inference	integration	230	0	0	0	0	0	0	0	0	0
 join	harness	0	0	0	53	2	0	0	0	53	2
@@ -74,10 +74,10 @@ replicator	port	290	0	0	0	3	0	0	0	0	0
 sandbox	harness	0	0	0	26	18	0	0	0	26	0
 sandbox	port	1355	3	51	37	450	206	1	51	12	0
 scripting	harness	0	0	0	0	376	0	0	0	0	0
-scripting	integration	0	0	0	0	1228	0	0	0	0	0
+scripting	integration	1228	0	0	0	0	0	0	0	0	0
 search	extension	0	0	50	82	13	0	0	50	82	13
 search	harness	0	0	0	1510	32	0	0	0	1510	32
-search	port	4740	31	78	741	134	4740	31	78	741	134
+search	port	4741	31	78	740	134	4741	31	78	740	134
 search	unresolved	621	0	0	0	0	621	0	0	0	0
 spatial-extras	harness	0	0	0	0	51	0	0	0	0	0
 spatial-extras	port	1550	0	0	0	132	0	0	0	0	0
@@ -95,7 +95,7 @@ test-framework	harness	68	34	0	117	8107	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
-util	port	1428	38	0	37	1566	743	0	0	0	0
+util	port	1429	38	0	36	1566	743	0	0	0	0
 vector-search	extension	0	0	0	2	1035	0	0	0	2	0
 vector-search	harness	0	0	0	283	181	0	0	0	283	4
 vector-search	port	1072	354	0	73	77	804	352	0	41	2

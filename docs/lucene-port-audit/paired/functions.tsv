@@ -1840,6 +1840,119 @@ a72-68489	68489-68491		Torch tensor length and type information.
 a72-68492	68492-68493		TorchScript native interface and forward execution.
 a72-68494	68494-68497		TorchScript unbatching and float conversion.
 a72-68498	68498-68503		Fake model outputs and TorchScript tensor fixtures.
+a73-57687	57687-57689		OpenSearch boost combination and Java min and max semantics.
+a73-57690	57690	23892,23894-23896,36098	Numeric field data decoder includes sortable floats half floats and OpenSearch-specific types.
+a73-57691	57691		Field data text representation.
+a73-57692	57692	36102	Raw half bits to float conversion including subnormals.
+a73-57693	57693-57695		Numeric modifiers decay evaluation and multi-value selection.
+a73-57696	57696-57700		Function weights field dependencies script and score requirements.
+a73-57701	57701-57706		Decode function score configuration fields decay and multi-value modes.
+a73-57707	57707-57708	32106	Construct wrapper over OpenSearch function values and filtered queries.
+a73-57709	57709-57712	19853-19854,19861,21306	DoubleValuesSource setup score needs cacheability and description.
+a73-57713	57713-57714		Propagate query boost and embedded function filters.
+a73-57715	57715-57716		Function leaf initialization and scoring.
+a73-57717	57717-57719		Random score mixing and numeric field hashing.
+a73-57720	57720-57722		Function filters and per-document score combination.
+a73-57723	57723-57724	19846-19847	Combined function value positioning and retrieval.
+a73-57725	57725-57726		Batched scoring for OpenSearch function values.
+a73-57727	57727-57731		Numeric representation and hashing tests.
+a73-57732	57732-57733	17864,17870	ID field stored binary visitor.
+a73-57734	57734,57736		ID decoding fixture helper and tests.
+a73-57735	57735		OpenSearch UID text digit and base64 decoding.
+a73-58111	58111-58115		Query-tree decode limits counts and errors.
+a73-58116	58116-58118		Decode parent filters score modes and node variants.
+a73-58119	58119-58120		Span node and recursive clause decoder.
+a73-58121	58121-58122		Decode interval source and supplied compiled automaton.
+a73-58123	58123-58126	29568	Cross-request nested parent filter cache lookup insertion and retention.
+a73-58127	58127-58130		Shared parent cache lock lifecycle and statistics.
+a73-58131	58131-58132	29566,29568	Shared parent key and segment lookup delegating misses to QueryBitSetProducer.
+a73-58146	58146-58148		Expression decoding description and binding identity.
+a73-58149	58149-58153	26980,26982	Bind score parameter and field variables for scalar and batch expression evaluation.
+a73-58154	58154		Multi-valued field selection.
+a73-58155	58155-58160		Civil calendar conversions and Joda field semantics.
+a73-58161	58161-58168		Calendar expression bindings and multi-value test helpers and cases.
+a73-58169	58169-58172		Build JavaScript source and parameters.
+a73-58173	58173-58177		Segment JavaScript execution per object document and batch.
+a73-58178	58178-58181		JavaScript result type checks and errors.
+a73-58182	58182-58183		Load JavaScript document fields and terms.
+a73-58184	58184-58190		JavaScript setup helpers errors and result tests.
+a73-58201	58201-58202		Shared scripted similarity failure state.
+a73-58203	58203-58205		Similarity settings script decoder and program preparation.
+a73-58206	58206-58207	22396,22399,24206	ScriptedSimilarity norm uses length also for DOCS fields and delegates SmallFloat.
+a73-58208	58208-58211		Script argument construction keys and property lookup.
+a73-58212	58212-58215		Query metadata script object.
+a73-58216	58216-58220	19428	Field statistics exposed as script properties.
+a73-58221	58221-58225	21659	Term statistics exposed as script properties.
+a73-58226	58226-58232	24207	Script document property access and norm decoding.
+a73-58233	58233	22400	Scripted similarity scorer creation.
+a73-58234	58234-58237		Similarity label shared failure collection and ordering.
+a73-58238	58238-58239		Weight script invocation and numeric output validation.
+a73-58240	58240-58244		Thread-local scripted scorer IDs bounded state and execution.
+a73-58245	58245-58248	22402,22404	Term and summed script scores and explanations.
+a73-58249	58249-58251	22402,22404	Nonnegative score wrapper diagnostics and explanation.
+a73-58252	58252-58253		Scripted similarity resource release.
+a73-58294	58294-58296		Painless document field kind source construction and check.
+a73-58297	58297-58298	32106	Script score and filter query adapters.
+a73-58299	58299-58301		Parse check and describe script specifications.
+a73-58302	58302-58308		Propagate interval slot and runtime errors with script identity.
+a73-58309	58309-58313		Unavailable script value object rejection.
+a73-58314	58314-58316		Script key context and identifier handling.
+a73-58317	58317-58319		Internal bindings script validation and parameters.
+a73-58320	58320	23060	Direct 64-bit ArrayUtil oversize algorithm with usize saturation rather than JVM size cap.
+a73-58321	58321-58322	23060	ScriptDocValues slot growth and array index diagnostics.
+a73-58323	58323-58327		Decode columns and populate current document slots.
+a73-58328	58328-58332		Typed item term and boxed script views.
+a73-58333	58333-58337		Per-column batch filling and score access.
+a73-58338	58338-58345		VM environment internal bindings typed field lookup and score access.
+a73-58346	58346-58350		Execute script values account work and check returned scores.
+a73-58351	58351-58352		Populate per-document scoring columns for batch execution.
+a73-58353	58353-58354	19846-19847	Painless DoubleValues positioning and score retrieval.
+a73-58355	58355-58356		Painless batched DoubleValues dispatch.
+a73-58357	58357-58359	19853-19854,21306	Script leaf source score dependence and cache policy.
+a73-58360	58360-58361	19860-19861	Description and script identity via encoded equality key.
+a73-58362	58362-58365		Construct Painless expression and JavaScript leaves and scoring environment.
+a73-58366	58366-58372		Script function decode dependencies leaf construction identity and score.
+a73-58373	58373-58375	20040	Script sort key decoding and comparator creation.
+a73-58376	58376-58380	20011-20013	Script sort leaf and column values and comparison.
+a73-58381	58381-58383		Script aggregation specification and leaf input selection.
+a73-58384	58384-58387		Accumulate mapped aggregation values and fill batches.
+a73-58388	58388-58392	20563-20564,20567,21306	Script minimum source creation and cache policy.
+a73-58393	58393-58395	20561-20562	Script minimum numeric conversion nullable position and long retrieval.
+a73-58396	58396-58397	33162	Script interval filter setup.
+a73-58398	58398-58401		Script interval object and fields.
+a73-58402	58402	33162	Script predicate over current interval.
+a73-58439	58439-58441		Request query decoding rewrite and similarity error propagation.
+a73-58442	58442-58452		Query blob cursor offsets and bounded primitive reads.
+a73-58453	58453,58456-58458		Query and clause tag dispatch and error handling.
+a73-58454	58454-58455		Detect point dependencies in query trees.
+a73-58459	58459-58464		Geographic payload hex and polygon vertex decoding.
+a73-58465	58465		Adapt query to Boolean root.
+a73-58466	58466-58475		Test support query blob builder and primitive encoders.
+a73-58507	58507	20258-20259	Reader slice specification from caller.
+a73-58508	58508-58510		Decode sort blob including OpenSearch and geographic keys.
+a73-58511	58511,58527	21726-21727	Reader sort entry point and per-slice sorted collection and reduction.
+a73-58512	58512-58514		Decode collapse key and run and serialize collapsed search.
+a73-58515	58515	21096	OpenSearch weighted query rescore window on supplied document IDs.
+a73-58516	58516-58518		Decode metrics and encode term buckets and metric values.
+a73-58519	58519-58520,58522		Reader aggregation combined with match counting and segment count reuse.
+a73-58521	58521		Production in-place keyword runs switch with test override.
+a73-58523	58523-58526		Term frequency and early terminating count request adapters and serialization.
+a73-58528	58528	21752-21753	Reader top score search through per-slice collectors.
+a73-58529	58529		Neural search hybrid subquery dispatch and shard results.
+a73-58530	58530-58531	20211	HybridHit score and reverse doc tie ordering for worst-first heap.
+a73-58532	58532	20210	Empty HitQueue variant via bounded initial BinaryHeap capacity.
+a73-58533	58533	23979	Hybrid hit queue insert with overflow using mutable worst element.
+a73-58534	58534	21747	Drain hybrid heap by sorting retained entries.
+a73-58535	58535		Hybrid per-window scoring traversal.
+a73-58536	58536-58538		Hybrid early termination accounting across segments.
+a73-58539	58539-58540		Hybrid score queues and post-filtered segment collection.
+a73-58541	58541-58542		Hybrid sorted queues including paging and group collapse.
+a73-58543	58543-58545		Hybrid sorted threshold counts and result extraction.
+a73-58546	58546		OpenSearch min score filtering for top results and counts.
+a73-58547	58547-58549	20265,21765-21769	Size zero counts with known segment reuse and threshold termination.
+a73-58550	58550-58552		Term frequency less deletions and restricted boolean and wrapper lower bounds for count shortcuts.
+a73-58553	58553	20265	Term and Boolean segment count dispatch to search implementations.
+a73-58554	58554		Map exact count sentinel to native threshold.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -3517,6 +3630,105 @@ b72-85863	85863-85866		Resolve projection, score index and Arrow schema.
 b72-85867	85867-85871		Table fixture, schema validation and analyzer tests.
 b72-85872	85872-85876		Single-table SQL validation, operator limit and query traversal.
 b72-85877	85877-85879		Table discovery and statement rejection tests.
+b73-69128	69128-69133		Script array access, typed writes and negative indices.
+b73-69134	69134-69138		Default elements and nested array construction.
+b73-69139	69139-69142		Arrays static dispatch and recursive value operations.
+b73-69161	69161-69164		Iteration, mutation guards and collection insertion.
+b73-69165	69165-69168		Tree key probes, membership and removal.
+b73-69169	69169-69173		Collection callbacks, replacement and shared dispatch.
+b73-69174	69174-69178		Set navigation, construction and static methods.
+b73-69179	69179-69182		List sorting with script comparator and merge sort.
+b73-69183	69183-69184		Collections extrema and static dispatch.
+b73-69185	69185-69190		Resolve script doc lookups via host field keys.
+b73-69191	69191-69195		Script field value kind, stale state and indexed view.
+b73-69196	69196-69205		ScriptDocValues object methods, fields and iteration.
+b73-69206	69206-69210		One-field host and VM lookup test.
+b73-69211	69211-69214		Dynamic call dispatch and null receiver errors.
+b73-69215	69215-69217		Dynamic bracket reads and writes.
+b73-69218	69218-69225		Property resolution, getter and setter fallback, list indexing.
+b73-69226	69226-69232		Invoke composed callbacks, check truth and order, dispatch methods.
+b73-69233	69233-69241		Comparator composition, predicate operations and function factories.
+b73-69242	69242-69243		Predicate and comparator tests.
+b73-69244	69244-69249		Boxed iterator access, dispatch and next element.
+b73-69250	69250-69253		Snapshot iterable sources and resume traversal.
+b73-69254	69254		Iterator exhaustion and position test.
+b73-69280	69280-69284		List bounds, indexing and element mutation.
+b73-69285	69285-69289		List construction, factories and method dispatch.
+b73-69290	69290-69297		Locale identity, language tag and constants.
+b73-69298	69298		Locale constants test.
+b73-69319	69319-69321,69326-69328		Map ordering, constructors and static factories.
+b73-69322	69322-69325		Map value access, key lookup and updates.
+b73-69329	69329-69330		Request rendering and map reference cleanup.
+b73-69331	69331-69337		Map.Entry object behavior and mutation dispatch.
+b73-69338	69338-69343		Entry snapshots, collection views and mutation checks.
+b73-69344	69344-69346		Map method dispatch, path traversal and unused integer helper.
+b73-69354	69354-69358		Java floating extrema, rounding and sign semantics.
+b73-69359	69359-69364		Adjacent floats, remainder and StrictMath dispatch.
+b73-69365	69365-69370		Allowlist resolution for augmentations, static members and class bindings.
+b73-69371	69371-69377		Receiver calls, null errors and typed argument conversion.
+b73-69378	69378-69379		MovingFunctions lookup and value extraction.
+b73-69380	69380-69385		Sliding window metrics, weighted means and exponential smoothing.
+b73-69386	69386-69387		Holt and Holt-Winters forecasts.
+b73-69403	69403-69407		Boxed numbers, radix conversion and signed integer parsing.
+b73-69408	69408-69412		Character conversion, numeric factories, decoding and unused integer helper.
+b73-69419	69419-69422		Object, Objects, System and exception dispatch.
+b73-69423	69423-69425		Optional creation and nullable factories.
+b73-69426	69426-69432		Optional value operations, request rendering and callbacks.
+b73-69433	69433		Optional lazy invocation and rendering test.
+b73-69447	69447-69451		Translate script Pattern syntax and flags to Rust regex.
+b73-69452	69452-69457		Script find and match operators, checked text and static lookup.
+b73-69458	69458-69459		Matcher replacement expansion and callbacks.
+b73-69460	69460-69465		Matcher creation, captures, access and UTF16 offsets.
+b73-69466	69466-69468		Matcher boxed method dispatch.
+b73-69469	69469-69473		Pattern boxed methods and splitting.
+b73-69486	69486-69489		Script score utilities and bound function state.
+b73-69490	69490-69492		Numeric decay arguments, distance and scaling.
+b73-69493	69493		Salt random scoring seed with index and shard.
+b73-69494	69494	18164	BitMixer mix32 finalizer reproduced for script seed mixing.
+b73-69495	69495	24327	Use StringHelper hash of text for 24-bit script score.
+b73-69496	69496		Bind numeric decay and random score classes.
+b73-69497	69497-69503		Stream kinds, primitive coercion and source construction.
+b73-69504	69504-69506		Boxed collector objects and static stream factories.
+b73-69507	69507-69512		Single-use stream execution, mapping and lazy stages.
+b73-69513	69513-69518		Terminal collection and predicates, boxed stream dispatch.
+b73-69546	69546-69554		UTF16 indexing, slicing, bounds and substring search.
+b73-69555	69555-69559		Trim, lower, compare, split and string method dispatch.
+b73-69560	69560-69561		Script Base64 encoding and decoding.
+b73-69562	69562-69564		String static methods, argument expansion and character arrays.
+b73-69565	69565-69568		Parse and execute Java format specifications.
+b73-69569	69569-69574		Formatting width, sign, conversion checks and grouping.
+b73-69575	69575-69582		Significant digit rounding, nonfinite and decimal render modes.
+b73-69583	69583-69584		String and StringBuilder construction.
+b73-69585	69585-69590		Mutable builder state, method dispatch and request text.
+b73-69680	69680-69688		Java time validation, range checks and exceptions.
+b73-69689	69689-69694		Gregorian calendar and epoch day conversions.
+b73-69695	69695-69699		Date, time, fractional and offset formatting.
+b73-69700	69700-69701		Temporal unit duration and date classification.
+b73-69702	69702-69705		Instant construction, arithmetic and rendering.
+b73-69706	69706-69709		Duration normalization and addition.
+b73-69710	69710-69714		Duration rendering and millisecond or nanosecond conversion.
+b73-69715	69715-69721		Zoned time creation and extraction of local and absolute components.
+b73-69722	69722-69729		Calendar arithmetic and adjusted month boundaries.
+b73-69730	69730-69735		Temporal additions, truncation, field mutation and offset adjustment.
+b73-69736	69736-69742		Zoned and instant differences, truncation resolution, hash and formatting.
+b73-69743	69743-69752		ZonedDateTime boxed methods and ordering.
+b73-69753	69753-69759		Instant boxed methods and comparison.
+b73-69760	69760-69761		Instant adjustment by duration or unit.
+b73-69762	69762-69768		Duration boxed methods and comparison.
+b73-69769	69769-69771		Duration scaling and named or explicit unit addition.
+b73-69772	69772-69777		ZoneOffset boxed methods and ordering.
+b73-69778	69778-69784		DayOfWeek names, methods and ordering.
+b73-69785	69785-69792		Month length, names, methods and ordering.
+b73-69793	69793-69798		ChronoUnit boxed methods and comparison.
+b73-69799	69799-69803		ChronoField range, width and support checks.
+b73-69804	69804-69809		ChronoField boxed dispatch and ordering.
+b73-69810	69810-69817		Temporal field arguments, support and integer or long extraction.
+b73-69818	69818-69822		Temporal dispatch and endpoint normalization for intervals.
+b73-69823	69823-69829		Temporal argument typing, enum ordinals and unit names.
+b73-69830	69830-69835		Box temporal enums and adapt epoch values to UTC.
+b73-69836	69836		Runtime samples used for static script probes.
+b73-69837	69837-69840		Temporal constants, fixed zone identifiers and offset parsing.
+b73-69841	69841-69843		Temporal enum lookup, static calls and interval duration.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -5929,6 +6141,156 @@ c72-61519	61519-61523		Shared dictionary handles and decoder.
 c72-61524	61524-61525		Dictionary input validation fixtures.
 c72-61526	61526-61529		Term block dictionary handle and decompression.
 c72-61530	61530		Term dictionary round trip.
+c73-69844	69844-69847		Render bounded request values, lists and strings.
+c73-69848	69848-69850		Request rendering guard.
+c73-69859	69859-69863		Request limits and scoped restoration.
+c73-69864	69864-69865		Track and clear owned object links.
+c73-69866	69866-69874		Invocation resource limits and allocation accounting.
+c73-69875	69875-69881		Search and general step limits.
+c73-69882	69882-69883		Usage and limit checks.
+c73-69884	69884		Invocation limit fixture.
+c73-69891	69891-69893		Validate native script eligibility and field support.
+c73-69894	69894-69902		Sample host values and probe member resolution.
+c73-69903	69903-69906		Call-site diagnostics and collection views.
+c73-69907	69907-69911		Watch constants, join facts and check flows.
+c73-69912	69912-69918		Traverse instructions and propagate reads.
+c73-69919	69919-69923		Comparable string, double and object ordering.
+c73-69924	69924-69926		Compile IR to register program or report unsupported operation.
+c73-69927	69927-69931		Constants, defaults, casts and component types.
+c73-69932	69932-69941		Register emission, instruction marks and expression stack.
+c73-69942	69942-69947		Variable lookup and write tracking.
+c73-69948	69948-69956		Lower scoped statements, branches, conditions and fallback expressions.
+c73-69957	69957-69960		Emit tagged and untagged API or native calls.
+c73-69961	69961-69964		Expression list, captures and expression compilation.
+c73-69965	69965-69968		Resolve references and members.
+c73-69969	69969-69972		Operand ordering, duplication and source marks.
+c73-69973	69973-69974		Statement classification and missing operation error.
+c73-69975	69975-69978		Array, method-reference lifetime and invalid member fixtures.
+c73-69979	69979-69985		Primitive unboxing and arithmetic exceptions.
+c73-69986	69986-69994		Typed and dynamic arithmetic, shifts, numeric promotion and result casts.
+c73-69995	69995-69999		Equality, identity, comparison and unary evaluation.
+c73-70000	70000-70004		Call-site result adaptation and dynamic casts.
+c73-70005	70005-70007		Invalid operations and dynamic casting fixtures.
+c73-70008	70008-70011		Parse host type and member allowlist.
+c73-70012	70012-70020		Resolve allowlisted classes, members and assignment relations.
+c73-70021	70021-70024		Type member chains and property reads.
+c73-70025	70025-70030		Resolve static, dynamic and field access.
+c73-70031	70031-70032		Reject constant zero divisors.
+c73-70033	70033-70038		Expression typing and coercion.
+c73-70039	70039-70045		Unary, conditional, arithmetic, shift and comparison analysis.
+c73-70046	70046-70049		Assignment targets and increment operations.
+c73-70050	70050-70053		Local call, narrowing and expression classification.
+c73-70054	70054-70058		Object, list and map initializer typing.
+c73-70059	70059-70066		Lambda capture discovery across expressions and scopes.
+c73-70067	70067-70072		Resolve lambda arguments, interfaces and method references.
+c73-70073	70073-70074		Integer and decimal literal typing.
+c73-70075	70075-70077		Semantic analysis diagnostics.
+c73-70078	70078-70083		Analysis setup and return contexts.
+c73-70084	70084-70088		Local bindings and scoped bodies.
+c73-70089	70089-70094		Analyze blocks, statements, iterators and declarations.
+c73-70095	70095-70098		Access chain typing and receiver duplication.
+c73-70099	70099-70101		Resolve indexed and field lvalues.
+c73-70102	70102-70105		Store, compound update and indexed reads.
+c73-70106	70106-70107		Array allocation and initialization analysis.
+c73-70154	70154-70160		Resolve type names, arrays and primitive classes.
+c73-70161	70161-70167		Operand classification, promotion, widening and boxing.
+c73-70168	70168-70171		Control flow escape and break analysis.
+c73-70172	70172-70176		Lexer keywords, regex disambiguation and identifier rules.
+c73-70177	70177-70181		Number, string and regex tokenization.
+c73-70182	70182		Front-end diagnostic rendering.
+c73-70183	70183-70186		Parser creation and operator table.
+c73-70187	70187-70197		Cursor, identifiers, diagnostics, nesting and tentative parsing.
+c73-70198	70198-70203		Script, function and declaration syntax.
+c73-70204	70204-70214		Blocks, branch, loop and exception statement syntax.
+c73-70215	70215-70220		Expression precedence, unary, update and cast syntax.
+c73-70221	70221-70224		Access chains, object and collection creation syntax.
+c73-70225	70225-70231		Arguments, lambdas, references and type diagnostics.
+c73-70232	70232-70236		Populate script site table and resolve accessors.
+c73-70237	70237-70242		Accumulate member sites and walk lowered trees.
+c73-70243	70243-70245		Map host context to source compilation inputs.
+c73-70246	70246-70251		Discover constant document fields and score reads.
+c73-70252	70252-70258		Binding, script analysis and refusal tests.
+c73-70286	70286-70288		Grouping context, compilation cache and bucket invocation.
+c73-70289	70289-70296		Grouping types, cache eviction and score restriction fixtures.
+c73-70297	70297-70299		Ingest errors and script context access.
+c73-70300	70300-70302		Convert document values and execute ingest script.
+c73-70303	70303-70307		Compile and evaluate conditions, bind parameters and translate failures.
+c73-70308	70308-70321		Ingest mutation, conditions, sharing and error fixtures.
+c73-70325	70325-70336		Script IR byte stream, lengths, strings and numeric decoding.
+c73-70337	70337-70343		Decode type and member descriptors, constants and names.
+c73-70344	70344-70348		IR child arrays and tagged tree traversal.
+c73-70349	70349-70352		Constant value wire codec.
+c73-70353	70353		Assemble complete decoded script and site table.
+c73-70354	70354		Constant codec round trip.
+c73-70356	70356-70359		Java-style key equality, hash spread and table sizing.
+c73-70360	70360-70365		Map construction, copy order and cardinality.
+c73-70366	70366-70371,70377		Lookup and mutate map entries.
+c73-70372	70372-70376		Compaction and Java-order iteration.
+c73-70378	70378-70381		Lambda object interface.
+c73-70382	70382-70386		Invocation adaptation and return conversion.
+c73-70387	70387-70391		Reference dispatch and comparator fixtures.
+c73-70392	70392-70395		Java number bit conversion and narrowing.
+c73-70396	70396-70398		Java-style floating point rendering.
+c73-70399	70399-70404		Radix integers, decimal, hexadecimal and special float parsing.
+c73-70405	70405-70407		Narrowing, rounding and formatting fixtures.
+c73-70408	70408-70415		Host object traits, equality, comparison and invocation.
+c73-70416	70416-70422		Request links, field access, iteration and downcasts.
+c73-70429	70429-70431		Scripted metric environment, execution and empty state.
+c73-70432	70432-70434		Initialize, combine and reduce aggregation state.
+c73-70435	70435-70439		Metric lifecycle and error fixtures.
+c73-70441	70441-70445		Query specialization entry and single-definition scan.
+c73-70446	70446-70449		Type facts and parameter fold eligibility.
+c73-70450	70450-70454		Rewrite blocks, sink conversions and specialize member calls.
+c73-70455	70455-70459		Learn value kinds and resolve parameters.
+c73-70460	70460-70468		Drop unused definitions and traverse program for replacements.
+c73-70469	70469-70471		Specialized numeric promotion.
+c73-70472	70472-70473		Lower specialized script to unboxed registers and check batch eligibility.
+c73-70474	70474	16553,17565-17566	Batch field counts and first values supplied by script host.
+c73-70475	70475	21195	Script batch receives score bits externally.
+c73-70476	70476-70478		Register use analysis and move folding.
+c73-70479	70479-70484		Branch state rollback, forced assignment and join typing.
+c73-70485	70485-70492		Register allocation, patching, conversions and moves.
+c73-70493	70493-70499		Block and operator lowering with dynamic arithmetic, comparisons and casts.
+c73-70500	70500-70502		Dead instruction analysis.
+c73-70503	70503-70512		Numeric promotion, boxing and bit representation.
+c73-70513	70513-70516		Division errors, comparison and integer evaluation.
+c73-70517	70517-70521		Register access, locations and exception attribution.
+c73-70522	70522-70524		Batch execution dispatch and result modes.
+c73-70525	70525-70527		Scalar register interpreter and numeric result route.
+c73-70528	70528-70536		Conditional joins, dynamic arithmetic and fallback tests.
+c73-70537	70537-70542		Script batch score, precision and division fixtures.
+c73-70549	70549-70554		Primitive names, boxing and widths.
+c73-70555	70555-70560		Numeric access and conversion.
+c73-70561	70561-70566		Instance tests, array types and class ancestry.
+c73-70567	70567-70568		Normalize class names.
+c73-70569	70569-70577		Collection mutation accounting and runtime value creation.
+c73-70578	70578-70583		Class lookup, equality, hashing and rendering.
+c73-70584	70584-70587		Character rendering, string hashes and array descriptors.
+c73-70588	70588-70598		Throwable construction and error metadata.
+c73-70599	70599-70602		Throwable object behavior.
+c73-70603	70603-70606		Parse and format VM operator tags and diagnostics.
+c73-70607	70607,70614-70615		Script environment internal requests, mapped names and parameter binding.
+c73-70608	70608-70612	16553,17565-17566	Environment field access, indexed numeric values and count hooks.
+c73-70613	70613	21195	Script score hook.
+c73-70616	70616-70618		VM creation and execution entry.
+c73-70619	70619-70622		Function metadata, local invocation and arguments.
+c73-70623	70623		Generic interpreter dispatch loop.
+c73-70624	70624-70628		Numeric reads, operator tags and program diagnostics fixtures.
+c73-72215	72215-72220		JavaScript field tags, parameters, JSON encoding and hashing.
+c73-72221	72221-72225		Script source, field inputs, checks and deadline.
+c73-72226	72226	16553,17565-17566,17599-17600	Host field values and offsets supplied to V8.
+c73-72227	72227	17512,17601	Resolve keyword ordinal through host.
+c73-72228	72228		JavaScript failure diagnostics.
+c73-72229	72229-72232		Batch and scalar invocation, result and output conversion.
+c73-72233	72233-72238		V8 initialization, hashing and engine access.
+c73-72239	72239-72241		Heap limit and isolate cleanup hooks.
+c73-72242	72242-72250		Typed array reads and writes.
+c73-72251	72251-72257		Grow and copy reusable backing buffers.
+c73-72258	72258-72262		Request callback, compiled script cache, invocation and parameter preparation.
+c73-72263	72263	17512,17601	Copy field columns and resolve cached keyword terms for V8.
+c73-72264	72264-72265		Convert V8 exception and source offsets.
+c73-72266	72266-72268		Compile user expression or function body in V8, separate from Lucene expressions compiler.
+c73-72269	72269-72277		Watchdog timing, registration, cancellation and isolate retirement.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -7373,6 +7735,116 @@ d72-96175	96175-96177		Standard decompressor state.
 d72-96178	96178-96180		Vector and slice output with exact length validation.
 d72-96181	96181		Thread local decoder loan.
 d72-96182	96182-96183		Dictionary training from samples or joined bytes.
+d73-57526	57526-57529		Validate shard request and open numeric columns.
+d73-57530	57530-57533		Keyword collection and terms reduction.
+d73-57534	57534-57536		Scored hit input and sampling.
+d73-57537	57537-57540		Join index build cache and collection.
+d73-57541	57541-57542		Matrix moments accumulation.
+d73-57543	57543-57548		Cluster keys centroid updates and nearest selection.
+d73-57549	57549-57550		Date cell key accumulation.
+d73-57551	57551-57554	16789,16792,16794	Date cell point visitor and inside counts.
+d73-57555	57555-57558		Date column loading and rollup.
+d73-57559	57559-57562		Date resolution selection and encoding.
+d73-57563	57563		Dispatch shard collector.
+d73-57564	57564-57568		Shard results hit validation and ordering fixtures.
+d73-57569	57569-57574		Tree input value types and date rounding.
+d73-57575	57575-57578		Terms options width and query.
+d73-57579	57579-57582		Decode recursive aggregation nodes.
+d73-57583	57583-57587		Encode tree results and children.
+d73-57588	57588-57589		Run tree aggregations with optional cache.
+d73-57590	57590-57591		Collect and encode match masks.
+d73-57592	57592-57596		Match mask geo weighted and zone fixtures.
+d73-57644	57644-57648		Resolve leaf and retrieve document with reuse.
+d73-57649	57649-57656		Append reserve and backpatch output adapters.
+d73-57657	57657-57658		Filtered and complete document encoding.
+d73-57659	57659-57660		Doc values wire encoding.
+d73-57661	57661-57662		Source and individual stored value retrieval.
+d73-57663	57663-57665	17863-17865,17870	Nth stored value visitor.
+d73-57666	57666-57672	17863-17870	Source only stored value visitor.
+d73-57673	57673-57675		Blob output framing and oversized value rejection.
+d73-57676	57676	17870	Blob field selection.
+d73-57677	57677-57679		Deferred values and document size hooks.
+d73-57680	57680-57685	17863-17869	Typed field emission.
+d73-57686	57686		Stored document prefetch.
+d73-57737	57737-57739		Handle bit layout generation rollover.
+d73-57740	57740,57742-57747		Slot allocation lookup validation and release.
+d73-57741	57741,57748-57761		Handle limits stale reuse tags wrap and exhaustion.
+d73-57832	57832-57834		Field flags status and hash.
+d73-57835	57835-57839		Ingest plan binary decoding and lookup.
+d73-57840	57840-57842		Register retrieve and clear plans.
+d73-57843	57843-57846		Document scratch and path stack.
+d73-57847	57847-57849		Primitive wire encoders.
+d73-57850	57850-57855		JSON text scanning and escape handling.
+d73-57856	57856-57857		Number scanning and integer conversion.
+d73-57858	57858	23893	Sortable float transform on finite inputs only per ingest.rs 1452.
+d73-57859	57859	23891	Sortable double transform on finite inputs only per ingest.rs 1466.
+d73-57860	57860-57862		Civil dates and epoch millisecond conversion.
+d73-57863	57863		UTF16 field length.
+d73-57864	57864-57866		Document parse and mapped field lookup.
+d73-57867	57867-57870		JSON scalar parsing and separators.
+d73-57871	57871-57877		Nested object array and deferred member traversal.
+d73-57878	57878-57882		Text and keyword limits and entry emission.
+d73-57883	57883-57884		Boolean field encoding.
+d73-57885	57885-57890		Geo point representations and decimal parsing.
+d73-57891	57891-57893		Field type dispatch point and numeric output.
+d73-57894	57894-57896		Wire option decoding and inversion errors.
+d73-57897	57897-57902	23341-23343,23345-23346	Per-document term lookup hashing insertion and growth vs pooled BytesRefHash.
+d73-57903	57903-57905	16058,18056,18061	Per-field state ownership scratch recycling and materialization.
+d73-57906	57906-57908	15498	Frequency proximity and offset options.
+d73-57909	57909	15503-15505,18065	Term length checks new and repeated term accumulation.
+d73-57910	57910	16065-16067	Token stream inversion position offsets gaps and norm finalization.
+d73-57911	57911-57916		Inversion gaps payloads growth and immense term fixtures.
+d73-58016	58016-58019		Reader view lifetime identity renewal and release.
+d73-58020	58020		Whole view lookup.
+d73-58021	58021		Thread local phase timing extraction.
+d73-58022	58022-58023		Reader phase timer.
+d73-58024	58024,58040-58043		Writer activity guard and claim.
+d73-58025	58025-58035		Shared view age ownership refresh and eviction.
+d73-58036	58036-58039,58044-58045		Reader activity timestamps and recency.
+d73-58046	58046-58051		Background preparation loop and inline chunk threshold.
+d73-58052	58052-58060		Shared view warmer controls and preparation probes.
+d73-58061	58061-58063		Overlay cache key and retention.
+d73-58064	58064-58067		Live chunk planning pruning and range counts.
+d73-58068	58068-58072		View retrieval and handle creation.
+d73-58073	58073-58074,58079-58081		View wire framing and size checks.
+d73-58075	58075-58078		Build view reader over buffered graphs.
+d73-58082	58082-58083		Collect buffer segment files.
+d73-58084	58084-58087		Construct and apply overlay request.
+d73-58088	58088-58089		Buffered live mask and DV encoding.
+d73-58090	58090-58092		Plain snapshot preparation and commit masks.
+d73-58093	58093-58094		Derived source field selection and injection.
+d73-58095	58095-58099		Buffered float byte and child vector access.
+d73-58100	58100-58101		Published and view document numbering checks.
+d73-58102	58102-58103		Live search and Lucene view dispatch.
+d73-58104	58104		Live nearest neighbor request.
+d73-58105	58105-58107		Live point bounds documents and values.
+d73-58597	58597-58600		Glob state transitions and acceptance.
+d73-58601	58601-58605		Include or exclude matcher state.
+d73-58606	58606-58610		Decode source filter and run projection.
+d73-58611	58611-58613		JSON lookahead and whitespace.
+d73-58614	58614-58616		Object member and array filtering.
+d73-58617	58617-58621		Decode keys scan strings and copy or skip values.
+d73-58671	58671-58681		Checked writer request cursor and framing.
+d73-58682	58682		Stored value tags.
+d73-58683	58683-58687		Decode inverted terms vectors and analyzed fields.
+d73-58688	58688-58693		Assemble document sections and entries.
+d73-58694	58694		Decode document vectors.
+d73-58695	58695-58696		Writer operation and field descriptors.
+d73-58697	58697-58699		Vector format and derived source configuration.
+d73-58700	58700-58703		Restore substring and vector formats and decode schema.
+d73-58704	58704-58705		Commit user data pairs.
+d73-58706	58706-58710		Writer wire fixture encoders.
+d73-58717	58717-58719		Open writer with sort configuration.
+d73-58720	58720-58721		Register completion and ordinary fields.
+d73-58722	58722		Merge scheduling control.
+d73-58723	58723-58725,58727-58728		Commit listing deletion holds and retention.
+d73-58726	58726	15709	Writer NRT snapshot.
+d73-58729	58729-58732		Merge policy and runtime options.
+d73-58733	58733-58736		Flush merge compression format and tier controls.
+d73-58737	58737-58739		IVF partitions and BP reorder settings.
+d73-58740	58740	15766-15767	Force merge request.
+d73-58741	58741-58742		Upgrade and statistics requests.
+d73-58743	58743	15726	Writer close request.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
