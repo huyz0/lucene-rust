@@ -28,6 +28,7 @@ import org.apache.lucene.search.ByteVectorSimilarityQuery;
 import org.apache.lucene.search.CombinedFieldQuery;
 import org.apache.lucene.search.ConstantScoreQuery;
 import org.apache.lucene.search.DisjunctionMaxQuery;
+import org.apache.lucene.search.FieldExistsQuery;
 import org.apache.lucene.search.FloatVectorSimilarityQuery;
 import org.apache.lucene.search.FuzzyQuery;
 import org.apache.lucene.search.IndexSearcher;
@@ -38,6 +39,7 @@ import org.apache.lucene.search.KnnByteVectorQuery;
 import org.apache.lucene.search.KnnFloatVectorQuery;
 import org.apache.lucene.search.LogOddsFusionQuery;
 import org.apache.lucene.search.MatchAllDocsQuery;
+import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.MultiPhraseQuery;
 import org.apache.lucene.search.MultiTermQuery;
 import org.apache.lucene.search.NGramPhraseQuery;
@@ -52,6 +54,7 @@ import org.apache.lucene.search.Sort;
 import org.apache.lucene.search.SortedNumericSortField;
 import org.apache.lucene.search.SortField;
 import org.apache.lucene.search.SynonymQuery;
+import org.apache.lucene.search.TermInSetQuery;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TermRangeQuery;
 import org.apache.lucene.search.TopDocs;
@@ -80,6 +83,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 /**
@@ -251,6 +255,12 @@ public class GenExtendedQueries {
 
   static int pos;
 
+  /** Ops of other generators' grammars, by a caller that compiles them in ({@code QueryFuzz}). */
+  static BiFunction<String, String[], Query> more =
+      (op, tok) -> {
+        throw new IllegalArgumentException(op);
+      };
+
   static float f(String[] tok) {
     return Float.parseFloat(tok[pos++]);
   }
@@ -301,6 +311,12 @@ public class GenExtendedQueries {
    * automaton); {@code BT method n (field term boost)...}; {@code IA n clause...}; {@code LO alpha
    * weights min:max n clause...}; {@code BY alpha beta baseRate clause}; the doc-values, points
    * and vector ops are listed in {@link #UNSCORED}.
+   *
+   * <p>For {@code QueryFuzz}: {@code ALL}; {@code NONE}; {@code BQ minShouldMatch nMust nFilter
+   * nShould nMustNot clause...}; {@code DM tie n clause...}; {@code CS clause}; {@code EX field};
+   * {@code TS field n term...}; {@code FX field term maxEdits prefix maxExpansions transpositions};
+   * {@code PFC}, {@code WC} and {@code REC field pattern} (the default rewrite); {@code LP field
+   * lower upper}; {@code LSN field n value...}.
    */
   static Query parse(String[] tok) {
     String op = tok[pos++];
@@ -318,6 +334,62 @@ public class GenExtendedQueries {
           b.add(parse(tok), BooleanClause.Occur.FILTER);
         }
         return b.build();
+      }
+      case "ALL":
+        return new MatchAllDocsQuery();
+      case "NONE":
+        return new MatchNoDocsQuery();
+      case "BQ": {
+        BooleanQuery.Builder b = new BooleanQuery.Builder();
+        b.setMinimumNumberShouldMatch(i(tok));
+        int[] n = {i(tok), i(tok), i(tok), i(tok)};
+        BooleanClause.Occur[] occurs = {
+          BooleanClause.Occur.MUST,
+          BooleanClause.Occur.FILTER,
+          BooleanClause.Occur.SHOULD,
+          BooleanClause.Occur.MUST_NOT
+        };
+        for (int o = 0; o < 4; o++) {
+          for (int k = 0; k < n[o]; k++) b.add(parse(tok), occurs[o]);
+        }
+        return b.build();
+      }
+      case "DM": {
+        float tie = f(tok);
+        int n = i(tok);
+        return new DisjunctionMaxQuery(clauses(tok, n), tie);
+      }
+      case "CS":
+        return new ConstantScoreQuery(parse(tok));
+      case "EX":
+        return new FieldExistsQuery(tok[pos++]);
+      case "TS": {
+        String field = tok[pos++];
+        int n = i(tok);
+        List<BytesRef> terms = new ArrayList<>();
+        for (int k = 0; k < n; k++) terms.add(new BytesRef(tok[pos++]));
+        return new TermInSetQuery(field, terms);
+      }
+      case "FX": {
+        Term t = new Term(tok[pos++], tok[pos++]);
+        return new FuzzyQuery(t, i(tok), i(tok), i(tok), i(tok) == 1);
+      }
+      case "PFC":
+        return new PrefixQuery(new Term(tok[pos++], tok[pos++]));
+      case "WC":
+        return new WildcardQuery(new Term(tok[pos++], tok[pos++]));
+      case "REC":
+        return new RegexpQuery(new Term(tok[pos++], tok[pos++]));
+      case "LP": {
+        String field = tok[pos++];
+        long lo = Long.parseLong(tok[pos++]), hi = Long.parseLong(tok[pos++]);
+        return LongPoint.newRangeQuery(field, lo, hi);
+      }
+      case "LSN": {
+        String field = tok[pos++];
+        long[] vs = new long[i(tok)];
+        for (int k = 0; k < vs.length; k++) vs[k] = Long.parseLong(tok[pos++]);
+        return LongPoint.newSetQuery(field, vs);
       }
       case "X": {
         float boost = f(tok);
@@ -564,7 +636,7 @@ public class GenExtendedQueries {
         return SeededKnnVectorQuery.fromFloatQuery(new KnnFloatVectorQuery(field, QVEC, k), parse(tok));
       }
       default:
-        throw new IllegalArgumentException(op);
+        return more.apply(op, tok);
     }
   }
 

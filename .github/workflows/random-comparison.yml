@@ -1,0 +1,56 @@
+name: Random comparison with Lucene
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: 'Seed range, first..last'
+        default: 1000..100000
+        required: true
+      minutes:
+        description: 'Minutes of random queries'
+        default: '8'
+        required: true
+      skip:
+        description: 'Queries to pass over, as a regular expression'
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: false
+      - name: Queries
+        env:
+          SEEDS: ${{ inputs.seeds }}
+          MINUTES: ${{ inputs.minutes }}
+          SKIP: ${{ inputs.skip }}
+        run: |
+          options=(--seeds "$SEEDS" --minutes "$MINUTES" --jobs 4 --cases "$PWD/query-fuzz-cases")
+          if [[ -n "$SKIP" ]]; then options+=(--skip "$SKIP"); fi
+          ./scripts/query-fuzz.py "${options[@]}"
+      - name: Analyzers
+        if: always()
+        env:
+          SEEDS: ${{ inputs.seeds }}
+        run: ./scripts/analysis-fuzz.py --seed "${SEEDS%%..*}" --lines 1500
+      - name: Keep the failing cases
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: query-fuzz-cases
+          path: query-fuzz-cases
+          if-no-files-found: ignore

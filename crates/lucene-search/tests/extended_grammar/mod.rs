@@ -6,6 +6,11 @@
 //! `GenExtendedQueries.parse`, which `benchmarks/micro/java/QueryMicro.java` calls.
 #![allow(dead_code, clippy::arithmetic_side_effects)]
 
+#[path = "../interval_grammar/mod.rs"]
+mod interval_grammar;
+#[path = "../span_grammar/mod.rs"]
+mod span_grammar;
+
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -15,10 +20,12 @@ use lucene_codecs::vectors::FlatVectorsReader;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::extended_query::*;
 use lucene_search::field_norms::FieldNorms;
+use lucene_search::intervals::IntervalQuery;
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::query::{
-    BooleanQuery, BoostQuery, Clause, FuzzyQuery, MultiPhraseQuery, PhraseQuery, PrefixQuery,
-    RegexpQuery, TermQuery, WildcardQuery,
+    BooleanQuery, BoostQuery, Clause, ConstantScoreQuery, DisjunctionMaxQuery, FieldExistsQuery,
+    FuzzyQuery, MatchAllDocsQuery, MatchNoDocsQuery, MultiPhraseQuery, PhraseQuery,
+    PointsRangeQuery, PrefixQuery, RegexpQuery, TermInSetQuery, TermQuery, WildcardQuery,
 };
 use lucene_search::similarities::*;
 use lucene_search::vector_query::{
@@ -106,6 +113,74 @@ pub fn parse(
                 b = b.with_filter([parse(tok, ctx)?]);
             }
             Clause::Boolean(Box::new(b))
+        }
+        "ALL" => Clause::MatchAllDocs(MatchAllDocsQuery::new(0)),
+        "NONE" => Clause::MatchNoDocs(MatchNoDocsQuery::new()),
+        "BQ" => {
+            let msm = i(next()) as usize;
+            let counts: Vec<i64> = (0..4).map(|_| i(next())).collect();
+            let mut occurs = Vec::new();
+            for n in counts {
+                occurs.push(
+                    (0..n)
+                        .map(|_| parse(tok, ctx))
+                        .collect::<Option<Vec<_>>>()?,
+                );
+            }
+            let must_not = occurs.pop().unwrap();
+            let should = occurs.pop().unwrap();
+            let filter = occurs.pop().unwrap();
+            let mut b = BooleanQuery::new()
+                .with_must(occurs.pop().unwrap())
+                .with_filter(filter)
+                .with_should(should)
+                .with_must_not(must_not);
+            b.minimum_should_match = msm;
+            Clause::Boolean(Box::new(b))
+        }
+        "DM" => {
+            let (tie, n) = (f(next()), i(next()));
+            let clauses: Vec<Clause> = (0..n).map(|_| parse(tok, ctx)).collect::<Option<_>>()?;
+            Clause::DisjunctionMax(Box::new(DisjunctionMaxQuery::new(clauses, tie)))
+        }
+        "CS" => {
+            let inner = parse(tok, ctx)?;
+            Clause::ConstantScore(Box::new(ConstantScoreQuery::new(inner, 1.0)))
+        }
+        "EX" => Clause::Exists(FieldExistsQuery::new(next())),
+        "TS" => {
+            let (field, n) = (next(), i(next()));
+            let terms: Vec<Vec<u8>> = (0..n).map(|_| next().as_bytes().to_vec()).collect();
+            Clause::TermInSet(TermInSetQuery::new(field, terms))
+        }
+        "FX" => {
+            let mut q = FuzzyQuery::new(next(), next());
+            q.max_edits = i(next()) as u8;
+            q.prefix_length = i(next()) as usize;
+            q.max_expansions = i(next()) as usize;
+            q.transpositions = i(next()) == 1;
+            Clause::Fuzzy(q)
+        }
+        // The clauses a search request builds, beside the `MultiTermQuery`
+        // and `PointRangeQuery` forms of the same queries below.
+        "PFC" => Clause::Prefix(PrefixQuery::new(next(), next())),
+        "WC" => Clause::Wildcard(WildcardQuery::new(next(), next())),
+        "REC" => Clause::Regexp(RegexpQuery::new(next(), next())),
+        "LP" => {
+            let field = next();
+            let (lo, hi) = (i(next()), i(next()));
+            Clause::PointsRange(PointsRangeQuery::new(field, lo, hi))
+        }
+        "LSN" => {
+            let (field, n) = (next(), i(next()));
+            let v: Vec<i64> = (0..n).map(|_| i(next())).collect();
+            PointInSetQuery::long_set(field, &v).unwrap().into()
+        }
+        "SP" => span_grammar::query(next()).unwrap().into(),
+        "IV" => {
+            let field = next();
+            let source = interval_grammar::source(next()).unwrap();
+            IntervalQuery::new(field, source).into()
         }
         "X" => {
             let boost = f(next());
@@ -350,6 +425,14 @@ pub fn parse(
             let arg = next();
             let filter = parse(tok, ctx)?;
             (ctx.knn)(op, field, arg, Some(filter))?
+        }
+        "KQ" | "VQ" => {
+            let (field, n, target) = (next(), next(), next());
+            let filter = match next() {
+                "0" => None,
+                _ => Some(parse(tok, ctx)?),
+            };
+            (ctx.knn)(op, field, &format!("{n}:{target}"), filter)?
         }
         "KFS" => {
             let field = next();
