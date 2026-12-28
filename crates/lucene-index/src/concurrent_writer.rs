@@ -1394,7 +1394,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             ));
         }
         for entry in &docs {
-            cfg.check_positions(&entry.doc)?;
+            cfg.check_document(&entry.doc)?;
         }
         let count = docs.len();
         self.add_with(delete, None, count, |dwpt| {

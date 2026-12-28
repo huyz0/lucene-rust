@@ -87,6 +87,7 @@ use super::{
     DocValuesFieldConfig, DocumentBuffer, Error, IndexWriter, IndexingConfig, PointsFieldConfig,
     Result,
 };
+use crate::document::check_dictionary_value;
 use crate::segment_infos::SegmentCommitInfo;
 use crate::segment_writer;
 use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions};
@@ -903,6 +904,9 @@ impl IndexingConfig {
                     "field {:?}: a {:?} doc value cannot be {:?}",
                     f.name, f.doc_values_type, dv.value
                 )));
+            }
+            if let FieldValue::Binary(b) = &dv.value {
+                check_dictionary_value(&f.name, f.doc_values_type, b.len())?;
             }
             let single_valued = matches!(
                 f.doc_values_type,

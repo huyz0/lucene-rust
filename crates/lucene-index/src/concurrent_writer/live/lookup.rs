@@ -78,6 +78,14 @@ impl ConcurrentIndexWriter<'_> {
                 log.since(slice.unwrap_or(log.handed))
             };
             let mut pending = Deletes::default();
+            if !tail.is_empty() {
+                // A pending update may take back one already applied.
+                for at in docs.iter().filter_map(|&(d, _)| usize::try_from(d).ok()) {
+                    if columns.deletes.soft.get(at) {
+                        pending.soft.set(at, true);
+                    }
+                }
+            }
             pending.apply(&tail, i32::MAX, postings, &cfg);
             if pending.by_query || columns.deletes.by_query {
                 return Err(Error::LiveSearch(
@@ -86,14 +94,12 @@ impl ConcurrentIndexWriter<'_> {
             }
             for &(doc, _) in docs.iter().rev() {
                 let at = usize::try_from(doc).expect("nonnegative posting");
-                let deleted = |bits: &Bits| {
-                    bits.0
-                        .get(at / 64)
-                        .is_some_and(|w| w & (1 << (at % 64)) != 0)
-                };
-                if [&pending, &columns.deletes]
-                    .iter()
-                    .any(|d| deleted(&d.hard) || deleted(&d.soft))
+                let applied = &columns.deletes;
+                let soft = if tail.is_empty() { applied } else { &pending };
+                if pending.hard.get(at)
+                    || applied.hard.get(at)
+                    || applied.added_soft.get(at)
+                    || soft.soft.get(at)
                 {
                     continue;
                 }

@@ -10109,7 +10109,7 @@ fn read_index_sort(dir: &FsDirectory, sci: &SegmentCommitInfo) -> Option<Vec<Ind
 
 /// Reads back one NUMERIC doc-values column of a *freshly flushed*
 /// segment (no doc-values generation), in doc order.
-fn read_base_numeric_column(
+pub(crate) fn read_base_numeric_column(
     dir: &FsDirectory,
     sci: &SegmentCommitInfo,
     field_number: i32,

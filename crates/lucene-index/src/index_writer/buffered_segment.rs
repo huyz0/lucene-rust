@@ -117,6 +117,11 @@ impl IndexWriter<'_> {
             let same = self.cfg.field_by_number(theirs.number).is_some_and(|ours| {
                 ours.name == theirs.name
                     && ours.index_options == theirs.index_options
+                    && ours.doc_values_type == theirs.doc_values_type
+                    && ours.doc_values_skip_index_type == theirs.doc_values_skip_index_type
+                    && ours.point_dimension_count == theirs.point_dimension_count
+                    && ours.point_index_dimension_count == theirs.point_index_dimension_count
+                    && ours.point_num_bytes == theirs.point_num_bytes
                     && ours.omit_norms == theirs.omit_norms
                     && ours.store_term_vectors == theirs.store_term_vectors
             });

@@ -27,7 +27,7 @@ impl IndexWriter<'_> {
     /// them, and become durable with the next commit. A no-op without a
     /// merge policy.
     pub fn maybe_merge(&mut self) -> Result<()> {
-        self.run_serial_merge(Self::auto_merge)
+        self.run_serial_merge(|w| w.auto_merge(crate::merge_policy::MergeTrigger::Explicit))
     }
 
     /// Runs the built-in tiered policy's serial merges under caller admission.
@@ -151,10 +151,15 @@ impl IndexWriter<'_> {
     /// Dropping a writer without `close` is a rollback that keeps no files
     /// it wrote (the next writer's deleter reclaims them), as a crashed
     /// Java writer's are.
+    ///
+    /// # Errors
+    /// [`Error::PreparedCommitPending`] when a prepared commit was neither
+    /// finished nor rolled back: whoever prepared it has not decided yet, so
+    /// closing does not publish it.
     pub fn close(mut self) -> Result<()> {
         if self.commit_on_close {
             if self.prepared_commit.is_some() {
-                self.finish_commit()?;
+                return Err(Error::PreparedCommitPending("close"));
             }
             self.commit()?;
         } else {

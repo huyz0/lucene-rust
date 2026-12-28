@@ -1199,3 +1199,52 @@ fn plan_doc_order(
         }
     })
 }
+
+/// `FieldInfos.FieldNumbers`' rule that an index has one soft-deletes field
+/// and one parent field: a merged `.fnm` naming two would not open.
+pub(super) fn one_marker_field(
+    fields: &[FieldInfo],
+    kind: &'static str,
+    marks: impl Fn(&FieldInfo) -> bool,
+) -> Result<()> {
+    let mut marked = fields.iter().filter(|f| marks(f));
+    match (marked.next(), marked.next()) {
+        (Some(first), Some(second)) => Err(Error::TwoMarkerFields {
+            kind,
+            first: first.name.clone(),
+            second: second.name.clone(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// [`reconcile_field_numbers`]' numbering: each name's first-seen number
+/// when no earlier name holds it, otherwise a fresh one past every number
+/// kept. A source naming one field twice is left to the caller's check.
+pub(super) fn assign_merged_field_numbers<'a>(
+    sources_fields: &[&'a [FieldInfo]],
+) -> HashMap<&'a str, i32> {
+    let mut numbers: HashMap<&str, i32> = HashMap::new();
+    let mut taken: HashSet<i32> = HashSet::new();
+    let mut displaced: Vec<&str> = Vec::new();
+    for f in sources_fields.iter().flat_map(|fields| fields.iter()) {
+        if numbers.contains_key(f.name.as_str()) || displaced.contains(&f.name.as_str()) {
+            continue;
+        }
+        if f.number >= 0 && taken.insert(f.number) {
+            numbers.insert(f.name.as_str(), f.number);
+        } else {
+            displaced.push(f.name.as_str());
+        }
+    }
+    let mut next = taken.iter().max().map_or(0, |&max| max.saturating_add(1));
+    for name in displaced {
+        while taken.contains(&next) {
+            // Past the largest number, the free ones are below.
+            next = next.checked_add(1).unwrap_or(0);
+        }
+        taken.insert(next);
+        numbers.insert(name, next);
+    }
+    numbers
+}
