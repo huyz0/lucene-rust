@@ -6,8 +6,7 @@
 //! and the filter over the corpus.
 #![allow(clippy::arithmetic_side_effects)] // test code: no value read off disk
 
-#[path = "../../lucene-analysis/tests/support/mod.rs"]
-mod support;
+use crate::support;
 
 use lucene_analysis::util::WhitespaceTokenizer;
 use lucene_analysis::KeywordTokenizer;

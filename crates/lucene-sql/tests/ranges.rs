@@ -2,7 +2,7 @@
 //! search; the count must be what a brute-force pass over the documents says,
 //! and the plan must hold the range instead of a filter above the scan.
 
-mod common;
+use crate::common;
 
 use common::{fixture, fixture_points, run, standard, Doc};
 

@@ -1,5 +1,6 @@
 [package]
 name = "lucene-util"
+autotests = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -49,3 +50,9 @@ harness = false
 [[bench]]
 name = "wildcard_literals"
 harness = false
+
+# Every file under tests/ is a module of one `integration` binary (tests/integration.rs),
+# so the crate links one test executable instead of one per file.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

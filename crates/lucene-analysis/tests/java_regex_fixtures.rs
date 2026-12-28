@@ -2,7 +2,7 @@
 //! (and the shim, for what it runs) against `Pattern` itself, over
 //! `fixtures/src/GenJavaRegex.java`'s curated and generated patterns.
 
-mod support;
+use crate::support;
 
 use lucene_analysis::util::java_regex::{is_unsupported, JavaMatcher};
 use lucene_analysis::util::JavaPattern;

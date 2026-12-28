@@ -2,7 +2,7 @@
 //! `JavaTime*Rounding` classes (`fixtures/src/GenRegionZoneRounding.java`):
 //! every row is a date with the bucket Java gives it and the start of the next.
 
-mod common;
+use crate::common;
 
 use lucene_aggs::bucket_aggs::{DateRounding, DateUnit, RegionZone, RoundingKind};
 

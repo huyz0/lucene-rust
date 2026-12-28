@@ -10,7 +10,7 @@
 //! scoring ones, `ClassicSimilarity` and a DFR similarity. Every top-20 hit
 //! and its score bits must be Java's.
 
-mod extended_grammar;
+use crate::extended_grammar;
 
 use std::collections::HashMap;
 

@@ -13,9 +13,9 @@
 //! exists, and booleans (all four occurrences, nested prohibited clauses),
 //! dis-max, constant score and boost around them.
 
-mod extended_support;
+use crate::extended_support;
 
-mod fixture_checks;
+use crate::fixture_checks;
 
 use std::cell::RefCell;
 use std::rc::Rc;

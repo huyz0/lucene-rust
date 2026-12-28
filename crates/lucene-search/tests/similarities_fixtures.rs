@@ -5,7 +5,7 @@
 //! requires the same bits (any `NaN` for a `NaN`: Java's `(float)` of a
 //! `double` `NaN` does not pin a payload).
 
-mod fixture_checks;
+use crate::fixture_checks;
 
 use std::sync::Arc;
 

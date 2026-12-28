@@ -2,7 +2,7 @@
 //! `TSTLookup`'s answers to every short prefix of a 324-entry corpus, its
 //! `get`, and the bytes of `store()`, both ways.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::fs;

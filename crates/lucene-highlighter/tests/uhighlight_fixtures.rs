@@ -26,7 +26,7 @@ use lucene_search::query::{
 };
 use lucene_search::spans::SpanNode;
 
-mod common;
+use crate::common;
 use common::{unesc, unesc16};
 
 fn dir() -> PathBuf {

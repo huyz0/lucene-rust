@@ -4,7 +4,7 @@
 //! flavour (contexts as a set or as an occur map, `allTermsRequired`, highlight),
 //! through the add/update/refresh/commit flow, and on their error paths.
 
-mod support;
+use crate::support;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;

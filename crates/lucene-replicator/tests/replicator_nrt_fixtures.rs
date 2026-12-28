@@ -13,7 +13,7 @@
 //! * a Rust replica copies a point a Java primary published -- the bytes
 //!   arrive identical, and the reader over them sees Java's documents.
 
-mod common;
+use crate::common;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;

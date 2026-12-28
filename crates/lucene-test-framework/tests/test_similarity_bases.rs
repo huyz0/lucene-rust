@@ -3,7 +3,7 @@
 //! each, plus `AssertingSimilarity` and `RandomSimilarity` seen to work
 //! and to fire.
 
-mod similarity_cases;
+use crate::similarity_cases;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;

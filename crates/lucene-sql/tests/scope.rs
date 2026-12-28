@@ -2,7 +2,7 @@
 //! deadline, on the router, the kernels and DataFusion's worker threads, and
 //! a group-by is bounded by the engine's memory limit.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

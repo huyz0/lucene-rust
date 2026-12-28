@@ -43,11 +43,11 @@ class StorageChecks(unittest.TestCase):
             )
             tool.chmod(0o755)
             self.assertTrue(os.access(tool, os.X_OK), f"stand-in is not executable: {tool}")
-        passed = "test java_written_segments ... ok"
+        passed = "test filter_codecs_write_path::java_written_segments ... ok"
         for log, rc, expected in (
             (passed, 0, 0), (passed, 1, 1), (passed + "\nskipped", 0, 1),
             ("test result: ok. 0 passed", 0, 1), ("test renamed ... ok", 0, 1),
-            ("test java_written_segments ... ignored", 0, 1),
+            ("test filter_codecs_write_path::java_written_segments ... ignored", 0, 1),
         ):
             with self.subTest(log=log, rc=rc):
                 result = subprocess.run(
@@ -58,8 +58,8 @@ class StorageChecks(unittest.TestCase):
                 self.assertEqual(result.returncode, expected, (result.stdout, result.stderr))
 
         replica_tests = (
-            "test a_rust_replica_copies_a_point_a_java_primary_published ... ok\n"
-            "test replicas_follow_the_primary_point_by_point ... ok\n"
+            "test replicator_nrt_fixtures::a_rust_replica_copies_a_point_a_java_primary_published ... ok\n"
+            "test replicator_nrt::replicas_follow_the_primary_point_by_point ... ok\n"
             "verified replica plain\nverified replica rust"
         )
         for suffix, expected in (("", 1), ("\nverified replica merged", 0)):

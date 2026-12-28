@@ -4,7 +4,7 @@
 //! its verify hands the four verifiers (quantizing as the identity), and
 //! recorded their `Arrays.hashCode` and the stream's next int.
 
-mod geo_point_case;
+use crate::geo_point_case;
 use geo_point_case::PointCase::Capture;
 use lucene_test_framework::geo::base_geo_point::{BaseGeoPoint, GeoPointCase};
 use lucene_util::geo::LatLonGeometry;

@@ -101,6 +101,5 @@ fn unknown_relation_is_not_a_lower_bound() {
     expected(1, "gt");
 }
 
-#[path = "../fixture_checks/mod.rs"]
-mod fixture_checks;
+use crate::fixture_checks;
 pub use fixture_checks::Failures;

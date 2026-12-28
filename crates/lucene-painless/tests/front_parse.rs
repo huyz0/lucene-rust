@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use lucene_painless::front::{parse, Limits};
 
-mod common;
+use crate::common;
 use common::{corpus, scripts, Status};
 
 #[test]

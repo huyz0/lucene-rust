@@ -22,7 +22,7 @@
 // `docs/arithmetic-gate.md`.
 #![allow(clippy::arithmetic_side_effects)]
 
-mod support;
+use crate::support;
 
 use lucene_codecs::{doc_values as ndv, field_infos};
 
