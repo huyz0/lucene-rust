@@ -256,8 +256,7 @@ pub(super) fn log_odds<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
-    let q = rewrite_log_odds(q);
-    let q = match q {
+    let q = match rewrite_log_odds(q)? {
         Rewritten::None => return Ok(None),
         Rewritten::One(c) => return build::build(ctx, &c, boost, mode, false),
         Rewritten::Fusion(q) => q,
@@ -344,20 +343,24 @@ fn rewrites_to_nothing(c: &Clause) -> bool {
 /// `LogOddsFusionQuery.rewrite`: no clause matches nothing, one is itself,
 /// and clauses that rewrite to `MatchNoDocsQuery` drop out with their weights
 /// renormalised.
-pub(super) fn rewrite_log_odds(q: &LogOddsFusionQuery) -> Rewritten {
+///
+/// # Errors
+/// The constructor's, for the clauses left: with every positive weight on a
+/// dropped clause, the weights no longer sum to 1.
+pub(super) fn rewrite_log_odds(q: &LogOddsFusionQuery) -> Result<Rewritten> {
     if q.clauses.is_empty() {
-        return Rewritten::None;
+        return Ok(Rewritten::None);
     }
     if q.clauses.len() == 1 {
-        return Rewritten::One(q.clauses[0].clone());
+        return Ok(Rewritten::One(q.clauses[0].clone()));
     }
     let keep: Vec<usize> = (0..q.clauses.len())
         .filter(|&i| !rewrites_to_nothing(&q.clauses[i]))
         .collect();
     if keep.len() == q.clauses.len() {
-        return Rewritten::Fusion(q.clone());
+        return Ok(Rewritten::Fusion(q.clone()));
     }
-    match keep.len() {
+    Ok(match keep.len() {
         0 => Rewritten::None,
         1 => Rewritten::One(q.clauses[keep[0]].clone()),
         _ => {
@@ -377,14 +380,14 @@ pub(super) fn rewrite_log_odds(q: &LogOddsFusionQuery) -> Rewritten {
                     keep.iter().map(|&i| hi[i]).collect(),
                 )
             });
-            Rewritten::Fusion(LogOddsFusionQuery {
-                clauses: keep.iter().map(|&i| q.clauses[i].clone()).collect(),
-                alpha: q.alpha,
+            Rewritten::Fusion(LogOddsFusionQuery::new(
+                keep.iter().map(|&i| q.clauses[i].clone()),
+                q.alpha,
                 weights,
-                logit_bounds: bounds,
-            })
+                bounds,
+            )?)
         }
-    }
+    })
 }
 
 // ---------------------------------------------------------------------------

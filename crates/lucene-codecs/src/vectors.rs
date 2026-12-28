@@ -2315,7 +2315,7 @@ impl crate::hnsw::VectorScorer for FloatVectorScorer<'_> {
         let mut max = f32::NEG_INFINITY;
         for (i, &node) in nodes.iter().enumerate() {
             scores[i] = self.score(node)?;
-            max = max.max(scores[i]);
+            max = crate::hnsw::batch_max(max, scores[i]);
         }
         Ok(max)
     }

@@ -583,7 +583,11 @@ impl<'a> TermLeg<'a> {
             Some(n) => n.max_norm_inverse(),
             None => similarity::UNNORMED_NORM_INVERSE,
         };
-        let global_max = similarity::do_score(weight, max_freq, max_norm_inverse);
+        // `MaxScoreCache.computeMaxScore` starts at `0`: a clause with a
+        // negative weight (`BlendedTermQuery` over a field fewer documents
+        // have than its document frequency) still takes part, and a bound
+        // under `0` would make a window with no threshold yet look hopeless.
+        let global_max = similarity::do_score(weight, max_freq, max_norm_inverse).max(0.0);
         // `scorer.score(Float.MAX_VALUE, 1L)`: the norm `1` decoded through
         // the field's table, as `BM25Scorer` does whether or not the field
         // has norms.
@@ -771,8 +775,9 @@ impl<'a> TermLeg<'a> {
             .then(|| bound(table, self.weight, impacts))
         });
         // No impacts (the tail block): Lucene's dummy `(Integer.MAX_VALUE,
-        // 1)`, which bounds the block at `MaxScoreCache.globalMaxScore`.
-        self.l0_max = max.map_or(self.max_score_global, |m| m.min(self.global_max));
+        // 1)`, which bounds the block at `MaxScoreCache.globalMaxScore`, `0` at
+        // least like every level's bound.
+        self.l0_max = max.map_or(self.max_score_global.max(0.0), |m| m.min(self.global_max));
         self.l0_key = key;
     }
 
@@ -801,7 +806,7 @@ impl<'a> TermLeg<'a> {
             self.cursor.impacts(level)
         };
         let max = if impacts.is_empty() {
-            self.global_max
+            self.global_max.max(0.0)
         } else {
             sim.bound(impacts)
         };
@@ -832,7 +837,7 @@ impl<'a> TermLeg<'a> {
                         norm: 1
                     }]
                 ) {
-                self.max_score_global
+                self.max_score_global.max(0.0)
             } else {
                 bound(table, self.weight, impacts).min(self.global_max)
             };
@@ -856,7 +861,7 @@ impl<'a> TermLeg<'a> {
                 return self.higher_level_max(level);
             }
         }
-        self.max_score_global
+        self.max_score_global.max(0.0)
     }
 
     /// `MaxScoreCache.getSkipUpTo`: the last doc id of the highest impacts
@@ -1329,6 +1334,7 @@ pub(crate) fn score_term_window<C: ScoringCollector + ?Sized>(
     min: i32,
     max: i32,
 ) -> Result<i32> {
+    let positive = leg.sim.is_none() && leg.weight >= 0.0 && leg.constant >= 0.0;
     let mut min_competitive = min_competitive_score(collector);
     leg.set_min_competitive_score(min_competitive);
     if leg.doc_id() < min {
@@ -1339,13 +1345,12 @@ pub(crate) fn score_term_window<C: ScoringCollector + ?Sized>(
         if buf.docs.is_empty() {
             return Ok(leg.doc_id());
         }
-        // Until a threshold is published every document is collected; the
-        // collector takes those in one batch, up to where one could be. The
-        // per-document test `score >= 0` passes every score a term produces:
-        // a non-negative boost times a positive idf and tf.
-        debug_assert!(buf.scores.iter().all(|s| *s >= 0.0));
+        // Until a threshold is published every document whose score is not
+        // negative is collected; the collector takes those in one batch, up
+        // to where one could be. A negative one needs a negative weight: a
+        // blended document frequency above the field's document count.
         let mut from = 0;
-        if min_competitive == 0.0 {
+        if min_competitive == 0.0 && (positive || buf.scores.iter().all(|s| *s >= 0.0)) {
             from = collector.collect_many(&buf.docs, &buf.scores, 0);
             if from > 0 {
                 min_competitive = min_competitive_score(collector);

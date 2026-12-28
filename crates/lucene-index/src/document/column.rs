@@ -1021,22 +1021,26 @@ impl IndexWriter<'_> {
     /// `IndexWriter.addBatch(columnBatch)`: `num_docs` independent documents
     /// given column-wise. See the module doc.
     pub fn add_batch(&mut self, batch: &dyn ColumnBatch) -> crate::index_writer::Result<SeqNo> {
-        let docs = batch_documents(batch)?;
-        let registered = self.register_batch(batch)?;
-        self.add_batch_documents(&docs, None, registered)
+        self.add_batch_deleting(batch, None)
     }
 
-    /// The batch's fields, numbered in column order: the numbers of every
-    /// column's field, which the segment's `FieldInfos` carries whether or
-    /// not the column yields a value (`processBatch` initializes each
-    /// column's `FieldInfo` before reading its cells).
-    fn register_batch(&mut self, batch: &dyn ColumnBatch) -> crate::index_writer::Result<Vec<i32>> {
+    /// The batch's columns registered, in column order, then its documents:
+    /// `processBatch` initializes each column's `FieldInfo` before reading
+    /// its cells, so the segment's `FieldInfos` carries a column that yields
+    /// no value, and columns of one name are one schema whichever of them a
+    /// document has a value in.
+    fn add_batch_deleting(
+        &mut self,
+        batch: &dyn ColumnBatch,
+        delete: Option<Term>,
+    ) -> crate::index_writer::Result<SeqNo> {
+        let docs = batch_documents(batch)?;
         let columns = batch.columns();
         let types: Vec<(&str, &FieldType)> = columns
             .iter()
             .map(|c| (c.column().name(), c.column().field_type()))
             .collect();
-        self.register_batch_field_types(&types)
+        self.add_batch_documents(&docs, delete, &types)
     }
 
     /// `IndexWriter.updateDocuments(delTerm, columnBatch)`.
@@ -1045,9 +1049,7 @@ impl IndexWriter<'_> {
         term: Term,
         batch: &dyn ColumnBatch,
     ) -> crate::index_writer::Result<SeqNo> {
-        let docs = batch_documents(batch)?;
-        let registered = self.register_batch(batch)?;
-        self.add_batch_documents(&docs, Some(term), registered)
+        self.add_batch_deleting(batch, Some(term))
     }
 }
 

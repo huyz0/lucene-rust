@@ -904,61 +904,6 @@ fn per_alternative_phrase<'a>(
     Ok(Some(Box::new(DocList::new(docs, scores))))
 }
 
-/// Calls `on_match` with the index of each of the first slot's positions that
-/// every other slot lines up with, `positions[k]` being slot `k`'s, sorted.
-fn first_slot_matches<P: AsRef<[i32]>>(
-    positions: &[P],
-    offsets: &[i32],
-    mut on_match: impl FnMut(usize),
-) {
-    let Some((first, rest)) = positions.split_first() else {
-        return;
-    };
-    for (i, &p) in first.as_ref().iter().enumerate() {
-        let start = p.wrapping_sub(offsets[0]);
-        let mut others = rest.iter().zip(&offsets[1..]);
-        if others.all(|(o, &at)| o.as_ref().binary_search(&start.wrapping_add(at)).is_ok()) {
-            on_match(i);
-        }
-    }
-}
-
-/// The start positions in `starts` (ascending) that a slot with the sorted
-/// `positions` and `offset` still lines up with.
-fn keep_starts(starts: &mut Vec<i32>, positions: &[i32], offset: i32) {
-    let mut at = 0;
-    starts.retain(|&s| {
-        let want = s.wrapping_add(offset);
-        while at < positions.len() && positions[at] < want {
-            at += 1;
-        }
-        at < positions.len() && positions[at] == want
-    });
-}
-
-/// `buf[..split]` and `buf[split..]`, each ascending, merged into one
-/// ascending run, duplicates kept (`scratch` is reused across calls).
-fn merge_runs(buf: &mut Vec<i32>, split: usize, scratch: &mut Vec<i32>) {
-    let (a, b) = buf.split_at(split);
-    if a.is_empty() || b.is_empty() || a[a.len() - 1] <= b[0] {
-        return;
-    }
-    scratch.clear();
-    let (mut i, mut j) = (0, 0);
-    while i < a.len() && j < b.len() {
-        if b[j] < a[i] {
-            scratch.push(b[j]);
-            j += 1;
-        } else {
-            scratch.push(a[i]);
-            i += 1;
-        }
-    }
-    scratch.extend_from_slice(&a[i..]);
-    scratch.extend_from_slice(&b[j..]);
-    std::mem::swap(buf, scratch);
-}
-
 /// `UnionPostingsEnum`: one position's alternative terms, a heap on their
 /// current documents so that advancing touches only the alternatives behind
 /// the target, however many a prefix expanded to.
@@ -2352,22 +2297,23 @@ fn blended_children<'a>(
 /// expansion, each term boosted by its `FuzzyTermsEnum` boost
 /// (`Math.max(0, boost)`). `None` when the field is in no segment.
 fn fuzzy_blended(ctx: &LeafContext<'_>, q: &crate::FuzzyQuery) -> Result<Option<BlendedTermQuery>> {
-    let expansion = match ctx.global.and_then(|g| g.fuzzy(q)) {
-        Some(e) => e.clone(),
-        None => {
-            let Some(ft) = ctx.fields.field(&q.field) else {
-                return Ok(None);
-            };
-            crate::fuzzy_expansion_across_leaves(&[ft], q, i64::from(ft.doc_count))?
-        }
+    if let Some(e) = ctx.global.and_then(|g| g.fuzzy(q)) {
+        return blended_expansion(&q.field, e).map(Some);
+    }
+    let Some(ft) = ctx.fields.field(&q.field) else {
+        return Ok(None);
     };
-    Ok(Some(BlendedTermQuery::new(
-        expansion
-            .terms
+    let own = crate::fuzzy_expansion_across_leaves(&[ft], q, i64::from(ft.doc_count))?;
+    blended_expansion(&q.field, &own).map(Some)
+}
+
+fn blended_expansion(field: &str, e: &crate::FuzzyCollectionStats) -> Result<BlendedTermQuery> {
+    BlendedTermQuery::new(
+        e.terms
             .iter()
-            .map(|(t, b)| (q.field.clone(), t.clone(), b.max(0.0))),
+            .map(|(t, b)| (field.to_string(), t.clone(), b.max(0.0))),
         BlendedRewrite::Boolean,
-    )?))
+    )
 }
 
 /// What a top-level clause rewrites to when that is a boolean, so
@@ -2715,6 +2661,82 @@ pub(crate) fn rewrite_multi_term(
     }))
 }
 
+/// `clause` with every query the statistics pass rewrote over the reader
+/// ([`crate::multi_segment::ReaderRewrite`]) replaced by its rewrite: what
+/// the clause's matches in a segment are a function of, so what the
+/// segment's query cache keys them by (Lucene caches the rewritten query).
+/// The segment outlives the reader, and another reader may keep other terms.
+/// The statistics a kept term carries are left out, as `TermQuery.equals`
+/// does: they change with every refresh and the matches do not.
+/// The flag is `false` when a rewrite sits where it cannot be spelled out (in
+/// a query wrapping another), and the matches must not be cached.
+pub(crate) fn reader_rewritten<'c>(
+    clause: &'c Clause,
+    global: Option<&crate::GlobalStats>,
+) -> Result<(std::borrow::Cow<'c, Clause>, bool)> {
+    use std::borrow::Cow;
+    let Some(global) = global else {
+        return Ok((Cow::Borrowed(clause), true));
+    };
+    if !crate::multi_segment::clause_has_reader_rewrite(clause) {
+        return Ok((Cow::Borrowed(clause), true));
+    }
+    fn all(clauses: &mut [Clause], global: &crate::GlobalStats) -> Result<()> {
+        clauses.iter_mut().try_for_each(|c| one(c, global))
+    }
+    fn one(c: &mut Clause, global: &crate::GlobalStats) -> Result<()> {
+        match c {
+            Clause::Fuzzy(q) => {
+                if let Some(e) = global.fuzzy(q) {
+                    *c = Clause::from(blended_expansion(&q.field, e)?);
+                }
+            }
+            Clause::Boolean(b) => {
+                for list in [&mut b.must, &mut b.should, &mut b.filter, &mut b.must_not] {
+                    all(list, global)?;
+                }
+            }
+            Clause::DisjunctionMax(d) => all(&mut d.disjuncts, global)?,
+            Clause::Boost(b) => one(&mut b.inner, global)?,
+            Clause::ConstantScore(cs) => one(&mut cs.inner, global)?,
+            Clause::Extended(e) => {
+                if let ExtendedQuery::MultiTerm(m) = &**e {
+                    if let Some(r) = global.extended_rewrite(&format!("{m:?}")) {
+                        *c = r.clone();
+                        one(c, global)?;
+                    }
+                }
+            }
+            Clause::Term(t) => (t.doc_freq, t.total_term_freq) = (None, None),
+            _ => {}
+        }
+        Ok(())
+    }
+    let mut out = clause.clone();
+    one(&mut out, global)?;
+    let whole = !crate::multi_segment::clause_has_reader_rewrite(&out);
+    Ok((Cow::Owned(out), whole))
+}
+
+/// `query` with its reader-wide rewrites spelled out ([`reader_rewritten`]),
+/// so that each segment answers it alone; `None` when it has none, or one
+/// segment is the reader.
+pub(crate) fn rewrite_over_reader(
+    segments: &[crate::multi_segment::OpenSegment<'_>],
+    query: &BooleanQuery,
+) -> Result<Option<BooleanQuery>> {
+    if segments.len() < 2 || !crate::multi_segment::has_reader_rewrite(query) {
+        return Ok(None);
+    }
+    let global = crate::multi_segment::unscored_preparation(segments, query, None)?;
+    let clause = Clause::Boolean(Box::new(query.clone()));
+    let (rewritten, _) = reader_rewritten(&clause, global.as_ref())?;
+    Ok(match rewritten.into_owned() {
+        Clause::Boolean(q) => Some(*q),
+        _ => None,
+    })
+}
+
 /// The reader-wide rewrite the statistics pass made for `q`, or this
 /// segment's own.
 fn rewritten(ctx: &LeafContext<'_>, q: &MultiTermQuery) -> Result<Option<Clause>> {
@@ -2777,10 +2799,12 @@ fn multi_term<'a>(
 }
 
 mod fusion;
+mod positions;
 mod window;
 use fusion::{bayesian, indri_and, log_odds};
 #[cfg(test)]
 use fusion::{logit, rewrite_log_odds, sigmoid, softplus, Rewritten};
+use positions::{first_slot_matches, keep_starts, merge_runs};
 
 // ---------------------------------------------------------------------------
 // DocAndScoreQuery

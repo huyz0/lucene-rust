@@ -201,3 +201,21 @@ fn no_outputs_merge_duplicates_and_fixed_nodes() {
     assert_eq!(bits_required(0), 1);
     assert_eq!(bits_required(255), 8);
 }
+
+/// A continuous node whose last label is the largest an `int` holds: the
+/// range's exclusive end is one past it.
+#[test]
+fn a_byte4_node_may_end_at_the_largest_label() {
+    let mut c = FstCompilerBuilder::new(InputType::Byte4).build::<ByteSequenceOutputs>();
+    let labels: Vec<i32> = (i32::MAX - 9..=i32::MAX).collect();
+    for &l in &labels {
+        c.add(&[l], Vec::new()).unwrap();
+    }
+    let bytes = c.compile().unwrap().save::<ByteSequenceOutputs>();
+    let mut input = lucene_store::data_input::SliceInput::new(&bytes);
+    let fst = crate::fst::Fst::read(&mut input).unwrap();
+    for &l in &labels {
+        assert_eq!(fst.get_labels(&[l]).unwrap(), Some(Vec::new()), "{l}");
+    }
+    assert_eq!(fst.get_labels(&[labels[0] - 1]).unwrap(), None);
+}

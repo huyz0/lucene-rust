@@ -3228,7 +3228,7 @@ impl FieldTerms {
             return FuzzyIntersect {
                 walk: FuzzyWalk::Dfa(Box::new(DfaIntersect::new(self, compiled)), matcher),
                 field: self,
-                last_term: Vec::new(),
+                last_term: None,
                 resume_after: None,
             };
         }
@@ -3240,7 +3240,7 @@ impl FieldTerms {
                 prefix,
             ))),
             field: self,
-            last_term: Vec::new(),
+            last_term: None,
             resume_after: None,
         }
     }
@@ -3351,25 +3351,9 @@ impl FieldTerms {
         doc_in: Option<&DocInput<'_>>,
         flags: postings::PostingsFlags,
     ) -> Result<Option<Postings>> {
-        let Some((stats, meta)) = self.term_state(term)? else {
-            return Ok(None);
-        };
-        if stats.doc_freq == 1 {
-            return Ok(Some(postings::singleton_postings(
-                meta,
-                stats.total_term_freq,
-            )?));
-        }
-        let doc_in = doc_in.ok_or(Error::Unsupported(
-            "postings() needs an opened .doc file for docFreq > 1 terms",
-        ))?;
-        Ok(Some(doc_in.read_postings_with_flags(
-            meta,
-            stats.doc_freq,
-            self.index_options,
-            self.has_payloads,
-            flags,
-        )?))
+        self.seek_term_state(term)?
+            .map(|found| self.postings_for_with_flags(&found, doc_in, flags))
+            .transpose()
     }
 
     /// `seekExact(term)` followed by opening a [`postings::LazyDocsCursor`]:
@@ -3391,16 +3375,9 @@ impl FieldTerms {
         doc_in: &DocInput<'d>,
         flags: postings::PostingsFlags,
     ) -> Result<Option<postings::LazyDocsCursor<'d>>> {
-        let Some((stats, meta)) = self.term_state(term)? else {
-            return Ok(None);
-        };
-        Ok(Some(doc_in.lazy_cursor_with_flags(
-            meta,
-            stats.doc_freq,
-            self.index_options,
-            self.has_payloads,
-            flags,
-        )?))
+        self.seek_term_state(term)?
+            .map(|found| self.lazy_postings_for(&found, doc_in, flags))
+            .transpose()
     }
 
     /// `postings(term, doc_in)` followed by `PostingsEnum.nextPosition()`/
@@ -3932,8 +3909,9 @@ impl TermMatcher for FuzzyMatcher<'_, '_> {
 pub struct FuzzyIntersect<'a> {
     walk: FuzzyWalk<'a>,
     field: &'a FieldTerms,
-    /// The term this walk last yielded: `lastTerm`.
-    last_term: Vec<u8>,
+    /// The term this walk last yielded: `lastTerm`, `None` before the first
+    /// (the empty term is one it can yield).
+    last_term: Option<Vec<u8>>,
     /// After an automaton swap, the terms at or before this one were already
     /// walked under the larger automaton and are passed over.
     resume_after: Option<Vec<u8>>,
@@ -3982,7 +3960,7 @@ impl<'a> FuzzyIntersect<'a> {
         if let FuzzyWalk::Dfa(walk, _) = &mut self.walk {
             if let Some(compiled) = pattern.cached_compiled_dfa_within(max_edits) {
                 **walk = DfaIntersect::new(self.field, compiled);
-                self.resume_after = Some(self.last_term.clone());
+                self.resume_after.clone_from(&self.last_term);
             }
         }
     }

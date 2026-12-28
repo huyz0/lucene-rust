@@ -1393,7 +1393,9 @@ fn child_led<'a>(
                     super::extended::Supplier::Absent => false,
                 })
             };
-            match cache.scorer_if_cacheable(clause, max_doc, cacheable, skip, || {
+            let (key, whole) = super::extended::reader_rewritten(clause, ctx.global)?;
+            let cacheable = cacheable && whole;
+            match cache.scorer_if_cacheable(&key, max_doc, cacheable, skip, || {
                 build_led(&core, clause, boost, mode, top_level, None)
             })? {
                 Some(super::cache::CacheResult::Hit(set)) => {

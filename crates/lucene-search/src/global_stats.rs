@@ -89,6 +89,33 @@ pub struct FuzzyCollectionStats {
     pub doc_count: i64,
 }
 
+/// The frequencies a `TermQuery` brings along in its own `TermStates`.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct OwnFreqs {
+    doc_freq: Option<i64>,
+    total_term_freq: Option<i64>,
+}
+
+impl OwnFreqs {
+    pub(crate) fn of(query: &crate::TermQuery) -> Self {
+        Self {
+            doc_freq: query.doc_freq,
+            total_term_freq: query.total_term_freq,
+        }
+    }
+
+    /// `searcher.termStatistics(term, states.docFreq(),
+    /// states.totalTermFreq())`: these in place of the reader's.
+    pub(crate) fn apply(self, stats: &mut CollectionStats) {
+        if let Some(df) = self.doc_freq {
+            stats.doc_freq = df;
+        }
+        if let Some(ttf) = self.total_term_freq {
+            stats.total_term_freq = ttf;
+        }
+    }
+}
+
 /// One term's entry in [`GlobalStats`].
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct TermEntry {
@@ -288,15 +315,15 @@ impl GlobalStats {
         Ok(())
     }
 
-    /// Scores `term` from `doc_freq`, wherever it occurs: the frequency a
-    /// term query brings along.
-    pub(crate) fn carry_doc_freq(&mut self, field: &str, term: &[u8], doc_freq: i64) {
+    /// Scores `term` from the frequencies its query brings along, wherever it
+    /// occurs.
+    pub(crate) fn carry_freqs(&mut self, field: &str, term: &[u8], own: OwnFreqs) {
         let entry = self
             .terms
             .get_mut(field)
             .and_then(|t| t.terms.get_mut(term));
         if let Some(entry) = entry {
-            entry.stats.doc_freq = doc_freq;
+            own.apply(&mut entry.stats);
         }
     }
 

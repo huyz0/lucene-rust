@@ -449,3 +449,26 @@ fn centroid_merge_skips_empty_sources_and_rejects_mismatched_dimensions() {
         assert_eq!(out, [0.0; 2]);
     }
 }
+
+/// Components large enough to overflow a squared norm score NaN. Java's
+/// `Math.max` makes the batch's maximum NaN, so it collects none of the batch,
+/// whichever of the scores is the NaN.
+#[test]
+fn a_batch_with_a_nan_score_is_not_collected() {
+    let big = 65f32.exp2();
+    for v in [[big, -big], [-big, big]] {
+        let sim = VectorSimilarityFunction::Euclidean;
+        let (veq, vemq) = write(ScalarEncoding::SevenBit, sim, &[0, 1], &v, 1, 2);
+        let r = ScalarQuantizedVectorsReader::open(&vemq, &veq, &ID, "suf").unwrap();
+        let values = r.quantized_vector_values(3).unwrap();
+        let mut scorer = QuantizedQueryScorer::new(&values, sim, &[big]).unwrap();
+        let mut scores = [0.0; 2];
+        let max = scorer.bulk_score(&[0, 1], &mut scores).unwrap();
+        assert!(scores.iter().any(|s| s.is_nan()), "{scores:?}");
+        assert!(max.is_nan());
+        assert_eq!(
+            exhaustive_search(&values, sim, &[big], 2, None).unwrap(),
+            []
+        );
+    }
+}

@@ -7,7 +7,7 @@
 //! values source's `rewrite(searcher)`) comes from the statistics pass
 //! ([`crate::GlobalStats`]), which every entry point runs over all its
 //! segments when the query holds a function query
-//! (`crate::multi_segment::global_function_stats`); a segment reached without
+//! (`crate::multi_segment::unscored_preparation`); a segment reached without
 //! it is an error, never one segment read as the whole index.
 
 use std::cell::Cell;
@@ -66,7 +66,7 @@ fn rewritten(
 }
 
 /// A function query reached a leaf whose entry point did not prepare it
-/// (`crate::multi_segment::global_function_stats`).
+/// (`crate::multi_segment::unscored_preparation`).
 fn unprepared(what: &str) -> Error {
     Error::IllegalState(format!(
         "function query over {what} reached a segment without its reader-wide \

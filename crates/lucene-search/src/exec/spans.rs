@@ -217,12 +217,12 @@ fn build_scorer<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<SpanScorer<'a>>> {
-    let (weight_q, payload) = match q {
+    let (weight_q, payload) = match spans::weight_query(q) {
         SpanNode::PayloadScore(p) if mode.needs_scores() => {
             (spans::weight_query(&p.inner), Some(p))
         }
         SpanNode::PayloadScore(p) => (spans::weight_query(&p.inner), None),
-        other => (spans::weight_query(other), None),
+        other => (other, None),
     };
     // `PayloadSpanWeight.getSpans(context, Postings.PAYLOADS)`.
     let Some(s) = spans::spans_with(ctx, weight_q, payload.is_some())? else {
@@ -394,6 +394,8 @@ pub(crate) fn span_node<'a>(
         }
     }
     require_payload_check_positions(ctx, q, mode)?;
+    // `FieldMaskingSpanQuery.createWeight` is the masked query's.
+    let q = spans::weight_query(q);
     if matches!(q, SpanNode::PayloadScore(_)) {
         return Ok(build_scorer(ctx, q, boost, mode)?.map(|s| -> BoxScorer<'a> { Box::new(s) }));
     }
@@ -416,14 +418,13 @@ pub(crate) fn span_node<'a>(
             }))
         }
     }
-    let weight_q = spans::weight_query(q);
     spans::root_spans(
         ctx,
-        weight_q,
+        q,
         false,
         Sink {
             ctx,
-            weight_q,
+            weight_q: q,
             boost,
             mode,
         },
@@ -514,6 +515,7 @@ pub(crate) fn explain_span_node(
     boost: f32,
     doc: i32,
 ) -> Result<Explanation> {
+    let q = spans::weight_query(q);
     if let SpanNode::PayloadScore(p) = q {
         let Some(mut scorer) = build_scorer(ctx, q, boost, Mode::Complete)? else {
             return Ok(Explanation::no_match("No match"));
@@ -539,7 +541,7 @@ pub(crate) fn explain_span_node(
         }
         return Ok(payload_expl);
     }
-    let weight_q = spans::weight_query(q);
+    let weight_q = q;
     let Some(mut scorer) = build_scorer(ctx, q, boost, Mode::Complete)? else {
         return Ok(Explanation::no_match("no matching term"));
     };
@@ -586,10 +588,7 @@ pub(crate) fn explain_span_unscored(
     q: &SpanNode,
     doc: i32,
 ) -> Result<Explanation> {
-    let mut q = q;
-    while let SpanNode::PayloadScore(p) = q {
-        q = &p.inner;
-    }
+    let q = spans::unscored_weight_query(q);
     let Some(mut scorer) = build_scorer(ctx, q, 1.0, Mode::NoScores)? else {
         return Ok(Explanation::no_match("no matching term"));
     };
@@ -598,7 +597,7 @@ pub(crate) fn explain_span_unscored(
     }
     Ok(Explanation::match_(
         0.0,
-        format!("match {} in {doc} without score", spans::weight_query(q)),
+        format!("match {} in {doc} without score", q),
     ))
 }
 
