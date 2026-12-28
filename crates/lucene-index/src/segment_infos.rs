@@ -816,7 +816,8 @@ pub fn read_latest(dir: &dyn Directory) -> Result<SegmentInfos> {
 /// Returns the written file's name (`segments_N`) on success.
 pub fn write(segment_infos: &SegmentInfos, dir: &dyn Directory) -> Result<String> {
     write_pending(segment_infos, dir)?;
-    finish_pending(segment_infos, dir)
+    // `finishCommit` rolls the pending file back when the rename fails.
+    finish_pending(segment_infos, dir).inspect_err(|_| rollback_pending(segment_infos, dir))
 }
 
 /// Phase one of `SegmentInfos.prepareCommit(Directory)`: serialize the whole

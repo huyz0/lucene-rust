@@ -206,6 +206,44 @@ pub struct BlobDirectory<S: BlobStore + 'static> {
     /// the open bundle ([`crate::open_bundle`]) without reading them back:
     /// one extra small object per commit. `None` when switched off.
     bundle: Option<Arc<BundleWriter>>,
+    /// The names of outputs still being written, which the store does not
+    /// list yet.
+    writing: Arc<Mutex<BTreeSet<String>>>,
+    /// Renamed sources whose delete failed: gone from this directory,
+    /// still in the store.
+    pending: Mutex<BTreeSet<String>>,
+}
+
+/// A name taken by an output that is not in the store yet; given back when
+/// the output is closed or dropped.
+struct ReservedName {
+    names: Arc<Mutex<BTreeSet<String>>>,
+    name: String,
+}
+
+impl Drop for ReservedName {
+    fn drop(&mut self) {
+        lock_ignoring_poison(&self.names).remove(&self.name);
+    }
+}
+
+/// An output's sink, holding its name until the store has the file.
+struct ReservingSink {
+    inner: Box<dyn OutputSink>,
+    reserved: ReservedName,
+}
+
+impl OutputSink for ReservingSink {
+    fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        self.inner.write_all(bytes)
+    }
+
+    fn finish(self: Box<Self>) -> std::io::Result<()> {
+        let ReservingSink { inner, reserved } = *self;
+        let finished = inner.finish();
+        drop(reserved);
+        finished
+    }
 }
 
 impl<S: BlobStore + 'static> std::fmt::Debug for BlobDirectory<S> {
@@ -231,6 +269,8 @@ impl<S: BlobStore + 'static> BlobDirectory<S> {
             base: BaseDirectory::new(lock_factory),
             temp_counter: AtomicU64::new(0),
             bundle: Some(BundleWriter::new()),
+            writing: Arc::default(),
+            pending: Mutex::default(),
         }
     }
 
@@ -251,7 +291,49 @@ impl<S: BlobStore + 'static> BlobDirectory<S> {
             base: BaseDirectory::new(lock_factory),
             temp_counter: AtomicU64::new(0),
             bundle: Some(BundleWriter::new()),
+            writing: Arc::default(),
+            pending: Mutex::default(),
         }
+    }
+
+    /// Takes `name` for a new output, unless a stored file or another open
+    /// output has it.
+    fn reserve(&self, name: &str) -> Result<Option<ReservedName>> {
+        if !lock_ignoring_poison(&self.writing).insert(name.to_string()) {
+            return Ok(None);
+        }
+        let reserved = ReservedName {
+            names: Arc::clone(&self.writing),
+            name: name.to_string(),
+        };
+        // Checked while holding the name: an output closing meanwhile gives
+        // its name back only after the store lists the file.
+        Ok((!self.store.exists(name)?).then_some(reserved))
+    }
+
+    /// Retries the deletes of renamed sources.
+    fn delete_pending(&self) {
+        let names: Vec<String> = lock_ignoring_poison(&self.pending)
+            .iter()
+            .cloned()
+            .collect();
+        for name in names {
+            match self.store.delete(&name) {
+                Err(e) if !e.is_no_such_file() => {}
+                _ => {
+                    lock_ignoring_poison(&self.pending).remove(&name);
+                }
+            }
+        }
+    }
+
+    fn refuse_pending(&self, name: &str) -> Result<()> {
+        if lock_ignoring_poison(&self.pending).contains(name) {
+            return Err(Error::no_such_file(format!(
+                "file \"{name}\" is pending delete"
+            )));
+        }
+        Ok(())
     }
 
     /// Moves what the open bundle kept of `source` to `dest`, before the
@@ -287,41 +369,56 @@ impl<S: BlobStore + 'static> Directory for BlobDirectory<S> {
         let mut names = self.store.list()?;
         names.sort_unstable();
         names.dedup();
+        let pending = lock_ignoring_poison(&self.pending);
+        if !pending.is_empty() {
+            names.retain(|n| !pending.contains(n));
+        }
         Ok(names)
     }
 
     fn open(&self, name: &str) -> Result<Input> {
+        self.refuse_pending(name)?;
         self.store.get(name)
     }
 
     fn read_at(&self, name: &str, offset: u64, len: usize) -> Result<Vec<u8>> {
+        self.refuse_pending(name)?;
         self.store.get_range(name, offset, len)
     }
 
     fn file_length(&self, name: &str) -> Result<u64> {
+        self.refuse_pending(name)?;
         self.store.size(name)
     }
 
     fn create_output(&self, name: &str) -> Result<FsIndexOutput> {
-        if self.store.exists(name)? {
+        self.delete_pending();
+        let Some(reserved) = self.reserve(name)? else {
             return Err(Error::file_already_exists(format!(
                 "File already exists: {name}"
             )));
-        }
+        };
         let mut sink = Arc::clone(&self.store).writer(name)?;
         if let (Some(b), true) = (&self.bundle, BundleWriter::wants(name)) {
             sink = b.tee(name, sink);
         }
-        Ok(FsIndexOutput::from_sink(name, sink))
+        let inner = sink;
+        Ok(FsIndexOutput::from_sink(
+            name,
+            Box::new(ReservingSink { inner, reserved }),
+        ))
     }
 
     fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
         loop {
             let counter = self.temp_counter.fetch_add(1, Ordering::Relaxed);
             let name = temp_file_name(prefix, suffix, counter);
-            if !self.store.exists(&name)? {
-                let sink = Arc::clone(&self.store).writer(&name)?;
-                return Ok(FsIndexOutput::from_sink(&name, sink));
+            if let Some(reserved) = self.reserve(&name)? {
+                let inner = Arc::clone(&self.store).writer(&name)?;
+                return Ok(FsIndexOutput::from_sink(
+                    &name,
+                    Box::new(ReservingSink { inner, reserved }),
+                ));
             }
         }
     }
@@ -331,9 +428,17 @@ impl<S: BlobStore + 'static> Directory for BlobDirectory<S> {
     }
 
     fn rename(&self, source: &str, dest: &str) -> Result<()> {
+        self.refuse_pending(source)?;
+        self.delete_pending();
         self.store.copy(source, dest)?;
+        // The copy may have replaced a file still pending delete.
+        lock_ignoring_poison(&self.pending).remove(dest);
         self.bundle_move(source, dest);
-        self.store.delete(source)?;
+        // `dest` is published: a source that cannot be deleted now is left
+        // pending, not reported as a rename that did not happen.
+        if self.store.delete(source).is_err() {
+            lock_ignoring_poison(&self.pending).insert(source.to_string());
+        }
         self.bundle_publish(dest);
         Ok(())
     }
@@ -342,6 +447,8 @@ impl<S: BlobStore + 'static> Directory for BlobDirectory<S> {
         if let Some(b) = &self.bundle {
             b.forget(name);
         }
+        self.refuse_pending(name)?;
+        self.delete_pending();
         self.store.delete(name)
     }
 
@@ -354,7 +461,8 @@ impl<S: BlobStore + 'static> Directory for BlobDirectory<S> {
     }
 
     fn pending_deletions(&self) -> Result<BTreeSet<String>> {
-        Ok(BTreeSet::new())
+        self.delete_pending();
+        Ok(lock_ignoring_poison(&self.pending).clone())
     }
 }
 
@@ -600,5 +708,85 @@ mod tests {
         assert_eq!(e.kind(), std::io::ErrorKind::NotFound);
         let e = into_io(Error::Corrupted("bad".into()));
         assert_eq!(e.kind(), std::io::ErrorKind::Other);
+    }
+
+    /// Refuses the deletes of `pending_*` while set.
+    #[derive(Default, Clone)]
+    struct StickyStore(InMemoryBlobStore, Arc<std::sync::atomic::AtomicBool>);
+    impl BlobStore for StickyStore {
+        fn list(&self) -> Result<Vec<String>> {
+            self.0.list()
+        }
+        fn get(&self, name: &str) -> Result<Input> {
+            self.0.get(name)
+        }
+        fn get_range(&self, name: &str, offset: u64, len: usize) -> Result<Vec<u8>> {
+            self.0.get_range(name, offset, len)
+        }
+        fn size(&self, name: &str) -> Result<u64> {
+            self.0.size(name)
+        }
+        fn put(&self, name: &str, bytes: Vec<u8>) -> Result<()> {
+            self.0.put(name, bytes)
+        }
+        fn delete(&self, name: &str) -> Result<()> {
+            if name.starts_with("pending_") && self.1.load(Ordering::SeqCst) {
+                return Err(Error::Io(std::io::Error::other("throttled")));
+            }
+            self.0.delete(name)
+        }
+    }
+
+    /// Once the copy is stored the rename has happened, whatever becomes of
+    /// the source.
+    #[test]
+    fn a_rename_that_cannot_delete_its_source_still_happened() {
+        let store = StickyStore::default();
+        store.1.store(true, Ordering::SeqCst);
+        let cached = crate::CachedBlobDirectory::new(
+            store.clone(),
+            Arc::new(crate::PageCache::new(crate::PageCacheConfig::default()).unwrap()),
+            "t",
+        );
+        let plain = BlobDirectory::new(store.clone());
+        for (dir, dest) in [
+            (&plain as &dyn Directory, "segments_1"),
+            (&cached, "segments_2"),
+        ] {
+            store.1.store(true, Ordering::SeqCst);
+            let mut out = dir.create_output("pending_segments").unwrap();
+            out.write_byte(1);
+            out.close().unwrap();
+            dir.rename("pending_segments", dest).unwrap();
+            assert!(!dir.list_all().unwrap().contains(&"pending_segments".into()));
+            assert!(dir.open("pending_segments").is_err());
+            assert!(dir.file_length("pending_segments").is_err());
+            assert!(dir.read_at("pending_segments", 0, 1).is_err());
+            assert!(dir.delete_file("pending_segments").is_err());
+            assert_eq!(dir.pending_deletions().unwrap().len(), 1);
+            store.1.store(false, Ordering::SeqCst);
+            assert!(dir.pending_deletions().unwrap().is_empty());
+            assert!(!store.list().unwrap().contains(&"pending_segments".into()));
+            assert_eq!(&dir.open(dest).unwrap()[..], [1]);
+        }
+    }
+
+    /// `ByteBuffersDirectory.createOutput` takes the name while the output is
+    /// open; an abandoned output gives it back.
+    #[test]
+    fn an_open_output_holds_its_name() {
+        let dir = BlobDirectory::new(InMemoryBlobStore::new());
+        let mut first = dir.create_output("f").unwrap();
+        first.write_byte(1);
+        let refused = dir.create_output("f").unwrap_err();
+        assert!(refused.to_string().contains("already exists"), "{refused}");
+        first.close().unwrap();
+        assert!(dir.create_output("f").is_err());
+        assert_eq!(&dir.open("f").unwrap()[..], [1]);
+        drop(dir.create_output("g").unwrap());
+        dir.create_output("g").unwrap().close().unwrap();
+        let a = dir.create_temp_output("t", "x").unwrap();
+        let b = dir.create_temp_output("t", "x").unwrap();
+        assert_ne!(a.name(), b.name());
     }
 }

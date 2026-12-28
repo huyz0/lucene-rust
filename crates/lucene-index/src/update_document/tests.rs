@@ -13,7 +13,52 @@ use lucene_codecs::stored_fields::{self, FieldValue, StoredField};
 use lucene_store::directory::FsDirectory;
 
 use crate::segment_info::LuceneVersion as LV;
-use crate::segment_infos::SegmentCommitInfo;
+use crate::segment_infos::{self, SegmentCommitInfo};
+
+/// [`update_segments`] published as the next commit of `segment_infos`.
+#[allow(clippy::too_many_arguments)]
+fn update_document(
+    dir: &dyn Directory,
+    segment_infos: &SegmentInfos,
+    delete_sources: &[SegmentDeleteSource],
+    field: &str,
+    term: &[u8],
+    new_segment_name: &str,
+    new_segment_id: [u8; ID_LENGTH],
+    codec_name: &str,
+    lucene_version: LuceneVersion,
+    new_fields: &[FieldInfo],
+    new_docs: &[Document],
+) -> Result<SegmentInfos> {
+    let created = crate::created_outputs::CreatedOutputs::new(dir);
+    let updated_segments = update_segments(
+        &created,
+        segment_infos,
+        delete_sources,
+        field,
+        term,
+        NewSegment {
+            name: new_segment_name,
+            id: new_segment_id,
+            codec_name,
+            lucene_version,
+            fields: new_fields,
+            docs: new_docs,
+            use_compound_file: false,
+        },
+    )?;
+
+    let mut new_segment_infos = segment_infos.clone();
+    new_segment_infos.generation += 1;
+    new_segment_infos.version += 1;
+    new_segment_infos.segments = updated_segments;
+
+    let written: Vec<String> = created.files().iter().cloned().collect();
+    dir.sync(&written).unwrap();
+    segment_infos::write(&new_segment_infos, dir).unwrap();
+
+    Ok(new_segment_infos)
+}
 
 // --- shared fixture plumbing (same real-Lucene fixture term_delete.rs
 // uses; see that module's test doc comment for the known contents:

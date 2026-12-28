@@ -12854,3 +12854,68 @@ fn a_document_past_the_position_limit_is_refused() {
     writer.add_document(doc(&["a", "b"])).unwrap();
     assert_eq!(writer.pending_doc_count(), 1);
 }
+
+/// The immediate update holds `max_docs` like the buffered one, before it
+/// writes anything.
+#[test]
+fn an_update_with_sources_holds_the_document_limit() {
+    let tmp = tempdir("update-limit");
+    let dir = FsDirectory::open(&tmp);
+    let fields = vec![stored_only_field("id", 0)];
+    let mut w = IndexWriter::open(&dir, fields, "Lucene104", version()).unwrap();
+    w.set_max_docs(1);
+    w.add_document(doc("a")).unwrap();
+    w.commit().unwrap();
+    let before = dir.list_all().unwrap();
+    let refused = w
+        .update_document_with_sources(&[], "id", b"a", doc("b"))
+        .unwrap_err();
+    assert!(matches!(refused, Error::TooManyDocs(1)), "{refused}");
+    assert_eq!(dir.list_all().unwrap(), before);
+}
+
+/// A with-sources update or delete that fails after writing live docs
+/// deletes them: the retry writes the same generation.
+#[test]
+fn a_failed_commit_with_sources_can_be_retried() {
+    struct RefuseOnce(std::sync::atomic::AtomicBool);
+    impl lucene_store::directory::FsFaults for RefuseOnce {
+        fn check_delete(&self, _: &std::path::Path) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn check_rename(&self, _: &std::path::Path, _: &std::path::Path) -> std::io::Result<()> {
+            if self.0.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                return Err(std::io::Error::other("disk full"));
+            }
+            Ok(())
+        }
+    }
+    let fx = open_fixture();
+    for update in [false, true] {
+        let tmp = tempdir("retry-with-sources");
+        let faults = std::sync::Arc::new(RefuseOnce(true.into()));
+        let dir = FsDirectory::open(&tmp).with_fs_faults(faults);
+        let mut w = writer_seeded_with_fixture(&dir, &fx, vec![stored_only_field("id", 0)]);
+        let sources = [SegmentDeleteSource {
+            segment_name: "_0",
+            fields: &fx.fields,
+            doc_in: None,
+            live_docs: None,
+            max_doc: fx.max_doc,
+        }];
+        let run = |w: &mut IndexWriter| {
+            if update {
+                w.update_document_with_sources(&sources, "id", b"id0", doc("r"))
+                    .map(|_| ())
+            } else {
+                w.delete_documents_with_sources(&sources, "id", b"id0")
+                    .map(|_| ())
+            }
+        };
+        let before = dir.list_all().unwrap();
+        assert!(run(&mut w).is_err());
+        assert_eq!(dir.list_all().unwrap(), before);
+        run(&mut w).unwrap();
+        assert_eq!(w.segment_infos().segments[0].del_count, 1);
+    }
+}

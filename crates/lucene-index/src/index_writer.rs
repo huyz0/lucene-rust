@@ -9,8 +9,8 @@
 //! standalone primitive:
 //! - [`crate::segment_writer::flush_stored_only_segment`] -- flush a batch
 //!   of buffered documents to a new segment.
-//! - [`crate::update_document::update_document`] -- atomic delete-by-term +
-//!   add-document, committed as one `segments_N`.
+//! - [`crate::update_document::update_segments`] -- delete-by-term +
+//!   add-document, published as one `segments_N`.
 //! - [`crate::term_delete::resolve_and_apply_term_delete`] -- resolve a term
 //!   to live doc IDs in one segment and apply the delete.
 //! - [`crate::segment_infos::write`]/[`crate::segment_infos::read_latest`] --
@@ -131,6 +131,7 @@ use crate::buffered_updates::{
     Term, UpdateValue,
 };
 use crate::compound_reader::CompoundReader;
+use crate::created_outputs::CreatedOutputs;
 use crate::deletes;
 use crate::index_file_deleter::{self, DeletionPolicy, IndexFileDeleter};
 use crate::indexing_chain::{
@@ -7436,167 +7437,6 @@ impl IndexWriter<'_> {
         self.update_existing_doc_values(term, std::slice::from_ref(&update))
     }
 
-    /// The atomic delete-by-term + add-document real Lucene calls
-    /// `updateDocument`, committed at once: the term delete is resolved
-    /// against every segment `delete_sources` supplies an opened source for
-    /// and `doc` is flushed as a brand-new segment
-    /// ([`update_document::update_segments`]), then both publish in one
-    /// `segments_N` through the same commit tail as
-    /// [`IndexWriter::delete_documents_with_sources`] (version above every NRT
-    /// snapshot, minimum segment version and soft-delete counts stamped).
-    /// Unlike [`IndexWriter::add_document`], this is **not** buffered.
-    ///
-    /// Live docs in `delete_sources` must be current: a source whose live
-    /// docs disagree with the commit's delete count is refused
-    /// ([`term_delete::Error::StaleLiveDocs`]).
-    ///
-    /// The new segment holds stored fields only, so a writer that indexes
-    /// anything else is refused ([`Error::StoredOnlyUpdate`]).
-    ///
-    /// On `Err` nothing is published: the segment list, version and commit id
-    /// are unchanged -- unless the error is the deletion policy's own, which
-    /// runs once the commit is written, as in Java's `finishCommit`. The segment name this attempt claimed is burned, as
-    /// `IndexWriter.newSegmentName()` burns it, and a failed `segments_N`
-    /// write still advances the generation (`startCommit`), so a retry never
-    /// writes over files the failed attempt may have left.
-    #[allow(clippy::too_many_arguments)]
-    pub fn update_document_with_sources(
-        &mut self,
-        delete_sources: &[SegmentDeleteSource],
-        field: &str,
-        term: &[u8],
-        new_doc: Document,
-    ) -> Result<&SegmentInfos> {
-        self.write_pending_try_changes()?;
-        if self.prepared_commit.is_some() {
-            return Err(Error::PreparedCommitPending("update_document"));
-        }
-        self.cfg.check_stored_only()?;
-        let new_segment_name = self.new_segment_name();
-        let new_segment_id = generate_segment_id(self.segment_infos.counter);
-
-        // `new_segment_name` bumped `segment_infos.counter`, so the commit
-        // below carries a counter past the new segment and a fresh writer
-        // never hands out its name again.
-        let updated_segments = update_document::update_segments(
-            self.dir,
-            &self.segment_infos,
-            delete_sources,
-            field,
-            term,
-            update_document::NewSegment {
-                name: &new_segment_name,
-                id: new_segment_id,
-                codec_name: &self.cfg.codec_name,
-                lucene_version: self.cfg.lucene_version,
-                fields: &self.cfg.fields,
-                docs: std::slice::from_ref(&new_doc),
-                use_compound_file: self.cfg.use_compound_file,
-            },
-        )?;
-        self.commit_updated_segments(updated_segments)
-    }
-
-    /// Deletes every live doc matching `(field, term)` in whichever of this
-    /// writer's current segments `delete_sources` supplies an opened source
-    /// for -- delegates to
-    /// [`term_delete::resolve_and_apply_term_delete`] per matching segment,
-    /// then commits the whole updated segment list as one new `segments_N`
-    /// generation (same atomicity shape as
-    /// [`IndexWriter::update_document`]: either every targeted segment's
-    /// `.liv` update lands in the same commit, or -- on the first failure --
-    /// nothing commits and this writer's state is unchanged).
-    ///
-    /// A segment with no matching entry in `delete_sources` is left
-    /// untouched (same "caller supplies whatever it has open" scope as
-    /// [`update_document::SegmentDeleteSource`]'s own doc comment).
-    pub fn delete_documents_with_sources(
-        &mut self,
-        delete_sources: &[SegmentDeleteSource],
-        field: &str,
-        term: &[u8],
-    ) -> Result<&SegmentInfos> {
-        self.write_pending_try_changes()?;
-        if self.prepared_commit.is_some() {
-            return Err(Error::PreparedCommitPending("delete_documents"));
-        }
-        let mut updated_segments = Vec::with_capacity(self.segment_infos.segments.len());
-        for sci in &self.segment_infos.segments {
-            match delete_sources
-                .iter()
-                .find(|src| src.segment_name == sci.segment_name)
-            {
-                Some(src) => {
-                    let updated = term_delete::resolve_and_apply_term_delete(
-                        self.dir,
-                        sci,
-                        src.fields,
-                        src.doc_in,
-                        src.live_docs,
-                        src.max_doc,
-                        field,
-                        term,
-                    )?;
-                    updated_segments.push(updated);
-                }
-                None => updated_segments.push(sci.clone()),
-            }
-        }
-
-        self.commit_updated_segments(updated_segments)
-    }
-
-    /// The commit tail of the with-sources update and delete: publishes
-    /// `updated_segments` as the next generation, with the version kept above
-    /// every NRT snapshot's, the minimum segment version and soft-delete
-    /// counts stamped, and the generation advanced on error as on success.
-    fn commit_updated_segments(
-        &mut self,
-        updated_segments: Vec<SegmentCommitInfo>,
-    ) -> Result<&SegmentInfos> {
-        let mut new_segment_infos = self.segment_infos.clone();
-        // ARITH: `segment_infos::parse` rejects any generation, version or
-        // counter outside `-1..=MAX_GENERATION` (`i64::MAX / 2`), and
-        // `segment_infos::write` refuses to persist one, so every value this
-        // writer can be holding is at most `i64::MAX / 2` -- climbing from
-        // there to `i64::MAX` would take 2^62 further commits. See
-        // `segment_infos::MAX_GENERATION`.
-        #[allow(clippy::arithmetic_side_effects)]
-        {
-            new_segment_infos.generation += 1;
-            new_segment_infos.version += 1;
-        }
-        // Above every version an NRT snapshot was given, so `getVersion`
-        // stays monotonic across snapshots and commits (see `crate::nrt`).
-        // Never used with NRT readers, `max_version` is -1 and this is a
-        // no-op.
-        new_segment_infos.version = new_segment_infos
-            .version
-            .max(self.nrt.max_version.saturating_add(1));
-        new_segment_infos.id = generate_segment_id(new_segment_infos.generation);
-        new_segment_infos.segments = updated_segments;
-        self.stamp_min_segment_version(&mut new_segment_infos)?;
-        self.stamp_soft_delete_counts(&mut new_segment_infos)?;
-        // This commits on its own: sync what the commit names first
-        // (`startCommit`).
-        self.deleter.sync_commit_files(&new_segment_infos)?;
-        new_segment_infos.format_version = self.segment_infos_format_version();
-        let written = segment_infos::write(&new_segment_infos, self.dir);
-        // `updateGeneration` on error as on success (`startCommit`).
-        self.segment_infos.generation = new_segment_infos.generation;
-        written?;
-        self.last_commit_change_count = self.change_count;
-
-        self.segment_infos = new_segment_infos;
-        // `finishCommit`: `rollbackSegments =
-        // pendingCommit.createBackupSegmentInfos()`. This is the one place a
-        // commit becomes durable, so it is the one place the rollback snapshot
-        // moves forward.
-        self.rollback_segments = self.segment_infos.segments.clone();
-        self.checkpoint_committed()?;
-        Ok(&self.segment_infos)
-    }
-
     /// Flushes every currently-buffered [`IndexWriter::add_document`] call (if
     /// any) to a brand-new segment via
     /// [`flush_stored_only_segment`](crate::segment_writer::flush_stored_only_segment),
@@ -10386,12 +10226,21 @@ impl IndexWriter<'_> {
         merged
     }
 
-    /// `MergePolicy.numDeletesToMerge` under this writer's retention policy:
-    /// the segment's hard deletes plus the soft-deleted documents
+    /// `IndexWriter.numDeletesToMerge(info)`: what the installed pluggable
+    /// policy makes of [`Self::reclaimable_deletes`].
+    fn num_deletes_to_merge(&self, stat: &merge_policy::SegmentStat) -> Result<i32> {
+        let count = self.reclaimable_deletes(stat)?;
+        Ok(match &self.pluggable_merge_policy {
+            Some(policy) => policy.num_deletes_to_merge(&stat.into(), count),
+            None => count,
+        })
+    }
+
+    /// The segment's hard deletes plus the soft-deleted documents
     /// [`IndexWriter::set_soft_deletes_retention`] no longer keeps. Without a
     /// retention policy a merge keeps every soft-deleted document, so only
     /// the hard deletes count.
-    fn num_deletes_to_merge(&self, stat: &merge_policy::SegmentStat) -> Result<i32> {
+    fn reclaimable_deletes(&self, stat: &merge_policy::SegmentStat) -> Result<i32> {
         let (Some(retention), Some(soft)) = (
             &self.soft_deletes_retention,
             self.cfg.fields.iter().find(|f| f.soft_deletes_field),

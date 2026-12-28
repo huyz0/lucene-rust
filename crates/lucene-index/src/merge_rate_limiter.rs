@@ -239,9 +239,14 @@ impl MergeRateLimiter {
                 let target_ns = last.saturating_add(pause_ns);
                 let pause = target_ns.saturating_sub(cur_ns);
                 if pause <= MIN_PAUSE_NS {
-                    // The instant rate, not the rate averaged over history.
+                    // The instant rate, not the rate averaged over history:
+                    // time already past is not credited. A pause too short to
+                    // take stays owed, where Java forgets it: outputs here
+                    // are charged in pieces of at most `CHUNK_SIZE` past
+                    // `minPauseCheckBytes`, so above about 500 MB/s every
+                    // pause is too short on its own.
                     cur_pause_ns = 0;
-                    Some(cur_ns)
+                    Some(cur_ns.max(target_ns))
                 } else {
                     cur_pause_ns = pause;
                     Some(last)
@@ -573,5 +578,20 @@ mod tests {
         assert!(merge_dir.pending_deletions().unwrap().is_empty());
         assert!(merge_dir.fs_directory_path().is_none());
         drop(merge_dir.obtain_lock("write.lock").unwrap());
+    }
+
+    /// Above about 500 MB/s every check is worth less than the shortest
+    /// pause; what each leaves unpaid adds up to one.
+    #[test]
+    fn a_high_rate_is_enforced_across_checks() {
+        let limiter = MergeRateLimiter::new(Arc::new(OneMergeProgress::new()));
+        limiter.set_mb_per_sec(1024.0);
+        let start = Instant::now();
+        // 125 ms of writing at 1 GiB/s.
+        for _ in 0..128 {
+            limiter.pause(1 << 20);
+        }
+        assert!(start.elapsed() >= Duration::from_millis(100));
+        assert!(limiter.total_paused_ns() > 0);
     }
 }
