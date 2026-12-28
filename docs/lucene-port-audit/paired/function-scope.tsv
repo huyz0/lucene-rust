@@ -1245,3 +1245,14 @@ c44-auto-tests	harness
 c44-compiled-tests	harness
 c44-utf-tests	harness
 c44-strings-check	harness
+a45-test-posting	harness
+b45-h-error	integration-context
+b45-h-format	integration-context
+b45-h-order	integration-context
+b45-h-flat	integration-context
+b45-h-region	integration-context
+b45-sq-error	integration-context
+b45-sq-expose	integration-context
+b45-sq-max	integration-context
+b45-sq-99-query	extension-context
+c45-fixtures	harness

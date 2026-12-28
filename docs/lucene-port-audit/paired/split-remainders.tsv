@@ -331,6 +331,14 @@ R671600c874			util42-stem-const,util42-stem-delete,util42-stem-end,util42-stem-s
 R8f8c373ce7			own42-wiki-actions,own42-wiki-collapse,own42-wiki-init,own42-wiki-stream,own42-wiki-tests
 Rf4282741cb			own42-dict-lines,own42-lines,own42-snow-list,own42-words,own42-words-tests
 R91e5bf6c5c			d44-19,d44-24,d44-25,d44-31,d44-33,d44-34,d44-37,d44-38,d44-39,d44-40,d44-41,d44-42,d44-44,d44-47,d44-50,d44-54,d44-57,d44-60,d44-63,d44-65,d44-66,d44-69,d44-73,d44-74,d44-75,d44-79,d44-80,d44-82,d44-85,d44-86,d44-87,d44-88,d44-91,d44-92,d44-93,d44-94,d44-96
+R697264dcdb			c45-bin-centroid,c45-bin-check,c45-bin-field,c45-bin-load,c45-bin-merge-data,c45-bin-merge-score,c45-bin-meta,c45-bin-ord,c45-bin-query,c45-bin-random,c45-bin-record,c45-bin-score,c45-bin-stride
+R6aa6e190be			a45-fst-backing,a45-fst-code,a45-fst-error,a45-fst-fmt,a45-fst-frame,a45-fst-open,a45-fst-walk
+R4d269a94c2			a45-for-dispatch,a45-for-errors,a45-for-layout,a45-for-mask,a45-for-size,a45-for-widths,a45-pfor,a45-pfor-skip,a45-prefix
+R7ed0458a9d			b45-h-90,b45-h-90-random,b45-h-count,b45-h-docs,b45-h-error,b45-h-field,b45-h-fixed,b45-h-flat,b45-h-format,b45-h-graph,b45-h-header,b45-h-lists,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size
+Re45b0bebbd			a45-posting-body,a45-posting-error,a45-posting-full,a45-posting-pos,a45-posting-read,a45-posting-tail,a45-test-posting
+R5bc61745a0			c45-access,c45-checks,c45-count,c45-doc-ord,c45-files,c45-fixtures,c45-float,c45-format,c45-ord-doc,c45-random,c45-search
+Ra46e57ec0e			b45-sq-99-bind,b45-sq-99-kernel,b45-sq-99-limit,b45-sq-99-ord,b45-sq-99-query,b45-sq-99-reset,b45-sq-99-run,b45-sq-99-update,b45-sq-checksum,b45-sq-code,b45-sq-count,b45-sq-decode,b45-sq-dequant,b45-sq-entry,b45-sq-error,b45-sq-expose,b45-sq-generic-bind,b45-sq-generic-limit,b45-sq-generic-ord,b45-sq-generic-score,b45-sq-load,b45-sq-map,b45-sq-max,b45-sq-offset,b45-sq-open,b45-sq-query,b45-sq-scorer,b45-sq-slice,b45-sq-state,b45-sq-unpack,b45-sq-validate,b45-sq-values,b45-sq-width
+Rc94f0d537c			a45-skip-ahead,a45-skip-child,a45-skip-doc,a45-skip-error,a45-skip-impacts,a45-skip-init,a45-skip-next,a45-skip-pos,a45-skip-read,a45-skip-snapshot,a45-skip-to
 R020ddb5f57			bitv-config,bitv-debug,bitv-open,bitv-ords,bitv-score,bitv-search,bitv-supply,bitv-target,bitv-write
 R35daee865c			gap-fixed-advance,gap-fixed-current,gap-fixed-field,gap-fixed-field-enum,gap-fixed-floor,gap-fixed-inspection,gap-fixed-monotonic,gap-fixed-open,gap-fixed-output,gap-fixed-prefix
 Re9c9b0e1ce			bterms-close,bterms-dir,bterms-errors,bterms-index,bterms-state,bterms-write
@@ -1322,34 +1330,79 @@ J7ce7c84c18	4124-4125,4127-4130,4133		ss43-eg-compose,ss43-eg-length,ss43-eg-mul
 Jff54c49a34	4146-4152,4154,4156-4158		ss43-eg-cell,ss43-eg-read,ss43-eg-row
 J6b2f385b11	4161-4167,4170-4173		ss43-eg-fields,ss43-eg-last,ss43-eg-query,ss43-eg-read,ss43-eg-trie,ss43-eg-utf
 Jf833f47560	4210-4229		
+Jb7c39e4b21	4235-4236		a45-for-dispatch,a45-for-layout,a45-for-widths,a45-posting-full,a45-prefix
+J67d4ff9c25	4255,4257-4259		a45-for-dispatch,a45-for-errors,a45-for-layout,a45-for-mask,a45-for-size,a45-for-widths
 J64f837b8f0	4279-4298		
 J216e7f2e82	4299-4301,4303-4306		post-format-routing
-Jceebfab9c4	4308-4311,4314,4319-4320,4335,4337,4345-4348,4354-4356,4358-4359		post-bit-window,post-file-inputs,post-impact-decode,post-impact-views,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-iteration,post-position-origin,post-shallow-inline,post-tail-block,post-term-metadata
+Jceebfab9c4	4308-4311,4314,4319-4320,4335,4337,4345-4348,4354-4356,4358-4359		a45-posting-body,a45-posting-error,a45-posting-full,a45-posting-pos,a45-posting-read,a45-posting-tail,post-bit-window,post-file-inputs,post-impact-decode,post-impact-views,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-iteration,post-position-origin,post-shallow-inline,post-tail-block,post-term-metadata
+J4a1a671be9	4360-4361		a45-pfor,a45-pfor-skip,a45-posting-body
+Jc2df260772	4367		a45-posting-tail
+Jc7e2493464	4368-4370,4372-4374		c45-bin-stride
+Jebf25c75da	4375-4376,4379-4380,4386		c45-bin-merge-score,c45-bin-query,c45-bin-random,c45-bin-score
+J8cd755610e	4388-4389,4391-4393		c45-access,c45-files,c45-format
+J4b115be909	4395-4397,4400,4402,4404-4408,4410-4412,4417-4418,4422-4433,4435-4439,4441-4447		c45-bin-centroid,c45-bin-check,c45-bin-field,c45-bin-load,c45-bin-merge-data,c45-bin-meta,c45-bin-query,c45-checks,c45-count,c45-files,c45-float,c45-search
+Jce73ca4359	4448-4450,4452-4453		c45-access,c45-files,c45-format
+Jab1b7e4af9	4461,4465-4469,4471-4473,4475-4477,4479-4486		c45-bin-centroid,c45-bin-load,c45-bin-ord,c45-bin-record,c45-bin-stride,c45-doc-ord,c45-ord-doc
+Ja1a6259a99	4491-4492		a45-for-dispatch,a45-for-layout,a45-for-widths,a45-posting-full,a45-prefix
+J86f778382e	4511,4513-4515		a45-for-dispatch,a45-for-errors,a45-for-layout,a45-for-mask,a45-for-size,a45-for-widths
 Jf2e85b7722	4535-4554		
 J24b5fd0a29	4555-4557,4559-4562		post-format-routing
-J41912c37f8	4564-4567,4570,4575-4576,4591-4592,4594,4602-4605,4611-4616		post-bit-window,post-file-inputs,post-impact-views,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-iteration,post-position-origin,post-shallow-inline,post-tail-block,post-term-metadata
+J41912c37f8	4564-4567,4570,4575-4576,4591-4592,4594,4602-4605,4611-4616		a45-posting-body,a45-posting-error,a45-posting-full,a45-posting-pos,a45-posting-read,a45-posting-tail,post-bit-window,post-file-inputs,post-impact-views,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-iteration,post-position-origin,post-shallow-inline,post-tail-block,post-term-metadata
+Ja0a00100ad	4617-4618		a45-pfor,a45-pfor-skip,a45-posting-body
+J6c2ca550cc	4624		a45-posting-tail
+Jb6f5cb072f	5524,5527,5529-5530		a45-for-dispatch,a45-for-errors,a45-for-layout,a45-for-mask,a45-for-size,a45-for-widths
+Jdd750f2985	5560-5561,5566,5568-5570		b45-h-90-random
 J38d10b88cf	5571-5590		
 J1bb7e9fd0b	5591,5598		fi-dv-wire,fi-index-wire,fi-read,fi-vector-wire
+J171df1c349	5609,5611,5613-5614		b45-h-format,b45-h-open
+J7d973a0ae7	5622,5625,5627-5631,5633,5635,5637-5647		b45-h-90,b45-h-90-random,b45-h-count,b45-h-docs,b45-h-error,b45-h-field,b45-h-flat,b45-h-graph,b45-h-header,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size
+J78ef9c8cef	5665,5667-5676		b45-h-90-random
 Jb78431a817	5677-5679,5681-5684		post-format-routing
-Jf783a37399	5686-5691,5694-5703,5705-5713,5715-5716,5719-5726,5728-5740,5742-5755,5757-5767		post-file-inputs,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-trailing,post-term-metadata
+Jf783a37399	5686,5688-5691,5694-5703,5705-5713,5715-5716,5719-5726,5728-5740,5742-5754,5757-5767		a45-posting-body,a45-posting-error,a45-posting-pos,a45-posting-read,a45-posting-tail,post-file-inputs,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-trailing,post-term-metadata
+J1cea532370	5786		a45-skip-impacts,a45-skip-init,a45-skip-read,a45-skip-to
 J631d89baa1	5787,5790		si-binary-read,si-dispatch
+Jbc9566ccfe	5798		a45-skip-ahead,a45-skip-child,a45-skip-doc,a45-skip-init,a45-skip-pos,a45-skip-read,a45-skip-snapshot
+J2db83f9db1	5811-5813		a45-for-errors,a45-pfor,a45-pfor-skip,a45-posting-body,a45-posting-full,a45-prefix
 J630f617182			bt-block-load
-J2b6d05512f	5831-5835,5841-5846		bt-enum-lifecycle,bt-field-options,bt-index-adapter,bt-legacy-field
-J83308ad0f9	5848,5853,5857,5861-5862,5866-5869		bt-dfa-next,bt-dfa-stack,bt-entry-walk,bt-stack,bt-state-postings,bt-term-state
+J2b6d05512f	5833-5835,5841-5845		a45-fst-backing,a45-fst-code,a45-fst-error,a45-fst-fmt,a45-fst-open,bt-enum-lifecycle,bt-field-options,bt-index-adapter,bt-legacy-field
+J83308ad0f9	5848,5853,5857,5861-5862,5866-5869		a45-fst-frame,a45-fst-walk,bt-dfa-next,bt-dfa-stack,bt-entry-walk,bt-stack,bt-state-postings,bt-term-state
 J2f0d3c76f9	5870		bt-block-load,bt-dfa-stack,bt-entry-walk,bt-floor-routing,bt-metadata
-Jc443e67049	5882-5884,5887-5889		bt-field-container,bt-legacy-field
-Jd3406e8eec	5892,5904,5910-5911,5913-5924		bt-advance,bt-ceiling,bt-current-postings,bt-enum-lifecycle,bt-exact,bt-index-adapter,bt-stack,bt-state-postings,bt-term-state,bt-tim-access
-J76756b4f61	5925,5937		bt-block-load,bt-entry-walk,bt-floor-routing,bt-frame-reset,bt-frame-seek,bt-metadata,bt-prefetch
+Jc443e67049	5884,5887-5889		a45-fst-error,a45-fst-open,bt-field-container,bt-legacy-field
+Jd3406e8eec	5892,5904,5910-5911,5913-5924		a45-fst-code,a45-fst-frame,a45-fst-walk,bt-advance,bt-ceiling,bt-current-postings,bt-enum-lifecycle,bt-exact,bt-index-adapter,bt-stack,bt-state-postings,bt-term-state,bt-tim-access
+J76756b4f61	5925,5937		a45-fst-code,bt-block-load,bt-entry-walk,bt-floor-routing,bt-frame-reset,bt-frame-seek,bt-metadata,bt-prefetch
 Jb69dd8dd87	5961-5980		
+J3a05674578	5981,5983,5985-5986		b45-h-format,b45-h-open
+Ja8328c7b35	5994,5997,5999-6003,6005,6007,6009-6019		b45-h-count,b45-h-docs,b45-h-error,b45-h-field,b45-h-fixed,b45-h-flat,b45-h-graph,b45-h-header,b45-h-lists,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size
+J9e259ea5aa	6055		a45-for-dispatch,a45-for-layout,a45-for-widths,a45-posting-full,a45-prefix
+J1b5ffd27e1	6074,6076,6078-6080		a45-for-dispatch,a45-for-errors,a45-for-layout,a45-for-mask,a45-for-size,a45-for-widths
 J00588d36f6	6109-6128		
 J64c1e4fb2c	6129-6130,6132-6135		post-format-routing
-Jb26335ff94	6137-6140,6143-6156,6161-6174,6178-6196,6200-6217,6219-6220		post-file-inputs,post-impact-decode,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-inline,post-tail-block,post-term-metadata
+Jb26335ff94	6137-6140,6143-6156,6162-6169,6171-6174,6178-6196,6200-6211,6213-6217,6219-6220		a45-posting-body,a45-posting-error,a45-posting-pos,a45-posting-read,a45-posting-tail,post-file-inputs,post-impact-decode,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-inline,post-tail-block,post-term-metadata
+Jaafffe7c36	6221-6222		a45-pfor,a45-pfor-skip,a45-posting-body
+J10308cca87	6226		a45-posting-tail
 J6f97463eca	6227-6246		
+J742fcfb170	6247,6249,6251-6252		b45-h-format,b45-h-open
+Je54fe4e965	6260,6263,6265,6267,6269		b45-h-count,b45-h-error,b45-h-field,b45-h-fixed,b45-h-flat,b45-h-graph,b45-h-header,b45-h-lists,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size
 J69dfee1502	6311-6330		
+J3a7f5abf1c	6331,6333,6335-6336		b45-h-format,b45-h-open
+J6ecb44352a	6345,6353,6355		b45-h-count,b45-h-error,b45-h-field,b45-h-fixed,b45-h-flat,b45-h-graph,b45-h-header,b45-h-lists,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size
 Ja1fd62db9c	6429-6448		
+Jc5ca3a2ec0	6449,6451,6453-6454		b45-h-format,b45-h-open
+Jec95643258	6463,6472,6474		b45-h-count,b45-h-error,b45-h-field,b45-h-flat,b45-h-graph,b45-h-header,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size
+J6835a99544	6486-6487		a45-posting-full,a45-prefix
+Je5289cc277	6497,6500,6502,6507		a45-for-dispatch,a45-for-errors,a45-for-layout,a45-for-mask,a45-for-size,a45-for-widths,a45-posting-full,a45-prefix
 Jf6767037f8	6537-6556		
+Je32009d534	6557-6560,6562-6563		c45-access,c45-files,c45-format
 J33494d72d9	6564-6566,6568-6571		post-format-routing
-Jb606f9b36d	6573-6577,6580-6589,6591-6599,6601-6602,6605-6612,6614-6626,6628-6641,6643-6655		post-file-inputs,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-trailing,post-term-metadata
+Jb606f9b36d	6573-6577,6580-6589,6591-6599,6601-6602,6605-6612,6614-6626,6628-6640,6643-6655		a45-posting-body,a45-posting-error,a45-posting-pos,a45-posting-read,post-file-inputs,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-trailing,post-term-metadata
+J19981d7e40	6656-6660,6662		c45-access,c45-files,c45-format,c45-search
+J704bdaafa6	6664-6666,6671-6674,6676,6678-6681,6686,6688-6696		b45-sq-checksum,b45-sq-count,b45-sq-decode,b45-sq-entry,b45-sq-error,b45-sq-expose,b45-sq-load,b45-sq-open,b45-sq-scorer,b45-sq-state,b45-sq-validate,b45-sq-width,c45-checks,c45-count,c45-files,c45-float
+Ja05746ff36	6704		a45-skip-impacts,a45-skip-init,a45-skip-read,a45-skip-to
+J86c33cc910	6712		a45-skip-ahead,a45-skip-child,a45-skip-doc,a45-skip-init,a45-skip-pos,a45-skip-read,a45-skip-snapshot
+Jbd428b38a4	6726-6727,6738-6742,6746,6748-6753,6757-6759,6761-6762		b45-sq-code,b45-sq-load,b45-sq-map,b45-sq-offset,b45-sq-slice,b45-sq-unpack,b45-sq-values,b45-sq-width,c45-doc-ord,c45-ord-doc
+J00f1d6181c	6763-6765,6767-6795		b45-sq-dequant
+J86d1815f0f	6796-6798		a45-pfor,a45-pfor-skip,a45-posting-body
+J61fe021f15	6802		a45-posting-tail
 J03c5e1cd32			bitv-debug,bitv-ords,bitv-score,bitv-search,bitv-supply,bitv-target
 Jdfac37a62a			bitv-config,bitv-debug,bitv-open,bitv-search,bitv-write
 Je3eb91475a	8175-8179,8182,8187,8205		bterms-dir,btr-block,btr-byte-cursor,btr-display,btr-field-features,btr-field-iterator,btr-field-stats,btr-fields,btr-foreign-materialization,btr-integrity,btr-next,btr-open,btr-ordinal,btr-postings,btr-seek-bytes,btr-state,btr-statistics
@@ -1503,9 +1556,10 @@ J4de000c55f	10324-10327
 J87cc233c56	10330,10334,10337		codec-alias,codec104-forward-routing,codec104-forward-writers,codec104-named
 J25bd193b0d	10341-10343		post-impact-decode
 J8cc0aa913e	10344		iw-vector-input
+J2458554273	10347-10349,10351,10353-10367		c45-format
 Jb2d05e2169	10380,10383,10386-10393,10395,10401-10410,10412-10423,10425-10426		exp-flush,iw-vector-flush,mrg-vector-plan,mrg-vector-source,mvec-group,mwrite-vector-files
 Jce4e6b875a	10427,10430		live-write-contract,live90-decode,live90-fixed,live90-mask
-J720fad33c5	10433,10437		stsk-init,stsk-levels,stsk-load,stsk-next,stsk-parse,stsk-target
+J720fad33c5	10437		a45-skip-child,a45-skip-doc,a45-skip-error,a45-skip-init,a45-skip-next,a45-skip-read,a45-skip-snapshot,a45-skip-to,stsk-init,stsk-levels,stsk-load,stsk-next,stsk-parse,stsk-target
 Jbec14362f4			stsk-buffer,stsk-levels,stsk-write,stsk-writer
 J04b3d45c11	10467,10476-10481		mdv-norms,mwrite-norm-check,mwrite-norms,normsink-api
 Jabcda5d182	10482,10484		normsink-api,normsink-op
@@ -1529,6 +1583,7 @@ J68e8accc03	10646		cmode-select
 J59e59eff55	10648,10650		cmode-range
 Jca8b34dd6d			mrg-matching
 J2f1b477d70	10652-10656,10660-10662,10666-10668,10670		bufflush-score,bufgraph-scoring
+J4ffcf74828	10726,10730-10731,10737-10738		b45-sq-generic-bind,b45-sq-generic-ord,b45-sq-generic-score,b45-sq-query
 Jd6569a7eb8			bt-block-load
 J6c40735d0a	10746,10749		bt-compiled,bt-enum-lifecycle,bt-field-options,bt-field-overrides,bt-field-ownership,bt-headers,bt-regexp,rx32-term-features,rx32-terms
 J18eb3b9c22	10762,10767,10771,10775-10776,10780-10783		bt-dfa-next,bt-dfa-stack,bt-entry-walk,bt-regexp,bt-stack,bt-state-postings,bt-term-state,btfuzzy-iter,c44-compiled-first,c44-compiled-last,wwalk-next,wwalk-root,wwalk-select,wwalk-tail
@@ -1578,10 +1633,12 @@ J3939a8ce7b	11904		sf-read-header-ints,sf-write-header-ints
 Jbd186fc7f8	11913		fi-dv-wire,fi-index-wire,fi-read,fi-vector-wire,fi-write,sgw-publish
 Jf227ac0f25	11927,11931-11933,11935-11944,11946-11962		rx32-byte,rx32-leaf-vectors
 J6355c51fcc	11963,11966,11968,11970-11971,11973-11980,11982-11997		rx32-float,rx32-leaf-vectors
-Jbd556e5c12	12010,12012,12014-12015,12017-12024,12030-12035		dr-flat-vectors,dr-vector-count,rd33-open-footers,rd33-open-vectors,rd33-vector-flat
+J0fdd16a775	11998-12000,12003-12004		c45-doc-ord,c45-ord-doc
+Jbd556e5c12	12010,12012,12014-12015,12017-12024,12030-12035		c45-files,dr-flat-vectors,dr-vector-count,rd33-open-footers,rd33-open-vectors,rd33-vector-flat
 J6467280cae	12036-12038,12041-12042,12044-12048,12050-12063		mvec-group,vec33-write
-Jf1d9238b8e	12075-12077,12079,12081-12085,12087-12090,12092-12094,12096-12097,12099,12102-12112		dr-integrity,dr-knn,dr-scalar,dr-vector-count,rd33-open-footers,rd33-open-vectors,rd33-vector-graph
+Jf1d9238b8e	12075-12077,12079,12081-12085,12087-12090,12096-12097,12099,12102-12112		c45-access,c45-checks,c45-count,c45-files,c45-search,dr-integrity,dr-knn,dr-scalar,dr-vector-count,rd33-open-footers,rd33-open-vectors,rd33-vector-graph
 Jfd2b4b77f4	12113-12116,12119,12121-12131,12135,12138-12142,12149		bufflush-accounting,bufflush-add,bufflush-graph,bufflush-open,bufflush-shape,mvec-group,ph38-native-vectors,vec33-write
+J2fd221b299	12153,12156-12157,12174-12175		b45-sq-99-bind,b45-sq-99-kernel,b45-sq-99-query,b45-sq-99-reset,b45-sq-99-run,b45-sq-99-update,b45-sq-max,b45-sq-slice
 Ja238af3854	12176		mwrite-segment,sgw-publish,sgw-seal,si-binary-read,si-binary-write,si-dispatch,si-sort-dispatch,si-sort-write
 J93120f872c	12181-12184,12204,12206-12208		dr-dv-suffix,dr-integrity,dv-format-instance,exp-flush,fu-attributes,fu-base-types,fu-codec-check,fu-filenames,fu-layer,iw-codec-dv,mattrs-routing,mread-dv,mrg-dv-route,mwrite-dv-groups,pfdv-find,pfdv-group,pfdv-suffix,ph38-native-attributes,rd33-dv-access,rd33-open-dv,rd33-skipper
 J71bb609842	12210-12213,12215,12219-12220,12222,12224,12226,12228-12234,12236,12239		dr-flat-vectors,dr-knn,dr-vector-count,iw-codec-vectors,iw-vector-flush,mattrs-routing,mread-legacy-vectors,mread-vector-files,mread-vectors,mrg-vector-plan,mrg-vector-source,mvec-group,mvec-routing,rd33-open-vectors,rd33-vector-fallback,rd33-vector-flat,rd33-vector-name,vec33-discover,vec33-groups
@@ -1684,7 +1741,7 @@ Jccb45681d0			iw-merge-events
 J158eb43f68	16009,16022,16028,16032,16038,16057-16060,16064,16069-16072,16083		check33-position,cw-ingest,doc33-estimate,docidx-add-term,docidx-block,docidx-columns,docidx-dimension,docidx-dv,docidx-invert-state,docidx-invert-term,docidx-process,docidx-register,docidx-register-block,docidx-schema,docidx-string,docidx-token-stream,docidx-unindexed,dv33-route,exp-add-options,exp-buffer,exp-flush,exp-lean,exp-memory,exp-parent-check,exp-parent-key,exp-parent-register,exp-postings,exp-stream-mode,exp-value-check,exp-vector-add,exp-vector-check,ic32-end,ic32-field-hash,ic32-invert,inv-position,inv-record,inv-state,iw-column-input,iw-dv-dispatch,iw-dv-schema,iw-fast-inversion,iw-norms,iw-point-flush,iw-point-pack,iw-postings,iw-postings-schema,iw-row-layout,iw-segment-build,iw-sort-flush,iw-sort-schema,iw-vector-input,norm33-installed,normsink-op,pf32-stored-ram,ph38-text-columns,ph38-text-norms,ph38-text-order,pp32-reset,pts33-open,sgw-flush,sgw-order,sgw-sorted,vec33-groups
 J79fac3a6a8			dp-last-n
 J8dd42ef163	16089		dp-latest
-J11918b20d5	16095-16115		quant-coded,quant-source,rm-byte-values,rm-float-values,stknnr-iterator
+J11918b20d5	16095-16103,16115		c45-bin-ord,c45-doc-ord,c45-ord-doc,quant-coded,quant-source,rm-byte-values,rm-float-values,stknnr-iterator
 J17f5b57887			dr-identity,rm-metadata,rm-parallel-metadata
 J607c96dda2	16123-16124,16150		dr-leaf-stats,dr-parents,rf-leaf-cache,rf-leaf-vector-search,rm-core-key,rm-integrity,rm-knn,rm-leaf-count,rm-leaf-dv,rm-leaf-fields,rm-leaf-norms,rm-leaf-points,rm-leaf-postings,rm-leaf-vectors,rm-metadata,rm-reader-field-stats,rm-reader-terms,rm-skipper,rx32-leaf-info
 J1c3bd6f698	16157-16159		rm-flatten,rm-reader-context
@@ -2154,9 +2211,14 @@ J737a803d3e	25463-25468,25470-25474		morph42-fst-decode,morph42-fst-var
 J21b54fdfd2	25489,25491-25492		morph42-fst-reader,morph42-fst-reverse
 Jbbc65c0012			tok41-graph-build,tok41-graph-cuts,tok41-graph-paths,tok41-graph-sides,tok41-graph-stream
 J7e1c3c7154	25651-25652,25654-25662,25665-25667,25669-25698		bufflush-add,bufflush-graph,bufflush-open
-J905e46c2ee	25819-25825		bufflush-score,bufgraph-scoring
+J905e46c2ee	25819-25821,25824-25825		b45-sq-99-limit,b45-sq-99-ord,b45-sq-generic-limit,bufflush-score,bufgraph-scoring,c45-bin-merge-score,c45-bin-random,c45-random
 J3071f39ae0	25838,25840-25842		bufflush-score,bufgraph-scoring
 Jf042dfe245	26144,26146-26147,26151,26154-26155		tv-direct-packing
+J500c7923f3	26392		b45-sq-offset,b45-sq-values
+J533a86bcba	26393-26395,26397-26400,26402-26406		c45-bin-query
+Jfef0145c28	26433,26435,26437,26439		b45-sq-generic-bind,b45-sq-generic-score
+J25c31138aa	26440,26442,26444-26466		b45-sq-dequant,b45-sq-query
+Je924d19d82	26571-26607		
 J1582aedb07	26624		for-split
 J28657f6fd8	26629-26632		
 J6ac8f1b422	26726		dir40-view

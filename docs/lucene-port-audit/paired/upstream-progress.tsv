@@ -9,10 +9,10 @@ analysis-phonetic	port	27	23	0	4	0	0	0
 analysis-smartcn	port	83	57	0	10	16	0	0
 analysis-stempel	port	96	32	0	5	59	0	0
 automaton	port	345	319	3	9	14	0	0
-backward-codecs	port	2780	191	0	0	0	2589	0
+backward-codecs	port	2780	694	0	797	1289	0	0
 benchmark	harness	1076	0	0	0	0	1076	0
 classification	port	109	0	0	0	0	109	0
-codecs	port	2965	2205	46	451	263	0	95
+codecs	port	2965	2208	45	449	263	0	98
 compression	port	48	3	0	0	0	45	0
 document	port	1426	70	0	0	0	1356	0
 expressions	port	256	0	0	0	0	256	0
@@ -21,7 +21,7 @@ fst	port	368	36	0	0	0	332	0
 geo	port	427	0	0	0	0	427	0
 grouping	port	265	17	0	0	0	248	0
 highlighter	port	860	2	0	0	0	858	0
-index	port	3996	2249	171	958	618	0	17
+index	port	3996	2260	171	947	618	0	28
 join	port	470	17	0	0	0	453	0
 memory	port	202	0	0	0	0	202	0
 misc	port	364	0	0	0	0	364	0
@@ -40,5 +40,5 @@ suggest	port	625	14	0	0	0	611	0
 test-framework	harness	3549	68	0	0	0	3481	0
 tools	tool	1463	0	0	0	0	1463	0
 util	port	2257	271	0	14	0	1972	0
-vector-search	port	1169	88	0	0	0	1081	0
+vector-search	port	1169	133	0	0	0	1036	0
 vectorization	port	381	3	0	0	0	378	0

@@ -55,6 +55,40 @@ a44-test-nfa	93651		Lazy determinization checks.
 a44-test-run	93795		Runner checks.
 a44-test-set	93824-93827		Multiset and interner checks.
 a44-transition	93503-93504	24817	Transition scratch defaults.
+a45-for-dispatch	50582	4237,4262,4493,4518,5534-5535,6057,6084,6511-6512	Per-width switch vs common dispatcher over layout and width.
+a45-for-errors	50580	4261,4517,5532,5814,6082,6509	Rust adds malformed packed width, word exhaustion and exception index diagnostics in shared decoder.
+a45-for-layout	50576-50577	4237,4262,4493,4518,5534-5535,6057,6084,6511-6512	Word and lane dispatch, long 90/99/912 vs int 101/103, delta-specific thresholds.
+a45-for-mask	50578,50581	4249-4253,4505-4509,5516-5521,6067-6072,6489-6494	Replicate masks by lane multiply.
+a45-for-size	50579	4260,4516,5531,6081,6508	Bytes per 128 values.
+a45-for-widths	50583-50584	4238-4248,4254,4256,4261,4263-4278,4494-4504,4510,4512,4517,4519-4534,5522-5523,5525-5526,5528,5532-5533,5536-5559,6058-6066,6073,6075,6077,6082-6083,6085-6108,6495-6496,6498-6499,6501,6509-6510,6513-6536	Const-generic and dynamic unpack with lane expansion vs generated decodeN, delta variants and slow paths.
+a45-fst-backing	50564	5830	Recreate borrowed FST over checked tip slice vs FieldReader owned index.
+a45-fst-code	50559-50560	5831-5832,5896,5926	V0 vLong vs V1+ MSB, decode block pointer and flags and locate floor data.
+a45-fst-error	50558,50563	5830-5832,5881	Versioned pointer and field metadata error formatting.
+a45-fst-fmt	50561	5846	Rust field index debug info vs field diagnostics.
+a45-fst-frame	50567-50568	5852,5895-5897,5900	Root code or final arc output into frame data and block address.
+a45-fst-open	50569	5830,5881-5883	Lucene90 BlockTree terms, metadata, FST and fields used through Lucene101, versions 0 to 2.
+a45-fst-walk	50562,50565-50566	5852,5890,5900,5903	Root/final arc check, byte arc lookup and output accumulation for legacy FST.
+a45-pfor	50585	4362,4619,5814-5815,5819-5820,6223,6799	Token, constant or packed base and exceptions, including 90 docs before separate prefix scan.
+a45-pfor-skip	50586	4363,4620,5816,6224,6800	Constant/packed skip including exceptions.
+a45-posting-body	50629	4321,4362-4363,4577,4619-4620,5704,5814,5816,6157,6223-6224,6590,6799-6800	Full cursor block with optional PFor frequency decode or skip.
+a45-posting-error	50627	4321,4324,4577,4580,5755,6170,6641	Rust corruption checks for bitmap cardinality, skip lengths and position data.
+a45-posting-full	50631	4237,4321,4493,4577,5815,6056-6057,6488,6512	90 PFor deltas, 99/912 long deltas or consecutive, 101/103 signed width selects packed ints, consecutive or bitset.
+a45-posting-pos	50633	4339,4341,4596,4598,5714,5755,6176,6212,6600,6641	Packed position deltas and vint tail, consume inline payload and offset data without returning them.
+a45-posting-read	50628	4323-4326,4579-4582,5704,6157-6159,6161,6590	Materialize docs and frequencies, base zero 90/99 vs minus one and inline headers 912/101/103.
+a45-posting-tail	50630,50632	4322,4366,4578,4623,5687,6158,6225,6801	Lucene90 interleaved vints vs 99 onward grouped doc codes then frequencies.
+a45-prefix	50587	4230-4234,4487-4490,5815,5817-5818,5821-5823,6048-6054,6485,6503-6506	Linear accumulated deltas after unpack vs lane-specific prefix scans and all-ones paths.
+a45-skip-ahead	50747-50748	5799,5802,6713,6716	Upcoming doc and raw level-zero pointer, no direct next pointer getter upstream.
+a45-skip-child	50742	5800,6714,10436,10442	Seek child and restore pointer state.
+a45-skip-doc	50745-50746	5794,6708,10433	Last crossed doc and .doc pointer.
+a45-skip-error	50738	10435-10436,10439	Rust diagnostics on malformed level extents or child addresses.
+a45-skip-impacts	50749-50750	5780-5782,5784-5785,6698-6700,6702-6703	Level zero and one raw views vs Java level-indexed impacts API.
+a45-skip-init	50739	5779,5791-5793,6697,6705-6707,10431-10432,10438-10439,10441	Lucene90/99 trimmed doc frequency, skip levels, byte offsets and pointer bases.
+a45-skip-next	50741	10435,10442	Advance entry and read child pointer.
+a45-skip-pos	50751	5795-5797,6709-6711	Position pointer, buffered ordinal and pay pointer tuple.
+a45-skip-read	50744	5785,5802-5803,6703,6716-6717,10440	Decode 90/99 pointer deltas and retain impacts spans vs reader overrides.
+a45-skip-snapshot	50743	5801,6715,10443	Save last doc and stream offsets.
+a45-skip-to	50740	5783,6701,10434	Descend levels and position last skip.
+a45-test-posting	50634-50639		Tail, bitmap, singleton and format fixtures.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -166,6 +200,60 @@ b44-syntax-error	93708	24714,24756	Adapt parser exceptions to Result.
 b44-tree	93721-93722,93729	24729-24731	Indented tree rendering and hexadecimal lists.
 b44-units	93743-93744,93748	24753-24756,24769	UTF-16 cursor and substring emulation for Java String operations.
 b44-utf16	93629	24401-24403	UTF-16 unit conversion into UTF-8 bytes.
+b45-h-90	50617-50618	5649,5651-5653	Lucene90 size and variable delta neighbor list decoding from ordinal offsets.
+b45-h-90-random	50626	5562-5565,5567,5626,5666	Lucene90 random seeds, visited set, candidate and result queues, score bound and ordinal collection.
+b45-h-count	50606	5634,6006,6268,6354,6473	Per-field vector count via flat reader.
+b45-h-docs	50615	5636,6008	Explicit docs via 90 variable ints or 91 sparse fixed ints.
+b45-h-error	50598	5619,5991,6257,6341,6459	Corrupt metadata Result constructor for retired graph formats.
+b45-h-field	50609	5623,5995,6261,6346-6347,6464-6465	Field lookup across retired formats.
+b45-h-fixed	50616	6008,6020,6270-6271,6356-6357	Fixed graph layout and level offsets with double level zero capacity for 92 and 94.
+b45-h-flat	50607	5624,5996,6262,6348-6349,6466-6467	Expose shared flat reader in place of per-format value accessors.
+b45-h-format	50599-50600,50605	5610,5982,6248,6332,6450	Rust enum dispatch and format identity across Lucene90, 91, 92, 94 and 95.
+b45-h-graph	50610	5632,5648,6004,6020,6266,6271,6352,6357,6470-6471,6476	Bind 90 offsets or fixed 91/92/94 graph views, delegate 95 graph construction.
+b45-h-header	50601-50602	5616-5617,5988-5989,6254-6255,6338-6339,6456-6457	Select header prefix including lowercase 94 and version ceiling by codec.
+b45-h-lists	50619	6022-6023,6025,6272,6274-6275,6358,6360,6363	Fixed 91/92/94 neighbor selection and integer reads into reusable output.
+b45-h-meta	50613	5619-5621,5636,5991-5993,6008,6257-6259,6270,6341-6344,6356,6459-6462,6475	Read encoding from 94 and variable dimension from 95, validate regions and dispatch ord and graph metadata.
+b45-h-neighbors	50624	5649,5652-5653,6022-6023,6025,6272,6274-6275,6358,6360,6363,6477,6479,6482	Dispatch level-specific neighbor traversal including 95 buffered adjacency.
+b45-h-nodes	50625	5656,6028,6279,6365,6484	Level node enumeration as sorted vector.
+b45-h-open	50604	5612,5615-5618,5984,5987-5990,6250,6253-6256,6334,6337-6340,6452,6455-6458	Open retired reader, check metadata and data headers, read fields and retain index slices.
+b45-h-ord	50608	5626,5998,6264,6350-6351,6468-6469	Indicate untranslated 90 hits versus later ordinal-translated collection.
+b45-h-order	50603	5653,6025,6274,6360,6479	Expose neighbor ordering for 90 and 95 versus fixed integer lists.
+b45-h-region	50614	5648,6020,6271,6357,6476	Explicit graph byte region bounds for borrowed slices.
+b45-h-search	50611-50612	5626,5998,6264,6350-6351,6468-6469	Collect top K or forward collector and accepted ordinals to checksum-seeded 90 or hierarchical search. Byte queries start at 94.
+b45-h-size	50620-50623	5650-5651,5654-5655,6021,6024,6026-6027,6273,6276-6278,6359,6361-6362,6364,6478,6480-6481,6483	Graph size, levels, entry and connectivity via variant dispatch.
+b45-sq-99-bind	50712	12155,12158-12160,12163,12166,12169	Lucene99 float target dimensions, quantization and kernel setup.
+b45-sq-99-kernel	50710	12158-12159,12161,12164,12167,12170	Lucene99 Euclidean and dot kernels, direct packed int4, unpacked int4 and wider codes with score adjustments.
+b45-sq-99-limit	50716,50719	25818,25822	Fixed and updateable Lucene99 scorer ordinal bounds.
+b45-sq-99-ord	50714	25823	Translate scorer ordinal to document.
+b45-sq-99-query	50713	12155	Expose quantized target bytes and correction.
+b45-sq-99-reset	50711	12162,12165,12168,12171	Replace kernel target from ordinal and refresh correction.
+b45-sq-99-run	50715	12161,12164,12167,12170	Delegate fixed target scoring to shared Lucene99 kernel.
+b45-sq-99-update	50717-50718,50720	12154,12162,12165,12168,12171-12173	Construct ordinal scorer and forward scoring and target replacement.
+b45-sq-checksum	50688	6669	Verify quantized data footer and checksum.
+b45-sq-code	50703	6732	Copy or decompress vector codes into scratch.
+b45-sq-count	50686	6682	Count quantized entries with raw field fallback.
+b45-sq-decode	50693	6668,6683,6687	Legacy confidence interval and seven bits before VERSION_ADD_BITS, explicit bits and compression later, record size and region validation.
+b45-sq-dequant	50707	6766,26443	Reconstruct float values from decoded codes and scalar quantizer.
+b45-sq-entry	50685,50690	6670,6684-6685	Field resolution and float encoding eligibility.
+b45-sq-error	50679	6668,6687	Adapt scalar metadata corruption to Result.
+b45-sq-expose	50683-50684	6663,6667	Expose metadata version and field list.
+b45-sq-generic-bind	50721	10728,26431	Generic scalar scorer quantized query and similarity selection.
+b45-sq-generic-limit	50724	25818,25822	Generic scorer ordinal bound.
+b45-sq-generic-ord	50722,50725	10727,10732-10735	Generic ordinal scorer creation and target replacement.
+b45-sq-generic-score	50723	10729,10736,26432,26434,26436,26438	Generic decompressed vector similarity with query and node corrections.
+b45-sq-load	50691	6684,6736-6737,6744,6754	Bind borrowed quantized values and ordinal mapping for dense, sparse or empty fields.
+b45-sq-map	50705-50706	6743,6745,6747,6760	Ordinal translation and doc iteration cursor.
+b45-sq-max	50709	12158-12159	Java Math.max handling for NaN and signed zero on score conversion.
+b45-sq-offset	50704	6733,26391	Read per-ordinal correction float.
+b45-sq-open	50682	6663,6667,6675	Scalar metadata and quantized data header loading and field loop.
+b45-sq-query	50708	10725,26441	Quantize query and compute offset for similarity.
+b45-sq-scorer	50692	6677	Build Lucene99 float-target scorer, signal raw fallback via None.
+b45-sq-slice	50700-50702	6732-6735,12159,12167	Determine compression and slice bounded packed record for direct scoring.
+b45-sq-state	50689	6685	Per-field scalar quantizer retrieval.
+b45-sq-unpack	50694	6725	Decompress packed halves to byte codes.
+b45-sq-validate	50687	6667-6668	Validate field infos against decoded quantized fields.
+b45-sq-values	50695-50699	6728-6731,6735,6755-6756,26390	Quantizer, shape, similarity and vector record width.
+b45-sq-width	50680-50681	6668,6728,6735	Packed or full vector width for data length and record access.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -736,6 +824,30 @@ c44-utf-graph	93852	24837	Traverse input states and construct byte transitions.
 c44-utf-new	93846	24831	Converter initialization.
 c44-utf-sequence	93841-93845	24824-24829	UTF8 endpoint bytes, significant bits and continuation encoding.
 c44-utf-tests	93853-93854		Acceptance helper and length cases.
+c45-access	50655-50656,50658	4390,4451,6561,6661,12078,12095	Expose layered readers directly rather than traversing wrapped format delegates.
+c45-bin-centroid	50516,50524-50525	4414,4459,4462	Field and values centroid access including stored dot product.
+c45-bin-check	50515	4403	Binary reader integrity boundary.
+c45-bin-field	50511-50513	4398,4413	Binary102 field collection and linear field-number lookup serving count and raw fallback.
+c45-bin-load	50517,50520-50521,50523	4401,4454-4456,4464	Construct binary values carrying dimension, count and similarity.
+c45-bin-merge-data	50540	4419-4420,4434,4440	In-memory merge queries emulate serialized unsigned correction sum.
+c45-bin-merge-score	50541-50544	4381-4385,25822	Merge scorer initialization, selected query ordinal and candidate scoring.
+c45-bin-meta	50508,50510,50514,50519	4394,4398-4399,4415-4416,4421	Binary102 data and metadata opening, field decoding and validation split across FieldInfos and byte slices.
+c45-bin-ord	50530-50531	4470,4474,4478,16094,16110-16114	Dense identity and sparse document translation including reverse lookup via indexed iterator.
+c45-bin-query	50518,50534-50536	4377,4401,26396,26401	Float scorer construction, cosine normalization and transposed query with exposed corrections.
+c45-bin-random	50537-50539	4378,25822-25823	Scoring by ordinal, document translation and upper bound.
+c45-bin-record	50527-50529	4457,4460	Slice packed vector records and decode corrective terms.
+c45-bin-score	50532-50533	4387	Binary quantized score and Java floating maximum semantics.
+c45-bin-stride	50509,50522,50526	4371,4458,4463	Discretize dimensions by 64 and expose packed byte length.
+c45-checks	50659	4403,6669,12086	Wrapper selects quantized integrity delegate only, compare composite graph coverage.
+c45-count	50657	4413,6682,12098	Graph-first vector count then scalar or binary fallback.
+c45-doc-ord	50646	4478,6745,12001,16104-16114	Reverse lookup via dense index or sparse DISI cursor, explicit lists excluded.
+c45-files	50649-50650,50652-50653	4390,4394,4451,6561,6661,6663,12009,12074	Select metadata and data pair and assemble flat, versioned quantized and optional HNSW99 readers.
+c45-fixtures	50663-50664		Locate grouped backward compatibility fixtures and select bytes by extension.
+c45-float	50660	4401,6677	Float scorer dispatch with unquantized scalar fallback.
+c45-format	50647-50648,50654	4390,4451,6561,6661,10350,10352	Closed name and format dispatch for scalar99 and binary102 with and without graphs.
+c45-ord-doc	50645	4474,6747,12002,16094	Shared identity and monotonic ordinal translation with additional explicit list route.
+c45-random	50661-50662	25816,25818	Common scorer score and ordinal bound across raw and quantized variants.
+c45-search	50651	4409,6661,12092-12094	Route classification only, scalar99 Nothing, binary102 float scan and graph search.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
