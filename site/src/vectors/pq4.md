@@ -26,7 +26,7 @@ The query uses the same groups as the indexed vectors. For each position, the sc
 
 Our page starts with labels `5` and `2`. To score it, the search looks up entry `5` in the first row of the query table and entry `2` in the second, then continues through the remaining rows. Within the segment, every candidate reuses the same table. The search can rank pages without reconstructing 768 floats for each one.
 
-The [PQ4 implementation](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-vector-quant/src/pq4.rs) keeps the table small by subtracting each row's minimum and rounding the differences to 16-bit integers with a common scale. It stores each entry as a high and a low byte and scans the codes once per byte table, then restores the scale and offsets. An earlier version rounded to a single byte. On fastText (300 dimensions, L2) that rounding error across 150 groups cut recall@10 at 100 reranks from 0.982 to 0.796. IVF arranges codes in blocks of 32 so SIMD instructions can score several candidates together on supported CPUs.
+The [PQ4 implementation](https://github.com/zeroio/lucene-rust/blob/main/crates/lucene-vector-quant/src/pq4.rs) keeps the table small by subtracting each row's minimum and rounding the differences to 16-bit integers with a common scale. It stores each entry as a high and a low byte and scans the codes once per byte table, then restores the scale and offsets. An earlier version rounded to a single byte. On fastText (300 dimensions, L2) that rounding error across 150 groups cut recall@10 at 100 reranks from 0.982 to 0.796. IVF arranges codes in blocks of 32 so SIMD instructions can score several candidates together on supported CPUs.
 
 ## How to keep the right neighbours
 
@@ -104,7 +104,7 @@ For example, extended IVF normally keeps a half-precision rerank copy. At 768 di
 
 ## What the benchmark found
 
-In [one in-memory IVF trial](https://github.com/huyz0/lucene-rust/blob/main/benchmarks/ivf/README.md#four-bit-product-quantization), 256 queries searched 16,384 vectors of **384 dimensions**. Each query visited 16 of 65 lists and reranked 128 candidates. Recall@10 is the average fraction of the ten exact neighbours returned.
+In [one in-memory IVF trial](https://github.com/zeroio/lucene-rust/blob/main/benchmarks/ivf/README.md#four-bit-product-quantization), 256 queries searched 16,384 vectors of **384 dimensions**. Each query visited 16 of 65 lists and reranked 128 candidates. Recall@10 is the average fraction of the ten exact neighbours returned.
 
 | Code | Recall@10 | Mean latency | Pinned memory |
 |---|---:|---:|---:|

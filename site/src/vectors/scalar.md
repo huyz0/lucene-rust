@@ -20,7 +20,7 @@ The query gets **four bits per coordinate** when the documents use one or two. O
 
 ## When to use more bits
 
-The [extended encoder](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-vector-quant/src/osq.rs) pads one-, two- and four-bit vectors to a multiple of 64 coordinates. Seven-bit values occupy a full byte each. For a 768-dimensional embedding, the correction terms add the same 16 bytes at every width.
+The [extended encoder](https://github.com/zeroio/lucene-rust/blob/main/crates/lucene-vector-quant/src/osq.rs) pads one-, two- and four-bit vectors to a multiple of 64 coordinates. Seven-bit values occupy a full byte each. For a 768-dimensional embedding, the correction terms add the same 16 bytes at every width.
 
 | Code | Levels per coordinate | Query bits | Coordinate bytes | With corrections |
 |---|---:|---:|---:|---:|

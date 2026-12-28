@@ -176,7 +176,7 @@ Lucene and there are no recall mismatches in any run below.
 | nightly job #6 (hosted runner), 049b651 | segmented | **75/87 (86%)** | 2.74x |
 
 **M6's criterion -- the bar met on the hosted job -- is met by run #5**
-([run](https://github.com/huyz0/lucene-rust/actions/runs/36948975124)), on
+([run](https://github.com/zeroio/lucene-rust/actions/runs/36948975124)), on
 both corpora, with nothing slower than Lucene (merged minimum 1.00x, q76) and
 no recall mismatch. The margin is thin, which is why the gate stays on
 "not slower, not regressed" rather than on 1.5x. Before run #5 the

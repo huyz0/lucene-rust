@@ -64,7 +64,7 @@ def documents(name):
         rng = random.Random(959)
         while True:
             yield " ".join("t" + str(rng.randrange(5000)) for _ in range(80))
-    request = urllib.request.Request(SOURCES[name], headers={"User-Agent": "lucene-rust-bench/1.0 (https://github.com/huyz0/lucene-rust)"})
+    request = urllib.request.Request(SOURCES[name], headers={"User-Agent": "lucene-rust-bench/1.0 (https://github.com/zeroio/lucene-rust)"})
     with urllib.request.urlopen(request, timeout=120) as raw:
         if name == "wiki":
             with bz2.BZ2File(raw) as stream:
