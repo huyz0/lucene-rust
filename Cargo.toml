@@ -173,6 +173,14 @@ missing_safety_doc = "deny"
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 
+# Line tables, not full debug info, by default. With full debug info a
+# workspace test build ran a 70 GB cloud disk out at 58 GB (about 260 MB per
+# test executable); with line tables it takes 17 GB and a backtrace still
+# names file and line. CARGO_PROFILE_DEV_DEBUG=2 brings full debug info back
+# for a debugger. CI builds with none (.github/workflows/ci.yml).
+[profile.dev]
+debug = "line-tables-only"
+
 # Tests run in the dev profile, and the clustering, graph-build, quantizer,
 # merge and FST-sweep tests spend their time in these crates' inner loops, so
 # unoptimised they set the suite's wall time. Optimising only the crates that

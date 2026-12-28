@@ -226,6 +226,27 @@ risk. Locally, `TMPDIR=/dev/shm cargo nextest run --workspace` does the same.
 Crash and power-loss tests simulate the lost writes in `CrashingDirectory`, so
 they do not depend on the operating system's `fsync`.
 
+## Debug info and linker
+
+CI builds tests with no debug info (`CARGO_PROFILE_*_DEBUG=0`); the
+workspace's own default is line tables. Cold `cargo test --workspace --tests
+--no-run` on a 4-core box, one test binary per crate:
+
+| Setting | Wall | CPU | Target dir |
+| --- | --- | --- | --- |
+| Full debug info (the old local default) | did not finish: disk full at 58 GB | | |
+| Line tables | 9m03-10m30 | 34-39 min | 17 GB |
+| Line tables, split debuginfo (`unpacked`) | 9m16 | 34 min | 12 GB |
+| Line tables, mold | 9m40 | 34 min | 18 GB |
+| No debug info | 8m10 | 30 min | 5.9 GB |
+| No debug info, mold | 8m20 | 30 min | 6.7 GB |
+
+mold gains nothing over the default linker (rust-lld on x86_64 Linux), so it
+is not used. A failing assertion still prints its file and line without debug
+info (`#[track_caller]` locations); only backtrace frames lose theirs. The
+shared compiler cache is sccache: in CI since #1010, and for local and Docker
+builds through `scripts/enable-sccache.sh` and `scripts/docker-test.sh`.
+
 ## Stress tests
 
 The heaviest seeded loops size themselves with
