@@ -434,8 +434,8 @@ thread_local! {
 /// the positions are rebased onto the slot index and handed to the matchers
 /// written for implicit offsets. A sloppy phrase with repeats also compares
 /// the raw positions (`tpPos`), so it runs the matcher with the offsets.
-pub(crate) fn phrase_freq_at(
-    positions: &[Vec<i32>],
+pub(crate) fn phrase_freq_at<P: AsRef<[i32]>>(
+    positions: &[P],
     offsets: &[i32],
     repeats: &sloppy_phrase::PhraseRepeats,
     slop: u32,
@@ -450,11 +450,11 @@ pub(crate) fn phrase_freq_at(
     if slop > 0 && repeats.has_rpts {
         let slices: &[&[i32]] = if positions.len() <= STACK {
             for (slot, p) in on_stack.iter_mut().zip(positions) {
-                *slot = p.as_slice();
+                *slot = p.as_ref();
             }
             &on_stack[..positions.len()]
         } else {
-            on_heap = positions.iter().map(Vec::as_slice).collect();
+            on_heap = positions.iter().map(AsRef::as_ref).collect();
             &on_heap
         };
         return sloppy_phrase::sloppy_phrase_freq_offsets_in(
@@ -470,7 +470,7 @@ pub(crate) fn phrase_freq_at(
         if delta == 0 {
             continue;
         }
-        dst.extend(src.iter().map(|&p| {
+        dst.extend(src.as_ref().iter().map(|&p| {
             i32::try_from(i64::from(p) + delta).unwrap_or(if delta < 0 {
                 i32::MIN
             } else {
@@ -482,7 +482,7 @@ pub(crate) fn phrase_freq_at(
     let slices: &[&[i32]] = if positions.len() <= STACK {
         for (slot, s) in on_stack.iter_mut().enumerate().take(positions.len()) {
             *s = if in_place(slot) {
-                positions[slot].as_slice()
+                positions[slot].as_ref()
             } else {
                 shifted[slot].as_slice()
             };
@@ -492,7 +492,7 @@ pub(crate) fn phrase_freq_at(
         on_heap = (0..positions.len())
             .map(|slot| {
                 if in_place(slot) {
-                    positions[slot].as_slice()
+                    positions[slot].as_ref()
                 } else {
                     shifted[slot].as_slice()
                 }
@@ -609,6 +609,19 @@ pub(crate) fn eager_phrase<'a>(
     // positions, the phrase's conjunction over those as its approximation:
     // only documents every position has are visited, and only their
     // positions decoded.
+    // `MultiPhraseWeight`: a position without postings is no scorer.
+    if slots.iter().any(Vec::is_empty) {
+        return Ok(None);
+    }
+    if slop == 0 {
+        if let Some(order) = crate::phrase_search::exact_slot_order(slots, offsets) {
+            let slots: Vec<_> = order.iter().map(|&i| slots[i].clone()).collect();
+            let offsets: Vec<_> = order.iter().map(|&i| offsets[i]).collect();
+            return eager_phrase(
+                ctx, pos_in, field, &slots, &offsets, repeats, slop, scorer, mode,
+            );
+        }
+    }
     #[cfg(test)]
     EAGER_PHRASES.with(|n| n.set(n.get() + 1));
     if slop == 0 {
@@ -702,17 +715,18 @@ pub(crate) fn eager_phrase<'a>(
 
 /// The one slot of an exact phrase that has several alternatives (a prefix
 /// expanded to its terms), when the other slots are single terms none of
-/// the alternatives repeats: then the phrase's matches are disjoint per
-/// alternative, and its frequency in a document is the sum of the
-/// plain phrases' frequencies.
+/// the alternatives repeats: then each alternative is a plain phrase of its
+/// own ([`per_alternative_phrase`]).
 fn single_wide_slot(slots: &[Vec<Vec<u8>>]) -> Option<usize> {
     if slots.len() < 2 {
         return None;
     }
     let mut wide = None;
     for (k, alts) in slots.iter().enumerate() {
-        if alts.len() > 1 {
-            wide.replace(k).is_none().then_some(())?;
+        match alts.len() {
+            0 => return None,
+            1 => {}
+            _ => wide.replace(k).is_none().then_some(())?,
         }
     }
     let wide = wide?;
@@ -737,6 +751,12 @@ fn single_wide_slot(slots: &[Vec<Vec<u8>>]) -> Option<usize> {
 /// document. A prefix's alternatives together cover far more documents than
 /// any one, and a union over all of them pays per document for every
 /// alternative on it.
+///
+/// The phrase's frequency counts its first slot's occurrences. When that is
+/// the wide one, each alternative's are its own and the plain phrases'
+/// frequencies add up. When it is not, two alternatives on one position
+/// both match the same occurrence, which counts once: the occurrences are
+/// collected and counted apart.
 #[allow(clippy::too_many_arguments)]
 fn per_alternative_phrase<'a>(
     ctx: &LeafContext<'a>,
@@ -750,6 +770,9 @@ fn per_alternative_phrase<'a>(
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
     let mut found: Vec<(i32, f32)> = Vec::new();
+    let distinct = wide != 0 && mode.needs_scores();
+    // The first slot's matching occurrences, as `(document, index)`.
+    let mut matched: Vec<(i32, usize)> = Vec::new();
     let mut scratch = sloppy_phrase::SloppyScratch::default();
     let mut shifted = Vec::new();
     let mut positions: Vec<Vec<i32>> = vec![Vec::new(); slots.len()];
@@ -792,7 +815,13 @@ fn per_alternative_phrase<'a>(
                         crate::phrase_search::phrase_freq_exact_two_count(lead_pos, other_pos)
                     };
                     if count != 0 {
-                        found.push((doc, count as f32));
+                        if distinct {
+                            first_slot_matches(&[&*other_pos, &*lead_pos], offsets, |i| {
+                                matched.push((doc, i));
+                            });
+                        } else {
+                            found.push((doc, count as f32));
+                        }
                     }
                 }
                 doc = lead.next_doc(doc)?;
@@ -827,7 +856,9 @@ fn per_alternative_phrase<'a>(
                         break;
                     }
                 }
-                if !starts.is_empty() {
+                if distinct && !starts.is_empty() {
+                    first_slot_matches(&positions, offsets, |i| matched.push((doc, i)));
+                } else if !starts.is_empty() {
                     let freq =
                         phrase_freq_at(&positions, offsets, repeats, 0, &mut scratch, &mut shifted);
                     if freq != 0.0 {
@@ -837,6 +868,15 @@ fn per_alternative_phrase<'a>(
             }
             doc = lead.next_doc(doc)?;
         }
+    }
+    if distinct {
+        matched.sort_unstable();
+        matched.dedup();
+        found.extend(
+            matched
+                .chunk_by(|a, b| a.0 == b.0)
+                .map(|run| (run[0].0, run.len() as f32)),
+        );
     }
     if found.is_empty() {
         return Ok(None);
@@ -862,42 +902,6 @@ fn per_alternative_phrase<'a>(
         }
     }
     Ok(Some(Box::new(DocList::new(docs, scores))))
-}
-
-/// The start positions in `starts` (ascending) that a slot with the sorted
-/// `positions` and `offset` still lines up with.
-fn keep_starts(starts: &mut Vec<i32>, positions: &[i32], offset: i32) {
-    let mut at = 0;
-    starts.retain(|&s| {
-        let want = s.wrapping_add(offset);
-        while at < positions.len() && positions[at] < want {
-            at += 1;
-        }
-        at < positions.len() && positions[at] == want
-    });
-}
-
-/// `buf[..split]` and `buf[split..]`, each ascending, merged into one
-/// ascending run, duplicates kept (`scratch` is reused across calls).
-fn merge_runs(buf: &mut Vec<i32>, split: usize, scratch: &mut Vec<i32>) {
-    let (a, b) = buf.split_at(split);
-    if a.is_empty() || b.is_empty() || a[a.len() - 1] <= b[0] {
-        return;
-    }
-    scratch.clear();
-    let (mut i, mut j) = (0, 0);
-    while i < a.len() && j < b.len() {
-        if b[j] < a[i] {
-            scratch.push(b[j]);
-            j += 1;
-        } else {
-            scratch.push(a[i]);
-            i += 1;
-        }
-    }
-    scratch.extend_from_slice(&a[i..]);
-    scratch.extend_from_slice(&b[j..]);
-    std::mem::swap(buf, scratch);
 }
 
 /// `UnionPostingsEnum`: one position's alternative terms, a heap on their
@@ -1084,8 +1088,9 @@ pub(crate) fn multi_phrase<'a>(
         return Err(crate::Error::MissingPosInput);
     };
     let scorer = sim_scorer(ctx, &q.field, boost, &collection, &all);
-    let repeats = sloppy_phrase::PhraseRepeats::for_multi_phrase(&q.term_arrays);
     let offsets = q.positions();
+    let repeats =
+        sloppy_phrase::PhraseRepeats::for_multi_phrase_positions(&q.term_arrays, &offsets);
     eager_phrase(
         ctx,
         pos_in,
@@ -2794,10 +2799,12 @@ fn multi_term<'a>(
 }
 
 mod fusion;
+mod positions;
 mod window;
 use fusion::{bayesian, indri_and, log_odds};
 #[cfg(test)]
 use fusion::{logit, rewrite_log_odds, sigmoid, softplus, Rewritten};
+use positions::{first_slot_matches, keep_starts, merge_runs};
 
 // ---------------------------------------------------------------------------
 // DocAndScoreQuery

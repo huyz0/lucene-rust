@@ -2378,11 +2378,13 @@ fn rare_meetings_dismax_and_point_sets_rank_and_count_in_one_pass() {
         ))),
         0.0,
     )));
-    assert!(lone_point_set(
+    assert!(lone_unbounded_leaf(
         &BooleanQuery::new().with_filter([set.clone()])
     ));
-    assert!(lone_point_set(&BooleanQuery::new().with_must([wrapped])));
-    assert!(!lone_point_set(
+    assert!(lone_unbounded_leaf(
+        &BooleanQuery::new().with_must([wrapped])
+    ));
+    assert!(!lone_unbounded_leaf(
         &BooleanQuery::new()
             .with_filter([set])
             .with_must([term("cat")])

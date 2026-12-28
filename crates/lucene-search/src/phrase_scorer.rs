@@ -174,7 +174,7 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
             };
             if competitive {
                 let freq = if slop == 0 {
-                    exact_phrase_freq(&mut legs, &mut at_slot, |slot| slot as i32, false)? as f32
+                    exact_phrase_freq(&mut legs, &mut at_slot, |slot| slot as i32, 0, false)? as f32
                 } else if let [a, b] = &mut legs[..] {
                     if a.cursor.freq() == 1 && b.cursor.freq() == 1 {
                         // A pair whose terms each occur once in the document
@@ -277,16 +277,19 @@ impl ExactLeg for PhraseLeg<'_> {
 /// frequency in the document, or `1` at its first occurrence when
 /// `stop_at_first`. Positions are read only as far as the matching needs:
 /// once any term runs out, the rest of every term's positions stay unread
-/// for the cursor to step over. `legs[0]` leads after each match; `at`
-/// (one entry per slot) holds each term's position minus its offset and the
-/// positions it has left.
+/// for the cursor to step over. The slot `lead` advances after each match, so
+/// the frequency counts its occurrences and not a repeated position of
+/// another slot; `at` (one entry per slot) holds each term's position minus
+/// its offset and the positions it has left.
 pub(crate) fn exact_phrase_freq<L: ExactLeg>(
     legs: &mut [L],
     at: &mut [(i32, i32)],
     offset: impl Fn(usize) -> i32,
+    lead: usize,
     stop_at_first: bool,
 ) -> Result<i32> {
     if let [a, b] = legs {
+        let (a, b) = if a.slot() == lead { (a, b) } else { (b, a) };
         let (oa, ob) = (offset(a.slot()), offset(b.slot()));
         return exact_pair_freq(a, b, oa, ob, stop_at_first);
     }
@@ -320,22 +323,21 @@ pub(crate) fn exact_phrase_freq<L: ExactLeg>(
             if stop_at_first {
                 return Ok(freq);
             }
-            let Some(lead) = legs.first_mut() else {
+            let Some(leg) = legs.iter_mut().find(|l| l.slot() == lead) else {
                 return Ok(freq);
             };
-            let slot = lead.slot();
-            let (rel, left) = &mut at[slot];
+            let (rel, left) = &mut at[lead];
             if *left <= 0 {
                 return Ok(freq);
             }
             *left = left.saturating_sub(1);
-            *rel = lead.next_position()?.wrapping_sub(offset(slot));
+            *rel = leg.next_position()?.wrapping_sub(offset(lead));
         }
     }
 }
 
-/// [`exact_phrase_freq`] for two terms: a two-pointer walk over their
-/// positions, each read only when the other has moved past it.
+/// [`exact_phrase_freq`] for two terms, `a` the leading one: a two-pointer
+/// walk over their positions, each read only when the other has moved past it.
 #[inline]
 fn exact_pair_freq<L: ExactLeg>(
     a: &mut L,

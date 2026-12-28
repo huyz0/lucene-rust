@@ -44,19 +44,20 @@ use crate::Result;
 #[cfg(test)]
 type DocPositions = HashMap<crate::SpanLeafKey, Vec<i32>>;
 
-/// `SpanQuery.getField()`: a term's field, else the first clause's.
-fn span_field(q: &SpanQuery) -> Option<&str> {
+/// `SpanQuery.getField()`: a term's field, else that of the first clause
+/// that has one.
+pub(crate) fn span_field(q: &SpanQuery) -> Option<&str> {
     match q {
         SpanQuery::SpanTerm { field, .. } => Some(field),
         SpanQuery::SpanNear { clauses, .. } | SpanQuery::SpanOr { clauses } => {
-            clauses.first().and_then(span_field)
+            clauses.iter().find_map(span_field)
         }
     }
 }
 
-/// A [`SpanQuery`] with each `SpanTerm` replaced by its index among the
-/// query's sorted, distinct leaves, so a document's positions are looked up
-/// by index rather than hashed by `(field, term)`.
+/// A [`SpanQuery`] with each `SpanTerm` replaced by the index of its cursor:
+/// its place among the query's sorted, distinct leaves, or past them where
+/// [`own_cursors`] gave it another.
 enum Compiled {
     Term(usize),
     Or(Vec<Compiled>),
@@ -368,6 +369,134 @@ fn compile(q: &SpanQuery, leaves: &[crate::SpanLeafKey]) -> Compiled {
             in_order: *in_order,
         },
     }
+}
+
+/// Whether a near of `c` is under a disjunction, `under` being whether `c` is.
+fn near_under_or(c: &Compiled, under: bool) -> bool {
+    match c {
+        Compiled::Term(_) => false,
+        Compiled::Or(clauses) => clauses.iter().any(|c| near_under_or(c, true)),
+        Compiled::Near { clauses, .. } => under || clauses.iter().any(|c| near_under_or(c, under)),
+    }
+}
+
+/// The clauses of a disjunction with nears among them, each on its own
+/// document (`DisiPriorityQueue`): one already past the document asked for
+/// is not moved, and only those on a document are read there. No two share
+/// a cursor ([`own_cursors`]).
+struct Branches<'c> {
+    clauses: Vec<Branch<'c>>,
+}
+
+struct Branch<'c> {
+    clause: &'c Compiled,
+    /// Its cursors.
+    cursors: Vec<usize>,
+    /// [`ordered_term_leaves`] of it.
+    ordered: Option<(Vec<usize>, i64)>,
+    doc: i32,
+}
+
+impl<'c> Branches<'c> {
+    /// `None` for a query that is not such a disjunction.
+    fn of(c: &'c Compiled) -> Option<Self> {
+        fn cursors(c: &Compiled, out: &mut Vec<usize>) {
+            match c {
+                Compiled::Term(i) => out.push(*i),
+                Compiled::Or(clauses) | Compiled::Near { clauses, .. } => {
+                    clauses.iter().for_each(|c| cursors(c, out));
+                }
+            }
+        }
+        let Compiled::Or(clauses) = c else {
+            return None;
+        };
+        near_under_or(c, false).then(|| Branches {
+            clauses: clauses
+                .iter()
+                .map(|clause| {
+                    let mut own = Vec::new();
+                    cursors(clause, &mut own);
+                    Branch {
+                        clause,
+                        cursors: own,
+                        ordered: ordered_term_leaves(clause),
+                        doc: -1,
+                    }
+                })
+                .collect(),
+        })
+    }
+
+    /// [`approximate`] of the disjunction.
+    fn advance(&mut self, target: i32, sources: &mut [LeafPositions<'_>]) -> Result<i32> {
+        let mut min = NO_MORE_DOCS;
+        for b in &mut self.clauses {
+            if b.doc < target {
+                b.doc = approximate(b.clause, target, sources)?;
+            }
+            min = min.min(b.doc);
+        }
+        Ok(min)
+    }
+
+    /// [`freq_of`] the disjunction's spans in `doc`, which it is on.
+    fn freq(
+        &self,
+        doc: i32,
+        sources: &mut [LeafPositions<'_>],
+        pos: &mut [Vec<i32>],
+        spans: &mut Vec<Emission>,
+        scratch: &mut Scratch,
+    ) -> Result<f32> {
+        let here = || self.clauses.iter().filter(|b| b.doc == doc);
+        for &i in here().flat_map(|b| &b.cursors) {
+            pos[i].clear();
+            sources[i].positions_at(doc, &mut pos[i])?;
+        }
+        let mut on = here();
+        if let (Some(b), None) = (on.next(), on.next()) {
+            if let Some((clauses, slop)) = &b.ordered {
+                return Ok(ordered_terms_freq(clauses, *slop, pos));
+            }
+        }
+        spans.clear();
+        for b in here() {
+            emit(b.clause, pos, spans, scratch);
+        }
+        spans.sort_by_key(|&(s, e, _)| (s, e));
+        Ok(freq_of(spans))
+    }
+}
+
+/// The leaf each cursor of `c` reads, after giving a repeated term its own
+/// cursor where one shared by every mention is not enough.
+///
+/// A near moves its clauses past the target it was asked for, to the first
+/// document they could agree on. That is safe while the whole query waits
+/// for it; under a disjunction another branch may still need a document in
+/// between, so no other mention of the near's terms may share their cursors.
+fn own_cursors(c: &mut Compiled, leaves: usize) -> Vec<usize> {
+    fn split(c: &mut Compiled, named: &mut [bool], sources: &mut Vec<usize>) {
+        match c {
+            Compiled::Term(i) => {
+                if std::mem::replace(&mut named[*i], true) {
+                    sources.push(*i);
+                    *i = sources.len().saturating_sub(1);
+                }
+            }
+            Compiled::Or(clauses) | Compiled::Near { clauses, .. } => {
+                for c in clauses {
+                    split(c, named, sources);
+                }
+            }
+        }
+    }
+    let mut sources: Vec<usize> = (0..leaves).collect();
+    if near_under_or(c, false) {
+        split(c, &mut vec![false; leaves], &mut sources);
+    }
+    sources
 }
 
 /// Buffers [`emit`] reuses from one document to the next.
@@ -768,11 +897,12 @@ pub(crate) fn span_doc_scores(
     // independent blocks. Each worker seeks its own cursors and uses the
     // same reader-wide statistics. Concatenate in document order.
     let collect = |start: i32, end: i32| -> Result<(Vec<i32>, Vec<f32>)> {
+        let mut compiled = compile(q, &leaves);
         let mut sources = Vec::with_capacity(leaves.len());
-        for (f, t) in &leaves {
+        for leaf in own_cursors(&mut compiled, leaves.len()) {
+            let (f, t) = &leaves[leaf];
             sources.push(LeafPositions::open(ctx, pos_in, f, t)?);
         }
-        let compiled = compile(q, &leaves);
         let mut norms = norms_cursor(ctx, field);
         let (mut docs, mut scores) = (Vec::new(), Vec::new());
         let mut pos: Vec<Vec<i32>> = vec![Vec::new(); sources.len()];
@@ -786,7 +916,16 @@ pub(crate) fn span_doc_scores(
         // BM25's two parts, read once: `Bm25Scorer.score` inline, the same
         // expression, without a dynamic call per document.
         let bm25 = scorer.as_ref().and_then(|s| s.bm25_parts());
-        let mut doc = approximate(&compiled, start, &mut sources)?;
+        let mut branches = Branches::of(&compiled);
+        let advance = |target: i32,
+                       sources: &mut Vec<LeafPositions<'_>>,
+                       branches: &mut Option<Branches<'_>>| {
+            match branches {
+                Some(b) => b.advance(target, sources),
+                None => approximate(&compiled, target, sources),
+            }
+        };
+        let mut doc = advance(start, &mut sources, &mut branches)?;
         let mut remaining = 0usize;
         while doc < end {
             if remaining == 0 {
@@ -796,18 +935,21 @@ pub(crate) fn span_doc_scores(
             }
             remaining = remaining.saturating_sub(1);
             if ctx.live_docs.is_none_or(|live| live.get_doc(doc)) {
-                let freq = match &term_counts {
+                let freq = match (&term_counts, &branches) {
                     // Every span is a term's, `width() == 0`: each adds exactly
                     // 1 to the float sum, which is then the number of spans --
                     // each leaf's frequency, times how often the query names it.
-                    Some(counts) => {
+                    (Some(counts), _) => {
                         let mut n = 0u64;
                         for (source, &times) in sources.iter().zip(counts) {
                             n = n.saturating_add(source.freq_at(doc).saturating_mul(times));
                         }
                         n as f32
                     }
-                    None => {
+                    (None, Some(b)) => {
+                        b.freq(doc, &mut sources, &mut pos, &mut spans, &mut scratch)?
+                    }
+                    (None, None) => {
                         for (buf, source) in pos.iter_mut().zip(&mut sources) {
                             buf.clear();
                             source.positions_at(doc, buf)?;
@@ -837,7 +979,7 @@ pub(crate) fn span_doc_scores(
                     }
                 }
             }
-            doc = approximate(&compiled, doc.saturating_add(1), &mut sources)?;
+            doc = advance(doc.saturating_add(1), &mut sources, &mut branches)?;
         }
         Ok((docs, scores))
     };

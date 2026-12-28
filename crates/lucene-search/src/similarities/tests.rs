@@ -318,3 +318,12 @@ fn echo_preserves_missing_fields_and_local_term_statistics() {
     );
     assert_eq!(Echo.term_statistics("f", b"term", term()).unwrap(), term());
 }
+
+/// A phrase of many terms under a [`BaseModel`] holds one length table,
+/// not one a term.
+#[test]
+fn scorers_share_one_length_table() {
+    assert!(std::ptr::eq(length_table(), length_table()));
+    let scorer = std::mem::size_of::<BasicSimScorer<LmDirichletSimilarity>>();
+    assert!(scorer < std::mem::size_of::<[f32; 256]>(), "{scorer} bytes");
+}

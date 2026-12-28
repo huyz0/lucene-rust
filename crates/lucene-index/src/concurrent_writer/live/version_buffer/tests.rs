@@ -198,12 +198,10 @@ fn request(r: &mut Random) -> LiveRequest {
     LiveRequest { fields }
 }
 
-/// `read` without the documents before `from` of the terms `request` wants
-/// with positions, which the live writer gives whole.
-fn from_on(mut read: LiveBuffer, from: i32, request: &LiveRequest) -> LiveBuffer {
+/// `read` without the documents before `from` of the terms with positions, which the live writer gives whole.
+fn from_on(mut read: LiveBuffer, from: i32) -> LiveBuffer {
     for field in &mut read.fields {
-        let asked = request.fields.iter().find(|r| r.field == field.info.name);
-        if !field.info.index_options.subsumes_positions() || !asked.unwrap().patterns.is_empty() {
+        if !field.info.index_options.subsumes_positions() {
             continue;
         }
         for t in &mut field.terms {
@@ -260,7 +258,7 @@ fn it_reads_as_the_live_writer_does() {
                 .unwrap();
             // A range past the end stops at the last document.
             let got = buffer.read(from..given.len() as i32 + 1, &request).unwrap();
-            let want = from_on(want.buffers[0].clone(), from, &request);
+            let want = from_on(want.buffers[0].clone(), from);
             assert_eq!(format!("{got:?}"), format!("{want:?}"));
         }
         model.close_live_view(&view);
@@ -729,6 +727,41 @@ fn a_segment_joins_the_writers_others_or_is_not_there() {
     )]))
     .unwrap();
     assert!(w.write_buffered(&buffer, [buffered(1)]).is_err());
+}
+
+/// A pattern's terms with positions start at the range too.
+#[test]
+fn a_pattern_with_positions_keeps_to_its_range() {
+    let mut r = Random(5);
+    let dir = ByteBuffersDirectory::new();
+    let mut buffer = VersionBuffer::new(&writer(&dir)).unwrap();
+    buffer
+        .append((0..60).map(|i| document(&mut r, i)).collect())
+        .unwrap();
+    let request = |terms: Vec<Vec<u8>>, patterns| LiveRequest {
+        fields: vec![LiveFieldRequest {
+            field: "body".to_string(),
+            terms,
+            positions: true,
+            patterns,
+        }],
+    };
+    let prefix = LivePattern::Wildcard(lucene_codecs::wildcard::WildcardPattern::prefix(b"w1"));
+    let by_pattern = request(vec![b"w1".to_vec(), b"w2".to_vec()], vec![prefix]);
+    let mut all = vec![b"w1".to_vec(), b"w2".to_vec()];
+    all.extend((10..20).map(|n| format!("w{n}").into_bytes()));
+    let by_name = request(all, Vec::new());
+    let mut found = 0;
+    for start in 0..60 {
+        let got = buffer.read(start..start + 5, &by_pattern).unwrap();
+        let want = buffer.read(start..start + 5, &by_name).unwrap();
+        assert_eq!(format!("{got:?}"), format!("{want:?}"));
+        for t in &got.fields[0].terms {
+            assert!(t.docs.iter().all(|d| (start..start + 5).contains(&d.0)));
+            found += t.docs.len();
+        }
+    }
+    assert!(found > 0);
 }
 
 /// The buffer's documents are read through the target's fields, so every

@@ -68,7 +68,7 @@ impl ConcurrentIndexWriter<'_> {
                 return Ok(None);
             };
             docs.clear();
-            terms.live_docs_of(uid, 0, &mut docs);
+            terms.live_docs_of(uid, 0..i32::MAX, &mut docs);
             if docs.is_empty() {
                 return Ok(None);
             }

@@ -667,6 +667,21 @@ pub(crate) fn global_term_stats_states(
     Ok(seen.then_some((stats.0, states)))
 }
 
+/// `searcher.collectionStatistics(field)`'s sums, no term counted.
+fn global_field_stats(segments: &[OpenSegment<'_>], field: &str) -> crate::CollectionStats {
+    let mut stats = FieldSums::default();
+    for seg in segments {
+        stats.add_segment(seg);
+        match seg.fields.field(field) {
+            Some(ft) => stats.add_field(ft),
+            None => {
+                stats.add_termless(seg, field);
+            }
+        }
+    }
+    stats.0
+}
+
 /// Sum `sumTotalTermFreq` and `docCount` for one field across every segment and
 /// divide -- Java's `IndexSearcher.fieldStats(field)` feeding
 /// `BM25Similarity.avgFieldLength(FieldStats)`.
@@ -1000,8 +1015,14 @@ fn reader_stats(
                 crate::exec::extended::collect_terms(e, &mut terms);
                 out.terms
                     .extend(terms.into_iter().map(|(f, t)| (f, t, OwnFreqs::default())));
-                if let crate::extended_query::ExtendedQuery::MultiTerm(m) = &**e {
-                    out.multi_term.push(m.clone());
+                match &**e {
+                    crate::extended_query::ExtendedQuery::MultiTerm(m) => {
+                        out.multi_term.push(m.clone());
+                    }
+                    crate::extended_query::ExtendedQuery::Span(q) => {
+                        crate::spans::mask_fields(q, &mut out.fields);
+                    }
+                    _ => {}
                 }
                 for child in e.children() {
                     walk_clause(child, out);
@@ -1102,6 +1123,10 @@ fn reader_stats(
             map.insert_term_states(field, term, stats, states);
         }
     }
+    for field in collected.fields {
+        let stats = global_field_stats(segments, &field);
+        map.insert_field(field, stats);
+    }
     for fuzzy in collected.fuzzy {
         if let Some(stats) = gather_fuzzy(segments, &fuzzy, Some(&mut map))? {
             map.insert_fuzzy(fuzzy, stats);
@@ -1124,6 +1149,8 @@ struct Collected {
     /// `(field, term, the frequencies the query brings)`.
     terms: Vec<(String, Vec<u8>, OwnFreqs)>,
     fuzzy: Vec<crate::FuzzyQuery>,
+    /// Fields scored from whose terms the query need not name: span masks.
+    fields: Vec<String>,
     /// Multi-term queries under a rewrite that needs every segment's terms.
     multi_term: Vec<crate::extended_query::MultiTermQuery>,
 }
@@ -1289,9 +1316,10 @@ fn lone_term_dismax(query: &BooleanQuery) -> bool {
             if d.disjuncts.iter().all(|c| matches!(c, Clause::Term(_))))
 }
 
-/// `query` is one point set query, required or filtering (under any boost or
-/// constant score), and nothing else.
-fn lone_point_set(query: &BooleanQuery) -> bool {
+/// `query` is one point set, span or interval query, required or filtering
+/// (under any boost or constant score), and nothing else: one whose ranked
+/// pass visits every match, there being no bound to skip by.
+pub(crate) fn lone_unbounded_leaf(query: &BooleanQuery) -> bool {
     let mut lone = match (query.must.as_slice(), query.filter.as_slice()) {
         ([c], []) | ([], [c]) => c,
         _ => return false,
@@ -1305,8 +1333,16 @@ fn lone_point_set(query: &BooleanQuery) -> bool {
     }
     query.should.is_empty()
         && query.must_not.is_empty()
-        && matches!(lone, Clause::Extended(e)
-            if matches!(**e, crate::extended_query::ExtendedQuery::PointInSet(_)))
+        && match lone {
+            Clause::Span(_) => true,
+            Clause::Extended(e) => matches!(
+                **e,
+                crate::extended_query::ExtendedQuery::PointInSet(_)
+                    | crate::extended_query::ExtendedQuery::Span(_)
+                    | crate::extended_query::ExtendedQuery::Interval(_)
+            ),
+            _ => false,
+        }
 }
 
 /// The exact number of live matches of `query`, counted without scoring, when
@@ -1393,11 +1429,12 @@ fn plan_exact_count(
     // The ranked pass over a dismax of terms scores every document of each
     // window, as Lucene's DisjunctionMaxBulkScorer does: no skipping pays
     // for the count. A lone point set walks the whole tree to build its
-    // matches before either pass can read one, so a count repeats the walk.
+    // matches before either pass can read one, so a count repeats the walk, and
+    // so do spans and intervals the positions of every candidate.
     // Terms that rarely meet (all required, or enough optional ones) leave
     // both passes walking the same lists to score few documents.
     if lone_term_dismax(query)
-        || lone_point_set(query)
+        || lone_unbounded_leaf(query)
         || crate::slices::independent_term_matches(segments, query).is_some_and(|n| n < min_matches)
     {
         return Ok(None);

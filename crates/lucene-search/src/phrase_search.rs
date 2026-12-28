@@ -370,6 +370,12 @@ pub fn search_phrase_query<C: Collector>(
     let Some(pos_in) = pos_in else {
         return Err(Error::MissingPosInput);
     };
+    if !query.has_implicit_positions() {
+        for (doc, _) in phrase_doc_freqs(field_terms, doc_in, pos_in, pay_in, live_docs, query)? {
+            collector.collect(doc);
+        }
+        return Ok(());
+    }
 
     // Documents first, positions second -- the same order (and for the same
     // reason) as `search_phrase_query_scored_with_stats`: a phrase can only
@@ -580,8 +586,8 @@ pub fn search_phrase_query_scored_with_stats<C: ScoringCollector>(
     // decoded only for the documents that survive it. See `phrase_scorer`.
     // Needs a real `.doc` stream for every term, so a pulsed singleton
     // (`docFreq == 1`, whose one posting lives in the term dictionary) keeps
-    // the eager path below.
-    if let Some(doc_in) = doc_in {
+    // the eager path below, and so do explicit positions.
+    if let Some(doc_in) = doc_in.filter(|_| query.has_implicit_positions()) {
         if states.iter().all(|s| s.stats.doc_freq > 1) {
             let mut cursors = Vec::with_capacity(states.len());
             for state in states {
@@ -724,13 +730,12 @@ pub(crate) fn phrase_doc_freqs(
     // Candidate `k` sits at index `k` in every term's positions, because
     // `wanted` was built from the same candidate list for each term.
     let mut term_positions: Vec<&[i32]> = Vec::with_capacity(per_term_positions.len());
-    // `SloppyPhraseMatcher`'s `rptGroups`, computed once per query -- see
-    // `search_phrase_query`. Unused at `slop == 0`.
-    let repeats = sloppy_phrase::PhraseRepeats::for_phrase(&query.terms);
+    let slots: Vec<Vec<Vec<u8>>> = query.terms.iter().map(|t| vec![t.clone()]).collect();
+    let mut matcher = SlotMatcher::new(&slots, query.positions(), query.slop);
     let mut out = Vec::with_capacity(candidate_docs.len());
     for (k, &doc_id) in candidate_docs.iter().enumerate() {
         term_positions.clear();
-        for t in 0..per_term_positions.len() {
+        for &t in &matcher.order {
             let start = per_term_starts[t][k] as usize;
             let end = per_term_starts[t][k + 1] as usize;
             term_positions.push(&per_term_positions[t][start..end]);
@@ -739,16 +744,90 @@ pub(crate) fn phrase_doc_freqs(
         // `ExactPhraseMatcher`'s match count for `slop == 0`, and
         // `SloppyPhraseMatcher`'s summed `1/(1+matchLength)` otherwise -- not
         // a flat `1` for "matched". See `sloppy_phrase::sloppy_phrase_freq`.
-        let phrase_freq = if query.slop == 0 {
-            phrase_freq_exact(&term_positions) as f32
-        } else {
-            sloppy_phrase::sloppy_phrase_freq(&term_positions, &repeats, query.slop)
-        };
+        let phrase_freq = matcher.freq(&term_positions);
         if phrase_freq != 0.0 {
             out.push((doc_id, phrase_freq));
         }
     }
     Ok(out)
+}
+
+/// `ArrayUtil.timSort(postingsFreqs)` before an `ExactPhraseMatcher`: the
+/// slots by offset, then fewest terms, then those terms sorted. The first of
+/// them leads the matcher. `None` when they stand in that order already, as
+/// they do whenever each offset is past the one before.
+pub(crate) fn exact_slot_order(slots: &[Vec<Vec<u8>>], offsets: &[i32]) -> Option<Vec<usize>> {
+    if offsets.windows(2).all(|w| w[0] < w[1]) {
+        return None;
+    }
+    let mut keyed: Vec<(i32, usize, Vec<&Vec<u8>>, usize)> = slots
+        .iter()
+        .zip(offsets)
+        .enumerate()
+        .map(|(i, (terms, &offset))| {
+            let mut sorted: Vec<&Vec<u8>> = terms.iter().collect();
+            sorted.sort_unstable();
+            (offset, terms.len(), sorted, i)
+        })
+        .collect();
+    keyed.sort_unstable();
+    let order: Vec<usize> = keyed.into_iter().map(|k| k.3).collect();
+    (!order.is_sorted()).then_some(order)
+}
+
+/// A phrase's frequency from each slot's decoded positions in a document.
+struct SlotMatcher {
+    /// The slots in the order [`Self::freq`] takes their positions.
+    order: Vec<usize>,
+    /// Their offsets in that order, unless each is its index.
+    offsets: Option<Vec<i32>>,
+    /// `SloppyPhraseMatcher`'s `rptGroups`; unused at `slop == 0`.
+    repeats: sloppy_phrase::PhraseRepeats,
+    slop: u32,
+    scratch: sloppy_phrase::SloppyScratch,
+    shifted: Vec<Vec<i32>>,
+}
+
+impl SlotMatcher {
+    fn new(slots: &[Vec<Vec<u8>>], offsets: Vec<i32>, slop: u32) -> Self {
+        let order = (slop == 0)
+            .then(|| exact_slot_order(slots, &offsets))
+            .flatten()
+            .unwrap_or_else(|| (0..slots.len()).collect());
+        let repeats = sloppy_phrase::PhraseRepeats::for_multi_phrase_positions(slots, &offsets);
+        let offsets: Vec<i32> = order.iter().map(|&i| offsets[i]).collect();
+        let implicit = (0..).zip(&offsets).all(|(i, &o)| i == o);
+        Self {
+            order,
+            offsets: (!implicit).then_some(offsets),
+            repeats,
+            slop,
+            scratch: sloppy_phrase::SloppyScratch::default(),
+            shifted: Vec::new(),
+        }
+    }
+
+    /// `ExactPhraseMatcher`'s match count, or `SloppyPhraseMatcher`'s summed
+    /// weights; `0` when the phrase is not in the document.
+    fn freq(&mut self, positions: &[&[i32]]) -> f32 {
+        match &self.offsets {
+            Some(offsets) => crate::exec::extended::phrase_freq_at(
+                positions,
+                offsets,
+                &self.repeats,
+                self.slop,
+                &mut self.scratch,
+                &mut self.shifted,
+            ),
+            None if self.slop == 0 => phrase_freq_exact(positions) as f32,
+            None => sloppy_phrase::sloppy_phrase_freq_in(
+                &mut self.scratch,
+                positions,
+                &self.repeats,
+                self.slop,
+            ),
+        }
+    }
 }
 
 /// The documents containing at least one of `terms`, ascending -- one
@@ -960,20 +1039,24 @@ pub(super) fn multi_phrase_hits<C: ScoringCollector>(
     };
 
     // `MultiPhraseWeight`: the idf is summed over every term of every
-    // position, and a term absent from this segment contributes nothing.
+    // position the reader holds, whether or not this segment does.
     // `BM25Similarity.idfExplain(TermStatistics[])` sums in a double and
     // casts once: an `f32` sum of three or more idfs can be an ulp off.
     let mut idf_acc = 0.0f64;
     let mut any_term_present = false;
     for alternatives in &query.term_arrays {
         for term in alternatives {
-            let Some(stats) = field_terms.try_seek_exact(term)? else {
-                continue;
+            let global = global.and_then(|g| g.term(&query.field, term));
+            let local = if global.is_none() || !any_term_present {
+                field_terms.try_seek_exact(term)?
+            } else {
+                None
             };
-            any_term_present = true;
-            let (df, dc) = match global.and_then(|g| g.term(&query.field, term)) {
-                Some(g) => (g.doc_freq, g.doc_count),
-                None => (stats.doc_freq as i64, field_terms.doc_count as i64),
+            any_term_present |= local.is_some();
+            let (df, dc) = match (global, local) {
+                (Some(g), _) if g.doc_freq > 0 => (g.doc_freq, g.doc_count),
+                (None, Some(s)) => (i64::from(s.doc_freq), i64::from(field_terms.doc_count)),
+                _ => continue,
             };
             idf_acc += f64::from(similarity::idf(df, dc));
         }
@@ -1121,24 +1204,17 @@ pub(super) fn multi_phrase_freqs(
         per_slot_starts.push(starts);
     }
 
-    // See `search_phrase_query`'s own binding: `MultiPhraseQuery` slots hold a
-    // *set* of terms each, which is the `hasMultiTermRpts` case of Java's
-    // repeat detection.
-    let repeats = sloppy_phrase::PhraseRepeats::for_multi_phrase(&query.term_arrays);
+    let mut matcher = SlotMatcher::new(&query.term_arrays, query.positions(), query.slop);
 
     let mut slot_positions: Vec<&[i32]> = Vec::with_capacity(slot_count);
     for (k, &doc_id) in candidates.iter().enumerate() {
         slot_positions.clear();
-        for t in 0..per_slot_positions.len() {
+        for &t in &matcher.order {
             let from = per_slot_starts[t][k] as usize;
             let to = per_slot_starts[t][k + 1] as usize;
             slot_positions.push(&per_slot_positions[t][from..to]);
         }
-        let freq = if query.slop == 0 {
-            phrase_freq_exact(&slot_positions) as f32
-        } else {
-            sloppy_phrase::sloppy_phrase_freq(&slot_positions, &repeats, query.slop)
-        };
+        let freq = matcher.freq(&slot_positions);
         if freq == 0.0 {
             continue;
         }

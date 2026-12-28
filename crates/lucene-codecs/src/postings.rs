@@ -1809,16 +1809,15 @@ pub fn read_positions_flat(
     index_options: IndexOptions,
     has_payloads: bool,
 ) -> Result<(Vec<i32>, Vec<u32>)> {
+    // `wire_count`, not `as usize`: a negative `totalTermFreq` sign-extends to
+    // ~2^64 and would read as "fewer occurrences than claimed" below rather
+    // than as the corrupt term dictionary it is. A count the result cannot
+    // hold is refused here too, before anything is decoded.
+    let n = wire_count(total_term_freq, "total_term_freq")?;
+    stream_len(n)?;
     let streams =
         decode_position_streams(pos, pay, meta, total_term_freq, index_options, has_payloads)?;
     let pos_deltas = streams.pos_deltas;
-    // `wire_count`, not `as usize`: a negative `totalTermFreq` sign-extends to
-    // ~2^64 and would make the `idx != n` reconciliation below unsatisfiable
-    // in a way that reads as "fewer occurrences than claimed" rather than as
-    // the corrupt term dictionary it is. `decode_position_streams` rejects it
-    // too, but this file's rule is that the check lives where the value is
-    // used, not two calls away.
-    let n = wire_count(total_term_freq, "total_term_freq")?;
 
     // Capped for the same reason [`decode_position_streams`] caps its own
     // reservations: `n` is `total_term_freq` off disk.

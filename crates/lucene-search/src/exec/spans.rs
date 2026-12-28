@@ -52,10 +52,17 @@ fn sim_inputs(ctx: &LeafContext<'_>, q: &SpanNode) -> Result<Option<SimInputs>> 
         .find(|(f, _)| f == field)
         .map(|(_, t)| t.as_slice())
         .unwrap_or_default();
-    let Some(collection) = super::extended::term_entry(ctx, field, first)?
-        .as_ref()
-        .and_then(super::extended::collection_of)
-    else {
+    let recorded = ctx.global.and_then(|g| g.field(field)).copied();
+    let of_field = match recorded {
+        Some(stats) => Some(stats),
+        None => super::extended::term_entry(ctx, field, first)?,
+    };
+    let collection = of_field.as_ref().and_then(super::extended::collection_of);
+    let collection = match collection {
+        Some(c) => Some(c),
+        None => of_term_fields(ctx, &keys)?,
+    };
+    let Some(collection) = collection else {
         return Ok(None);
     };
     Ok(Some(SimInputs {
@@ -63,6 +70,31 @@ fn sim_inputs(ctx: &LeafContext<'_>, q: &SpanNode) -> Result<Option<SimInputs>> 
         collection,
         terms,
     }))
+}
+
+/// `SpanWeight.collStatsFromTermFields`: the largest of each statistic over
+/// the fields of the terms that have a document, for a query whose own
+/// field no document has.
+fn of_term_fields(
+    ctx: &LeafContext<'_>,
+    keys: &[(String, Vec<u8>)],
+) -> Result<Option<CollectionStatistics>> {
+    let mut out: Option<CollectionStatistics> = None;
+    for (f, t) in keys {
+        let Some(entry) = super::extended::term_entry(ctx, f, t)?.filter(|e| e.doc_freq > 0) else {
+            continue;
+        };
+        let Some(c) = super::extended::collection_of(&entry) else {
+            continue;
+        };
+        out = Some(out.map_or(c, |o| CollectionStatistics {
+            max_doc: o.max_doc.max(c.max_doc),
+            doc_count: o.doc_count.max(c.doc_count),
+            sum_total_term_freq: o.sum_total_term_freq.max(c.sum_total_term_freq),
+            sum_doc_freq: o.sum_doc_freq.max(c.sum_doc_freq),
+        }));
+    }
+    Ok(out)
 }
 
 /// The spans a scorer reads: a payload score query's collect payloads.

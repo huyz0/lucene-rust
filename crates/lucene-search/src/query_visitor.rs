@@ -550,6 +550,12 @@ pub fn visit(clause: &Clause, visitor: &mut dyn QueryVisitor) {
             crate::extended_query::ExtendedQuery::MultiTerm(m) => {
                 visit_source(&m.source, clause, visitor);
             }
+            // `IntervalQuery.visit`
+            crate::extended_query::ExtendedQuery::Interval(q) => {
+                if visitor.accept_field(&q.field) {
+                    visit_intervals(&q.source, &q.field, visitor);
+                }
+            }
             // `IndexOrDocValuesQuery.visit`: both of its queries, as `MUST`
             crate::extended_query::ExtendedQuery::IndexOrDocValues(q) => {
                 with_sub(visitor, Occur::Must, clause, &mut |v| {
@@ -623,20 +629,10 @@ pub fn visit(clause: &Clause, visitor: &mut dyn QueryVisitor) {
     }
 }
 
-/// The field a span query is over (`SpanQuery.getField`).
-fn span_field(s: &SpanQuery) -> Option<&str> {
-    match s {
-        SpanQuery::SpanTerm { field, .. } => Some(field),
-        SpanQuery::SpanNear { clauses, .. } | SpanQuery::SpanOr { clauses } => {
-            clauses.first().and_then(span_field)
-        }
-    }
-}
-
 /// `SpanTermQuery`/`SpanNearQuery`/`SpanOrQuery.visit`. A sub-span's
 /// `Query` is its own [`Clause::Span`].
 fn visit_span(s: &SpanQuery, clause: &Clause, visitor: &mut dyn QueryVisitor) {
-    let Some(field) = span_field(s) else {
+    let Some(field) = crate::exec::span::span_field(s) else {
         return;
     };
     if !visitor.accept_field(field) {
@@ -659,6 +655,67 @@ fn visit_span(s: &SpanQuery, clause: &Clause, visitor: &mut dyn QueryVisitor) {
                 }
             });
         }
+    }
+}
+
+/// `IntervalsSource.visit(field, visitor)`: each source's terms, reported
+/// under an `IntervalQuery` over that source alone.
+fn visit_intervals(
+    source: &crate::intervals::IntervalsSource,
+    field: &str,
+    visitor: &mut dyn QueryVisitor,
+) {
+    use crate::intervals::{IntervalQuery, IntervalsSource as S};
+    let parent = || {
+        Clause::Extended(Box::new(crate::extended_query::ExtendedQuery::Interval(
+            IntervalQuery::new(field, source.clone()),
+        )))
+    };
+    let mut each = |occur, sources: &[&S]| {
+        with_sub(visitor, occur, &parent(), &mut |v| {
+            for s in sources {
+                visit_intervals(s, field, v);
+            }
+        });
+    };
+    match source {
+        S::Term(term) | S::PayloadFilteredTerm { term, .. } => {
+            visitor.consume_terms(&parent(), &[Term::new(field, term.clone())]);
+        }
+        S::MultiTerm { pattern, .. } => visit_source(&pattern.source(field), &parent(), visitor),
+        S::NoMatch(_) => {}
+        S::Block(s) | S::Ordered(s) | S::Unordered(s) => {
+            each(Occur::Must, &s.iter().collect::<Vec<_>>());
+        }
+        S::Disjunction { sources, .. } | S::MinimumShouldMatch { sources, .. } => {
+            each(Occur::Should, &sources.iter().collect::<Vec<_>>());
+        }
+        S::Containing { big: a, small: b }
+        | S::ContainedBy { small: a, big: b }
+        | S::Overlapping {
+            source: a,
+            reference: b,
+        } => each(Occur::Must, &[a, b]),
+        S::NotContaining {
+            minuend,
+            subtrahend,
+        }
+        | S::NotContainedBy {
+            minuend,
+            subtrahend,
+        }
+        | S::NonOverlapping {
+            minuend,
+            subtrahend,
+        } => {
+            each(Occur::Must, &[minuend]);
+            each(Occur::MustNot, &[subtrahend]);
+        }
+        S::Offset { source, .. } => each(Occur::Must, &[source]),
+        S::Repeating { source, .. } | S::Filtered { source, .. } | S::Extended { source, .. } => {
+            visit_intervals(source, field, visitor);
+        }
+        S::FixedField { field, source } => visit_intervals(source, field, visitor),
     }
 }
 

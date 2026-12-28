@@ -187,11 +187,19 @@ impl VersionBuffer {
         // Terms with positions are read here, not from their first document.
         let mut occurrences: Vec<Option<Vec<&[u8]>>> = Vec::new();
         for w in &mut wanted {
-            if self.postings.live_field(w.info.number).is_none() {
+            let Some(runs) = self.postings.live_field(w.info.number) else {
                 continue; // not in the result
-            }
-            let here = w.positions && w.patterns.is_empty();
-            occurrences.push(here.then(|| std::mem::take(&mut w.terms)));
+            };
+            occurrences.push(w.positions.then(|| {
+                let patterns = std::mem::take(&mut w.patterns);
+                let mut terms = std::mem::take(&mut w.terms);
+                if !patterns.is_empty() {
+                    terms.extend(runs.live_matching(|t| patterns.iter().any(|p| p.matches(t))));
+                    terms.sort_unstable();
+                    terms.dedup();
+                }
+                terms
+            }));
         }
         let mut read = read_buffer(&source, &view, &wanted, start)?;
         for (field, terms) in read.fields.iter_mut().zip(occurrences) {
@@ -228,9 +236,6 @@ impl VersionBuffer {
     /// The terms of `field` that any of `patterns` matches, in no order, but
     /// for the first `seen` the field got; and how many it has now. Terms
     /// are only ever added, so a caller that keeps both asks for the rest.
-    ///
-    /// For [`Self::read`] of a term's documents from the first asked for on,
-    /// which with positions a [`LiveFieldRequest::patterns`] does not give.
     pub fn matching(
         &self,
         field: &str,
