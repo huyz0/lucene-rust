@@ -204,6 +204,7 @@ impl IndexingConfig {
         if live_doc_count == 0 {
             return Ok(MergeOutcome::AllDeleted);
         }
+        check_sources_integrity(&opened, &readers)?;
 
         let postings_field_infos = postings_field_infos(&opened);
         let combined_postings = combine_group_postings(&opened, &readers, &postings_field_infos)?;
@@ -1012,7 +1013,7 @@ impl<'a> SourceDocValueLists<'a> {
                                     .iter()
                                     .find(|e| e.field_number == field_number)
                                     .map(|entry| merge::$ty {
-                                        data: data.as_slice(),
+                                        data,
                                         entry: entry.clone(),
                                     })
                             })
@@ -1063,12 +1064,79 @@ impl<'a> SourceDocValueLists<'a> {
     }
 }
 
+/// `checkIntegrity()` on the doc values, points and vectors of every source,
+/// as `DocValuesConsumer.merge`, `PointsWriter.merge` and
+/// `KnnVectorsWriter.merge` call it: opening them checked only the footers'
+/// shape, and the merge writes what it reads under a checksum of its own, so
+/// a damaged byte would never be noticed again. (Stored fields, term vectors,
+/// postings and norms are verified where they are merged.) A source with no
+/// live document contributes nothing and is not read.
+fn check_sources_integrity(
+    opened: &[OpenedSegment],
+    readers: &[stored_fields::StoredFieldsReader<'_>],
+) -> Result<()> {
+    use rayon::prelude::*;
+    let mut files: Vec<&[u8]> = Vec::new();
+    for (o, reader) in opened.iter().zip(readers) {
+        let empty = match &o.live_docs {
+            Some(bits) => bits.cardinality() == 0,
+            None => reader.max_doc() == 0,
+        };
+        if empty {
+            continue;
+        }
+        for &at in &o.doc_values.unverified {
+            files.push(&o.doc_values.columns[at].1);
+        }
+        if let Some((_, kdi, kdd)) = &o.points {
+            files.extend([&kdi[..], kdd]);
+        }
+        for g in &o.vectors {
+            files.push(&g.vec);
+            files.extend(g.graph.iter().map(|(_, vex)| &vex[..]));
+            files.extend(g.quantized.iter().map(|(_, veq)| &veq[..]));
+            if let Some(ivf) = &g.ivf {
+                files.extend([&ivf.postings[..], &ivf.vectors[..]]);
+            }
+        }
+        if let Some((_, _, _, vec, vex)) = &o.retired_vectors {
+            files.extend([&vec[..], vex]);
+        }
+        for q in &o.quantized_vectors {
+            files.extend([&q.vec[..], &q.quantized_data]);
+            files.extend(q.graph.iter().map(|(_, vex)| &vex[..]));
+        }
+    }
+    // In parallel; the failure of the first file in this order is reported.
+    let checked: Vec<lucene_store::Result<u64>> = files
+        .into_par_iter()
+        .map(|file| {
+            let footer = file
+                .len()
+                .saturating_sub(lucene_store::codec_util::FOOTER_LENGTH);
+            lucene_store::codec_util::check_whole_file_footer(file, footer)
+        })
+        .collect();
+    for result in checked {
+        result?;
+    }
+    Ok(())
+}
+
 fn open_norm_metas(opened: &[OpenedSegment]) -> Result<Vec<Option<norms::Norms>>> {
     opened
         .iter()
         .map(|o| match &o.norms {
-            Some((nvm, _)) => {
-                let (_v, meta) = norms::parse_meta(nvm, &o.sci.segment_id, "")?;
+            Some((nvm, nvd)) => {
+                let (version, meta) = norms::parse_meta(nvm, &o.sci.segment_id, "")?;
+                // `Lucene90NormsProducer`'s constructor: a `.nvd` of another
+                // segment has a valid checksum of its own.
+                let data_version = norms::check_data_header_footer(nvd, &o.sci.segment_id, "")?;
+                if data_version != version {
+                    return Err(Error::Store(lucene_store::Error::Corrupted(format!(
+                        "Format versions mismatch: meta={version}, data={data_version}"
+                    ))));
+                }
                 Ok::<_, Error>(Some(meta))
             }
             None => Ok(None),
@@ -1450,8 +1518,9 @@ fn read_source_doc_values(
     seg_files: &[String],
     current_infos: &lucene_codecs::field_infos::FieldInfos,
 ) -> Result<SourceDocValueColumns> {
-    let mut columns: Vec<(doc_values::DocValuesMeta, Vec<u8>)> = Vec::new();
+    let mut columns: Vec<(doc_values::DocValuesMeta, Input)> = Vec::new();
     let mut per_field: Vec<(i32, usize)> = Vec::new();
+    let mut unverified: Vec<usize> = Vec::new();
     // Distinct column locations, so a segment's base pair is read
     // once rather than once per field that lives in it.
     let mut seen: Vec<(i64, String, usize)> = Vec::new();
@@ -1471,7 +1540,7 @@ fn read_source_doc_values(
             per_field.push((field.number, at));
             continue;
         }
-        let Some((meta, data)) = crate::field_updates::read_current_column(
+        let Some((meta, data, unchecked)) = crate::field_updates::read_merge_column(
             seg_dir,
             sci,
             seg_files,
@@ -1486,12 +1555,19 @@ fn read_source_doc_values(
             // `Lucene90DocValuesConsumer.writeValues` does.
             continue;
         };
-        columns.push((meta, data.to_vec()));
-        let at = columns.len().saturating_sub(1);
+        let at = columns.len();
+        columns.push((meta, data));
+        if unchecked {
+            unverified.push(at);
+        }
         seen.push((key.0, key.1, at));
         per_field.push((field.number, at));
     }
-    Ok(SourceDocValueColumns { columns, per_field })
+    Ok(SourceDocValueColumns {
+        columns,
+        per_field,
+        unverified,
+    })
 }
 
 fn open_raw_norms(
