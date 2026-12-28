@@ -542,9 +542,11 @@ macro_rules! knn_query_impl {
     ($t:ident, $elem:ty, $encoding:expr, $variant:ident) => {
         impl $t {
             /// Java's constructor, including its `k < 1` rejection
-            /// (`IllegalArgumentException`, *"k must be at least 1"*).
+            /// (`IllegalArgumentException`, *"k must be at least 1"*) and that
+            /// of a float target with a component that is not finite.
             pub fn new(field: impl Into<String>, target: Vec<$elem>, k: usize) -> Result<Self> {
                 check_k(k)?;
+                TargetElement::check(&target[..])?;
                 Ok(Self {
                     field: field.into(),
                     target,
@@ -1613,10 +1615,7 @@ fn search_leaf(
                     None => {
                         return match ivf_leaf_results(reader, input, resolved, t, plan, None)? {
                             Some(found) => Ok(found),
-                            None => Ok((
-                                exact_float_leaf(input, resolved, t, plan.collector_k.max(1))?,
-                                false,
-                            )),
+                            None => exact_float_leaf(input, resolved, t, plan),
                         };
                     }
                     // A leaf without parents has no results.
@@ -2185,93 +2184,6 @@ const DISK_HNSW_BEAM_WIDTH: usize = 8;
 /// The most a restricted walk's candidate list grows over `collector_k`.
 const DISK_HNSW_MAX_LIST_GROWTH: usize = 8;
 
-/// The exact `k` best live documents the filter passes, best first (the
-/// lower doc on a tie), scored on the leaf's raw vectors.
-fn exact_float_leaf(
-    input: &VectorsInput<'_>,
-    resolved: &ResolvedField,
-    target: &[f32],
-    k: usize,
-) -> Result<LeafHits> {
-    let values = input.flat.float_vector_values(resolved.field_number)?;
-    let similarity = resolved.entry.similarity;
-    let mut scratch = vec![0f32; target.len()];
-    let mut top: std::collections::BinaryHeap<std::cmp::Reverse<(OrdScore, i32)>> =
-        std::collections::BinaryHeap::with_capacity(k.saturating_add(1));
-    let mut offer = |doc: i32, score: f32| {
-        // Ties keep the lower doc: it ranks above a higher one.
-        top.push(std::cmp::Reverse((OrdScore(score), -doc)));
-        if top.len() > k {
-            top.pop();
-        }
-    };
-    let live = |doc: i32| input.live_docs.is_none_or(|l| l.get_doc(doc));
-    match input.filter {
-        // A filter visits only the documents it passes, in doc order, so
-        // the cost follows the filter and not the field: a small tenant's
-        // range of a large segment reads only that range's vectors.
-        Some(filter) => {
-            let mut ords = values.doc_to_ord()?;
-            let mut from = 0usize;
-            while let Some(bit) = filter.next_set_bit(from) {
-                from = bit.saturating_add(1);
-                // A set bit is below `max_doc`, an `i32`.
-                let doc = i32::try_from(bit).unwrap_or(i32::MAX);
-                if !live(doc) {
-                    continue;
-                }
-                if let Some(ord) = ords.ordinal(doc)? {
-                    offer(
-                        doc,
-                        similarity.score(target, values.vector_ref(ord, &mut scratch)?),
-                    );
-                }
-            }
-        }
-        None => {
-            for ord in 0..values.size() {
-                let doc = values.ord_to_doc(ord)?;
-                if live(doc) {
-                    offer(
-                        doc,
-                        similarity.score(target, values.vector_ref(ord, &mut scratch)?),
-                    );
-                }
-            }
-        }
-    }
-    let mut hits: Vec<ScoreDoc> = top
-        .into_iter()
-        .map(|std::cmp::Reverse((OrdScore(score), neg))| ScoreDoc {
-            doc_id: -neg,
-            score,
-        })
-        .collect();
-    hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc_id.cmp(&b.doc_id)));
-    Ok(LeafHits {
-        hits,
-        ords: Vec::new(),
-    })
-}
-
-/// A score ordered by `total_cmp`, for a heap.
-#[derive(Clone, Copy, PartialEq)]
-struct OrdScore(f32);
-
-impl Eq for OrdScore {}
-
-impl PartialOrd for OrdScore {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for OrdScore {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.0.total_cmp(&other.0)
-    }
-}
-
 /// Runs a `KnnFloatVectorQuery` against one already-opened segment, exactly
 /// as `IndexSearcher.search(KnnFloatVectorQuery, k)` does over a single-leaf
 /// reader (`leafProportion == 1`, so `perLeafTopK == k` and the re-entrant
@@ -2295,7 +2207,9 @@ pub fn search_knn_byte_vector_query(
 }
 
 pub(crate) mod direct;
+mod exact_leaf;
 use direct::search_one_segment;
+use exact_leaf::exact_float_leaf;
 
 fn visit_limit<Q: KnnQuery>(query: &Q) -> u64 {
     if query.visited_limit() == 0 {
@@ -3034,7 +2948,25 @@ pub type FloatVectorSimilarityQuery = VectorSimilarityQuery<f32>;
 /// `ByteVectorSimilarityQuery`.
 pub type ByteVectorSimilarityQuery = VectorSimilarityQuery<u8>;
 
-impl<T> VectorSimilarityQuery<T> {
+/// A component of a query vector.
+pub trait TargetElement: Sized {
+    /// `VectorUtil.checkFinite`, for a component that can fail it.
+    fn check(target: &[Self]) -> Result<()>;
+}
+
+impl TargetElement for f32 {
+    fn check(target: &[f32]) -> Result<()> {
+        check_finite(target)
+    }
+}
+
+impl TargetElement for u8 {
+    fn check(_: &[u8]) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl<T: TargetElement> VectorSimilarityQuery<T> {
     /// `AbstractVectorSimilarityQuery.DEFAULT_DECAY`.
     pub const DEFAULT_DECAY: f32 = 0.5;
 
@@ -3061,13 +2993,14 @@ impl<T> VectorSimilarityQuery<T> {
 
     /// `Adaptive(field, target, resultSimilarity, decay)`, the private
     /// constructor's checks: a similarity that is a number, a decay in
-    /// `[0, 1]`.
+    /// `[0, 1]`, and a float target that is finite.
     pub fn new(
         field: impl Into<String>,
         target: Vec<T>,
         result_similarity: f32,
         decay: f32,
     ) -> Result<Self> {
+        T::check(&target)?;
         if result_similarity.is_nan() {
             return Err(Error::InvalidKnnQuery(format!(
                 "resultSimilarity must have a valid value; got {result_similarity}"

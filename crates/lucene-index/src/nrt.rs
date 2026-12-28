@@ -151,6 +151,14 @@ pub(crate) fn segment_keys(segments: &[SegmentCommitInfo]) -> Vec<SegmentKey> {
         .collect()
 }
 
+impl NrtSnapshot {
+    /// Whether this snapshot lists exactly the segments of `infos`, each with
+    /// the same deletes and field updates.
+    pub fn shows(&self, infos: &SegmentInfos) -> bool {
+        segment_keys(&self.segment_infos.segments) == segment_keys(&infos.segments)
+    }
+}
+
 impl IndexWriter<'_> {
     /// `IndexWriter.getReader(applyAllDeletes, writeAllDeletes)`, the
     /// writer's half: flushes every buffered document into a segment

@@ -135,7 +135,7 @@ fn query(spec: &str) -> Result<Box<dyn DocumentQuery>> {
         "boost" => Box::new(Boosted::new(
             query(&a[2..].join(" "))?,
             a[1].parse().unwrap(),
-        )),
+        )?),
         "HalfRange" => Box::new(HalfFloatPoint::new_range_query_nd(
             f,
             &list::<f32>(a[2]),

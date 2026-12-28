@@ -65,7 +65,10 @@ impl DirectoryReader {
         let snapshot = writer.nrt_snapshot(apply_all_deletes, write_all_deletes)?;
         // `doOpenFromWriterNoApplyDeletes`: buffered changes that changed no
         // segment (a delete matching nothing) leave the version as it was.
-        if snapshot.segment_infos.version == self.segment_infos.version {
+        // Another writer may have reached that version with other segments.
+        if snapshot.segment_infos.version == self.segment_infos.version
+            && snapshot.shows(&self.segment_infos)
+        {
             return Ok(None);
         }
         let mut reader = self.reopen_at(writer.directory(), snapshot.segment_infos)?;

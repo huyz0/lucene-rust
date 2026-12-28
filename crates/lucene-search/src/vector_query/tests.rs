@@ -907,21 +907,21 @@ fn filtered_graphs_defer_to_exact_search_when_passing_docs_lack_vectors() {
     }
 }
 
+/// `VectorUtil.checkFinite`: a target that is not finite is refused where
+/// the query is built.
 #[test]
-fn a_float_target_that_is_not_finite_is_refused() {
+fn a_float_target_must_be_finite() {
+    use crate::knn_search::{KnnLeafKind, KnnLeafQuery, KnnTarget};
     for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let q = FloatVectorSimilarityQuery::new("f", vec![0.0, bad], 0.0, 1.0).unwrap();
-        let e = float_vector_similarity_hits(&[], &q).unwrap_err();
-        assert!(
-            e.to_string().contains("non-finite value at vector[1]"),
-            "{e}"
-        );
-        let q = KnnFloatVectorQuery::new("f", vec![bad], 1).unwrap();
-        assert!(search_knn_float_vector_query_multi_segment(&[], &q).is_err());
-        let kind = crate::knn_search::KnnLeafKind::Radial { min_score: 0.0 };
-        let target = crate::knn_search::KnnTarget::Float(vec![bad]);
-        assert!(crate::knn_search::KnnLeafQuery::new("f", target, kind).is_err());
+        let target = || vec![0.5, bad];
+        let top = KnnLeafKind::TopK { k: 1, ef_search: 1 };
+        for e in [
+            KnnFloatVectorQuery::new("v", target(), 1).err(),
+            FloatVectorSimilarityQuery::new("v", target(), 0.5, 0.0).err(),
+            KnnLeafQuery::new("v", KnnTarget::Float(target()), top).err(),
+        ] {
+            let e = e.expect("refused").to_string();
+            assert!(e.contains("non-finite value at vector[1]="), "{e}");
+        }
     }
-    let q = ByteVectorSimilarityQuery::new("f", vec![255u8], 0.0, 1.0).unwrap();
-    assert!(byte_vector_similarity_hits(&[], &q).is_ok());
 }

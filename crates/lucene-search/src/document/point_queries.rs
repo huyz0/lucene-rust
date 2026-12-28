@@ -513,7 +513,7 @@ numeric_field_factories!(
         pivot_distance: i64,
     ) -> Result<Box<dyn DocumentQuery>> {
         let q = super::super::LongDistanceFeatureQuery::new(field, origin, pivot_distance)?;
-        Ok(boxed_boost(Box::new(q), weight))
+        boxed_boost(Box::new(q), weight)
     }
 );
 numeric_field_factories!(
@@ -535,10 +535,13 @@ numeric_field_factories!(
     double_to_sortable_long
 );
 
-pub(crate) fn boxed_boost(q: Box<dyn DocumentQuery>, weight: f32) -> Box<dyn DocumentQuery> {
+pub(crate) fn boxed_boost(
+    q: Box<dyn DocumentQuery>,
+    weight: f32,
+) -> Result<Box<dyn DocumentQuery>> {
     if weight != 1.0 {
-        Box::new(Boosted::new(q, weight))
+        Ok(Box::new(Boosted::new(q, weight)?))
     } else {
-        q
+        Ok(q)
     }
 }

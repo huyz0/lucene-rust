@@ -651,3 +651,84 @@ fn bool_query_minimum_should_match() {
     };
     assert_eq!(docs_of(&none), Vec::<usize>::new());
 }
+
+#[test]
+fn every_parameter_of_a_spatial_source_is_compared() {
+    use super::util::{
+        DistanceToShapeValueSource, PointPrefixTreeFieldCacheProvider,
+        ShapeFieldCacheDistanceValueSource,
+    };
+    use super::vector::DistanceValueSource;
+    use lucene_search::identity::Identity;
+    use lucene_search::values_source::DoubleValuesSource;
+    let (ctx, other) = (geo(), flat());
+    let grid: Arc<dyn SpatialPrefixTree> =
+        Arc::new(QuadPrefixTree::new(Arc::clone(&ctx), 4).unwrap());
+    let provider = |f| {
+        Arc::new(PointPrefixTreeFieldCacheProvider::new(
+            Arc::clone(&grid),
+            f,
+            1,
+        ))
+    };
+    let providers = [provider("a"), provider("b")];
+    let build = || {
+        let mut all = Vec::new();
+        let mut add = |s: &dyn DoubleValuesSource| all.push(Identity::of_values(s));
+        let (p, q) = (|| pt(&ctx, 1.0, 2.0), || pt(&ctx, 2.0, 1.0));
+        for (ctx, field) in [(&ctx, "a"), (&ctx, "b"), (&other, "a")] {
+            let bbox = BBoxStrategy::new_instance(Arc::clone(ctx), field).unwrap();
+            let shapes = || bbox.make_shape_value_source();
+            for (geo_area, by) in [(true, 1.0), (false, 1.0), (true, 2.0)] {
+                add(&ShapeAreaValueSource::new(
+                    shapes(),
+                    Arc::clone(ctx),
+                    geo_area,
+                    by,
+                ));
+            }
+            for (from, by) in [(p(), 1.0), (q(), 1.0), (p(), 2.0)] {
+                add(&DistanceToShapeValueSource::new(
+                    shapes(),
+                    Arc::clone(&from),
+                    by,
+                    ctx,
+                ));
+                let points = PointVectorStrategy::new_instance(Arc::clone(ctx), field).unwrap();
+                add(&DistanceValueSource::new(points, from, by));
+            }
+            for (x, share, side) in [
+                (1.0, 0.5, 0.0),
+                (2.0, 0.5, 0.0),
+                (1.0, 0.2, 0.0),
+                (1.0, 0.5, 1.0),
+            ] {
+                let extent = ctx.rect(0.0, x, 0.0, 1.0).unwrap();
+                add(
+                    &BBoxOverlapRatioValueSource::new(shapes(), true, extent, share, side).unwrap(),
+                );
+            }
+        }
+        for provider in &providers {
+            for (from, by) in [(p(), 1.0), (q(), 1.0), (p(), 2.0)] {
+                let provider = Arc::clone(provider);
+                let ctx = Arc::clone(&ctx);
+                add(&ShapeFieldCacheDistanceValueSource::new(
+                    ctx, provider, from, by,
+                ));
+            }
+        }
+        for v in [1.0, 2.0] {
+            add(&CachingDoubleValueSource::new(constant(v)));
+            add(&ReciprocalDoubleValuesSource::new(v, constant(1.0)));
+        }
+        add(&ReciprocalDoubleValuesSource::new(1.0, constant(2.0)));
+        all
+    };
+    let (once, again) = (build(), build());
+    for (i, a) in once.iter().enumerate() {
+        for (j, b) in again.iter().enumerate() {
+            assert_eq!(a == b, i == j, "entries {i} and {j}: {a:?} and {b:?}");
+        }
+    }
+}

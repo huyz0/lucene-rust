@@ -3,12 +3,18 @@
 use super::Target;
 use crate::{Error, Result};
 
-/// `VectorUtil.checkFinite` of a query's target.
-pub(crate) fn check_finite(target: &[f32]) -> Result<()> {
-    match target.iter().enumerate().find(|(_, v)| !v.is_finite()) {
+/// `VectorUtil.checkFinite(v)`.
+pub(crate) fn check_finite(v: &[f32]) -> Result<()> {
+    // Without a branch per component, so that the check is vectorized.
+    let finite = v.iter().fold(true, |ok, x| ok & x.is_finite());
+    if finite {
+        return Ok(());
+    }
+    match v.iter().position(|x| !x.is_finite()) {
         None => Ok(()),
-        Some((i, v)) => Err(Error::InvalidKnnQuery(format!(
-            "non-finite value at vector[{i}]={v}"
+        Some(i) => Err(Error::InvalidKnnQuery(format!(
+            "non-finite value at vector[{i}]={}",
+            lucene_util::geo::java_float_string(v[i])
         ))),
     }
 }

@@ -298,13 +298,34 @@ impl ScoringCollector for AllHits {
 /// `createWeight(searcher, scoreMode, boost)` passes it down.
 #[derive(Debug)]
 pub struct Boosted {
-    pub query: Box<dyn DocumentQuery>,
-    pub boost: f32,
+    query: Box<dyn DocumentQuery>,
+    boost: f32,
 }
 
 impl Boosted {
-    pub fn new(query: Box<dyn DocumentQuery>, boost: f32) -> Self {
-        Boosted { query, boost }
+    /// `BoostQuery(query, boost)`.
+    ///
+    /// # Errors
+    /// A boost that is negative (`-0.0` included) or not finite, with Java's
+    /// message.
+    pub fn new(query: Box<dyn DocumentQuery>, boost: f32) -> Result<Self> {
+        if !boost.is_finite() || boost.is_sign_negative() {
+            return Err(Error::InvalidQuery(format!(
+                "boost must be a positive float, got {}",
+                lucene_util::geo::java_float_string(boost)
+            )));
+        }
+        Ok(Boosted { query, boost })
+    }
+
+    /// The query boosted.
+    pub fn query(&self) -> &dyn DocumentQuery {
+        &*self.query
+    }
+
+    /// What its scores are multiplied by.
+    pub fn boost(&self) -> f32 {
+        self.boost
     }
 }
 
@@ -333,10 +354,10 @@ impl DocumentQuery for Boosted {
 
     /// `BoostQuery.rewrite`: the inner query rewritten, the boost kept.
     fn rewrite(&self, leaves: &[OpenSegment<'_>]) -> Result<Option<Box<dyn DocumentQuery>>> {
-        Ok(self
-            .query
-            .rewrite(leaves)?
-            .map(|q| Box::new(Boosted::new(q, self.boost)) as Box<dyn DocumentQuery>))
+        Ok(self.query.rewrite(leaves)?.map(|query| {
+            let boost = self.boost;
+            Box::new(Boosted { query, boost }) as Box<dyn DocumentQuery>
+        }))
     }
 
     fn score_leaf(

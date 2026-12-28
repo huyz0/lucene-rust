@@ -82,7 +82,7 @@ const RADIAL_MIN_BEAM: usize = 100;
 
 impl KnnLeafQuery {
     /// The query, checked as Java's constructors check it: `k >= 1`, a
-    /// threshold that is a number.
+    /// threshold that is a number, a float target that is finite.
     pub fn new(field: impl Into<String>, target: KnnTarget, kind: KnnLeafKind) -> Result<Self> {
         match kind {
             KnnLeafKind::TopK { k: 0, .. } => {
@@ -95,8 +95,8 @@ impl KnnLeafQuery {
             }
             _ => {}
         }
-        if let KnnTarget::Float(t) = &target {
-            crate::vector_query::check_finite(t)?;
+        if let KnnTarget::Float(v) = &target {
+            vector_query::check_finite(v)?;
         }
         Ok(Self {
             field: field.into(),

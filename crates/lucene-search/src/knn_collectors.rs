@@ -585,15 +585,20 @@ impl<C: KnnCollect> KnnCollect for AdaptiveBeamCollector<C> {
 impl<C> AdaptiveBeamCollector<C> {
     /// The least score within `1 + slack` times the distance of `kth`.
     fn bound(&self, kth: f32) -> f32 {
+        // No slack is Lucene's own bound, and rounding never raises one
+        // above the score it comes from.
+        if self.slack == 0.0 {
+            return kth;
+        }
         let scale = 1.0 + self.slack;
         if self.euclidean {
             if kth <= 0.0 {
                 return f32::NEG_INFINITY;
             }
             let d = (1.0 / kth - 1.0).max(0.0).sqrt() * scale;
-            1.0 / (1.0 + d * d)
+            (1.0 / (1.0 + d * d)).min(kth)
         } else {
-            1.0 - scale * (1.0 - kth)
+            (1.0 - scale * (1.0 - kth)).min(kth)
         }
     }
 }

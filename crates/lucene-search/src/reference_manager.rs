@@ -141,11 +141,12 @@ impl<G: Send + Sync> ReferenceManager<G> {
     /// `doMaybeRefresh()`, under the refresh lock.
     fn do_maybe_refresh(&self) -> Result<()> {
         let reference = self.acquire()?;
-        for l in self.listeners() {
-            l.before_refresh()?;
-        }
         let mut refreshed = false;
+        // A listener that refuses still ends in `after_refresh` for all.
         let result = (|| {
+            for l in self.listeners() {
+                l.before_refresh()?;
+            }
             if let Some(new) = self.refresher.refresh_if_needed(&reference)? {
                 if Arc::ptr_eq(&new, &reference) {
                     return Err(Error::IllegalState(
@@ -310,6 +311,22 @@ fn find_segments_file<T>(dir: &dyn Directory, mut body: impl FnMut() -> Result<T
     }
 }
 
+/// `SearcherManager.getSearcher(searcherFactory, reader, previousReader)`.
+fn searcher_over<F: SearcherFactory>(
+    factory: &F,
+    reader: DirectoryReader,
+    previous: Option<&F::Searcher>,
+) -> Result<F::Searcher> {
+    let expected = reader.reader_cache_helper().key();
+    let searcher = factory.new_searcher(reader, previous)?;
+    if factory.reader(&searcher).reader_cache_helper().key() != expected {
+        return Err(Error::IllegalState(
+            "SearcherFactory must wrap exactly the provided reader".to_string(),
+        ));
+    }
+    Ok(searcher)
+}
+
 /// `SearcherManager`'s `refreshIfNeeded`.
 struct SearcherRefresher<F> {
     dir: Arc<dyn Directory>,
@@ -331,7 +348,11 @@ impl<F: SearcherFactory> Refresher<F::Searcher> for SearcherRefresher<F> {
         };
         match new {
             None => Ok(None),
-            Some(r) => Ok(Some(Arc::new(self.factory.new_searcher(r, Some(current))?))),
+            Some(r) => Ok(Some(Arc::new(searcher_over(
+                &*self.factory,
+                r,
+                Some(current),
+            )?))),
         }
     }
 }
@@ -355,7 +376,11 @@ impl<F: SearcherFactory> Refresher<F::Searcher> for NrtSearcherRefresher<F> {
             self.write_all_deletes,
         )? {
             None => Ok(None),
-            Some(r) => Ok(Some(Arc::new(self.factory.new_searcher(r, Some(current))?))),
+            Some(r) => Ok(Some(Arc::new(searcher_over(
+                &*self.factory,
+                r,
+                Some(current),
+            )?))),
         }
     }
 }
@@ -404,7 +429,7 @@ impl<F: SearcherFactory + 'static> SearcherManager<F> {
         commits: Box<dyn RefreshCommitSupplier>,
     ) -> Result<Self> {
         let factory = Arc::new(factory);
-        let first = Arc::new(factory.new_searcher(reader, None)?);
+        let first = Arc::new(searcher_over(&*factory, reader, None)?);
         let refresher = SearcherRefresher {
             dir: Arc::clone(&dir),
             factory: Arc::clone(&factory),
@@ -431,7 +456,7 @@ impl<F: SearcherFactory + 'static> SearcherManager<F> {
         let reader =
             DirectoryReader::open_nrt(writer.as_ref(), apply_all_deletes, write_all_deletes)?;
         let factory = Arc::new(factory);
-        let first = Arc::new(factory.new_searcher(reader, None)?);
+        let first = Arc::new(searcher_over(&*factory, reader, None)?);
         let refresher = NrtSearcherRefresher {
             writer: Arc::clone(&writer),
             factory: Arc::clone(&factory),

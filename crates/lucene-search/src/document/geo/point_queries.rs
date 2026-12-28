@@ -113,10 +113,10 @@ fn transpose(r: Relation) -> Relation {
 /// haversine sort key, at a constant score.
 #[derive(Debug, Clone)]
 pub struct LatLonPointDistanceQuery {
-    pub field: String,
-    pub latitude: f64,
-    pub longitude: f64,
-    pub radius_meters: f64,
+    field: String,
+    latitude: f64,
+    longitude: f64,
+    radius_meters: f64,
     /// `createWeight`'s precomputed state.
     weight: DistanceWeight,
 }
@@ -137,6 +137,26 @@ struct DistanceWeight {
 }
 
 impl LatLonPointDistanceQuery {
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// The centre's latitude.
+    pub fn latitude(&self) -> f64 {
+        self.latitude
+    }
+
+    /// The centre's longitude.
+    pub fn longitude(&self) -> f64 {
+        self.longitude
+    }
+
+    /// The radius, in metres.
+    pub fn radius_meters(&self) -> f64 {
+        self.radius_meters
+    }
+
     /// `LatLonPointDistanceQuery(field, latitude, longitude, radiusMeters)`.
     ///
     /// # Errors
@@ -776,9 +796,9 @@ pub(crate) fn spatial_score_leaf<V: SpatialVisitor + ?Sized>(
 /// says -- through `SpatialQuery`'s scorers -- at a constant score.
 #[derive(Debug, Clone)]
 pub struct LatLonPointQuery {
-    pub field: String,
-    pub query_relation: QueryRelation,
-    pub geometries: Vec<LatLonGeometry>,
+    field: String,
+    query_relation: QueryRelation,
+    geometries: Vec<LatLonGeometry>,
     visitor: Arc<LatLonPointVisitor>,
 }
 
@@ -802,6 +822,21 @@ impl std::fmt::Debug for LatLonPointVisitor {
 }
 
 impl LatLonPointQuery {
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// How a matching document relates to the geometries.
+    pub fn query_relation(&self) -> QueryRelation {
+        self.query_relation
+    }
+
+    /// The geometries searched, as given.
+    pub fn geometries(&self) -> &[LatLonGeometry] {
+        &self.geometries
+    }
+
     /// `LatLonPointQuery(field, queryRelation, geometries...)`.
     ///
     /// # Errors
@@ -928,12 +963,22 @@ impl DocumentQuery for LatLonPointQuery {
 /// with a point inside the geometries, at a constant score.
 #[derive(Debug, Clone)]
 pub struct XYPointInGeometryQuery {
-    pub field: String,
-    pub geometries: Vec<XYGeometry>,
+    field: String,
+    geometries: Vec<XYGeometry>,
     tree: Arc<dyn Component2D>,
 }
 
 impl XYPointInGeometryQuery {
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// The geometries searched, as given.
+    pub fn geometries(&self) -> &[XYGeometry] {
+        &self.geometries
+    }
+
     /// `XYPointInGeometryQuery(field, xyGeometries...)`.
     ///
     /// # Errors

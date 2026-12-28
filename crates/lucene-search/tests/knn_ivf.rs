@@ -17,14 +17,16 @@ use lucene_index::index_writer::{
     DocumentVector, ExplicitDocument, IndexWriter, InvertedField, InvertedTerms,
 };
 use lucene_index::segment_info::{IndexSortField, LuceneVersion};
+use lucene_search::collector::ScoringCollector;
 use lucene_search::directory_reader::DirectoryReader;
-use lucene_search::document::search_all;
+use lucene_search::document::{search_all, DocumentQuery};
 use lucene_search::knn_search::{
     knn_top_hits, knn_top_hits_by_segment, knn_top_hits_by_segment_with, knn_top_hits_with,
     KnnLeafKind, KnnLeafQuery, KnnTarget, Probes,
 };
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_store::FsDirectory;
+use lucene_util::fixed_bit_set::FixedBitSet;
 use lucene_util::test_support::TempDir;
 
 const DIM: usize = 16;
@@ -871,4 +873,46 @@ fn a_growing_search_finds_many_hits_that_a_calibrated_one_misses() {
     }
     let [few, grown] = found.map(|n| n as f64 / (10 * k) as f64);
     assert!(grown > 0.95 && few < grown - 0.1, "{few} {grown}");
+}
+
+/// A filter too selective to probe for is scanned exactly, and that scan
+/// ends as the others do when the request is over.
+#[test]
+fn a_stopped_request_ends_the_exact_scan_of_an_ivf_leaf() {
+    use lucene_util::memory::{enter, Scope};
+    let tmp = TempDir::new("knn-ivf-stop");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, ivf());
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    // `rare`'s documents of the first segment.
+    let mut rare = FixedBitSet::new(PER_SEGMENT);
+    (0..PER_SEGMENT).step_by(64).for_each(|d| rare.set(d));
+    let target = KnnTarget::Float(vector(1_000_000));
+    let kind = KnnLeafKind::TopK {
+        k: 10,
+        ef_search: 10,
+    };
+    let query = KnnLeafQuery::new("v", target, kind).unwrap();
+    let count = || {
+        let mut hits = Count(0);
+        query
+            .score_leaf_filtered(&segments[0], 1.0, Some(&rare), &mut hits)
+            .unwrap();
+        hits.0
+    };
+    assert_eq!(count(), 10);
+    let scope = Scope::new("knn", 0, None);
+    scope.cancel();
+    let _entered = enter(scope);
+    assert_eq!(count(), 0);
+}
+
+struct Count(usize);
+
+impl ScoringCollector for Count {
+    fn collect(&mut self, _doc_id: i32, _score: f32) {
+        self.0 += 1;
+    }
 }

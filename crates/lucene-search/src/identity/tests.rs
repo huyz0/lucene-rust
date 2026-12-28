@@ -16,6 +16,7 @@ use crate::function::valuesource::*;
 use crate::function::{
     FunctionMatchQuery, FunctionQuery, FunctionRangeQuery, FunctionScoreQuery, ValueSource,
 };
+use crate::identity::Identity;
 use crate::index_searcher::{IndexSearcher, SegmentNorms};
 use crate::query::{BooleanQuery, Clause, MatchAllDocsQuery, TermQuery};
 use crate::values_source::{self as dvs, DoubleValuesSource};
@@ -307,4 +308,280 @@ fn equal_sources_stay_equal() {
     };
     assert!(crate::function::same_source(&span(0xff), &span(0xff)));
     assert!(!crate::function::same_source(&span(0xff), &span(0xfe)));
+}
+
+/// Builds every list twice: an entry equals its twin and nothing else.
+fn all_differ(build: impl Fn() -> Vec<Identity>) {
+    use std::hash::{BuildHasher, RandomState};
+    let (once, again) = (build(), build());
+    let state = RandomState::new();
+    for (i, a) in once.iter().enumerate() {
+        for (j, b) in again.iter().enumerate() {
+            assert_eq!(a == b, i == j, "entries {i} and {j}: {a:?} and {b:?}");
+        }
+        assert_eq!(state.hash_one(a), state.hash_one(&again[i]), "entry {i}");
+        assert!(a.ram_bytes() > 0);
+    }
+}
+
+#[test]
+fn every_parameter_of_a_function_is_compared() {
+    use crate::function::valuesource::functions::{BoolFn, CompareFn, FloatFn, MultiBoolFn};
+    use NumericSelector::{Max as High, Min as Low};
+    let float_fn = |by: f32| -> Arc<FloatFn> { Arc::new(move |d, v| Ok(v.float_val(d)? + by)) };
+    let bool_fn = |not: bool| -> Arc<BoolFn> { Arc::new(move |d, v| Ok(v.exists(d)? != not)) };
+    let multi_fn = |not: bool| -> Arc<MultiBoolFn> { Arc::new(move |_, _| Ok(not)) };
+    let compare = |not: bool| -> Arc<CompareFn> { Arc::new(move |_, _, _| Ok(not)) };
+    let (floats, bools) = (
+        [float_fn(0.0), float_fn(1.0)],
+        [bool_fn(false), bool_fn(true)],
+    );
+    let (multis, compares) = (
+        [multi_fn(false), multi_fn(true)],
+        [compare(false), compare(true)],
+    );
+    all_differ(|| {
+        let mut all = Vec::new();
+        let mut add = |s: &dyn ValueSource| all.push(Identity::of_function(s));
+        let c = |v: f32| -> Arc<dyn ValueSource> { Arc::new(ConstValueSource::new(v)) };
+        let (x, y) = (|| c(1.0), || c(2.0));
+
+        add(&ConstValueSource::new(1.0));
+        add(&ConstValueSource::new(2.0));
+        add(&DoubleConstValueSource::new(1.0));
+        add(&DoubleConstValueSource::new(2.0));
+        add(&LiteralValueSource::new("a"));
+        add(&LiteralValueSource::new("b"));
+        add(&ConstKnnFloatValueSource::new(vec![1.0]).unwrap());
+        add(&ConstKnnFloatValueSource::new(vec![1.0, 1.0]).unwrap());
+        add(&ConstKnnByteVectorValueSource::new(vec![1]));
+        add(&ConstKnnByteVectorValueSource::new(vec![2]));
+
+        for f in &floats {
+            add(&SimpleFloatFunction::new("f", x(), Arc::clone(f)));
+        }
+        add(&SimpleFloatFunction::new("g", x(), Arc::clone(&floats[0])));
+        add(&SimpleFloatFunction::new("f", y(), Arc::clone(&floats[0])));
+        for (a, b) in [(x(), y()), (y(), x())] {
+            add(&DivFloatFunction::new(Arc::clone(&a), Arc::clone(&b)));
+            add(&PowFloatFunction::new(Arc::clone(&a), Arc::clone(&b)));
+            let list = || vec![Arc::clone(&a), Arc::clone(&b)];
+            add(&SumFloatFunction::new(list()));
+            add(&ProductFloatFunction::new(list()));
+            add(&MaxFloatFunction::new(list()));
+            add(&MinFloatFunction::new(list()));
+            add(&DefFunction::new(list()));
+            add(&VectorValueSource::new(list()));
+        }
+        for (s, m, b) in [
+            (x(), 1.0, 2.0),
+            (y(), 1.0, 2.0),
+            (x(), 2.0, 2.0),
+            (x(), 1.0, 1.0),
+        ] {
+            add(&LinearFloatFunction::new(Arc::clone(&s), m, b));
+            add(&ScaleFloatFunction::new(Arc::clone(&s), m, b));
+            add(&ReciprocalFloatFunction::new(Arc::clone(&s), m, b, 0.0));
+            let map = |target, other| {
+                RangeMapFloatFunction::with_constants(Arc::clone(&s), m, b, target, other)
+            };
+            add(&map(3.0, None));
+            add(&map(4.0, None));
+            add(&map(3.0, Some(4.0)));
+            add(&map(3.0, Some(5.0)));
+        }
+        add(&ReciprocalFloatFunction::new(x(), 1.0, 2.0, 1.0));
+        for f in &bools {
+            add(&SimpleBoolFunction::new("f", x(), Arc::clone(f)));
+        }
+        add(&SimpleBoolFunction::new("g", x(), Arc::clone(&bools[0])));
+        add(&SimpleBoolFunction::new("f", y(), Arc::clone(&bools[0])));
+        for f in &multis {
+            add(&MultiBoolFunction::new("f", vec![x()], Arc::clone(f)));
+        }
+        add(&MultiBoolFunction::new(
+            "g",
+            vec![x()],
+            Arc::clone(&multis[0]),
+        ));
+        add(&MultiBoolFunction::new(
+            "f",
+            vec![x(), x()],
+            Arc::clone(&multis[0]),
+        ));
+        for f in &compares {
+            add(&ComparisonBoolFunction::new(x(), y(), "f", Arc::clone(f)));
+        }
+        add(&ComparisonBoolFunction::new(
+            x(),
+            y(),
+            "g",
+            Arc::clone(&compares[0]),
+        ));
+        add(&ComparisonBoolFunction::new(
+            y(),
+            x(),
+            "f",
+            Arc::clone(&compares[0]),
+        ));
+        add(&IfFunction::new(x(), y(), y()));
+        add(&IfFunction::new(x(), x(), y()));
+        add(&IfFunction::new(y(), y(), y()));
+
+        for f in ["a", "b"] {
+            add(&IntFieldSource::new(f));
+            add(&LongFieldSource::new(f));
+            add(&FloatFieldSource::new(f));
+            add(&DoubleFieldSource::new(f));
+            add(&BytesRefFieldSource::new(f));
+            add(&NormValueSource::new(f));
+            add(&SumTotalTermFreqValueSource::new(f));
+            add(&FloatKnnVectorFieldSource::new(f));
+            add(&ByteKnnVectorFieldSource::new(f));
+            add(&JoinDocFreqValueSource::new(f, "q"));
+            for by in [Low, High] {
+                add(&MultiValuedIntFieldSource::new(f, by));
+                add(&MultiValuedLongFieldSource::new(f, by));
+                add(&MultiValuedFloatFieldSource::new(f, by));
+                add(&MultiValuedDoubleFieldSource::new(f, by));
+            }
+            for by in [SetSelector::Min, SetSelector::MiddleMax] {
+                add(&SortedSetFieldSource::with_selector(f, by));
+            }
+        }
+        add(&JoinDocFreqValueSource::new("a", "b"));
+        for missing in [1u8, 2] {
+            let v = missing;
+            add(&MultiValuedIntFieldSource::with_missing(
+                "a",
+                Low,
+                Some(v.into()),
+            ));
+            add(&MultiValuedLongFieldSource::with_missing(
+                "a",
+                Low,
+                Some(v.into()),
+            ));
+            add(&MultiValuedFloatFieldSource::with_missing(
+                "a",
+                Low,
+                Some(v.into()),
+            ));
+            add(&MultiValuedDoubleFieldSource::with_missing(
+                "a",
+                Low,
+                Some(v.into()),
+            ));
+        }
+        for (n, name) in [(1, "x"), (2, "x"), (1, "y")] {
+            let names = [(n, name.to_string())].into();
+            add(&EnumFieldSource::new(
+                "a",
+                names,
+                [("x".to_string(), 1)].into(),
+            ));
+        }
+        let names = [(1, "x".to_string())].into();
+        add(&EnumFieldSource::new(
+            "a",
+            names,
+            [("x".to_string(), 2)].into(),
+        ));
+
+        let terms: [(&str, &str, &str, &[u8]); 5] = [
+            ("f", "v", "i", b"t"),
+            ("g", "v", "i", b"t"),
+            ("f", "w", "i", b"t"),
+            ("f", "v", "j", b"t"),
+            ("f", "v", "i", b"\xff"),
+        ];
+        for (f, v, i, t) in terms {
+            add(&DocFreqValueSource::new(f, v, i, t));
+            add(&IDFValueSource::new(f, v, i, t));
+            add(&TermFreqValueSource::new(f, v, i, t));
+            add(&TFValueSource::new(f, v, i, t));
+            add(&TotalTermFreqValueSource::new(f, v, i, t));
+        }
+        add(&NumDocsValueSource::new());
+        add(&MaxDocValueSource::new());
+
+        use lucene_codecs::field_infos::VectorSimilarityFunction::{Cosine, Euclidean};
+        for (how, a, b) in [
+            (Cosine, x(), y()),
+            (Euclidean, x(), y()),
+            (Cosine, y(), x()),
+        ] {
+            add(&FloatVectorSimilarityFunction::new(
+                how,
+                Arc::clone(&a),
+                Arc::clone(&b),
+            ));
+            add(&ByteVectorSimilarityFunction::new(how, a, b));
+        }
+        let from = crate::function::from_double_values_source;
+        add(from(dvs::constant(1.0)).as_ref());
+        add(from(dvs::constant(2.0)).as_ref());
+        all
+    });
+}
+
+#[test]
+fn every_parameter_of_a_values_source_is_compared() {
+    use lucene_codecs::field_infos::VectorSimilarityFunction::{Cosine, Euclidean};
+    use reader_functions as r;
+    all_differ(|| {
+        let mut all = Vec::new();
+        let mut add = |s: Arc<dyn DoubleValuesSource>| all.push(Identity::of_values(s.as_ref()));
+        for f in ["a", "b"] {
+            add(dvs::from_double_field(f));
+            add(dvs::from_float_field(f));
+            add(dvs::from_long_field(f));
+            add(dvs::to_double_values_source(dvs::long_from_long_field(f)));
+            for v in [1u8, 2] {
+                add(dvs::float_vector_similarity(f, vec![f32::from(v)]));
+                add(dvs::byte_vector_similarity(f, vec![v]));
+            }
+            for how in [None, Some(Cosine), Some(Euclidean)] {
+                add(dvs::full_precision_float_vector_similarity(
+                    f,
+                    vec![1.0],
+                    how,
+                ));
+            }
+            add(r::sum_doc_freq(f));
+            add(r::doc_count(f));
+            for t in [b"t", b"u"] {
+                add(r::doc_freq(f, t));
+                add(r::total_term_freq(f, t));
+                add(r::term_freq(f, t));
+            }
+        }
+        add(r::max_doc());
+        add(r::num_docs());
+        add(r::num_deleted_docs());
+        add(dvs::scores());
+        for v in [1i16, 2] {
+            add(dvs::constant(f64::from(v)));
+            add(dvs::to_double_values_source(dvs::long_constant(v.into())));
+            let source: Arc<dyn ValueSource> = Arc::new(ConstValueSource::new(v.into()));
+            add(crate::function::as_double_values_source(source));
+        }
+        all
+    });
+    all_differ(|| {
+        let mut all = Vec::new();
+        let mut add = |s: Arc<dyn dvs::LongValuesSource>| all.push(Identity::of_longs(s.as_ref()));
+        for f in ["a", "b"] {
+            add(dvs::long_from_long_field(f));
+            add(r::sum_total_term_freq(f));
+        }
+        for v in [1i16, 2] {
+            add(dvs::long_constant(v.into()));
+            add(dvs::to_long_values_source(dvs::constant(v.into())));
+            add(dvs::to_sortable_long_values_source(dvs::constant(v.into())));
+            let source: Arc<dyn ValueSource> = Arc::new(ConstValueSource::new(v.into()));
+            add(crate::function::as_long_values_source(source));
+        }
+        all
+    });
 }
