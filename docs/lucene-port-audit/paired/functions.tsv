@@ -2156,6 +2156,173 @@ a74-72854	72854		Parse stock native index field name.
 a74-72855	72855		Resolve disk HNSW field reader.
 a74-72856	72856		Resolve Faiss field reader.
 a74-72857	72857		Stock index field name test.
+a75-88289	88289-88301		Scripted stream tokenizer analyzer and failure fixture infrastructure.
+a75-88302	88302-88306	39716	Rich attribute expectation and successful stream checks.
+a75-88307	88307-88318	39716	Individual attribute and final-state mismatch checks.
+a75-88319	88319-88325	39716	Position and graph offset fixtures.
+a75-88326	88326-88329	39716	Stream length and clear attribute failures.
+a75-88330	88330-88332	39748	Reset contract fixtures.
+a75-88333	88333	39770	Attribute factory randomness check.
+a75-88334	88334-88335	39753	Token count checks.
+a75-88336	88336-88340	39757-39758,39762	Random analysis replay writer draws and failure checks.
+a75-88341	88341	39759	Escape fixture.
+a75-88342	88342	39766-39769	Mock tokenizer helpers fixture.
+a75-88343	88343-88344	39773-39776	Graph paths and mismatch fixtures.
+a75-88345	88345	39777	Analyzer display fixture.
+a75-88346	88346	39710-39711,39749	Clear marker and single term fixture.
+a75-88347	88347	39714	Copy clear-check marker via custom clone.
+a75-88348	88348-88350	39709-39711,39715	Clear-called marker consume reset and reflection.
+a75-88351	88351-88362	39716-39735	Expected builder represents overloads using nullable token attribute expectations.
+a75-88363	88363-88365	39716	Select checked attributes seed invalid values and check clear calls.
+a75-88366	88366	39716	Stream assertion traversal and final state with always-present core attributes.
+a75-88367	88367-88368	39736-39747	Analyzer assertion overloads via Expected and UTF16 input length.
+a75-88369	88369	39749	Single term analysis assertion.
+a75-88370	88370	39748	Reset misuse and close behavior adapted to drop-based cleanup.
+a75-88371	88371	39770-39771	Random attribute factory choice names only with fixed Rust attribute storage.
+a75-88372	88372	39753	Count token stream output.
+a75-88373	88373-88374	39750-39752,39754-39757	Default and configured random analysis with repeated seeded runs across threads.
+a75-88375	88375-88376	39757	Random indexing setup and close check using plain temporary directory and analyzer gap stand-in.
+a75-88377	88377	39755,39757-39758	Report analysis failure during unwind.
+a75-88378	88378-88381	39758	Random field settings indexing preanalyzed tokens and checking random documents.
+a75-88382	88382	39757-39758	Rust shared writer lock.
+a75-88383	88383	39759	Escape random analysis input for reporting.
+a75-88384	88384-88387	39760-39762	Character filter variants and analysis consistency replay including injected reader failures.
+a75-88388	88388-88389	39766-39767	Whitespace tokenizer string and reader helpers.
+a75-88390	88390-88391	39768-39769	Keyword tokenizer string and reader helpers.
+a75-88392	88392-88393	39775-39776	Enumerate graph paths from stream or analyzer.
+a75-88394	88394	39772	Sort and render path strings.
+a75-88395	88395-88396	39773-39774	Assert paths against stream or analyzer.
+a75-88397	88397	39777	Analyzer token position rendering.
+a75-88398	88398-88399	39700	Build versioned argument map and inform resource-aware factories.
+a75-88400	88400-88401	39701-39703	Tokenizer factory default and explicit loader variants.
+a75-88402	88402-88403	39704-39706	Token filter factory default and explicit loader variants.
+a75-88404	88404-88405	39707-39708	Character filter factory variants.
+a75-88406	88406-88407	39700-39708	Factory chain and resource setup fixtures.
+a75-88408	88408-88411	39700	Invalid factory argument fixtures.
+a75-88412	88412-88413	39782-39783	Canned tokens with default or explicit final position and offset.
+a75-88414	88414-88415,88419,88423-88424,88427		Rust stream attributes and conditional root projections.
+a75-88416	88416	39786	Replay token attributes.
+a75-88417	88417-88418	39784-39785	Reset index and report final offset and increment.
+a75-88420	88420-88421	39778-39779	Binary term with default or supplied position metadata.
+a75-88422	88422,88425	39780-39781	Create and replay binary stream.
+a75-88426	88426		Explicit binary stream reset with no declared Java override.
+a75-88428	88428-88429	39781,39784,39786	Binary and text replay fixtures.
+a75-88430	88430	39792	Cranky filter creation.
+a75-88431	88431,88434-88437	39793-39796	Inject errors in increment end reset and close.
+a75-88432	88432-88433		Rust input accessors.
+a75-88438	88438-88439	39793-39796	Cranky fault exercise fixtures.
+a75-88440	88440-88441		Lookahead terms and canned input helpers.
+a75-88442	88442	39851	Random lookahead passthrough fixture.
+a75-88443	88443-88444	39835-39838	Graph filter insertion workflow and replay.
+a75-88445	88445	39797-39799	Position bookkeeping fixture.
+a75-88446	88446-88447	39805	Invalid lookahead graph offsets.
+a75-88448	88448		Deliberately invalid insertion hook.
+a75-88449	88449-88450	39806-39807	Inserted consistency and no-op hook fixtures.
+a75-88451	88451	39803-39804,39834,39849	Default position allocation replacing subclass and factory hooks.
+a75-88452	88452-88454	39797-39799	Reset position buffer append state and retrieve next state.
+a75-88455	88455-88456	39802	After-position hook contract and no-op default.
+a75-88457	88457	39800	Lookahead filter construction.
+a75-88458	88458-88460,88469-88470,88475-88476		Rust lookahead input and attribute accessors.
+a75-88461	88461-88462	39801,39805-39806	Capture pending state before insertion peeking or advancement.
+a75-88463	88463	39805	Peek and buffer input positions and offsets.
+a75-88464	88464	39806	Advance across buffered and inserted tokens.
+a75-88465	88465-88466	39807-39808	Inserted token consistency and reset.
+a75-88467	88467	39850	Random peeking after position.
+a75-88468	88468,88471-88472	39848,39851-39852	Seeded random lookahead construction advance and reset.
+a75-88473	88473	39835	Graph insertion hook selects compatible end positions.
+a75-88474	88474,88477-88479	39833,39836-39838	Graph test filter creation token iteration reset and close.
+a75-88480	88480	39813	Default whitespace analyzer.
+a75-88481	88481-88483	39809-39812	Configured automaton lowercasing term filter and custom frequencies.
+a75-88484	88484-88485	39821-39822	Workflow and maximum length options as builder settings.
+a75-88486	88486-88487	39817,39819	Position and offset gap builder settings.
+a75-88488	88488	39816	Test run flags supplied to payload probability choice.
+a75-88489	88489	39809	Bind per-field analyzer reuse at build.
+a75-88490	88490	39816	Stable random payload selection per field.
+a75-88491	88491-88492	39814-39815	Tokenizer and filter components and normalization.
+a75-88493	88493-88494	39818,39820	Per-field gap access.
+a75-88495	88495	39844	Wrap payload analyzer definition.
+a75-88496	88496	39844	Create payload analyzer components.
+a75-88497	88497	39861	Wrap synonym analyzer definition.
+a75-88498	88498	39861	Create synonym analyzer components.
+a75-88499	88499		Analyze text into fixture token list.
+a75-88500	88500	39814-39815,39818,39820	Whitespace lowercase and gap fixtures.
+a75-88501	88501-88502	39812,39816	Payload choice and custom frequency tests.
+a75-88503	88503	39844,39861	Payload and synonym analyzer fixtures.
+a75-88504	88504	39825	Character filter construction with explicit remainder.
+a75-88505	88505	39827,39830	Duplicate selected characters and record offset correction.
+a75-88506	88506-88507		Rust reader accessors.
+a75-88508	88508-88509	39828-39829	Bulk filtered read and offset correction.
+a75-88510	88510-88512	39825,39827,39829	Character repeat rejection and correction fixtures.
+a75-88513	88513		Shared random lock helper for filter fixtures.
+a75-88514	88514-88515	39867-39868	Stop automata correspond to Java static constants outside method declarations.
+a75-88516	88516-88517	39867-39868	Stop filter constructors with optional custom frequency.
+a75-88518	88518-88519,88524-88525,88528-88529,88533-88534,88537-88538,88541-88542,88546-88547		Rust filter input trait accessors.
+a75-88520	88520	39869	Skip filtered terms accumulate positions and apply custom frequency.
+a75-88521	88521-88522	39870-39871	Transfer final gaps and reset accumulated increments.
+a75-88523	88523,88526	39842-39843	Lowercase filter constructor and token normalization.
+a75-88527	88527,88530-88531	39839-39841	Seeded hole injection reset and increments.
+a75-88532	88532,88535	39831-39832	Fixed payload allocation and random filling.
+a75-88536	88536,88539	39891-39892	Variable payload construction and randomized lengths.
+a75-88540	88540,88543-88544	39893-39895	Simple payload sequencing and reset.
+a75-88545	88545,88548-88549	39845-39847	Field-dependent mock payload generation and reset.
+a75-88550	88550-88551		Mock filter pipeline and words fixtures.
+a75-88552	88552-88553	39869-39870	Stop and custom frequency checks.
+a75-88554	88554	39843	Lowercase checks.
+a75-88555	88555	39841	Reproducible hole checks.
+a75-88556	88556	39832,39846,39892,39894	Payload profile fixtures.
+a75-88557	88557-88560	39853-39855,39860	Create reader schedule failures and recognize expected errors.
+a75-88561	88561-88562	39856-39857	Partial reads with failure injection and close.
+a75-88563	88563-88565	39854-39857	Shared reader and error fixtures.
+a75-88566	88566	39862	Synonym filter construction.
+a75-88567	88567-88568	39865-39866	Add synonym with optional restoration.
+a75-88569	88569-88570		Rust input accessors.
+a75-88571	88571-88572	39863-39864	Reset synonym buffer and generate synonyms.
+a75-88573	88573,88577-88578,88580-88582		Tokenization and adversarial reader fixture helpers.
+a75-88574	88574	39880	Whitespace lowercase and UTF16 offsets.
+a75-88575	88575-88576	39878,39885-39889	Workflow check fixtures.
+a75-88579	88579	39881	Malformed surrogate fixture.
+a75-88583	88583-88584	39880	Invalid offset and maximum length fixtures.
+a75-88585	88585-88588	39875,39877	Build static whitespace keyword and simple automata, Java initializers outside method scope.
+a75-88589	88589		Stream state diagnostics.
+a75-88590	88590	39875	Default whitespace tokenizer.
+a75-88591	88591-88592	39873-39874	Tokenizer automaton lowercasing and maximum length, explicit attribute factory constructors separate.
+a75-88593	88593	39767,39769	Convenience input text setup for tokenizers.
+a75-88594	88594	39889	Enable or disable workflow checks.
+a75-88595	88595		Observe workflow state.
+a75-88596	88596-88597	39878-39879	Conditional and unconditional tokenizer failure.
+a75-88598	88598-88599	39881-39882	UTF16 unit and surrogate-aware code point reads.
+a75-88600	88600-88601	39883-39884	Automaton transition and code point normalization.
+a75-88602	88602,88605	39880	Append token text advance and enforce token length.
+a75-88603	88603-88604,88609-88610		Rust tokenizer attributes and trait projections.
+a75-88606	88606-88608,88611	39885-39888	Workflow reset end close and reader transitions.
+a75-88612	88612	39896	Default cleared test token.
+a75-88613	88613,88620	9972	Display term inherited from CharTermAttributeImpl.
+a75-88614	88614-88616	39897-39899	Text offsets and position constructors.
+a75-88617	88617	39908	Snapshot AttributeSource into token rather than reinit from Token.
+a75-88618	88618	10024,39910	Copy token attributes to target.
+a75-88619	88619	39904	Clear token including payload and flags.
+a75-88621	88621	9956,9961	Replace text via empty and append semantics.
+a75-88622	88622-88624	10012-10014	Inherited offset access and validation.
+a75-88625	88625-88626	10015-10016	Inherited token type.
+a75-88627	88627-88630	10008-10011	Inherited position increment and length accessors.
+a75-88631	88631-88632	10017-10018	Inherited term frequency accessors.
+a75-88633	88633-88636	39900-39903	Flags and payload accessors.
+a75-88637	88637	39911	Token attribute reflection.
+a75-88638	88638	39900-39904	Token property and clear fixture.
+a75-88639	88639	39912	Token stream DOT renderer construction.
+a75-88640	88640	39913,39917	Render token graph including inline trailer.
+a75-88641	88641-88643	39914-39916	Write DOT arcs nodes and header.
+a75-88644	88644-88646	39913	Token graph text and offset fixtures.
+a75-88647	88647	39918	Validating filter construction.
+a75-88648	88648-88649	39919,39924	Dump recent tokens for validation failures.
+a75-88650	88650-88651		Rust input accessors.
+a75-88652	88652	39919,39922	Check token graph positions and offsets and retain recent diagnostics.
+a75-88653	88653	39921	Reset validation state.
+a75-88654	88654-88657	39919,39924	Validation and recent token dump fixtures.
+a75-88658	88658-88659	39925	Pair input and output vocabulary lines.
+a75-88660	88660	39926	Tab-separated vocabulary assertions.
+a75-88661	88661-88663	39927-39928	Zip entry loading for paired and tab-separated vocabulary.
+a75-88664	88664-88665	39925-39928	Line and vocabulary fixtures.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -4079,6 +4246,141 @@ b74-87549	87549-87550		Register and construct named directory wrapper.
 b74-87551	87551		Wrapped filesystem integration test.
 b74-87552	87552-87555		Page reader adapter, codec layout and decoding.
 b74-87556	87556		Page reader length fixture.
+b75-92655	92655	43148	Simple automaton minimization.
+b75-92656	92656-92658	43140-43142	Generate parseable regular expressions and random code points.
+b75-92659	92659-92660	43143-43144	Mark transitions leading to accept and sample accepted strings.
+b75-92661	92661-92662	43145-43146	Generate single and composite automata.
+b75-92663	92663-92665	43149-43151	Assert minimal DFA and clean deterministic or nondeterministic states.
+b75-92666	92666-92667	43158-43159	Detached state and slow determinism checks.
+b75-92668	92668-92669	43154-43155	Recursive finite string enumeration.
+b75-92670	92670-92676		Automaton helper and rejection tests.
+b75-92677	92677-92680		Bitset oracle fixtures and cardinality checks.
+b75-92681	92681-92697		Fault-injected bitset and harness self-checks.
+b75-92698	92698-92699	42722	JavaUtilBitSet reference model setup.
+b75-92700	92700-92710	42705,42717-42718	Implement java.util.BitSet growth, flip, set algebra and unbounded scans for test data.
+b75-92711	92711-92714	42725-42727,42730	Reference bitset read, length, set and test-and-set.
+b75-92715	92715-92717	42723-42724,42731	Single, range and full clear.
+b75-92718	92718-92719	42732-42733	Exact and estimated cardinality.
+b75-92720	92720-92722	42734-42736	Reverse and bounded forward bit scans.
+b75-92723	92723-92724	42705-42706	Random sets by cardinality or occupancy.
+b75-92725	92725	42705,42717	Iterate reference model set bits for test construction.
+b75-92726	92726	42707	Compare bit-by-bit through requested length.
+b75-92727	92727	42717-42718	Iterator shape selection for union tests.
+b75-92728	92728-92730	42704,42707,42718	Configure suite copy, optional union dispatch and extra comparison.
+b75-92731	92731-92732	42704,42707	Overridable bitset copy and equality assertions.
+b75-92733	92733-92734	42708-42716,42719-42721	Choose suite size and execute tests in declaration order.
+b75-92735	92735	42708	Cardinality checks.
+b75-92736	92736-92738	42709-42711	Previous, next and bounded set bit checks.
+b75-92739	92739-92740	42712-42713	Set and get-and-set checks.
+b75-92741	92741-92743	42714-42716	Single, range and whole clear checks.
+b75-92744	92744-92745	42717-42718	Random copy representations and union verification.
+b75-92746	92746-92748	42719-42721	Sparse, dense and randomized union entry points.
+b75-92749	92749-92750,92753-92754,92757	42744	Expose nullable iterator and optional bits for candidate document sets.
+b75-92751	92751-92752,92755-92756,92758-92759	42743,42745	Report and independently measure set memory by representation.
+b75-92760	92760-92765	42744,42746-42747	Local reference iterator for traversal, advance and transfer checks.
+b75-92766	92766-92768	42737,42744	Configure and run document set suite with copy and assertion hooks.
+b75-92769	92769	42737,42744	Copy set under test and compare with reference.
+b75-92770	92770-92772	42738-42740	No, one and two bit cases.
+b75-92773	92773	42741	Randomized document set comparison against bitset.
+b75-92774	92774	42742-42743	RAM accounting checks.
+b75-92775	92775-92776	42746-42747	Document transfer and destination bounds.
+b75-92777	92777-92778	42744	Compare nullable iterator, advance and optional bits views.
+b75-92779	92779-92794		Array set fixtures and inconsistent iterator or bitset negative tests.
+b75-92795	92795,92798-92802	43064	Leaf check errors, document limits, live bits and field capability helpers.
+b75-92796	92796-92797	43063-43064	Reader and leaf integrity check orchestration.
+b75-92803	92803	14335	Live document accounting checks.
+b75-92804	92804	14343-14344	Per-reader postings integrity checks.
+b75-92805	92805-92807,92809-92810	14339	Term enumeration, posting order, advance, norms and final term checks.
+b75-92808	92808	14342	Validate impacts against postings.
+b75-92811	92811-92812	14360	Stored field visitor and counts.
+b75-92813	92813-92814	14373-14374	Term vector and posting cross-check.
+b75-92815	92815	14361,14372	Doc-values check dispatch.
+b75-92816	92816	14364	Initial iterator position check.
+b75-92817	92817	14370	Bulk numeric fetch consistency.
+b75-92818	92818-92820	14366-14368	Sorted, sorted-set and sorted-numeric integrity checks.
+b75-92821	92821-92825	14353-14356	Point visitor ordering, bounds and failure reporting.
+b75-92826	92826	14345	Leaf point verification.
+b75-92827	92827	14346,14348-14349	Float and byte vector checks.
+b75-92828	92828	43065	Reader sanity assertions.
+b75-92829	92829-92831		Point verifier and reader check helper tests.
+b75-92832	92832-92833	42748-42749	Construct close guard and assert directory previously closed.
+b75-92834	92834	42749	Drop guard checks close unless already unwinding.
+b75-92835	92835-92837		Close guard tests.
+b75-92838	92838,92840	42751-42752	Render long values and append English words.
+b75-92839	92839	42753	Integer rendering entry.
+b75-92841	92841		Number spelling examples.
+b75-92842	92842-92853		FST tester fixtures for output types, enumeration, lists and mismatches.
+b75-92854	92854-92855	43166-43167	Generate random FST keys.
+b75-92856	92856	43168-43171	Convert input keys to integer sequences by input mode.
+b75-92857	92857	43162	Initialize typed FST test pairs.
+b75-92858	92858	43162	Expose tester pairs.
+b75-92859	92859-92860	43173-43174	Run FST input and walk to a random accepted word.
+b75-92861	92861-92862,92867	43175	Compile and test scalar and list outputs.
+b75-92863	92863-92866	43177	Verify unpruned values, seeks and mixed enumeration.
+b75-92868	92868-92869	43175,43177	Pair position integer conversions.
+b75-92870	92870	42769-42770	Materialize document fields from parsed line.
+b75-92871	92871-92872	42763-42764	Supply committed excerpt and configurable line file.
+b75-92873	92873-92874	42763-42764	Create line document source with default or explicit path.
+b75-92875	92875-92877	42766-42768	Random starting point, open and reset.
+b75-92878	92878	42770	Parse next document and optional sparse fields.
+b75-92879	92879-92881	42767	Buffered line parsing and gzip decompression replace Java I/O helpers.
+b75-92882	92882-92887		Gzip member fixtures, line parsing and seek tests.
+b75-92888	92888-92893,92896-92899		Rust per-test seed derivation and runtime configuration instead of external randomizedtesting runner.
+b75-92894	92894-92895	42789,42793	Current test random stream and name.
+b75-92900	92900-92902	42797,42799,42801	Default random stream count and probability wrappers.
+b75-92903	92903	42853	Generic field through test random stream.
+b75-92904	92904-92905	42847-42849	String, byte and text field convenience calls.
+b75-92906	92906-92908	42968-42969,42973	Reproduction command on failure via Drop and Cargo instead of JUnit listener.
+b75-92909	92909,92911-92912		Environment flags and clock fallback for test stream.
+b75-92910	92910	42779	Default random multiplier by nightly setting.
+b75-92913	92913-92915	42796,42798,42800	Random count, rare and usual probability helpers.
+b75-92916	92916-92917	42854	Per-test field type cache access and reset.
+b75-92918	92918-92919	42854-42855	Randomize field properties and construct typed field value.
+b75-92920	92920-92921	42850-42852	String or byte and text field constructors using explicit random stream.
+b75-92922	92922-92932		Seed, configuration, reproduction and helper tests.
+b75-92933	92933-92935	43068-43069	External randomizedtesting bounded integer and long draws.
+b75-92936	92936		External RandomPicks slice selection.
+b75-92937	92937-92944		Bounded number and selection helper tests.
+b75-92945	92945-92946	42975,42977	String resource loader construction and independent UTF8 input.
+b75-92947	92947-92949		Loader ownership, naming and analysis contract tests.
+b75-92950	92950-92964		Codec, generated data, ordering and ULP helper tests.
+b75-92965	92965-92977		Iterator, directory, byte, postings and hit consistency fixtures.
+b75-92978	92978	43060-43062	Check latest index through CheckIndex.
+b75-92979	92979	43068	Inclusive integer draw.
+b75-92980	92980		JDK RandomGenerator origin-inclusive bound-exclusive draw.
+b75-92981	92981-92982	43069-43070	Long and big integer draws.
+b75-92983	92983-92986	43071-43074	Simple random strings by length or character range.
+b75-92987	92987-92990	43075-43077	UTF16 random Unicode strings and fixed lengths.
+b75-92991	92991-92992	43078-43079	Regexp-like strings.
+b75-92993	92993-92994	43116	Choose acceptable pattern and validate replacement UTF16.
+b75-92995	92995-92996	43080	Generate HTML-like tags and tails.
+b75-92997	92997	43081	Random codepoint recasing.
+b75-92998	92998-93000	43082-43084	Realistic Unicode strings by sampled ranges.
+b75-93001	93001	43085	Fixed UTF8 byte length generation.
+b75-93002	93002-93003	43086-43087	Binary terms by default or supplied length.
+b75-93004	93004	43117	Random analysis string generation.
+b75-93005	93005-93007	43118	Substring sampling and surrogate-aware bounds.
+b75-93008	93008	43077,43118	UTF16 conversion shared by string generators.
+b75-93009	93009		TestUtil.java line 136 STRING_CODEPOINT_COMPARATOR field, no standalone Java declaration.
+b75-93010	93010-93011	43066-43067	Float and double ULP comparison.
+b75-93012	93012	43054	Extract archive files into a directory.
+b75-93013	93013-93015	43055-43057	Sized and unsized iterators and read-only checks.
+b75-93016	93016-93017	43105,43120	Ignore write lock when checking files and copy index to memory.
+b75-93018	93018-93020	43113-43114,43119	Randomized character sequence and byte-string conversion.
+b75-93021	93021	43111-43112	Choose random postings features for docs.
+b75-93022	93022-93024	43109	Compare hit totals, score and field ordering.
+b75-93025	93025	43110	Clone document field values.
+b75-93026	93026	43107	Reduce writer open files through merge settings.
+b75-93027	93027	43058-43059	Wait for concurrent merges.
+b75-93028	93028-93031	43094-43097	Default codec, postings settings and ordinal-capable format selection.
+b75-93032	93032-93033	43098,43104	Default doc values and vector formats.
+b75-93034	93034-93037	43099-43102	Resolve postings and doc-values format by field and codec.
+b75-93038	93038-93045	43088,43090,43092	Delegate writer factories through test codec wrapper.
+b75-93046	93046-93048	43089,43091,43093	Per-field overrides for selected codec format.
+b75-93049	93049-93052	43088,43090,43092	Construct test codec with one format forced for all fields.
+b75-93053	93053-93060	43054	ZipInputStream substitute with local header parsing and archive cursor.
+b75-93061	93061-93065	43054	Zip descriptors, size and CRC checks, inflate and entry iteration.
+b75-93066	93066-93068		Zip fixtures, stored and compressed entry tests.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -6863,6 +7165,157 @@ c74-96119	96119-96121	26441	Encode vectors and queries with packed int4 or int7 
 c74-96122	96122-96126		Score uncertainty margins and centroid-independent bounds.
 c74-96127	96127	26434,26436,26438	Global scalar similarity arithmetic and correction.
 c74-96128	96128-96131		Approximate scores, corrupt state and odd-width packing.
+c75-92076	92076-92080		Filesystem randomization, extras, handles, Windows and virus fixtures.
+c75-92081	92081	43042	Draw suite filesystem behavior, shuffle seed only.
+c75-92082	92082	42037,42838	Seed virus-check wrapper.
+c75-92083	92083	41792,41797,41967,41970,42005,42042	Combined filesystem configuration replaces stacked providers.
+c75-92084	92084-92085		Configuration accessor and handle mutex.
+c75-92086	92086-92087	41798-41799	Inject and recognize extra directory entries.
+c75-92088	92088-92089	41968-41969,41971-41973,42006-42007,42044-42045	Name-based open and close hooks from mock directory, not each channel provider.
+c75-92090	92090		Expose current handle counts.
+c75-92091	92091	42008	Report handles still open.
+c75-92092	92092	41794,41796	Signal suppressed fsync via shared filesystem.
+c75-92093	92093	42039,43123-43124	Detect virus checker state.
+c75-92094	92094-92095,92098	42038,42040,43125-43126	Toggle checker through filesystem and directory hooks.
+c75-92096	92096	42047	Windows open-file deletion guard by path name.
+c75-92097	92097	42041	Extract platform file name for refusal and tracking.
+c75-92099	92099	42041,42048,42050	Combine simulated virus refusal with Windows deletion check.
+c75-92100	92100	42049	Reject move of open source.
+c75-92392	92392-92393	42513-42515	Error classification for EOF and out-of-bounds slices.
+c75-92394	92394	15587	Form segment file names.
+c75-92395	92395	42484-42485	Random source bytes for copy scenarios.
+c75-92396	92396	42518	Reproducible byte pattern for copies.
+c75-92397	92397		Shared file setup.
+c75-92398	92398-92400	42483	Directory factory and optional filesystem faults.
+c75-92401	92401-92402	42484-42485	Copy between test directories.
+c75-92403	92403-92404	42486-42487	Rename and delete scenarios.
+c75-92405	92405-92409	42488-42491	Primitive byte, short, int and long round trips.
+c75-92410	92410-92414	42492-42494	Aligned, unaligned and short little-endian long reads.
+c75-92415	92415-92418	42495-42497	Integer array alignment and underflow.
+c75-92419	92419-92421	42498-42500	Float array alignment and underflow.
+c75-92422	92422-92424	42501-42503	String and variable-width integer round trips.
+c75-92425	92425-92427	42504-42505	Zigzag integer round trips.
+c75-92428	92428-92429	42506-42507	String sets and maps, owned results omit immutability assertion.
+c75-92430	92430	42508	Checksum test.
+c75-92431	92431-92433	42510-42511	Concurrent listing, thread lifetime and creation visibility.
+c75-92434	92434-92436	42512-42514	Seek around EOF and reject overread.
+c75-92437	92437-92438	42515-42516	Invalid slice and missing directory.
+c75-92439	92439-92440	42517,42519	Copy bytes including concurrent path.
+c75-92441	92441	42520	Fsync must not create files.
+c75-92442	92442-92446	42521-42524	Random primitive access over slice input.
+c75-92447	92447-92448	42525-42526	Assert byte content of nested slices.
+c75-92449	92449-92450	42527-42528	Large write and output description tests.
+c75-92451	92451-92452	42531-42532	Temporary creation and existing-name collision.
+c75-92453	92453-92454	42533-42534	End and beyond-end seek tests.
+c75-92455	92455	42535	Pending deletes when filesystem hooks supplied.
+c75-92456	92456-92457	42536-42537	Sorted listing and data types.
+c75-92458	92458-92460	42538-42540	Group vint limits and round trips with u32 inputs.
+c75-92461	92461-92463	42541-42543	Prefetch on full and sliced inputs.
+c75-92464	92464-92467	42549-42552	Base wrapper close and validation state contract.
+c75-92468	92468		Optional mock downcast.
+c75-92469	92469	14516	Index existence by segments prefix.
+c75-92470	92470-92471	42548,42674	Create raw wrapper around owned or shared directory.
+c75-92472	92472	22786	Access wrapped delegate.
+c75-92473	92473		Hold temporary directory owner.
+c75-92474	92474-92477	42549-42552	Raw wrapper check-once close and validation settings.
+c75-92478	92478-92480	22787,22789,22795	Forward listing, input open and length.
+c75-92481	92481-92482	22790-22791	Forward output creation.
+c75-92483	92483-92486	22788,22792-22794	Forward sync, rename, delete and metadata sync.
+c75-92487	92487-92488	22796,22800	Forward locks and pending deletions.
+c75-92489	92489	43125	Forward virus checker disable.
+c75-92490	92490		Expose underlying filesystem path.
+c75-92491	92491	42675	Forward copy between directories.
+c75-92492	92492-92494		Prefix, forwarding and broken-index close fixtures.
+c75-92495	92495	42555	Supply test directory constructor for lock scenarios.
+c75-92496	92496-92499	42556-42559	Basic lock, repeated close and validity lifecycle.
+c75-92500	92500	42560-42561	Concurrent lock acquisition.
+c75-92501	92501-92503	42562,42564,42566-42568	Concurrent writer and searcher lock stress and writer setup.
+c75-92504	92504	42563	Add stress document.
+c75-92505	92505-92508		Stress-check positive and injected failure controls.
+c75-92509	92509	42569	Wrap output and choose corruption offset.
+c75-92510	92510-92511	42571-42572	Close then rewrite temporary file with one bit flipped.
+c75-92512	92512-92513	22819,42574	Forward individual bytes and byte-at-a-time bulk writes.
+c75-92514	92514-92516	22817,42570,42573	Name, position and modified checksum.
+c75-92517	92517-92518		Flip and invalid offset fixtures.
+c75-92519	92519-92527		Unknown commit parser, file union and metadata validation regressions.
+c75-92528	92528		Throttle delay fixture.
+c75-92529	92529-92531	42622	Fault construction and message-based recognition vs Java exception type.
+c75-92532	92532,92538	42622	Evaluate deterministic failure against operation context.
+c75-92533	92533-92534,92537	42622	Reusable armed failure helper, one-shot mode and counter.
+c75-92535	92535-92536	42624-42625	Arm and disarm failure.
+c75-92539	92539-92542	43128-43131,43135-43136	Compute throttle rate, delay and sleep.
+c75-92543	92543,92558		Lock shared directory state.
+c75-92544	92544,92592	42627	Evaluate registered failures in order.
+c75-92545	92545,92573	42587	Compute occupied bytes excluding extras.
+c75-92546	92546	42619	Remove tracked handle.
+c75-92547	92547	42631	Wrapper diagnostic representation.
+c75-92548	92548		Adapt I/O errors.
+c75-92549	92549	17093,42588	Commit generation parsing for unknown-file scan.
+c75-92550	92550	17096-17100,17123,42588	Resolve commit and referenced file sets.
+c75-92551	92551	9095,12177,42588	Dispatch segment metadata by codec for scan.
+c75-92552	92552	15590,17081	Normalize segment-prefixed names.
+c75-92553	92553	17007,17068,17080,42588	Validate file names and combine segment files.
+c75-92554	92554	17100,17132,42588	Cross-check segment version, deletion counts and document total.
+c75-92555	92555-92557	42575-42576	Initialize random state, filesystem hooks and shared delegate.
+c75-92559	92559		Retain temporary directory lifetime.
+c75-92560	92560	22786	Delegate accessor.
+c75-92561	92561		Inspect filesystem hooks.
+c75-92562	92562-92563	42617-42618	Configure and run unreferenced-file assertion at close.
+c75-92564	92564-92566	42579-42581	Disk usage, random missing-file and read-while-writing flags.
+c75-92567	92567-92568	42582-42583	Throttle and slow input configuration.
+c75-92569	92569-92572	42593-42596	Set size cap and track high-water mark.
+c75-92574	92574-92575	42597-42598	Configure open-file delete assertion.
+c75-92576	92576-92579	42599-42602	Read and change write and open fault probabilities.
+c75-92580	92580-92581	42610,42615	Toggle deterministic create and open failures.
+c75-92582	92582	42590	Set damage mode used by corruption loop.
+c75-92583	92583	42626	Register failure.
+c75-92584	92584-92585	42605,42609	Handle counts and open deleted paths.
+c75-92586	92586-92588		Inspect unsynced paths, slow wrapper activity and crash state.
+c75-92589	92589	42608	Occasional scheduler yield.
+c75-92590	92590-92591	42603-42604	Inject probabilistic I/O exceptions.
+c75-92593	92593	42614	Register open handle.
+c75-92594	92594	42612,42665,43127	Attach output tracking and optional throttle.
+c75-92595	92595-92596	42591-42592	Simulate crash and clear status. Held outputs fail later instead of forced close.
+c75-92597	92597-92598	42588	Two-list unknown-file scan without whole-scan monitor.
+c75-92599	92599-92601	42589-42590	Explicit corruption set and randomized damage actions.
+c75-92602	92602-92603	42584-42586,42606	Mutation guard and internal deletion.
+c75-92604	92604-92606	42590	Damage rewrite through temporary files and error handling.
+c75-92607	92607	42667	Full disk partial-write boundary.
+c75-92608	92608-92609	42666,42670-42672,43133-43134	Before and after write interception with errors latched until close.
+c75-92610	92610	42668,43132	Output close checks and delay.
+c75-92611	92611	42620	Output drop bookkeeping and peak usage.
+c75-92612	92612	42621,42636,42698	Input guard release and optional close delay.
+c75-92613	92613	42549,42618	Open handle validation, crash and index checks on explicit close.
+c75-92614	92614-92616	42550-42552	Mock wrapper open state and close check controls.
+c75-92617	92617		Mock downcast.
+c75-92618	92618-92619	42628-42629	List and length through wrapper.
+c75-92620	92620	42616,42635,42699	Open and track input with optional delay, no read and clone interception.
+c75-92621	92621	42636	Close tracked input.
+c75-92622	92622-92623	42611,42613	Create normal and temporary outputs.
+c75-92624	92624	42584	Sync files and retire unsynced entries.
+c75-92625	92625	42585	Guard rename and update tracking.
+c75-92626	92626	42606	Delete with open-file assertions.
+c75-92627	92627	42586	Metadata sync failure hook.
+c75-92628	92628	42630	Lock acquisition.
+c75-92629	92629	22800	Delegate pending deletion lookup.
+c75-92630	92630	43125	Disable virus checking on wrapped storage.
+c75-92631	92631		Filesystem path exposure.
+c75-92632	92632-92633	42843,42861	Choose random core and filesystem implementations.
+c75-92634	92634	42844	Shuffle extension order for file switch directories.
+c75-92635	92635	42798	Rare branch draw.
+c75-92636	92636,92643	43042	Lazy suite filesystem configuration.
+c75-92637	92637	42859	Open filesystem implementation over mock filesystem.
+c75-92638	92638-92639	42844,42860-42861	Choose built-in or switched directory without system-property overrides.
+c75-92640	92640	42846	Optional caching and raw or mock wrapping.
+c75-92641	92641-92642,92644	42846	Convert wrapper variants and allocate per-call factory state.
+c75-92645	92645	42829,42831-42832	Randomized directory entry.
+c75-92646	92646	42833-42835	Mock-only directory entry.
+c75-92647	92647	42839,42845	Build wrapped copy of index files.
+c75-92648	92648-92649	42836-42837,42840,42842	Mock and random filesystem directory entries.
+c75-92650	92650	42830	Optional virus checker over temporary filesystem.
+c75-92651	92651	42843	Build selected filesystem and apply wrapping.
+c75-92652	92652	42845	Match codec file names when copying.
+c75-92653	92653-92654		Codec pattern and shuffle fixtures.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -8594,6 +9047,178 @@ d74-78132	78132-78135		Field statistics live docs and posting transfer.
 d74-78136	78136-78139		Segment assembly and norm defaults.
 d74-78912	78912-78913	20505	Profiling collector and score mode.
 d74-78914	78914-78915		Profile query across segments.
+d75-90642	90642-90646,90667-90670	40382-40386	Geo point indexing and query hooks.
+d75-90647	90647-90648	40380-40381	Quantize geographic coordinates.
+d75-90649	90649	40387	Rectangle oracle.
+d75-90650	90650-90652	40379	Generator size and choice helpers.
+d75-90653	90653-90654,90664	40376-40378	Random size suites.
+d75-90655	90655-90656	40371	Repeated coordinate cases.
+d75-90657	90657-90658	40372	Low cardinality samples.
+d75-90659	90659-90661	40373-40374	One axis fixed.
+d75-90662	90662-90663	40379	Random data generation.
+d75-90665	90665	40375	Multi-valued points.
+d75-90666	90666	40388	Dispatch geo verification.
+d75-90671	90671-90672	40393-40395	Index and compare expected hits.
+d75-90673	90673-90674	40389-40390	Rectangle and distance trials.
+d75-90675	90675-90676	40351-40352	Polygon and geometry draws.
+d75-90677	90677-90678	40391-40392	Polygon and geometry trials.
+d75-90679	90679	40396	Boundary inclusion.
+d75-90680	90680	40403	Equality.
+d75-90681	90681-90683	40397-40399	Distance stress.
+d75-90684	90684-90685	40357,40360,40366-40369	Basic shape queries.
+d75-90686	90686	40353-40356	Extreme invalid and nonfinite indexing.
+d75-90687	90687	40358-40359,40361-40365,40370	Invalid query arguments.
+d75-90688	90688-90689	40404-40415	Small set including dateline cases.
+d75-90690	90690	40416	Narrow polar polygon.
+d75-90691	90691-90700	40417-40421,40456-40459	Override point generator and hook fixtures.
+d75-90701	90701-90705	40447,40455	Error and draw order assertions.
+d75-90706	90706-90710	40417-40421	Cartesian point and geometry generators.
+d75-90711	90711-90714,90737-90740	40456-40459	Verification hooks and random shape checks.
+d75-90715	90715-90718	40447	Generator sizing and missing point selection.
+d75-90719	90719	40455	Verification driver.
+d75-90720	90720-90721,90747	40444-40446	Random suite sizes.
+d75-90722	90722-90725	40439-40442	Repetition cardinality and constant axes.
+d75-90726	90726	40447	Random data generation.
+d75-90727	90727-90728	40453-40454	Containment and distance oracles.
+d75-90729	90729-90733,90742-90745	40448-40452	Point and query hooks.
+d75-90734	90734-90735	40460-40462	Index and compare hits.
+d75-90736	90736,90741	40455	Trial counts and query driver.
+d75-90746	90746	40470	Query equality.
+d75-90748	90748	40443	Multi-valued points.
+d75-90749	90749	40463	Boundary inclusion.
+d75-90750	90750-90752	40464-40466	Distance stress.
+d75-90753	90753	40425,40428,40434-40437	Basic shape predicates.
+d75-90754	90754	40422-40424	Extreme and nonfinite indexing.
+d75-90755	90755	40426-40427,40429-40433,40438	Invalid query arguments.
+d75-90756	90756-90757	40471-40480	Small dataset suite.
+d75-90758	90758-90761	40497-40499	Biased latitude longitude draws and float stepping.
+d75-90762	90762-90764	40508-40509,40515	Dateline and ordinary boxes.
+d75-90765	90765-90766,90783	40513	Radius and circle generation.
+d75-90767	90767-90770	40500-40503	Extrema and coordinate validation.
+d75-90771	90771-90774	40500-40503	Near and bounded coordinates.
+d75-90775	90775-90778	40504-40507	Points near lines and shapes and nearby boxes.
+d75-90779	90779	40519	Random index helper.
+d75-90780	90780-90782	40510-40512	Regular polygon point and line.
+d75-90784	90784-90787	40514,40516-40518	Random box triangle and irregular polygons.
+d75-90788	90788	40521	Slow geographic containment.
+d75-90789	90789-90794		Edge inclusion signed zero invalid anchors and holes.
+d75-90795	90795-90796	40393,40460	Shared point index construction.
+d75-90797	90797-90799	40394-40395,40461-40462	Search count and error checks.
+d75-90800	90800	40359,40427	Invalid inputs assertion.
+d75-90801	90801-90802	40404,40471	Small set document and query helpers.
+d75-90803	90803-90804	40403,40470	Query equivalence and no hits helpers.
+d75-90805	90805-90808	40533-40534	Float bias and fuzz draws.
+d75-90809	90809-90811	40525,40527,40529	Box point circle generators.
+d75-90812	90812-90814	40524,40530-40531	Box and irregular polygons.
+d75-90815	90815-90816	40526,40532	Line and regular polygon construction.
+d75-90817	90817-90818	40535	Slow XY containment and extrema.
+d75-90819	90819-90821		Scripted float draws invalid polygon and NaN tests.
+d75-92101	92101	42066-42067	Wrap collector.
+d75-92102	92102-92103	42068-42069	Validate document order on collect.
+d75-92104	92104-92110	42068-42071	Forward pruning score mode hit counts and range callbacks.
+d75-92111	92111	42072-42075	Asserting searcher constructors.
+d75-92112	92112-92114	42076,42078	Searcher access guard and collector path.
+d75-92115	92115	42077	Assert rewrite.
+d75-92116	92116	42078	Search through guarded execution.
+d75-92117	92117-92118	42076	Count and explain with assertions installed.
+d75-92119	92119-92122	42103-42106	Wrap matches field iterator and submatches.
+d75-92123	92123-92124	42107	Rust named and termless detection.
+d75-92125	92125-92127	42108-42109	Iterator construction state and stepping.
+d75-92128	92128-92133	42110-42115	Positions offsets child iterator and query.
+d75-92134	92134-92135	42163-42164	Random documents and field creation.
+d75-92136	92136-92140	42163	Explanation corpus and searcher setup.
+d75-92141	92141-92143	42165-42167	Query checks and expected documents.
+d75-92144	92144-92146	42168-42170	Term alternatives optional and required clauses.
+d75-92147	92147		ID lookup and sorting fixture.
+d75-92148	92148-92155,92157-92163	42189-42198	Range dimensions endpoints and relation predicates.
+d75-92156	92156	42189-42198	Ordered range support.
+d75-92164	92164-92166	42171-42176	Range field query factories and input generator.
+d75-92167	92167-92169	42177	Dimension and suite sizing.
+d75-92170	92170-92175	42178-42183	Size multiplicity and cardinality cases.
+d75-92176	92176-92177	42184-42186	Generate ranges and verify hits.
+d75-92178	92178-92179	42187-42188	Expected and bounding box oracles.
+d75-92180	92180	42199	Wrapper entry delegates scorer mechanics to search crate.
+d75-92181	92181	42201-42202	Equality fixture.
+d75-92182	92182-92186	42220-42223	Bulk source contract and score acquisition.
+d75-92187	92187-92189		Buffer configuration error format and chaining.
+d75-92190	92190	42220	Buffer and cursor construction.
+d75-92191	92191-92195	42224-42227,42231	Iterator score upper bound doc and cost.
+d75-92196	92196		Borrow underlying bulk source.
+d75-92197	92197-92198	42229-42230	ac04e49f8 explains first remaining hit check before binary search on increasing docs. Rust 180-211 vs Java 105-117. Constant sequential probe, extra comparison on misses. No timing credit.
+d75-92199	92199-92200	42221-42223	Refill with scores delivered directly.
+d75-92201	92201-92202		Empty bulk source cost and score fixture.
+d75-92203	92203-92204		Empty source and invalid sizes.
+d75-92205	92205-92207	42296-42299	Fixed bit set collector capture and scoring.
+d75-92208	92208	42300-42302	Collect all hits without manager split.
+d75-92209	92209	42232	Check nonmatching explanations.
+d75-92210	92210	42233-42240	Compare collector hit sets.
+d75-92211	92211-92214	42241-42244	Hit IDs query and score comparisons.
+d75-92215	92215-92216	42245-42246	Hit and top doc rendering.
+d75-92217	92217	42247-42250,42263-42268	Check explanations after hit collection.
+d75-92218	92218	42251-42253,42269-42272	Check matches after hit collection.
+d75-92219	92219-92223	42254	Explanation tree arithmetic tolerance and ULP.
+d75-92224	92224-92227	42273-42275	Top score and max score checks.
+d75-92228	92228		Special float tolerance fixture.
+d75-92229	92229	42276	Wrapper construction with scorer policy in search crate.
+d75-92230	92230-92231	42287-42288	Count collector and tally.
+d75-92232	92232,92236-92238	42293-42295	Manager creation and wrapping reduction.
+d75-92233	92233-92235	42289-42292	Count callbacks and scoring mode.
+d75-92239	92239-92240		Repeated docs and overflow assertions.
+d75-92241	92241-92242	42314,42317	Term match value and rendering.
+d75-92243	92243-92246	42303,42305	Match fixture indexing searcher and lookup.
+d75-92247	92247-92248	42306-42307	Matches and label counts.
+d75-92249	92249-92252	42309-42312	Missing positions submatches leaves and term checks.
+d75-92253	92253-92254	42308,42313	Field and term checks.
+d75-92255	92255-92259	42873-42877	Choose and configure randomized searcher and slices.
+d75-92260	92260-92261		Branch selection and large segment slicing.
+d75-92262	92262-92264	42318-42319,42324-42325	Equality and inequality checks.
+d75-92265	92265	42326	Explanation validation.
+d75-92266	92266-92267	42327-42328	Run checks with optional reader wrapping.
+d75-92268	92268-92269	42329-42330	Wrap underlying reader with empty padding.
+d75-92270	92270	42356-42357	Per leaf reference hits.
+d75-92271	92271	42358	Segment end bound.
+d75-92272	92272-92273	42356,42359-42360	Check skip and document score.
+d75-92274	92274	42357	First advance check.
+d75-92275	92275-92276	42363,42365	Bulk skip hit capture.
+d75-92277	92277	42361	Bulk scorer skip validation.
+d75-92278	92278-92282	42366-42372	Count validation and batch callbacks.
+d75-92283	92283-92284		Batched counts and end violation assertions.
+d75-92285	92285-92286	42398-42399	Scorer dispatch construction.
+d75-92287	92287-92293	42400	Configuration accessors for similarity slices and timeout.
+d75-92294	92294-92302	42400-42404	Search entry points using explicit scorer dispatch in core.
+d75-92303	92303-92305		Collector and owned configuration test.
+d75-92306	92306-92308	42407-42409	Random chars field content and term.
+d75-92309	92309-92310	42410,42416	Random filter and filtered query.
+d75-92311	92311-92317	42405	Corpus setup deletions and searcher access.
+d75-92318	92318	42412-42415	Filter trial count.
+d75-92319	92319-92321	42411-42413	Set equality and filtered subset.
+d75-92322	92322-92325	42414-42416	Compare scores and filter runs.
+d75-92326	92326-92328	42417	Shard errors and lock handling.
+d75-92329	92329-92330	42424	Local and composite searcher access.
+d75-92331	92331-92333	42434-42436	Node setup and versions.
+d75-92334	92334-92335	42421,42443	Start nodes and broadcast reopen.
+d75-92336	92336-92337	42437,42439	Acquire current or pinned searcher.
+d75-92338	92338-92340	42422-42423	Node search and term statistics.
+d75-92341	92341-92342	42440,42442	Reopen and background mutations.
+d75-92343	92343-92345	42424	Shard reader node and local access.
+d75-92346	92346	42425	Shard query rewrite.
+d75-92347	92347-92349	42429,42431,42433	Local top hits pagination and sorting.
+d75-92350	92350-92353	42428,42430,42432	Distributed fanout and merge.
+d75-92354	92354-92355	42426-42427	Aggregate term and collection statistics.
+d75-92356	92356-92359	42445-42448	Asserting similarity norm and scorer setup.
+d75-92360	92360-92361	42445,42453	Shared handle and display name.
+d75-92362	92362-92364	42449-42452	Single and bulk scoring and explanation.
+d75-92365	92365-92367	42462	Similarity pool shuffle and initialization.
+d75-92368	92368-92371	42463	Field selection and query normalization choice.
+d75-92372	92372-92374	42463-42464	Delegate norms scores and name.
+d75-92375	92375-92376	42457-42458	Corpus and term statistics.
+d75-92377	92377-92379	42459	Random scoring and frequency.
+d75-92380	92380-92381	42460	Scoring validation and bounded draws.
+d75-92382	92382	42461	Bulk score checks.
+d75-92383	92383	42405	Fixed layout corpus fixture.
+d75-92384	92384-92386	41668-41673	Random index writing for search fixtures.
+d75-92387	92387-92389	41695,41701	Read back segments and numeric values.
+d75-92390	92390-92391	42163,42405	Open searcher for fixture or custom similarity.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

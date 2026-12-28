@@ -745,8 +745,8 @@ j-base42-map-update	Jc12ac804a2	9659-9663		Rc189b72570
 j-base42-map-views	Jc12ac804a2	9671-9678		
 j-base42-packed	Jb6d81b19fd	10021-10023		Rb741952030
 j-base42-set-frozen	J8d93cc97e1	9729,9732		
-j-base42-term-append	J47ffcbc16c	9961-9967		Rb741952030
-j-base42-term-init	J47ffcbc16c	9950,9953-9956		Rb741952030
+j-base42-term-append	J47ffcbc16c	9962-9967	9961	Rb741952030
+j-base42-term-init	J47ffcbc16c	9950,9953-9955	9956	Rb741952030
 j-base42-term-sub	J47ffcbc16c	9959-9960		Rb741952030
 j-base42-term-value	J47ffcbc16c	9968-9971		Rb741952030
 j-bdw35-buffer	J1827898cbf	14195,14199		R52ae5a5344
@@ -986,7 +986,7 @@ j-capq-scheduling	Jeb3b32389c	14439-14440		R07c442b4e2
 j-cie-access	J20fb8fa145	14493-14494		
 j-cie-corruption	J20fb8fa145	14487-14492		Rd77842dd92
 j-cix-arguments	J7a05ed3080	14376-14383,14386		
-j-cix-bulk	J7a05ed3080	14370-14371		R95282332d6
+j-cix-bulk	J7a05ed3080	14371	14370	R95282332d6
 j-cix-errors	J7a05ed3080	14390-14391		R95282332d6
 j-cix-estimate	J7a05ed3080	14357-14359		
 j-cix-life	J7a05ed3080	14313-14316		R95282332d6
@@ -3251,7 +3251,7 @@ j-r35-dir-commit	Jdaa3ed2bcd	14527		R18079d0ebc
 j-r35-dir-construct	Jdaa3ed2bcd	14517		R18079d0ebc
 j-r35-dir-directory	Jdaa3ed2bcd	14518		
 j-r35-dir-executor	Jdaa3ed2bcd	14520,14522		R18079d0ebc
-j-r35-dir-exists	Jdaa3ed2bcd	14516		
+j-r35-dir-exists	Jdaa3ed2bcd		14516	
 j-r35-dir-nrt	Jdaa3ed2bcd	14523		R6a908724aa
 j-r35-dir-open	Jdaa3ed2bcd	14505-14506		R18079d0ebc,R6a908724aa
 j-r35-dir-version	Jdaa3ed2bcd		14525-14526	R18079d0ebc,R25ccb0713e,R6a908724aa

@@ -1,5 +1,5 @@
 subsystem	scope	queue	forward	parallel	partial	unresolved	unassigned	overlap
-analysis	port	3723	2576	69	465	613	0	3
+analysis	port	3723	2578	69	463	613	0	5
 analysis-icu	port	129	114	0	15	0	0	0
 analysis-kuromoji	port	322	264	0	15	43	0	0
 analysis-morfologik	port	32	24	0	8	0	0	0
@@ -21,7 +21,7 @@ fst	port	368	267	0	58	43	0	0
 geo	port	427	399	0	0	28	0	0
 grouping	port	265	233	0	17	15	0	0
 highlighter	port	860	735	3	62	60	0	1
-index	port	3996	2328	128	925	615	0	96
+index	port	3996	2330	128	924	614	0	98
 join	port	470	365	6	39	60	0	147
 memory	port	202	160	0	31	11	0	0
 misc	port	364	262	9	40	53	0	0
@@ -37,7 +37,7 @@ spatial-extras	port	792	660	14	30	88	0	8
 spatial3d	port	1307	1123	45	83	56	0	0
 store	port	671	312	3	295	61	0	4
 suggest	port	625	526	0	42	57	0	0
-test-framework	harness	3549	68	0	0	0	3481	0
+test-framework	harness	3549	1041	0	0	0	2508	0
 tools	tool	1463	0	0	0	0	1463	0
 util	port	2257	617	3	356	1281	0	1
 vector-search	port	1169	665	21	306	177	0	171

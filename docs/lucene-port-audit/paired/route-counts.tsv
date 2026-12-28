@@ -2,7 +2,7 @@ subsystem	scope	split	slice	group	span	unrouted	scanned_split	scanned_slice	scan
 aggregations	extension	466	0	0	0	0	0	0	0	0	0
 aggregations	harness	0	0	0	0	125	0	0	0	0	0
 analysis	harness	0	2	0	8	377	0	0	0	8	0
-analysis	port	6223	11	0	0	1136	138	6	0	0	0
+analysis	port	6225	11	0	0	1134	138	6	0	0	0
 analysis-icu	harness	0	0	0	0	20	0	0	0	0	0
 analysis-icu	port	1194	0	0	0	15	0	0	0	0	0
 analysis-kuromoji	port	569	1	0	0	57	0	0	0	0	0
@@ -48,7 +48,7 @@ highlighter	harness	0	0	0	0	164	0	0	0	0	0
 highlighter	port	1561	0	0	0	125	0	0	0	0	0
 index	extension	697	0	0	0	0	367	0	0	0	0
 index	harness	12	2	0	1936	36	12	2	0	1936	17
-index	port	5672	1060	0	153	455	4676	1009	0	34	0
+index	port	5674	1058	0	153	455	4678	1007	0	34	0
 inference	harness	0	0	0	0	62	0	0	0	0	0
 inference	integration	230	0	0	0	0	0	0	0	0	0
 join	harness	0	0	0	53	2	0	0	0	53	2
@@ -91,7 +91,7 @@ store	harness	0	1	0	466	23	0	1	0	466	10
 store	port	851	5	0	33	321	539	0	0	0	0
 suggest	harness	0	0	0	30	54	0	0	0	30	0
 suggest	port	1193	1	0	0	98	32	0	0	0	0
-test-framework	harness	68	34	0	117	8107	0	0	0	0	0
+test-framework	harness	2588	33	0	70	5635	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
