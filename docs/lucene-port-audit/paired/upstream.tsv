@@ -1,7 +1,22 @@
 area	java	rust	relation	basis
+j-104post-cost	11028		unresolved	Doc frequency cost. Search ownership open.
+j-104post-integrity	11038	54951,86202	partial	Full doc, pos and pay check vs footer framing at open. Separate callers open.
+j-104post-life	10990,11039		unresolved	Close and file presence display.
+j-104post-prefetch	11036		unresolved	Doc start pointer prefetch.
+j-90points-factory	11680-11683	54648,54761	partial	Versioned factories vs open and writing.
+j-90points-version	11684	54650,54752	partial	BKD version map vs bounds and write constants.
+j-bdw35-buffer	14195,14199	66108,66110	partial	Java:59–78,117 buffered byte writer and DV accessor vs index_writer:9463–9481,9546–9574 collected dense or sparse byte columns.
+j-bdw35-memory	14197		unresolved	Java:100 charges writer storage delta. No binary column-specific buffered counter located.
+j-bdw35-reader	14202-14210		unresolved	Java:170–225 buffered forward binary reader over lengths and presence set. Rust binary columns passed directly to encoding. Segment reader is persisted path.
+j-bdw35-sorted	14218	65895,66108	partial	Java:280 BinaryDVs sorted holder vs index_writer:2241–2255 whole-document permutation before binary column creation.
 j-bfu34-add	14186-14189	64672,64990,65821	partial	Java:76–99 append bytes and store offset and length vs staging cloned binary values and applying binary round. Unsupported numeric overload separate.
 j-bfu34-cursor	14182-14185	52533	partial	Java:41–70 bytes builder slice by offsets and lengths vs direct owned optional byte values in binary rewrite. No offset cursor.
 j-bfu34-storage	14190-14192,14194		unresolved	Java:101–126,134–143 parallel offset and length swaps, page resizing and memory count. No such paged storage located.
+j-blockstats	10868-10873		unresolved	Diagnostic block traversal counters and summary.
+j-blockterms-close	8182		unresolved	Index and postings cleanup. Ownership scope open.
+j-blockterms-impacts	8205	50981	partial	Postings access vs separate impacts contract.
+j-blockterms-key	8175-8179		unresolved	Field and deep-copied term equality, clone and hash helper. Consumers uncertain.
+j-blockterms-size	8187		unresolved	Field reader fixed memory reporting.
 j-bloom-close	8430		unresolved	193–196 delegate producer close. Rust ownership handles release without matched explicit callback.
 j-bloom-flags	8440-8443	51276-51277,51649	partial	259–274 forward features vs delegate options and payload flag.
 j-bloom-intersect	8434	51294-51295,51649	partial	226–230 delegate intersection vs accessing underlying dictionary. No Bloom pruning promised.
@@ -9,12 +24,48 @@ j-bloom-lazy	8446-8449	51249,51651-51652	partial	294–316 reset lazy enum, allo
 j-bloom-postings	8456-8459	51252,51259,51652	partial	363–379 delegated term frequencies, postings and impacts vs raw iterator. Impacts unresolved.
 j-bloom-preference	8460-8461	51648,51651	partial	385 prefer exact and diagnostic display. Rust offers filtered exact but no matching preference hint here.
 j-bloom-seek	8452-8455	51251,51255-51256,51652	partial	343–358 delegate ceiling, ordinal seek, term and ord. Rust text seek exposed. Ordinal coverage open.
+j-bu35-clear	14235	62881	partial	Java:223 reset term storage vs buffered_updates:406 clear_delete_terms.
+j-bu35-inspect	14236-14239,14245	62879,62882-62884	partial	Java:230–268,315 key set, size and iteration vs direct map access and sorted freeze. No visitor API located.
+j-bu35-new	14222,14232,14244	62874-62876	partial	Java:79,188,304 nested pooled field maps vs buffered_updates:286–342 default HashMap of Arc terms and limits.
+j-bu35-put	14246-14247	62874-62876	partial	Java:325–350 hash lookup and limit put vs Rust direct map and maximum limit on revisit.
+j-bu35-storage	14241-14242	62867,62902	partial	Java:275–283 shared byte pool and memory count vs per-term and global estimates, no equivalent pool getter.
+j-bu35-text	14223,14243		unresolved	Java buffer and deleted-term diagnostic strings. Rust derives Debug without corresponding summaries.
+j-bus35-before-merge	14259	66140,66146	partial	Java:178 waits for matching pending deletes vs writer applies packets and begin_merge:10534 asserts none remain.
+j-bus35-finished	14255-14256,14258,14266-14270		unresolved	Java:139–170,323–end tracks gaps until contiguous completion. Rust buffered_updates:573–659 increments next_gen and drains packets without equivalent tracker.
+j-bus35-memory	14253		unresolved	Java:112 stream packet bytes vs Rust buffered_updates:565–570 Vec and generation only. Queue accounting distinct.
+j-bus35-state	14263-14265		unresolved	Java:284–310 close acquired segment reader, diagnostics and stats assertion. Rust delete view borrows mask and Arc without matching close methods.
+j-bvv35-array	14289-14294	79912-79915,80200-80203	partial	Java:107–133 list-backed view with dense iterator and self-copy vs Rust dimension, size, ordinal mapping and bytes on segment-backed values. No list factory identified.
+j-bvv35-base	14282,14284	57287,57311	partial	Java:33–43 constructor and copy contract vs vectors:1547–1558 Clone on concrete byte view only.
+j-bvv35-field	14285,14288	57285,57287,80219	partial	Java:53,95 byte encoding check and getter vs typed reader/segment:1799–1819 filtering and codec entry check. Wrong type outcomes differ by layer.
+j-bvv35-scorer	14286-14287	57297,57313	partial	Java:74–93 optional scorer and delegated rescorer vs vectors:1569–1585 byte scoring inside exhaustive search. No analogous factory in trait.
 j-byte-dense	11935-11938	57300,57302,82653-82654	partial	Identity vs live borrow or intersection. Copy open.
 j-byte-empty	11954-11962	57284,57287,57298,57355,82673	partial	307–352 null scorer vs zero-size guard.
 j-byte-prefetch	11931	57295-57296,57345-57346,57349	partial	85–99 slice ranges vs read ahead and CPU hints IC68.
 j-byte-score	11939-11942,11950-11953	57347,57355,82657,82666,82671	partial	176–198,280–302 doc or DISI vs query bulk adapter.
 j-byte-sparse	11943-11949	57300-57303,82653,82655-82656	partial	208–276 Bits vs rank or materialization. Clone open.
 j-byte-view	11927-11930,11932-11934	57287-57288,57298-57299,57311,80200-80203,80219	parallel	48–150 cached bytes vs borrowed row, segment wrapper copies.
+j-cix-arguments	14376-14383,14386		unresolved	CheckIndex:4349–4465,4510 assertion probes, main and CLI option parsing. No corresponding index crate CLI established.
+j-cix-bulk	14370-14371	63168	partial	CheckIndex:3888–3964 samples spaced doc IDs and compares bulk fetch with scalar results. check_index:2789–2850 verifies numeric and binary decoding by document. Bulk parity test unresolved.
+j-cix-errors	14390-14391	63107,63113	partial	CheckIndex:4720–4732 exception constructors vs Check::fail and failure reporting as used at check_index:2792. No matching exception type inferred.
+j-cix-estimate	14357-14359		unresolved	CheckIndex:2732–2750,3290–3303 constant relation probes point estimates. Rust check_index:4120,4267 traverses actual cells with a validating visitor.
+j-cix-life	14313-14316	63117-63119,63122	partial	CheckIndex:435–461 owns a write lock and close state. check_index:364,693 borrows directory for segment or directory functions. Lock lifecycle unresolved.
+j-cix-policy	14317-14321,14384-14385		unresolved	CheckIndex:469–503,4469,4490 selects level, fail-fast and thread count. Rust check_directory:705 uses parallel iteration without establishing these controls.
+j-cix-stream	14322-14325,14389		unresolved	CheckIndex:511–531,4706 diagnostics and elapsed conversion. Structured check results alone do not implement InfoStream.
+j-codec-display	10153	51789	partial	Codec string via name vs name hook.
+j-codec-loader	10133-10134,10149,10152		unresolved	Holder loader, service names and mutable default. No global registry located in codec.rs.
+j-codec-routing	10138,10147	51799-51800	partial	DV and KNN format getters vs per-field selection hooks.
+j-codec-segments	10141-10142,10145	51804	partial	FieldInfos, segment and compound format getters vs broader segment files writer hook. Read routing open.
+j-compression-ctor	10629	51926,51934	partial	Mode construction vs compression and decompression dispatch.
+j-compression-lifetime	10633,10636,10639,10642,10645		unresolved	Clone sharing vs fresh deflate decoder and close paths. Scratch reuse alone insufficient.
+j-cosine-copy	11176,11180	55489,55536	parallel	Reusable normalizedVector scratch vs inline copy and L2 normalization at scalar_quantized_vectors:357–363,1280.
+j-cosine-delegate	11177-11179,11181-11182	55489,57300	partial	Delegated shape, ordinal, iteration and copy vs merged chunks and separate ordinal lookup. Independent iterator state open.
+j-cr35-base	14392,14420		unresolved	Java:36,298 base constructor and empty doClose. Rust reader/mod:1177 marker trait.
+j-cr35-columns	14395-14396	80211-80216	partial	Java:57–64 norms and DV producers vs reader/segment:1568–1754 opens typed values directly.
+j-cr35-float	14416	80218	parallel	Java:245–252 dimension and float encoding guard vs reader/segment:1777–1785 before typed values access.
+j-cr35-indexed	14397-14399	73104,73107-73108,73117-73118	partial	Java:71–85 postings, points and vector producers vs concrete directory_reader file views and suffix dispatch.
+j-cr35-stored	14393-14394	73105,73120,80220-80221	partial	Java:43–50 stored and term vector readers vs directory_reader:1199–1222,1636–1644 and LeafReader methods.
+j-delta-memory	9311-9312		unresolved	Serializer memory.
+j-delta-pointers	9305-9307	57147-57148	parallel	Three base pointer getters vs crate-visible fields lines 47–51.
 j-dfu34-binary	14591-14596		unresolved	Java:84–112 wrap iterator as BinaryDocValues. Rust merge_binary_column:483 takes pairs without wrapper.
 j-dfu34-buffer	14612,14614-14616,14625-14628	64990,65821	partial	Java:256–266,272–281,366–398 packed doc and presence mask vs per-field vectors of doc and Option values in packet and try-update routes.
 j-dfu34-contract	14582-14585		unresolved	Java:49–65 next-only update iterator with unsupported movement and cost. Rust field_updates:313–380 consumes slices.
@@ -33,6 +84,9 @@ j-direct-no-ord	8550		unresolved	1527–1530 intersection ordinal seek throws. O
 j-direct-ram	8502,8504,8508		unresolved	188–193,217–243,500–517 memory estimates. No matching Direct RAM accounting located.
 j-direct-reuse	8573	54015,54069	partial	1691–1693 reuse by position multiplier vs enum creation for requested features.
 j-direct-state	8527,8532,8542	54017,54022,54035,54037	partial	724–729,800–805,1435–1440 OrdTermState and restore vs ordinal cursor methods. Saved state contract open.
+j-disi-adapter	11286,11299	53858,57300	partial	Vector doc/index adapter and cost vs doc cursor and ordinal lookup. Iterator cost open.
+j-disi-block	11313,11315	53856,53865	partial	Within-block advance and bitset contracts vs exact probe and word OR. Next-ge semantics open.
+j-disi-run	11300,11304,11308,11312,11316		unresolved	Sparse singleton, dense full word and ALL block run boundaries. No run-end interface located.
 j-dq34-close	14777-14779		unresolved	Java:305–331 closed guard and final sequence cap. Rust buffered_updates:694–908 mutable queue clear has no equivalent close contract.
 j-dq34-completed	14812-14813	62904,63656,63735	partial	Java:586–603 consults previous queue supplier until first local completion. Rust flush_all:2392–2395 captures log next_seq minus one without predecessor supplier.
 j-dq34-debug	14793,14796,14801,14805,14808		unresolved	Java node and queue diagnostic formatting. No equivalent generation display identified.
@@ -62,6 +116,8 @@ j-dvc-sorted	10256-10259,10261-10265	66337,66339	parallel	618–817 sorted sub t
 j-dvc-sorted-map	10260	66336,66338-66339	parallel	663–709 mark live ords before compact map vs 404–448,463–489 decoded dictionary and fixed masks.
 j-dvc-sorted-nav	10266-10271	66336-66337,66339	partial	Forward-only navigation, cost and lookup through representative source vs retained merged terms.
 j-dvc-unsupported	10248-10255		unresolved	573–608 unsupported attributes, seeks, postings, stats and state. No like-for-like merged iterator surface identified.
+j-dvf-io	10301-10302	52307,52412	partial	Producer and consumer factories vs format writing and metadata parsing.
+j-dvf-registry	10298-10299,10304-10307		unresolved	Named service enumeration, reload, lookup and display unresolved.
 j-dvp-binary-batch	11495,11497	52365,52369,80130-80131	partial	1349,1392 bulk bytes vs row lookup. Check fixed binary outside codec.
 j-dvp-binary-nav	11477-11481,11483-11489,11491-11492	80112,80114-80122,80129-80131,80212	partial	1230–1315 dense and DISI vs shared cursor. Run and bulk open.
 j-dvp-bounds	11422-11425	52351-52352	partial	536–600 transform GCD bounds before mask vs decoded windows. Direct transform open IC80.
@@ -75,14 +131,90 @@ j-dvp-ord-range	11510,11527	52352,52373,80136	partial	1557,1663 ordinal mask pus
 j-dvp-set-nav	11580-11585,11589-11595,11599-11604	52387,80114-80122,80148-80152	partial	2295–2523 set cursor variants vs rank load and ord buffer. Bitset and run API open.
 j-dvp-terms	11528,11532-11533,11537	79529-79536,80138-80141,80154-80156	parallel	1678–1751 dictionary wrappers and enum creation vs common lookup cursor.
 j-dvp-terms-unsupported	11549-11552	79540-79542,79547	partial	TermsDict stats, postings and impacts vs unsupported methods. Impacts surface open.
+j-dvu35-serialize	14690,14699-14700,14708-14709		unresolved	Java:82,139–153,208–216 length-prefixed bytes and zigzag numeric payload. Rust holds Option values in memory, distinct from on-disk DV generations.
+j-dvu35-text	14689,14692,14697,14707		unresolved	Java:80,88,129,203 typed update text and null formatting vs buffered_updates:194–206 derived Debug only.
+j-dvu35-value	14698,14710	62878,64990	partial	Java typed value access vs Rust enum matching when buffering and resolving numeric and binary updates at delete_resolve:256–270.
 j-dvwrite-set	11395-11401	52441-52442,52445	partial	1017–1059 copy ords on next, reject advances, forward cost and bitset vs flatten before encoding.
 j-dvwrite-sorted	11376-11382	52430,52466-52469	partial	713–747 numeric adapter forwards movement and bitset to sorted input vs direct column encoding.
+j-dw35-batch	14740	64007,64011-64012	parallel	Java:454 batch update vs document/column:1043–1051 materialize docs, register fields and submit with delete term.
+j-dw35-closed	14727,14736		unresolved	DocumentsWriter:202,378 open guard and resource shutdown. Rust concurrent writer ownership lacks matching DocumentsWriter close pair.
+j-dw35-deletes	14734-14735	62910,62913	partial	Java:370–376 global term count and any changes vs queue any_changes and global access. No matching public distinct count helper.
+j-dw35-events	14745,14747,14749-14750	63685,63726,63732-63734	partial	Java:605–631 callbacks vs direct ticket publication, failed output removal and pending packet application. Backlog listener not located.
+j-dw35-ram-docs	14751	63725,63732,63745	partial	Java:634–641 decrement atomic in-RAM count vs moving DWPT buffers into flush batches and counting pending docs.
+j-dw35-sequence	14732,14744	62904,63656,63735	partial	Java:338,587 previous queue completion and generation advance vs concurrent_writer:2380–2419 flush cut over log and last sequence.
+j-dw35-session	14752-14753	63726,63735	partial	Java:646–end active queue and ticket assertions vs locking all slots for cut and ticket ordering. No separate full-flush queue field.
+j-dwfc-abort	14832	63722,64724-64725	parallel	DocumentsWriterFlushControl:376 removes aborted writer from accounting vs concurrent_writer:1780–1798 checking out slot bytes and completing them.
+j-dwfc-assertions	14822-14824,14827,14863-14864		unresolved	DocumentsWriterFlushControl:111–203,272,802–808 assertions, sampling granularity and peak tracking. Current byte counters insufficient.
+j-dwfc-barrier	14833,14849-14850,14852,14855,14857	63725,63734-63735	partial	DocumentsWriterFlushControl:395,623–669,715,729 blocks and prunes generations during full flush. concurrent_writer:2380–2403 locks slots, hands over log and reserves barrier ticket. No blocked queue assertions or size established.
+j-dwfc-checkout	14826,14847	63708-63709,63725,64724	parallel	DocumentsWriterFlushControl:251,524 locks and checks out writers vs concurrent_writer:1261 acquisition and begin_flush:2040 checkout_for_flush. Pool representation differs.
+j-dwfc-close	14838		unresolved	DocumentsWriterFlushControl:469 closes control state. Whole writer rollback or merge shutdown does not establish equivalent close.
+j-dwfc-delete-flag	14845	63685,64728-64729	partial	DocumentsWriterFlushControl:516 observes without clearing. concurrent_writer:899 uses flush_policy:145 read and reset. No separate peek identified.
+j-dwfc-logging	14836,14860		unresolved	DocumentsWriterFlushControl:430,747 string and InfoStream. No corresponding interface located.
+j-dwfc-memory	14820-14821,14842	63679,63746-63747,64717-64719	partial	DocumentsWriterFlushControl:100–109,498 sums active, flushing and delete bytes. concurrent_writer:832–835 uses doubled buffer stall threshold and 2673 sums slot bytes. Delete accounting separate.
+j-dwfc-wait	14830,14843	63726-63727,63734-63735	partial	DocumentsWriterFlushControl:348,504 waits and counts flushing writers. concurrent_writer:2047 ticket turn, live registry and full cut wait cover ordering. Exact count API unresolved.
+j-dwpt-abort	14882-14883,14885,14897-14898	63722,63724,63733,65993	partial	DocumentsWriterPerThread:56,98,594–611 abort latch and pending file cleanup vs concurrent_writer:1780 slot reset, failures and ticket abandonment. No identical per-thread latch.
+j-dwpt-batch	14891	64007,64010-64012	partial	DocumentsWriterPerThread:314–359 calls processBatch under document reservations. column:739,1023 expands and submits batches at writer layer. Per-slot semantics unresolved.
+j-dwpt-bytes	14908-14910	63723,64721-64722	parallel	DocumentsWriterPerThread:772–797 commits byte deltas vs concurrent_writer:1894 reporting absolute RAM to flush_policy:77 which accounts for previous slot bytes.
+j-dwpt-delete-slice	14906	63703,63705-63706,63725	partial	DocumentsWriterPerThread:759 queue advancement vs concurrent_writer:1975 log nodes since slot slice and handover. No direct generation predicate inferred.
+j-dwpt-diagnostics	14887,14903-14904		unresolved	DocumentsWriterPerThread:203,730–752 test point, resource children and display. Slot RAM totals do not expose this graph.
+j-dwpt-failure-docs	14893		unresolved	DocumentsWriterPerThread:306,353,399–415 marks trailing failed documents deleted. Whole-slot abort does not imply trailing tombstones.
+j-dwpt-locks	14911-14917	63659,63708-63709	partial	DocumentsWriterPerThread:799–836 lock methods vs concurrent_writer:458,1261–1351 slot write guards. Timed and interruptible waits, owner queries and conditions unresolved.
+j-dwpt-own	14886,14901	63673,63725,63731	partial	DocumentsWriterPerThread:145–201,718 owns a segment during indexing. concurrent_writer:602 creates slots, begin_flush:1959 hands off batches for build. No direct segment getter established.
+j-dwpt-pending	14905,14907,14918	63679,63725,63732,64723,64727	partial	DocumentsWriterPerThread:755,764,839 one-shot flags vs concurrent_writer:827 published pending flags and begin and complete flush tickets. Persistent hasFlushed probe unresolved.
+j-fbu35-assert	15532		unresolved	Java:630–636 asserts ascending keys. Rust sorted freeze establishes order without this iterator assertion.
+j-fbu35-lock	15513-15516		unresolved	Java:131–146 packet lock and applied flag. Rust buffered_updates:416–493 moves frozen batches into stream without per-packet lock API.
+j-fbu35-terms	15526-15530	64990,67508	partial	Java:560–592 term supplier and per-field iterator reuse vs delete_resolve:179–180 term lookup through term_delete:96–105. No reusable field iterator here.
+j-fbu35-text	15524		unresolved	Java:517–537 packet summary. Rust frozen updates have no equivalent explicit diagnostic formatter located.
+j-fi-dims	15074-15079,15095	52606-52607,52611,52620	parallel	FieldInfo:514–541,653 point and vector shape and vector presence vs field_infos:281–286 public dimensions, encoding and similarity checked at 449.
+j-fi-postings	15090,15092-15094	52601-52603,52611,52613,65913	parallel	FieldInfo:624–650 norm omission, indexed norms, payload and term-vector flags vs field_infos:271–276, consistency and writer norm field selection.
+j-fi-roles	15099-15100	52608-52609,52617-52618	parallel	FieldInfo:691–701 soft-delete and parent flags vs field_infos:274–275,403,409 with role resolution at 563–571.
+j-fi-schema	15081-15085,15087,15098	52599-52600,52604-52605,52615-52616,52620	parallel	FieldInfo:565–609,683 identity, postings options, DV kind, skip, generation and attributes vs field_infos:269–280 public parsed fields and number and name lookup.
+j-fi-term-doc	15101	52586,66009	parallel	FieldInfo:707 tests DOCS_AND_CUSTOM_FREQS vs field_infos:109 decoding and writer:5810 checking DocsAndCustomFreqs.
+j-fi35-builder	15132,15138	52614,52619	partial	Java:707,819 builder and finished guard vs eager construction and consistency validation. No builder lifecycle counterpart here.
+j-fi35-collection	15118-15119	52614	partial	Java:312–323 cached by-name count and values iterator vs direct public fields Vec constructed in field_infos:536–550.
+j-fi35-flags	15106-15107,15111-15115		unresolved	FieldInfos:252–297 aggregate flags. Rust field_infos:510–525 only exposes prox and combined payload or offsets helpers here. Per-field predicates differ.
+j-fi35-name	15137	52616	partial	Java:814 builder lookup by name vs field_infos:557–559 finalized collection scan.
+j-fi35-special	15133-15134	52617-52618	partial	Java:712–721 special names from global field numbers vs lookup on completed fields.
+j-fixedgap-close	8238		unresolved	Close path.
+j-fixedgap-memory	8234-8236,8240		unresolved	RAM, child resources and display.
 j-float-dense	11970-11974	57300,57302,82653-82654	partial	Identity vs intersection or borrowed words. Copy open.
 j-float-empty	11990-11997	57284,57286,57305,57352,82673	partial	303–343 empty operations vs zero-size view and search guard.
 j-float-prefetch	11968	57338-57339,57343,57353	partial	88–104 ranges vs paged spans and row hints.
 j-float-score	11975-11978,11986-11989	57340-57341,57352,82657,82666,82671	partial	178–200,276–298 copied scorer vs query scratch and ordinal batches.
 j-float-sparse	11979-11985	57300-57303,82653,82655-82656	partial	210–273 adapter vs masks. Iterator copy open.
 j-float-view	11963-11967,11969	57286,57288,57305-57307,57309,80196-80199,80218	parallel	46–147 typed slice vs borrowed or decoded floats.
+j-flr35-end	15292,15294		unresolved	Java:405,416 closes inner reader and formats wrapper. Rust owns inner reader without matching explicit methods.
+j-flr35-fields	15239-15242	79687	partial	Java:67–86 FilterFields iteration, terms and size vs filter:leaf terms delegation only. No generic field collection wrapper located.
+j-flr35-prepare	15267		unresolved	Java:242 prepared exact seek. Rust filter:587–589 immediate try_seek_exact has no preparation phase.
+j-flr35-stats	15253,15255		unresolved	Java:158,182 delegates stats text and attributes. Rust filter Terms and TermsEnum expose neither hook here.
+j-flr35-unwrap	15279	79679	partial	Java:316 recursively unwrap filter leaves vs filter:205 immediate delegate accessor. Directory unwrap distinct.
+j-flr35-wrap	15243,15254,15269	79723,79735,79747	partial	Java:106,175,264 constructors vs public boxed delegates at filter:525,573,617. IDs point to first delegated operation.
+j-fp-capabilities	15417-15419	52587-52588,65334,65342	partial	FreqProxFields:94–113 consults IndexOptions. field_infos subsumption helpers and pending_postings:802,813 gate prox and offsets, no combined Terms interface.
+j-fp-decoders	15434-15436,15445-15447	65318,65330,65347-65348	partial	FreqProxFields:311–328,424–445 resets per-term streams with mutable doc state. pending_postings:931–1023 decodes docs and optional occurrences into columns.
+j-fp-docs-sentinels	15438-15441,15443-15444,15450-15451		unresolved	FreqProxFields:341–359 returns absent position metadata, advance and cost throw on both enums. Column access does not expose these methods.
+j-fp-seek	15423-15424,15427	65355,66262-66263	partial	FreqProxFields:143–185 seeks sorted IDs and exposes ord. pending_postings:1346 selects sorted IDs for iteration, no matching public seek cursor established.
+j-fp-state	15431-15433		unresolved	FreqProxFields:274–297 impacts and placeholder state copy throw. No equivalent unsupported adapter identified.
+j-fp-stats	15410,15413-15416,15428-15429		unresolved	FreqProxFields:55,74–92,209–223 explicitly unsupported stats. Stored counts elsewhere do not implement these calls.
+j-fp-view	15411,15421-15422	65075,65353,65355,65374,65376	partial	FreqProxFields:52–71,130–141 wraps a field and resets an enum. explicit:496 streams selected sorted terms through a callback.
+j-fpw-doc-order	15468-15477	65348,65351,65390	partial	FreqProxTermsWriter:258–307 sorted docs iterator with unit freq and absent prox vs pending_postings:1151–1176 mapped doc order and doc views. No reuse or slowAdvance surface found.
+j-fpw-field-output	15456,15459	65075,65086,65374-65376	partial	FreqProxTermsWriter:45,119 decorates Terms when sorting. explicit:496,1058 chooses remap per postings source and streams fields.
+j-fpw-permutation	15478-15485	65350-65351	partial	FreqProxTermsWriter:323–375 sorts doc and offset pairs with scratch slots. pending_postings:1161–1186 sorts new doc and original index then gathers payload spans. Sort primitives differ.
+j-fpw-position-order	15488-15497	65347-65348,65350-65351,65390-65396	partial	FreqProxTermsWriter:459–534 replays frequency, position, offsets and payload. pending_postings:931,1140 decodes and reorders occurrence arrays for views, no matching wrapped cost API.
+j-fst-check	8701	54108	partial	Explicit integrity hook vs reader open. Subsequent postings validation open.
+j-fst-impacts	8664	54138,54165	partial	Postings access on ordinary and intersect cursors. Impacts adapter open.
+j-fst-lifecycle	8645		unresolved	Postings reader close vs ownership. Final release path open.
+j-fst-state	8659-8660,8674	54131,54134,54137	partial	Clone and pending saved-state seek vs term data, metadata and exact lookup.
+j-fst-unsupported	8665		unresolved	Ordinal seek unsupported upstream.
+j-fst-walk	8699		unresolved	Diagnostic arc walk with queue and seen bitset.
+j-header-data	9230,9232-9238	56892,56894	parallel	Constructed and decoded header fields for count, midpoint, state base and three file pointers.
+j-header-ram	9239		unresolved	Fixed header RAM estimate.
+j-intersect-current	10767,10775-10776	51341,51347	partial	Current term and stackless exhaustion exception vs result iteration.
+j-intersect-impact	10771		unresolved	Postings impacts from current frame. Intersection adapter uncertain.
+j-intersect-saved	10762		unresolved	Saved start term deep copy for assertions. No analogous assertion state identified.
+j-intersect-unsupported	10780-10783		unresolved	Java unsupported random seeks and ordinal. No positive functionality implied.
+j-ir35-identity	15625-15626	79924-79925	partial	Java:288–301 reader object identity vs reader/mod:771–781 cache key identity only.
+j-ir35-life	15612,15620,15622,15633-15634		unresolved	Java:72,189,228,382 explicit reader construction, ref count and close hooks. Rust IndexReader trait does not expose reader-level counts.
+j-ir35-parents	15617,15619,15624		unresolved	Java:162–188,270 parent weak links and child-close propagation. Rust ownership and cache listeners have different semantics.
 j-iw-add-source	15795-15801	64955-64960	partial	IndexWriter:3445–3521 queued reader merges and cancellation vs add_indexes:133–236 synchronous copy and merge with withdrawal on failure.
 j-iw-checkpoint-no-sis	15785	64867,66172	partial	IndexWriter:2936 checkpoints noncommit files without changing SIS. Writer:11592 and deleter:477 perform checkpoint work with broader state changes.
 j-iw-close-guard	15725,15727	63677-63678,63749,65181	partial	IndexWriter:1321,1383 serializes shutdown and rejects pending preparation. lifecycle:154 consumes writer and can finish prepared state, concurrent rollback separate.
@@ -118,6 +250,24 @@ j-iw-tragic	15706,15871-15874,15877-15878,15921,15924		unresolved	IndexWriter:62
 j-iw-validate-directory	15907		unresolved	IndexWriter:6954 requires original directory identity. Segment name and generation alone insufficient.
 j-iw-wait	15865	63668,63726,67097	partial	IndexWriter:5986 monitor wait vs merge and flush waits and scheduler sync. No single interchangeable wait primitive.
 j-iw-write-some	15714	65816,66146-66147	partial	IndexWriter:810 selects pooled DV work under RAM pressure. Writer:10841 and write_pending_try_changes drain updates, selection policy unresolved.
+j-line-data	9242-9247	56898-56900	partial	Term bytes and state offset construction, access and reset split across line IO and reader scratch.
+j-line-ram	9248,9256		unresolved	Term bytes, state and serializer memory estimates not located.
+j-line-scratch	9249	56900	partial	Serializer term buffer vs incremental reconstruction.
+j-lwc-compound	16181-16182	65959-65960	parallel	LiveIndexWriterConfig:382–393 compound toggle and getter vs writer:4844 set_use_compound_file and use_compound_file. Merge policy separate.
+j-lwc-diagnostics	16180,16194		unresolved	LiveIndexWriterConfig:368,486–517 InfoStream access and configuration description. Snapshot sharing alone does not implement either.
+j-lwc-events	16192	65965-65967	partial	LiveIndexWriterConfig:477 writer event listener vs writer:4886 merge listener and merge event creation. Wider event coverage unresolved.
+j-lwc-flush	16178-16179	63673,63723,64732-64733	partial	LiveIndexWriterConfig:352–361 thread limit and flush policy access vs concurrent_writer:339,1894–1907 fixed slot guard and FlushPolicy change callback. No matching limit getter.
+j-lwc-index-sort	16185-16186	65885,66015-66016	partial	LiveIndexWriterConfig:413–420 index sort and sort field names vs writer:6097 setter and accessor plus sort-field update guard. Separate field set unresolved.
+j-lwc-initial	16160-16161	65951-65953,66000	partial	LiveIndexWriterConfig:126–154 installs defaults and analyzer. writer:4755,4781,5368 resolves analyzer and constructs settings separately, matching defaults not assumed.
+j-lwc-leaf-sort	16187		unresolved	LiveIndexWriterConfig:429 leaf reader ordering. Writer document permutation is a different operation.
+j-lwc-opening	16169-16172	65997-66000,66051-66052,66176	partial	LiveIndexWriterConfig:280–309 mode, created version, policy and starting commit. writer:5325–5368 supplies version and optional policy at open. Arbitrary commit and corresponding mode getters unresolved.
+j-lwc-overlay-limit	16183		unresolved	LiveIndexWriterConfig:401 maximum sparse overlays getter. Reading existing overlays does not establish a writer limit.
+j-lwc-pool	16177	65956-65957	partial	LiveIndexWriterConfig:342 reader pooling status vs writer:4816–4824 setting and pool access. Reader ownership separate.
+j-lwc-ram-docs	16162-16165	66047-66050	parallel	LiveIndexWriterConfig:190–245 RAM and max doc controls vs writer:6954–6990 including minimum limits and mutual disable guard.
+j-lwc-services	16173-16175	63750,65912,65970,66003	partial	LiveIndexWriterConfig:312–327 similarity, scheduler and codec getters vs writer:5605,4994 and concurrent_writer:2769 installation. Live access differs.
+j-lwc-soft-field	16190	52617,65879	parallel	LiveIndexWriterConfig:462 soft-delete field name vs writer:1804 field lookup and field_infos:563 name accessor.
+j-lwc-warmer	16168	65182,66140	partial	LiveIndexWriterConfig:275 getter vs lifecycle:168 warmer setter and writer:10550 use on merge. No live getter inferred.
+j-lz4-preset-object	11318,11322,11325-11326,11329	51938-51939,51942	partial	Instances, clone and release vs preset routines. Scratch ownership open.
 j-mp-abort-check	16283	65888,66986,67006,67059	parallel	MergePolicy:406 abort check vs run_merge_with_progress, scheduled status and output check_aborted.
 j-mp-completion	16285-16287,16295-16297,16329-16334	63668,67096-67097	partial	MergePolicy:425,520,956 per-merge futures and observer counts, sync and async waits. Rust scheduler sync and concurrent wait cover a set of workers, no matching spec future found.
 j-mp-display	16277,16293-16294,16335	66681,67054	partial	MergePolicy:349,504,1024 merge, specification and observer strings vs segment names and scheduled merge formatting only.
@@ -150,17 +300,52 @@ j-norm-merge-input	11653-11662	54275-54277	partial	295–354 offset wrapper supp
 j-norm-open	11636,11650	54269-54273	parallel	42–114,215–244 metadata and data setup vs norms:128–266. File ownership separate.
 j-norm-read	11664-11666,11668-11672,11674-11676	54266-54268,54274-54278,80126-80128	parallel	377–499 constant and fixed widths by doc or rank. Sign extension open.
 j-norm-sparse	11644-11649	80113,80116-80122,80216	partial	181–212 delegate DISI vs cache or deferred cursor. Check cost IC78.
+j-norms-consumer	10467	54281	partial	Consumer abstraction vs field write entry.
+j-norms-noops	10480-10481		unresolved	Merge wrapper integrity and close no-ops. No positive obligation inferred.
+j-norms-stream	10476-10479	54276	partial	Java merge wrapper delegates value with unsupported random advances and zero cost. Rust value lookup only.
+j-ord-factories	12001-12002	57300,57302-57303	partial	Reader construction vs downstream ordinal access and bitset operations. Materialization boundary open.
+j-ord-meta	11998-12000	57266,57269	parallel	Empty and dense sentinels, sparse IndexedDISI plus direct monotonic addresses and stored config.
+j-ord-special	12003-12004	57267-57268	parallel	Offset -2 empty and -1 dense predicates.
+j-ords-debug	8388,8400		unresolved	Seek dump and display.
+j-ords-eof	8384-8385	51549	partial	EOF flags vs next termination.
+j-ords-impacts	8395	51555	partial	Ordinary postings only. Impact delegation open.
+j-ords-output-debug	8296,8305,8307		unresolved	Display and memory estimates.
+j-ords-skip	8303	51471	parallel	Final output delegates to skipOutput vs reverse reader skip_output.
+j-pct35-content	16858,16871	62882-62884	partial	Java:42,175 compressed content and count vs frozen sorted vector of Arc terms and limits, buffered_updates:471–493.
+j-pct35-identity	16872-16873		unresolved	Java:179–end hashes compressed buffers and delGen and compares content. No matching compressed term key located.
+j-pct35-read	16865-16870	62884,62887,64990	partial	Java:116–173 field-change bit and prefix/suffix reconstruction with generation vs direct ordered term pairs and packet-level delGen.
+j-pct35-size	16859		unresolved	Java:47 compressed block accounting. No corresponding compressed update storage identified.
+j-pfdv-read	12204,12206,12208	52307,54359	partial	Suffix lookup and metadata parse only. Reader cloning, producer and release contracts open.
+j-pfdv-string	12207		unresolved	Format count diagnostics.
+j-pfdv-write	12181-12184	52412-52413,54358	partial	Format and writer construction, delegation and close vs grouped format file writes.
 j-pfmerge-access	12254-12255	55545	partial	203–226 reject excluded field by name or number. Numeric state lookup alone does not establish restrictions.
 j-pfmerge-flags	12244-12252	54434,55546-55548	partial	151–191 derive flags from selected fields. per_field_postings:584–594 can consult whole segment. Check group-sensitive dispatch.
 j-pfmerge-lifetime	12260-12261		unresolved	263–269 delegate close and integrity. Trace underlying merge readers independently.
 j-pfmerge-list	12241-12243,12253	54434,54442	partial	106–146 set membership, copy field array then filtered iterator and size vs ordered group inputs.
 j-pfmerge-producer	12256-12259	54442,66550	partial	236–259 filtered iteration and guarded terms vs prepared per-field plan. No wrapper contract established.
 j-pfmerge-restrict	12240	54434,54442,66550	partial	44–56 restrict field metadata and producers across sources. Rust groups plans in write_merged:521–630. No general filtered MergeState identified.
+j-pfp-debug	12282		unresolved	Segment and format count diagnostic.
+j-pfp-read	12278-12279,12281	54451-54452	partial	Field count, release and merge reader clone vs grouped open. Reader sharing semantics open.
+j-pfp-writer	12262,12273	54433,54438	partial	Format and writer lifetime vs grouped file writes.
+j-points-empty	10492-10496		unresolved	EMPTY rejects writing and getValues, no-op close and integrity. Equivalent sentinel routing uncertain.
+j-points-factory	10489,10491	51793,54648	partial	Format creation and reader contract vs writer factory hook and open.
 j-pointwriter-base	10501,10504	54786,54804	partial	Abstract construction and no-op temporary reader close vs native output lifecycle. Distinct resource ownership.
 j-pointwriter-bound	10513,10524	54760,54802	partial	Reported total point count upper bound used for streaming merge. Verify deletions and native vs fallback paths.
 j-pointwriter-lookup	10505-10506	54802,66553	partial	65–74 field-checked reader exposing synthetic root vs typed per-field merge input.
 j-pointwriter-meta	10519-10523,10525-10526		unresolved	175–212 unsupported metadata and integrity methods on transient reader. No direct API located.
 j-pointwriter-tree	10507-10512,10514		unresolved	76–118 synthetic single node refuses clone, bounds and doc-only visits. No separate Rust adapter identified.
+j-psd35-count	16750,16758,16760	65461,66138,66149	partial	Java:68,187,214 pending and merge counts vs retention-aware writer count and full deletion policy. No paired pending counter.
+j-psd35-drop	16753,16756-16757		unresolved	Java:111,169,176 reset pending state, assert counts and diagnostics. No unified Rust pending soft delete object located.
+j-psd35-hard	16749,16752	63827,63829,66081	partial	Java:50–66,96–109 clear live soft overlap and persist hard deletes vs deletes:77–139,173–288 and separate count refresh.
+j-psd35-infos	16761	64676,65461	partial	Java:222–244 selects compound or generation FieldInfos vs soft_deletes:16–38 and field_updates:696–721.
+j-psd35-init	16747-16748,16751,16759,16763	65461,81352-81353	partial	Java:38–48,73–95,194–212,251 lazy dual delete state vs writer count and search mask constructed separately.
+j-psd35-live	16762	64992,80209	partial	Java:246 hard-only accessor vs delete_resolve:364–375 explicit liv mask. A wrapped search reader can already exclude soft deletes.
+j-pvw-bridge	16827-16828	54786,54801,66120,67199	partial	PointValuesWriter:282–291 supplies mutable tree via a field-specific reader. writer:9990 and index points_writer:35–47 feed packed values directly to write_field.
+j-pvw-delegates	16844-16845,16847	50796-50798,50845-50846	partial	PointValuesWriter:377–385,392 delegates packed access and swaps. bkd_writer:367–381,1696–1701 operates directly on mutable packed tree without sorting adapter.
+j-pvw-mutable	16819-16824	50794,50796-50798,50855,66118	parallel	PointValuesWriter:217–256 ordinal-indexed docs and values vs writer:9885 packed docs and bkd_writer:357–381 indexed access and swaps of aligned records. Storage differs.
+j-pvw-remap	16838-16843,16846	65895,66095,66118-66119	partial	PointValuesWriter:346–375,387 remaps visitor and direct doc IDs. writer:2241–2257 sorts documents before point enumeration at 9885. Prebuilt columns at 9925 are separate and their order unresolved.
+j-pvw-scratch	16825-16826,16848-16849		unresolved	PointValuesWriter:258–271,397–405 saves and restores ordinal ranges. BKD pivot and swap operations alone do not establish equivalent scratch methods.
+j-pvw-unsupported	16829-16837		unresolved	PointValuesWriter:293–336 temporary PointValues metadata and integrity calls throw, close is empty. No corresponding reader facade identified.
 j-r34-composite-byte	17423-17425	80385	parallel	SlowCompositeCodecReaderWrapper:983 / slow_codec:342. Byte getter instantiates same macro, reached via merge_readers:103 composite.
 j-r34-composite-clone	17332,17346	80386-80387	partial	SlowCompositeCodecReaderWrapper:140 / slow_codec:352. Locate source for stored fields and term vectors. Separate Java cloned readers not identified.
 j-r34-composite-close	17331,17345,17352,17365,17375,17383,17409		unresolved	SlowCompositeCodecReaderWrapper:135. Java closes sub-producers, Rust composite holds Arc handles. Explicit corresponding close callbacks not identified.
@@ -234,6 +419,102 @@ j-r34-sorter-input	15659-15661	80412,80427-80429	partial	IndexSorter:175 / sorti
 j-r34-sorter-names	15658,15665,15669,15673,15677,15681,15687	67322,67326	partial	IndexSorter:170 / segment_info:1095. Read and select persisted names by sort kind, no virtual provider getter.
 j-r34-sorter-numeric	15663,15667,15671,15675	65190,65893,67295-67299	partial	IndexSorter:211 / merge_reading:677. Numeric key materialization and Java float/double comparison vs per-reader comparable-long providers.
 j-r34-sorter-provider	15648-15653,15655-15656	65190,67295,80412-80413	partial	IndexSorter:62 / merge_reading:677. Materialized comparable key arrays and comparisons, no mutable top-value provider adapter.
+j-r35-chain-abort	16009,16022		unresolved	IndexingChain:173. No paired chain abort callback and multi-consumer cleanup identified in inversion helpers.
+j-r35-chain-doc	16083		unresolved	IndexingChain:2263. No standalone document-only reset operation identified.
+j-r35-chain-dv	16069	64197,64199,66095	partial	IndexingChain:2109 / indexing:1202. Document values retained in rows for sort instead of supplying buffered iterator to DocValuesLeafReader.
+j-r35-chain-fields	16058-16059	64157,64160,64165,64197	partial	IndexingChain:1797 / indexing:104. FieldSchema and inversion state allocated during indexing vs Java reusable PerField state and reset.
+j-r35-chain-grow	16028		unresolved	IndexingChain:707. No explicit document PerField array growth routine identified.
+j-r35-chain-numbers	16032	63977,64007,64010	partial	IndexingChain:968 / column:324. Validate long column, convert batch to row documents vs dedicated column processing.
+j-r35-chain-pool	16070-16072		unresolved	IndexingChain:2126. No direct per-chain int block allocator with explicit recycling located.
+j-r35-chain-resources	16057		unresolved	IndexingChain:1735. No per-chain accountable child enumeration located.
+j-r35-chain-sort	16064		unresolved	IndexingChain:1857. Java PerField name comparison, no direct comparison method located.
+j-r35-chain-specialize	16060		unresolved	IndexingChain:1824. No matching frozen type identity deoptimization guard identified.
+j-r35-chain-vectors	16038	63982,64007,64009	partial	IndexingChain:1265 / column:470. Validate and collect vectors through row batch construction.
+j-r35-config-bind	15932		unresolved	IndexWriterConfig:127. Single-use config owner guard not located.
+j-r35-config-commit	15940-15941		unresolved	IndexWriterConfig:242. Reader open_commit and deletion-policy snapshots do not establish writer startup commit configuration.
+j-r35-config-describe	15972		unresolved	IndexWriterConfig:530. No complete config string rendering identified.
+j-r35-config-flush	15952,15955		unresolved	IndexWriterConfig:366. Built-in flush control does not establish configurable policy accessors.
+j-r35-config-hard-limit	15953-15954		unresolved	IndexWriterConfig:383. Per-thread RAM hard limit distinct from global RAM and buffered document knobs.
+j-r35-config-log	15956,15961-15962		unresolved	IndexWriterConfig:402. No InfoStream or PrintStream accessors identified.
+j-r35-config-merge	15948	65412,65992	partial	IndexWriterConfig:311 / pluggable_merge:107. Pluggable and tiered configuration getters instead of one virtual policy getter.
+j-r35-config-overlay	15951		unresolved	IndexWriterConfig:349. No writer overlay count setter identified. Reading existing overlays is separate.
+j-r35-config-soft	15974	65879	partial	IndexWriterConfig:568 / index_writer:1804. Field flag lookup rather than named soft-delete config setter.
+j-r35-config-warmer	15959	65182	partial	IndexWriterConfig:417 / lifecycle:168. Writer warmer setter identified, not matching configuration getter.
+j-r35-dir-changed	14519,14521	73179-73180	parallel	DirectoryReader:555 / directory_reader:3010. Concrete latest and commit-specific reopen operations.
+j-r35-dir-commit	14527	73171	partial	DirectoryReader:645 / directory_reader:2787. Directory commit listing only, no commit bound to reader located.
+j-r35-dir-construct	14517	73173,73175	partial	DirectoryReader:532 / directory_reader:2805. Open from infos with optional reuse vs abstract superclass initialization.
+j-r35-dir-directory	14518		unresolved	DirectoryReader:540. Rust takes directory argument per open or reopen, no retained directory accessor identified.
+j-r35-dir-executor	14520,14522	73175,73179-73180	partial	DirectoryReader:566 / directory_reader:2829. Parallel reader open internally, no user-selected executor.
+j-r35-dir-exists	14516		unresolved	DirectoryReader:496. Java checks segment name listing only. No matching core Rust reader operation identified, find_segments_file performs opening work.
+j-r35-dir-nrt	14523	78760	parallel	DirectoryReader:598 / nrt_reader:56. Writer version and apply-all-deletes selection.
+j-r35-dir-open	14505-14506	73172-73175,78762	partial	DirectoryReader:187 / directory_reader:2796. Commit open, segment reuse and leaf sorting separate, no matching min major version and executor overload located.
+j-r35-dir-version	14525-14526	73179,78761,79716	partial	DirectoryReader:619 / directory_reader:3010. Segment infos version via filter, NRT currentness and directory generation check split.
+j-r35-dir-writer	14512,14514,14524	78759-78760	partial	DirectoryReader:380 / nrt_reader:51. Writer reopen with delete options, no supplied executor.
+j-r35-dvleaf-unsupported	14641-14658		unresolved	DocValuesLeafReader:26. DocValuesLeafReader non-DV methods reject access. Rust index_writer:8398–8417 sorts document buffer directly, no restricted leaf wrapper identified.
+j-r35-enum-attributes	18006-18007,18022		unresolved	TermsEnum:42. No general TermsEnum constructor or lazily owned Java AttributeSource on Rust trait.
+j-r35-enum-empty	18023-18035		unresolved	TermsEnum:224. No EMPTY enum implementing terminal iteration, failed seeks and unpositioned errors located. Rust reader/mod trait defaults insufficient.
+j-r35-enum-preference	18021		unresolved	TermsEnum:198. No preferSeekExact hint found.
+j-r35-info-attributes	17082-17084	67300,67334	partial	SegmentInfo:355 / segment_info:640. Direct Vec of attribute pairs on SegmentInfo, no synchronized copy-and-replace map API.
+j-r35-info-blocks	17063	67455,73134	partial	SegmentInfo:170 / segment_writer:112. Stored has_blocks during flush and exposed through reader.
+j-r35-info-codec	17064-17065	65970	partial	SegmentInfo:175 / index_writer:4994. Writer codec config only. SegmentInfo struct has no matching Java codec reference.
+j-r35-info-compound	17060-17061	67470,67472	parallel	SegmentInfo:151 / segment_writer:738. Stored is_compound_file flag updated on conversion and read directly.
+j-r35-info-count	17066-17067	67300,67334	partial	SegmentInfo:189 / segment_info:640. Public doc_count in segment_info:605 vs guarded getter and one-shot setter.
+j-r35-info-description	17069-17071		unresolved	SegmentInfo:225. No matching verbose segment string with deletion count located.
+j-r35-info-diagnostics	17057	67300,67334	partial	SegmentInfo:98 / segment_info:640. Public SegmentInfo diagnostics vector at segment_info:605 with parse and serialization, no Java copy-on-write mutator located.
+j-r35-info-equality	17072-17073		unresolved	SegmentInfo:273. Java directory and name identity distinct from Rust SegmentInfo data, no paired hash operation located.
+j-r35-info-version	17074	67300,67334	parallel	SegmentInfo:289 / segment_info:640. Public version field read and serialized with segment.
+j-r35-pending-check	16735,16745		unresolved	PendingDeletes:143. Reader consistency and pending count assertions not located as standalone hooks.
+j-r35-pending-count	16733,16743-16744	63827,63829,73151	partial	PendingDeletes:120 / deletes:77. Count newly removed IDs and commit count updates vs mutable pending counter.
+j-r35-pending-discard	16736	64986-64987	partial	PendingDeletes:157 / delete_resolve:5. Writer snapshot restore for retry only, no pending object reset.
+j-r35-pending-dv	16740,16746		unresolved	PendingDeletes:232. Empty hard-delete DV callback and initialization policy absent as overridable hooks.
+j-r35-pending-full	16739	64990	parallel	PendingDeletes:222 / delete_resolve:98. Compare resulting del_count to max_doc at delete_resolve:312.
+j-r35-pending-init	16726-16728,16734	63827,64992	partial	PendingDeletes:41 / deletes:77. Open live state and clone mask per mutation, no persistent PendingDeletes constructor or reader refresh hook.
+j-r35-pending-label	16737		unresolved	PendingDeletes:161. Pending state string rendering not located.
+j-r35-pending-mask	16731-16732	73138	partial	PendingDeletes:108 / directory_reader:1936. Reader mask access outside pending-delete object. Hard and effective views not assumed identical.
+j-r35-pending-merge	16741	65406,66138	parallel	PendingDeletes:235 / pluggable_merge:59. Writer and pluggable context provide reclaimable delete count.
+j-r35-pending-refresh	16742		unresolved	PendingDeletes:241. No reader bit identity and count comparison against pending state identified.
+j-r35-points-aggregate	16774-16777	73157-73158,80189-80190,80194-80195	partial	PointValues:121 / directory_reader:2402. Per-segment count and bounds, no matching static top-level leaf fold identified.
+j-r35-points-base	16778		unresolved	PointValues:220. No abstract base constructor on Rust trait.
+j-r35-points-bound	16799	54659,54668	parallel	PointValues:402 / points:745. Bounded point estimate with early threshold.
+j-r35-points-clone	16780-16783	54664	partial	PointValues:243 / points:851. Return independent child nodes instead of mutable parent and sibling cursor with clone.
+j-r35-points-docs	16801	54658,78908	parallel	PointValues:449 / points:730. Estimate then convert to doc count via points_query:443, used by exec/ranges:1850.
+j-r35-points-root	16779	54662	parallel	PointValues:233 / points:805. Root node access by field.
+j-r35-points-run	16793	54677-54679	partial	PointValues:327 / points:1121. Visitor run or multiple callbacks vs Java iterator plus shared packed value.
+j-r35-points-size	16784-16786	54664,54666	parallel	PointValues:264 / points:851. Node bounds carried in child fields, size from subtree.
+j-r35-points-visit	16787-16788	54661,54665,54667	partial	PointValues:273 / points:779. Whole-subtree docs and leaf values accessible. Arbitrary subtree value visit via recursion not a single operation.
+j-r35-set-charge	17624		unresolved	SortedSetDocValuesWriter:216. No corresponding incremental hash and pending memory charge located.
+j-r35-set-get	17626-17627,17631	64999,66112,66117	partial	SortedSetDocValuesWriter:241 / dv_columns:203. Materialize sorted set lists or dictionary and ordinals vs returning an in-memory iterator.
+j-r35-set-new	17619	64996,64999	partial	SortedSetDocValuesWriter:65 / dv_columns:56. Build sorted set columns during collection vs persistent writer construction.
+j-r35-set-read	17634-17635,17641-17642	64999	partial	SortedSetDocValuesWriter:370 / dv_columns:203. Ordinals, dictionary and counts stored in column, no matching buffered accessors.
+j-r35-set-sort	17653-17654	80431,80488-80490	partial	SortedSetDocValuesWriter:488 / sorting:380. Sorted view keeps per-doc ord lists vs offset and packed count indexing for reordered docs.
+j-r35-set-traverse	17632,17636-17640		unresolved	SortedSetDocValuesWriter:350. Buffered writer cursor cost, run end, bulk bits and unsupported seek operations not located.
+j-r35-sn-charge	17573		unresolved	SortedNumericDocValuesWriter:142. Incremental buffered values and counts RAM charge not located.
+j-r35-sn-cursor	17581-17584,17587-17589		unresolved	SortedNumericDocValuesWriter:273. No writer-side iterator with run, cost, bitset and unsupported positioning operations located.
+j-r35-sn-init	17568,17574,17576,17580	64996-64998,66111,66116	partial	SortedNumericDocValuesWriter:50 / dv_columns:56. Batch numeric lists and encoding rather than persistent buffered single or multi iterator.
+j-r35-sn-sort	17575	80430	partial	SortedNumericDocValuesWriter:167 / sorting:365. Per-doc list scatter for sorted views instead of offset index and packed output.
+j-r35-sn-values	17585-17586	66111	partial	SortedNumericDocValuesWriter:302 / index_writer:9588. Group numeric values into rows, not a buffered count and next value API.
+j-r35-sorted-cursor	17545-17551		unresolved	SortedDocValuesWriter:317. No writer-side cursor with corresponding traversal, unsupported seeks and bulk bit operations located.
+j-r35-sorted-memory	17537		unresolved	SortedDocValuesWriter:209. Incremental hash and pending byte accounting not located.
+j-r35-sorted-new	17531,17539,17544	64996,66110,66114	partial	SortedDocValuesWriter:57 / dv_columns:56. Collect ordered bytes on flush vs writer exposing buffered sorted values.
+j-r35-sorted-order	17540	80417,80429	parallel	SortedDocValuesWriter:236 / sorting:258. Scatter old ordinals by new doc ID for sorted view.
+j-r35-sorted-read	17552-17554	52467,66114	partial	SortedDocValuesWriter:357 / doc_values:5851. Dictionary and ordinals generated on encoding, no matching buffered accessor object.
+j-r35-sorted-translate	17534,17536	63980,64007,64996	partial	SortedDocValuesWriter:123 / column:398. Validate supplied dictionary and convert ordinal tuples to cells. Java memoizes ordinal to hash IDs.
+j-r35-stored-abort	17801		unresolved	SortingStoredFieldsConsumer:141. No analogous temporary stored sort file deletion identified.
+j-r35-stored-copy	17802-17810	67458-67460,67466,67468-67469	partial	SortingStoredFieldsConsumer:157 / segment_writer:250. Permute documents in memory and encode stored values vs replaying typed visitor into sorted output.
+j-r35-stored-init	17797-17799	65895,66095,67458-67459,67466	partial	SortingStoredFieldsConsumer:90 / index_writer:2195. Pending sort and native stored writer replace temporary tracked output and per-field forwarding.
+j-r35-stored-uncompressed	17791-17796		unresolved	SortingStoredFieldsConsumer:44. Temporary pass-through compressor and matching decompressor not located. Rust sorts buffered documents before output.
+j-r35-type-index	15997-16000	64248-64251	parallel	IndexableFieldType:81 / mod:296. Norm omission, postings options, DV and skip type.
+j-r35-type-knn	16004-16006	64255-64257	parallel	IndexableFieldType:105 / mod:317. KNN dimension, encoding and similarity.
+j-r35-type-meta	16007	64258	parallel	IndexableFieldType:121 / mod:327. Field attribute access.
+j-r35-type-points	16001-16003	64252-64254	parallel	IndexableFieldType:96 / mod:308. Point dimensions and bytes per dimension.
+j-r35-type-storage	15991-15992	64242-64243	parallel	IndexableFieldType:30 / mod:278. FieldType stored and tokenized accessors.
+j-r35-type-term-vectors	15993-15996	64244-64247	parallel	IndexableFieldType:49 / mod:284. Vector storage, offsets, positions and payload flags.
+j-r35-updates-bytes	15159	62867,62870	partial	FieldUpdatesBuffer:90 / buffered_updates:111. UTF-8 capacity and update RAM vs Java string sizing.
+j-r35-updates-identity	15177-15178		unresolved	FieldUpdatesBuffer:303. Throwing hash and equals contract not located on Rust update records.
+j-r35-updates-init	15158,15173,15176	62873,62878	partial	FieldUpdatesBuffer:71 / buffered_updates:241. Allocate typed buffer on first insertion. buffered_updates:274 stores bool and update Vec instead of reusable Java scratch.
+j-r35-updates-iterator	15172,15179,15181-15182	62878,64990	partial	FieldUpdatesBuffer:256 / buffered_updates:352. Iterate buffered update entries directly in delete_resolve rather than finished, sorted term lookahead.
+j-r35-updates-order	15171,15180	62884	partial	FieldUpdatesBuffer:232 / buffered_updates:471. Freeze sorts field buckets. No equivalent within-field term and doc ordering check identified.
+j-r35-updates-singleton	15174-15175,15183		unresolved	FieldUpdatesBuffer:268. No counterpart to singleton value or shared array index compression located.
 j-rau34-bitset	16959-16961,16963		unresolved	Java:719–732,766–818 unsupported iterator operations and scratch bitset overlay. No corresponding bulk path found in dense rewrites.
 j-rau34-count	16953		unresolved	Java:646–652 counts present update docs via iterator. Rust field_updates processes complete columns.
 j-rau34-create	16913-16914	67220,67222,67224	partial	Java:103–128 per-SCI reader and pending deletes vs reader_pool:105–166 separate maps for SI and postings. Mutable state elsewhere.
@@ -252,6 +533,12 @@ j-rau34-refresh	16927,16929,16975-16976	78757-78760	partial	Java:254–287,1110�
 j-rau34-refs	16915-16917	67222,67225-67227	partial	Java:130–144 explicit atomic refs vs pooled Arc clone and map eviction. No matching public refCount.
 j-rau34-sorted	16944-16946,16948-16949	64636	partial	Java:544–596 sparse singleton updates or merged multi-valued cursor. Rust overlay:192–211 reads existing sorted-numeric layers only. No matching update writer in delete_resolve:256–269.
 j-rau34-sorted-movement	16947,16950-16952		unresolved	Java:583–586,598–612 delegates advance, bitset and cost. Rust rewrites a sparse column without that iterator interface.
+j-rp35-factory	16905-16906	64992,65461	partial	Java:436–449 chooses hard or soft pending object vs separately loaded hard mask and optional soft count.
+j-rp35-live	16889,16907		unresolved	Java:119,450 asserts SCI liveness and name uniqueness. Rust reader_pool:143,164 stale-ID eviction is not a liveness assertion.
+j-rp35-memory	16891,16899-16900		unresolved	Java:144,284–315 per-reader update RAM and ranking. Rust reader_pool:85–94 caches immutable SI and postings without this accounting.
+j-rp35-pending	16892,16903	62910,65815	partial	Java:156,382 checks pooled pending deletes and DV changes separately vs try_modify:143 and queue aggregate flags.
+j-rp35-persist	16898,16902	65816,66140,66146	partial	Java:265–277,349 writes live and DV changes by completed generation vs writer-level pending drains before merge or commit.
+j-rp35-release	16895-16896	67222,67225,67227	partial	Java:187–236 release may persist changes and close drops readers vs Arc return, explicit eviction and clear. No equivalent flush-on-release.
 j-sci-counts	17018-17021,17026	63120,66081,67172,67413	partial	SegmentCommitInfo:365–392,453 hard and soft counts vs public counters, soft stamping at writer:7728 and checks. Setter constraints and inclusive helper unresolved.
 j-sci-current-gens	17010-17011,17015,17017	65184,65205,65208,67172,67413	parallel	SegmentCommitInfo:320,350,360 flags and generations vs segment_infos:195–198 fields used for live files, updates and NRT segment keys.
 j-sci-delete-stream	17008	62889,67409	partial	SegmentCommitInfo:306 buffered generation vs segment_infos:397 setter and update applicability. No distinct getter needed for public state.
@@ -259,6 +546,11 @@ j-sci-files	16986,16991-16992	64666,65208,67408,67412	parallel	SegmentCommitInfo
 j-sci-next	17012,17016	67397-67398	parallel	SegmentCommitInfo:330,355 next field and deletion generations vs next_write methods with sentinel fallback.
 j-sci-render	17022-17024		unresolved	SegmentCommitInfo:395–424 multiple debug renderings. Derived formatting alone not assigned.
 j-sci-snapshot	17025,17028	66172,67413,67421	parallel	SegmentCommitInfo:426,467 clone and ID vs derived Clone, optional sci_id at segment_infos:201 and commit read and write.
+j-simple-close	8977		unresolved	Input close.
+j-simple-fieldcount	8976	55837	partial	Java unknown size -1 vs field names.
+j-simple-knn-close	9000		unresolved	Input release scope.
+j-simple-knn-copy	9003,9014,9016,9027	55941,55944,55947	partial	Cloned inputs and scorer copies vs constructed values. Scratch independence open.
+j-simple-reuse	8931,8947	55867,55869,55875	partial	Reuse conditions vs docs and positional cursor construction.
 j-sis-backup	17107,17131,17136-17137	66065,66164,66172	parallel	SegmentInfos:759,1098,1174 copies and restores lists vs derived Clone and writer rollback_state:11351 and checkpoint:11592.
 j-sis-diagnostics	17111-17113,17126-17128		unresolved	SegmentInfos:795,1047 InfoStream and verbose strings. No matching interface identified.
 j-sis-generation	17118-17120	66086,66094,66155,66172,67415-67418	partial	SegmentInfos:923 generation transfer and next-write validation vs writer prepare and finish, counter advance and segment commit phases. Standalone setters unresolved.
@@ -267,18 +559,63 @@ j-sis-latest	17090-17091	67414,67420	parallel	SegmentInfos:234–248 latest segm
 j-sis-list	17087,17138-17140,17146-17147	66065,66152-66153,66156,67413	parallel	SegmentInfos:193,1190,1250 collection views and lookup vs parsed segments vector exposed by writer:11153 and counted at 11183.
 j-sis-modify	17141-17145	66091-66093,66143,66172	partial	SegmentInfos:1206–1243 collection edits vs writer publication, merge replacement and checkpoint updates. Validation of all individual mutators unresolved.
 j-sis-versions	17149-17150	66084,66176,67413,67421	parallel	SegmentInfos:1272 minimum and creation version vs parse and serialization plus writer:7791 min stamping and empty initialization.
+j-sr35-close	17191	79927	partial	Java:219 core and DV ref release vs automatic ownership and last cache handle drop at reader/mod:799. No explicit segment close.
+j-sr35-ident	17194,17203	79935	partial	Java:245,304 maxDoc and segment name vs directory_reader:173–175 public fields and reader/segment:1533 macro implementation of IndexReader.max_doc.
+j-sr35-info	17202,17205,17214,17217		unresolved	Java:296,314,384,410 description, directory, original SCI and core object. Rust segment ID and cache helper do not expose those objects.
+j-sr35-listeners	17206-17208,17210-17211	73114-73115,79927,79932,79934,80223	parallel	Java:323–366 reader and core keys and close listeners vs distinct Rust cache handles whose final drop notifies.
+j-st-fields	9541-9543	57080	partial	Field names to FieldInfo vs active field resolution in merge.
+j-st-order	9530,9532,9540	57076,57080	partial	Term cursor and secondary ordering including segment index vs direct merge selection.
+j-st-reset	9536-9537	57080	partial	Reusable field terms and iterator reset vs per-term merge loop.
+j-st-write	9524	57141,57143-57144	partial	Shared terms orchestration vs line/state emission and finish.
 j-stbkd-assert	8766,8774-8775		unresolved	856–883,1336–1431 order and bounds helpers for assertions. Direct equivalents open.
 j-stbkd-checksum	8765	55595,55599	partial	837–853 secondary checksum diagnosis on failed spill read vs resource cleanup and normal read verification.
 j-stbkd-mutable	8747-8748,8769-8770	55597,55599,55602	partial	255–353,920–1103 mutable point partition and leaf access. Rust add then finish uses another build path IC55.
 j-stbkd-one	8749-8758		unresolved	357–612 mutable sort, visitor, single-dimension leaf writer and rotation. No matching SimpleText entry. Binary 50856 distinct.
+j-ste-debug	10826,10838		unresolved	Block stats and seek diagnostics.
+j-ste-impacts	10844	51292,55042	partial	Lazy postings and block impacts vs cursor delegation.
+j-ste-unsupported	10847-10848		unresolved	Ordinary blocktree throws for both ordinal APIs.
 j-stmerge-context	9465-9466,9471,9479	57076,57079-57080	partial	Single-term reset, current bytes and reused multi-postings wrapper vs source group and fresh output term.
 j-stmerge-nav	9490-9491	57079	partial	231–239 unsupported advance and zero cost vs eager mapped docs:119–192.
 j-stmerge-no-seek	9467-9470,9472-9474,9476-9478		unresolved	63–119 attributes, seeks, ordinal, stats, impacts, state and next unsupported. Rust merge supplies postings without this TermsEnum.
+j-stored-format-debug	11768		unresolved	Reader mode and chunk diagnostic.
+j-stored-hints	11755-11756	56357-56358	partial	Merge stream reuse or reopen with access hints vs rebind and read ahead. Caller policy open.
+j-stored-lifecycle	11732-11733		unresolved	Closed reader guard and resource release. Ownership path open.
+j-stored-version	11757	56355	partial	Version accessor vs consumption at open.
 j-sttv-close	9157,9205		unresolved	Close input and display vs borrowed text reader. No direct methods identified.
 j-sttv-fields	9162-9164	56096-56097	partial	251–264 field iterator, lookup and size vs sorted materialized fields. Lookup caller open.
 j-sttv-impacts	9184	56105	partial	419–422 SlowImpactsEnum wrapper vs postings selection alone.
 j-sttv-ord	9177,9180		unresolved	Unsupported ordinal access. Rust slice cursor has text ceiling.
 j-sttv-stats	9167-9174	56096,56098,56103-56105	partial	286–330 term aggregates and features vs materialized runs and per-term metadata. Aggregate APIs open.
+j-tbytes-ram	9382		unresolved	Term capacity accounting.
+j-tbytes-shape	9375-9378,9380	56895-56896,56898-56899	partial	Term and MDP container vs line bytes and prefix operations.
+j-termdata-debug	8625,8636		unresolved	Output diagnostic formatting.
+j-termdata-object	8622,8624,8626-8627	54095,54100	partial	TermData creation and value semantics vs empty output and read. Hash and equality contract open.
+j-termdata-ram	8623,8628		unresolved	TermData and output RAM accounting.
+j-terms35-base	17981,17996		unresolved	Java:32,218 base constructor and aggregate stats string. reader/mod Terms trait only exposes component stats.
+j-terms35-empty	17982,17997-18005	79956,80210	partial	Java:40,230–273 missing field returns singleton empty cursor and zero stats vs reader/segment:1544–1566 returns None. No null-object implementation located.
+j-thpf-chain	18070-18071,18077-18078,18080		unresolved	TermsHashPerField:271,327,333,347 named field comparison and chained start and finish. Numbered flush fields in explicit:1058 do not establish a corresponding next-field lifecycle.
+j-thpf-invariants	18064,18085		unresolved	TermsHashPerField:180,203,367 assertion and duplicate exception. Existing-term detection in pending_postings:821 alone does not implement either.
+j-thpf-reuse	18061,18072-18075,18083-18084	65333-65334,65342,65380,66246,66260-66261	partial	TermsHashPerField:123,284–319,361 allocates and resets parallel arrays linked to BytesRefHash. pending_postings:797 appends runs and starts on insertion, inverter:237 grows hash independently.
+j-thpf-stream	18068	65314-65317,65346	parallel	TermsHashPerField:236–260 writes across slice boundaries vs pending_postings:180 write_byte and prox:891 writing occurrence data across pooled slices.
+j-thpf-term	18062,18066,18081-18082	65341-65344,66257	partial	TermsHashPerField:134,211,355 distinguishes initial and repeated pool offsets. pending_postings:797–821 inserts hashed bytes and distinguishes new terms and repeated docs. No shared textStart contract inferred.
+j-tmp35-concurrency	18100-18101	66960,66964,66975	partial	Java:281–291 concurrency setting and lower bound vs target_search_concurrency in merge_policy:550–551 and docs cap.
+j-tmp35-delete	18091-18092	66960,66975-66976	partial	Java:177–193 percentage bounds and accessors vs public threshold consumed at merge_policy:541,810.
+j-tmp35-explain	18105,18111,18116		unresolved	Java score explanations and policy display. Rust merge_score:872–912 computes score, no matching explanation API found.
+j-tmp35-floor	18093-18094	66960,66963,66977	partial	Java:207–222 MB floor validation vs config byte floor used in score at merge_policy:883.
+j-tmp35-force	18096-18097	66960,66981	partial	Java:234–249 forced deletes percent vs direct config comparison at merge_policy:1186–1196.
+j-tmp35-size	18089-18090	66960,66975-66976	partial	Java:141–157 validates and converts MB vs merge_policy:215–307 config bytes consumed at 560,705.
+j-tree-close	10796,10801		unresolved	Reader release and delegate display.
+j-tree-fields	10795,10799	51321-51322	partial	Sorted list and size vs dictionary iteration. Ordering open.
+j-tree-integrity	10800	51367-51368	partial	Integrity vs dictionary open. Postings checks unresolved.
+j-trie-dispatch	10904-10905	51360,51362	partial	Strategy lookup and abstract contract vs decoded node and match with invalid code branch.
+j-trie-label-arrays	10897,10900	51362	parallel	Array search and reverse missing-label search at 5210–5247.
+j-trie-label-rank	10894	51362	parallel	Bitmap rank via Java long popcounts vs Rust byte popcounts at 5192–5207.
+j-trie-visit	10907		unresolved	Builder entry visitation including empty output. Reader path distinct.
+j-ts35-copy	17937		unresolved	Java:39 sentinel TermState copy rejection. Rust multi_segment:622 uses Option for misses.
+j-ts35-display	17950		unresolved	Java:248 state diagnostics. No corresponding display for Rust vector alias found.
+j-ts35-identity	17940	78598	partial	Java:72 top context identity vs field-tree addresses attached per segment at multi_segment:647, used in term query planning at 1408.
+j-ts35-stats	17946,17948-17949	78595,78597-78598	partial	Java:155,227–244 aggregate doc and total frequencies vs separate FieldSums and returned CollectionStats.
+j-ts35-storage	17938-17939,17941,17943-17945	78598	partial	Java:52–80,126–154 reusable per-leaf state array vs multi_segment:625–650 fresh vector populated in one pass. No mutable clear or public registration.
 j-tvread-close	11813-11814		unresolved	313–323 closed guard and close both streams vs borrowed data. No direct lifecycle.
 j-tvread-display	11867		unresolved	1363–1371 diagnostic text. No peer located.
 j-tvread-flags	11836-11839	56744,80524	partial	1041–1058 field flags vs decoded field and postings selection. Freq implicit.
@@ -289,3 +626,13 @@ j-tvread-prefetch	11819	56733	partial	349–364 block pointer, hint and recent b
 j-tvread-remove	11827		unresolved	899–902 unsupported iterator mutation. No equivalent operation located.
 j-tvread-size	11829,11832-11835	56742-56744,80522-80523	partial	950,1021–1038 field and term sizes, total freqs and one doc vs owned lists and per-term stats. Aggregate getters open.
 j-tvread-version	11804-11805	56719,56757	partial	257–263 packing and format versions vs open and can_bulk_copy. Verify persistence IC85.
+j-uniform-docset	9327	56951	partial	Seen-doc set vs final count only.
+j-uniform-impacts	9286	56929	partial	Postings retrieval only. Impact support uncertain.
+j-uniform-pointers	9334,9336,9338-9339	56945,56952-56956	partial	Pointer and last term setters vs stored fields, getters and serialization.
+j-uniform-ram	9368-9374		unresolved	UniformSplit term and container RAM estimates include Java-specific object layouts.
+j-uniform-reader-ram	9287		unresolved	Reader and nested buffer estimates.
+j-uniform-serializers	9273-9275	56894,56899,57149	partial	Factories vs header, line and delta state decoding.
+j-util-prior	10170	86199	partial	Footer check after prior exception. Error precedence open.
+j-util-private	10154		unresolved	Utility constructor. No API expected from free functions.
+j-util-rawfooter	10164,10168	86202	partial	Raw footer extraction and size vs framing and checksum retrieval.
+j-util-rawheader	10163	86186,86190	partial	Raw header extraction vs validation and size.
