@@ -1622,6 +1622,69 @@ j-ifto-reason	15601-15602,15605-15606		unresolved	IndexFormatTooOldException:40,
 j-ifto-version	15603,15607-15609	86181,86183	partial	IndexFormatTooOldException:76,127–145 carries version bounds. codec_util:75–78 reports actual and minimum through a corruption string. No structured accessors.
 j-impacts-base-init	15534		unresolved	Impacts protected constructor lacks a distinct initialization operation.
 j-index-not-found-init	15610	64923	partial	IndexNotFoundException message constructor vs IndexNotFound string construction in index_upgrader:89 only.
+j-int59-32933	32933	78933	parallel	Block variant of recursive interval hash.
+j-int59-32942	32942	77413,77471	partial	Inline creation of caching cursor for minimizing and minimum-match sources.
+j-int59-32965	32965	77525,77529,77531,77536	partial	Conjunction variants built directly rather than storing shared base.
+j-int59-32966	32966	79474	partial	Required children vs generic extended query leaf callback.
+j-int59-32968	32968	77231-77232,77253-77254,77328	parallel	Variant dispatch to block or relation combination.
+j-int59-32990	32990	78933	parallel	ContainedBy variant of recursive interval hash.
+j-int59-32999	32999	78933	parallel	Containing variant of recursive interval hash.
+j-int59-33002	33002	77524,77528,77530	parallel	Minuend and subtrahend stored in negative variants.
+j-int59-33003	33003	77292,77334	parallel	Generic negative interval construction.
+j-int59-33006	33006	79474	partial	Required and prohibited children vs generic extended query leaf callback.
+j-int59-33012	33012	77161	partial	Queue size stored on fixed subiterator heap.
+j-int59-33018	33018		unresolved	DISI queue pop, distinct from positional priority queue.
+j-int59-33020	33020	77168-77170	partial	In-place top document changes and sift-down, explicit replacement overload open.
+j-int59-33023	33023		unresolved	DISI heap iteration API.
+j-int59-33036	33036	78933	parallel	Disjunction variant of recursive interval hash.
+j-int59-33038	33038	79474	partial	Optional children vs generic extended query leaf callback.
+j-int59-33055	33055-33058,33064-33067	77203-77206	partial	Enum sentinel states avoid unsupported document iterator methods.
+j-int59-33062	33062-33063,33071-33072	77206	partial	Empty and exhausted sentinels handled in outer iterator, no separate match cost.
+j-int59-33107	33107	79474	partial	Extended source child vs generic extended query leaf callback.
+j-int59-33111	33111	78933	parallel	Extended variant of recursive interval hash.
+j-int59-33120	33120	77517-77518	partial	Filter variants carry parameters and source instead of named base class.
+j-int59-33128	33128	79474	partial	Filtered child vs generic extended query leaf callback.
+j-int59-33130	33130	78933	parallel	Filtered variant of recursive interval hash.
+j-int59-33140	33140	79474	partial	Fixed field substitution vs generic extended query leaf callback.
+j-int59-33144	33144	78933	parallel	FixedField variant of recursive interval hash.
+j-int59-33198	33198	77545-77547	partial	Public field on constructed IntervalQuery.
+j-int59-33201	33201	79474	partial	Field acceptance before child traversal vs generic extended query leaf callback.
+j-int59-33203	33203	78930,78933	parallel	Structural hash includes field and recursive interval source.
+j-int59-33209	33209	80887	parallel	Extended query default cacheable branch.
+j-int59-33214	33214,33221,33228	77540-77541	partial	Derived enum equality includes cached sigmoid power.
+j-int59-33215	33215,33222,33229		unresolved	Score function hash distinct from interval query hash.
+j-int59-33216	33216,33223,33230	77540-77541	partial	Derived enum debug rendering vs named score function text.
+j-int59-33241	33241		unresolved	Private static factory class constructor.
+j-int59-33287	33287	79474	partial	No interval source visitor contract in generic extended leaf dispatch.
+j-int59-33290	33290	78933	parallel	Recursive source hash dispatch.
+j-int59-33293	33293	77520-77521	partial	Ordered and unordered minimizing source constructors.
+j-int59-33294	33294	77238-77239,77246-77247,77471	parallel	Ordered and unordered iterator assembly with callback.
+j-int59-33297	33297	79474	partial	Minimizing required children vs generic extended query leaf callback.
+j-int59-33303	33303	79474	partial	Optional minimum-match children vs generic extended query leaf callback.
+j-int59-33308	33308	78933	parallel	MinimumShouldMatch variant of recursive interval hash.
+j-int59-33346	33346	79474	partial	Automaton terms vs generic extended query leaf callback.
+j-int59-33350	33350	78933	parallel	MultiTerm variant of recursive interval hash.
+j-int59-33355	33355	79474	partial	No-op visitor vs generic extended query leaf callback.
+j-int59-33359	33359	78933	parallel	NoMatch variant of recursive interval hash.
+j-int59-33362	33362	77292,77301,77328,77334	parallel	Non-overlapping relative iterator construction and dispatch.
+j-int59-33364	33364	78933	parallel	NonOverlapping variant of recursive interval hash.
+j-int59-33371	33371	77292,77301,77328,77334	parallel	Not-contained-by relative iterator construction and dispatch.
+j-int59-33373	33373	78933	parallel	NotContainedBy variant of recursive interval hash.
+j-int59-33380	33380	77292,77301,77328,77334	parallel	Not-containing relative iterator construction and dispatch.
+j-int59-33382	33382	78933	parallel	NotContaining variant of recursive interval hash.
+j-int59-33402	33402	79474	partial	Required offset child vs generic extended query leaf callback.
+j-int59-33406	33406	78933	parallel	Offset variant of recursive interval hash.
+j-int59-33414	33414	78933	parallel	Ordered variant of recursive interval hash.
+j-int59-33429	33429	78933	parallel	Overlapping variant of recursive interval hash.
+j-int59-33445	33445	77497	partial	Payload term source formatting, standalone inner rendering open.
+j-int59-33447	33447	79474	partial	Payload term emission vs generic extended query leaf callback.
+j-int59-33460	33460	78933	parallel	PayloadFilteredTerm variant of recursive interval hash.
+j-int59-33478	33478	79474	partial	Repeat child vs generic extended query leaf callback.
+j-int59-33481	33481	78933	parallel	Repeating variant of recursive interval hash.
+j-int59-33520	33520	77497	partial	Term source formatting, standalone inner rendering open.
+j-int59-33534	33534	78933	parallel	Term variant of recursive interval hash.
+j-int59-33537	33537	79474	partial	Exact term emission vs generic extended query leaf callback.
+j-int59-33545	33545	78933	parallel	Unordered variant of recursive interval hash.
 j-intersect-current	10767,10775-10776	51341,51347	partial	Current term and stackless exhaustion exception vs result iteration.
 j-intersect-impact	10771		unresolved	Postings impacts from current frame. Intersection adapter uncertain.
 j-intersect-saved	10762		unresolved	Saved start term deep copy for assertions. No analogous assertion state identified.
@@ -2087,6 +2150,15 @@ j-misc55c-31643	31643		unresolved	List RAM accounting.
 j-misc55c-31645	31645-31646	67897-67898	partial	Const generic sharing flag vs singleton selection.
 j-misc55c-31654	31654-31655		unresolved	Output assertion helpers, check type constraints.
 j-misc55c-31659	31659		unresolved	Two integer output RAM accounting.
+j-mlt60-33556	33556-33557,33571-33572	78456,78465	partial	Boost and factor fields read at clause creation.
+j-mlt60-33560	33560-33561	78455-78456,78466	partial	No similarity setter equivalent, EX486.
+j-mlt60-33562	33562-33563,33575-33580,33583-33584	78456,78468-78469	partial	Analyzer, token and noise limits by direct fields.
+j-mlt60-33564	33564-33569,33581-33582	78456-78457,78466	partial	Public frequency thresholds and term cap.
+j-mlt60-33573	33573-33574	78456,78464	partial	Public field names and discovery.
+j-mlt60-33591	33591		unresolved	Parameter description.
+j-mlt60-33609	33609-33624	78479-78480	partial	Exposed parameters and rewrite rather than paired bean accessors.
+j-mlt60-33625	33625	78478	partial	Equality exists, corresponding query hash unresolved.
+j-mlt60-33628	33628		unresolved	Query visitor route open.
 j-mo43-factory	3646	49181	partial	Typed construction vs no-arg SPI throw.
 j-mo43-tags-copy	3659-3660	43928,43930,43946	partial	Dynamic attribute clone and copy vs rebuilding tag builders.
 j-mo43-tags-get	3650	49195	partial	Public tags field filter context. No getter declaration.
@@ -2455,6 +2527,41 @@ j-ph43-generic	3989	49923	partial	SPI no-arg throw vs typed construction.
 j-placeholder45-4177	4177		unresolved	Placeholder:19–22 private constructor without behavior. No Rust counterpart sought beyond module boundary.
 j-points-empty	10492-10496		unresolved	EMPTY rejects writing and getValues, no-op close and integrity. Equivalent sentinel routing uncertain.
 j-points-factory	10489,10491	51793,54648	partial	Format creation and reader contract vs writer factory hook and open.
+j-points58-24872	24872-24877	54645,54650	partial	Legacy balanced tree inference via leaf counts vs modern size model. Old layout open.
+j-points58-24880	24880-24881	54662,54664	partial	Snapshot tree and derive children vs independent cursor clones.
+j-points58-24893	24893-24895,24897	54662-54664	partial	Snapshot topology vs parent navigation and node predicates.
+j-points58-24908	24908	54645,54666	partial	Slow leaf-count assertion vs direct subtree size.
+j-points58-24919	24919		unresolved	Tree diagnostic text.
+j-points58-24927	24927-24931	54722-54727,54740	partial	Repeated values delivered via visitor buffers rather than resettable iterator.
+j-points58-24932	24932		unresolved	Static utility constructor.
+j-points58-24937	24937-24940	50787,50867	partial	Byte equality specialization in prefix and leaf encoding. Dedicated predicate open.
+j-points58-24946	24946-24954	50860,54762,66652	partial	Ordered leaf merge reader and visitor vs staged source remapping before heap merge, EX871.
+j-points58-24957	24957-24960,24982-24985	50861,50865-50866,50869-50870	partial	Leaf pointer, count and split access through concrete data.
+j-points58-25001	25001	50820	partial	Full offline read checksum vs diagnostic check after failures.
+j-points58-25008	25008-25010		unresolved	Debug point order and bounds checks.
+j-points58-25011	25011	50867,54740	partial	Scratch ownership and ID encoding split between reader and writer.
+j-points58-25032	25032	54742	partial	Legacy delta decode before visitor delivery.
+j-points58-25035	25035	54751	partial	Packed 24-bit group decode and delivery.
+j-points58-25037	25037	54740	partial	Raw 32-bit IDs in dispatch.
+j-points58-25038	25038-25041	50801-50802,50826	partial	In-memory record traversal and lifetime.
+j-points58-25043	25043	50802	partial	Packed record slice.
+j-points58-25056	25056	50825,50867	partial	Cardinality by comparing leaf values.
+j-points58-25058	25058	50802	partial	Heap record access vs explicit reader.
+j-points58-25061	25061		unresolved	Heap writer display.
+j-points58-25062	25062-25065	50802	partial	Packed value and doc ID in a shared record.
+j-points58-25067	25067		unresolved	Private utility constructor.
+j-points58-25069	25069,25072	50796-50798	partial	Mutable block swaps and radix keys.
+j-points58-25070	25070-25071	50856	partial	Sort through temporary order vs save and restore hooks.
+j-points58-25088	25088-25092	50820,50844	partial	Point bytes with doc ID in offline partition stream.
+j-points58-25094	25094	50819	partial	Append packed bytes and doc ID.
+j-points58-25098	25098	50808	partial	Writer count vs individual offline store count.
+j-points58-25101	25101		unresolved	Offline writer display.
+j-points58-25102	25102-25103	50802,50820	partial	Heap and offline access vs common cursor.
+j-points58-25104	25104-25106	50802,50820	partial	Packed slice and appended doc ID representation.
+j-points58-25107	25107-25108	50819,50822	partial	Point writer append contract.
+j-points58-25109	25109	50802,50820	partial	Select backing store traversal.
+j-points58-25110	25110	50801,50808	partial	Heap and writer-level point counts.
+j-points58-25111	25111	50816-50818	partial	Temporary store cleanup and destroy.
 j-pointwriter-base	10501,10504	54786,54804	partial	Abstract construction and no-op temporary reader close vs native output lifecycle. Distinct resource ownership.
 j-pointwriter-bound	10513,10524	54760,54802	partial	Reported total point count upper bound used for streaming merge. Verify deletions and native vs fallback paths.
 j-pointwriter-lookup	10505-10506	54802,66553	partial	65–74 field-checked reader exposing synthetic root vs typed per-field merge input.
@@ -2884,6 +2991,86 @@ j-sorted-dictionary-impacts	17528	79532,79542,79865	partial	SortedDocValuesTerms
 j-sorted-numeric-bitset-range	17564,17567	79882,79890-79892	partial	SortedNumericDocValues:26,58 any-match bitset vs scalar count and next access.
 j-sorted-ordinal-bitset	17510,17516	79882,79886	partial	SortedDocValues:35,114 ordinal range bitset vs scalar exact and ordinal access.
 j-sorted-set-base-init	17598		unresolved	SortedSetDocValues protected constructor has no separate trait initialization.
+j-sp60a-debug	34080		unresolved	Generic span cursor formatting not located.
+j-sp60a-gap-cache	33913		unresolved	No dedicated gap cacheability method located.
+j-sp60a-gap-key	33914-33916	78932	partial	Derived equality and structural hash of Gap field and width.
+j-sp60a-gap-weight	33909-33911	81433,81543,81549	partial	Construct gap cursor with no terms for statistics.
+j-sp60a-multi-access	33844-33845,33848	81566,81577	partial	Wrapper stores MultiTermQuery with rewrite choice, no separate span setter.
+j-sp60a-multi-delegate	33867-33868,33879		unresolved	No distinct top or frequent terms rewrite objects with identity APIs located.
+j-sp60a-multi-key	33852-33853	78932	partial	Derived SpanNode equality and structural hash on source and rewrite.
+j-sp60a-multi-top	33860	81576-81577	partial	Bounded term retention rather than a separate top terms delegate.
+j-sp60a-near-builder	33881-33887	81555,81564,81574	partial	Construct clauses, gaps and slop directly, no builder state.
+j-sp60a-near-cache	33898		unresolved	No explicit near-weight child cacheability loop located.
+j-sp60a-near-key	33902-33904	78932	partial	Derived equality and recursive structural hashing of Near clauses, order and slop.
+j-sp60a-near-options	33890-33891	81555	partial	Public Near variant slop and in_order supplied directly.
+j-sp60a-near-weight	33894-33895	75468-75469,75473,81545	partial	Direct scorer, similarity and proximity dispatch replace weight object.
+j-sp60a-not-cache	33941		unresolved	No explicit exclusion weight cacheability delegation located.
+j-sp60a-not-key	33944-33946	78932	partial	Derived equality and recursive include, exclude and distance hash.
+j-sp60a-not-weight	33936-33937	75468-75469,81543,81549	partial	Assemble exclusion directly and collect inclusion terms for scoring.
+j-sp60a-or-cache	33958		unresolved	No dedicated disjunct cacheability traversal located.
+j-sp60a-or-debug	33976		unresolved	No disjunction cursor diagnostic rendering located.
+j-sp60a-or-key	33954-33955	78932	partial	Derived equality and ordered recursive hash of Or children.
+j-sp60a-or-weight	33956-33957	75468-75469,81543,81549	partial	Direct disjunction construction and scoring inputs.
+j-sp60a-position-cache	33984		unresolved	No explicit position weight cacheability delegation located.
+j-sp60a-position-check	33978	81557-81558	partial	Position wrappers hold inner query directly.
+j-sp60a-position-key	33990-33991	78932	partial	Derived equality and recursive structural hash for both position variants.
+j-sp60a-position-weight	33982-33983	75468,81543-81544	partial	Filter sink around inner spans in place of separate weight.
+j-sp60a-postings	34031-34035	75496,81411-81412,81425,81535	partial	Payload flag and occurrence offsets on demand replace postings level enum.
+j-sp60a-range-access	33996-33997	81558	partial	Public PositionRange bounds supplied directly.
+j-sp60a-range-key	33999-34000	78932	partial	Derived equality and structural hash of start, end and inner clause.
+j-sp60a-spans	34006		unresolved	No scorer spans accessor located.
+j-sp60a-submatches	34061	78155	partial	Leaf term matches inherit empty submatch default.
+j-sp60a-supplier-cost	34044	75462	partial	Scorer cost forwarded to spans, lazy supplier stage unresolved.
+j-sp60a-term-access	34017-34019	81425,81554	partial	Explicit field and bytes with leaf seek, no prebuilt TermStates argument or accessor.
+j-sp60a-term-cache	34024		unresolved	No dedicated span term cacheability method located.
+j-sp60a-term-debug	34094		unresolved	No TermSpans position diagnostic located.
+j-sp60a-term-key	34029-34030	78932	partial	Derived equality and structural hash of field and term.
+j-sp60a-term-weight	34021,34023	75468-75469,81425,81549	partial	Direct leaf and similarity preparation without a separate term weight.
+j-sp60a-weight	34002	75468,75473	partial	Concrete scorer construction replaces abstract weight factory.
+j-sp60a-within-cache	34072		unresolved	No explicit containment cacheability check located.
+j-sp60a-within-weight	34067-34068	75468-75469,81481,81543	partial	Direct containment scorer with little span as reported source.
+j-sp60b-32025	32025	72777,79474	partial	Unrewritten common terms become an extended leaf rather than field-filtered term emission.
+j-sp60b-32031	32031-32034	72770,72772-72773	partial	Public minimum fields and threshold calculation vs explicit setters and getters.
+j-sp60b-32035	32035-32040	72770-72771,72775	partial	Public term list, frequency, occurrence and boost fields vs accessors.
+j-sp60b-32042	32042	78930	parallel	Structural hash common terms branch, count override tables outside port scope.
+j-sp60b-32043	32043-32044	72770	partial	Derived common terms equality vs Java bitwise threshold comparisons.
+j-sp60b-33631	33631-33632	81591	parallel	Average function variant with derived hash and equality.
+j-sp60b-33635	33635-33636	81591	parallel	Maximum function variant with derived hash and equality.
+j-sp60b-33639	33639-33640	81591	parallel	Minimum function variant with derived hash and equality.
+j-sp60b-33645	33645-33646	81591	partial	Enum derives hash and equality in place of abstract payload function contract.
+j-sp60b-33673	33673	81567	parallel	Payload score field delegated through wrapped node.
+j-sp60b-33675	33675	79477	parallel	Visit scoring child via required subvisitor.
+j-sp60b-33678	33678	81597-81598	partial	Derived payload score query equality with decoder comparison.
+j-sp60b-33680	33680	78932	partial	Hash wrapped node and include flag, omitted function and decoder.
+j-sp60b-33681	33681	75468,75473,81615	partial	Build payload scorer and wrap spans without separate Weight instance.
+j-sp60b-33682	33682	81549	parallel	Recursive weighted term extraction for scoring payload wrapper.
+j-sp60b-33684	33684	80887	partial	Default span cacheability vs delegate to child.
+j-sp60b-33700	33700	81567	parallel	Payload check field delegated through child.
+j-sp60b-33701	33701,33704	75468,75470,75473,81545	partial	Build checked spans with positions requirement and score setup.
+j-sp60b-33703	33703	79477	parallel	Accept child field and visit required match.
+j-sp60b-33705	33705	81549	parallel	Weighted term extraction recurses into payload checked node.
+j-sp60b-33709	33709	80887	partial	Default span cacheability vs delegate to checked query.
+j-sp60b-33714	33714	81602-81603	partial	Derived payload check equality on constructed query fields.
+j-sp60b-33715	33715	78932	partial	Structural payload and inner query hash omits operation and type.
+j-sp60b-33718	33718-33719	81591	parallel	Sum variant with derived hash and equality.
+j-sp60b-33726	33726	81432,81454,81473,81488	parallel	Conjunction confirmation via concrete ordered, unordered and containment matches.
+j-sp60b-33730	33730	81455-81456,81474-81475,81489-81490	partial	Always two-phase conjunctions, unsupported positions cost API open.
+j-sp60b-33731	33731	81426-81428	partial	Internal conjunction subspans, public accessor open.
+j-sp60b-33744	33744	79477	partial	Visit masked child directly without public field gate and required subvisitor.
+j-sp60b-33746	33746-33747	81563	partial	SpanNode derived equality includes masked field and inner query.
+j-sp60b-33748	33748	78932	parallel	Hash masked field and child.
+j-sp60b-33760	33760,33764,33767		unresolved	FilterSpans and anonymous two-phase diagnostic rendering.
+j-sp60b-33799	33799	75468-75469,81545,81549	partial	Generic scoring setup and big and little child spans replace shared containment weight.
+j-sp60b-33805	33805-33806	81561-81562	partial	Derived big and little equality on distinct containment variants.
+j-sp60b-33807	33807	78932	parallel	Hash containment variant and both children.
+j-sp60b-33810	33810-33811	75468-75469,81545,81549	partial	Containing weight folded into child span assembly and shared term statistics.
+j-sp60b-33815	33815	80887	partial	Generic cacheable default vs both child weights.
+j-sp60b-33816	33816	75468-75469,75473	partial	Scorer and norm setup with direct dispatch instead of supplier.
+j-sp60b-33817	33817-33819	81497-81498	parallel	Heap index arithmetic inlined in sift operations.
+j-sp60b-33821	33821	81496,81498	partial	Heap vector length used internally.
+j-sp60b-33827	33827		unresolved	Pop on span document heap, distinct from positional heap.
+j-sp60b-33829	33829	81498,81505-81506	partial	Update top document and sift, no separate replacement overload identified.
+j-sp60b-33832	33832		unresolved	Iteration over span document heap.
 j-sr35-close	17191	79927	partial	Java:219 core and DV ref release vs automatic ownership and last cache handle drop at reader/mod:799. No explicit segment close.
 j-sr35-ident	17194,17203	79935	partial	Java:245,304 maxDoc and segment name vs directory_reader:173–175 public fields and reader/segment:1533 macro implementation of IndexReader.max_doc.
 j-sr35-info	17202,17205,17214,17217		unresolved	Java:296,314,384,410 description, directory, original SCI and core object. Rust segment ID and cache helper do not expose those objects.

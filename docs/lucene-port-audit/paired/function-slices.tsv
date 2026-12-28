@@ -640,6 +640,207 @@ a57-single	3	3
 a57-width	2	2				
 a57-writer	3	6				
 a57-writer-stream	4	4				
+a58-added	5	2			s57523279c3d9,s58803e53232f,sd7ffb66931d3	
+a58-align	1	1				
+a58-bitset	5	3				
+a58-bkd-config	1	2				s58803e53232f
+a58-bounds	3	3				s8dc24e672983
+a58-check	2	2				
+a58-children	1	6				s8dc24e672983,sa4cc3ce1b0aa
+a58-config	2	2				
+a58-count	6	0				
+a58-decode	2	9		sa4cc3ce1b0aa,sbf6776d497f3		s20036875bd3c
+a58-empty	1	0				s15c666ef377f
+a58-estimate	7	0		s2d86234891e2	s6ba41f224a11,sdf175675abb7	s20036875bd3c
+a58-estimate-walk	2	0	s2d86234891e2,s6ba41f224a11			s20036875bd3c,s8aed3798c073,s922f91eda7ed
+a58-field	3	1		s00ea92264d6e	s15c666ef377f	s6b2d600b720a
+a58-fields	4	3		s57523279c3d9,s76f8a16d9987,seec059e620ea	s58803e53232f,sd7ffb66931d3	
+a58-files	8	2		s4bb9c97f0cdf,s58803e53232f,s6b2d600b720a	se43cacb37031	
+a58-ids	3	2		s8dc24e672983	sdf175675abb7	s0ceb2ae1a3cf,s8aed3798c073,s922f91eda7ed
+a58-ids-array	2	8				s6b2d600b720a,sa4cc3ce1b0aa
+a58-ids-shape	1	3				
+a58-inner	1	1				
+a58-inside	3	1		sdf175675abb7	s8dc24e672983	s7d5b84f6197e,s922f91eda7ed,sbf6776d497f3
+a58-inside-count	2	0				s7d5b84f6197e
+a58-intersect	4	1			s7d5b84f6197e,sa4cc3ce1b0aa,sdf175675abb7	s20036875bd3c
+a58-leaf	2	1		s8dc24e672983,sa4cc3ce1b0aa	sdf175675abb7	
+a58-leaf-input	2	3			sa4cc3ce1b0aa	
+a58-leaf-sinks	12	3			s7d5b84f6197e,sa4cc3ce1b0aa,sdf175675abb7	s0ceb2ae1a3cf,s20036875bd3c,sbf6776d497f3
+a58-leaf-visitor	11	4			s7d5b84f6197e,sbf6776d497f3,sdf175675abb7	
+a58-legacy	1	1				
+a58-lookup	3	0	s00ea92264d6e,s15c666ef377f	sa4cc3ce1b0aa		
+a58-materialize	2	3			sa4cc3ce1b0aa	s20036875bd3c
+a58-merge	4	0	seec059e620ea	s76f8a16d9987		
+a58-new24	1	2				
+a58-old24	1	1				
+a58-open	4	0	s00ea92264d6e,s15c666ef377f			
+a58-pointers	4	3			sa4cc3ce1b0aa	
+a58-range	9	0			s2d86234891e2	
+a58-range-callback	12	0				
+a58-range-test	4	0				
+a58-restore	6	5				
+a58-scratch	4	2			sa4cc3ce1b0aa	
+a58-shapes	3	2		s7d5b84f6197e	sdf175675abb7	s1d20fb9aaf80,s49b084cb564f
+a58-size	3	3		s8dc24e672983	sdf175675abb7	
+a58-split	4	4				
+a58-suffix	2	1				s1d20fb9aaf80,s49b084cb564f,s7d5b84f6197e
+a58-tree	3	1		s8dc24e672983,sa4cc3ce1b0aa	sdf175675abb7	
+a58-validate	2	2				s58803e53232f
+a58-visit	13	0	s7d5b84f6197e	sdf175675abb7		s1d20fb9aaf80,s49b084cb564f,s922f91eda7ed,sb873c3f21af2,sbf6776d497f3
+a58-walk	1	2		s7d5b84f6197e	sa4cc3ce1b0aa,sdf175675abb7	s20036875bd3c,s8aed3798c073
+a58-width	2	2				
+a58-word	1	2				
+a58-write	3	1		s57523279c3d9,s58803e53232f,sd7ffb66931d3		s6b2d600b720a
+a59-and-advance	7	0				
+a59-and-cost	3	0				
+a59-and-init	7	0				
+a59-block	4	0				
+a59-block-next	2	0				
+a59-block-pos	8	0				
+a59-boxed	21	0				
+a59-callback	2	0				
+a59-conjunction	3	0				
+a59-conjunction-doc	11	0				
+a59-conjunction-pos	10	0				
+a59-debug	3	0				
+a59-difference	2	0				
+a59-disi-advance	5	0				
+a59-disi-head	4	0				
+a59-disi-heap	4	0				
+a59-disi-init	11	0				
+a59-disi-ties	6	0				
+a59-duplicate-buffer	6	0				
+a59-duplicate-doc	10	0				
+a59-duplicate-pos	10	0				
+a59-end-order	3	0				
+a59-extend	10	0				
+a59-extend-doc	10	0				
+a59-factory	16	0				
+a59-filter-build	8	0				
+a59-filter-doc	10	0				
+a59-filter-next	8	0				
+a59-freq	4	0				
+a59-heap-add	2	2				
+a59-heap-adjust	4	3			sb7066a0870c8	
+a59-heap-state	5	6			sb873c3f21af2	
+a59-iterator	12	0				
+a59-iterator-doc	8	0				
+a59-kind	12	0				
+a59-leaf-or	29	0				
+a59-leaves	4	0				
+a59-minimum-current	2	0				
+a59-minimum-doc	8	0				
+a59-minimum-init	4	0				
+a59-minimum-pos	8	0				
+a59-minimum-reset	4	0				
+a59-negative	23	0				
+a59-negative-next	4	0				
+a59-offset	12	0				
+a59-offset-doc	10	0				
+a59-or-build	4	0				
+a59-or-doc	4	0				
+a59-or-next	3	0				
+a59-or-ord	2	0				
+a59-or-position	12	0				
+a59-or-reset	6	0				
+a59-or-terms	4	0				
+a59-ordered	4	0				
+a59-ordered-next	2	0				
+a59-ordered-pos	8	0				
+a59-pair	2	0				
+a59-positive	6	0				
+a59-positive-next	4	0				
+a59-positive-pos	8	0				
+a59-root	7	0				
+a59-start-order	3	0				
+a59-telemetry	2	0				
+a59-term-build	7	0				
+a59-term-cost	2	0				
+a59-term-doc	12	0				
+a59-term-interval	12	0				
+a59-term-positions	5	0				
+a59-term-reset	3	0				
+a59-unordered	4	0				
+a59-unordered-next	2	0				
+a59-unordered-pos	10	0				
+a60-advance-position	3	0				
+a60-all-terms	4	0				
+a60-boxing	10	0				
+a60-bridge	2	0				
+a60-children	9	0				
+a60-collector	4	0				
+a60-conjunction-align	8	0				
+a60-conjunction-confirm	5	0				
+a60-conjunction-init	8	0				
+a60-contain	4	0				
+a60-contain-align	6	0				
+a60-contain-confirm	8	0				
+a60-contain-doc	8	0				
+a60-contain-init	6	0				
+a60-contain-position	8	0				
+a60-display	14	0				
+a60-docs	12	0				
+a60-field	11	0				
+a60-field-check	5	0				
+a60-filter	6	0				
+a60-filter-confirm	10	0				
+a60-filter-doc	8	0				
+a60-filter-hooks	4	0				
+a60-filter-next	10	0				
+a60-frequency	5	0				
+a60-gap	14	0				
+a60-gap-doc	12	0				
+a60-gap-query	2	0				
+a60-hooks	9	0				
+a60-inner	3	0				
+a60-leaf	3	0				
+a60-mask	2	0				
+a60-mask-weight	2	0				
+a60-multi	2	0				
+a60-multi-display	2	0				
+a60-multi-retain	6	0				
+a60-multi-rewrite	10	0				
+a60-near	2	0				
+a60-near-subs	3	0				
+a60-near-terms	4	0				
+a60-none	1	0				
+a60-not	5	0				
+a60-not-test	2	0				
+a60-or	3	0				
+a60-or-confirm	9	0				
+a60-or-doc	12	0				
+a60-or-heap	7	0				
+a60-or-init	8	0				
+a60-or-next	10	0				
+a60-or-position-queue	4	0				
+a60-or-ties	5	0				
+a60-ordered-check	7	0				
+a60-ordered-doc	8	0				
+a60-ordered-init	7	0				
+a60-ordered-next	10	0				
+a60-phase	8	0				
+a60-position-test	5	0				
+a60-positions	12	0				
+a60-range	4	0				
+a60-range-sink	3	0				
+a60-rewrite	11	0				
+a60-rewrite-check	10	0				
+a60-root	11	0				
+a60-term	2	0				
+a60-term-build	4	0				
+a60-term-collect	2	0				
+a60-term-display	2	0				s7cff23cd574a
+a60-term-doc	9	0				
+a60-term-occurrence	5	0				
+a60-term-phase	5	0				
+a60-term-position	8	0				
+a60-unordered-check	7	0				
+a60-unordered-doc	8	0				
+a60-unordered-next	9	0				
+a60-unordered-queue	6	0				
+a60-unordered-window	7	0				
+a60-unscored	3	0				
+a60-weight-terms	8	0				
 attr33-fixed	2	0				
 attr33-record	3	0				
 attr33-union	3	0				
@@ -1435,6 +1636,101 @@ b57-writer-read	4	4
 b57-writer-resize	1	1				
 b57-writer-test	3	7				
 b57-writer-write	4	4				
+b58-actual	1	2				
+b58-append	1	2				
+b58-bitset	1	1				
+b58-block	1	1				
+b58-bounds	1	1				
+b58-bucket	2	2				
+b58-choose	1	2				sc01b538e0d89
+b58-cleanup	1	2				
+b58-complete	1	5				
+b58-config	4	4				
+b58-config-test	1	1				
+b58-count	2	0			sc01b538e0d89	
+b58-doc-tests	3	6				
+b58-docids	1	1				
+b58-error	1	0				
+b58-field	1	1				s57523279c3d9,s58803e53232f,sd7ffb66931d3
+b58-finish	1	3				
+b58-heap	3	4				
+b58-heap-access	3	3				
+b58-heap-compare	5	18				
+b58-heap-radix	2	4				
+b58-heap-select	1	2				
+b58-heap-sort	1	1				
+b58-histogram	1	3				
+b58-index	1	2		se43cacb37031		
+b58-insert	1	2				sc01b538e0d89
+b58-key-width	1	1				
+b58-leaf	1	7				
+b58-left	1	1				
+b58-many	1	2				s2ac02a6743b0,s58803e53232f
+b58-merge	1	3				s76f8a16d9987
+b58-mutable	7	0		s2ac02a6743b0,sd7ffb66931d3	s58803e53232f	
+b58-mutable-access	6	0	s58803e53232f,sd7ffb66931d3			s2ac02a6743b0
+b58-offline	1	6				sc01b538e0d89
+b58-offline-partition	1	1				
+b58-one	1	5		s58803e53232f		s57523279c3d9,sd7ffb66931d3
+b58-ownership	1	1				
+b58-pack	2	3		se43cacb37031		
+b58-partition	1	1	s58803e53232f			sd7ffb66931d3
+b58-path	1	2				
+b58-path-bounds	2	1				
+b58-prefix	1	5				
+b58-promote	1	1				sc01b538e0d89
+b58-recursive	1	1				s58803e53232f
+b58-scalar	1	1				
+b58-select	1	3				
+b58-split	1	1				
+b58-split-hook	1	2				
+b58-store-lifetime	2	4				
+b58-stream	2	2				s2ac02a6743b0
+b58-suffix	1	1				
+b58-temp	1	3				
+b58-text	3	0			sc01b538e0d89	
+b58-text-state	6	0			sc01b538e0d89	
+b58-tree-compare	3	4	s58803e53232f			
+b58-tree-radix	2	2		s58803e53232f		
+b58-tree-sort	4	4	s58803e53232f			
+b58-width	1	1				s58803e53232f
+b58-words	1	1				
+b58-writer	1	3				
+b58-writer-tests	2	4				
+b59-all	2	0				
+b59-as-matches	20	0				
+b59-cache	2	0				
+b59-cached	16	0				
+b59-callback	4	0				
+b59-combine	6	0				
+b59-conjunction	10	0				
+b59-conjunction-detail	9	0				
+b59-contract	14	0				
+b59-difference	2	0				
+b59-disjunction	11	0				
+b59-disjunction-detail	9	0				
+b59-dispatch	19	0				
+b59-expansion-key	2	0				
+b59-extended	19	0				
+b59-fallback	3	0				
+b59-gather	7	0				
+b59-interval	4	0				
+b59-minimum	10	0				
+b59-minimum-detail	8	0				
+b59-multi	18	0				
+b59-plain	19	0				
+b59-repeat	10	0				
+b59-repeat-build	3	0				
+b59-repeat-detail	8	0				
+b59-replay	14	0				
+b59-shared	3	0				
+b59-singleton	15	0				
+b59-term	10	0				
+b59-term-details	18	0				
+b59-unsupported	4	0				
+b59-weight	5	0				
+b59-wrap-doc	8	0				
+b59-wrap-interval	14	0				
 base41-analyze-all	1	8			s74e18b541daa,sffd975bb63fd	
 base41-analyze-each	1	6			s74e18b541daa,sffd975bb63fd	
 base41-analyzer-api	4	4		s95cab29eb7a1,sffd975bb63fd		
@@ -2731,6 +3027,139 @@ c57-window	1	50
 c57-word-dispatch	1	4				
 c57-word-output	1	4				
 c57-words	1	50				
+c58-bpv	3	3				
+c58-compare	7	0				
+c58-count	8	0				
+c58-crossing	1	2				
+c58-delta	2	2				
+c58-inside	1	3				
+c58-meta	2	1		s00ea92264d6e	s15c666ef377f	
+c58-suffix	7	0				
+c59-analysis-error	1	0				
+c59-analyzed	4	0				
+c59-approx	7	0				
+c59-automaton	3	0				
+c59-builder-tests	8	0				
+c59-cache	3	0				
+c59-clause	1	0				
+c59-combine	2	0				
+c59-contain	8	0				
+c59-contained	8	0				
+c59-count	1	0				
+c59-dispatch	3	0				
+c59-display	24	0				
+c59-distance	4	0				
+c59-doc-explain	2	0				
+c59-doc-score	4	0				
+c59-empty	4	0				
+c59-equality	22	0				
+c59-explain	4	0				
+c59-extend	3	0				
+c59-extent	20	0				
+c59-field	3	0				
+c59-filter	8	0				
+c59-filter-eq	2	0				
+c59-frequency	4	0				
+c59-functions	6	0				
+c59-fuzzy	3	0				
+c59-graph	2	0				
+c59-minimum	3	0				
+c59-mode	2	0				
+c59-multi	2	0				
+c59-no-overlap	2	0				
+c59-none	3	0				
+c59-offset	6	0				
+c59-or	10	0				
+c59-ordered	5	0				
+c59-overlap	6	0				
+c59-pattern	7	0				
+c59-pattern-eq	2	0				
+c59-payload	5	0				
+c59-payload-debug	1	0				
+c59-phrase	8	0				
+c59-prefix	3	0				
+c59-product	4	0				
+c59-pull	23	0				
+c59-query	7	0				
+c59-query-eq	2	0				
+c59-query-text	3	0				
+c59-range	3	0				
+c59-regexp	3	0				
+c59-repeat	5	0				
+c59-replay	7	0				
+c59-score	6	0				
+c59-scorer	2	0				
+c59-scorer-tests	11	0				
+c59-script	5	0				
+c59-set	2	0				
+c59-split	2	0				
+c59-synonyms	2	0				
+c59-term	8	0				
+c59-terms	4	0				
+c59-two-phase	6	0				
+c59-unique	3	0				
+c59-unordered	5	0				
+c59-weight	5	0				
+c59-wildcard	3	0				
+c60-accumulate	6	0				
+c60-approx	9	0				
+c60-binary	4	0				
+c60-bm25	2	0				
+c60-build	8	0				
+c60-check	5	0				
+c60-check-collect	4	0				
+c60-check-positions	2	0				
+c60-check-query	8	0				
+c60-compact	3	0				
+c60-compare	17	0				
+c60-compile	2	0				
+c60-counts	3	0				
+c60-decoder	2	0				
+c60-decoder-debug	1	0				
+c60-decoder-eq	2	0				
+c60-doc	4	0				
+c60-emit	4	0				
+c60-emit-tests	3	0				
+c60-explain	5	0				
+c60-extrema	4	0				
+c60-field	5	0				
+c60-final	6	0				
+c60-freq	1	0				
+c60-function-explain	2	0				
+c60-inner	4	0				
+c60-leaf-payload	6	0				
+c60-match	11	0				
+c60-matches	3	0				
+c60-materialize	3	0				
+c60-name	3	0				
+c60-near	5	0				
+c60-node	5	0				
+c60-occurrences	4	0				
+c60-open	4	0				
+c60-ordered	8	0				
+c60-pair-leaves	5	0				
+c60-pair-score	2	0				
+c60-payload-collector	4	0				
+c60-payload-doc	8	0				
+c60-payload-hooks	4	0				
+c60-payload-phase	10	0				
+c60-payload-position	10	0				
+c60-payload-query	5	0				
+c60-payload-result	4	0				
+c60-payload-spans	3	0				
+c60-pos	7	0				
+c60-resolve	3	0				
+c60-score	6	0				
+c60-scorer-doc	6	0				
+c60-scorer-freq	3	0				
+c60-scorer-match	5	0				
+c60-scorer-norm	4	0				
+c60-scorer-score	5	0				
+c60-stats	9	0				
+c60-string	7	0				
+c60-submatches	4	0				
+c60-term-match	13	0				
+c60-unordered	5	0				
 cache37-bits	5	4				
 cache37-charge	10	0				
 cache37-collect	10	0				
@@ -3483,6 +3912,27 @@ d57-tests	9	0
 d57-version	2	1				
 d57-width	4	5				
 d57-write	3	3				
+d59-build	2	0				
+d59-common	4	0				
+d59-config	6	0				
+d59-ctests	4	0				
+d59-docs	7	0				
+d59-fmt	2	0				
+d59-from	1	0				
+d59-ftests	3	0				
+d59-heap	7	0				
+d59-identity	2	0				
+d59-minimum	5	0				
+d59-near	8	0				
+d59-order	4	0				
+d59-ordered	11	0				
+d59-positions	4	0				
+d59-postings	2	0				
+d59-rewrite	1	0				
+d59-scratch	5	0				
+d59-search	3	0				
+d59-terms	3	0				
+d59-unordered	11	0				
 da37-heap	10	0				
 da37-layout	1	0			sd18814a0f628	
 da37-sub	10	0				
@@ -5272,6 +5722,27 @@ m38-term	3	0
 m38-term-explain	3	0				
 m38-tfidf	6	0				
 m38-weight-state	8	0				
+m60-analyze	4	0		se7805cf2f279		
+m60-clause	1	0				
+m60-config	4	0				
+m60-debug	1	0				
+m60-display	2	0				
+m60-doc	3	0				
+m60-freq	6	0		se7805cf2f279		
+m60-heap	10	0				
+m60-identity	3	0				
+m60-interesting	6	0				
+m60-like	7	0		se7805cf2f279		
+m60-locate	2	0				
+m60-names	3	0				
+m60-order	4	0	se7805cf2f279			
+m60-percent	2	0				
+m60-query	2	0	se7805cf2f279			
+m60-rewrite	4	0		se7805cf2f279		
+m60-searcher	4	0			se7805cf2f279	
+m60-select	3	0		se7805cf2f279		
+m60-stats	7	0			se7805cf2f279	
+m60-stored	2	0				
 mattrs-routing	6	0		sbc3b502dbad4	s069ef4302ca4,s29fb5ca6e771,s3a91d9c7aa47,s4adb80f673d7,s599691150b98,s6233678d892e,s69f144cd5e40,s75ea7c3a1887,s89501bd334cb,sba16a83437ad,sbbdb29e8e6fa,sbf12545d9607,sc59937f16126,sf7e4aff98879	s3280d5834305
 mdirect-config	5	0	sed6469444405			
 mdirect-cursor	14	0		sc26cda4d4b7f	s1b1a5d6ebf6b	
@@ -6643,8 +7114,8 @@ ph38-lazy-leg	9	0
 ph38-lazy-pair	2	0				
 ph38-lazy-phrase	2	0				
 ph38-levels	11	0				
-ph38-like-rewrite	5	0				
-ph38-like-selection	5	0				
+ph38-like-rewrite	5	0			se7805cf2f279	
+ph38-like-selection	5	0			se7805cf2f279	
 ph38-materialized	2	0				
 ph38-native-attributes	6	0			s069ef4302ca4,s3a91d9c7aa47,s63cdc7ca6061,s89501bd334cb,s93efd53e6d1f,sa110633f79f3,sc59937f16126,sd040e1aaae88,sed574d43a14d,sf7e4aff98879	
 ph38-native-checks	2	0				
@@ -6974,8 +7445,8 @@ query38-matcher-ownership	8	0
 query38-matcher-set	3	0				
 query38-matchers	6	2				
 query38-membership	7	0			sc16ce360c909	
-query38-mlt-heap	10	9			s652de73c7dae,sb7066a0870c8,sb873c3f21af2,sd18814a0f628	
-query38-mlt-highlight	4	0				
+query38-mlt-heap	10	9			s652de73c7dae,sb7066a0870c8,sb873c3f21af2,sd18814a0f628,se7805cf2f279	
+query38-mlt-highlight	4	0			se7805cf2f279	
 query38-mlt-tests	8	0				
 query38-multi-phrase	14	0				
 query38-nested-cap	7	0				

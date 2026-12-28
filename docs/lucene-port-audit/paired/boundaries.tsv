@@ -1223,7 +1223,7 @@ R1fb97a14f1	port	memory	unmapped-rust	18	18	0	R1fb97a14f1
 Ra570815c75	port	memory	unmapped-rust	9	9	0	Ra570815c75		
 R36a1a75a32	harness	memory	separate	35	35	0	R36a1a75a32		
 R811f93e8fd	port	memory	unmapped-rust	2	2	0	R811f93e8fd		
-R1fb08a6322	unresolved	queries	cross-scope	43	43	0	R1fb08a6322	J29bde2ef01,J885c5be411	
+R1fb08a6322	unresolved	queries	cross-scope	43	43	0	R1fb08a6322	J29bde2ef01,J885c5be411	se7805cf2f279
 R9c725596bb	harness	queries	separate	6	6	0	R9c725596bb		
 R6c36cfbad7	port	search	unmapped-rust	5	5	0	R6c36cfbad7		
 R7994330cee	harness	search	separate	12	12	0	R7994330cee		
@@ -4856,8 +4856,8 @@ Jc6c78e789a	port	queries	cross-scope	34	34	0	Jc6c78e789a	Recd1d81560
 Jeedcbad0ee	port	queries	cross-scope	32	32	0	Jeedcbad0ee	Recd1d81560	
 Jc79fc1eb2a	port	queries	cross-scope	17	17	0	Jc79fc1eb2a	Recd1d81560	
 J56d52c4d29	port	queries	unmapped-java	0	0	0	J56d52c4d29		
-J885c5be411	port	queries	cross-scope	50	50	0	J885c5be411	R1fb08a6322	
-J29bde2ef01	port	queries	cross-scope	23	23	0	J29bde2ef01	R1fb08a6322	
+J885c5be411	port	queries	cross-scope	50	50	0	J885c5be411	R1fb08a6322	se7805cf2f279
+J29bde2ef01	port	queries	cross-scope	23	23	0	J29bde2ef01	R1fb08a6322	se7805cf2f279
 J5c74219e32	port	queries	unmapped-java	0	0	0	J5c74219e32		
 Je342162b6d	port	queries	unmapped-java	0	0	0	Je342162b6d		
 J7518aa6451	port	queries	shared	4	4	0	J7518aa6451	R3c0463768c	

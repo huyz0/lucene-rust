@@ -640,6 +640,207 @@ a57-single	54353-54355	26104-26105,26306	Single-block reader, size and extractio
 a57-width	50897-50898	26332-26333	Unsigned width and representable maximum.
 a57-writer	54340-54342	26317-26318,26320,26328,26371-26372	Buffered packed writer configuration and factory.
 a57-writer-stream	54343-54346	26373-26376	Add, pad, flush and track ordinal.
+a58-added	54763	11693-11696,24945,24980	Add and finish with temporary storage and options.
+a58-align	54749	25022	Round down to vector block.
+a58-bitset	54743-54747	25016,25019,25030	Bitset base and little-endian words, materialize IDs or expose words.
+a58-bkd-config	54756	24838-24839	BKD configuration construction.
+a58-bounds	54695-54697	24882-24883,24896	Node min, max and leaf status.
+a58-check	54737,54741	24907,25015	Bounds checks on encoded doc ID bytes.
+a58-children	54664	24884,24886-24890	Child snapshots instead of mutable descent and sibling transitions.
+a58-config	54641-54642	24838,24871	Point metadata corruption and dimension checks.
+a58-count	54706	21050-21054	Exact count descent and fully contained shortcut.
+a58-decode	54735-54736	24906,24911-24918	Leaf bounds, common prefixes, cardinality and packed value decoding.
+a58-empty	54646		Empty point reader placeholder.
+a58-estimate	54658-54660,54668	16798-16800	Full and bounded point estimate entry points.
+a58-estimate-walk	54705	16800	Recursive estimate with upper bound.
+a58-field	54650-54651	11685,24871	Per-field BKD metadata and index slice.
+a58-fields	54761-54762	11693,11697,24945,24969,24980	Choose native one-dimensional merge or add and finish.
+a58-files	54753-54755	11689-11692,11698,24989-24990	Segment outputs, field metadata and footer.
+a58-ids	54667,54707	16787,24902-24903	Inside subtree IDs and grow notification.
+a58-ids-array	54738,54740	24907,25015,25017,25020,25023,25025,25027-25028	Array doc ID codec dispatch and continuous or full width expansion.
+a58-ids-shape	54739	25029-25031	Probe specialized range or bitset delivery.
+a58-inner	54704	24909	Decode packed inner node.
+a58-inside	54675-54676	16787,24903	Extra inside-node and unordered-ID capabilities.
+a58-inside-count	54685	21054	Optional notification for fully contained cell counts.
+a58-intersect	54656-54657,54661	16796,24879	Root intersection orchestration and scratch reuse.
+a58-leaf	54665	16788,24906	Visit a leaf with values.
+a58-leaf-input	54720-54721	24906-24907,24918	Read bounded leaf count and suffix bytes.
+a58-leaf-sinks	54728-54734	16789,16792-16795,24904-24906	Collect point objects or forward decoded data to visitor.
+a58-leaf-visitor	54722-54727	16789,16792-16795,24913-24916	Leaf sink callbacks for raw, repeated and compressed values.
+a58-legacy	54742	25018	Legacy delta VInts.
+a58-lookup	54652-54653	11686	Segment field number lookup and enumeration.
+a58-materialize	54654-54655	24904-24906	Whole tree point and leaf materialization via traversal.
+a58-merge	54758-54760	11697	Merge entry points with mode and field streaming.
+a58-new24	54751	25025-25026	Current transposed 24-bit words and scalar tail.
+a58-old24	54750	25027	Legacy scalar 24-bit encoding.
+a58-open	54647-54649	11685	Open segment files, optionally reuse metadata.
+a58-pointers	54716-54719	24898,24905,24909	Enumerate leaf pointers by walking compressed index and skipping split suffixes.
+a58-range	54669-54672	21026,21030-21031,21047-21048	Bounds validation, range matching, intersection and cost estimate.
+a58-range-callback	54710-54715	21032-21036,21038	Range visitor growth, ID delivery and point filtering.
+a58-range-test	54708-54709	21030,21038	Compare cell and test point against range.
+a58-restore	54698-54703	24885-24886,24888,24891-24892	Bound copying, constraint and restoration on descent and backtrack.
+a58-scratch	54690-54693	24879,24910	Per-level traversal state, leased scratch and stack sizing.
+a58-shapes	54682-54683	16790,25030-25031	Range and bitset callbacks instead of iterator delivery.
+a58-size	54645,54666	16786,24899-24901	Subtree point cardinality, tree layout and partial leaf.
+a58-split	54686-54689	24887,24889,24898,24909	Split descriptor, child indices and leaf file pointers.
+a58-suffix	54680-54681	24916	Optional byte suffix callbacks for compressed leaf runs.
+a58-tree	54662-54663	16779,24879	Root snapshot and field validation.
+a58-validate	54764-54765	24838,24943	Packed length, count and dimension validation.
+a58-visit	54673-54674,54677-54679,54684	16789-16795	Compare, scalar, many, same-value run and growth hooks.
+a58-walk	54694	16796,24902,24906	Recursive relation handling, inside shortcut and leaf visits.
+a58-width	54643-54644	24840-24841	Packed full and indexed widths.
+a58-word	54748	25025-25026	Read packed integer words for 24-bit decode.
+a58-write	54752,54757	11693,24961	Pack point objects or take packed fields and write.
+a59-and-advance	77174-77176	19479-19480,32960-32961	Align lead and remaining documents, Java ConjunctionDISI:166.
+a59-and-cost	77177	32958,32964	Sum child match costs.
+a59-and-init	77171-77173	19477,32958-32959,32963	Cost-sorted leads, position and cost.
+a59-block	77231-77232	32930,32936	Typed and boxed block construction.
+a59-block-next	77230	32940	Align successive adjacent intervals.
+a59-block-pos	77226-77229	32937-32939,32941	Adjacent block bounds and reset.
+a59-boxed	77123,77125-77134	19766-19768,19770,33164-33169	Boxed and specialized implementation dispatch.
+a59-callback	77147	33298	Minimization callback.
+a59-conjunction	77208,77225	32958	Conjunction approximation, cost and kind composition.
+a59-conjunction-doc	77215-77218,77224	32959-32964	Forward document movement, reset and costs.
+a59-conjunction-pos	77219-77223	33164-33168	Forward interval operations to active variant.
+a59-debug	77122,77124	33170	Iterator display and boxed forwarding.
+a59-difference	77334	33004	Difference keeps minuend if reference is absent.
+a59-disi-advance	77169-77170	33019,33028-33029	Advance disjunction approximation.
+a59-disi-head	77162-77163	33013,33027	Head iterator and document.
+a59-disi-heap	77167-77168	33021-33022	Document heap repairs.
+a59-disi-init	77159-77161	33008-33011,33017,33024-33026	Heap links, wrapper state and document costs.
+a59-disi-ties	77164-77166	33014-33016	Equal-document chain with two-child shortcut.
+a59-duplicate-buffer	77268-77270	33484,33489-33490	Ring of repeated positions and reset.
+a59-duplicate-doc	77271-77274,77280	33491-33495	Repeated source document movement and costs.
+a59-duplicate-pos	77275-77279	33485-33489	Sliding repeated window bounds, width and gaps.
+a59-end-order	77194	33042,33311	End then wider interval comparator.
+a59-extend	77303,77308-77311	33085-33089	Extend and clamp interval positions.
+a59-extend-doc	77304-77307,77312	33090-33094	Forward extended document movement and costs.
+a59-factory	77328	32967,33004,33033,33096,33122,33138,33285,33295,33301,33335,33353,33388,33433,33476,33508	Source dispatch including multi-term expansion and missing leaves.
+a59-filter-build	77281-77282	33115,33118,33122-33123,33153,33162	Apply maximum gaps or width predicate.
+a59-filter-doc	77283-77286,77291	33154-33157,33161	Filter document movement and cost.
+a59-filter-next	77287-77290	33158-33160,33163	Forward positions and iterate to accepted interval.
+a59-freq	77121,77135,77146	33235	Sum reciprocal adjusted lengths inside concrete iterators.
+a59-heap-add	77153-77154	23978,23987	Insert with dynamic storage growth and upward repair.
+a59-heap-adjust	77155-77158	23981-23982,23987	Pop or update and restore heap order, Java downHeap at PriorityQueue:317.
+a59-heap-state	77148-77152	23973-23974,23980,23984-23985,23990	Interval priority queue state and traversal by sub index.
+a59-iterator	77115-77120	33164-33169	Interval position, inclusive width and cost protocol.
+a59-iterator-doc	77111-77114	19766-19768,19770	Inherited document positioning and cost.
+a59-kind	77209-77214	32962,33164-33168	Conjunction variant reset and interval protocol.
+a59-leaf-or	77136-77145	33041,33043-33046,33049,33051-33054,33510-33518	Static forwarding for term or term disjunction leaves.
+a59-leaves	77331-77332	32967,33295	All-required leaf construction with typed fast paths.
+a59-minimum-current	77258	33316	Current contributors.
+a59-minimum-doc	77259-77262	33320-33323	Minimum match document approximation.
+a59-minimum-init	77255,77267	33309,33319	Minimum match heaps and cost.
+a59-minimum-pos	77263-77266	33312-33315	Minimal qualifying window and gap count.
+a59-minimum-reset	77256-77257	33317-33318	Reposition queues and extend right edge.
+a59-negative	77292-77300,77302	33367,33376,33385,33463-33472	Relative iterator position and reference alignment.
+a59-negative-next	77301	33368,33377,33386	Non-overlap and negative containment variants.
+a59-offset	77313,77318-77321	33389-33395	Before or after position transformation.
+a59-offset-doc	77314-77317,77322	33396-33400	Offset document movement and cost.
+a59-or-build	77196,77207	33041,33043	Disjunction initialization and cost.
+a59-or-doc	77199,77202	33051,33054	Approximation document and cost.
+a59-or-next	77206	33049-33050	Advance minimal disjunction and suppress containing intervals.
+a59-or-ord	77198	33048	Current matching child ordinal.
+a59-or-position	77203-77205	33044-33046,33059-33061,33068-33070	Current child or empty and exhausted sentinels.
+a59-or-reset	77197,77200-77201	33047,33052-33053	Delay per-document queue reset until first interval.
+a59-or-terms	77329-77330	33033,33335	Term-only disjunction specialization.
+a59-ordered	77238-77239	33411,33417	Typed and boxed ordered construction.
+a59-ordered-next	77237	33420	Ordered minimization and callback.
+a59-ordered-pos	77233-77236	33418-33419,33421-33422	Ordered window bounds, slop and reset.
+a59-pair	77333	32967	Positive pair requires both sources.
+a59-positive	77253-77254	32985,32995,33132,33424	Assemble two-source positive relations.
+a59-positive-next	77252	32986,32996,33425	Contained-by, containing and overlap predicates.
+a59-positive-pos	77248-77251	33133-33136	Filtering conjunction position and reference reset.
+a59-root	77323-77325	32967,33208,33285,33295	Monomorphized iterator handoff to scorer with fallback.
+a59-start-order	77195	33310,33549	Start then wider proximity comparator.
+a59-telemetry	77326-77327		Fixture coverage counters for root shapes.
+a59-term-build	77191-77193	33433-33434,33508-33509	Require positions and build regular or payload term cursor.
+a59-term-cost	77178	33538	Estimate positions cost from term statistics.
+a59-term-doc	77182-77185	33435-33438,33510-33513	Term postings movement and cost.
+a59-term-interval	77186-77188,77190	33439-33441,33443,33514-33516,33518	Single-position interval bounds, gaps and match cost.
+a59-term-positions	77180-77181,77189	33442,33517	Lazy position loading and optional payload filtering.
+a59-term-reset	77179	33444,33519	Reset positions for new document.
+a59-unordered	77246-77247	33542,33548	Unordered iterator construction.
+a59-unordered-next	77245	33553	Unordered minimization and callback.
+a59-unordered-pos	77240-77244	33550-33552,33554-33555	Proximity heap reset, right edge and gaps.
+a60-advance-position	81387,81404	33775	Ordered position advance including gap override.
+a60-all-terms	81550	33943,33952,34022	Include exclusion terms for traversal.
+a60-boxing	81392,81537-81542	34041-34043	Typed, term and boxed span dispatch to consumers.
+a60-bridge	81582-81583		Convert Clause and legacy span representation into internal query types.
+a60-children	81570	33741,33797-33798,33889,33932-33933,33949,33979	Traverse immediate child nodes.
+a60-collector	81374-81375	33793-33794	Leaf collection and reset protocol.
+a60-conjunction-align	81429-81431	19479-19480,33723-33725	Leapfrog document alignment via conjunction.
+a60-conjunction-confirm	81432	33727-33728,33732-33733	Confirm child approximations.
+a60-conjunction-init	81426-81428	19477,33720-33722,33732	Cost-order approximation leads and expose document state.
+a60-contain	81561-81562	33808,34065	Containing and within constructors.
+a60-contain-align	81483,81491	33813-33814,34070-34071	Containing and within alignment and next position.
+a60-contain-confirm	81488-81490	33727-33729,33813,34070	Two-phase child and containment checks.
+a60-contain-doc	81484-81487	33721-33724	Conjunction over both children.
+a60-contain-init	81481-81482	33734,33800,33812,34069	Bind big and little spans and select reported source.
+a60-contain-position	81492-81495	33735-33738	Report selected bounds and collect both sources.
+a60-display	81578,81581	33745,33802,33809,33841,33849,33893,33908,33935,33953,33998,34028,34066	Render nodes and join children.
+a60-docs	81376-81379,81393-81396	19766-19768,19770	Document cursor and boxed forwarding.
+a60-field	81567	33740,33796,33846,33892,33906,33934,33950,33980,34001,34020	Resolve field by query kind.
+a60-field-check	81574-81575	33795,33888,33948	Enforce compatible fields for compound spans.
+a60-filter	81516-81518	33749-33750,33769	Filter acceptance and initial match.
+a60-filter-confirm	81523-81525	33761-33763,33765-33766,33768-33769	Filter confirmation over inner approximation or exact spans.
+a60-filter-doc	81519-81522	33751-33753,33759	Wrapped document cursor.
+a60-filter-hooks	81531-81532	34081-34082	Forward per-document and per-match hooks.
+a60-filter-next	81526-81530	33754-33758	Filter positions and collect.
+a60-frequency	81391,81408,81553	34012,34015	SpanScorer:88-123 reciprocal width score accumulation with span hooks.
+a60-gap	81433,81441-81446	33917-33923	Gap positions, skip and collection.
+a60-gap-doc	81434-81440	33924-33928	Synthetic document movement and costs.
+a60-gap-query	81564	33905	Span gap constructor.
+a60-hooks	81388-81390,81405-81407	34077,34081-34082	Collect and per-document or per-match hooks.
+a60-inner	81545	33899,34026	SpanNearQuery:210-233 term or proximity dispatch.
+a60-leaf	81535-81536	34041	Leaf or segment entry and payload request.
+a60-mask	81563	33739	Masked field wrapper.
+a60-mask-weight	81551	33742	Field masking delegates weight.
+a60-multi	81566	33842	Multi-term wrapper.
+a60-multi-display	81579	33849	Format wrapped multi-term source.
+a60-multi-retain	81576	33861-33865	Bound equal-boost top terms by byte order.
+a60-multi-rewrite	81577	33843,33850,33854-33859,33866	Expand all or top terms into span disjunction.
+a60-near	81555	33888	Near clauses, order and slop.
+a60-near-subs	81547-81548	33899	SpanNearQuery:210-233 resolve clauses and return absent for missing required child.
+a60-near-terms	81546	33770,33899,34026	SpanNearQuery:210-233 typed ordered-near specialization for terms.
+a60-none	81565		Explicit no-match span node.
+a60-not	81559-81560	33929-33931	Exclusion constructors.
+a60-not-test	81534	33940	Exclude spans within configured pre and post distances.
+a60-or	81556	33947-33948	Disjunction construction.
+a60-or-confirm	81508-81510	33964-33969	Two-phase selection, per-child confirmation and cost.
+a60-or-doc	81504-81507	33835-33838,33961-33963,33977	Disjunction approximation stepping and cost.
+a60-or-heap	81497-81499	33822,33828,33830-33831	Document heap repair and head.
+a60-or-init	81496	33820,33826,33833-33834,33960,33967,33992	Build document and position queues with match state.
+a60-or-next	81511-81515	33971-33975	Disjunct position iteration, width and collection.
+a60-or-position-queue	81502-81503	33970,33993	Order and insert current matching spans.
+a60-or-ties	81500-81501	33823-33825	Enumerate equal-document heap members.
+a60-ordered-check	81454-81456	33727-33729,33771	Confirm ordered combinations and expose match cost.
+a60-ordered-doc	81450-81453	33721-33724	Ordered conjunction cursor.
+a60-ordered-init	81447-81449	33770-33771,33774-33775	Initialize and stretch ordered matches.
+a60-ordered-next	81457-81461	33773,33776-33779	Ordered start iteration, bounds, width and collection.
+a60-phase	81380-81382,81397-81399	34078-34079	Optional two-phase confirmation and cost.
+a60-position-test	81533	33840,33981,33987,33995	First and range acceptance and termination.
+a60-positions	81383-81386,81400-81403	34073-34076	Span starts, ends and widths.
+a60-range	81557-81558	33839,33994	First and range constructors.
+a60-range-sink	81544	33986-33987	Build typed position filter around inner spans.
+a60-rewrite	81572-81573	33674,33702,33743,33803,33850,33900,33942,33951,33988	Recursive wrapper and composite rewrite with held terms.
+a60-rewrite-check	81568-81569,81571	20284,20286-20290,33850	Identify rewrite and enforce clause count over span subtree.
+a60-root	81543	33683,33706,33742,33812,33847,33912,33939,33960,33986,34069	Construct root spans for each wrapper or composite.
+a60-term	81554	34016	Term query constructor.
+a60-term-build	81425	34026-34027,34083	Seek leaf term, require positions and configure postings.
+a60-term-collect	81424	34092	Emit term occurrence.
+a60-term-display	81580	34028	Render term bytes with binary fallback.
+a60-term-doc	81409,81413-81416	34084-34086,34091	Postings reset, movement and cost.
+a60-term-occurrence	81411-81412	33690,33710,34095	Payload and occurrence access instead of exposing postings directly.
+a60-term-phase	81417-81419	34079,34093	Exact term iterator and positions cost.
+a60-term-position	81410,81420-81423	34087-34088,34090	TermSpans:98-103 and streaming or buffered position access and width.
+a60-unordered-check	81473-81475	33727-33729,33787	Confirm unordered combinations and expose match cost.
+a60-unordered-doc	81469-81472	33721-33724	Unordered conjunction cursor.
+a60-unordered-next	81476-81480	33789-33792	Iterate and collect unordered matches.
+a60-unordered-queue	81462-81464	33780-33782	Minimum position queue and tie ordering.
+a60-unordered-window	81465-81468	33784-33785,33787	Maintain window and test slop on each document.
+a60-unscored	81552	33677,33742	Skip payload scoring and field mask in unscored weight.
+a60-weight-terms	81549	33801,33896,33938,33959,33985,34025,34040	Weighted term extraction.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -1435,6 +1636,101 @@ b57-writer-read	94935-94938	26158-26160,26166	Scalar and bulk reads, size and wi
 b57-writer-resize	94934	26165	Allocate and copy resized writer.
 b57-writer-test	94944-94946	26156,26162-26165,26167-26168	Growth threshold, width rounding and bulk operation fixtures.
 b57-writer-write	94939-94942	26163-26164,26167-26168	Scalar and bulk writes, fill and reset.
+b58-actual	50868	24995-24996	Actual multi-dimensional leaf minima and maxima.
+b58-append	50819	25045,25095	Unified append for packed point records.
+b58-bitset	50791	25014	Relative offset and bitset ID encoding.
+b58-block	50865	24977	Emit buffered ordered leaf and track split information.
+b58-bounds	50862	24962	Mutable point range dimension bounds.
+b58-bucket	50841-50842	24846-24847	Shared prefix and bucket histogram.
+b58-choose	50821	24869-24870	Select heap or spill partition writer by capacity.
+b58-cleanup	50816	25000,25100	Remove tracked spill files.
+b58-complete	50866	24972-24976	Flush final partial leaf and return one-dimensional plan.
+b58-config	50783-50786	24838,24840-24842	Validate dimensions and leaf limits, compute packed and record lengths.
+b58-config-test	50874	24838	Invalid configuration fixture.
+b58-count	50808	8746	Point count access including SimpleText.
+b58-doc-tests	50871-50873	25012-25015,25026,25036	Scalar and full document ID codec round trips.
+b58-docids	50789	25012	Doc ID encoding selection and output.
+b58-error	50782		Convert invalid BKD arguments to Rust codec errors.
+b58-field	50855	24961	Dispatch mutable field by dimensionality.
+b58-finish	50823	24979-24981	Finalize appended points and build leaf metadata plan.
+b58-heap	50799-50801	25042,25044-25045,25057	Heap point allocation, append and count.
+b58-heap-access	50802-50804	25046-25047,25066	Packed record access, byte lookup and swaps.
+b58-heap-compare	50832-50836	24855-24859,24863-24867,25048-25055	Heap fallback comparator over dimension, data and doc ID.
+b58-heap-radix	50830-50831	24853-24854,24861-24862	Swap and byte extraction for heap select and sort.
+b58-heap-select	50838	24851-24852	Partition heap via radix selection.
+b58-heap-sort	50839	24860	Radix order heap leaf.
+b58-histogram	50843	24848,24850,24868	Partition bucket, split value and recursive delta writer.
+b58-index	50861	24989-24990	Write BKD metadata, index location and packed bytes.
+b58-insert	50822	24944-24945	Initialize point writer, update bounds and append packed value.
+b58-key-width	50837	24843	Radix key width from sorted dimensions and doc ID.
+b58-leaf	50867	24991-24994,24997-24999	Encode document IDs, common prefixes, runs and cardinality-dependent payloads.
+b58-left	50829	24978	Balanced tree left leaf count.
+b58-many	50857	24963-24964	Multi-dimensional initialization and build.
+b58-merge	50860	24955-24956,24969	Merge ordered input iterators using source head heap.
+b58-mutable	50792-50795	16809-16810,16819	Mutable point storage, append and cardinality.
+b58-mutable-access	50796-50798	16821,16823-16824	Mutable value read, byte lookup and swap.
+b58-offline	50820	25084-25087,25096-25097	Slice offline input and check complete-file footer.
+b58-offline-partition	50844	24849	Route records to left, right or delta partition.
+b58-one	50856	24965-24968,25068	One-dimensional sort and feed ordered points.
+b58-ownership	50805	24844	Shared mutable ownership for partitioned point stores.
+b58-pack	50869-50870	24986-24988	Recursive split and pointer encoding and index block concatenation.
+b58-partition	50859	25077	Mutable tree radix partition setup and fallback.
+b58-path	50825	25006-25007	Recursive path-slice build, leaf prefix analysis and write.
+b58-path-bounds	50827-50828	25005	Recompute path bounds over copied partition records.
+b58-prefix	50787	24933-24936,25007	Prefix comparison across dimensions and packed index.
+b58-promote	50826	25003	Promote offline leaf to heap.
+b58-recursive	50858	25004	Recursive mutable point build and leaf selection.
+b58-scalar	50790	25013	Scalar 24-bit ID packing.
+b58-select	50840	24844-24845,24851	Partition dispatch and output path slices.
+b58-split	50824	25002	Choose split dimension using bounds and parent splits.
+b58-split-hook	50810	25002,41663	Random codec split override via closure.
+b58-store-lifetime	50817-50818	25059-25060,25099-25100	Close and destroy heap and offline stores.
+b58-stream	50863-50864	24970-24971	Initialize ordered one-dimensional stream and add points.
+b58-suffix	50806	22738	Base36 temporary file naming.
+b58-temp	50815	22726,22738,25093	Create temporary spill output and choose file name.
+b58-text	50809	8743-8744	SimpleText writer setup on shared BKD machinery.
+b58-text-state	50811-50814	8760-8761	Finish guard, bounds and document count access, transfer point store for SimpleText.
+b58-tree-compare	50847-50849	25078-25081	Fallback pivot comparator for mutable point partition.
+b58-tree-radix	50845-50846	25082-25083	Mutable point tree partition swaps and byte access.
+b58-tree-sort	50850-50853	25073-25076	Dimension sort using fixed-width integer pivot key.
+b58-width	50854	26329	Bits required for max document ID.
+b58-words	50788	23541	Bit count to backing words.
+b58-writer	50807	24941-24943	Binary writer parameters and heap threshold setup.
+b58-writer-tests	50875-50876	24943-24945,24980	Bad writer lifecycle and missing temporary directory fixtures.
+b59-all	77481	32970	Require a matching iterator for every conjunction source.
+b59-as-matches	77403-77412	33171-33180	Prime interval, advance and expose source offsets and submatches.
+b59-cache	77413	32943	Cache current child offsets and query identities.
+b59-cached	77414-77422	32944-32947,32955-32957	Forward parent positions, replay cached offsets, query and interval metrics.
+b59-callback	77430	33298-33299,33302	Refresh child snapshots on minimizing or minimum-count matches.
+b59-combine	77482	32969-32971,32987,33426	Position compound iterator and restrict exposed children for contained-by or overlapping sources.
+b59-conjunction	77431-77435	32972-32976	Compound interval advance, positions and child offset extrema.
+b59-conjunction-detail	77436-77439	20667,32977-32980	Merge child matches and report query, gap and width.
+b59-contract	77346-77352	20648-20654	Inherited matches cursor, positions, offsets, submatches and query access.
+b59-difference	77483	33005	Build relative interval from minuend and optional subtrahend.
+b59-disjunction	77440-77444	33048,33073-33077	Locate current disjunct and expose interval positions and offsets.
+b59-disjunction-detail	77445-77449	33078-33081	Forward active submatches, query and interval metrics.
+b59-dispatch	77471	32970,32987,33005,33034,33097,33124,33139,33286,33296,33302,33324,33336,33354,33401,33426,33446,33477,33521	Dispatch source variants and wire child iterators including filtered, minimizing and relative sources.
+b59-expansion-key	77469	33336	Rust occurrence cache key for multi-term expansion.
+b59-extended	77472-77480	33097-33106	Extended interval wrapper suppresses offsets and forwards child details.
+b59-fallback	77372	32977,33503	Obtain child submatches or create singleton for terminal match.
+b59-gather	77470	33206,33336,33446,33448,33521-33522	Own document occurrences up front vs supplier access to term and payload postings.
+b59-interval	77353-77354	33192-33193	Interval gaps and width contract.
+b59-minimum	77460-77464	33325-33329	Minimum-match advance, positions and current offsets.
+b59-minimum-detail	77465-77468	33330-33333	Current submatch selection and interval metrics, enclosing query vs null.
+b59-multi	77383-77391	33337-33345	Forward multi-term disjunction matches with unit interval metrics.
+b59-plain	77356-77363	20088-20095,33206-33207,33332	Filter-style iterator delegation with explicit enclosing query fallback.
+b59-repeat	77451-77455	33498-33502	Advance duplicates and report endpoint positions and offsets.
+b59-repeat-build	77450	33496-33497	Prime independent repeated cursors at staggered positions.
+b59-repeat-detail	77456-77459	33503-33506	Combine duplicate submatches and compute gaps and width.
+b59-replay	77423-77429	32948-32954	Cached submatch cursor and per-hit metadata.
+b59-shared	77355	33171,33181	Share cursor between advancing interval wrapper and match access via Rc and RefCell.
+b59-singleton	77365-77371	20090-20095,32981-32982	Single-advance wrapper forwarding current match metadata.
+b59-term	77373-77376	33451-33453,33525-33527	Position iteration over plain or payload-filtered occurrences.
+b59-term-details	77377-77382	33449-33450,33454-33457,33523-33524,33528-33531	Term offsets, query availability, gaps and width.
+b59-unsupported	77364	32978,33457,33504	Unsupported query error mapping for compound and payload matches.
+b59-weight	77484	20663-20664,33206-33207	Gather per-document data, return field supplier and attach interval query.
+b59-wrap-doc	77392-77395	33188-33191	Single-document interval wrapper ID, advances and cost.
+b59-wrap-interval	77396-77402	33181-33187	Wrap matches into intervals with position and exhaustion state.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -2731,6 +3027,139 @@ c57-window	94920	25938,25940,25947,25949,25952,25954,25957,25959,25962,25964,259
 c57-word-dispatch	94904	25937,25939,26075,26077	Word decode branches for packed or single blocks.
 c57-word-output	94910	25941-25942,26079-26080	Generic word packing and single-block dispatch.
 c57-words	94922	25937,25939,25946,25948,25951,25953,25956,25958,25961,25963,25966,25968,25971,25973,25976,25978,25981,25983,25986,25988,25991,25993,25996,25998,26001,26003,26006,26008,26011,26013,26016,26018,26021,26023,26026,26028,26031,26033,26036,26038,26041,26043,26046,26048,26051,26053,26056,26058,26061,26063	Word extraction including constant widths 1-24.
+c58-bpv	54545-54547	25022-25024	Twenty-one-bit grouped lanes, low bits and tail.
+c58-compare	54533-54536	21030-21031,21038	One-dimensional unsigned four or eight byte packed range specialization.
+c58-count	54539-54540	21049-21054	Tree traversal with visitor and reusable scratch.
+c58-crossing	54542	24907,25015	Crossing leaf ordered decoding.
+c58-delta	54543-54544	25020-25021	Delta sixteen base and lane unpacking.
+c58-inside	54541	25029,25033-25034	Inside-cell packed ID delivery can use storage order for bitmap consumers.
+c58-meta	54532	11685,24871	Parse field metadata separately from tree inputs.
+c58-suffix	54537-54538	21050-21054	Count last-byte matches under shared prefix.
+c59-analysis-error	77063		Translate analysis failures.
+c59-analyzed	77066-77067	33283-33284	Text and token stream overloads.
+c59-approx	74808-74811	33232,33236-33237	Approximation document cursor and cost.
+c59-automaton	77516	33262-33263	General automaton factory.
+c59-builder-tests	77082-77089		Analyzer and combination fixtures.
+c59-cache	77075	33146,33284	Snapshot stream attributes vs caching filter.
+c59-clause	77550		Box interval query as extended clause.
+c59-combine	77070	33148	Ordered and unordered combinations plus optional no-overlap mode.
+c59-contain	77528-77529	32993-32994,33275-33276,33378-33379	Containing or excluding contained intervals.
+c59-contained	77530-77531	32983-32984,33277-33278,33369-33370	Contained by and negated counterpart.
+c59-count	77069		OpenSearch combination bound.
+c59-dispatch	77068	33146-33147	Count tokens and choose term, graph, synonyms or phrase.
+c59-display	77495-77497	32935,32992,33001,33037,33112,33131,33145,33292,33306,33351,33360,33366,33375,33384,33407,33416,33431,33462,33483,33536,33547	Tree formatting and UTF16 disjunction sort.
+c59-distance	77526-77527	33273-33274	Within and not within.
+c59-doc-explain	74819	33205	Explain matching document or absence.
+c59-doc-score	74815-74816	33233,33240	Score and upper bound.
+c59-empty	77064	33146,33148,33282	No terms sentinel.
+c59-equality	77494	32934,32991,33000,33035,33110,33129,33143,33291,33307,33349,33358,33365,33374,33383,33405,33415,33430,33461,33482,33535,33546	Source enum comparison across variants.
+c59-explain	77543	33213,33220,33227	Function score explanation.
+c59-extend	77519	33095,33266	Extended interval factory.
+c59-extent	77499	32931,32988,32997,33007,33039,33108,33126,33141,33288,33304,33347,33356,33403,33412,33427,33458,33479,33532,33543	Minimum extent dispatch.
+c59-field	77523	33137,33270	Fixed field binding.
+c59-filter	77517-77518	33113-33114,33116-33117,33264-33265	Maximum width and gap wrappers.
+c59-filter-eq	77490	33129	Filter equality including named script variant.
+c59-frequency	74806-74807	33234-33235	Lazy sloppy frequency accumulation.
+c59-functions	77540-77541	33210-33211,33217,33224	Score function creation and parameter checks.
+c59-fuzzy	77515	33260-33261	Fuzzy factory.
+c59-graph	77074	33152	Graph finite paths and articulation points.
+c59-minimum	77532	33279,33300	Minimum matching sources.
+c59-mode	77065	33148	Ordered flag to mode conversion.
+c59-multi	77510	33334	Expansion cap and pattern creation.
+c59-no-overlap	77522	33269	Disjoin ordered permutations.
+c59-none	77535	33282,33352	No match with reason.
+c59-offset	77533-77534	33280-33281,33387,33389	Before and after offsets.
+c59-or	77508-77509,77539	33030-33032,33248-33251	Disjunction creation, flattening and deduplication.
+c59-ordered	77520	33267,33408-33410	Ordered source assembly and adjacent repeats.
+c59-overlap	77524-77525	33271-33272,33361,33423	Nonoverlap and overlap.
+c59-pattern	77489	33253,33255,33257,33259,33261,33263	Lower deferred patterns to expansion sources.
+c59-pattern-eq	77488	33349	Multi-term pattern comparison.
+c59-payload	77485-77486	33432,33442,33451	Payload predicate construction and application.
+c59-payload-debug	77487		Predicate debug label.
+c59-phrase	77506-77507,77536	32927-32929,33246-33247	Phrase construction and block flattening.
+c59-prefix	77511	33252-33253	Prefix factory.
+c59-product	77502-77503	33082-33083	List product and single source rewriting.
+c59-pull	77500	32932,32989,32998,33040,33109,33119,33127,33142,33289,33305,33348,33357,33363,33372,33381,33404,33413,33428,33459,33480,33533,33544	Lift disjunctions across source variants.
+c59-query	77545-77547	33194-33197	Default and parameterized interval queries.
+c59-query-eq	77544	33202	Query comparison by field and source.
+c59-query-text	77548-77549	33199	Field-sensitive query rendering.
+c59-range	77514	33258-33259	Range factory.
+c59-regexp	77513	33256-33257	Regexp factory.
+c59-repeat	77537-77538	33473-33475	Repeated source and label.
+c59-replay	77076-77081	33152	Replay token attributes for graph traversal.
+c59-score	77542	33212,33218-33219,33225-33226	Saturation and sigmoid evaluation.
+c59-scorer	74805	33231	Scorer construction.
+c59-scorer-tests	74820-74830		Scripted approximation and frequency fixture.
+c59-script	77491-77492	33121,33123,33125	Per-iterator script adapter for acceptance callbacks.
+c59-set	77493	33035	Disjunction set membership equality.
+c59-split	77501	33084	Partition singleton and longer alternatives.
+c59-synonyms	77073	33151	Synonymous alternatives at one position.
+c59-term	77504-77505	33242-33245,33432,33507	Plain and payload term factories.
+c59-terms	77071-77072	33149-33150	Term sequence and holes.
+c59-two-phase	74812-74814	33237-33239	Two-phase first interval and match cost.
+c59-unique	77498	33032,33040	Keep distinct rewritten sources.
+c59-unordered	77521	33268,33539-33541	Unordered source assembly and deduplication.
+c59-weight	74817-74818	33200,33204,33208	Build leaf interval scorer through iterator sink.
+c59-wildcard	77512	33254-33255	Wildcard factory.
+c60-accumulate	81592	33629,33633,33637,33642,33716	Average, max, min and sum running payload scores.
+c60-approx	75427	33723-33725,33837-33838,33961-33962,34085	Recursive disjunction or conjunction approximation.
+c60-binary	81605-81606	33658,33665	Big endian integer and float payload decoding.
+c60-bm25	75475	34046	Local BM25 explanation vs similarity delegation.
+c60-build	75468	33677,33683,33686,33693,34005,34042-34043	Construct scorer including payload wrapper and no-score handling.
+c60-check	81611-81612	33706-33707,33711	Construct filtered spans and accept matching payload sequences.
+c60-check-collect	81609-81610	33710,33712	Advance and reset expected payload cursor.
+c60-check-positions	75470	33708	Payload check field position requirement.
+c60-check-query	81600-81604	33698-33699,33713	Payload check constructors and formatting including operation and type.
+c60-compact	75471-75472	33897,33899	Dense two-term near detection and compact conversion.
+c60-compare	81608	33647-33650,33657,33659-33664,33666-33670	Compare typed payloads by operation.
+c60-compile	75428	33897,33960,34026	Compile compact term, near and OR nodes to indexed leaves.
+c60-counts	75425-75426	33971,34011	Term-only disjunction multiplicities for frequency shortcut.
+c60-decoder	81595	33641	Default byte and custom payload decoding.
+c60-decoder-debug	81596		Decoder debug label.
+c60-decoder-eq	81597	33679	Decoder equality within payload query identity.
+c60-doc	75414-75415	34084-34085	Advance or step term postings.
+c60-emit	75429	33773,33788,33971,34087	Materialize per-document spans with repetitions.
+c60-emit-tests	75439-75440,75446-75447		Emission, frequency and tie fixtures.
+c60-explain	75476-75478	33685,34046	Advance to confirmed document for payload, scored or unscored explanation.
+c60-extrema	81589-81590	33633,33637	Java floating point extrema for payload aggregation.
+c60-field	75412	33892,33950,34001,34020	Compact span query field resolution.
+c60-final	81593	33630,33634,33638,33643,33717	Reduce payload scores including empty documents.
+c60-freq	75438	34011	Accumulate width-based frequency over emitted spans.
+c60-function-explain	81594	33644	Explain payload function value.
+c60-inner	75479-75480	34048-34049	Collect and reset inner term occurrences.
+c60-leaf-payload	75418,75422-75423	34026,34087,34092	Payload-enabled postings and current position payload.
+c60-match	75481-75486	34050-34054	Outer span match cursor, positions and offsets.
+c60-matches	75496	34047,34064	Construct document matches and order inner term occurrences.
+c60-materialize	75441-75442	34042-34043	Compact query materialized scorer and document scores.
+c60-name	81591	33644,33676	Function names for explanations and query text.
+c60-near	75430	33774-33775,33783-33785	Ordered and unordered position walks.
+c60-node	75473-75474	33899,34005,34042-34043	Choose specialized or generic spans and construct scorer via sink.
+c60-occurrences	75424	34048,34064,34092	Decode term occurrences with offsets for matches.
+c60-open	75413,75419	34026,34083	Open postings and classify leaf position access.
+c60-ordered	75435-75437	33771,33773-33775,33778,34011	Ordered term specialization and frequency walk.
+c60-pair-leaves	75431-75432	33970-33971,34087	Merge unit positions from one or two term leaves.
+c60-pair-score	75443	33899,34043	Lower dense node pair to compact scorer.
+c60-payload-collector	81613-81614	33690-33691	Leaf payload factor aggregation and reset.
+c60-payload-doc	81616-81619	33751-33753,33759	Filtered spans document cursor and cost.
+c60-payload-hooks	81628-81629	33689,33692	Reset score for document and collect current span.
+c60-payload-phase	81620-81622	33688,33761-33763,33765-33766,33769	First position acceptance and two-phase behavior.
+c60-payload-position	81623-81627	33754-33758	Position cursor, bounds, width and collection.
+c60-payload-query	81598-81599	33671-33672,33676	Payload score query construction and text.
+c60-payload-result	81630-81631	33694-33695	Payload score and explanation handling.
+c60-payload-spans	81615	33687,33749	Initialize scoring wrapper and first-position state.
+c60-pos	75416-75417,75420-75421	34084-34085,34087	Read frequency and decode term positions.
+c60-resolve	75445	34043,34046	Single segment materialization adapter for matching and explanation.
+c60-score	75444	34003-34004,34010-34011,34037,34042-34043	Resolve positions, frequency and similarity into document and score arrays.
+c60-scorer-doc	75459-75462	34007-34008	Scorer document iterator and cost.
+c60-scorer-freq	75456	34011-34012,34015	Cache frequency per scored document.
+c60-scorer-match	75463-75465	34009,34079	Two-phase availability, confirmation and cost.
+c60-scorer-norm	75457-75458	33696,34010	Resolve norm and span score.
+c60-scorer-score	75466-75467	33697,34013-34014	Plain and payload scoring plus score bound.
+c60-stats	75455,75469	34003-34004,34036-34039,34045	Collect distinct term statistics and build similarity and norms.
+c60-string	81607	33651-33656	Decoded string ordering.
+c60-submatches	75487-75488	34055,34063	Submatch iterator and parent query.
+c60-term-match	75489-75495	34056-34060,34062	Inner occurrence cursor, positions, offsets and term query.
+c60-unordered	75433-75434	33782-33785,33791,34011	Two-clause unordered near shortcut with heap ties.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -3483,6 +3912,27 @@ d57-tests	94993-95001		Format and copy tests.
 d57-version	94947-94948	26257	Version and argument error.
 d57-width	94957-94960	26329-26333	Required bits and max value.
 d57-write	95008-95010	26192-26193,26308	Scalar and bulk writes.
+d59-build	72775,72778-72779	32029,32045	Document frequency split and boosted clause groups.
+d59-common	72770-72771	32022-32023	Occurrence guards and term insertion.
+d59-config	81366-81368	33870-33871,33877	Configure frequent terms order and cap.
+d59-ctests	72780-72783		Frequency group and minimum tests.
+d59-docs	81360-81361	34041,34047,34050-34052	Matched doc IDs and extents from segment position lists.
+d59-fmt	72776	32041	Render thresholds and terms.
+d59-from	72777		Clause conversion.
+d59-ftests	81371-81373		Tie and comparator fixtures.
+d59-heap	81369	33872-33876,33878	Bounded queue and term expansion.
+d59-identity	81370	33880	Rewrite equality.
+d59-minimum	72772-72773	32026-32028	Resolve fractional and count minima.
+d59-near	81354-81355	33771,33773-33775,33787-33788,34041	Per-document span alternatives and near joins on materialized positions.
+d59-order	81364-81365	33869,33873	Frequency and total frequency comparison.
+d59-ordered	78747-78748	33771-33779	Ordered walk, stretch and slop.
+d59-positions	81357-81359	34026	Enforce positions requirement.
+d59-postings	81362	34026	Read span leaf positions.
+d59-rewrite	72774	32024,32030	Reader statistics and trivial cases.
+d59-scratch	78744-78746	33770,33780	Temporary span cursor storage.
+d59-search	81363	34042-34043	Unscored single segment collection.
+d59-terms	81356	34022,34064	Extract leaf term keys.
+d59-unordered	78749-78750	33781-33792	Minimum window and two-clause shortcut.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
@@ -5272,6 +5722,27 @@ m38-term	78229	20663,21614	matches:723 Target occurrences to field match, compar
 m38-term-explain	75882	21612-21613,21625	explain:924 Term lookup, frequency and norm with optional global statistics before similarity explanation.
 m38-tfidf	75883-75884	22442-22443,22449-22450	explain:1043 Construct IDF and TF, boost and norm details for TF-IDF.
 m38-weight-state	75850-75853,75858-75859	19337,19361,20293	explain:126 Thread-local boost and no-score state with scoped restoration vs weight parameters and Boolean child modes.
+m60-analyze	78468-78469	33595-33596	Token limit, noise filtering and counts.
+m60-clause	78482		Extended query clause conversion.
+m60-config	78455-78456	33558-33559	Reader binding and defaults, fixed similarity.
+m60-debug	78477		Query debug rendering.
+m60-display	78481	33608	Render like text.
+m60-doc	78467	33592,33594	Vector terms or stored values.
+m60-freq	78453-78454	33594-33595,33604-33605	Preserve insertion order and count repeated terms.
+m60-heap	78471-78476	33600-33603	Bounded queue and in-place replacement.
+m60-identity	78478	33626-33627	Equality and analyzer identity.
+m60-interesting	78461-78463	33597-33599	Pop interesting terms from queue.
+m60-like	78458-78460	33585-33587,33593	Document, texts and field collection.
+m60-locate	78470	33592	Locate source by global ID.
+m60-names	78464	33585-33586	Discover indexed fields.
+m60-order	78449-78451	33589	Hash spread and estimated table traversal for ties.
+m60-percent	78457	33570	Threshold from max doc.
+m60-query	78465	33588	Build boosted disjunction.
+m60-rewrite	78479-78480	33606-33607	Query defaults and rewrite.
+m60-searcher	78446-78448	33589	Searcher aggregate statistics for rewrite.
+m60-select	78466	33589-33590	Score terms and apply bounded selection.
+m60-stats	78440-78445	33589	Directory statistics and frequency abstraction.
+m60-stored	78452	33592	Stored field conversion.
 mattrs-routing	66561	12192,12221,12272,17155,17160	53-137 rebuild fnm routing attributes and reconcile output flags. Java format writers and field info merge split responsibility, Rust missing-format cleanup local.
 mdirect-config	53984-53986	8490-8491	direct:37–78 format name and skip and frequency thresholds.
 mdirect-cursor	54017-54018,54023-54027	8525-8526,8533-8537	direct:725–743,804–830 ordinal iteration and current term, stats, postings. No impacts mapping.

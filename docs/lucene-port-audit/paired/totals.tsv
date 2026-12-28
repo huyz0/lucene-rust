@@ -84,7 +84,7 @@ port	misc	47	54	677	3	0	677	0	7	40	13	0
 port	monitor	49	53	583	16	0	583	0	4	45	0	0
 port	packed	62	66	790	0	293	497	293	4	58	5	0
 port	points	20	20	509	1	235	274	235	0	20	6	3
-port	queries	184	189	3572	29	3572	0	3572	5	179	7	0
+port	queries	184	189	3572	29	3572	0	3572	5	179	9	0
 port	queryparser	271	279	2238	11	39	2199	39	8	263	7	13
 port	replicator	19	23	293	3	0	293	0	4	15	0	0
 port	sandbox	156	167	1949	13	323	1626	316	11	145	6	28
@@ -98,7 +98,7 @@ port	vector-search	91	93	1576	8	1199	377	590	2	89	43	6
 port	vectorization	27	28	524	0	143	381	101	1	26	12	4
 tool	tools	203	205	1763	4	0	1763	0	2	201	3	112
 unresolved	join	1	1	106	6	106	0	106	0	1	1	0
-unresolved	queries	2	2	267	0	267	0	267	0	2	0	0
+unresolved	queries	2	2	267	0	267	0	267	0	2	1	0
 unresolved	search	8	8	621	13	621	0	621	0	8	5	0
 unresolved	spatial4j	15	15	448	0	0	448	0	0	15	0	0
 unresolved	unknown	3	3	0	0	0	0	0	0	3	0	0
