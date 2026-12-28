@@ -5,6 +5,7 @@ j-104post-life	J48afbad1ab	10990,11039
 j-104post-prefetch	J48afbad1ab	11036		
 j-90points-factory	Jb0ab324b6d	11680-11683		Rd09d7b79a8
 j-90points-version	Jb0ab324b6d	11684		Rd09d7b79a8
+j-automaton-visited	Je9fab3c16d	14146-14147		R27a85a7490,Rc1acb6f6e3
 j-bdw35-buffer	J1827898cbf	14195,14199		R52ae5a5344
 j-bdw35-memory	J1827898cbf	14197		
 j-bdw35-reader	J1827898cbf	14202-14210		
@@ -12,6 +13,8 @@ j-bdw35-sorted	J1827898cbf	14218		R52ae5a5344
 j-bfu34-add	J58cbd31b83	14186-14189		R0523010996,R95847394ce,Rb2c3b75336
 j-bfu34-cursor	J58cbd31b83	14182-14185		R62f24d5b93
 j-bfu34-storage	J58cbd31b83	14190-14192,14194		
+j-binary-values-bulk	Je99c4d3e86	14178,14180-14181		Rdb79d20f64,Rf6693936f7
+j-bits-slice-parent	J4cf00c2eb8	14219-14221		
 j-blockstats	J685d2a2f3e	10868-10873		
 j-blockterms-close	Je3eb91475a	8182		
 j-blockterms-impacts	Je3eb91475a	8205		R0ba48f6608
@@ -44,6 +47,130 @@ j-byte-prefetch	Jf227ac0f25	11931		Rbca631e05e
 j-byte-score	Jf227ac0f25	11939-11942,11950-11953		Rbca631e05e,Re1733b9d9f
 j-byte-sparse	Jf227ac0f25	11943-11944,11946-11949	11945	Rbca631e05e,Re1733b9d9f
 j-byte-view	Jf227ac0f25	11927,11932-11933	11928-11930,11934	Rbca631e05e,Rf6693936f7
+j-c36-10094	J13319af48a	10094		
+j-c36-10185	J5bf8fccd25	10185		R9c16692aff
+j-c36-10188	J5bf8fccd25	10188-10189		
+j-c36-10190	Je2df5ed348	10190		
+j-c36-10196	Je2df5ed348	10196		Rd2019993aa
+j-c36-10199	Jfddf5c3a32	10199		
+j-c36-10308	J2febdc2f60	10308		
+j-c36-10315	J2febdc2f60	10315		Rd133f85dd2
+j-c36-10316	J2febdc2f60	10316		
+j-c36-10317	Jb673b33c21	10317		
+j-c36-10320	Jc69b548ee6	10320		
+j-c36-10324	J4de000c55f	10324		
+j-c36-10325	J4de000c55f	10325-10326		R0ba48f6608,R249ca78930,Rb6a8ca7745
+j-c36-10327	J4de000c55f	10327		
+j-c36-10330	J87cc233c56	10330,10334,10337		Rbc6ff4e480
+j-c36-10341	J25bd193b0d	10341-10343		Rfca6ae9a26
+j-c36-10427	Jce4e6b875a	10427		
+j-c36-10430	Jce4e6b875a	10430		R14b6d313ca
+j-c36-10433	J720fad33c5	10433		Rc94f0d537c
+j-c36-10437	J720fad33c5	10437		
+j-c36-10482	Jabcda5d182	10482		
+j-c36-10484	Jabcda5d182	10484		Rf961b5baf3
+j-c36-10485	J9063106f59	10485		
+j-c36-10486	J9063106f59	10486		Rf961b5baf3
+j-c36-10487	J9063106f59	10487		Rf961b5baf3
+j-c36-10488	J9063106f59	10488		
+j-c36-10497	Jada1c8f7ed	10497		
+j-c36-10498	Jada1c8f7ed	10498		
+j-c36-10499	Jada1c8f7ed	10499		Rd09d7b79a8
+j-c36-10500	Jada1c8f7ed	10500		
+j-c36-10529	J3ff7b2c7d1	10529		
+j-c36-10531	J3ff7b2c7d1	10531,10535		
+j-c36-10539	J569f2a9f0e	10539		
+j-c36-10540	J569f2a9f0e	10540		Rfca6ae9a26
+j-c36-10545	J569f2a9f0e	10545-10546		
+j-c36-10547	Jdf47cb17be	10547		
+j-c36-10553	Jb49fbf3807	10553		
+j-c36-10554	Jb49fbf3807	10554		
+j-c36-10562	Ja24fcf21fe	10562		
+j-c36-10565	J6d14d32c13	10565		
+j-c36-10568	Jf8039122d6	10568		
+j-c36-10572	Jf8039122d6	10572		
+j-c36-10573	Jac871e55a9	10573		
+j-c36-10598	J304bbca84c	10598		
+j-c36-10601	J9ee2c0ead2	10601		
+j-c36-10604	J9ee2c0ead2	10604		R32e9713aa7
+j-c36-10605	J98726e466b	10605		
+j-c36-10614	J98726e466b	10614		R32e9713aa7
+j-c36-10646	J68e8accc03	10646		
+j-c36-10648	J59e59eff55	10648		
+j-c36-10650	J59e59eff55	10650		
+j-c36-10746	J6c40735d0a	10746		R4eb937710a
+j-c36-10749	J6c40735d0a	10749		
+j-c36-10784	J46e9604124	10784		R4eb937710a
+j-c36-10808	Jb8c81d321a	10808,10810		
+j-c36-10849	J3ecda6d9c4	10849		R4eb937710a
+j-c36-10861	J3ecda6d9c4	10861		R4eb937710a
+j-c36-10956	Jd2a209148d	10956-10957,10959		Rbc6ff4e480
+j-c36-10976	Jbc9d5575ec	10976		
+j-c36-10985	Jbc9d5575ec	10985		
+j-c36-11264	Jf59bd6eef3	11264		
+j-c36-11271	Jf59bd6eef3	11271,11275		R11049f6c8d
+j-c36-11330	Jb5abfe5b37	11330		
+j-c36-11339	J84be8c4da2	11339		
+j-c36-11342	J84be8c4da2	11342		Rd2019993aa
+j-c36-11343	J84be8c4da2	11343-11344		
+j-c36-11405	J1c5b9755b2	11405		Rd133f85dd2
+j-c36-11620	Jc05e5b6e60	11620		
+j-c36-11627	Jc05e5b6e60	11627		R14b6d313ca
+j-c36-11633	Jf5ed154a65	11633		
+j-c36-11634	Jf5ed154a65	11634-11635		Rf961b5baf3
+j-c36-11688	Jbd0641121f	11688		
+j-c36-11694	J33eb6209af	11694-11696		Rd09d7b79a8
+j-c36-11711	Ja8f900b326	11711		R32e9713aa7,R4175642831
+j-c36-11714	J322a3f2125	11714		
+j-c36-11718	J322a3f2125	11718		R32e9713aa7,R4175642831
+j-c36-11724	J29020d7c08	11724		
+j-c36-11729	Jca259ea572	11729		
+j-c36-11770	Jf6b891e4cc	11770		
+j-c36-11799	J2e6d81e996	11799		
+j-c36-11895	J921f5c7c4f	11895		R32e9713aa7
+j-c36-11903	J921f5c7c4f	11903		
+j-c36-11904	J3939a8ce7b	11904		
+j-c36-11913	Jbd186fc7f8	11913		
+j-c36-11926	Jb24b9a7cf6	11926		
+j-c36-12176	Ja238af3854	12176		
+j-c36-8252	J1b8189b14d	8252		
+j-c36-8272	J7c7fc7e874	8272		
+j-c36-8273	J7c7fc7e874	8273		
+j-c36-8311	J46690593bd	8311		
+j-c36-8321	J57e0e19519	8321		Raf8f358a9f
+j-c36-8323	J57e0e19519	8323,8325		
+j-c36-8351	Jfbdc578095	8351		
+j-c36-8360	Jfbdc578095	8360		R3b6076abea
+j-c36-8414	Jeef445d575	8414		R7eeed73ca5
+j-c36-8726	J5da6170a7a	8726		R3d22fa7d0f
+j-c36-8793	J4f77a254d3	8793		
+j-c36-8799	J4f77a254d3	8799		
+j-c36-8800	J4f77a254d3	8800-8801		
+j-c36-8804	Jded196316e	8804		
+j-c36-8870	J9504d02c9e	8870,8874		
+j-c36-9042	J2864a0e489	9042		
+j-c36-9061	J6cb1a83735	9061,9063		
+j-c36-9079	J5ec436aac8	9079-9080		
+j-c36-9091	J577066da64	9091		
+j-c36-9129	Jb199c214c7	9129		
+j-c36-9134	Jb199c214c7	9134		
+j-c36-9149	Ja32e60eb5e	9149		
+j-c36-9217	Jd90e4122ca	9217		
+j-c36-9318	Jd537e9db33	9318-9319		R249ca78930,Re4447617ea
+j-c36-9355	J25ad053137	9355-9357		
+j-c36-9411	J1dfd82cd4e	9411		
+j-c36-9428	Jfb950858a5	9428		
+j-c36-9429	Ja5453fa593	9429		R65d60981c0
+j-c36-9443	Jc23e5ea24e	9443		R05b7f44782
+j-c36-9445	J261a60073e	9445		R65d60981c0
+j-c36-9448	J261a60073e	9448		R05b7f44782,R65d60981c0
+j-c36-9454	Jfa1765030b	9454		R05b7f44782,R341ca3473b
+j-c36-9459	J9bdb40c6b9	9459-9461		
+j-capq-allocation	Jeb3b32389c	14436-14438		
+j-capq-membership	Jeb3b32389c	14441-14442		
+j-capq-scheduling	Jeb3b32389c	14439-14440		R07c442b4e2
+j-cie-access	J20fb8fa145	14493-14494		
+j-cie-corruption	J20fb8fa145	14487-14492		Rd77842dd92
 j-cix-arguments	J7a05ed3080	14376-14383,14386		
 j-cix-bulk	J7a05ed3080	14370-14371		R95282332d6
 j-cix-errors	J7a05ed3080	14390-14391		R95282332d6
@@ -51,12 +178,20 @@ j-cix-estimate	J7a05ed3080	14357-14359
 j-cix-life	J7a05ed3080	14313-14316		R95282332d6
 j-cix-policy	J7a05ed3080	14317-14321,14384-14385		
 j-cix-stream	J7a05ed3080	14322-14325,14389		
+j-cms-init	J3c402a8a2a	14464		R29dceceeee
+j-cms-intra	J3c402a8a2a	14455,14484-14486		R04ec53e50c
+j-cms-reporting	J3c402a8a2a	14460,14483		
+j-cms-suppress	J3c402a8a2a	14475-14476		
 j-codec-display	J445fd59154	10153		Rbc6ff4e480
 j-codec-loader	J445fd59154	10133-10134,10149,10152		
 j-codec-routing	J445fd59154	10138,10147		Rbc6ff4e480
 j-codec-segments	J445fd59154	10141-10142,10145		Rbc6ff4e480
+j-composite-display	J4a25ef6e06	14422-14423		
+j-composite-prefetch	Ja62d7f164d	14156,14161		R18079d0ebc,Rdb79d20f64
 j-compression-ctor	J97e1723bcd	10629		R11049f6c8d
 j-compression-lifetime	J97e1723bcd	10633,10636,10639,10642,10645		
+j-core-reader-listeners	J6f7328d7ba	17036-17037		R18079d0ebc,Rdb79d20f64
+j-corrupt-segment-metadata	J717a118af7	14495-14496		Rf5928091aa
 j-cosine-copy	Jbe3f7cc369	11176,11180		R46689ddd0f
 j-cosine-delegate	Jbe3f7cc369	11177-11179,11181-11182		R46689ddd0f,Rbca631e05e
 j-cr35-base	J3ba26aef3f	14392,14420		
@@ -64,6 +199,7 @@ j-cr35-columns	J3ba26aef3f	14395-14396		Rf6693936f7
 j-cr35-float	J3ba26aef3f	14416		Rf6693936f7
 j-cr35-indexed	J3ba26aef3f	14397-14399		R18079d0ebc
 j-cr35-stored	J3ba26aef3f	14393-14394		R18079d0ebc,Rf6693936f7
+j-deletion-base-init	J0fcbde32b6	15554		
 j-delta-memory	J1a23a120e6	9311-9312		
 j-delta-pointers	J1a23a120e6	9305-9307		R1a485fa96d
 j-dfu34-binary	Je0aba83daa	14591-14596		
@@ -78,6 +214,9 @@ j-dfu34-payload	Je0aba83daa	14586-14589		R0523010996,Rb0297d7b5b
 j-dfu34-ram	Je0aba83daa	14633		
 j-dfu34-sort	Je0aba83daa	14618-14622,14629-14631		
 j-dfu34-source-gen	Je0aba83daa	14638		Rb0297d7b5b
+j-dim-order	J6934c87850	14531-14532,14534		R04ec53e50c,Rc14be867de
+j-dim-reset	J6934c87850	14533,14535		
+j-dim-sub	J6934c87850	14528-14529		Rc14be867de
 j-direct-impact	J8619a6219c	8538,8548		Rd553a9e002
 j-direct-lifecycle	J8619a6219c	8498-8499		Rd553a9e002
 j-direct-no-ord	J8619a6219c	8550		
@@ -97,6 +236,7 @@ j-dq34-kind	Jebfa299d44	14790,14804		R52ae5a5344,Rb0297d7b5b
 j-dq34-size	Jebfa299d44	14786,14806		
 j-dq34-slice	Jebfa299d44	14780,14782,14785		R07c442b4e2
 j-dq34-terms	Jebfa299d44	14764-14766,14788,14791,14794,14797,14799		R07c442b4e2,R52ae5a5344,Rb0297d7b5b
+j-dv-writer-view	Jd10f72beae	14712		R52ae5a5344
 j-dvc-base	J2ca4c6e256	10202		
 j-dvc-binary	J2ca4c6e256		10221-10227,10231	R20c3f8bcf6
 j-dvc-binary-nav	J2ca4c6e256	10228-10230		R20c3f8bcf6
@@ -118,6 +258,8 @@ j-dvc-sorted-nav	J2ca4c6e256	10266-10268	10269-10271	R20c3f8bcf6
 j-dvc-unsupported	J2ca4c6e256	10248-10255		
 j-dvf-io	Jf0cc47a45c	10301-10302		Rd133f85dd2
 j-dvf-registry	Jf0cc47a45c	10298-10299,10304-10307		
+j-dvom-cost	J11b2e0d567	14665		
+j-dvom-selection	J11b2e0d567	14659-14664,14666-14667		Rbc32d6500f
 j-dvp-binary-batch	J96bb1930eb	11495,11497		Rd133f85dd2,Rf6693936f7
 j-dvp-binary-nav	J96bb1930eb	11477-11481,11483-11489,11491-11492		Rf6693936f7
 j-dvp-bounds	J96bb1930eb	11422-11425		Rd133f85dd2
@@ -152,6 +294,8 @@ j-dwfc-delete-flag	Jed248db8a2	14845		R07c442b4e2,R3652d37179
 j-dwfc-logging	Jed248db8a2	14836,14860		
 j-dwfc-memory	Jed248db8a2	14820-14821,14842		R07c442b4e2,R3652d37179
 j-dwfc-wait	Jed248db8a2	14830,14843		R07c442b4e2
+j-dwpool-freeze	J411a7d0947	14920-14922,14928-14930		R07c442b4e2
+j-dwpool-status	J411a7d0947	14925-14926,14931-14932		
 j-dwpt-abort	J7911587838	14882-14883,14885,14897-14898		R07c442b4e2,R52ae5a5344
 j-dwpt-batch	J7911587838	14891		R40f4d16ad4
 j-dwpt-bytes	J7911587838	14908-14910		R07c442b4e2,R3652d37179
@@ -161,10 +305,18 @@ j-dwpt-failure-docs	J7911587838	14893
 j-dwpt-locks	J7911587838	14911-14917		R07c442b4e2
 j-dwpt-own	J7911587838	14886,14901		R07c442b4e2
 j-dwpt-pending	J7911587838	14905,14907,14918		R07c442b4e2,R3652d37179
+j-emptydv-base	J7e65e0bce9	14943-14951		
 j-fbu35-assert	Ja4558b55c9	15532		
 j-fbu35-lock	Ja4558b55c9	15513-15516		
 j-fbu35-terms	Ja4558b55c9	15526-15530		R0523010996,R7d5cc14d7e
 j-fbu35-text	Ja4558b55c9	15524		
+j-fcr-close	Jca7fd32d45	15209		
+j-fcr-readers	Jca7fd32d45	15197-15201,15204-15205		R25ccb0713e
+j-fcr-unwrap	Jca7fd32d45	15195		R25ccb0713e
+j-fdr-close	Ja2613b07ca	15233		
+j-fdr-current	Ja2613b07ca	15231-15232		R18079d0ebc,R25ccb0713e
+j-fdr-reopen	Ja2613b07ca	15225-15229		R18079d0ebc,R25ccb0713e
+j-fdr-subwrapper	Ja2613b07ca	15219		R25ccb0713e
 j-fi-dims	J620c312152	15074-15079,15095		R48c558e2a4
 j-fi-postings	J620c312152	15090,15092-15094		R48c558e2a4,R52ae5a5344
 j-fi-roles	J620c312152	15099-15100		R48c558e2a4
@@ -175,6 +327,14 @@ j-fi35-collection	Ja86d625b4e	15118-15119		R48c558e2a4
 j-fi35-flags	Ja86d625b4e	15106-15107,15111-15115		
 j-fi35-name	Ja86d625b4e	15137		R48c558e2a4
 j-fi35-special	Ja86d625b4e	15133-15134		R48c558e2a4
+j-fields-cardinality	Jf268d4f7a2	15184,15187		
+j-file-extension-match	Jbc5a74e835	15585,15588		R1f29e72f1c
+j-filter-binary-init	J56245b7c20	15188		R25ccb0713e
+j-filter-numeric-init	J2ca01589ee	15322		R25ccb0713e
+j-filter-set-dictionary	Jf90991607c	15349,15356-15357		R25ccb0713e,R7efc6cb851
+j-filter-sort-dictionary	J889c8cbeca	15329,15335-15336		R25ccb0713e,R7efc6cb851
+j-filter-sorted-numeric-init	Jb28e1cd29a	15341		R25ccb0713e
+j-filtered-enum-prepare	J02581d0dfa	15367,15372		
 j-fixedgap-close	J40d8629ed1	8238		
 j-fixedgap-memory	J40d8629ed1	8234-8236,8240		
 j-float-dense	J6355c51fcc	11970-11971,11973-11974	11972	Rbca631e05e,Re1733b9d9f
@@ -189,6 +349,8 @@ j-flr35-prepare	Jf9842f6bc4	15267
 j-flr35-stats	Jf9842f6bc4	15253,15255		
 j-flr35-unwrap	Jf9842f6bc4	15279		R25ccb0713e
 j-flr35-wrap	Jf9842f6bc4	15243,15254,15269		R25ccb0713e
+j-flush-policy-config	J8daccce138	15401,15403		R3652d37179
+j-flush-ticket-count	J866b1661ed	14870,14874		R07c442b4e2
 j-fp-capabilities	J817da2e7f0	15417-15419		R48c558e2a4,R81e493b05c
 j-fp-decoders	J817da2e7f0	15434-15436,15445-15447		R81e493b05c
 j-fp-docs-sentinels	J817da2e7f0	15438-15441,15443-15444,15450-15451		
@@ -206,8 +368,21 @@ j-fst-lifecycle	J91d118c79f	8645
 j-fst-state	J91d118c79f	8659-8660,8674		Red5254063e
 j-fst-unsupported	J91d118c79f	8665		
 j-fst-walk	J91d118c79f	8699		
+j-fvv-copy	Jfca011b2d6	15381,15383,15392-15393		Rbca631e05e,Rdb79d20f64
+j-fvv-score	Jfca011b2d6	15385-15386		Rbca631e05e
+j-fvv-type	Jfca011b2d6	15384,15387		Rbca631e05e,Rdb79d20f64
 j-header-data	Jd1447ee466	9230,9232-9238		R0e886fcb1d
 j-header-ram	Jd1447ee466	9239		
+j-ifd-diagnostics	J9e38d3680f	15565,15568,15576		
+j-ifd-directory	J9e38d3680f	15580		
+j-ifd-release	J9e38d3680f	15564		Rac763d1f3c
+j-ifd-state	J9e38d3680f	15557,15560-15561		
+j-ifield-analysis	Jd16e532c62	15983,15987		R95999e432f
+j-ifield-values	Jd16e532c62	15981-15982,15984-15986,15988-15990		R95999e432f
+j-ifto-reason	Ja67c5eedd1	15601-15602,15605-15606		
+j-ifto-version	Ja67c5eedd1	15603,15607-15609		Rd77842dd92
+j-impacts-base-init	Jfdc03c16f0	15534		
+j-index-not-found-init	Jeffcb7a7da	15610		Raac79eda42
 j-intersect-current	J18eb3b9c22	10767,10775-10776		R4eb937710a
 j-intersect-impact	J18eb3b9c22	10771		
 j-intersect-saved	J18eb3b9c22	10762		
@@ -250,9 +425,12 @@ j-iw-tragic	Jf039e117d5	15706,15871-15874,15877-15878,15921,15924
 j-iw-validate-directory	Jf039e117d5	15907		
 j-iw-wait	Jf039e117d5	15865		R07c442b4e2,R29dceceeee
 j-iw-write-some	Jf039e117d5	15714		R52ae5a5344,Rb2c3b75336
+j-keep-last-init	J8dd42ef163	16089		Rb1f8473903
+j-leaf-context-access	J1c3bd6f698	16157-16159		Rdb79d20f64
 j-line-data	Jec86c4fc90	9242-9247		Rbb23feefd7
 j-line-ram	Jec86c4fc90	9248,9256		
 j-line-scratch	Jec86c4fc90	9249		Rbb23feefd7
+j-log-merge-description	J69a066c26a	16232		
 j-lwc-compound	J8f21f754f1	16181-16182		R52ae5a5344
 j-lwc-diagnostics	J8f21f754f1	16180,16194		
 j-lwc-events	J8f21f754f1	16192		R52ae5a5344
@@ -268,6 +446,9 @@ j-lwc-services	J8f21f754f1	16173-16175		R07c442b4e2,R52ae5a5344
 j-lwc-soft-field	J8f21f754f1	16190		R48c558e2a4,R52ae5a5344
 j-lwc-warmer	J8f21f754f1	16168		R52ae5a5344,R64e2487f95
 j-lz4-preset-object	Je17ec56412	11318,11322,11325-11326,11329		R11049f6c8d
+j-mapped-postings-advance	J56834c040d	16251,16257		
+j-merge-state-abort	Ja4363803fd	16360		R52ae5a5344,R703da53ca6
+j-merge-state-assembly	Ja4363803fd	16364		R04ec53e50c,Rc14be867de
 j-mp-abort-check	J9c66b32872	16283		R29dceceeee,R52ae5a5344,R703da53ca6
 j-mp-completion	J9c66b32872	16285-16287,16295-16297,16329-16334		R07c442b4e2,R29dceceeee
 j-mp-display	J9c66b32872	16277,16293-16294,16335		R29dceceeee,Re3bae78efe
@@ -277,6 +458,18 @@ j-mp-result	J9c66b32872	16274-16276,16298-16301		R07c442b4e2,R29dceceeee,R52ae5a
 j-mp-sizing	J9c66b32872	16278-16280		R52ae5a5344,R86f9701b9d
 j-mp-stream	J9c66b32872	16320-16322,16325		
 j-mp-thread	J9c66b32872	16264		
+j-ms-base	Jf8864c4029	16345		R29dceceeee
+j-ms-directory	Jf8864c4029	16347		R52ae5a5344,R703da53ca6
+j-ms-executor	Jf8864c4029	16348		R04ec53e50c
+j-ms-info	Jf8864c4029	16350-16352		
+j-mte-exact	J7f44f17859	16495		R6f23a14099,Rdb79d20f64
+j-mte-matches	J7f44f17859	16490-16491,16511		R6f23a14099
+j-mte-ord	J7f44f17859	16497-16498		Rdb79d20f64
+j-mte-render	J7f44f17859	16507,16512		
+j-multi-bits-assert	J671f9b5dc8	16367,16369		Rbd276a4241
+j-multi-dv-utility	Jf7e14486e9	16371		
+j-multi-leaf-utility	Jfd8d570f98	16445		
+j-multi-reader-shutdown	Je4031868dc	16467		Rc7fae25719
 j-mutable-create	Jc14cf82dac	10453-10456		R82ec68c691,Rd09d7b79a8
 j-mutable-permutation	Jc14cf82dac	10458-10459		R82ec68c691
 j-mutable-swap	Jc14cf82dac	10457		R82ec68c691
@@ -291,6 +484,7 @@ j-nfu34-constant	J26afd62f31	16573-16581
 j-nfu34-constant-cursor	J26afd62f31	16582-16588		
 j-nfu34-iterator	J26afd62f31	16557-16560		R62f24d5b93
 j-nfu34-pages	J26afd62f31	16561-16564,16568-16570,16572		
+j-no-deletion-init	Jb1ef1b82e0	16513		Rb1f8473903
 j-norm-bulk	Jb50f2a1bcf	11667,11673		Rf6693936f7,Rf961b5baf3
 j-norm-dense	Jb50f2a1bcf	11639-11641,11643	11638,11642	Rf6693936f7
 j-norm-integrity	Jb50f2a1bcf	11678		Rf961b5baf3
@@ -303,14 +497,27 @@ j-norm-sparse	Jb50f2a1bcf	11645-11647,11649	11644,11648	Rf6693936f7
 j-norms-consumer	J04b3d45c11	10467		Rf961b5baf3
 j-norms-noops	J04b3d45c11	10480-10481		
 j-norms-stream	J04b3d45c11	10476-10479		Rf961b5baf3
+j-numeric-bitset-range	Jafd68c71d0	16552,16556		Rdb79d20f64
+j-nvw-buffer	Jbd19e1f57b	16545-16547,16550-16551		R52ae5a5344
+j-nvw-hooks	Jbd19e1f57b	16543-16544,16548-16549		
+j-obdv-cost	J429725e054	16658		
+j-obdv-values	J429725e054	16652-16657		Rbc32d6500f
+j-ondv-cost	J06751a626a	16665		
+j-ondv-values	J06751a626a	16659-16664		Rbc32d6500f
 j-ord-factories	J0fdd16a775	12001-12002		Rbca631e05e
 j-ord-meta	J0fdd16a775	11998-12000		Rbca631e05e
 j-ord-special	J0fdd16a775	12003-12004		Rbca631e05e
+j-ord-state-description	Jce7c4de429	16629		
+j-order-wrapper-close	Jf3e7930afc	17174-17175		R18079d0ebc,Rc8e8537618
+j-ordinal-map-resources	Jb09e5c6edb	16639,16651		Rf097b38092
 j-ords-debug	Jda64d342e9	8388,8400		
 j-ords-eof	Jda64d342e9	8384-8385		R7eeed73ca5
 j-ords-impacts	Jda64d342e9	8395		R7eeed73ca5
 j-ords-output-debug	J0d22d78a03	8296,8305,8307		
 j-ords-skip	J0d22d78a03	8303		Ra44ab95899
+j-osndv-cost	J5bbbea2148	16673		
+j-osndv-layer	J5bbbea2148	16666-16672,16674		Rbc32d6500f
+j-parallel-composite-close	Je93efdd6bf	16679,16682		Rf5c27d8cd5
 j-pct35-content	J1256fa0e19	16858,16871		Rb0297d7b5b
 j-pct35-identity	J1256fa0e19	16872-16873		
 j-pct35-read	J1256fa0e19	16865-16870		R0523010996,Rb0297d7b5b
@@ -515,6 +722,72 @@ j-r35-updates-init	J8fe42f1f07	15158,15173,15176		Rb0297d7b5b
 j-r35-updates-iterator	J8fe42f1f07	15172,15179,15181-15182		R0523010996,Rb0297d7b5b
 j-r35-updates-order	J8fe42f1f07	15171,15180		Rb0297d7b5b
 j-r35-updates-singleton	J8fe42f1f07	15174-15175,15183		
+j-r36-approx-members	J1c80efae48	14142-14144		
+j-r36-approx-queue	J1c80efae48	14139-14141		R07c442b4e2
+j-r36-base-enum-copy	J9872ec92d1	14173		Rdb79d20f64
+j-r36-base-enum-init	J9872ec92d1	14171,14177		
+j-r36-base-enum-prepare	J9872ec92d1	14175		Rdb79d20f64
+j-r36-commit-identity	J89967ad2a4	15543,15548-15549,15552		Rb1f8473903
+j-r36-commit-reader	J89967ad2a4	15553		
+j-r36-composite-context	J11e18919f6	14427-14429,14432		Rdb79d20f64
+j-r36-deleted-iterator	J607c96dda2	16150		R18079d0ebc,Rdb79d20f64
+j-r36-doc-presence	J4d844be4a8	14713-14718		R52ae5a5344,Rc0dddccd0b
+j-r36-dv-cacheable	J6a5a351564	14581		Rd185d11cce
+j-r36-dv-unwrap-set	J6a5a351564	14571		Rdad210d3ac
+j-r36-dv-util	J6a5a351564	14544		
+j-r36-invert-name	J3119094360	15153		R96c688ff5f
+j-r36-invert-set	J3119094360	15146,15148		R270454bd9b
+j-r36-invert-source	J3119094360	15152		R270454bd9b,R96c688ff5f
+j-r36-invert-version	J3119094360	15154		
+j-r36-leaf-context	J607c96dda2	16123-16124		Ra2b723e659,Rdb79d20f64,Rf6693936f7
+j-r36-lockable-members	Jf7688dba8d	16198-16199		
+j-r36-lockable-queue	Jf7688dba8d	16195-16197,16200		R07c442b4e2
+j-r36-mapped-stats	J4ae3b047e5	16237-16240,16242-16243		
+j-r36-merge-cache	J7c901a98cc	14295-14297,14299		R86f9701b9d
+j-r36-merge-info	J7c901a98cc	14298		
+j-r36-multi-fields	J6867d4c443	16422-16425		R6f23a14099
+j-r36-no-policy-delete	Jc24110e213	16528-16529		Re3bae78efe
+j-r36-no-policy-init	Jc24110e213	16516		
+j-r36-no-policy-label	Jc24110e213	16530		
+j-r36-no-policy-readers	Jc24110e213	16518		Re3bae78efe
+j-r36-no-scheduler-close	Je659ac8d5c	16532		R29dceceeee
+j-r36-no-scheduler-identity	Je659ac8d5c	16531,16535		R29dceceeee
+j-r36-no-scheduler-wrap	Je659ac8d5c	16534,16536		
+j-r36-ordinal-display	Jf0b97300c4	18046		
+j-r36-ordinal-index	Jf0b97300c4	18041-18044		Rf097b38092
+j-r36-parallel-arrays	J77afe5ac36	16721-16725		R270454bd9b
+j-r36-parallel-close	J1a4a60edf2	16705		Rf5c27d8cd5
+j-r36-parallel-label	J1a4a60edf2	16686		
+j-r36-parallel-prefetch	J1a4a60edf2	16698,16703		Rf5c27d8cd5
+j-r36-postings-display	J6063cf4202	16460,16462		
+j-r36-postings-slices	J6063cf4202	16449-16450,16459		R6f23a14099
+j-r36-prox-array	Jdcd109b824	15506-15507,15509-15510		
+j-r36-prox-finish	Jdcd109b824	15499		R270454bd9b,Rb4afbcdb37
+j-r36-read-hints	Jc4a0f28dac	17184		
+j-r36-read-state	Jc4a0f28dac	17180-17183		R80b1d27d9c
+j-r36-reader-tree	J77d8793647	15643-15647		Ra2b723e659,Rdb79d20f64
+j-r36-shared-info	J3dc0bfb5aa	16433,16443		
+j-r36-shared-wrap	J3dc0bfb5aa	16431		R29dceceeee
+j-r36-single-numeric	J59db850845	17234-17235		Rdad210d3ac
+j-r36-single-numeric-bulk	J59db850845	17240-17242		
+j-r36-single-set	J8253738447	17246-17247		Rdad210d3ac
+j-r36-single-set-bulk	J8253738447	17254-17255		
+j-r36-single-set-terms	J8253738447	17259		R7efc6cb851,Rdad210d3ac
+j-r36-skipper-global	Jdcdb03882a	14683-14685		R4c31d1606a,Rdb79d20f64,Rf6693936f7
+j-r36-sort-provider-name	Ja26b053003	17506-17507		R8d17913bbf
+j-r36-sort-spi	Ja26b053003	17501,17503-17504		
+j-r36-sort-vectors	J41b86cfbac	17811-17815		R52ae5a5344
+j-r36-temp-output	Jd477d4f700	18117-18118,18120		Rebde1c44fb
+j-r36-temp-read	Jd477d4f700	18119,18121		
+j-r36-term-postings	Jd96e037958	16474-16475		R6f23a14099,Rdb79d20f64
+j-r36-term-slices	Jd96e037958	16476-16477		R6f23a14099
+j-r36-terms-chain	Jc76f9c655b	18049-18050,18052,18054-18055		R270454bd9b
+j-r36-too-new	Je031b7f6f5	15595,15597-15600		Rd77842dd92
+j-r36-two-phase	J16596db787	18125-18127		
+j-r36-two-phase-run	J16596db787	18128-18129		R52ae5a5344
+j-r36-vector-consumer	J8334a31699	17956,17960,17962-17963,17966		R52ae5a5344,Rb4afbcdb37
+j-r36-write-options	Ja0232bf406	17222-17223		
+j-r36-write-state	Ja0232bf406	17218-17221		R80b1d27d9c,Ra672d0f7bd
 j-rau34-bitset	Jc649ca1a3c	16959-16961,16963		
 j-rau34-count	Jc649ca1a3c	16953		
 j-rau34-create	Jc649ca1a3c	16913-16914		R7dd042127b
@@ -533,6 +806,8 @@ j-rau34-refresh	Jc649ca1a3c	16927,16929,16975-16976		R6a908724aa
 j-rau34-refs	Jc649ca1a3c	16915-16917		R7dd042127b
 j-rau34-sorted	Jc649ca1a3c	16944-16946,16948-16949		Rbc32d6500f
 j-rau34-sorted-movement	Jc649ca1a3c	16947,16950-16952		
+j-reader-manager-references	J9d7e197690	16884,16886-16887		R9b70715197,Rd85bfdc209
+j-reader-util-context	Jb9c8545b63	16908-16909,16912		Rbd276a4241,Rdb79d20f64
 j-rp35-factory	Jdb192297a1	16905-16906		R0523010996,R8f5137de5c
 j-rp35-live	Jdb192297a1	16889,16907		
 j-rp35-memory	Jdb192297a1	16891,16899-16900		
@@ -546,10 +821,20 @@ j-sci-files	J0d98693ced	16986,16991-16992		R14b6d313ca,R6522c70b01,R95847394ce
 j-sci-next	J0d98693ced	17012,17016		R14b6d313ca
 j-sci-render	J0d98693ced	17022-17024		
 j-sci-snapshot	J0d98693ced	17025,17028		R14b6d313ca,R52ae5a5344
+j-sdw-directory-cache	J49e629b018	17477		R18079d0ebc,R932287b158
+j-sdw-leaf-cache	J49e629b018	17486-17487,17491-17492		R18079d0ebc,Ra2b723e659
+j-sdw-live	J49e629b018	17484-17485		R18079d0ebc,R932287b158,Rdb79d20f64
+j-segment-dv-release	J00a1fa28df	17039,17041		
+j-segment-merger-actions	Ja5f9476c05	17164-17165		R04ec53e50c
+j-segment-producer-lifecycle	J7de8ee3c44	17054-17055		
+j-serial-merge-shutdown	J4b5dc08443	17226		R29dceceeee
+j-set-dictionary-impacts	J754c28ce8f	17616		R7efc6cb851,Rdb79d20f64
+j-shared-index-scratch	J16cc468ffb	17227-17229		
 j-simple-close	J7e016e7d3a	8977		
 j-simple-fieldcount	J7e016e7d3a	8976		R01ef4819aa
 j-simple-knn-close	J08db942184	9000		
 j-simple-knn-copy	J08db942184	9003,9014,9016,9027		Rd07062d23a
+j-simple-merged-warmer	Jc8500fdaa1	17230-17231		R64e2487f95,R6522c70b01
 j-simple-reuse	J7e016e7d3a	8931,8947		R01ef4819aa
 j-sis-backup	Je77045ed8c	17107,17131,17136-17137		R52ae5a5344
 j-sis-diagnostics	Je77045ed8c	17111-17113,17126-17128		
@@ -559,14 +844,25 @@ j-sis-latest	Je77045ed8c	17090-17091		R14b6d313ca
 j-sis-list	Je77045ed8c	17087,17138-17140,17146-17147		R14b6d313ca,R52ae5a5344
 j-sis-modify	Je77045ed8c	17141-17145		R52ae5a5344
 j-sis-versions	Je77045ed8c	17149-17150		R14b6d313ca,R52ae5a5344
+j-slice-pool-injection	Jdae45558d0	14271		R81e493b05c
+j-slice-reader-bulk	J40b2807d11	14278,14280-14281		R81e493b05c
+j-snapshot-commit-metadata	J03a43888ff	17465,17467		
+j-sorted-dictionary-impacts	J705eb47c6c	17528		R7efc6cb851,Rdb79d20f64
+j-sorted-numeric-bitset-range	Je3cbaebc3a	17564,17567		Rdb79d20f64
+j-sorted-ordinal-bitset	J8371d26d5a	17510,17516		Rdb79d20f64
+j-sorted-set-base-init	J971afa2be8	17598		
 j-sr35-close	J62dee232fd	17191		Rdb79d20f64
 j-sr35-ident	J62dee232fd	17194,17203		Rdb79d20f64
 j-sr35-info	J62dee232fd	17202,17205,17214,17217		
 j-sr35-listeners	J62dee232fd	17206-17208,17210-17211		R18079d0ebc,Rdb79d20f64,Rf6693936f7
+j-srt-compare	Jc508e69eeb	17661-17667		R8bfb6f5617
+j-srt-id	Jc508e69eeb	17672-17673		
+j-srt-key	Jc508e69eeb	17655		R52ae5a5344,R8bfb6f5617
 j-st-fields	Jbc13c198fc	9541-9543		Re67aac9461
 j-st-order	Jbc13c198fc	9530,9532,9540		Re67aac9461
 j-st-reset	Jbc13c198fc	9536-9537		Re67aac9461
 j-st-write	Jbc13c198fc	9524		R65d60981c0
+j-stall-thread-membership	J7331b54ad9	14941		
 j-stbkd-assert	Jfd58ac661f	8766,8774-8775		
 j-stbkd-checksum	Jfd58ac661f	8765		R73552d85c6
 j-stbkd-mutable	Jfd58ac661f	8747-8748,8769-8770		R73552d85c6
@@ -579,7 +875,9 @@ j-stmerge-nav	J65f6233711	9490-9491		Re67aac9461
 j-stmerge-no-seek	J65f6233711	9467-9470,9472-9474,9476-9478		
 j-stored-format-debug	J560cee14b8	11768		
 j-stored-hints	J560cee14b8	11755-11756		R4175642831
+j-stored-input-length	Jb0e95fc94d	17859-17861		
 j-stored-lifecycle	J560cee14b8	11732-11733		
+j-stored-selected-fields	J6cbd228a9b	17871,17875		R18079d0ebc,R5e6dd4e63f,Rabc58784c4
 j-stored-version	J560cee14b8	11757		R4175642831
 j-sttv-close	J2f25e2b123	9157,9205		
 j-sttv-fields	J2f25e2b123	9162-9164		Rd41a11e412
@@ -588,6 +886,12 @@ j-sttv-ord	J2f25e2b123	9177,9180
 j-sttv-stats	J2f25e2b123	9167-9174		Rd41a11e412
 j-tbytes-ram	Je9b2860a37	9382		
 j-tbytes-shape	Je9b2860a37	9375-9378,9380		Rbb23feefd7
+j-term-data	J9633844a1f	17922-17923,17926,17930		Rb0297d7b5b,Rc58edc8249
+j-term-field-generation	J7518eac3d5	15156-15157		Rb0297d7b5b
+j-term-key	J9633844a1f	17927-17929		Rb0297d7b5b,Rc58edc8249
+j-term-state-description	J95e074d495	17936		
+j-term-text	J9633844a1f	17924-17925,17931		
+j-term-vectors-empty	Je100ddcd56	17951-17952,17955		Rdb79d20f64,Rf6693936f7
 j-termdata-debug	Jfa799fe97e	8625,8636		
 j-termdata-object	Jfa799fe97e	8622,8624,8626-8627		Rc0814d44e6
 j-termdata-ram	Jfa799fe97e	8623,8628		
@@ -598,6 +902,7 @@ j-thpf-invariants	Jef4396d511	18064,18085
 j-thpf-reuse	Jef4396d511	18061,18072-18075,18083-18084		R270454bd9b,R81e493b05c
 j-thpf-stream	Jef4396d511	18068		R81e493b05c
 j-thpf-term	Jef4396d511	18062,18066,18081-18082		R270454bd9b,R81e493b05c
+j-timeout-reset	Jc807020fe0	16878-16879		
 j-tmp35-concurrency	Jdbeecb7e05	18100-18101		R4ccd12b65c
 j-tmp35-delete	Jdbeecb7e05	18091-18092		R4ccd12b65c
 j-tmp35-explain	Jdbeecb7e05	18105,18111,18116		
@@ -616,6 +921,8 @@ j-ts35-display	Je8fc5bfae2	17950
 j-ts35-identity	Je8fc5bfae2	17940		R97c2a90c83
 j-ts35-stats	Je8fc5bfae2	17946,17948-17949		R97c2a90c83
 j-ts35-storage	Je8fc5bfae2	17938-17939,17941,17943-17945		R97c2a90c83
+j-tvpf-setup	Jb7dfb47e10	17967		R52a5489ddb,R52ae5a5344
+j-tvpf-storage	Jb7dfb47e10	17975-17980		R52a5489ddb,R52ae5a5344
 j-tvread-close	J8f3ff0e024	11813-11814		
 j-tvread-display	J8f3ff0e024	11867		
 j-tvread-flags	J8f3ff0e024	11836-11839		R32e9713aa7,R5a92fafcff
@@ -632,7 +939,13 @@ j-uniform-pointers	Jbe33f4f962	9334,9336,9338-9339		R162b917a44
 j-uniform-ram	Jbd9dc912a4	9368-9374		
 j-uniform-reader-ram	Jfe456d0252	9287		
 j-uniform-serializers	Jfe456d0252	9273-9275		R0e886fcb1d,R1a485fa96d,Rbb23feefd7
+j-upgrader-main	J3908411943	15688-15689		Raac79eda42
 j-util-prior	J18501ad54a	10170		Rd77842dd92
 j-util-private	J18501ad54a	10154		
 j-util-rawfooter	J18501ad54a	10164,10168		Rd77842dd92
 j-util-rawheader	J18501ad54a	10163		Rd77842dd92
+j-vector-consumer-lifetime	Jc2ecffce83	18145,18149-18150		R4dc30874ee
+j-vector-encoding-width	J5df4fb59fd	18134		Rbca631e05e
+j-visitor-base-constructor	Jac30773684	17862		
+j-vsf-byte	J730afefd20	18136,18138,18140,18142,18144		Rbca631e05e
+j-vsf-float	J730afefd20	18135,18137,18139,18141,18143		Rbca631e05e

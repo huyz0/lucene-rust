@@ -339,6 +339,9 @@ codec104-stored	51790,51795	10139-10140,10567,10600,10953-10954	36-38,68-70 opti
 codec104-tests	51834-51837		386-464 harness named wrapper, Zstd naming and defaults tests.
 codec104-zstd	51809-51812		247-269 external codec identity and Zstd dictionary modes. Integration.
 codec104-zstd-paged	51813-51815		284-297 paged Zstd level and codec identity, Rust extension.
+conj36-bounds	72327-72328	19244-19246,19248	Block max windows capped at maxDoc with reusable sum bounds and score-first phase.
+conj36-docfirst	72329-72330	19247	Lead docs and required verification before dynamic pruning.
+conj36-probe	72331-72332		Test-only instrumentation of doc-first loop.
 crcverify-enumerate	63221	14333,17007,17102-17103,17123	101-169 verify latest commit including generation files and segments_N in parallel. Java commit enumeration and integrity check context, no identical standalone verifier.
 crcverify-file	63222	10174	174-221 open whole file and recompute CRC including explicit unsupported footerless diagnostic. Java checksumEntireFile primitive only.
 crcverify-report	63217-63220		73-92 local standalone checksum report totals and failed entries.
@@ -650,6 +653,23 @@ exp-trusted	65104,65107	15736,15744	2109-2120,2151-2158 caller-guaranteed schema
 exp-value-check	65084-65085,65102	16026-16027,16040-16046,16053-16054	688-935,2088-2093 verify explicit inverted occurrences, term vectors, DV types and point widths. Java chain consumes original fields. No direct StringField or numeric constructor link.
 exp-vector-add	65109-65111	15736,15743-15744,16054	2196-2266 aligned per-doc vector lists and delete or soft update handoff. Built docs checked in debug, vector validation distinct.
 exp-vector-check	65082-65083	15072,16045,16054	643-685 registered vector lookup, encoding, dimension and repeated-field checks. Constructor representations elsewhere.
+expand36-bench	78683		Benchmark entry for fuzzy expansion.
+expand36-blend	78679	19241,19243	Finalize maximum document frequency vs blended term statistics.
+expand36-bulk	78685	19241,19307,21757	Lazy postings legs and weighted bulk disjunction after rewrite.
+expand36-cap	78674	20160,21757	Fuzzy expansion cap vs rewrite maximum and clause limit.
+expand36-docs	78684	20160,21757	Leaf fuzzy expansion and doc bitset. Check global competitive selection at callers.
+expand36-edits	78675	20184,20669-20672	Published bottom boost and term tighten edit threshold.
+expand36-enum	78678	20183-20186,21758,21760	Segment enumeration and automaton pruning into queue.
+expand36-leaf	78670-78672	20172,20184-20185	Single segment expansion, pruning toggle and final edit distance.
+expand36-memory	78673,78677	20185,21760	Sorted in-memory terms with unit doc frequencies feeding top terms collector.
+expand36-offer	78676	21760,21764	Competitive queue, duplicate states and tie ordering.
+expand36-prefix	78668	20839,21077	Prefix intersection, materialized matched terms and doc union.
+expand36-reader	78680-78681	21578,21757	Collect across leaves with common queue.
+expand36-regexp	78687	20839,21141	Compiled regexp intersection and matched-term vector before doc lookup.
+expand36-score	78686	19241,19243,21757	Per-document score map and optional reader-wide statistics.
+expand36-set	78688	21600-21603	Exact term iteration vs SetEnum acceptance and seek targets.
+expand36-stats	78682		Internal fuzzy collection metrics.
+expand36-wildcard	78669	20839,21880	Wildcard pattern intersection and doc union. Automaton construction separate.
 fi-builder	52599-52603,52605-52609	15063,15073,15088-15089,15091,15097	306–351,369–412 staged field schema and flags vs FieldInfo:78–126. Setters are related context only, check validation timing separately.
 fi-column	52604	15063,15080,15086	356–366 DV type, generation and skip index configured together vs FieldInfo construction and mutation.
 fi-dv-wire	52590-52592,52594	5593-5594,11915-11918	154–191,207–212 DV and skip tags. Skip tag belongs to newer generation only.
@@ -1204,6 +1224,23 @@ mt-postings	78713,78715	16446-16448,16453-16454,16504	323–335,346–375 drain 
 mt-seek	78706,78709	16496	229–235,286–297 re-seek and copy bytes vs Java:166–232. Exact and ordinal methods unassigned.
 mt-stats	78710-78712	16493,16502-16503	299–319 current term and top frequencies vs Java:78–81,295–313.
 mt-top	78705,78707-78708	16499-16501,16508-16510	224–227,250–282 copy successors, scan subs for minimum and ties vs MultiTermsEnum:244–293 queue and fillTop:391–413.
+mt36-builder	75049-75050	23494-23495	MaxDoc shift and average values per doc.
+mt36-bulk	75065	19305,19307,20834	Standalone collector whole-leaf count or 64-word windows and frequent legs. Check caller selection separately from short rewrite.
+mt36-cost	75055,75060	19629-19630	Sum leg costs including optional bitset. Construction and overflow open.
+mt36-dense	75039,75044	19098,20834,20839	Field-wide term dominates union. Settled stream stops expansion.
+mt36-finalize	75053	23504-23506	Cost estimate and bit cardinality or sorted deduplicated docs.
+mt36-finish	75046	19099,19102-19103,20834,20839	Dense, deferred legs and materialized set select scorer. Check bulk delegation separately.
+mt36-growth	75052	23499-23502	Allocation accounting vs Java buffer growth.
+mt36-inner	75061-75062	19099,20836	Zero inner scores beneath constant wrapper vs dummy scorers.
+mt36-iterate	75056-75059	19631-19632	Linear legs and optional bitset then minimum vs disjunction lead queue and others. Exhaustive Boolean path distinct.
+mt36-kept	75042,75047	20834-20835	Doc frequency threshold, bounded priority queue and spill to preprocessed union.
+mt36-probes	75066-75067		Threshold prefix and queue tie regression tests.
+mt36-route	75040-75041	19098,19101,20834	Term set and streaming expansion through blended collector.
+mt36-short	75048,75054	19097,19102-19103,19305,19528	Short constant Boolean rewrite vs cached or direct TermUnion. PR1008-A exhaustive bulk path open.
+mt36-sparse	75064	23504-23506	Sparse postings and singleton gathering for direct collector vs set construction.
+mt36-stream	75043,75045	19098,20834,20839	Buffer short head, transition on overflow, track field-wide shortcut and unbounded input fallback.
+mt36-upgrade	75051	23496-23497,23503	Sparse postings accumulation and promotion to words.
+mt36-words	75063	20839,23503	Leaf-wide word union vs DocIdSetBuilder promotion.
 multidv-binary	80015	16386	254–271 binary schema guard and all leaves vs anonymous iterator.
 multidv-cost	80005	16378,16385,16392,16398,16411,16421	136–141 saturating sum per call vs Java zero or stored costs. Check each family EX336.
 multidv-dictionary	80017-80019	16401-16402	312–360 lookup cursor owns term, saves leaf error and feeds ordinal map vs OrdinalMap.build:628. Cache owner open.
@@ -1603,6 +1640,7 @@ rd33-vector-graph	73061	12074,12080,12095	R:196 graph_reader / Lucene99HnswVecto
 rd33-vector-name	73052-73053	12223,12237-12238	R:3 vector_format_attributes / PerFieldKnnVectorsFormat:206 FieldsReader. Match per-field format and suffix.
 rd33-vector-tests	73062		R:230 stale_vector_suffix_keeps_the_fallback_instance_reachable. Stale suffix fallback test.
 rd33-vector-warm	73054-73058		R:24 visit_vector_instance. Enumerate search and warming byte ranges including selected fields.
+reqopt36-bulk	72386-72387	19495,19711,21168,21179	Exhaustive batch only. Required and optional groups each narrow from double before float addition. Competitive mode separate.
 rf-directory-cache	79710,79720	15235-15237,15637	408-410,499-505 share inner helper on opt-in or supply local cache. Java DelegatingCacheHelper fresh key and delegate close listener contextual only.
 rf-directory-counts	79717-79718	14158-14159	486-495 cached max and OnceLock sum of wrapped live counts with saturating addition. Java BaseCompositeReader aggregate context.
 rf-directory-delegate	79712-79713	15217,15234	453-460 delegate and unwrap both return inner concrete directory. Java unwrap loops across nested filters.
@@ -2187,6 +2225,9 @@ stutil-names	55982-55983	15586-15587	203–229 suffix, extension and generation 
 stutil-number	56169-56172,56174	9032-9033,9074-9075	225-280,292-300 shared signed decimal and conversion errors. Java reader parse methods delegate to runtime.
 stutil-prefix	56173,56178-56179	8913,9030-9031,9034,9221	283-285,332-361 read prefixed bytes and UTF8 text, prefix checks survive release.
 stutil-write	56177	9043-9045,9218-9220	319-323 combine prefix, escaped value and newline. Java field writer call pattern.
+syn36-batch	74632	21550-21551	Batched live document frequencies and score emission vs scalar norm and score.
+syn36-buffers	74629-74630	19305,21550	Window scratch and per-document member frequency addition vs Java synonym top list. Boolean window is structural context only.
+syn36-order	74631	21550	Weight condition on reordering frequency additions.
 td-ceil	56872,56874	11543-11545	550–562,588–635 first-term probes, bracket narrowing then scan vs Java:1869–1943. Recheck end ordinal independently.
 td-cursor	56858,56863-56865	11538	198–223,406–463 cursor and random access over checked regions vs Java:1771–1792 allocated block scratch.
 td-expand	56876	11539	655–667 eager enumeration with bounded initial capacity. Java TermsDict.next contextual only. No standalone Java all-terms allocation identified.
@@ -2270,6 +2311,8 @@ tvnative-position	56832	11873,11881	393-424 optional position, offsets and paylo
 tvnative-ram	56835-56837	11902	473-526 pending document, field and term capacities versus Java buffers. Accounting scope differs.
 tvnative-recycle	56822-56823		154-170 recycle per-document spare field and term vectors, reset optional arrays.
 tvnative-term	56830-56831	10611,11872,11880	334-391 buffer term and frequency then enforce occurrence count. Java startTerm emits suffix, inherited finishTerm empty.
+unit36-mask	72390	20687,22195	Compact masked posting IDs before unit score gather. Filtered Java score buffer and batch similarity context.
+unit36-table	72388-72389	22190,22193-22195	Dense byte norms at cost >=4096 and unit frequency permit score lookup vs cached inverse and BM25 arithmetic.
 update33-replace	67551-67552	15741,15752	update_document:129–262 standalone delete by term plus stored-only segment and explicit sync and publication vs Java buffered update. Separate from main writer.
 upgrade33-policy	65825-65826		upgrade:18–47 single-segment rewrite by major or minor version for external upgrade policy. No plugin files inspected.
 upgrade33-tests	65827-65832		upgrade:49–147 fixtures, version selection and rewrite checks.
@@ -2376,6 +2419,10 @@ vec33-legacy	65834-65835		vector_files:37–72 retired vem and quantized vemq or
 vec33-model	65837		vector_flush:45–52 register IVF model and bind field.
 vec33-test	65841		vector_flush:627–670 cosine IVF normalization fixture.
 vec33-write	65840	12039-12040,12043,12117-12118,12120	vector_flush:326–624 flat output and HNSW graph writing vs Lucene99 writers. Mixed declaration also contains IVF, Faiss and custom quantizer branches outside Java mapping.
+window36-bits	72391-72395	20687,20689-20690	Window match bits and active words only, drained with score slots.
+window36-pool	72396-72398,72402	20683,20690	Thread-local clean slot reuse, interrupted window reset and dirty drop. Java accumulator lifecycle context.
+window36-replay	72399-72401,72403	20690	Population below quarter takes sparse replay, otherwise 256-ID blocks. Matched slots reset.
+window36-tests	72404-72407		Mock collector, sparse and dense replay and interrupted reuse checks.
 wwalk-next	51171-51173	10763,10777-10778	78–131 traversal and state recovery vs transition walk.
 wwalk-root	51175	10761,10773	171–191 prefix index and initial block.
 wwalk-select	51170	10761,10778,21880	8–57 prefix, bounded DFA, ngrams or scan vs wildcard automaton intersection.

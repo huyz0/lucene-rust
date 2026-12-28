@@ -77,7 +77,7 @@ scripting	harness	0	0	0	0	376	0	0	0	0	0
 scripting	integration	0	0	0	0	1228	0	0	0	0	0
 search	extension	0	0	50	82	13	0	0	50	82	13
 search	harness	0	0	0	1510	32	0	0	0	1510	32
-search	port	66	233	853	4044	528	66	233	853	4044	528
+search	port	192	216	837	3967	512	192	216	837	3967	512
 search	unresolved	0	77	25	496	23	0	77	25	496	23
 spatial-extras	harness	0	0	0	0	51	0	0	0	0	0
 spatial-extras	port	0	1	0	0	1681	0	0	0	0	0
@@ -95,7 +95,7 @@ test-framework	harness	27	34	0	157	8108	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
-util	port	86	155	0	848	1980	0	80	0	511	152
+util	port	96	152	0	842	1979	0	80	0	511	152
 vector-search	extension	0	0	0	2	1035	0	0	0	2	0
 vector-search	harness	0	0	0	283	181	0	0	0	283	4
 vector-search	port	88	743	0	609	136	79	721	0	387	12

@@ -244,3 +244,7 @@ crcverify-report	extension
 crcverify-enumerate	extension-context
 crcverify-file	extension-context
 mvec-direct	harness-context
+mt36-probes	harness
+expand36-bench	harness
+window36-tests	harness
+conj36-probe	harness
