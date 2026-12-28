@@ -148,6 +148,7 @@ fn commit(h: u64, data: &[(&str, &str)]) -> i64 {
     // SAFETY: a live out-pointer.
     let rc = unsafe { ffi_engine_writer_commit(h, 0, &mut gen) };
     assert_eq!(rc, 0, "{}", crate::error::last_error());
+    assert_eq!(ffi_engine_writer_merge_after_commit(h), 0);
     gen
 }
 

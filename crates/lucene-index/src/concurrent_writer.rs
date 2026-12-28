@@ -1206,28 +1206,6 @@ impl<'d> ConcurrentIndexWriter<'d> {
         nodes
     }
 
-    /// Buffers `nodes` for the published segments.
-    /// `live` was locked before the log they were taken from, so a view
-    /// sees them either in the log or in the buffers being flushed.
-    /// The live segment list as an NRT reader opens it. With `handed` (live
-    /// search on, taken at the cut of a flush whose barrier is still up),
-    /// its version is also a reader live views can be opened against, as a
-    /// commit's is: it holds every publish so far and every delete before
-    /// log position `handed`.
-    fn nrt_snapshot_keyed(&self, handed: Option<usize>) -> Result<crate::nrt::NrtSnapshot> {
-        let mut core = lock(&self.core);
-        let snapshot = core.writer.nrt_snapshot_of_live_view()?;
-        if let Some(handed) = handed {
-            let unpinned = {
-                let mut live = self.live_flushes();
-                live.committed(snapshot.segment_infos.version, handed);
-                live.take_unpinned()
-            };
-            self.unpin_with(&mut core.writer, unpinned);
-        }
-        Ok(snapshot)
-    }
-
     /// Applies `nodes` -- the log from `dwpt.slice` up to `end` -- to slot
     /// `i`'s private deletes, each reaching the slot's first `limit`
     /// documents -- `DeleteSlice.apply(pendingUpdates, docIDUpto)`.
@@ -2460,7 +2438,15 @@ impl<'d> ConcurrentIndexWriter<'d> {
     /// Java's does: every operation numbered at or below it is in, every one
     /// above it is not.
     pub fn commit(&self) -> Result<SeqNo> {
-        self.commit_with(|| Ok::<(), crate::index_writer::Error>(()))
+        let last_seq = self.commit_with(|| Ok::<(), crate::index_writer::Error>(()))?;
+        self.merge_after_commit()?;
+        Ok(last_seq)
+    }
+
+    /// `IndexWriter.commitInternal`'s `maybeMerge(FULL_FLUSH)`: hands the
+    /// merges a commit made possible to the merge scheduler.
+    pub fn merge_after_commit(&self) -> Result<()> {
+        self.schedule_merges(MergeTrigger::FullFlush)
     }
 
     /// [`Self::commit`], running `before_commit` once every buffer holding
@@ -2472,33 +2458,34 @@ impl<'d> ConcurrentIndexWriter<'d> {
     /// one -- while other threads go on indexing into the emptied buffers.
     /// `before_commit` may set the user data through [`Self::with_writer`];
     /// when it fails, no commit is written.
+    ///
+    /// It starts no merge: Lucene's deletion policy hears of a commit before
+    /// that commit's merges start, and a retention merge policy reads what
+    /// the deletion policy decided. The caller runs its policy, sets the
+    /// retention, then calls [`Self::merge_after_commit`].
     pub fn commit_with<E: From<crate::index_writer::Error>>(
         &self,
         before_commit: impl FnOnce() -> std::result::Result<(), E>,
     ) -> std::result::Result<SeqNo, E> {
-        let last_seq = {
-            let _full_flush = lock(&self.full_flush);
-            let _barrier = BarrierGuard(self);
-            let (last_seq, handed) = self.flush_all(true)?;
-            before_commit()?;
-            let mut core = lock(&self.core);
-            // Merge-on-commit leaves the segments this writer's merge
-            // threads hold alone (`registerMerge` rejects those merges).
-            let Core {
-                writer, merging, ..
-            } = &mut *core;
-            writer.prepare_commit_excluding(merging)?;
-            writer.finish_commit()?;
-            let version = writer.segment_infos().version;
-            let unpinned = {
-                let mut live = self.live_flushes();
-                live.committed(version, handed);
-                live.take_unpinned()
-            };
-            self.unpin_with(writer, unpinned);
-            last_seq
+        let _full_flush = lock(&self.full_flush);
+        let _barrier = BarrierGuard(self);
+        let (last_seq, handed) = self.flush_all(true)?;
+        before_commit()?;
+        let mut core = lock(&self.core);
+        // Merge-on-commit leaves the segments this writer's merge threads
+        // hold alone (`registerMerge` rejects those merges).
+        let Core {
+            writer, merging, ..
+        } = &mut *core;
+        writer.prepare_commit_excluding(merging)?;
+        writer.finish_commit()?;
+        let version = writer.segment_infos().version;
+        let unpinned = {
+            let mut live = self.live_flushes();
+            live.committed(version, handed);
+            live.take_unpinned()
         };
-        self.schedule_merges(MergeTrigger::FullFlush)?;
+        self.unpin_with(writer, unpinned);
         Ok(last_seq)
     }
 
