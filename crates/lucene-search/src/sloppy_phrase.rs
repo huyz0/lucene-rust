@@ -312,13 +312,10 @@ struct SloppyMatcher<'a> {
     /// Slot `i`'s positions in this document.
     positions: &'a [&'a [i32]],
     pps: Vec<Pp>,
-    /// `PhraseQueue`, as indices into [`Self::pps`] kept sorted ascending by
-    /// `PhraseQueue.lessThan`'s key `(position, offset, ord)`. That key is a
-    /// total order (offset alone already identifies a slot), so "the least
-    /// element" is unambiguous and a sorted `Vec` and Java's binary heap
-    /// necessarily pop the same element. A phrase has a handful of slots, so a
-    /// sorted `Vec` with a `partition_point` insert beats a heap on both
-    /// constant factor and code size.
+    /// `PhraseQueue`, as indices into [`Self::pps`]: Lucene's binary heap,
+    /// layout included. With two groups of repeats `advanceRpts` can leave a
+    /// slot queued under a position it has moved on from, and what comes off
+    /// next then depends on where the heap holds it.
     pq: Vec<usize>,
     /// `rptGroups`, flattened: group `g` is
     /// `rpt_slots[rpt_bounds[g]..rpt_bounds[g + 1]]`, ascending by offset.
@@ -562,17 +559,48 @@ impl<'a> SloppyMatcher<'a> {
         (self.pps[i].position, self.pps[i].offset, self.pps[i].ord)
     }
 
-    fn pq_add(&mut self, i: usize) {
-        let key = self.pq_key(i);
-        let at = self.pq.partition_point(|&j| self.pq_key(j) < key);
-        self.pq.insert(at, i);
+    fn less_than(&self, a: usize, b: usize) -> bool {
+        self.pq_key(a) < self.pq_key(b)
     }
 
-    /// `pq.pop()`. The queue holds every slot bar the one `nextMatch` is
-    /// currently advancing, and a phrase reaching here has at least two slots,
-    /// so it is never empty at a call site that does not check.
+    /// `PriorityQueue.add`.
+    fn pq_add(&mut self, slot: usize) {
+        let mut i = self.pq.len();
+        self.pq.push(slot);
+        while i > 0 {
+            let parent = (i - 1) / 2;
+            if !self.less_than(slot, self.pq[parent]) {
+                break;
+            }
+            self.pq[i] = self.pq[parent];
+            i = parent;
+        }
+        self.pq[i] = slot;
+    }
+
+    /// `PriorityQueue.pop`. The queue holds every slot bar the one `nextMatch`
+    /// is currently advancing, and a phrase reaching here has at least two
+    /// slots, so it is never empty at a call site that does not check.
     fn pq_pop(&mut self) -> usize {
-        self.pq.remove(0)
+        let top = self.pq.swap_remove(0);
+        let Some(&slot) = self.pq.first() else {
+            return top;
+        };
+        let mut i = 0usize;
+        loop {
+            let mut child = i.saturating_mul(2).saturating_add(1);
+            let right = child.saturating_add(1);
+            if right < self.pq.len() && self.less_than(self.pq[right], self.pq[child]) {
+                child = right;
+            }
+            if child >= self.pq.len() || !self.less_than(self.pq[child], slot) {
+                break;
+            }
+            self.pq[i] = self.pq[child];
+            i = child;
+        }
+        self.pq[i] = slot;
+        top
     }
 
     /// `initPhrasePositions()`.
