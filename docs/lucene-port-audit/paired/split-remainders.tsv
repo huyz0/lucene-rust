@@ -330,6 +330,13 @@ R9568c81508			util42-break-class,util42-break-step,util42-break-tests,util42-bre
 R671600c874			util42-stem-const,util42-stem-delete,util42-stem-end,util42-stem-start,util42-stem-tests
 R8f8c373ce7			own42-wiki-actions,own42-wiki-collapse,own42-wiki-init,own42-wiki-stream,own42-wiki-tests
 Rf4282741cb			own42-dict-lines,own42-lines,own42-snow-list,own42-words,own42-words-tests
+R3c4b912bf0			a46-doc-analyzer,a46-doc-api,a46-doc-knn,a46-doc-knn-api,a46-doc-nb,a46-doc-nb-api,a46-doc-score,a46-doc-seed
+Rba074deea7			a46-fuzzy,a46-fuzzy-api,a46-knn,a46-knn-api,a46-mlt,a46-query,a46-votes
+Rd045340033			a46-analysis,a46-boost,a46-classifier,a46-hash,a46-names,a46-normalize,a46-ranking,a46-result,a46-seed,a46-stored,a46-test-order,a46-training,a46-utf16,a46-vectors
+Rd1af30f05c			a46-bm25,a46-bm25-api,a46-bm25-score,a46-cache-api,a46-cache-build,a46-cache-scores,a46-class-stats,a46-class-terms,a46-count,a46-filter,a46-likelihood,a46-prior,a46-simple,a46-simple-api
+R023d23ff30			a46-nearest-rewrite,a46-nearest-terms,a46-test-nearest
+Rf75720a291			a46-perceptron,a46-snapshot,a46-test-fst,a46-train,a46-weights
+R85730dbf73			a46-confusion,a46-freq,a46-matrix,a46-metrics,a46-split,a46-split-doc,a46-timing
 R91e5bf6c5c			d44-19,d44-24,d44-25,d44-31,d44-33,d44-34,d44-37,d44-38,d44-39,d44-40,d44-41,d44-42,d44-44,d44-47,d44-50,d44-54,d44-57,d44-60,d44-63,d44-65,d44-66,d44-69,d44-73,d44-74,d44-75,d44-79,d44-80,d44-82,d44-85,d44-86,d44-87,d44-88,d44-91,d44-92,d44-93,d44-94,d44-96
 R697264dcdb			c45-bin-centroid,c45-bin-check,c45-bin-field,c45-bin-load,c45-bin-merge-data,c45-bin-merge-score,c45-bin-meta,c45-bin-ord,c45-bin-query,c45-bin-random,c45-bin-record,c45-bin-score,c45-bin-stride
 R6aa6e190be			a45-fst-backing,a45-fst-code,a45-fst-error,a45-fst-fmt,a45-fst-frame,a45-fst-open,a45-fst-walk
@@ -383,6 +390,8 @@ Rb67304104b			idisi-dense,idisi-doc,idisi-exact,idisi-expand,idisi-header,idisi-
 R9798950b1d			live90-decode,live90-fixed,live90-mask
 Rf148d11752			live-write-contract
 R1653a75fe3			lc7-check,lc7-tests,lc7-write
+R7f087507b7			b46-lz4-chain-add,b46-lz4-chain-find,b46-lz4-chain-state,b46-lz4-compress,b46-lz4-copy,b46-lz4-dictionary,b46-lz4-encode,b46-lz4-fast-match,b46-lz4-fast-size,b46-lz4-hash,b46-lz4-interface,b46-lz4-match,b46-lz4-slice,b46-lz4-stream
+Rb82d22b7d4			b46-hc-encode,b46-hc-extend,b46-hc-probes,b46-hc-search,b46-hc-state,b46-hc-tests
 Rd553a9e002			mdirect-config,mdirect-cursor,mdirect-debug,mdirect-dispatch,mdirect-enums,mdirect-field-info,mdirect-fields,mdirect-gallop,mdirect-high-docs,mdirect-high-positions,mdirect-intersect-next,mdirect-intersect-start,mdirect-intersect-state,mdirect-load,mdirect-low-docs,mdirect-low-freqs,mdirect-low-helpers,mdirect-low-positions,mdirect-low-skip-positions,mdirect-open,mdirect-postings,mdirect-seek,mdirect-skips,mdirect-stats,mdirect-term-bytes,mdirect-write
 Rc0814d44e6			mfst-algebra,mfst-empty,mfst-wire
 Red5254063e			fst50-arcs,fst50-display,fst50-field,fst50-fields,fst50-finish,fst50-fold,fst50-iaccess,fst50-inext,fst50-intersect,fst50-iseek,fst50-iterator,fst50-open,fst50-postings,fst50-properties,fst50-public-seek,fst50-stack,fst50-stats,fst50-writer
@@ -452,6 +461,10 @@ R65d60981c0			usplit-st-block-hooks,usplit-st-debug,usplit-st-end,usplit-st-grou
 R1a485fa96d			usplit-state-init,usplit-state-stream
 R593b0903af			usplit-block-buffer,usplit-block-cut,usplit-block-flush,usplit-block-ops,usplit-terms-end,usplit-terms-field,usplit-terms-start
 R10ed4d0359			aux38-wildcard-cache,aux38-wildcard-check,aux38-wildcard-grams,aux38-wildcard-pattern,aux38-wildcard-shape
+Re62cabbf49			c46-backend,c46-bad-parse,c46-bad-token,c46-chain,c46-closure,c46-columns,c46-compile,c46-construct,c46-defaults,c46-depth,c46-double,c46-error,c46-eval,c46-extrema,c46-function,c46-geo,c46-grammar,c46-ident,c46-int,c46-invoke,c46-lex,c46-long,c46-lower,c46-math,c46-numeric,c46-parse-num,c46-precedence,c46-prefix,c46-quote,c46-read,c46-shared,c46-slot,c46-slot-batch,c46-text,c46-tokens
+R012a64e0b2			c46-adapters,c46-bind-add,c46-bindings,c46-cache,c46-cycles,c46-doc,c46-doc-batch,c46-explain,c46-identity,c46-plumbing,c46-requirements,c46-rescore,c46-rescore-explain,c46-rewrite,c46-scores,c46-scores-batch,c46-source
+R2500677b22			c46-index,c46-member,c46-string,c46-variable,c46-variable-tests
+R29beccacb9			c46-kernels,c46-operands,c46-registers,c46-vector-chain,c46-vector-compile,c46-vector-conv,c46-vector-run
 Rb0297d7b5b			bu-buffer-access,bu-buffer-state,bu-byte-estimates,bu-dv-fanout,bu-dv-update,bu-eligibility,bu-field-updates,bu-flush-generation,bu-freeze,bu-freeze-global,bu-freeze-private,bu-packet-metadata,bu-private-switch,bu-query-fanout,bu-query-limit,bu-queue-memory,bu-queue-state,bu-sequence,bu-stream-clear,bu-stream-pending,bu-stream-publish,bu-term,bu-term-fanout,bu-term-limit
 R78863ea77f			bu-resolver,bu-resolver-key,bu-resolver-support
 R95282332d6			chkidx-commit-invariants,chkidx-counter,chkidx-current-vectors,chkidx-diagnostics,chkidx-directory,chkidx-dv,chkidx-dv-base,chkidx-dv-open,chkidx-ext,chkidx-files,chkidx-flags,chkidx-hnsw,chkidx-impact-levels,chkidx-impact-walk,chkidx-inputs,chkidx-intersect,chkidx-live,chkidx-norms,chkidx-occurrences,chkidx-points,chkidx-points-visitor,chkidx-posting-files,chkidx-posting-handles,chkidx-result,chkidx-retired-vectors,chkidx-runs,chkidx-segment,chkidx-skipper,chkidx-soft,chkidx-sort,chkidx-stored,chkidx-term-docs,chkidx-termvectors,chkidx-test-si,chkidx-vector-ords,chkidx-vectors
@@ -465,7 +478,12 @@ Rcc4808a37e			cwtrack-delegates,cwtrack-hints,cwtrack-history,cwtrack-reads,cwtr
 Rebde1c44fb			outown-copy,outown-create,outown-delegate,outown-hints,outown-path,outown-reads,outown-rename,outown-state,outown-test
 R618117b539			ix31-delete-mask,ix31-delete-write
 Rb1f8473903			dp-callbacks,dp-commit-view,dp-delete-flag,dp-keep-all,dp-last-n,dp-latest,dp-persistent-access,dp-persistent-debug,dp-persistent-open,dp-persistent-pin,dp-persistent-restore,dp-persistent-save,dp-persistent-unpin,dp-snapshot-acquire,dp-snapshot-filter,dp-snapshot-init,dp-snapshot-query,dp-snapshot-release,dp-snapshot-state
+R21eb5d0f4f			d46-64031,d46-64033,d46-64039,d46-64042,d46-64043,d46-64044,d46-64048
+R6ef7300497			d46-64074,d46-64077,d46-64080,d46-64082,d46-64085,d46-64086
 Rb4afbcdb37			docidx-add,docidx-add-term,docidx-add-vector,docidx-block,docidx-buffer,docidx-columns,docidx-detach,docidx-dimension,docidx-dv,docidx-empty,docidx-error,docidx-invert-state,docidx-invert-term,docidx-process,docidx-register,docidx-register-block,docidx-schema,docidx-single-readback,docidx-string,docidx-test,docidx-test-detach,docidx-token-stream,docidx-unindexed,docidx-update,docidx-vector-flags
+Rcb02d51b94			d46-64202,d46-64205,d46-64207,d46-64209,d46-64211,d46-64216
+R162a21f8ef			d46-64220,d46-64223,d46-64225,d46-64229
+Rd7d763dc26			d46-64598,d46-64599,d46-64601,d46-64604,d46-64608,d46-64615
 R95847394ce			fu-attributes,fu-base-types,fu-binary,fu-codec-check,fu-current-column,fu-current-infos,fu-entry,fu-field,fu-filenames,fu-layer,fu-publish,fu-rollback,fu-round,fu-type,fu-write-file
 Rbc32d6500f			overlay-open,overlay-verify
 Rd5284c5193			filedel-conditional,filedel-count,filedel-open,filedel-order,filedel-pin,filedel-release,filedel-state,filedel-tests
@@ -1403,6 +1421,21 @@ Jbd428b38a4	6726-6727,6738-6742,6746,6748-6753,6757-6759,6761-6762		b45-sq-code,
 J00f1d6181c	6763-6765,6767-6795		b45-sq-dequant
 J86d1815f0f	6796-6798		a45-pfor,a45-pfor-skip,a45-posting-body
 J61fe021f15	6802		a45-posting-tail
+Jf1aefa1da2			a46-analysis,a46-bm25,a46-bm25-api,a46-bm25-score,a46-class-terms,a46-filter,a46-normalize,a46-ranking,a46-training
+J0c660852c3			a46-analysis,a46-perceptron,a46-snapshot,a46-stored,a46-train,a46-training,a46-utf16,a46-vectors,a46-weights
+Jffcc5e787a			a46-cache-api,a46-cache-build,a46-cache-scores,a46-class-stats,a46-class-terms,a46-filter
+J1a955cb2de			a46-ranking,a46-result
+Je0c6b4f752			a46-classifier
+Jdae8307dc0	8068		a46-fuzzy,a46-fuzzy-api,a46-hash,a46-query,a46-ranking,a46-seed,a46-stored,a46-training,a46-votes
+J4beb182230	8076		a46-boost,a46-hash,a46-knn,a46-knn-api,a46-mlt,a46-query,a46-ranking,a46-seed,a46-stored,a46-training,a46-votes
+J0a73914817			a46-analysis,a46-cache-api,a46-class-stats,a46-class-terms,a46-count,a46-filter,a46-likelihood,a46-normalize,a46-prior,a46-ranking,a46-simple,a46-simple-api,a46-training
+J62b22acc5c			a46-doc-api
+J878150e248			a46-boost,a46-doc-knn,a46-doc-knn-api,a46-knn,a46-query,a46-ranking
+J0f0ffb717c			a46-analysis,a46-boost,a46-class-stats,a46-class-terms,a46-doc-analyzer,a46-doc-api,a46-doc-nb,a46-doc-nb-api,a46-doc-score,a46-doc-seed,a46-prior,a46-ranking
+J641309dab1	8110,8121		a46-confusion,a46-matrix,a46-metrics,a46-names,a46-stored,a46-timing,a46-utf16
+Jcf8a0f123e			a46-split,a46-split-doc,a46-stored
+J1c8d660a0b	8127		a46-freq,a46-vectors
+Jefa6a744b8	8132-8133,8142-8146		a46-nearest-rewrite,a46-nearest-terms
 J03c5e1cd32			bitv-debug,bitv-ords,bitv-score,bitv-search,bitv-supply,bitv-target
 Jdfac37a62a			bitv-config,bitv-debug,bitv-open,bitv-search,bitv-write
 Je3eb91475a	8175-8179,8182,8187,8205		bterms-dir,btr-block,btr-byte-cursor,btr-display,btr-field-features,btr-field-iterator,btr-field-stats,btr-fields,btr-foreign-materialization,btr-integrity,btr-next,btr-open,btr-ordinal,btr-postings,btr-seek-bytes,btr-state,btr-statistics
@@ -1645,14 +1678,17 @@ J71bb609842	12210-12213,12215,12219-12220,12222,12224,12226,12228-12234,12236,12
 J4c075ffe26	12240-12261		
 J076221a6c8	12262,12273,12278-12279,12281-12282		bt-combine,btr-foreign-materialization,chkidx-posting-files,chkidx-posting-handles,exp-flush,exp-postings,iw-codec-names,iw-codec-postings,mattrs-routing,mread-postings-routing,mread-postings-schema,mrg-postings-route,mwrite-postings,ph38-native-attributes,post33-installed,pp-custom,pp-installed,pp-instance,pp-open,pp-output,pp-routes,pp-streaming,pp-suffix,pw-foreign-rewrite,rd33-open-postings,rd33-postings-open,us-foreign-materialization
 J2e65698303	12297		
+Jafbfc7f7d3	12333,12341		d46-64031,d46-64033,d46-64039,d46-64042,d46-64043
 J32510c530c			sf-document,sfvisit-collect,sfvisit-create,sfvisit-filter,sfvisit-result
 J6b9499c957	12376-12378		
+J68a76945db	12465-12516		d46-64074,d46-64077,d46-64080,d46-64085
+J9d361e46dc	12546-12552,12554-12567,12569,12571,12573,12575-12586		d46-64077,d46-64082,d46-64211,d46-64225,d46-64604
 J1ed80d9128	12626-12628		
-J10179ec251	12693-12698,12700-12702,12704,12707		query38-point-encoding,query38-point-range,query38-point-set
+J10179ec251	12696,12698,12701,12704,12707		d46-64202,d46-64205,d46-64207,d46-64209,query38-point-encoding,query38-point-range,query38-point-set
 J09c665aca6	12729-12736,12738-12740,12742,12745-12746		query38-point-encoding,query38-point-range,query38-point-set
-J4289b6c5a6	12792,12798		iw-vector-input
-J413338b860	12801,12806		iw-vector-input
-J775f0722b4	13033-13035		val38-payload
+J4289b6c5a6	12792,12798		d46-64598,d46-64599,d46-64608,iw-vector-input
+J413338b860	12801,12806		d46-64598,d46-64599,d46-64601,iw-vector-input
+J775f0722b4			d46-64220,d46-64223,val38-payload
 J877db9715e	13038-13054,13061,13070-13076		rng37-document,rng37-document-scores
 J6a7926e0dc	13088-13096,13098-13099,13102,13105-13106		query38-long-range,query38-point-encoding,query38-point-range,query38-point-set,sort38-pointfield
 Jc98e07209b	13304-13308,13313,13316-13319		dv38-any,dv38-plain,dv38-rangeorder,dv38-skip,rng37-column,rng37-leaf,rng37-numeric,rng37-probe
@@ -2014,7 +2050,7 @@ Je5da421096	21327		rng37-skip-class,rng37-skip-run,rng37-skip-step,sort38-skipwa
 Je310c7e3ba			ext37-align,ext37-eager,ext37-phrase-freq,m38-collision,m38-init,m38-lead,m38-matcher-state,m38-pair,m38-phrase-explain,m38-position,m38-position-step,m38-queue,m38-repeat-advance,m38-repeat-groups,m38-repeat-input,m38-slop,m38-sloppy-frequency,m38-sloppy-match,m38-sloppy-spans,ph38-alternative-freq,ph38-lazy-phrase,ph38-materialized,ph38-plain,ph38-sloppy-buffer,phr37-align,phr37-confirm,phr37-construct,phr37-impact-bounds,phr37-score,phr37-sloppy
 Jc30424777b	21364-21366,21369-21370,21372		si-sort-display,sort38-custom,sort38-display,sort38-needs
 J291e2e3527	21378,21383-21390,21394,21399-21402		si-key-types,si-sort-display,si-sort-header,si-sort-number,si-sort-write,sort38-comparator,sort38-custom,sort38-display,sort38-factory,sort38-key,sort38-needs,sort38-registry,sort38-types
-J945ab14aa8			util38-rescore-sort
+J945ab14aa8			c46-rescore,util38-rescore-sort
 Je6debfbb48	21409-21414,21416-21417,21419-21422		aux38-math-select,dv38-reduced,dv38-selector,si-key-types,sort38-numericselector
 J823677c81f	21424-21428,21433-21436,21438-21448		si-key-types,si-sort-display,si-sort-header,si-sort-number,si-sort-numeric-selector,si-sort-write
 J253c84fa47	21451-21458,21463-21473,21475-21485,21487-21497		ix31-sort-ordinals,ix31-sort-selector,sort38-dictionary,sort38-ordselector
@@ -2161,7 +2197,7 @@ Jd9d8cc2dbc	23538-23541,23543-23551,23553-23554,23557-23560,23563-23565,23567-23
 J072e7c78d8	23615,23618-23620,23624-23626		qc37-history
 Ja9bd586674			io39-group-in,io39-group-write,io39-slice-group
 J778afe72ad	23684-23688		cache37-bits,cache37-replay
-J83d3626897	23845,23847,23849-23851		dv-numeric-cost,dv37-bulk37-cap,dv37-bulk37-rounding,stsk-levels
+J83d3626897	23845		c46-math,dv-numeric-cost,dv37-bulk37-cap,dv37-bulk37-rounding,stsk-levels
 J1b005770bd	23906-23907,23909,23913-23914,23928,23931-23932,23935		offline-config,offline-load,offline-merge,offline-names,offline-order,offline-part,offline-read,offline-sort,offline-write
 Jd7521ee62a	23975-23976,23985-23986,23990-23992		coll38-merge-heap,m38-disjoin-heap,m38-queue,query38-mlt-heap,sort38-heap,sort38-heaporder,sort38-overflow,sort38-pq
 Jebe237dd0e			query38-analysis-cache,query38-analysis-entry,query38-analysis-graph,query38-analysis-groups,query38-analysis-options,query38-analysis-phrase,query38-analysis-route
@@ -2170,6 +2206,7 @@ J9e8cb29030			fac41-aware,fac41-word-load
 J9db7885c71	24122,24124-24125,24127,24130,24133,24138,24140-24142,24147,24149-24151,24153		util38-cached-access,util38-roaring-build,util38-roaring-membership,util38-roaring-size,util38-roaring-walk
 J9efb4a09b0			util42-auto-position,util42-rolling-free,util42-rolling-get,util42-rolling-init,util42-rolling-size
 J32cebcedc3	24191		tok41-case-table
+J40cbea776c	24194-24198		c46-geo
 J659d1e0071	24199-24206		aux38-bm25-scalar,aux38-norm-lookup,aux38-norm-tables
 Jb234b6ef3a	24322-24332,24334-24335		dv-term-prefix,iw-names,sgw-id,tv-writer-prefix
 Jf298cabd35	24354,24356-24357,24359,24362-24366		coll38-hit-layout,coll38-insert
@@ -2204,6 +2241,7 @@ J4b898362b7	24818-24819		a44-transition
 J8ff27cc08e			a44-access
 J282efad88b	24830		c44-utf-all,c44-utf-edge,c44-utf-ends,c44-utf-graph,c44-utf-new,c44-utf-sequence,d44-80,d44-82,d44-94
 J96965f8d18	24871-24877,24879-24919,24927-24931		rx32-point-meta,rx32-points
+J09ef2ba3de	25112,25126,25146,25153		b46-hc-encode,b46-hc-extend,b46-hc-probes,b46-hc-search,b46-hc-state,b46-lz4-chain-add,b46-lz4-chain-find,b46-lz4-chain-state,b46-lz4-compress,b46-lz4-copy,b46-lz4-dictionary,b46-lz4-encode,b46-lz4-fast-match,b46-lz4-fast-size,b46-lz4-hash,b46-lz4-interface,b46-lz4-match,b46-lz4-slice,b46-lz4-stream
 J89def134fd	25157		bt-block-load,lc7-check,lc7-write
 Jb0fc2a535c	25163-25167		morph42-fst-bits
 J678a93a5bb	25209,25213,25217,25219-25225,25229-25233,25235,25237-25239,25241-25243,25246,25250-25252,25254-25257,25262-25263,25270-25276		bt-index-adapter,morph42-fst-address,morph42-fst-arc,morph42-fst-bits,morph42-fst-decode,morph42-fst-direct,morph42-fst-empty,morph42-fst-find,morph42-fst-first,morph42-fst-label,morph42-fst-meta,morph42-fst-node,morph42-fst-reader,morph42-fst-real,morph42-fst-start,morph42-fst-table,morph42-fst-transition
@@ -2225,6 +2263,21 @@ J6ac8f1b422	26726		dir40-view
 J5378226242	26727-26745,26747,26750-26757,26759,26762-26772,26774-26784		dir40-prefetch,dir40-random,dir40-residency,dir40-slice,dir40-warm,fs40-advice-auto,fs40-loaded,fs40-pin,fs40-prefetch
 J4ba22c1519	26786,26788-26789,26791-26794		dir40-mmap-open
 Jd13f6938ee	26809-26820		
+J5df62aa386	26963		c46-bindings
+J02086383e1			c46-cache,c46-scores,c46-shared,c46-source
+Jd63287a2c3			c46-adapters,c46-columns,c46-construct,c46-eval,c46-read,c46-vector-run
+J22aee1019f			c46-doc,c46-eval
+J7defef64e6			c46-rescore,c46-rescore-explain
+Jd340175b27			c46-cache,c46-explain,c46-identity,c46-requirements,c46-rewrite,c46-scores,c46-slot,c46-source
+J2a0156dd3d			c46-bind-add,c46-bindings,c46-cycles
+Jef00667a47	27001		c46-geo
+J83ebf6e384	27019-27020,27024,27030-27031,27061		c46-chain,c46-closure,c46-compile,c46-construct,c46-defaults,c46-double,c46-eval,c46-extrema,c46-function,c46-int,c46-invoke,c46-lex,c46-long,c46-lower,c46-math,c46-parse-num,c46-quote,c46-read,c46-text,c46-vector-chain,c46-vector-conv
+J94d721ae46			c46-bad-token,c46-error,c46-lex
+J9df0cd740b	27065-27068,27070-27075		c46-ident,c46-lex,c46-numeric
+J0cf09b9b1b	27077-27078		c46-depth,c46-lower
+J618f58f5b3	27081-27095,27097-27119,27125-27130,27143-27149,27159-27191		c46-grammar,c46-ident,c46-numeric,c46-precedence,c46-prefix,c46-tokens
+J0de4964c68	27198		c46-bad-parse,c46-error
+J85a1bd2069			c46-index,c46-member,c46-string,c46-variable
 Jc8a1dc875e	27590-27603,27607-27615,27619-27621		rng37-document,rng37-verified
 J2eea73ae22	27648-27660,27664-27672,27676-27678		rng37-document,rng37-verified
 Ja7471df070	27899-27903,27905-27906,27908-27909		mrg-facet-remap

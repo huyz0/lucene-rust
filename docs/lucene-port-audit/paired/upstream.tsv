@@ -2091,6 +2091,72 @@ j-rau34-sorted	16944-16946,16948-16949	64636	partial	Java:544–596 sparse singl
 j-rau34-sorted-movement	16947,16950-16952		unresolved	Java:583–586,598–612 delegates advance, bitset and cost. Rust rewrites a sparse column without that iterator interface.
 j-reader-manager-references	16884,16886-16887	80683,80710-80711	partial	ReaderManager:86-104 explicit ref hooks vs reader_manager:122 ReferenceManager Arc acquire/release without count hook.
 j-reader-util-context	16908-16909,16912	78500,79948	partial	ReaderUtil:31,128 parent traversal and leaf partition vs multi_bits:30 and reader/mod:968 single-doc routing only.
+j-res46-25112	25112		unresolved	Static LZ4 constructor.
+j-res46-25126	25126,25146		unresolved	Table reset assertion and fast no-op.
+j-res46-25153	25153	53955-53956,53958	partial	Chain sentinel check vs touched-range reset.
+j-res46-25157	25157		unresolved	ASCII utility constructor.
+j-res46-26963	26963	58847	partial	Binding construction vs trait.
+j-res46-27001	27001		unresolved	Math utility constructor.
+j-res46-27003	27003	58790	partial	Default visitor traversal for compile vs direct parser.
+j-res46-27004	27004	58794-58796	partial	Default visitor traversal for conditional vs direct parser.
+j-res46-27005	27005	58794-58796	partial	Default visitor traversal for boolean OR vs direct parser.
+j-res46-27006	27006	58794-58796	partial	Default visitor traversal for comparison vs direct parser.
+j-res46-27007	27007	58797-58798	partial	Default visitor traversal for number vs direct parser.
+j-res46-27008	27008	58794-58796	partial	Default visitor traversal for addition vs direct parser.
+j-res46-27009	27009	58797-58798	partial	Default visitor traversal for unary vs direct parser.
+j-res46-27010	27010	58797-58798	partial	Default visitor traversal for parentheses vs direct parser.
+j-res46-27011	27011	58794-58796	partial	Default visitor traversal for multiply vs direct parser.
+j-res46-27012	27012	58797-58798	partial	Default visitor traversal for external vs direct parser.
+j-res46-27013	27013	58794-58796	partial	Default visitor traversal for shift vs direct parser.
+j-res46-27014	27014	58794-58796	partial	Default visitor traversal for OR vs direct parser.
+j-res46-27015	27015	58794-58796	partial	Default visitor traversal for boolean AND vs direct parser.
+j-res46-27016	27016	58794-58796	partial	Default visitor traversal for XOR vs direct parser.
+j-res46-27017	27017	58794-58796	partial	Default visitor traversal for AND vs direct parser.
+j-res46-27018	27018	58794-58796	partial	Default visitor traversal for equality vs direct parser.
+j-res46-27019	27019-27020		unresolved	ASM method and handle generation.
+j-res46-27024	27024	58761-58763	partial	Legacy reflection map conversion.
+j-res46-27030	27030-27031		unresolved	Picky grammar listener.
+j-res46-27061	27061		unresolved	Patch Java stack trace.
+j-res46-27065	27065-27068,27070-27075		unresolved	Generated lexer metadata.
+j-res46-27077	27077-27078		unresolved	Empty listener hooks.
+j-res46-27081	27081-27089		unresolved	Generated parser tables.
+j-res46-27090	27090-27095	58785-58786,58790	partial	Compile context and EOF.
+j-res46-27097	27097-27100	58790,58794	partial	Expression contexts and rule identity.
+j-res46-27101	27101-27106	58794-58796	partial	Generated conditional context, token access and visitor accept vs AST construction.
+j-res46-27107	27107-27111	58794-58796	partial	Generated boolean OR context, token access and visitor accept vs AST construction.
+j-res46-27112	27112-27119	58794-58796	partial	Generated comparison context, token access and visitor accept vs AST construction.
+j-res46-27125	27125-27130	58794-58796	partial	Generated addition context, token access and visitor accept vs AST construction.
+j-res46-27143	27143-27149	58794-58796	partial	Generated multiply context, token access and visitor accept vs AST construction.
+j-res46-27159	27159-27165	58794-58796	partial	Generated shift context, token access and visitor accept vs AST construction.
+j-res46-27166	27166-27170	58794-58796	partial	Generated OR context, token access and visitor accept vs AST construction.
+j-res46-27171	27171-27175	58794-58796	partial	Generated boolean AND context, token access and visitor accept vs AST construction.
+j-res46-27176	27176-27180	58794-58796	partial	Generated XOR context, token access and visitor accept vs AST construction.
+j-res46-27181	27181-27185	58794-58796	partial	Generated AND context, token access and visitor accept vs AST construction.
+j-res46-27186	27186-27191	58794-58796	partial	Generated equality context, token access and visitor accept vs AST construction.
+j-res46-27198	27198		unresolved	Empty recovery sync hook.
+j-res46-27199	27199	58790	partial	Visitor interface for compile folded into parser.
+j-res46-27200	27200	58794-58796	partial	Visitor interface for conditional folded into parser.
+j-res46-27201	27201	58794-58796	partial	Visitor interface for boolean OR folded into parser.
+j-res46-27202	27202	58794-58796	partial	Visitor interface for comparison folded into parser.
+j-res46-27203	27203	58797-58798	partial	Visitor interface for number folded into parser.
+j-res46-27204	27204	58794-58796	partial	Visitor interface for addition folded into parser.
+j-res46-27205	27205	58797-58798	partial	Visitor interface for unary folded into parser.
+j-res46-27206	27206	58797-58798	partial	Visitor interface for parentheses folded into parser.
+j-res46-27207	27207	58794-58796	partial	Visitor interface for multiply folded into parser.
+j-res46-27208	27208	58797-58798	partial	Visitor interface for external folded into parser.
+j-res46-27209	27209	58794-58796	partial	Visitor interface for shift folded into parser.
+j-res46-27210	27210	58794-58796	partial	Visitor interface for OR folded into parser.
+j-res46-27211	27211	58794-58796	partial	Visitor interface for boolean AND folded into parser.
+j-res46-27212	27212	58794-58796	partial	Visitor interface for XOR folded into parser.
+j-res46-27213	27213	58794-58796	partial	Visitor interface for AND folded into parser.
+j-res46-27214	27214	58794-58796	partial	Visitor interface for equality folded into parser.
+j-res46-8068	8068		unresolved	Fuzzy classifier rendering.
+j-res46-8076	8076		unresolved	Neighbor classifier rendering.
+j-res46-8110	8110		unresolved	Private generator constructor.
+j-res46-8121	8121		unresolved	Confusion matrix rendering.
+j-res46-8127	8127		unresolved	Private vector utility constructor.
+j-res46-8132	8132-8133	50319-50320	partial	Query field identity.
+j-res46-8142	8142-8146	50321	partial	Rewrite delegation. Outer equality, display and visitation open.
 j-rp35-factory	16905-16906	64992,65461	partial	Java:436–449 chooses hard or soft pending object vs separately loaded hard mask and optional soft count.
 j-rp35-live	16889,16907		unresolved	Java:119,450 asserts SCI liveness and name uniqueness. Rust reader_pool:143,164 stale-ID eviction is not a liveness assertion.
 j-rp35-memory	16891,16899-16900		unresolved	Java:144,284–315 per-reader update RAM and ranking. Rust reader_pool:85–94 caches immutable SI and postings without this accounting.

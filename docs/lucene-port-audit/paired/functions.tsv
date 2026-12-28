@@ -89,6 +89,64 @@ a45-skip-read	50744	5785,5802-5803,6703,6716-6717,10440	Decode 90/99 pointer del
 a45-skip-snapshot	50743	5801,6715,10443	Save last doc and stream offsets.
 a45-skip-to	50740	5783,6701,10434	Descend levels and position last skip.
 a45-test-posting	50634-50639		Tail, bitmap, singleton and format fixtures.
+a46-analysis	50277-50279,50289	8043,8050,8083,8104	Analyzer errors, token stream and per-field text tokenization.
+a46-bm25	50312-50313	8037,8041	BM25 model setup and class scoring.
+a46-bm25-api	50317-50318	8038-8040	Top and ranked BM25 classes.
+a46-bm25-score	50314-50316	8044-8046	Term scores and prior with optional training filter.
+a46-boost	50284,50290	8074,8097,8103	Split and parse explicit field boosts.
+a46-cache-api	50310-50311	8054,8078-8080	Explicit trait implementation vs inherited Simple API dispatch.
+a46-cache-build	50305-50306	8053,8057	Frequency threshold, class statistics and cache initialization.
+a46-cache-scores	50307-50309	8054-8056	Token hit vectors, cache reuse and normalized class likelihoods.
+a46-class-stats	50293-50294	8057,8085,8088,8106,8109	Shared field statistics and class doc frequency.
+a46-class-terms	50292	8041,8057,8081,8102	Collect class term dictionary for normalized or cached lists.
+a46-classifier	50263-50265	8059-8061	Classifier contract and default truncation.
+a46-confusion	50333	8111	Labeled documents and timed classification, elapsed check after call vs five-second Future wait.
+a46-count	50298	8082	Count class-bearing documents.
+a46-doc-analyzer	50233	8103-8104	Per-field analyzer lookup for document Bayes.
+a46-doc-api	50230-50232	8090-8092,8101	Document classification trait and default top subset.
+a46-doc-knn	50234-50235	8093,8097	Per-field analyzer and boosted values for document neighbors.
+a46-doc-knn-api	50236-50238	8094-8096	Top and ranked document neighbors, including truncation.
+a46-doc-nb	50239-50240	8098,8102	Configure document Bayes and aggregate field scores.
+a46-doc-nb-api	50243-50244	8099-8101	Select and sort document Bayes results.
+a46-doc-score	50242	8105-8107	Class and field likelihood with denominator retained after first token.
+a46-doc-seed	50241	8103-8104	Analyze seed fields into tokens and boosts.
+a46-filter	50295	8045-8046,8056,8082,8086	Add optional query to training searches.
+a46-freq	50349-50350	8128-8129	Sparse vocabulary-aligned or dense document frequency arrays.
+a46-fuzzy	50256-50257	8062,8066	Build fuzzy neighbor search and class constraints.
+a46-fuzzy-api	50259-50260	8063-8065	Best or sorted fuzzy classes.
+a46-hash	50272	8067,8075	BytesRef class map hash emulation.
+a46-knn	50251-50252	8074,8097	Per-field MoreLikeThis clauses and shared filtered nearest search.
+a46-knn-api	50254-50255	8070-8073	Best or sorted text neighbor classes.
+a46-likelihood	50299-50301	8084-8086	Token smoothing denominator and class-filtered count.
+a46-matrix	50334-50338	8111-8115,8118-8120	Row/column count vectors, hash iteration order, lookup and exposure.
+a46-metrics	50339-50345,50348	8114-8120	Precision, recall, accuracy and F1 by class and aggregate.
+a46-mlt	50249-50250	8069,8074	Similarity and MoreLikeThis parameters.
+a46-names	50266-50268	8111	Classifier result labels from bytes or Boolean.
+a46-nearest-rewrite	50321	8135-8141	Delegate term enumeration, scoring, queue and rewrite to FuzzyLikeThisQuery.
+a46-nearest-terms	50319-50320	8130-8131,8134	Store query/field pairs for nearest fuzzy query.
+a46-normalize	50283	8042,8089	Bayes result normalization.
+a46-perceptron	50328,50330-50331	8050-8052	Token score and optional result methods.
+a46-prior	50302	8087-8088,8108-8109	Class log prior shared with document classifier.
+a46-query	50245-50247	8066,8074,8097	Boolean clause adaptation, rewrite and required class wildcard.
+a46-ranking	50280-50282	8038-8040,8058,8063-8065,8070-8073,8078-8080,8096,8101	Shared descending sort, best selection and checked sublist.
+a46-result	50261-50262	8058	ClassificationResult construction and descending comparison, upstream record constructor implicit.
+a46-seed	50270	8067,8075	Explicit Rust iteration seed override for class ties vs implicit Java BytesRef hash seed.
+a46-simple	50296-50297	8077,8081	Configure simple Bayes and accumulate normalized classes.
+a46-simple-api	50303-50304	8078-8080	Select and rank normalized text results, max via trait.
+a46-snapshot	50327,50329	8049	Dirty-key snapshot and byte order validation vs FST reconstruction.
+a46-split	50351-50354	8124-8125	Split fractions, grouped document dispatch, index writers and errors.
+a46-split-doc	50355	8126	Rebuild documents with selected fields.
+a46-stored	50273-50276	8047,8067,8075,8111,8126	Shared single or multi-field stored string retrieval.
+a46-test-fst	50332		String versus byte ordering check.
+a46-test-nearest	50322		Added pair count check.
+a46-test-order	50291		UTF16 ordering regression.
+a46-timing	50346-50347	8122-8123	Average classification time and evaluation count.
+a46-train	50325-50326	8047-8048	Training order, bias and term vector weight updates.
+a46-training	50269,50271	8037,8047,8062,8069,8077	Reader, segments and norms bound into searchers with optional similarity.
+a46-utf16	50285	8049,8111	Java String comparison in sorted weights and answer sets.
+a46-vectors	50286-50288	8048,8128-8129	Per-segment term vector support for perceptron updates and vector utilities.
+a46-votes	50248,50253,50258	8067,8075	Shared ranked neighbor voting and class boosts.
+a46-weights	50323-50324	8047-8049	Mutable indexed weights and Java byte/string conversion.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -254,6 +312,26 @@ b45-sq-unpack	50694	6725	Decompress packed halves to byte codes.
 b45-sq-validate	50687	6667-6668	Validate field infos against decoded quantized fields.
 b45-sq-values	50695-50699	6728-6731,6735,6755-6756,26390	Quantizer, shape, similarity and vector record width.
 b45-sq-width	50680-50681	6668,6728,6735	Packed or full vector width for data length and record access.
+b46-hc-encode	53976-53977	25154-25155	Alternate overlapping candidate search writing standard LZ4 sequences with optional dictionary.
+b46-hc-extend	53969-53970	25116	Extend alternative matches forward and backward.
+b46-hc-probes	53966-53968	25114-25115	Little endian word probes and hash for alternative compressor.
+b46-hc-search	53974-53975	25150-25152	Insert pending chain entries and seek wider matches in bounded window.
+b46-hc-state	53965,53971-53973	25147-25148	Separate lz4hc compressor with attempt budget and rebasable table state.
+b46-hc-tests	53978-53983		Corpus, round trips, dictionary and compression comparisons and rebase fixtures.
+b46-lz4-chain-add	53957,53959	25149,25151	Initialize dictionary via hash chain insertion.
+b46-lz4-chain-find	53960-53961	25150,25152	Bounded chain traversal for initial and older matches.
+b46-lz4-chain-state	53955-53956,53958	25147-25148	Allocate HC tables and reset touched chain ranges.
+b46-lz4-compress	53962-53963	25154	Compress a whole buffer using caller table or fresh fast table.
+b46-lz4-copy	53932-53933,53936	25117	Fixed-width literal and match copies and overlapping match expansion.
+b46-lz4-dictionary	53964	25155	Compress with dictionary, compare alternative candidates and emit trailing literals.
+b46-lz4-encode	53942-53945	25118-25121	Emit length extensions, terminal literals and match sequences.
+b46-lz4-fast-match	53952-53954	25127-25128,25132-25133,25137-25138,25143-25145	Inline table insert and replace, seed dictionary and verify most recent candidate.
+b46-lz4-fast-size	53950-53951	25129-25131,25134-25136,25139-25142	Reproduce hash width and reallocation rules with u32 slots for both offset widths.
+b46-lz4-hash	53939-53940	25113-25115	Native word read and multiplicative hash with fast or HC bit width.
+b46-lz4-interface	53946-53949	25122-25125	Reset, dictionary and match lookup protocol.
+b46-lz4-match	53941	25116	Common prefix length at candidate and current position.
+b46-lz4-slice	53931,53934-53935	25117	Specialized SliceInput decoder with local source cursor and extended lengths.
+b46-lz4-stream	53937-53938	25117	Generic DataInput token, length extension and match decoding.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -848,6 +926,70 @@ c45-format	50647-50648,50654	4390,4451,6561,6661,10350,10352	Closed name and for
 c45-ord-doc	50645	4474,6747,12002,16094	Shared identity and monotonic ordinal translation with additional explicit list route.
 c45-random	50661-50662	25816,25818	Common scorer score and ordinal bound across raw and quantized variants.
 c45-search	50651	4409,6661,12092-12094	Route classification only, scalar99 Nothing, binary102 float scan and graph search.
+c46-adapters	58844-58846	26972-26974	Value source, sort and rescore helpers.
+c46-backend	58820-58822,58825-58826		Rust vector program and backend selection.
+c46-bad-parse	58787-58788	27196-27197	Mismatch and no viable alternative diagnostics.
+c46-bad-token	58782-58783	27063	Fail token and character diagnostics vs lexer recovery.
+c46-bind-add	58848-58850	26993-26995	Bind sources and expressions.
+c46-bindings	58847,58853	26964,26996	Binding lookup contract and simple lookup.
+c46-cache	58866-58867	26968-26969,26982-26983	Leaf variable construction with nested name cache.
+c46-chain	58802-58805	27039-27048,27050-27053	Typed flattened operator runs vs recursive bytecode visitors.
+c46-closure	58806-58809	27032,27036-27037,27053	Scalar closures, constants, leaf and binary specialization.
+c46-columns	58827-58828,58831	26971	Column, row and batch APIs relative to scalar evaluate.
+c46-compile	58841-58843	27021-27023,27025-27027,27029	Compile with defaults, custom functions or nesting limit.
+c46-construct	58823-58824	26970,27027-27028	Construct expression with source, variables and executable root.
+c46-cycles	58851-58852,58854	26996-27000	Resolution, validation and path-based cycle detection.
+c46-defaults	58770-58772	27059	Static function registry vs resource loading.
+c46-depth	58791-58792	27076,27079-27080	Hard recursion cap and configurable context count vs listener.
+c46-doc	58859-58860	26975-26977	Memoize result per current document.
+c46-doc-batch	58861-58862		Batch evaluation of bound sources.
+c46-double	58810	27034,27038-27040,27049-27050	Compile double result and arithmetic.
+c46-error	58758-58760	27063,27196-27197	Parse error creation, cloning and rendering.
+c46-eval	58829-58830,58832	26971,26977,27032	Execute scalar root from supplied values or per-document slots.
+c46-explain	58873	26991	Build document explanation from variables.
+c46-extrema	58764-58765	27059	NaN and signed zero extrema implementing default Java math bindings.
+c46-function	58761-58763	27037,27060	Closure arity and diagnostics vs MethodHandle validation and invocation.
+c46-geo	58773-58774	24193,27002	Sloppy haversine meters and kilometer conversion.
+c46-grammar	58790	27096	Compile rule and EOF.
+c46-ident	58775-58778	27064,27069,27150	Variable token boundaries including arrays vs generated lexer and VARIABLE token.
+c46-identity	58871,58874	26986-26988	Description and string equality key vs structural equality and hash.
+c46-index	58905-58906	27219	Integer index and Java-compatible conversion.
+c46-int	58813	27038,27042-27043,27047-27049,27054-27055	Int conversions, comparisons, short circuit and conditional.
+c46-invoke	58811	27037	Fixed arity and user function dispatch.
+c46-kernels	58928-58931		Unary and binary column kernels and lane select.
+c46-lex	58781	27029,27062,27069	Explicit tokenization vs ANTLR stream construction.
+c46-long	58812	27041,27044-27046,27051-27052,27056	Long operations and shifts.
+c46-lower	58816-58817	27033-27049,27079	Lower AST and bind variables with source-position depth checks.
+c46-math	58766-58769	23847,23849-23851,27059	Inverse hyperbolic and base log functions bound as defaults.
+c46-member	58903	27217	Member or method.
+c46-numeric	58779-58780	27064,27069,27120-27122	Number matching vs octal, hex and decimal grammar.
+c46-operands	58924-58927		Typed register and broadcast argument access.
+c46-parse-num	58818-58819	27036	Radix and decimal value conversion.
+c46-plumbing	58869,58872		Searcher dependency propagation and runtime downcast.
+c46-precedence	58784,58794-58796	27192-27195	Precedence climbing and chain flattening vs generated recursion and predicates.
+c46-prefix	58797-58798	27120-27124,27131-27142,27150-27158,27193	Prefix unary, parentheses, numeric and external grammar.
+c46-quote	58814-58815	27057-27058	Normalize external quote and escape forms.
+c46-read	58839-58840	26971,27037	Variable read and deferred error transport.
+c46-registers	58911-58914		Typed vector register allocator and operation builder.
+c46-requirements	58868,58870	26989-26990	Score requirement and leaf cacheability.
+c46-rescore	58876-58878	21403-21404,26978	Construct and expose expression with delegated sort rescore.
+c46-rescore-explain	58879	26979	Explain expression rescore.
+c46-rewrite	58875	26992	Rewrite bound sources against top-level context.
+c46-scores	58855-58856	26969,26982	Shared score cursor forwarding during value creation.
+c46-scores-batch	58857-58858		Batch score forwarding.
+c46-shared	58833-58834	26969	Shared batch caching by documents and score bits.
+c46-slot	58835-58836	26983-26985	Lazy slot positioning and zero fallback.
+c46-slot-batch	58837-58838		Batch access for shared and owned slots.
+c46-source	58863-58865	26965-26967,26980-26981	Plain and caching source assembly.
+c46-string	58904	27218	Escaped string subscript.
+c46-text	58799-58801	27037	Render expression fragments for external diagnostics.
+c46-tokens	58785-58786,58789,58793	27096,27193	Lookahead, required tokens and source position vs generated parser.
+c46-variable	58899-58902	27215-27216	UTF-16 access, conversion, errors and context parsing.
+c46-variable-tests	58907-58910		Variable parsing fixtures and malformed input.
+c46-vector-chain	58919-58922	27050-27053	Vector arithmetic and operator chains.
+c46-vector-compile	58923		Build optional register program.
+c46-vector-conv	58915-58918	27036-27049	Vector type conversion and typed lowering, scalar visitors as context.
+c46-vector-run	58932-58933	26971	Scratch pool sizing and register execution vs scalar evaluate.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -1316,6 +1458,35 @@ d44-92	50492	24697-24700	automaton.rs Dead targets and live indices
 d44-93	50493	24554,24771,24776	automaton.rs Byte column classes
 d44-94	50494-50495	24824,24827,24832-24836	automaton.rs Scalar interval UTF8 split
 d44-96	50496	24506	automaton.rs Code point range complement
+d46-64031	64031-64032	12332,12340	Resolution and fixed length dispatch.
+d46-64033	64033-64038	12331,12339	Gregorian and Julian conversions replace calendar implementation.
+d46-64039	64039-64041	12338-12339	UTC fields, reconstruction and rounding.
+d46-64042	64042,64047	12334-12335	Format year of era and resolution.
+d46-64043	64043	12336-12337	ASCII digits and lenient calendar fields vs SimpleDateFormat parse.
+d46-64044	64044-64046		Calendar bridge to query parser date ranges. Check zone and rollover separately.
+d46-64048	64048-64054		Calendar and date fixtures.
+d46-64074	64074-64076	12454-12455	Feature type selection and term vector option.
+d46-64077	64077-64079	12456,12458,12553	Value validation and feature identity.
+d46-64080	64080-64081	12460-12461,12464	Frequency bit encoding and decode.
+d46-64082	64082-64084	12553,12568,12572	Feature name, type and text.
+d46-64085	64085	12457,12459-12463	Single feature token emission and reuse.
+d46-64086	64086-64087		Frequency and validation fixtures.
+d46-64202	64202-64204	12695,12697	Construct and replace packed IP.
+d46-64205	64205-64206,64210	12699-12700	Map IPv4 to IPv6 space and canonicalize.
+d46-64207	64207-64208	12693-12694	Increment and decrement endpoints.
+d46-64209	64209	12702	Prefix masking and family width.
+d46-64211	64211-64215	12568,12570,12572,12574	Field name, type, packed access and token contract.
+d46-64216	64216-64219		IP fixtures.
+d46-64220	64220-64222	13033-13035	Multi-vector binary doc value wrapper.
+d46-64223	64223-64224	13036-13037	Matrix shape and float byte layout.
+d46-64225	64225-64228	12568,12570,12572,12574	Field delegation.
+d46-64229	64229-64230		Matrix roundtrip and shape errors.
+d46-64598	64598	12791,12793,12799-12800	Vector type with supplied dimensions and similarity.
+d46-64599	64599-64600	12796,12802,12804	Float finiteness and typed encoding validation.
+d46-64601	64601-64603,64606	12802-12805	Float constructors and vector borrowing.
+d46-64604	64604-64605,64607,64611-64612,64614	12568,12572,12574	Non-tokenized field trait dispatch.
+d46-64608	64608-64610,64613	12794-12797	Byte constructors and vector borrowing.
+d46-64615	64615-64616		Vector type and validation fixtures.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
