@@ -780,10 +780,11 @@ def known_differences():
 
 
 def settled(tools, work, case, lines):
-    """Whether fresh Lucene processes all give one answer.
+    """Whether Lucene gives one answer, asked again and again and in fresh processes.
 
-    `BooleanClause`'s hash is its `Occur`'s identity hash, so the clauses a rewrite merges, and
-    with them the statistics a merged fuzzy term scores by, can change from process to process.
+    Some of its choices follow an identity hash. `BooleanClause`'s is its `Occur`'s, so the
+    statistics a merged fuzzy term scores by can change from process to process; a sloppy phrase
+    whose positions share an offset can change from one search to the next.
     """
     work.mkdir(parents=True, exist_ok=True)
     docs, index = work / "docs.tsv", work / "index"
@@ -793,7 +794,7 @@ def settled(tools, work, case, lines):
         java = Engine(tools[0], 120)
         java.ask("build", str(docs), str(index))
         java.ask("open", str(index), case["similarity"])
-        answers.add(java.ask("run", case["mode"], case["query"]))
+        answers |= {java.ask("run", case["mode"], case["query"]) for _ in range(20)}
         java.close()
         if len(answers) > 1:
             return False
