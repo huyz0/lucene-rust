@@ -93,6 +93,10 @@ the full run passes on that head. A `pull_request` run already tests the
 merge with main, so merge main into a branch only when GitHub reports a
 conflict.
 
+The queue is a ruleset on `main`: `ci-ok` required (not strict), squash
+merges, groups of up to 3, no bypass list. Enqueue a green pull request with
+auto-merge; the queue then runs `merge_group` on `gh-readonly-queue/main/*`.
+
 ## Main runs are not cancelled
 
 Pull request runs are cancelled by a newer push to the same branch, and so are
