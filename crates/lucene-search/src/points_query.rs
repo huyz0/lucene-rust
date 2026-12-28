@@ -275,6 +275,9 @@ pub fn points_range_top_n_multi_segment(
 struct MergePointVisitor<'q> {
     /// Sorted, deduplicated query points, each `bytes_per_dim` long.
     points: &'q [Vec<u8>],
+    /// `bytesPerDim`: a leaf's value may carry data dimensions behind the
+    /// indexed one, which are not compared.
+    width: usize,
     /// Index of the next unconsumed query point -- Java's `nextQueryPoint`.
     cursor: usize,
     docs: Vec<i32>,
@@ -282,6 +285,7 @@ struct MergePointVisitor<'q> {
 
 impl MergePointVisitor<'_> {
     fn matches(&mut self, packed_value: &[u8]) -> bool {
+        let packed_value = packed_value.get(..self.width).unwrap_or(packed_value);
         while let Some(query_point) = self.points.get(self.cursor) {
             match query_point.as_slice().cmp(packed_value) {
                 std::cmp::Ordering::Equal => return true,
@@ -378,6 +382,7 @@ pub fn search_points_in_set<C: Collector>(
     let mut doc_ids = if field.num_index_dims == 1 {
         let mut visitor = MergePointVisitor {
             points: &sorted,
+            width: usize::try_from(field.bytes_per_dim).unwrap_or(0),
             cursor: 0,
             docs: Vec::new(),
         };

@@ -2422,18 +2422,19 @@ fn count_unboosted(query: &BooleanQuery) -> BooleanQuery {
     out
 }
 
-/// The reader-wide preparation of `query`'s function queries over every
-/// segment of the reader (Java creates each weight over the whole
-/// searcher), for [`count_boolean_query_segment_with`]; `None` when it holds
-/// none.
+/// What `query` needs of every segment of the reader when nothing scores --
+/// its function queries' preparation and the terms its fuzzy and top-terms
+/// clauses keep (Java rewrites and creates each weight over the whole
+/// searcher) -- for [`count_boolean_query_segment_with`]; `None` when it
+/// needs nothing.
 ///
 /// # Errors
-/// A function source's preparation failing.
+/// A function source's preparation or a term expansion failing.
 pub fn count_preparation(
     segments: &[multi_segment::OpenSegment<'_>],
     query: &BooleanQuery,
 ) -> Result<Option<GlobalStats>> {
-    multi_segment::global_function_stats(segments, query, None)
+    multi_segment::unscored_preparation(segments, query, None)
 }
 
 /// [`count_boolean_query_segment`] with `global`, the reader's
@@ -2497,6 +2498,8 @@ pub fn count_boolean_query_segment_with(
     ) {
         let clause = Clause::Boolean(Box::new(query.clone()));
         let cacheable = segment_cacheable::is_cacheable(&clause, ctx.reader);
+        let (key, whole) = exec::extended::reader_rewritten(&clause, global)?;
+        let cacheable = cacheable && whole;
         // The core's matches, before deletions.
         let core = exec::LeafContext {
             live_docs: None,
@@ -2504,7 +2507,7 @@ pub fn count_boolean_query_segment_with(
             ..ctx
         };
         match cache.scorer_if_cacheable(
-            &clause,
+            &key,
             max_doc,
             cacheable,
             || Ok(false),

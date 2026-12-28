@@ -729,7 +729,7 @@ def rule_toplevel_whole_reader(files, problems, stats):
                     f"{rel}:{k + 1}: `TopLevel::single(` builds a function "
                     f"query's top-level reader from one segment. Prepare the "
                     f"query over every segment instead "
-                    f"(`multi_segment::global_function_stats`). "
+                    f"(`multi_segment::unscored_preparation`). "
                     f"(docs/mechanical-gates.md#toplevel-whole-reader)"
                 )
             elif TOPLEVEL_LITERAL.search(code) and not TOPLEVEL_DECL.search(code):

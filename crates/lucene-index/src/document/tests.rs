@@ -746,6 +746,31 @@ fn token_streams_are_checked_as_invert_token_stream_checks_them() {
     assert_eq!(e.fields.inverted[0].norm, Some(0));
 }
 
+/// A term an earlier document of the segment had goes through `addTerm`,
+/// which reads the frequency on a `DOCS` field; one new to the segment goes
+/// through `newTerm`, which does not.
+#[test]
+fn a_docs_field_refuses_a_custom_frequency_on_a_known_term() {
+    let tmp = TempDir::new("document-docs-custom-freq");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = writer(&dir);
+    let mut ft = FieldType::copy_of(&TextField::type_not_stored());
+    ft.set_index_options(IndexOptions::Docs).unwrap();
+    let ft = ft.frozen();
+    let mut add = |term: &str, freq: i32| {
+        let t = tokens(vec![(term, 1, 0, 1, freq)]);
+        let f = Field::from_token_stream("h", t, ft.clone()).unwrap();
+        w.add_fields_document(&doc(vec![Box::new(f)]))
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    add("x", 1).unwrap();
+    let e = add("x", 5).unwrap_err();
+    assert!(e.contains("must index term freq"), "{e}");
+    add("y", 5).unwrap();
+    add("x", 1).unwrap();
+}
+
 /// `FieldSchema.raiseNotSame` for each facet of a schema two instances of
 /// one field name can disagree on.
 #[test]

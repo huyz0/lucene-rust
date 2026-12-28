@@ -2332,6 +2332,20 @@ fn rare_meetings_dismax_and_point_sets_rank_and_count_in_one_pass() {
             crate::count_boolean_query_segment(&segments[0], query).unwrap()
         );
     }
+    // More optional terms required than there are: no match, and no table
+    // sized by the minimum.
+    let impossible = BooleanQuery::new()
+        .with_should([term("cat"), term("dog")])
+        .with_minimum_should_match(usize::MAX);
+    assert_eq!(
+        crate::slices::independent_term_matches(&segments, &impossible),
+        Some(0)
+    );
+    let impossible = impossible.with_must([term("cat")]);
+    assert_eq!(
+        crate::slices::independent_term_matches(&segments, &impossible),
+        Some(0)
+    );
     // A plain disjunction, or one optional term needed, keeps its own rules.
     assert!(crate::slices::independent_term_matches(
         &segments,

@@ -153,6 +153,8 @@ mod prefix_query_fixtures;
 mod query_auto_stop_fixtures;
 #[path = "query_builder_fixtures.rs"]
 mod query_builder_fixtures;
+#[path = "query_construction_rules.rs"]
+mod query_construction_rules;
 #[path = "query_parser_fixtures.rs"]
 mod query_parser_fixtures;
 #[path = "query_time_join_fixtures.rs"]
@@ -163,6 +165,8 @@ mod query_visitor_fixtures;
 mod reader_api_fixtures;
 #[path = "reader_manager.rs"]
 mod reader_manager;
+#[path = "reader_wide_rewrites.rs"]
+mod reader_wide_rewrites;
 #[path = "regexp_query_fixtures.rs"]
 mod regexp_query_fixtures;
 #[path = "rescore_fixtures.rs"]

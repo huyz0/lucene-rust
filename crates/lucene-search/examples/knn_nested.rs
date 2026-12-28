@@ -252,6 +252,7 @@ fn main() {
             field: "t".into(),
             term: b"even".to_vec(),
             doc_freq: None,
+            total_term_freq: None,
         })
     });
     // Each query's exact best `K` parents.

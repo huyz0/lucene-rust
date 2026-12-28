@@ -86,8 +86,10 @@ impl CommonTermsQuery {
             return min as usize;
         }
         let v = min * num_optional as f32;
-        // `Math.round(float)`: `floor(v + 0.5)`, as an `int`.
-        (v + 0.5).floor().max(0.0) as usize
+        // `Math.round(float)`: `floor(v + 1/2)` of the exact sum. In `f64` the
+        // sum is exact where it matters; in `f32` a value just under a half
+        // rounds up to it.
+        (f64::from(v) + 0.5).floor().max(0.0) as usize
     }
 
     /// `calcLowFreqMinimumNumberShouldMatch` or its high-frequency twin:

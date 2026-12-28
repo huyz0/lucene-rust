@@ -480,6 +480,11 @@ impl<'a> FuzzyMatch<'a> {
         })
     }
 
+    /// The query term's own bytes, UTF-8 or not.
+    pub fn term(&self) -> &[u8] {
+        &self.term
+    }
+
     /// This pattern's own edit budget -- `FuzzyQuery`'s `maxEdits`, the top of
     /// [`Self::edits_within`]'s ladder.
     pub fn max_edits(&self) -> u8 {
@@ -551,9 +556,6 @@ impl<'a> FuzzyMatch<'a> {
             return 1.0;
         }
         let min_term_length = Self::codepoint_count(candidate).min(self.term_chars.len());
-        if min_term_length == 0 {
-            return 1.0;
-        }
         1.0 - (ed as f32) / (min_term_length as f32)
     }
 
@@ -577,42 +579,13 @@ impl<'a> FuzzyMatch<'a> {
     /// the **whole** query term's codepoint count -- not the suffix's -- so a
     /// long shared prefix raises every candidate's boost. The result can be
     /// zero or negative for very short terms (`"a"` vs `"abc"` at 2 edits
-    /// gives `-1.0`); `TopTermsRewrite.build` truncates that to `0` when it
+    /// gives `-1.0`), and `-inf` when either term is empty, so an empty term
+    /// ranks below every other; `TopTermsRewrite.build` truncates that to `0` when it
     /// builds the query, so this method returns it unclamped and leaves the
     /// truncation to the scorer, exactly as Lucene splits the two steps.
     pub fn boost(&self, candidate: &[u8]) -> Option<f32> {
         let ed = self.edits(candidate)?;
-        if ed == 0 {
-            return Some(1.0);
-        }
-        let candidate_len = Self::codepoint_count(candidate);
-        let min_term_length = candidate_len.min(self.term_chars.len());
-        if min_term_length == 0 {
-            // `min(codePointCount(candidate), termLength)`, so this is a
-            // zero-length *query* term -- an empty `FuzzyQuery`, which nothing
-            // rejects -- against a candidate at distance `ed > 0`, i.e. any
-            // non-empty term at all within the budget.
-            //
-            // **This is a deliberate divergence, not a can't-happen.** Java
-            // computes `1.0f - (float) ed / 0.0f`, which is `-Infinity`, and
-            // returns that as the boost; `TopTermsRewrite.build` then truncates
-            // it to `0`. Returning `1.0` here instead makes every candidate of
-            // an empty query term tie at the top rather than at the bottom,
-            // which changes *which* `maxExpansions` terms are selected (the
-            // lexicographically first, rather than an arbitrary set of ties at
-            // zero) but not the fact that they all score zero once truncated.
-            // `FuzzyTermsEnum.bottomChanged`'s own copy of this arithmetic
-            // (`lucene-search`'s `fuzzy_expanded_terms_pruned`) does *not*
-            // special-case it and yields Java's `-inf`, so the two disagree
-            // about this one degenerate input; pruning stays result-preserving
-            // there because all boosts tie and later terms are lexicographically
-            // greater. Left as-is rather than "fixed" to `-inf`, because a
-            // division by zero in a similarity is a worse thing to introduce
-            // than a documented tie, and no caller of this port has an empty
-            // fuzzy term.
-            return Some(1.0);
-        }
-        Some(1.0 - (ed as f32) / (min_term_length as f32))
+        Some(self.boost_from_edits(candidate, ed))
     }
 
     /// The target term's codepoint count -- `FuzzyAutomatonBuilder
