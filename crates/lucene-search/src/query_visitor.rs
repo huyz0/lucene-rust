@@ -296,7 +296,7 @@ fn visit_source(source: &MultiTermSource, query: &Clause, visitor: &mut dyn Quer
         }
         MultiTermSource::Wildcard(q) => wildcard_automaton(&q.pattern)
             .and_then(|a| CompiledAutomaton::with_options(&a, false, true, false).ok()),
-        MultiTermSource::Regexp(q) => automaton::RegExp::new(&q.pattern)
+        MultiTermSource::Regexp(q) => automaton::RegExp::with_flags(&q.pattern, q.flags as i32, 0)
             .ok()
             .and_then(|r| r.to_automaton().ok())
             .and_then(|a| {
