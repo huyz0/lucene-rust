@@ -434,6 +434,75 @@ a50-xyline	94605-94611	14101-14106,14110	XY line construction, access and displa
 a50-xypoint	94613-94616	14111-14113,14117	Cartesian point validation, access and display.
 a50-xypolygon	94618-94626	14118-14127	XY coordinate validation, accessors and winding.
 a50-xyrect	94630-94632	14133,14136,14138	XY distance envelope, construction and display.
+a51-all	61603-61605	28204-28206	All groups state and distinct result access.
+a51-all-collect	61606-61608	28208-28210	Leaf selection and unique group insertion.
+a51-all-manager	61609-61611	28211-28213	All groups manager and union.
+a51-dispatch	61580-61582	28292,28294	Per-group leaf dispatch by value or cached ID.
+a51-distinct	61632-61634	28228,28236-28237	Compose second pass and expose unique values per group.
+a51-distinct-collect	61630-61631	28230-28231,28292,28294	Shared value selector and group-specific insertion.
+a51-distinct-manager	61638-61640	28238-28240	Distinct collector factory and union.
+a51-distinct-pass	61635-61637	28360,28362-28363	Delegate inherited second pass.
+a51-distinct-reducer	61627-61629	28229,28232-28235,28288	Distinct value sets per selected group.
+a51-docs	61583-61584	28409,28414-28415	Combined top docs and optional max score collector construction.
+a51-docs-collect	61590-61592	28411-28415	Supplier-selected top hits and max tracking folded into sorted vector collector.
+a51-docs-results	61585-61589	28410,28418	Page, total and score metadata for group assembly.
+a51-first	61549,61551-61553	28254-28255,28266-28267	First-pass slots, selector borrow or transfer and group bound.
+a51-first-collect	61550,61556,61563	28259-28260	Competitive check and selector lookup with ID shortcut.
+a51-first-leaf	61561-61562	28256,28265	Score requirements and leaf setup.
+a51-first-manager	61564-61566	28268-28271	First-pass factory and slice merge.
+a51-first-order	61554,61560	28263-28264	Rank groups by slot values and document tie.
+a51-first-results	61555	28257	Offset groups and materialize sort values.
+a51-first-update	61557-61559	28261-28262	New group eviction and existing group slot replacement.
+a51-guards	61547-61548	28292,28294	Reducer unknown group and pre-leaf state guards.
+a51-heads	61612-61613,61616	28163-28165,28178,28187	Unified head variants and collected head access.
+a51-heads-collect	61620	28166,28170-28171,28174-28175,28179-28180,28183-28184,28188-28189,28191-28192	Score and comparator head creation, competition and replacement.
+a51-heads-leaf	61618-61619	28167-28168,28172,28181	Score requirements and leaf transition.
+a51-heads-manager	61623-61624	28199-28200	Selector and head collector factory.
+a51-heads-merge	61625-61626	28176-28177,28185-28186,28193-28195,28198,28201-28203	Merge by stored values or score and document ties.
+a51-heads-view	61614-61615,61617,61621-61622	28196-28197	Document vector and bitmap views also exposed on collector.
+a51-reducer	61576-61579	28288-28291,28295	Collector factory, group initialization, score need and lookup.
+a51-second	61567-61570	28358-28359	Restrict selector, bind reducer and expose groups.
+a51-second-collect	61571-61575	28360,28362-28363	Hit counters, scoring mode and leaf dispatch.
+a51-top	61593-61595	28358,28361,28408,28415-28417	Compose second pass with top docs reducer and track scorer presence.
+a51-top-manager	61600-61602	28419-28422	Top groups manager and shard reduction.
+a51-top-pass	61597-61599	28360,28362-28363	Inherited collection via delegation.
+a51-top-results	61596	28418	Within-group paging and score aggregation.
+a52-best	62086-62088	28447,28449,28452	Token stream best and joined results.
+a52-cluster	62011-62015,62020	28790,28797	Whitespace boundaries, clustering and rendering.
+a52-collect	62089-62091	28450,28462-28463	Read tokens, select scored fragments and return UTF16 units.
+a52-config	62078-62085	28443-28445,28453-28454,28456,28458,28460	Configure scorer, formatter, encoding and character budget.
+a52-convert	62009-62010,62016-62019		UTF16 and byte coordinate translation.
+a52-cursor	62788-62801	28649-28658	UTF16 cursor and codepoint navigation alongside JDK boundary emulation.
+a52-default	61928-61929	28431	Identity encoding.
+a52-encoder	62055-62058	28432	Encoder contract and boxed forwarding.
+a52-err	62029-62033	28464	Offset errors plus conversion and rendering.
+a52-escape	61930-61932	28523-28524	HTML escaping.
+a52-formatter	62053-62054	28433	Formatter contract and UTF16 bridge.
+a52-frag	62049-62052	28434-28435	Fragment boundaries and forwarding.
+a52-gradient	61918-61925	28436-28442	Colour parsing, interpolation and markup.
+a52-group	62059-62068	28571-28579	Overlapping token storage, offsets and scores.
+a52-html	61914-61917	28525-28527	Tag wrapping and UTF16 preservation.
+a52-join	62092	28451	Adjacent fragment coalescing.
+a52-navigation	62806-62815		JDK break position API and offset validation.
+a52-null	61939-61940	28467-28468	No split.
+a52-offsets	62023-62024	28767,28797	Postings and reanalysis offset inputs to passage matching.
+a52-phrase	62025-62027	28947,28957	Span and phrase offset collection.
+a52-plain	62196-62203		OpenSearch plain adapter outside upstream comparison.
+a52-render	62001-62003	28788-28791	Fragment escaping and formatting.
+a52-rules	62783-62787		JDK word and sentence break tables outside Lucene source.
+a52-scan	62802-62805		JDK forward and reverse rule scan.
+a52-score	62043-62048	28512-28515	Scorer contract and token limits.
+a52-sentence	62004-62008	28797	Simplified sentence detection and snapping.
+a52-simple	61933-61938	28516-28521	Fixed size fragmentation.
+a52-sort	62028	28852	Offsets enum ordering.
+a52-span	61926-61927	28532-28533	Span gradient rendering.
+a52-spanfrag	61941-61946	28528-28531	Span position wait and fragment size.
+a52-strategy	62021-62022	29060,29085	Offset source selection and optimization.
+a52-stream	62034-62042	28450	Boxed token stream delegation for highlight loop.
+a52-tests	62076-62077		Lone surrogate tests.
+a52-text	62069-62075	28564-28570	Text fragment scoring, adjacent merge and display.
+a52-weight	61996-62000	28929-28934	Earlier simplified path uses passage scoring formulas.
+a52-wtests	62816-62818		Memoized boundary walk tests.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -945,6 +1014,119 @@ b50-wkt-values	94481-94484	14006-14009	Word and number parsing, token formatting
 b50-xy	94522-94523	14023-14024	Cartesian tessellation with optional monitor.
 b50-z-links	94517-94518,94537-94540	14056-14058,14061	Nullable Morton list links represented by sentinel arena indices.
 b50-z-sort	94577-94579	14056-14058	Reset and order Morton links using list merge sort.
+b51-block-close	61537,61543	28216,28222	Finalize pending group and update competitive queue including last leaf group.
+b51-block-collect	61539,61542	28219-28220	Detect group boundaries and compare document keys to current bottom while retaining hits.
+b51-block-heap	61534-61536	23980,23987-23988	Queue top and heap repairs over group indices.
+b51-block-leaf	61541	28221	Bind leaf, sort keys and query bitset for last document of each block.
+b51-block-manager	61544-61546	28225-28227	Configure manager, create collectors and merge shard group results.
+b51-block-new	61531	28214,28217	Initialize block group queue, sort and end-of-block query.
+b51-block-order	61532-61533	28215	Compare group heads using sort keys and tie break.
+b51-block-result	61538	28218,28224	Order retained groups and replay hits for within-group sorting and pagination.
+b51-block-score	61540	28223	Score mode selected from score requirement.
+b51-double-group	61756-61758	28250-28251,28253	Position double selector and expose or restrict groups.
+b51-double-identity	61737-61739	28243-28244	Double range equality and hash with normalized NaN bits.
+b51-double-range	61740	28246	Double interval assignment.
+b51-double-source	61753-61755	28247-28249	Initialize double selector and bind reader and score-aware source.
+b51-facet-collect	61662-61663,61670	28367,28373-28374,28388,28392	Dispatch single versus multiple facet ordinals and missing values.
+b51-facet-finish	61666,61671	28274-28275,28284,28369-28370,28376-28377	Finish leaf and construct shifted term cursor and missing count.
+b51-facet-group	61659-61660	28367,28373-28374,28388-28389,28392-28393	Resolve group ordinal and materialize optional group bytes.
+b51-facet-hit	61661	28367,28374,28388-28389,28392-28393	Filter prefix, deduplicate and save term pair at collection rather than manager leaf finish.
+b51-facet-leaf	61664-61665,61669	28368,28375,28383,28386,28390	Bind leaf doc values, initialize counts, translate earlier pairs and set allowed ordinals.
+b51-facet-manager	61649-61650	28379-28380,28382	Configure manager and create shared term group facet collector.
+b51-facet-merge	61657	28273,28286-28287	Merge by current segment terms and accumulate counts and missing totals.
+b51-facet-new	61656	28272,28364-28366,28372	Shared single and multivalued collector creation.
+b51-facet-page	61644-61646	28280-28282,28304-28306	Facet page, total and missing counts.
+b51-facet-pair	61658	28367,28374,28385	Encode group and facet ordinal pair using widened product.
+b51-facet-prefix	61652,61654-61655	28368,28375,28386,28390	Facet prefix upper bound, multivalue ceiling seek and ordinal narrowing.
+b51-facet-reduce	61651	28381	Global pair deduplication, zero-count term inclusion, counts and result ranking.
+b51-facet-remap	61653	28368,28375	Memoize prior group and facet term lookups while switching leaves.
+b51-facet-result	61641-61643	28278-28279,28302-28303	Shared grouped facet result initialization, ordering and bounded count insertion.
+b51-facet-score	61668	28277,28384	Exhaustive collection without scores.
+b51-facet-terms	61647-61648	28285,28371,28378	Advance segment merge term via single or multivalued ordinal lookup.
+b51-facet-tests	61667		Large ordinal pair collision fixture.
+b51-function-group	61762-61764	28426-28427,28429	Fill current mutable value and restrict second-pass groups.
+b51-function-source	61759,61761	28423-28424	Bind value source and obtain per-leaf function values.
+b51-function-top	61760	28424	Optional explicit top-level reader context for value source leaves.
+b51-long-group	61750-61752	28338-28339,28341	Position long selector and expose or restrict groups.
+b51-long-range	61736	28334	Long range bucket and boundary handling.
+b51-long-source	61747-61749	28335-28337	Initialize long selector and bind reader and score-aware source.
+b51-range-state	61744-61746	28250,28253,28338,28341	Shared range state, missing values and second-pass membership.
+b51-score-source	61741-61743	19911-19913,28249,28337	Score adapter using shared atomic bits in place of scorer reference.
+b51-selector-state	61723-61725	28248-28250,28336-28338,28395	Selector leaf binding and missing scorer context errors.
+b51-term-advance	61732	28397	Missing group handling, first-pass interning and second-pass selection.
+b51-term-current	61733	28398	Expose selected term by borrowed group value.
+b51-term-filter	61735	28400	Load selected second-pass groups and include-empty flag.
+b51-term-id	61734	28397-28398	Return internal group ID without materializing current term.
+b51-term-leaf	61729-61731	28394-28395	Construct selector, bind sorted values and dictionary and rebuild known group ordinals.
+b51-term-table	61726-61728	28395,28397	Adaptive dense ordinal table or map for leaf ordinals to group IDs.
+b51-term-tests	61765		Ordinal table fallback fixture.
+b52-access	61891-61893	28480,28483	Weighted span term sharing, lookup and maximum weight.
+b52-adjust	62100-62101	28744-28745	Current value and adjustment contract.
+b52-builder	62169-62172	28681-28682,28688-28689	Strategies, appended highlighters and always fetched fields.
+b52-closure	62161-62163	28661-28662,28674-28676	Closure implementation of field highlighter contract.
+b52-default-selector	62164	28666	Field highlighter selector defaults.
+b52-dispatch	62140-62141	28709	Field strategy selection and deferred errors.
+b52-dispatch-query	61868-61869	28608-28610	Query extraction dispatch and unsupported fallback, Lucene branches only.
+b52-doc	62152-62153	28705,28710-28718	Single document retrieval and stored scalar conversion.
+b52-docs	62151	28700-28704	Serial document highlighting relative to upstream block scheduling.
+b52-error	62093		Match highlighting I/O error adapter.
+b52-expand	61880-61882	28608,28611,28629	Clause expansion and recursive span rewrite.
+b52-external	61856,61885		OpenSearch options outside port target.
+b52-extract	61861-61862	28625-28627	Weighted span term retrieval with optional scores.
+b52-extractor	61854-61855	28606-28607	Default field extractor construction.
+b52-field	62154-62156	28674-28676	Applicability, format and required fields contract.
+b52-fixture	62127		Stored field insertion for tests.
+b52-flags	61857-61860	28632-28633,28635,28639	Expansion, payload and character options.
+b52-format	62122-62124	28748-28754	Passage formatting, range check and multiple marker slices.
+b52-formatter	62120-62121	28746-28747	Constant or functional marker construction.
+b52-heap	62107-62112	23973-23974,23977,23979,23981,23987-23988,28760	Bounded passage queue, ordering, overflow and pop.
+b52-highlight	62173-62174	28683-28687,28690-28691,28694	Assemble document hits, query markers and formatted fields.
+b52-highlighted	62166	28667-28668	Highlighted passage factory and formatting.
+b52-idf	61840-61842	15629,15638,28495,28627	Doc frequency abstraction and inverse frequency weighting.
+b52-init	61898	28482,28485-28486	Scorer stream and extractor initialization.
+b52-leading	62165	28663-28665	Leading character highlighter and fetched fields.
+b52-leaf	61865-61867	28534,28536,28539,28614-28615,28618	Lazy leaf, dictionary and memory index preparation.
+b52-legacy	62215-62218	28583-28587,28590	Vector, offset checked, text and fallback token sources with prepared inputs.
+b52-limit	62142-62147	20648-20652,20654,28706-28707	Limit matches and forward positions, offsets and query.
+b52-matches	62134-62135	28728-28729	Direct match offsets.
+b52-merge	61863-61864	28613,28630-28631	Field comparator and position sensitive map updates.
+b52-multi	61870-61872,61913	21100-21101,28608	Multi-term expansion via visitor and clause ceiling during rewrite.
+b52-offset	62094-62097	28720-28722,28726	Range construction, length, containment and display.
+b52-offset-limit	61850-61853	28469-28471	Filter input access, cumulative offsets and reset.
+b52-options	61894-61897,61903	28488-28491,28493	Scorer expansion, payload and analysis limits.
+b52-or	62157-62160	28677-28680	Combine field highlighters.
+b52-passage	62098-62099	28721,28741	Passage construction and inherited range length.
+b52-phrase	61874-61875	28608	Phrase and multi-phrase conversion in extraction.
+b52-plain	61873	28612	Collect weighted non-span terms.
+b52-positions	62131-62133	28730-28733	Map positions to offsets by reanalysis.
+b52-provider	62125-62126,62128-62129	28696,28712,28719	Stored value access and field enumeration.
+b52-query	61884,61886-61890	28473-28478,28484	Query scorer setup with field, reader or preweighted terms.
+b52-ranges	62175-62176	28692-28693	Value boundaries and contiguous value assembly.
+b52-rank	62106	28756-28757,28760	Selector default scoring comparator and queue consumer.
+b52-replay	62211-62212	28593,28596	Reset and emit reconstructed tokens.
+b52-retriever	62148-62150	21103,28697-28699,28711	Query field visitor, retriever setup and stored field predicate.
+b52-rewrite	61878-61879	28628-28629	Collect span fields and decide rewrite.
+b52-score	61899-61902	28479,28481,28487	Fragment reset, matched and unmatched token scoring, total.
+b52-select	62113-62116	28756-28759	Default and customized selectors, whole and bounded selection.
+b52-shadow	61883	28611,28614-28615,28618	Adapt span field references for single-field index.
+b52-shrink	62102-62105	28645-28648	Break iterator shrink and whitespace handling, default boundary setup.
+b52-simple	61904-61908	28502-28505,28511	Query term scorer construction and maximum weight.
+b52-simple-score	61909-61912	28506-28509	Query term stream initialization and fragment scoring.
+b52-sort	62207	28594-28595,28597-28598	Vector token materialization, position buckets and offset sorting.
+b52-sources	62213-62214	28581-28582	Prefer vector stream or analyzed text with offset limit.
+b52-span	61829-61831	28472	Inclusive position span and endpoint access.
+b52-span-match	61876-61877	28611	Span matching and position harvesting.
+b52-strategy	62130	28740	Offset retrieval contract.
+b52-term	61826-61828	28640-28642	Weighted term construction and access.
+b52-terms	61847-61849	28494-28497	Query term extraction options and reader weighting.
+b52-tokens	62136-62137	28735-28737	Token strategy and consumed term collection.
+b52-traits	62208-62210	28591,28596	Rust stream trait attribute access and conditional filter hook.
+b52-values	62138-62139	28738-28739	Whole field value strategy.
+b52-vector	62204-62206	28591-28592,28594	Vector token stream setup, payload request and vector access.
+b52-verbatim	62167-62168	28669-28673	Verbatim value and skip remaining factories.
+b52-visitor	61843-61846	28496,28498-28501	Term decoding, field selection and boost visitor.
+b52-weighted	61832-61839	28599-28603,28605,28641-28642	Position sensitivity, term weight, span membership and updates.
+b52-windows	62117-62119	28761,28763-28764	Marker splitting, fallback passage and overlap test.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -1902,6 +2084,154 @@ c50-tree-point	94206,94217	13800-13801	Point membership and split recursion.
 c50-tree-prune	94203-94205	13801,13803,13805,13807,13809,13814	Split reachability and additional component bounding checks.
 c50-tree-relate	94211,94218	13813-13814	Cell relation recursion.
 c50-tree-within	94212,94223-94225	13810-13812	Single-component restriction and within predicates.
+c51-blocks	61716	28225-28227,28313,28315	Dispatch block manager and reduce results.
+c51-boxed	61779	20013,20025,20037,22008	Typed boxed key comparison for merges.
+c51-bytes	61781	20037,21385,22008	Byte ordering and missing policy.
+c51-cache	61705-61707	28316-28318	RAM or document limits and cache disable.
+c51-cache-driver	61721-61722	19396,19402,20716,20723,28314	Deliver to cache and driver with optional score demand.
+c51-doc-compare	61792-61793	28183,28259,28262	Multi-key competitive checks with direction.
+c51-extra-config	61713-61715	28324,28326,28328	Matching groups, heads and missing-group options.
+c51-extract	61794-61795	28185,28257,28261-28262	Materialize group sort keys by return or refill.
+c51-fixtures	61797-61798		Box ordering and relevance identity tests.
+c51-float	61776-61777	20017,21898,21913	Java float and double comparison via sortable integers.
+c51-id-map	61689-61691	28260-28262	Dense ID to active group map with eviction.
+c51-key-map	61679-61683	28260-28262,28267,28288,28291	Group map and separate null entry supporting lookup, eviction and capacity.
+c51-keys	61796	28264,28353,28406	Lexicographic slot and shard ordering.
+c51-max	61692	28403	Ignore NaN in maximum score reduction.
+c51-merge-advance	61696	28346,28348,28355	Consume next competitive group per shard and update queue.
+c51-merge-block	61701	28405-28407	Compare and merge whole block groups.
+c51-merge-docs	61698	21674-21678,21685,28404	Merge per-group hits by score or field with shard tie breaks.
+c51-merge-entry	61693-61694	28345,28352,28354,28357	Initialize shard cursors, comparison keys and merger.
+c51-merge-final	61700	28401,28404	Combine second-pass shard groups, score mode and document pages.
+c51-merge-order	61695	28353	Compare merged groups then minimum shard index.
+c51-merge-page	61697	28356	Merge first pass group keys with offset and limit.
+c51-merge-total	61699	28402	Attach optional total group count.
+c51-numeric	61778,61782-61783	21905,21907,21920,21922,21935,21937	Numeric key decoding and slot comparisons.
+c51-open	61789	20012,21395,21966,22005,28265	Open leaf sort providers by key type.
+c51-ord-cache	61784-61785	22015	Per-term and last-term cache for cross-segment bottom ordinal positioning.
+c51-ord-read	61786-61788	21450,22004,22013-22015	Single and selected set ordinal access and term translation.
+c51-page-config	61710-61712	28321-28323	Within-group page and maximum score settings.
+c51-reduce-id	61688	28292	Optional ID path with value fallback.
+c51-reducer	61684-61687	28288-28289,28292-28294	Bind groups, score requirements and per-leaf collection with supplied score.
+c51-relevance	61773	21369,28163,28218,28404,28407	Structural relevance comparison in group heads and merges.
+c51-round-hit	61720	20723,28166,28209,28260	Fan out first-pass hits.
+c51-round-leaf	61719	20717,28168,28208,28265	Initialize optional collectors on each leaf.
+c51-round-mode	61718	20716,28167,28210,28256,28314	Combine score modes across first-pass collectors.
+c51-search	61717	19393,28271,28313-28314,28325,28327,28422	Selector passes, optional cache replay, group heads, all groups and single-shard reduction.
+c51-search-build	61702-61704	28309,28311-28312	Selector factory or block query and default settings.
+c51-selector	61672-61675,61677-61678	28296-28301	Leaf setup, scorer, group advance, current or owned key and restriction.
+c51-selector-id	61676	28299,28397-28398	Optional stable ID alongside selector value.
+c51-singleton	61772	28415	TopDocsReducer tests relevance singleton identity.
+c51-slot-compare	61791	20018,20030,21937,22013	Compare candidate against one saved slot.
+c51-slot-value	61790	20011,20019,20024,20028,20031,22007,22014	Read score, doc, numeric, custom or string key.
+c51-sort-config	61708-61709	28319-28320	Group and within-group sorts.
+c51-sort-custom	61771,61780	20013,21391,21395	Compare boxed keys with custom comparator dispatch.
+c51-sort-default	61768-61770	21364-21365,21391,21395	Construct score, document or explicit key sort and resolve custom sources.
+c51-sort-identity	61766-61767	21368-21369,21392-21393	Sort field debug and sort equality by keys.
+c51-sort-needs	61774-61775	21371,21390,21397,28255	Score demand and reverse multipliers.
+c52-analysis	62629-62630	28767-28771	Token draining, split values and position gaps.
+c52-automata	62623	28809	Automaton term expansion offsets.
+c52-automata-label	62597-62598	28810-28814,28848	Label matching queries with Rust hash fallback.
+c52-automata-visitor	62593-62596,62599	28843-28848	Span descent, field gate and matching visitor.
+c52-break-adapt	62272-62283	29052	UTF-16 rule iterator and offset adapters.
+c52-break-api	62263-62271	29029,29052	Rust counterpart to external BreakIterator abstraction.
+c52-break-default	62284-62285	29022,29052	Sentence and word factories backed by external-rule implementation.
+c52-collapse	62626-62627	28803,28838-28841,28895	Multi-field strategies and merge or singleton return.
+c52-components	62603-62604	29078,29082-29084	Assemble filtered terms, phrase helper and automata.
+c52-default-format	62524-62525	28788-28789	Formatter defaults and parameters.
+c52-downcast	62520-62521		Rust object downcast.
+c52-empty	62535-62539	28890-28894	Empty offsets cursor.
+c52-fh-content	62373	28795	Highlight or summarize and format.
+c52-fh-order	62367	29055	Passage order by start.
+c52-fh-queue	62370-62372	28797-28798	Score ordering and weakest-passage replacement.
+c52-fh-select	62369	28797	Group offset matches into passages.
+c52-fh-summary	62368	28796	Fallback summary.
+c52-fields	62584-62588	28804-28805,29048	Query field discovery via visitor vs field remapping reader.
+c52-flags	62583	29045-29047	Evaluate interacting highlight flags.
+c52-forced	62390	29060	Explicit source override instead of subclass hook.
+c52-formatter	62522-62523	28928	String and boxed output contract.
+c52-goal-init	62323-62325	28815-28817	Minimum and closest length constructors.
+c52-goal-nav	62333-62336	28826-28831	Length-constrained navigation.
+c52-goal-target	62326-62327	28829-28830	Target offset and scaling.
+c52-goal-text	62328-62332	28820-28825	Delegate text and cursor state.
+c52-keep	62611-62612	28772-28774,28834,28836-28837	Pre-filter tokens by exact and automaton hits.
+c52-keep-automata	62613-62615	28834,28843,29084	Cache and enumerate query and span matchers.
+c52-list-break	62287-62291		Explicit boundary table setup, validation and neighbor search.
+c52-list-nav	62292-62300		Explicit boundary iterator navigation.
+c52-markup	62526-62528	28790-28791	Clamp slices, escape and format passage highlights.
+c52-match-add	62379-62380	28868,28870-28871,28884	Insert pending iterator in offset order.
+c52-match-cache	62381-62382	28870-28871,28878	Enqueue cached matches or expand nested iterators.
+c52-match-entries	62546-62551	28878-28889	Materialized entries vs cached or iterator matches.
+c52-match-start	62377-62378	28868	Initialize pending submatch queue.
+c52-match-term	62374-62376	28872-28873	Query labels from visited terms with cached lookup.
+c52-match-test	62388		Query label fixture.
+c52-match-view	62383-62387	28869,28874-28877	Advance and expose submatch term, frequency and offsets.
+c52-matches	62620-62621	28804,28868	Collect offsets from matches by field.
+c52-memory	62616-62617	28835,28902-28903,28996	Memory index construction and overlay for reanalysis or vector tokens.
+c52-multi-open	62552-62553	28852,28895	Prime queue and order cursors with stable sorting.
+c52-multi-read	62554-62558	28896-28900	Advance and expose leading offset.
+c52-no-offset	62631-62635	28795,28996	Missing vector offsets exposed as negative sentinel.
+c52-offsets	62529-62534	28852-28857	Compare offsets and expose iterator contract.
+c52-optimize	62605	29085	Choose optimized source.
+c52-os-break	62456-62467		OpenSearch sentence and boundary adapter.
+c52-os-format	62476-62479		OpenSearch snippet encoding and trimming.
+c52-os-highlight	62473-62475		OpenSearch snippet selection and fallback.
+c52-os-options	62468-62472		OpenSearch strategy settings and analysis fields.
+c52-overlay	62628	28902-28910	Query overlay vs leaf term and doc remapping.
+c52-own	62618	28804-28805	Single-field query caching vs reader projection.
+c52-passage-fields	62501-62505,62511-62512	28916-28920,28926-28927	Bounds, length and score.
+c52-passage-init	62497-62500	28913-28914	Initialize, add and clear parallel match storage.
+c52-passage-matches	62506-62510	28921-28925	Match count, positions, labels and document frequencies.
+c52-passage-text	62513	28915	Passage diagnostics.
+c52-phrase-collect	62575-62576	28957-28960	Span leaf collection and reset.
+c52-phrase-field	62573-62574	28949-28954	Retarget span leaves vs single-field reader projection.
+c52-phrase-lower	62562-62563	28608,28936	Phrase and multi-phrase lowering to spans.
+c52-phrase-new	62559-62561	28935-28937,29083,29087-29088	Initialize phrase helper and dispatch extraction.
+c52-phrase-offsets	62572	28947-28948,28959-28965	Traverse spans and assemble per-term offsets.
+c52-phrase-span	62567	28941-28942	Extract spans and track rewrite requirement.
+c52-phrase-state	62568-62571	28943-28946	Span set, sensitivity, rewrite and insensitive term access.
+c52-phrase-term	62564-62566	28938-28940	Field gate and weighted term visitor.
+c52-phrase-tests	62578-62582		Wrapper, phrase and span fixtures.
+c52-postings	62540-62545	28860-28867	Materialized offsets vs postings delegate.
+c52-prefix-span	62577	28936	MultiPhrasePrefix extension lowering.
+c52-reader	62619	28803,28967,28970,28985-28990	Reader path for postings and vector-filtered postings.
+c52-retarget	62589-62592	28804-28805,28949-28953	Rewrite accepted query and span leaves to highlighted field in place of reader indirection.
+c52-score	62516-62519	28931-28934	Weight, TF, position norm and aggregate.
+c52-score-init	62514-62515	28929-28930	Passage scorer parameters.
+c52-separator	62337-62343	28775,28780,28783	Step and scan in each direction with bounds checks.
+c52-separator-nav	62349-62352	28779,28781-28782,28784	Seek and step over separators.
+c52-separator-text	62344-62348	28776-28778,28786-28787	Separator iterator state and reset.
+c52-split	62353-62357	28972-28974,28979-28982	Locate separators and bind current text slice.
+c52-split-nav	62363-62366	28979-28982	Step and seek across slices.
+c52-split-text	62358-62362	28973-28978	Split iterator text and current boundaries.
+c52-strategy-build	62607-62608	28765-28766,28799-28801,28833,28849-28850,28966,28968-28969,28971,28994-28995,28997,29086	Unified constructors and field accessor.
+c52-strategy-copy	62606		Rust strategy clone and local caches.
+c52-strategy-fixtures	62636-62638		Field retargeting and absent term fixtures.
+c52-strategy-run	62609	28802,28835,28851,28967,28970,28996,28999,29086	Select postings, vectors, analysis or no offsets and dispatch analysis subpath.
+c52-terms	62622	28808	Term postings offsets.
+c52-thai-break	62301-62311		Select Thai list or rule fallback and delegate operations.
+c52-thai-install	62286		Thai dictionary callback registration.
+c52-token-stream	62610	28998-29005	Token matchers and token offsets enumeration.
+c52-uh-break	62395	29029,29052	Break iterator supplier.
+c52-uh-cache	62410	29068	Choose field value cache threshold.
+c52-uh-doc	62416	28795,28841	Highlight a document with merged offsets.
+c52-uh-fields	62396-62397,62404	29030-29031,29048-29049	Matcher and masked fields.
+c52-uh-flags	62391,62403	29023,29040,29050	Configure and expose flags.
+c52-uh-format	62419-62420	28928	Formatter forwarding.
+c52-uh-limits	62392-62394,62402	29028,29035,29051,29057	Character and cache limits.
+c52-uh-load	62414-62415	29089-29097,29100	Batch stored fields and load values per document.
+c52-uh-many	62408-62409	29044,29064-29067,29069-29074,29104-29106	Highlight several fields, order work, reuse vectors and restore output order.
+c52-uh-new	62389	29022,29037,29041-29043	Unified construction with optional reader.
+c52-uh-no-index	62412-62413	29075	Searcher-free string and object output.
+c52-uh-one	62411	29062-29063	Single field convenience.
+c52-uh-passages	62398-62401	29032-29034,29036,29053-29056	Score, formatter, fallback passages and final ordering.
+c52-uh-source	62405	29060-29061	Select offsets from segment field metadata.
+c52-uh-strategy	62406-62407	29076-29078,29085-29086	Assemble strategies and field highlighter.
+c52-uh-visit	62417-62418	29098-29099	Stored field selection and bounded string accumulation.
+c52-unknown	62600-62602	29079-29081	Detect unsupported leaves.
+c52-vectors	62624-62625	28970,28991,28996	Resolve vectors and reject missing full-index terms.
+c52-whole	62312-62318	29109-29110,29112-29113,29118	Whole text extent, reset and bounds.
+c52-whole-nav	62319-62322	29111,29114-29117	Whole text navigation.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -7591,6 +7921,49 @@ util42-vm-search	47380-47382		Minimum length and first character guards, supplem
 util42-vm-simple	47338-47341		Identify simple operations, assertions and split repeats.
 util42-vm-step	47350-47353		Simple operation loop and character matching.
 util42-whitespace	45280	493	Character.isWhitespace including ASCII controls.
+v52-append	62661-62662	29183,29186	Append without overlap and expose phrases.
+v52-best	62773-62776	29161-29164	Single and multiple best fragments.
+v52-bounds	62727-62729	29151-29152	UTF16 boundary contract and length.
+v52-break	62736-62738	29153-29155	Delegate boundaries to break iterator.
+v52-builder	62718-62721	29119-29125,29255	Margin checks, phrase queue and acceptance.
+v52-chars	62730-62735	29266-29275	Scan limits, boundary characters and two directions.
+v52-combine	62659-62660	29185	Merge overlapping phrases across fields.
+v52-config	62739-62743	29126-29131,29260-29263,29281-29284	Fragment builder options and ordering selection.
+v52-discrete	62758	29142	Separate fragment spans by field value.
+v52-expand	62672-62674	29213-29215	Expand overlapping phrases.
+v52-field	62772	29159-29160	Prepare field query with optional reader.
+v52-fields	62755	29136-29138	Stored field selection and decoding.
+v52-fix	62747,62761-62765		Broken analysis correction and first match sorting.
+v52-flat	62663-62668	29210,29212-29213	Flat set equality, insertion order and boosts.
+v52-flatten	62681-62682	29212,29218	Flatten nested query clauses and rewrite multi-term queries.
+v52-frag	62713-62717	29172-29181,29276-29277,29287-29288	Simple and weighted fragment accumulation, fields and display.
+v52-ftests	62766-62768		Analysis correction and UTF16 tests.
+v52-info	62699-62704	29246-29251	Term info and display.
+v52-init	62769-62771	29156-29158	Vector highlighter configuration.
+v52-lookup	62676-62680	29216,29219-29223	Field match keys, roots and phrase lookup.
+v52-matched	62777-62778	29165-29167	Matched fields and fragment list assembly.
+v52-merge	62644,62646	29185,29193	Merge ordered offsets and weighted phrase runs.
+v52-offset	62639-62643	29202-29206,29209	Offset pair access, ordering and rendering.
+v52-options	62779-62782	29168-29171	Phrase and field flags and phrase limit.
+v52-order	62654-62656	29196-29197,29199	Phrase overlap, order and rendering.
+v52-parts	62675,62686		Import external query map and trie.
+v52-pop	62707-62712	29239-29242,29245	Stack operations and arena navigation.
+v52-qtests	62694-62698		Flat set and phrase fixtures.
+v52-query	62669-62671	29210-29211,29217-29218	Construct field maps and retain query terms.
+v52-render	62749-62752	29132-29135,29256-29259	Fragment retrieval with default or explicit tags.
+v52-separator	62744-62746,62748	29143-29146	Multi-valued separator and discrete highlighting.
+v52-simple	62722-62723	29278-29280	Simple list via shared builder.
+v52-single	62726	29286	Single fragment builder.
+v52-source	62756-62757,62760	29139-29141	Accumulate source text and extract matching substrings.
+v52-stack	62705-62706	29238,29243-29244,29252	Construct term stack and link synonyms.
+v52-tag	62759	29147-29150	Pre and post tag selection.
+v52-terminal	62683-62685	29224-29228,29230-29231	Build numbered terminal trie nodes.
+v52-trie	62687-62693	29229,29232-29237	Traverse phrase maps and validate slop.
+v52-units	62754	29135,29264-29265,29285	Rank and render fragments over UTF16 values.
+v52-values	62753		Supply external field values.
+v52-walk	62657-62658	29182,29184	Term arena views and candidate phrase walk.
+v52-weight	62645,62647-62653	29187-29192,29194-29195,29198	Phrase term accumulation and offsets.
+v52-weighted	62724-62725	29289-29291	Weighted list via shared builder.
 val38-batch	82375-82376,82381,82384,82425	19846-19847	Optional batch capability and default loop with presence flags. Scalar interface context.
 val38-byte	82507-82512	19382-19383,19386,19884-19885,21821-21823	Byte query vector factory and scorer.
 val38-cell	82532-82533	19911-19913,19935,20614	Mutable score cell for comparator vs scorer binding.

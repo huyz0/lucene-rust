@@ -1461,8 +1461,92 @@ j-geo50-14108	14108-14109		unresolved	XYLine derives PartialEq outside method ID
 j-geo50-14115	14115-14116		unresolved	XYPoint derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
 j-geo50-14129	14129-14130		unresolved	XYPolygon derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
 j-geo50-14135	14135,14137		unresolved	XYRectangle derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-grp51-28169	28169,28173,28182,28190	61618-61620,61673	partial	Group head scorer delegation vs leaf setup and hit scoring.
+j-grp51-28207	28207	61606-61608,61673	partial	Selector scorer forwarding at all groups collector.
+j-grp51-28241	28241-28242		unresolved	Double interval data constructor and text, inspect derived display.
+j-grp51-28245	28245	61740	partial	Factory fields consumed during bucket computation.
+j-grp51-28252	28252	61672-61675,61677-61678,61756-61758	partial	Positioned interval copy via selector value contract.
+j-grp51-28258	28258	61563,61673,61792-61793	partial	First pass scorer fanout vs selector and comparator inputs.
+j-grp51-28276	28276		unresolved	Empty facet scorer hook.
+j-grp51-28283	28283		unresolved	Grouped facet segment display.
+j-grp51-28307	28307		unresolved	Facet result formatting.
+j-grp51-28308	28308	61702-61704	partial	Field overload via selector factory.
+j-grp51-28310	28310	61702-61704,61759	partial	Function constructor via selector factory.
+j-grp51-28329	28329-28332		unresolved	Long interval construction, rendering and identity outside explicit methods.
+j-grp51-28333	28333	61736	partial	Long factory state consumed during bucket assignment.
+j-grp51-28340	28340	61672-61675,61677-61678,61750-61752	partial	Positioned long interval copy via selector contract.
+j-grp51-28342	28342-28344		unresolved	Group display and value identity, inspect derived equality.
+j-grp51-28347	28347,28349-28351	61693-61694,61696	partial	Merged entry identity and assertions vs shard merge keys. Display open.
+j-grp51-28387	28387,28391		unresolved	Empty single and multi-valued facet scorer hooks.
+j-grp51-28425	28425		unresolved	Empty function selector scorer hook.
+j-grp51-28428	28428	61672-61675,61677-61678,61762-61764	partial	Duplicate mutable value via selector ownership contract.
 j-header-data	9230,9232-9238	56892,56894	parallel	Constructed and decoded header fields for count, midpoint, state base and three file pointers.
 j-header-ram	9239		unresolved	Fixed header RAM estimate.
+j-high52b-28430	28430	61928-61929	partial	Empty constructor vs unit encoder implementation.
+j-high52b-28446	28446,28448	62086-62087	partial	Analyzer overloads vs prepared stream entry points.
+j-high52b-28455	28455,28457,28459	62081-62083	partial	Component setters located, retrieval API open.
+j-high52b-28461	28461		unresolved	Null argument guard, no standalone helper identified.
+j-high52b-28465	28465-28466	45922-45923,62213	partial	TokenSources imports analysis offset limiter with consume-all enabled vs local stop on first overrun.
+j-high52b-28492	28492	61865,61898	partial	Scorer wrapping option vs lazy caching during extraction.
+j-high52b-28510	28510		unresolved	Empty end-of-fragments hook.
+j-high52b-28522	28522	61930-61932	partial	Empty constructor vs HTML encoder operations.
+j-high52b-28535	28535,28537	61866	partial	Single-field enumeration vs lazy terms materialization.
+j-high52b-28538	28538,28554,28561-28563		unresolved	Vector leaf lifecycle, integrity, metadata and cache stubs.
+j-high52b-28540	28540-28553		unresolved	Vector leaf value, field, live document, point and vector access stubs.
+j-high52b-28555	28555-28558	61865-61867	partial	One-document vector reader vs token leaf and memory index context.
+j-high52b-28559	28559-28560		unresolved	Empty stored fields reader and document callback.
+j-high52b-28580	28580		unresolved	Private token sources utility constructor.
+j-high52b-28588	28588-28589	62217-62218	partial	Deprecated reader and document loading vs supplied stored text.
+j-high52b-28604	28604	61833,61864	partial	Constructor flag and merge behavior vs mutable sensitivity setter.
+j-high52b-28616	28616-28617,28619-28622	61867,61883	partial	Delegating field metadata and values vs Rust single-field index and query translation, forwarding open.
+j-high52b-28623	28623-28624		unresolved	Disabled cache helpers on delegating leaf.
+j-high52b-28634	28634	61859	partial	Extractor payload setter only, getter open.
+j-high52b-28636	28636-28637	61861	parallel	Cached flag and stream returned in Extraction.
+j-high52b-28638	28638	61865	partial	Wrapping switch vs explicit cache creation.
+j-high52b-28643	28643-28644	61826-61828	partial	Constructor and private fields with getters, mutations open.
+j-high52b-28659	28659		unresolved	Character iterator clone implementation.
+j-high52b-28660	28660		unresolved	Private helper class constructor.
+j-high52b-28695	28695	62151	partial	Consumer invoked with local document ID and values, leaf argument differs.
+j-high52b-28708	28708		unresolved	Leaf order assertion distinct from input document ID check.
+j-high52b-28723	28723-28724,28727	62094	partial	OffsetRange derives equality, hash and clone on constructed type.
+j-high52b-28725	28725	62117	parallel	Marker subranges formed during clipping.
+j-high52b-28734	28734		unresolved	Diagnostic rendering of position span.
+j-high52b-28742	28742		unresolved	Unsupported passage slicing override.
+j-high52b-28743	28743	62098	partial	Passage derives Debug, explicit display open.
+j-high52b-28755	28755		unresolved	Marker slice point diagnostic string.
+j-high52b-28762	28762	62116-62117	partial	Permitted range ordering assertion vs consumer and window splitting, validation open.
+j-high52c-28785	28785	62349-62350	partial	Counted separator navigation vs repeated individual steps.
+j-high52c-28792	28792	62407	partial	Field highlighter initialized alongside offset strategies.
+j-high52c-28793	28793-28794	62407,62409,62607	partial	Field and source inspected on strategy separately from highlighter.
+j-high52c-28806	28806-28807	62618	unresolved	Null cache helpers on projected reader vs query retargeting.
+j-high52c-28818	28818		unresolved	Length goal iterator description.
+j-high52c-28819	28819	62325	unresolved	Clone of inner break iterator vs construction only.
+j-high52c-28832	28832	62335-62336	unresolved	Assertion-disabled boundary delegation, seek context only.
+j-high52c-28842	28842		unresolved	Private utility constructor.
+j-high52c-28858	28858		unresolved	Default no-op close.
+j-high52c-28859	28859		unresolved	Cursor diagnostics.
+j-high52c-28901	28901	62552,62554	unresolved	Explicit remaining cursor close vs owned queue lifetime.
+j-high52c-28911	28911-28912	62628	unresolved	Null cache helpers on single document overlay vs query adaptation.
+j-high52c-28955	28955-28956	62573	unresolved	Null cache helpers on phrase projection vs span remapping.
+j-high52c-28983	28983	62363-62364	partial	Counted slice traversal with early DONE vs one step methods.
+j-high52c-28984	28984	62609,62619,62625	partial	Filtered postings reader construction vs per-document term vector strategy.
+j-high52c-28992	28992-28993	62619	unresolved	Null cache helper overrides without separate filtered reader.
+j-high52c-29006	29006	62610,62629	unresolved	Explicit stream close vs token materialization and owned values.
+j-high52c-29007	29007	62389	partial	Deprecated constructor takes searcher and analyzer vs optional reader and analyzer.
+j-high52c-29008	29008-29010,29018	62391,62583	partial	Mutable feature switches vs evaluated Flags replacement.
+j-high52c-29011	29011,29016	62392-62393	partial	Maximum input length and cache threshold via consuming setters.
+j-high52c-29012	29012,29017	62395-62396	partial	Break iterator factory and field matcher configuration.
+j-high52c-29013	29013-29015	62398-62400	partial	Scorer, formatting and fallback passage configuration.
+j-high52c-29019	29019-29021	62403	partial	Deprecated field-dependent hooks vs global flags getter.
+j-high52c-29024	29024-29027	62391,62583	partial	Builder switches combined in Flags evaluation.
+j-high52c-29038	29038-29039,29058-29059	62389,62409	unresolved	Builder and highlighter accessors unresolved, reader and analyzer held directly and searcher passed during highlighting.
+j-high52c-29101	29101	62409,62625	partial	Reader wrapper for vector reuse vs segment-aware chunk reuse and field callback.
+j-high52c-29102	29102	62409	unresolved	Non-closing composite wrapper vs borrowed reader.
+j-high52c-29103	29103	62409	unresolved	Composite reader null cache helper without distinct wrapper.
+j-high52c-29107	29107-29108	62409	unresolved	Reusing leaf reader cache hooks absent from vector chunk adapter.
+j-high52c-29200	29200-29201	62655	unresolved	Weighted phrase offsets and boost ordering only, equality and hash unresolved.
+j-high52c-29207	29207-29208	62639-62643	partial	Toffs derives equality for the two offsets, hash unresolved.
+j-high52c-29253	29253-29254	62699-62704,62706	unresolved	Position-only term identity vs exposed position and synonym grouping, no matched equality or hash.
 j-hun42-affix-equals	1011	44942	partial	Affix constructor stores flag and id. Derived equality at affixed_word:7–11 includes flag whereas Java compares id. Cross-dictionary relevance open.
 j-hun42-affix-hash	1012		unresolved	Rule id hash. No Hash derive at affixed_word:7.
 j-hun42-affix-text	1372	45245	partial	Prefix keys copied and suffix keys reversed during affix map assembly vs Java char array conversion. Supplementary handling open.
