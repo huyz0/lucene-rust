@@ -1272,6 +1272,72 @@ j-early45-vectors-pos	4966-4969		unresolved	Position, offsets and payload projec
 j-early45-vectors-postings	4962-4965,4970-4974		unresolved	Single-document posting state, validation and advance. No 50 route identified (codecs:4–20, backward_codecs/mod:1–27).
 j-early45-vectors-terms	4940-4949		unresolved	Per-field terms view, statistics and features. No 50 route identified (codecs:4–20, backward_codecs/mod:1–27).
 j-emptydv-base	14943-14951		unresolved	EmptyDocValuesProducer:27–68 deliberately throws on all typed reads, skipper, integrity and close. No corresponding subclass base established.
+j-facet48-array-resources	28112	59905	unresolved	Aggregate arrays memory estimate only, child enumeration unresolved.
+j-facet48-arrays	27913	60033-60035	partial	Parallel arrays base vs relationship access trait.
+j-facet48-association	27833		unresolved	Abstract aggregation constructor.
+j-facet48-boundaries	27686	59552-59553,59558-59559	partial	Shared boundary array and interval lookup.
+j-facet48-dim-value	27776	59348	partial	Ranked dimension tuples replace holder constructor.
+j-facet48-double	27390	59396-59398	partial	Abstract cursor constructor vs trait.
+j-facet48-double-cache	27607,27619	59400,59616	unresolved	Single and multi source cacheability vs verifier setup.
+j-facet48-double-id	27594-27595	59511	partial	PartialEq derive double_range.rs:18, hash unresolved.
+j-facet48-double-query-id	27597-27599,27609-27611	59619-59620	unresolved	Single and multi structural identity vs document clause construction.
+j-facet48-double-rewrite	27602,27614	59620	partial	Fast match child rewrite vs composition using with_fast_match.
+j-facet48-double-visit	27601,27613	59620	unresolved	Java leaf visit vs clause conversion only.
+j-facet48-drill-copy	27221,27227	58944,58949	partial	Clone derive drill_down_query.rs:27 vs copy constructor sharing Java builders.
+j-facet48-drill-hash	27228	58955	unresolved	Equality context, structural hash unresolved.
+j-facet48-drill-visit	27233	58952	unresolved	Leaf visit vs Boolean assembly only.
+j-facet48-dynamic	27631		unresolved	Utility constructor.
+j-facet48-facets	27307		unresolved	Abstract facets constructor.
+j-facet48-field-text	27814	59036	unresolved	Field constructor validation only, display unresolved.
+j-facet48-float-queue	27528,27530-27531	60141,60409	partial	Float slot construction and access via typed value and queue.
+j-facet48-has-values	27961	60126	partial	Initialized flag used directly in value counter setup.
+j-facet48-int-array	27910	60025-60026	partial	Abstract int array constructor vs get and length trait.
+j-facet48-int-queue	27533,27535-27536	60141,60408	partial	Integer slot construction and access via typed value and queue.
+j-facet48-interval	27693	59566	partial	Inclusive intervals during elementary split.
+j-facet48-interval-text	27694		unresolved	Inclusive range display.
+j-facet48-long	27453	59448-59450	partial	Abstract cursor constructor vs trait.
+j-facet48-long-cache	27664,27676	59452,59616	unresolved	Source cache eligibility vs verifier setup.
+j-facet48-long-id	27651-27652	59540	partial	Eq derive long_range.rs:14, hash unresolved.
+j-facet48-long-query-id	27654-27656,27666-27668	59619-59620	unresolved	Single and multi structural identity vs document clause construction.
+j-facet48-long-rewrite	27659,27671	59620	partial	Fast match rewrite vs composition using with_fast_match.
+j-facet48-long-visit	27658,27670	59620	unresolved	Leaf visit vs clause conversion.
+j-facet48-lru-copy	27898	59987	partial	Clone derive lru_hash_map.rs:185 vs inherited linked map clone.
+j-facet48-mapping-cache	27908-27909	60016	unresolved	Null cache helper overrides vs leaf mapping adapter.
+j-facet48-md-base	27396-27397	59399-59401	unresolved	Abstract source hash and equality, description only.
+j-facet48-md-convert	27441-27442	59430-59432	unresolved	Converted source equality and hash.
+j-facet48-md-field	27423-27424	59417-59419	unresolved	Decoder and field hash and equality vs field source methods only.
+j-facet48-md-single	27432-27433	59423-59426	unresolved	Wrapped scalar identity vs unwrap and description.
+j-facet48-md-sort	27414-27415	59433-59435	unresolved	Sortable adapter structural identity.
+j-facet48-merge	27988		unresolved	Private merge utility constructor.
+j-facet48-ml-base	27459-27460	59451-59453	unresolved	Abstract source hash and equality vs description.
+j-facet48-ml-convert	27491-27492	59477-59479	unresolved	Converted source equality and hash.
+j-facet48-ml-field	27473-27474	59464-59466	unresolved	Field source structural identity.
+j-facet48-ml-single	27482-27483	59470-59473	unresolved	Wrapped scalar structural identity.
+j-facet48-node-text	27715-27716,27718		unresolved	Tree and node indentation and display.
+j-facet48-number-queue	27537,27539,27542	60141,60410	partial	Generic queue entry factory vs aggregate extraction.
+j-facet48-ord-component	27803	59326	partial	Hierarchical dimension ordinal and label traversal vs holder.
+j-facet48-reader-resources	28038	59776	unresolved	Aggregate reader memory estimate only, child enumeration unresolved.
+j-facet48-refcount	27934	60056-60059	unresolved	Searcher reader refcount getter vs Arc lifecycle only.
+j-facet48-reopen	27995	59772	partial	Abstract change hook vs directory reader reopen.
+j-facet48-ror-double	27736-27737	59645-59646	partial	PartialEq derive rangeonrange/ranges.rs:121, array hash unresolved.
+j-facet48-ror-long	27745-27746	59640-59641	partial	Eq derive rangeonrange/ranges.rs:12, array hash unresolved.
+j-facet48-side-cache	27268	74047	unresolved	Explicit non-cacheable weight vs direct execution.
+j-facet48-side-child	27288	74092	unresolved	Base score access without child introspection.
+j-facet48-side-cost	27273	74094	partial	Base cost consulted inside strategy selection.
+j-facet48-side-explain	27263	74047	unresolved	Delegate explanation to base weight, search path context only.
+j-facet48-side-id	27269-27271	74046	unresolved	Weight input equality and hash vs constructor only.
+j-facet48-side-rewrite	27260	74047	partial	Base fixed point vs search-time clause rewriting.
+j-facet48-side-supplier	27265,27267	74047	partial	Unsupported scorer and cost access vs direct bulk execution.
+j-facet48-side-text	27259		unresolved	Constant query name.
+j-facet48-side-visit	27261		unresolved	Leaf visitor.
+j-facet48-state-context	27825-27828	59670-59673	partial	Field, reader, size and config access.
+j-facet48-state-new	27823	59668-59669	partial	Abstract state constructor vs concrete creation.
+j-facet48-state-ord	27829-27830	59675-59676	partial	Ordinal ranges and dimension prefix map.
+j-facet48-state-ram	27789-27790	59679	unresolved	Ordinal map context only, accounting and child resource API unresolved.
+j-facet48-state-tree	27831-27832	59674,59677	partial	Dimension hierarchy and names.
+j-facet48-state-values	27824	59669,59679,59683-59685	partial	Ordinal map and materialized terms vs composite values getter.
+j-facet48-stats	27917		unresolved	Private statistics utility constructor.
+j-facet48-utils	27302		unresolved	Private utility constructor.
 j-fbu35-assert	15532		unresolved	Java:630–636 asserts ascending keys. Rust sorted freeze establishes order without this iterator assertion.
 j-fbu35-lock	15513-15516		unresolved	Java:131–146 packet lock and applied flag. Rust buffered_updates:416–493 moves frozen batches into stream without per-packet lock API.
 j-fbu35-terms	15526-15530	64990,67508	partial	Java:560–592 term supplier and per-field iterator reuse vs delete_resolve:179–180 term lookup through term_delete:96–105. No reusable field iterator here.

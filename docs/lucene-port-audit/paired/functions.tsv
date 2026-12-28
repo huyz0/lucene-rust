@@ -227,6 +227,102 @@ a47-vector-check	63982	13674	Vector schema validation.
 a47-vector-col	63968-63969	13710-13711	Vector source and schema.
 a47-vector-features	64255-64257,64261	12613-12616,16004-16006	Vector width, encoding and similarity.
 a47-vector-order	64009	13677-13680,16038	Strict order, dimension and value checking before dispatch.
+a48-ancestors	59863	28054	Insert missing ancestors from collected stack vs recursion.
+a48-array-alloc	59891-59893	28095,28102-28103,28107	Chunk allocation, growth policy and prior chunks.
+a48-array-ops	59894-59899	27911-27912,28095-28098	Chunk addressing, mutation and public integer array view.
+a48-arrays-add	59903	28107	Append ordinal and grow if needed.
+a48-arrays-child	59904,59909	28104-28105	Lazy sibling and child links.
+a48-arrays-load	59910	28106	Load parents from taxonomy leaves.
+a48-arrays-new	59900-59902	28099-28101	Fresh tree or copy from previous reader.
+a48-arrays-ram	59905	28111	Parallel array memory estimate.
+a48-arrays-views	59906-59908	27914-27916,28108-28110	Parent, child and sibling views.
+a48-bounds	59779	28032	Ordinal bounds.
+a48-cache-api	60264-60269	28157-28162	Taxonomy cache lifecycle and capacity contract.
+a48-cache-bound	60260-60263	28153-28156	Overflow, clear, statistics and eviction to two-thirds.
+a48-cache-default	59807	28047	Default taxonomy cache.
+a48-cache-new	60254-60256	28141,28144-28147	Size, limit and linked cache setup.
+a48-cache-put	59865	28058	Cache insertion and refresh on eviction.
+a48-cache-use	60257-60259	28148-28152	Name and prefix mapping and access recording.
+a48-char-append	60214-60216	28119-28123	Single unit, slice and string append.
+a48-char-index	60212-60213,60217-60219	28117-28118,28124-28125	UTF16 offsets, indexed reads and logical length.
+a48-char-new	60207-60211	28113-28116,28120	Block sizing and allocation when full.
+a48-char-text	60220-60222	28126-28127	UTF16 subsequences and string conversion.
+a48-counter	60227-60229	28128-28130	Mutable ordinal allocator state.
+a48-enrich	59837	28056,28092	Install optional ordinal hook in lieu of subclass override.
+a48-enriched-debug	59879	28091	Rust enriched wrapper diagnostics only.
+a48-enriched-open	59880-59881,59883	28091-28092	Wrapped writer, dereference and hook installation.
+a48-epoch	59809-59811	28041,28060-28064	Parse and render radix-16 epoch, replace user data entry.
+a48-exists	59812	28041	Directory commit existence before opening.
+a48-facet-dim	60102	27951-27952	Filter labels by ancestor dimension.
+a48-facet-next	60098-60101	27950,27952	Advance documents and enumerate facet ordinals.
+a48-facet-reader	60096-60097	27947-27949	Label reader setup.
+a48-find	59862	28052	Search cache and leaves for exact full path.
+a48-insert	59864	28056-28057,28092	Parent doc value, full path and optional enrichment.
+a48-key	60249-60253	28142-28143,28148-28150	Label or long-hash lookup with borrowed full keys.
+a48-label-api	60230-60231	28131-28132	Label mapping contract.
+a48-label-check	59923,59942	27845	UTF16 length and component validation.
+a48-label-display	59924,59947-59948	27852	Java array formatting and label diagnostics.
+a48-label-eq	59943	27847	Label equality over logical prefix.
+a48-label-hash	59921,59936-59937	27848-27849	Java component and path hashes.
+a48-label-key	59925-59926,59932,59944	27847-27849	Rust map hash mixes cached component words separately from Java hashes.
+a48-label-open	59927-59929	27843-27844	Components, dimension/path and empty root.
+a48-label-order	59922,59935,59945-59946	27846	UTF16 path order and ordering traits.
+a48-label-prefix	59930-59931,59933-59934,59938-59939	27842,27850-27851	Shared backing components, prefix length and last component.
+a48-label-wire	59940-59941	27356-27359	Escaped taxonomy terms and path decoding.
+a48-linked-lookup	59977-59982	27894,28147-28148	Access-ordered linkage and non-promoting lookup.
+a48-linked-new	59973-59976	27894,28146-28147	Rust implementation of inherited linked map storage and size.
+a48-linked-write	59983-59986	27897,28151,28154,28156	Insert, eldest removal, clear and ordered keys.
+a48-lru-access	59990-59991	27894,27897,28026,28030-28031	Linked map hit promotion and conditional eldest eviction.
+a48-lru-cache	60237-60242	28135-28140	Close, lookup, put, fullness and reset.
+a48-lru-limit	59987-59989	27894-27896	Reader cache limit initialization and update.
+a48-lru-state	59992-59996	27894,28037	Inherited map occupancy, membership, cleanup and key access, explicit Rust wrappers.
+a48-manager	59859-59860	28045,28059	Lazily create and refresh internal reader.
+a48-merge	59842	28070	Import taxonomy with ordinal mapping.
+a48-nrt-current	59849,59853	27933	Validate taxonomy reader against writer.
+a48-nrt-epoch	59846,59850	28090	Writer epoch for near-real-time readers.
+a48-nrt-open	59847,59851,59855	28018,28022,28045,28089	Writer snapshot acquisition.
+a48-nrt-refresh	59848,59852,59856	28020,28059	Reopen changed writer snapshot.
+a48-ordinal-api	59813-59816	28071-28074	Ordinal map lifecycle.
+a48-ordinal-disk	59823-59830	28080-28084	File-backed ordinal pairs, integer IO and materialization.
+a48-ordinal-ram	59817-59822	28075-28079	In-memory mapping, bounds, completion and extraction.
+a48-pair-current	60064-60066	27931-27933	Searcher generation and independent reader freshness.
+a48-pair-debug	60049	27922	Rust manager diagnostics only.
+a48-pair-open	60051-60055	27922-27927	Writer, directory and reader setup, no SearcherFactory or refresh commit supplier.
+a48-pair-ref	60050,60056-60059	21113,21118-21119,21126,27928-27929	Arc acquire/release and close vs paired reference counts.
+a48-pair-refresh	60060-60062	21114,21122-21124	Blocking and try-lock refresh with replacement under write lock.
+a48-pair-reopen	60063	27930	Open searcher first then taxonomy and validate epoch.
+a48-reader-arrays	59785	28024	Lazy parallel taxonomy arrays.
+a48-reader-caches	59765-59767,59775	28016-28018,28039	Synchronized ordinal/category LRU creation and resize.
+a48-reader-current	59773	27933	Directory generation or writer freshness.
+a48-reader-display	59768,59777-59778	28032,28040	Label dump and reader description for diagnostics.
+a48-reader-meta	59786,59791	28025,28036	Commit user data and size.
+a48-reader-open	59769-59771	28016-28018,28021-28022	Directory, writer and reopened reader ownership.
+a48-reader-ord	59787	28026	Resolve one path to ordinal.
+a48-reader-ords	59788	28027-28029	Bulk ordinal lookup with cached hits and reordered misses.
+a48-reader-path	59780-59781,59789	28030-28031	Resolve leaf, read stored path and use shared cache.
+a48-reader-paths	59790	28031,28033-28035	Bulk path order, cache and miss handling.
+a48-reader-raw	59774	28023	Underlying index reader view.
+a48-reader-ref	59783-59784	27994,27997-27998,28007,28009-28010,28019	Explicit logical close and refcount vs borrowed reader lifetime.
+a48-reader-reopen	59772,59782	27993,28020	Epoch detection and cache reuse after changes.
+a48-reader-size	59776	28037	Cached entry estimates and arrays.
+a48-reindex	59882,59884	28093-28094	Record paths, delete, rebuild ordinal data and commit.
+a48-replace	59843-59844,59861	28086-28087	Replace or delete and reset caches, reader and ordinals.
+a48-rollback	59876	28085	Roll back underlying writer and release resources.
+a48-typename	60235-60236	28133-28134	Choose exact label or hash key.
+a48-writer-add	59869	28053	Mutex-held category lookup and creation vs synchronized miss.
+a48-writer-arrays	59867,59870	28068-28069	Lazy arrays and ordinal parent access.
+a48-writer-close	59868,59877	28049-28051	Commit then drop inner writer and clear resources vs Java synchronized commit then writer close.
+a48-writer-commit	59845,59874-59875	28060,28064	Shared prepare and finish path returning generation vs Java sequence.
+a48-writer-contract	60195-60199	28011-28015	Category and commit data API.
+a48-writer-data	59872-59873	28062-28063	Live commit metadata access.
+a48-writer-debug	59831	28041	Rust diagnostic wrapper for directory writer, no Java formatter.
+a48-writer-errors	59808,59854	28041,28043,28060	Writer or segment failures converted to reader error domain.
+a48-writer-fill	59840,59866	28066-28067	Cache miss threshold and warmup.
+a48-writer-guard	59835-59836,59857-59858	28049,28053,28055,28089	Mutex, close guards and internal writer access.
+a48-writer-lifecycle	60200-60203	18122-18124,28049	Inherited two-phase commit and close contract.
+a48-writer-open	59832-59834	28041,28043-28044,28046,28048	Create/append, writer options, cache and root.
+a48-writer-size	59871	28065	Category count.
+a48-writer-view	59838-59839,59841	28042,28088,28090	Directory, epoch and cache access.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -522,6 +618,127 @@ b47-xy-simple-dv	64468-64469	13588,13590	Cartesian line and point doc values.
 b47-xy-value-init	64482-64483	13601-13602	Cartesian values from bytes or decoded tessellation.
 b47-xy-values	64473	13600	Construct Cartesian values from bytes.
 b47-xy-visitor	73773	13622-13624,13629	Cartesian component and visitor selection.
+b48-aggregate-float	59738	27835,27837,27839	Float sum and maximum.
+b48-aggregate-int	59737	27834,27836,27838	Integer sum and maximum.
+b48-aggregate-tests	59739-59740		Wrapping integer sum and floating maximum fixtures.
+b48-array-chunk	60027-60032	28095-28096	Direct chunk and single-slice readers with generic fallback.
+b48-array-links	60033-60035	27914-27916	Parent, child and sibling arrays.
+b48-array-tests	60036-60038		IntArray reader fixtures.
+b48-array-view	60025-60026	27911-27912	Ordinal array get and length contracts.
+b48-assoc-float	59753-59754	27859-27860	Float association byte conversion.
+b48-assoc-format	59750	27841,27861,27880	Render association by kind.
+b48-assoc-init	59745-59748	27840,27858,27877	Binary or typed association fields and common validation.
+b48-assoc-int	59751-59752	27878-27879	Integer association byte conversion.
+b48-assoc-tag	59744,59749	27840,27858,27877	Distinguish association subclasses with explicit kind.
+b48-collect-debug	59179,59185		Matching docs and collector debugging.
+b48-collect-docs	59188-59190	27318,27320,27322	Collect hits and scores individually or by ranges then finish leaf.
+b48-collect-drop	59183	27336	Drop temporary scores after sorted hit population.
+b48-collect-leaf	59186-59187	27319,27321	Score mode and reader transition.
+b48-collect-new	59180-59182	27314-27317	Configure score retention and access per-leaf matches.
+b48-collect-push	59184	27317	Explicit matching list injection.
+b48-count-all	59965	27855,27857	Count all live documents.
+b48-count-init	59963-59964	27853-27854	Count collected hits on default or named index field.
+b48-count-matches	59970	27856	Load matching leaves and count taxonomy ordinals.
+b48-count-values	59966-59969	27856-27857	Slice and cursor ordinal accumulation and bounds.
+b48-dim-advance	74097	27279	Seed by advancing restrictive dimensions.
+b48-dim-catchup	74103	27278	Advance lagging dimensions.
+b48-dim-collect	74104	27281-27284	Send matching or near-miss documents to sideways collector.
+b48-dim-empty	74083-74088	27264	Missing dimension represented by exhausted zero-score scorer.
+b48-dim-first	74095-74096	27275-27277,27281-27284	Query-first paths for one and many dimensions.
+b48-dim-init	74091-74092	27272,27287	Construct scorer and retrieve base score if needed.
+b48-dim-probe	74089-74090		Strategy tracking for tests and inactive hook.
+b48-dim-scorer	74080-74082	27274-27276,27289	Dimension scorer state, doc position and two-phase confirmation.
+b48-dim-select	74093-74094	27274,27285-27286	Prepare scorers, choose strategy and finish managed collectors.
+b48-dim-union	74098	27280	Union scoring by window.
+b48-dim-window	74099-74102	27279-27281,27284	Shared window slots, matching dimension marks and hit or near-miss collection.
+b48-drill-config	58951		Expose facet configuration.
+b48-drill-eq	58955-58956	27229-27230,27232	Equality and textual display.
+b48-drill-get	58948-58950	27235-27237	Base query, per-dimension queries and names.
+b48-drill-new	58943-58945	27222-27224	Bind configuration and optional base or filter.
+b48-drill-rewrite	58952-58954	27231,27234	Assemble boolean and rewrite empty case.
+b48-drill-term	58942,58946-58947	27220,27225-27226	Add a dimension path or explicit clause.
+b48-facet-print	59057,59059	21632	Inherited term rendering.
+b48-facet-set-print	59064,59066	21597	Term set rendering.
+b48-facet-set-view	59063,59065	21582,27444	Expose embedded term set and convert to clause.
+b48-facet-term	59053-59055	27295-27297	Path term query with configured or default field.
+b48-facet-terms	59060-59062	27444-27446	Convert multiple paths into term set query.
+b48-facet-view	59056,59058	21627,27295	Expose embedded term query and convert to clause.
+b48-float-assoc	60074-60075	27935,27937,27943	Decode and aggregate stored float associations.
+b48-float-score	60078-60079	27939-27941	Expose collected scores as double values.
+b48-float-source	60076-60077,60080	27936,27938,27942	Aggregate value source across document ordinals.
+b48-int-assoc	60088-60091	27944-27946	Default and explicit integer association aggregation and byte decoding.
+b48-manager-both	59203-59205	20716,20723,27336	Coordinate top hits and facets in score search.
+b48-manager-collect	59194	27325-27326	Search wrapper returning facet collector alone.
+b48-manager-field	59197-59199	27331-27332,27334-27336	Sorted search and pagination including shared versus separate passes.
+b48-manager-init	59191-59193	27323-27328	Create manager and collectors then group results by leaf.
+b48-manager-merge	59201-59202	27329	Merge doc sets and score arrays with Java maximum.
+b48-manager-populate	59200	21716,27336	Recover top scores from retained leaf buffers instead of hit-specific scoring.
+b48-manager-score	59195-59196	27330,27333	Score-ranked search and pagination.
+b48-map-fields	60012-60013,60016	27906	Collect configured facet fields and wrap leaf reader.
+b48-map-move	60018-60022	19766,19770,27900-27902	Iterator movement, cost and exact advance.
+b48-map-reload	60017	27904	Reload and sort translated ordinals.
+b48-map-values	60023-60024	27903,27905	Expose mapped count and values.
+b48-map-wrap	60014-60015	27899,27907	Wrap mapped sorted numeric values and preserve singleton status for other fields.
+b48-merge	60157	27989	Merge taxonomy and remap source ordinals while importing index.
+b48-reader-children	60174-60176,60191	27990-27991,28000	Descend to first child and iterate siblings.
+b48-reader-life	60177-60179,60185-60190	27992,27994,27996-27998,28007,28009-28010	Reference count, open checks and close lifecycle.
+b48-reader-metadata	60180-60181,60184	27999,28001,28008	Taxonomy arrays, commit data and size.
+b48-reader-path	60182-60183,60192-60194	28002-28006	Single and bulk path and ordinal operations.
+b48-sample-debug	59491		Random sampler debug formatting.
+b48-sample-estimate	59499	27503	Amortize sampled facet counts.
+b48-sample-forward	59500-59504	27318-27319,27321-27322	Forward inherited collection to wrapped facet collector.
+b48-sample-get	59495-59498	27499-27502,27504	Lazy sample construction, original hits and sampling rate.
+b48-sample-init	59492-59494	27497-27498,27508	Default and supplied seed, wrap collected hits.
+b48-sample-manager	59505-59508	27505-27508	Manager creation, collection and reduction.
+b48-sample-rng	59488-59490	27494-27496	XORShift seed, state and bounded draws.
+b48-set-add	59173-59176	23478-23485,23492,23496-23497	Builder initialization, individual documents, ranges and iterator additions.
+b48-set-iter	59163-59164	23687-23688	Borrowed and owned iteration across doc sets.
+b48-set-move	59168-59172	19766-19768,19770,23689-23690,23692	Exhaustion, doc movement and cost for sparse or dense sets.
+b48-set-ram	59167	23686	Memory estimate by backing type.
+b48-set-size	59165-59166	23692	Expose set length and emptiness.
+b48-set-upgrade	59177-59178	23503-23506	Upgrade to bitset and finalize sparse or dense representation.
+b48-side-count	58988-58989	27244,27249	Build taxonomy or sorted set results for each dimension.
+b48-side-executor	58991-58992	27250-27251,27255	Omit one dimension per query and execute serially in executor mode.
+b48-side-facets	58972-58976	27244,27447-27452	Delegate dimension operations to sideways overrides with drill-down fallback.
+b48-side-fcm	58993-58994	27325-27326	Adapter to segment collector manager.
+b48-side-manager	58986-58987	27242-27243,27252-27253,27256	Coordinate hit and facet managers and choose execution path.
+b48-side-new	58977-58979	27238-27240	Construct taxonomy, sorted set or combined drill-sideways.
+b48-side-nohits	59002-59006	27245	No-hit collector manager for first pass of sorted sideways search.
+b48-side-options	58980-58981	27241,27248	Executor mode flag and score-subdocuments hook.
+b48-side-pair	58995-58999	20716-20717,20723-20725	Combined collector mode, leaf setup, collect and finish.
+b48-side-pair-manager	59000-59001	27252	Construct paired collectors then separate results for reduction.
+b48-side-query	74045-74047	27257-27258,27262,27264,27266	Bind query, select score mode and run leaf bulk scorer.
+b48-side-query-test	74048		Score mode mapping fixture.
+b48-side-score	58982-58984	27222,27245-27247	Score-ranked, paged and optionally filtered search.
+b48-side-single	58990	27254	Single combined query path.
+b48-side-sort	58985	21716,27245	Sorted drill-sideways, separate sorted rerun and optional score rerun.
+b48-side-top	59007-59012	27247	Top score collector creation, paging, collection and shard reduction.
+b48-sorted-pair	59132-59135	20716-20717,20723,20725,27336	Score mode, leaf setup, collect and finish for shared sorted hits and facets.
+b48-sorted-route	59131,59136	27336	Select and execute shared sorted collection.
+b48-stats-run	60043-60044	27918	Command dispatch and error adaptation.
+b48-stats-tree	60045-60047	27919-27921	Print taxonomy totals, descendant counts and hierarchy.
+b48-tax-aggregate	60142-60143	27873-27874,27876,27890-27891,27893,27976,27978-27979,27981	Create and accumulate per-path number.
+b48-tax-aggregation	60130-60132	27866-27867,27870,27885-27886,27959-27960,27969	Dispatch count, integer and float aggregation and missing values.
+b48-tax-allocation	60126,60151	27863,27882,27955-27956	Initialize counters and choose sparse or dense representation.
+b48-tax-arrays	60122-60125	27962-27965	Lazy children and siblings and initialization probes.
+b48-tax-assoc-roll	60138-60139	27871,27888	Recursive integer and float association rollups.
+b48-tax-children	60127,60144	27973,27982	Sort counted sparse ordinals then traverse children or use dense siblings.
+b48-tax-count	60128-60129	27957-27958	Retrieve and store counts.
+b48-tax-debug	60118		Taxonomy facet debug display.
+b48-tax-dimension	60134	27966	Validate dimension field configuration.
+b48-tax-error	60109	27957-27958	Bounds errors for invalid ordinal access.
+b48-tax-init	60119-60121	27862,27881,27954	Bind index field, aggregation, reader and parents.
+b48-tax-label	60147,60150	27972,27985-27986	Resolve path component and dimension name.
+b48-tax-list	60152-60153	27973,27983	Return all or top children.
+b48-tax-order	60117,60133,60149	27986-27987	Numeric comparison including Java float ordering for dimensions.
+b48-tax-queue	60140-60141	27869,27872,27889,27968,27974-27975	Construct ranking queue and populate ordinal values.
+b48-tax-ranking	60148,60156	27953,27986-27987	Rank top dimensions with bounded child results.
+b48-tax-roll	60135-60137	27868,27887,27967,27970-27971	Hierarchical rollup dispatch and descendant counts.
+b48-tax-slot	60110-60111	27942-27943,27946	Validate dense value and count slots and parent access during aggregation.
+b48-tax-specific	60154-60155	27984-27985	Path-specific value and all dimensions.
+b48-tax-storage	60112-60115	27863-27865,27882-27884,27956-27958	Shared sparse or dense ordinal counter creation and access.
+b48-tax-top-path	60145-60146	27972,27982	Rank children and construct labeled facet result.
+b48-tax-value	60116	27875,27892,27977,27980	Extract aggregate as facet number.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -1260,6 +1477,82 @@ c47-xy-shape-geometry	73659-73663	13595-13599	Typed XY shapes and multi-geometry
 c47-xy-slow	73645-73648	13520-13523	Slow XY geometry.
 c47-xy-sort	73644	13519	XY distance sort factory.
 c47-xy-walk	73744-73749	13556-13563	Point cells and bulk visits.
+c48-counter	59551,59555,59565	27679-27680,27691-27692	Range count and overlap dispatch.
+c48-counter-add	59558-59559	27642,27683-27684	Value to boundary search.
+c48-counter-doc	59556-59557	27640-27641,27681-27682,27704-27705	Reset and deduplicate multi-valued hits.
+c48-counter-hit	59561-59562	27645-27646,27687-27690,27708-27709	Record interval hits by counter kind.
+c48-counter-output	59554,59560	27643,27685,27706	Finalize missing count and transfer counts.
+c48-dim	59269-59273	27543-27545	Long, double and float dimension bounds plus record display.
+c48-double-base	59521-59522	27629-27630	Convert double ranges and raw field values to sortable long.
+c48-double-cast	59411,59430-59432	27406,27435-27436,27440,27443	Long cast source wrapper.
+c48-double-count	59523-59524	27622,27625,27725	Direct double field count with optional filter.
+c48-double-factory	59404-59408	27399-27403	Numeric field decoder selection.
+c48-double-field	59414-59419	27417-27422,27425	Multi-valued field cursor and cache eligibility.
+c48-double-interface	59396-59403	27391-27395,27398,27405	Cursor and source contracts including singleton and display.
+c48-double-label	59516-59517	27593,27719	Label and display.
+c48-double-limits	59511-59513	27590-27592	Normalize bounds, test and convert.
+c48-double-long-read	59427-59429	27411-27413,27437-27439	Shared double conversion cursor, sortable or cast.
+c48-double-many	59526	27624,27626,27628	Multi-double source and singleton fallback.
+c48-double-query	59514-59515	27620-27621	Single and multi source query factory.
+c48-double-results	59527-59532	27726-27731	Delegate inherited facets and display.
+c48-double-single	59409-59410,59420-59426	27404-27405,27426-27431,27434	Wrap single value, count and unwrap.
+c48-double-sortable	59412-59413,59433-59435	27407-27410,27416	Sortable long source and values adapter.
+c48-double-source	59519-59520,59525	27623,27625,27627	Adapt single double source to counter.
+c48-dynamic	59536	27632-27635	Serial segment extraction and checked weight merge vs executor tasks.
+c48-dynamic-sort	59537	27636-27638	Temporary pair vector sorted by value then weight vs parallel arrays and in-place merge sorter, weighted buckets.
+c48-exact	59261-59264	27549-27550	Exact tuple matcher.
+c48-exclusive	59552	27639,27644,27647	Disjoint intervals and gap mapping.
+c48-facet	59224-59227	27551-27554	Dimensions and default long-packed comparable values.
+c48-facet-decode	59247-59249	27555-27557	Int and long decoders plus truncation guard.
+c48-facet-double	59243-59244	27546-27547	Double sortable long comparables.
+c48-facet-field	59246	27560-27562	Consistent dimensions and kinds, pack binary field.
+c48-facet-float	59238-59241	27563-27566	Float sortable int packing.
+c48-facet-int	59233-59236	27568-27571	Int comparable values and 4-byte packing.
+c48-facet-kind	59228,59232,59237,59242,59245	27562	Class name check vs Java class identity before packing.
+c48-facet-long	59230-59231	27573-27574	Long dimensions and cloned comparable array.
+c48-facet-validate	59229	27548,27567,27572,27575	Common nonempty validation in constructor macro.
+c48-long-base	59577	27702	Long range list setup.
+c48-long-cast	59460,59474-59479	27466,27485-27490,27493	Convert longs to doubles.
+c48-long-count	59578-59579	27695,27698,27725	Direct long field count with optional filter.
+c48-long-field	59456-59457,59461-59466	27462-27463,27467-27472,27475	Field source factories, iteration and cache.
+c48-long-interface	59448-59455	27454-27458,27461,27465	Multi-long cursor, source, singleton and display.
+c48-long-label	59544-59545	27650,27719	Label and display.
+c48-long-limits	59540-59541	27648-27649	Normalize bounds and test.
+c48-long-many	59581	27697,27699,27701	Multi-long and singleton fallback.
+c48-long-query	59542-59543	27677-27678	Single and multi source query factory.
+c48-long-results	59582-59587	27726-27731	Delegate inherited facets and display.
+c48-long-single	59458-59459,59467-59473	27464-27465,27476-27481,27484	Wrap or unwrap singleton source and iterate.
+c48-long-source	59575-59576,59580	27696,27698,27700	Adapt single long source.
+c48-matcher	59257-59260	27558-27559	Label, dimension checks and match interface.
+c48-nodes	59567-59568	27710,27714,27717	Recursively split intervals and attach outputs.
+c48-overlap	59553,59566	27703,27707,27713	Elementary interval boundaries.
+c48-query-fast	59616-59617	27604-27605,27616-27617,27661-27662,27673-27674	Candidate verifier over fast approximation.
+c48-query-multi	59613-59614	27617,27674	Match any value within bounds.
+c48-query-scan	59615,59618	27603-27605,27615-27617,27660-27662,27672-27674	Leaf dispatch and standalone predicate collection.
+c48-query-single	59611-59612	27605,27662	Single source exact positioning and bounds.
+c48-query-text	59609-59610,59622-59623	27600,27612,27657,27669	Source description and filter display.
+c48-query-wrap	59619-59621	27596,27608,27620-27621,27653,27665,27677-27678	Bind range and source with optional fast clause.
+c48-range	59624-59625	27719-27720	Range label and empty range failure.
+c48-range-core	59594,59596	27721-27724	Create base and counter over long bounds.
+c48-range-field	59598	27725	Direct field singleton and multi-value counting.
+c48-range-finish	59597	27627-27628,27700-27701,27725	Deduct missing and finalize totals.
+c48-range-iter	59595	27627-27628,27700-27701,27725	Matching docs with optional fast query.
+c48-range-multi	59600	27628,27701	Shared multi source count.
+c48-range-results	59601-59606	27726-27732	Count fallback, children, dimensions and display.
+c48-range-single	59592-59593,59599	27627,27700	Shared source cursor and single-value count.
+c48-ranges	59265-59268	27587-27589	Per-dimension range checks.
+c48-roll	59563-59564	27711-27712	Single and touched multi-valued rollups.
+c48-ror-build	59630,59637	27739-27741,27748-27750,27753-27754	Common labels, dimensions, encoded ranges and counter setup.
+c48-ror-count	59631-59632	27755	Read binary values and compare encoded ranges.
+c48-ror-double	59645-59647	27733-27734,27738,27751-27752	Double endpoints and multidimensional validation.
+c48-ror-long	59640-59642	27742-27743,27747,27751-27752	Inclusive or exclusive long and multidimensional bounds.
+c48-ror-pack	59643,59648	27741,27750	Encode min and max dimension arrays.
+c48-ror-results	59633-59636	27756-27761	Children, top queue, specific and dimension results.
+c48-ror-text	59644,59649-59650	27735,27744	Java-style endpoint display.
+c48-sets-build	59280-59281	27576-27578,27584	Validate dimensions and traverse hits with optional fast query.
+c48-sets-count	59279	27578	Decode and match tuples per document.
+c48-sets-fmt	59286		Rust counter debug output.
+c48-sets-results	59282-59285	27579-27583,27585-27586	Children, top ordering and dimension output.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -1844,6 +2137,90 @@ d47-73997	73997-73998	12310,12317-12318	Binary column packed value access.
 d47-73999	73999-74001	12320,12323,12325-12329	Binary range DV scan vs two-phase match.
 d47-74002	74002	12435,12685,12771,13131	Numeric slow query bounds helper. Macro factories at range_queries:304.
 d47-74003	74003-74007	12712-12716	Inet address relation factory and four modes.
+d48-59022	59022-59024	27290-27291	Fast match query configuration and intersection.
+d48-59025	59025-59027	27291	Collect matching docs into temporary vector.
+d48-59033	59033-59035	27292-27294	Facet field construction, labels and display.
+d48-59036	59036	27813	Sorted set dimension and path validation.
+d48-59037	59037-59041	27350	Entry variants and group encounter order.
+d48-59042	59042-59044	27348-27350,27355	Validate dimensions, taxonomy requirement and build.
+d48-59045	59045-59047	27351,27353-27354	Taxonomy, association and sorted set encoding.
+d48-59048	59048	27352	Drill down term emission.
+d48-59073	59073-59081	27360-27364	Number variant conversion, float bit identity and rendering.
+d48-59082	59082-59086	27360-27364	Label and value constructors, equality, hash and rendering.
+d48-59087	59087-59091	27298-27301	Facet result construction and Java string hashing.
+d48-59107	59107-59109	27303,27809-27810	Direct column fast path and hit/live filters.
+d48-59110	59110-59115	19766,19770,27303-27306	Live docs filtering iterator.
+d48-59116	59116-59121	19475,19477-19480,19766,19770	Cost-ordered conjunction and cursor movement.
+d48-59122	59122-59124	19478,27521,27810	Hit intersection and bounded chunk iteration.
+d48-59125	59125	27374,27377	Sorted numeric singleton detection.
+d48-59126	59126	27386,27526	Dimension and path validation.
+d48-59127	59127-59130	19767,19771	Hit collection by iterator and set bits.
+d48-59212	59212-59217	27308-27313	Facets API and limit validation.
+d48-59287	59287	27809-27811	Low-level sorted set counts over explicit hits.
+d48-59288	59288	17601,27775	Resolve ordinals via materialized labels.
+d48-59289	59289-59292	27763-27764	Dimensionless helpers including full ranking.
+d48-59293	59293-59296	27590-27592,27648-27649	Numeric interval constructors and membership.
+d48-59297	59297-59299	27590,27592	IEEE neighbors and sortable key conversion.
+d48-59300	59300-59301,59351-59352	27627,27700,27725	Single value range counts and total.
+d48-59302	59302	27727-27728	Select range buckets by count.
+d48-59303	59303,59308-59310	27337-27341	Dimension defaults and lookup.
+d48-59304	59304,59306-59307		Association map lock snapshot, clone and equality.
+d48-59305	59305	27350	Track association kind by index field.
+d48-59311	59311-59316	27342-27347	Dimension setters and config exposure.
+d48-59317	59317	27348,27350,27353	Standalone sorted set encoding.
+d48-59318	59318-59321	27356-27359	Component encoding, escape parsing and dimension prefix.
+d48-59322	59322-59323,59349	27815-27822	Child traversal in dimension tree or ordinal interval.
+d48-59324	59324	27785-27786	Build state from supplied labels and reject empty terms.
+d48-59325	59325-59326	27787-27788	Flat ranges and hierarchical child links.
+d48-59327	59327-59331	27795-27802	Dimension listing, state size, config and lookup.
+d48-59332	59332-59333	17601,17603	Eager label and inverse lookup.
+d48-59334	59334-59337	27762,27769-27770,27806-27808	Optional count vector and accessors.
+d48-59338	59338-59339	27771,27774	Prepare child scan and correct path total.
+d48-59340	59340-59343	27772-27773,27775	Rank, resolve label and build result.
+d48-59344	59344-59346	27763-27765	Full, bounded and specific child APIs.
+d48-59347	59347-59348	27766-27768	Enumerate and rank dimensions.
+d48-59350	59350	16646,27810	Remap local counts to global ordinals.
+d48-59353	59353-59355	27679,27683,27685,27724-27725	Counter slot normalization and scatter.
+d48-59356	59356-59358	27628,27681-27682,27684,27701	Multi-valued document iteration and deduplication.
+d48-59359	59359	27726	Zip labels with counts.
+d48-59362	59362-59365	27365-27367	Hit collector constructors.
+d48-59366	59366-59369	27368-27370,27375-27377	Count all over field, scalar or multi source.
+d48-59370	59370	27371	Counter initialization.
+d48-59371	59371-59373	27372-27374	Hit iteration by source and field.
+d48-59374	59374-59378	27373-27374,27377-27378	Deduplicate sorted values per document and increment.
+d48-59379	59379-59382	27378-27380	Dense and hash tiers, missing counts and assembly.
+d48-59383	59383-59384	27382-27385	Numeric order and dense emission.
+d48-59385	59385-59388	27379-27381,27387-27388	All, top, specific and dimension result APIs.
+d48-59389	59389-59390	27389	Long counts display.
+d48-59438	59438-59443	27447-27452	Dispatch by dimension with fallback.
+d48-59668	59668-59669	27785-27786,27792	Segment count and direct-reader dispatch.
+d48-59670	59670-59677	27793-27797,27800-27802	Field, reader, config and ord tree views.
+d48-59678	59678-59680	27792,27811	Map, state and reader identity validation.
+d48-59681	59681-59682	27786,27791	Render and enforce ordinal bound.
+d48-59683	59683-59684	16402,16641,16643	Direct cursor merge with missing leaf shim.
+d48-59685	59685-59687	17601,27786	Materialized terms and state errors.
+d48-59688	59688-59689	27782,27810	Ordinal addition through sink.
+d48-59690	59690-59692	27809-27810	Live or filtered docs, sparse remap and dense migration.
+d48-59693	59693-59694	27781-27784	Rayon chunk creation and partial count reduction.
+d48-59695	59695-59699	27804-27806,27811-27812	Hit partition, serial count and allocation.
+d48-59700	59700-59703	27777-27784	Parallel count scheduling and reduction.
+d48-59707	59707-59709	27509-27511	String field state and ordinal map.
+d48-59710	59710-59713	27512-27513,27525	Reader validation and count setup.
+d48-59714	59714-59717	27519-27522	Single and multi string values over hits or all documents.
+d48-59718	59718-59720	17601,17603,27518	Label resolution and ordinal seek.
+d48-59721	59721-59722	27514-27515	Iterate counted values and assemble results.
+d48-59723	59723-59727	27521-27522	Segment ordinal visits and per-document dispatch.
+d48-59728	59728-59731	16646,27523-27524	Global translation and validated increments.
+d48-59732	59732-59735	27514-27517	String count public results.
+d48-59736	59736		Diagnostic format for string counts.
+d48-60394	60394-60395	23977	Comparator trait and forwarding.
+d48-60396	60396-60399	23973-23974,23980,23984	Heap size, initialization and top access.
+d48-60400	60400-60403	23978-23979,23981-23983	Add, overflow, pop and repair.
+d48-60404	60404-60405	23987-23988	Heap sift operations.
+d48-60406	60406-60407	27529,27534,27538,27541	Int and float comparison with ordinal ties.
+d48-60408	60408-60410	27527,27532,27540	Typed top-N construction.
+d48-60411	60411-60414	23979-23981,23984	Ordinal heap facade.
+d48-60415	60415	23980,23984	Full queue bottom threshold.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

@@ -16,7 +16,7 @@ codecs	port	2965	2208	45	449	263	0	98
 compression	port	48	43	0	1	4	0	0
 document	port	1426	981	0	300	145	0	0
 expressions	port	256	119	0	109	28	0	0
-facet	port	935	15	0	0	0	920	0
+facet	port	935	821	0	48	66	0	0
 fst	port	368	36	0	0	0	332	0
 geo	port	427	1	0	0	0	426	0
 grouping	port	265	17	0	0	0	248	0
@@ -32,13 +32,13 @@ queries	port	2062	31	0	0	0	2031	0
 queryparser	port	1455	7	0	0	0	1448	0
 replicator	port	95	0	0	0	0	95	0
 sandbox	port	1260	29	0	0	0	1231	0
-search	port	3145	2012	19	770	344	0	25
+search	port	3145	2015	19	768	343	0	28
 spatial-extras	port	792	0	0	0	0	792	0
 spatial3d	port	1307	64	0	0	0	1243	0
 store	port	671	308	3	297	63	0	0
 suggest	port	625	14	0	0	0	611	0
 test-framework	harness	3549	68	0	0	0	3481	0
 tools	tool	1463	0	0	0	0	1463	0
-util	port	2257	285	0	14	0	1958	0
+util	port	2257	296	0	14	0	1947	0
 vector-search	port	1169	133	0	0	0	1036	0
 vectorization	port	381	3	0	0	0	378	0

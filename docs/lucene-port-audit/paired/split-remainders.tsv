@@ -465,6 +465,64 @@ Re62cabbf49			c46-backend,c46-bad-parse,c46-bad-token,c46-chain,c46-closure,c46-
 R012a64e0b2			c46-adapters,c46-bind-add,c46-bindings,c46-cache,c46-cycles,c46-doc,c46-doc-batch,c46-explain,c46-identity,c46-plumbing,c46-requirements,c46-rescore,c46-rescore-explain,c46-rewrite,c46-scores,c46-scores-batch,c46-source
 R2500677b22			c46-index,c46-member,c46-string,c46-variable,c46-variable-tests
 R29beccacb9			c46-kernels,c46-operands,c46-registers,c46-vector-chain,c46-vector-compile,c46-vector-conv,c46-vector-run
+Ra682db60d0			b48-drill-config,b48-drill-eq,b48-drill-get,b48-drill-new,b48-drill-rewrite,b48-drill-term
+Rfd5c84e858			b48-side-count,b48-side-executor,b48-side-facets,b48-side-fcm,b48-side-manager,b48-side-new,b48-side-nohits,b48-side-options,b48-side-pair,b48-side-pair-manager,b48-side-score,b48-side-single,b48-side-sort,b48-side-top
+R680e6061bc			d48-59022,d48-59025
+R90a3e41914			d48-59033,d48-59036,d48-59037,d48-59042,d48-59045,d48-59048
+Rb26f2a3da2			b48-facet-print,b48-facet-set-print,b48-facet-set-view,b48-facet-term,b48-facet-terms,b48-facet-view
+R9fc60bdcd3			d48-59073,d48-59082,d48-59087
+Re4a567287f			d48-59107,d48-59110,d48-59116,d48-59122,d48-59125,d48-59126,d48-59127
+Rc7afd866d9			b48-collect-debug,b48-collect-docs,b48-collect-drop,b48-collect-leaf,b48-collect-new,b48-collect-push,b48-manager-both,b48-manager-collect,b48-manager-field,b48-manager-init,b48-manager-merge,b48-manager-populate,b48-manager-score,b48-set-add,b48-set-iter,b48-set-move,b48-set-ram,b48-set-size,b48-set-upgrade
+R47890d56c9			b48-sorted-pair,b48-sorted-route
+Rcececa3bd6			d48-59212
+R92266d630c			c48-facet,c48-facet-decode,c48-facet-double,c48-facet-field,c48-facet-float,c48-facet-int,c48-facet-kind,c48-facet-long,c48-facet-validate
+Rc3e23d7936			c48-dim,c48-exact,c48-matcher,c48-ranges
+R1c20f2964c			c48-sets-build,c48-sets-count,c48-sets-fmt,c48-sets-results
+R48a15b099f			d48-59287,d48-59288,d48-59289,d48-59293,d48-59297,d48-59300,d48-59302,d48-59303,d48-59304,d48-59305,d48-59311,d48-59317,d48-59318,d48-59322,d48-59324,d48-59325,d48-59327,d48-59332,d48-59334,d48-59338,d48-59340,d48-59344,d48-59347,d48-59350,d48-59353,d48-59356,d48-59359
+Rf050efd76b			d48-59362,d48-59366,d48-59370,d48-59371,d48-59374,d48-59379,d48-59383,d48-59385,d48-59389
+R606a051ab0			c48-double-cast,c48-double-factory,c48-double-field,c48-double-interface,c48-double-long-read,c48-double-single,c48-double-sortable
+Rb8445ad7f5			d48-59438
+Rd9d8bcb7b9			c48-long-cast,c48-long-field,c48-long-interface,c48-long-single
+R0eb9a436d5			b48-sample-debug,b48-sample-estimate,b48-sample-forward,b48-sample-get,b48-sample-init,b48-sample-manager,b48-sample-rng
+Rbdaa197c6d			c48-range
+Rdee1e2abdb			c48-double-label,c48-double-limits,c48-double-query
+R157359a85f			c48-double-base,c48-double-count,c48-double-many,c48-double-results,c48-double-source
+Rd2fd1b4239			c48-dynamic,c48-dynamic-sort
+Rfb58f7a10b			c48-long-label,c48-long-limits,c48-long-query
+R4464465a05			c48-counter,c48-counter-add,c48-counter-doc,c48-counter-hit,c48-counter-output,c48-exclusive,c48-nodes,c48-overlap,c48-roll
+R520877e718			c48-long-base,c48-long-count,c48-long-many,c48-long-results,c48-long-source
+R3739ba9d0d			c48-range-core,c48-range-field,c48-range-finish,c48-range-iter,c48-range-multi,c48-range-results,c48-range-single
+R046cca50c2			c48-query-fast,c48-query-multi,c48-query-scan,c48-query-single,c48-query-text,c48-query-wrap
+R4c20eeff27			c48-ror-build,c48-ror-count,c48-ror-results
+Rd11b495625			c48-ror-double,c48-ror-long,c48-ror-pack,c48-ror-text
+Rb79529623a			d48-59668,d48-59670,d48-59678,d48-59681,d48-59683,d48-59685,d48-59688,d48-59690,d48-59693,d48-59695,d48-59700
+R05336a98b3			d48-59707,d48-59710,d48-59714,d48-59718,d48-59721,d48-59723,d48-59728,d48-59732,d48-59736
+R11ef3a8215			b48-aggregate-float,b48-aggregate-int,b48-aggregate-tests
+R4f7563cb31			b48-assoc-float,b48-assoc-format,b48-assoc-init,b48-assoc-int,b48-assoc-tag
+Rabb1b8aad6			a48-bounds,a48-reader-arrays,a48-reader-caches,a48-reader-current,a48-reader-display,a48-reader-meta,a48-reader-open,a48-reader-ord,a48-reader-ords,a48-reader-path,a48-reader-paths,a48-reader-raw,a48-reader-ref,a48-reader-reopen,a48-reader-size
+Rf16045b671			a48-ancestors,a48-cache-default,a48-cache-put,a48-enrich,a48-epoch,a48-exists,a48-find,a48-insert,a48-manager,a48-merge,a48-nrt-current,a48-nrt-epoch,a48-nrt-open,a48-nrt-refresh,a48-ordinal-api,a48-ordinal-disk,a48-ordinal-ram,a48-replace,a48-rollback,a48-writer-add,a48-writer-arrays,a48-writer-close,a48-writer-commit,a48-writer-data,a48-writer-debug,a48-writer-errors,a48-writer-fill,a48-writer-guard,a48-writer-open,a48-writer-size,a48-writer-view
+R56ec463b69			a48-enriched-debug,a48-enriched-open,a48-reindex
+R6e02a59b14			a48-array-alloc,a48-array-ops,a48-arrays-add,a48-arrays-child,a48-arrays-load,a48-arrays-new,a48-arrays-ram,a48-arrays-views
+Rd8a9ab10b2			a48-label-check,a48-label-display,a48-label-eq,a48-label-hash,a48-label-key,a48-label-open,a48-label-order,a48-label-prefix,a48-label-wire
+R7f7bb6b00f			b48-count-all,b48-count-init,b48-count-matches,b48-count-values
+R4b05ade5eb			a48-linked-lookup,a48-linked-new,a48-linked-write,a48-lru-access,a48-lru-limit,a48-lru-state
+R4b6afe5706			b48-map-fields,b48-map-move,b48-map-reload,b48-map-values,b48-map-wrap
+R2d411823ce			b48-array-chunk,b48-array-links,b48-array-tests,b48-array-view
+R25527395e2			b48-stats-run,b48-stats-tree
+Raea0c65aa6			a48-pair-current,a48-pair-debug,a48-pair-open,a48-pair-ref,a48-pair-refresh,a48-pair-reopen
+R09211c8bbe			b48-float-assoc,b48-float-score,b48-float-source
+R35d1e1c72a			b48-int-assoc
+R385f782d08			a48-facet-dim,a48-facet-next,a48-facet-reader
+R1fe99a2b00			b48-tax-aggregate,b48-tax-aggregation,b48-tax-allocation,b48-tax-arrays,b48-tax-assoc-roll,b48-tax-children,b48-tax-count,b48-tax-debug,b48-tax-dimension,b48-tax-error,b48-tax-init,b48-tax-label,b48-tax-list,b48-tax-order,b48-tax-queue,b48-tax-ranking,b48-tax-roll,b48-tax-slot,b48-tax-specific,b48-tax-storage,b48-tax-top-path,b48-tax-value
+R9b6ccdf0fa			b48-merge
+R3f09217e04			b48-reader-children,b48-reader-life,b48-reader-metadata,b48-reader-path
+R5f31a3699a			a48-writer-contract,a48-writer-lifecycle
+R6535cde354			a48-cache-api
+R890374cd64			a48-char-append,a48-char-index,a48-char-new,a48-char-text
+R1de1c1c05c			a48-counter,a48-label-api
+R3d65762b0a			a48-lru-cache,a48-typename
+R9c46a8fe20			a48-cache-bound,a48-cache-new,a48-cache-use,a48-key
+Rfe20417d38			d48-60394,d48-60396,d48-60400,d48-60404,d48-60406,d48-60408,d48-60411,d48-60415
 Rb0297d7b5b			bu-buffer-access,bu-buffer-state,bu-byte-estimates,bu-dv-fanout,bu-dv-update,bu-eligibility,bu-field-updates,bu-flush-generation,bu-freeze,bu-freeze-global,bu-freeze-private,bu-packet-metadata,bu-private-switch,bu-query-fanout,bu-query-limit,bu-queue-memory,bu-queue-state,bu-sequence,bu-stream-clear,bu-stream-pending,bu-stream-publish,bu-term,bu-term-fanout,bu-term-limit
 R78863ea77f			bu-resolver,bu-resolver-key,bu-resolver-support
 R95282332d6			chkidx-commit-invariants,chkidx-counter,chkidx-current-vectors,chkidx-diagnostics,chkidx-directory,chkidx-dv,chkidx-dv-base,chkidx-dv-open,chkidx-ext,chkidx-files,chkidx-flags,chkidx-hnsw,chkidx-impact-levels,chkidx-impact-walk,chkidx-inputs,chkidx-intersect,chkidx-live,chkidx-norms,chkidx-occurrences,chkidx-points,chkidx-points-visitor,chkidx-posting-files,chkidx-posting-handles,chkidx-result,chkidx-retired-vectors,chkidx-runs,chkidx-segment,chkidx-skipper,chkidx-soft,chkidx-sort,chkidx-stored,chkidx-term-docs,chkidx-termvectors,chkidx-test-si,chkidx-vector-ords,chkidx-vectors
@@ -592,6 +650,8 @@ Ra4175899cd			c47-collect,c47-column,c47-extra-collector,c47-extra-distance,c47-
 Rd82d42a31b			d47-73929,d47-73932,d47-73934,d47-73938,d47-73948,d47-73949,d47-73950,d47-73952,d47-73960,d47-73962,d47-73963,d47-73964
 R01a17b2a81			d47-73967,d47-73970,d47-73973,d47-73975,d47-73978,d47-73979,d47-73983,d47-73987,d47-73988
 R14f128ab93			d47-73989,d47-73991,d47-73994,d47-73996,d47-73997,d47-73999,d47-74002,d47-74003
+Rad7dfe7da4			b48-side-query,b48-side-query-test
+R8d830ccb14			b48-dim-advance,b48-dim-catchup,b48-dim-collect,b48-dim-empty,b48-dim-first,b48-dim-init,b48-dim-probe,b48-dim-scorer,b48-dim-select,b48-dim-union,b48-dim-window
 R5943f611a2			util38-assert-batches,util38-assert-forward,util38-assert-hints,util38-assert-hits,util38-assert-motion,util38-assert-score,util38-assert-supplier,util38-assert-switch,util38-assert-windows
 R785d583372			build37-boolean,build37-boost,build37-cache,build37-child,build37-child-route,build37-clause-plan,build37-compose,build37-constant,build37-context,build37-custom-term,build37-dispatch,build37-exclude,build37-exists,build37-index-dv,build37-instrument,build37-leaf-input,build37-materialize,build37-norms,build37-optional,build37-phrase,build37-points,build37-required,build37-sort-run,build37-term,build37-term-sum
 Rf6c874abce			ph38-simple-phrase,ph38-simple-term
@@ -1906,7 +1966,7 @@ Jf8864c4029	16345,16347-16348,16350-16352		cw-source,ms-scheduler,ms-source
 Ja4363803fd	16360,16364		mread-norms,mread-orchestration,mread-points,mread-postings-reader,mread-sort-check,mread-term-vectors,mread-vectors,mrg-concat,mrg-doc-map,mrg-sort,mrg-stored-facades,mrg-stored-source,mwrite-live,mwrite-order
 J394a51747b			
 J671f9b5dc8	16367,16369		ix31-bits-build,ix31-bits-lookup
-Jf7e14486e9	16371		aux38-ords-build,aux38-ords-cache,aux38-ords-column,aux38-ords-lookup,aux38-ords-reuse,dr-ords,multidv-binary,multidv-cost,multidv-dictionary,multidv-exact,multidv-forward,multidv-init,multidv-next,multidv-norm,multidv-numeric,multidv-open,multidv-scalar,multidv-set,multidv-set-nav,multidv-set-ord,multidv-several,multidv-sort,multidv-sort-nav,multidv-sort-ord,multidv-sorted-numeric
+Jf7e14486e9	16371		aux38-ords-build,aux38-ords-cache,aux38-ords-column,aux38-ords-lookup,aux38-ords-reuse,d48-59683,dr-ords,multidv-binary,multidv-cost,multidv-dictionary,multidv-exact,multidv-forward,multidv-init,multidv-next,multidv-norm,multidv-numeric,multidv-open,multidv-scalar,multidv-set,multidv-set-nav,multidv-set-ord,multidv-several,multidv-sort,multidv-sort-nav,multidv-sort-ord,multidv-sorted-numeric
 J6867d4c443	16422-16425		
 J3dc0bfb5aa	16431,16433,16443		ms-dispatch,ms-release,ms-shared,ms-singleton,ms-sync,ms-tagged-source
 J6063cf4202	16449-16450,16459-16460,16462		mt-details,mt-movement,mt-postings
@@ -1923,7 +1983,7 @@ J26afd62f31	16557-16570,16572-16588		fu-round
 J25f5c78b36	16589,16593-16595,16599-16607,16615-16620		iw-column-input,iw-dv-numeric,sortview-array,sortview-array-values
 Jb9b244873f			mp-wrap-inner,mp-wrap-spec
 Jce7c4de429	16629		rm-term-state
-Jb09e5c6edb	16639,16651		aux38-ords-build,aux38-ords-keep,aux38-ords-lookup,aux38-ords-reuse,dr-ords,dr-run-ords,mdv-ordmap,ordmap-assembly,ordmap-cursors,ordmap-input,ordmap-inverse,ordmap-lookup,ordmap-merge,ordmap-queue,ordmap-representatives,ordmap-size
+Jb09e5c6edb	16639,16651		aux38-ords-build,aux38-ords-keep,aux38-ords-lookup,aux38-ords-reuse,d48-59350,d48-59683,d48-59728,dr-ords,dr-run-ords,mdv-ordmap,ordmap-assembly,ordmap-cursors,ordmap-input,ordmap-inverse,ordmap-lookup,ordmap-merge,ordmap-queue,ordmap-representatives,ordmap-size
 J429725e054	16652-16658		
 J06751a626a	16659-16665		
 J5bbbea2148	16666-16674		
@@ -1970,7 +2030,7 @@ J705eb47c6c	17528		rx32-enum-errors,rx32-enum-next,rx32-enum-open,rx32-enum-seek
 J97733c1134	17531,17534,17536-17537,17539-17540,17544-17554		dv-dictionary-ords,iw-column-input,iw-dv-sorted,sortview-ord-cursor
 Je3cbaebc3a	17564,17567		dv-multi-values,rm-borrowed-multi,rm-sorted-numeric
 Jd89c8cf904	17568,17573-17576,17580-17589		dv33-route,dv33-sort,iw-dv-sorted-numeric,sortview-array,sortview-array-values
-J971afa2be8	17598		d47-73455,d47-73459,rd33-text-set,rm-borrowed-multi,rm-sorted-set,rx32-enum-intersect,rx32-enum-open,rx32-enum-source,stdvr-dict,stdvr-set-lookup
+J971afa2be8	17598		d47-73455,d47-73459,d48-59288,d48-59332,d48-59685,d48-59718,rd33-text-set,rm-borrowed-multi,rm-sorted-set,rx32-enum-intersect,rx32-enum-open,rx32-enum-source,stdvr-dict,stdvr-set-lookup
 J754c28ce8f	17616		rx32-enum-errors,rx32-enum-next,rx32-enum-open,rx32-enum-seek,rx32-enum-state,stdvr-ceiling,stdvr-current,stdvr-enum-start,stdvr-exact
 J051dc63607	17619,17624,17626-17627,17631-17632,17634-17642,17653-17654		dv-dictionary-ords,dv-set-output,dv33-route,dv33-sort,iw-dv-sorted-set,sortview-set-cursor
 Jc508e69eeb	17655,17661-17667,17672-17673		sgw-order,sgw-permute,sortview-map,sortview-order
@@ -1994,7 +2054,7 @@ Jf0b97300c4	18041-18044,18046		ordmap-cursors,ordmap-merge,ordmap-queue
 Jc76f9c655b	18049-18050,18052,18054-18055		pp32-field,pp32-reset
 Jef4396d511	18061-18062,18064,18066,18068,18070-18075,18077-18078,18080-18085		inv-finish,inv-memory,inv-probe,inv-record,inv-sort,inv-state,pp32-field,pp32-hash,pp32-read,pp32-reset,pp32-runs,pp32-slices,pp32-term-order,pp32-varints
 Jdbeecb7e05	18089-18094,18096-18097,18100-18101,18105,18111,18116		iw-force-expunge,iw-force-merge,ix31-tier-budget,ix31-tier-config,ix31-tier-expunge,ix31-tier-force,ix31-tier-input,ix31-tier-prorate,ix31-tier-score,ix31-tier-select,ix31-tier-sort,mp-tier-floor,mp-tier-init,mp-tier-input,mp-tier-select
-J0d3c5e7e68			iw-commit,iw-rollback
+J0d3c5e7e68			a48-writer-lifecycle,iw-commit,iw-rollback
 J5253fcd374			ix31-upgrade-choice,ix31-upgrade-delegate
 J5df4fb59fd	18134		
 J730afefd20	18135-18144		
@@ -2029,7 +2089,7 @@ J58850a7426	19433		bulk37-filter,coll38-base,coll38-borrow,coll38-callback,exec3
 J2e41359722			coll38-erasure,coll38-manager,entry38-manager,util38-leaf-manager,util38-leaf-slices
 J952d24df9d	19442-19445,19447,19453-19454,19459		ext37-combined-bulk,ext37-combined-fill,ext37-combined-weight,ext37-dispatch,ext37-frequency-batch,ext37-frequency-build,ext37-frequency-score,ext37-frequency-step,ext37-global-terms,ext37-stats,ext37-synonym-bounds,query38-combined
 Jafbf4d05b3	19467-19469,19471		bulk37-bit-term,dv37-bulk37-term-filter
-J6d089a6939	19472-19474,19476,19481,19487		cj37-cached,cj37-check,cj37-init,cj37-legbatch,cj37-legs,cj37-walk,ext37-align,ph38-alternative-freq,ph38-lazy-phrase,ph38-materialized,ph38-plain,phr37-align,phr37-construct,util38-intersection
+J6d089a6939	19472-19474,19476,19481,19487		cj37-cached,cj37-check,cj37-init,cj37-legbatch,cj37-legs,cj37-walk,d48-59116,d48-59122,ext37-align,ph38-alternative-freq,ph38-lazy-phrase,ph38-materialized,ph38-plain,phr37-align,phr37-construct,util38-intersection
 J371de8ce5a	19493,19499-19500		cj37-cachedscore,cj37-check,cj37-init,cj37-legbatch,cj37-legscore,cj37-score,cj37-walk,dv37-bulk37-confirm-run,dv37-bulk37-norm-sharing,reqopt36-bulk
 J0aeb88e3eb	19502-19505		cj37-init
 J15d98d0882	19506-19508,19510		bulk37-bits,bulk37-runs,exec37-preference,exec37-probes
@@ -2056,7 +2116,7 @@ Ja0aa2f530a	19717-19719		dv37-bulk37-acc,dv37-bulk37-fused-copy
 J9cec51dc0a	19721,19725-19726,19737-19740		ext37-dispatch,ext37-fixed-scores,leaf37-list,leaf37-listscore,query38-hit-binding,query38-hit-slices,util38-rescore-search,util38-rescore-walk,util38-rescore-winners
 Je56df82018	19746-19753		util38-roaring-membership
 J964a139657	19755-19756		
-Ja3feac8054	19757,19769		bt-bitset,bulk37-leg-cursor,bulk37-leg-probes,dv37-bulk37-cache-hooks,dv37-bulk37-constant,dv37-bulk37-term-cursor,dv37-bulk37-trait,dv37-post37-bit-exact,dv37-post37-docs,dv37-post37-run,exec37-buffer,exec37-move,exec37-probes,exec37-runs,leaf37-all,leaf37-bit,leaf37-termbatch,leaf37-termwalk,rm-doc-cursor,rm-doc-offsets,rm-materialized-docs,rng37-doc-interval,rng37-two-phase
+Ja3feac8054	19757,19769		b48-map-move,b48-set-move,bt-bitset,bulk37-leg-cursor,bulk37-leg-probes,d48-59110,d48-59116,d48-59127,dv37-bulk37-cache-hooks,dv37-bulk37-constant,dv37-bulk37-term-cursor,dv37-bulk37-trait,dv37-post37-bit-exact,dv37-post37-docs,dv37-post37-run,exec37-buffer,exec37-move,exec37-probes,exec37-runs,leaf37-all,leaf37-bit,leaf37-termbatch,leaf37-termwalk,rm-doc-cursor,rm-doc-offsets,rm-materialized-docs,rng37-doc-interval,rng37-two-phase
 J60f99191b9	19774-19781		
 J2be68bc34d			coll38-encoding,coll38-hit-layout
 J00ac6b2ede	19789,19817-19820		d47-73394,d47-73398,d47-73438,d47-73441,d47-73442,d47-73467,dv38-any,dv38-ord,dv38-plain,dv38-skip,rng37-column,rng37-dense-mask,rng37-dv-ord,rng37-numeric,rng37-skip-class,rng37-skip-run,rng37-skip-verify,rng37-two-phase
@@ -2108,7 +2168,7 @@ J66150e6deb			expand36-edits
 J5a952e2d66			coll38-accumulator,coll38-parallel,coll38-slice-count
 J6ae9fae25d	20702		bulk37-leg-probes,bulk37-leg-state,bulk37-masked,bulk37-route,dv37-bulk37-acc,dv37-bulk37-cap,dv37-bulk37-constant,dv37-bulk37-essential,dv37-bulk37-exact-default,dv37-bulk37-fused-copy,dv37-bulk37-heap,dv37-bulk37-leg-state,dv37-bulk37-masked,dv37-bulk37-max-drive,dv37-bulk37-max-filter,dv37-bulk37-max-filter-window,dv37-bulk37-max-open,dv37-bulk37-max-partition,dv37-bulk37-range-mask,dv37-bulk37-residual,unit36-mask,window36-bits,window36-pool,window36-replay
 Jfe6eb79a23			aux38-bm25-encoded,aux38-bm25-impacts,aux38-norm-bound,dv37-bulk37-cache,dv37-bulk37-sim-bound,dv37-bulk37-skip,dv37-post37-impacts,ext37-synonym-bounds,ph38-levels,ph38-shallow,phr37-level-score,phr37-skip
-J1ba0e3a5bd	20717-20718,20720-20721,20725-20727		coll38-managed,coll38-multi-prune,coll38-multi-send,coll38-multi-wrap
+J1ba0e3a5bd	20718,20720-20721,20726-20727		b48-manager-both,b48-side-pair,b48-sorted-pair,coll38-managed,coll38-multi-prune,coll38-multi-send,coll38-multi-wrap
 J8906d25140			coll38-erasure,coll38-managed
 J185e821845	20733,20738		sort38-compare,sort38-threshold
 J047b49c176	20742,20746,20750-20753		ext37-combined-fill,ext37-combined-weight,ext37-frequency-batch,ext37-frequency-score,ext37-norm-memo,ext37-norms
@@ -2137,7 +2197,7 @@ Ja369172960			qc37-traits
 J61a3ee7001			entry38-rescore-docs,entry38-rescore-rewrite,util38-rescore-order,util38-rescore-query,util38-rescore-window
 J440c47937e			query38-matcher-ownership,query38-matchers,query38-visit-automata,query38-visit-interface,query38-visit-record
 J7cd37039de	21108-21109,21112		bulk37-runs
-Jcc9d5d4272			entry38-ref-hooks,entry38-ref-life,entry38-ref-refresh,entry38-ref-register,entry38-search-manager-forward
+Jcc9d5d4272			a48-pair-ref,a48-pair-refresh,entry38-ref-hooks,entry38-ref-life,entry38-ref-refresh,entry38-ref-register,entry38-search-manager-forward
 J461c796a1e			entry38-refresh-commit
 Jb35a3e21ba	21142-21143		expand36-regexp,query38-regexp
 Jc9d527980b			bulk37-req-excl,bulk37-route
@@ -2171,16 +2231,16 @@ J6f68a23e89	21499-21502,21507-21509,21511-21512,21514		ix31-sort-ordinals,ix31-s
 Jb2fd454b85	21522-21523,21525-21526,21531-21532,21537,21559-21563		ext37-dispatch,ext37-frequency-batch,ext37-frequency-build,ext37-frequency-score,ext37-frequency-step,ext37-global-terms,ext37-members,ext37-merge-impacts,ext37-norms,ext37-postings,ext37-stats,ext37-synonym,ext37-synonym-bounds,ext37-synonym-skip,query38-render,query38-synonyms,query38-visit-tree,syn36-batch,syn36-buffers,syn36-order
 Jf453ff217b	21564,21567-21568		coll38-bool-search,coll38-deadlines,coll38-parallel,coll38-term-page,entry38-escalate,entry38-manager,entry38-slice-policy,entry38-slice-tasks
 Jf58d88b8a7	21574-21577		expand36-reader,ext37-enumeration,ext37-multiterm-plan
-J59cc5391c1	21584-21585,21588-21591,21594-21599		d47-73466,d47-73483,entry38-expand,expand36-set,query38-matcher-set,query38-set,query38-visit-tree
+J59cc5391c1	21584-21585,21588-21591,21594-21596,21598-21599		b48-facet-set-print,b48-facet-set-view,d47-73466,d47-73483,entry38-expand,expand36-set,query38-matcher-set,query38-set,query38-visit-tree
 J2046853de8			m38-list
-Jb3e8d4c781	21615,21622,21624,21629,21633-21635		aux38-stats-states,aux38-stats-store,build37-child,build37-child-route,build37-context,build37-custom-term,build37-norms,build37-sort-run,build37-term,bulk37-clause,bulk37-lone,coll38-global-plan,coll38-similarity,coll38-split-exceptions,coll38-stats-source,coll38-term-page,coll38-term-search,d47-73481,dv37-bulk37-term-create,dv37-bulk37-term-window,dv37-post37-term-bridge,entry38-clause-scores,entry38-count-fast,entry38-resolve-ids,entry38-seek-state,entry38-term-custom,entry38-term-freq,entry38-term-ids,entry38-term-max,entry38-term-scored,ext37-blend,ext37-postings,ext37-stats,leaf37-term,m38-dummy,m38-leaf-dispatch,m38-leaf-interface,m38-leaf-postings,m38-query-description,m38-similarity,m38-term,m38-term-explain,ph38-raw-dismax,ph38-simple-term,qc37-term,query38-render,query38-term,query38-visit-tree,sort38-prefetch,util38-count-term,util38-terminate-count
+Jb3e8d4c781	21615,21622,21624,21629,21633-21635		aux38-stats-states,aux38-stats-store,b48-facet-print,b48-facet-view,build37-child,build37-child-route,build37-context,build37-custom-term,build37-norms,build37-sort-run,build37-term,bulk37-clause,bulk37-lone,coll38-global-plan,coll38-similarity,coll38-split-exceptions,coll38-stats-source,coll38-term-page,coll38-term-search,d47-73481,dv37-bulk37-term-create,dv37-bulk37-term-window,dv37-post37-term-bridge,entry38-clause-scores,entry38-count-fast,entry38-resolve-ids,entry38-seek-state,entry38-term-custom,entry38-term-freq,entry38-term-ids,entry38-term-max,entry38-term-scored,ext37-blend,ext37-postings,ext37-stats,leaf37-term,m38-dummy,m38-leaf-dispatch,m38-leaf-interface,m38-leaf-postings,m38-query-description,m38-similarity,m38-term,m38-term-explain,ph38-raw-dismax,ph38-simple-term,qc37-term,query38-render,query38-term,query38-visit-tree,sort38-prefetch,util38-count-term,util38-terminate-count
 J42a2c9553e	21639-21640,21645-21647		query38-interval,rng37-dv-predicate
 Jb8735fb37b	21654		aux38-bm25-batch,aux38-bm25-impacts,aux38-norm-absent,aux38-norm-batch,aux38-norm-long-batch,aux38-norm-lookup,aux38-norm-raw,aux38-norm-share,build37-term,dv37-bulk37-cache,dv37-bulk37-masked,dv37-bulk37-norm-sharing,dv37-bulk37-sim-bound,dv37-bulk37-skip,dv37-bulk37-term-batches,dv37-bulk37-term-create,dv37-bulk37-term-cursor,dv37-bulk37-term-forward,dv37-bulk37-term-score,dv37-post37-batch,entry38-term-custom,entry38-term-freq,entry38-term-max,entry38-term-scored,leaf37-term,leaf37-termbatch,leaf37-termscore,leaf37-termwalk,ph38-raw-dismax,ph38-simple-term,sim38-scorer-api
 J2e5d0a6b91			aux38-stats-types,sim38-stats
 J040ef9e252	21660-21661,21664		bulk37-segment,bulk37-time,coll38-boolean-time,coll38-deadlines,entry38-bool-timeout,entry38-collect
 J3d01e2a0bd	21671,21673		coll38-field-merge,coll38-fusion,coll38-merge,coll38-merge-fields,coll38-merge-heap,coll38-merge-score,coll38-ties
 Ja79cb396c1	21687-21689,21691,21695		coll38-init,coll38-results
-J608d4edf35	21701,21706,21709,21714,21722		c47-collect,c47-geo-field,c47-heap,c47-lat-field,c47-outside-field,c47-xy-field,coll38-field-range,coll38-point-sort,coll38-single-field,dv38-rangeorder,dv38-sort,sort38-collect,sort38-countrest,sort38-execute,sort38-fed,sort38-finish,sort38-floor,sort38-hybrid,sort38-minimum,sort38-open,sort38-page,sort38-prefixrun,sort38-reject,sort38-restrict,sort38-results,sort38-runs,sort38-selected,sort38-setup,sort38-threshold,util38-rescore-sort
+J608d4edf35	21701,21706,21709,21714,21722		b48-manager-populate,b48-side-sort,c47-collect,c47-geo-field,c47-heap,c47-lat-field,c47-outside-field,c47-xy-field,coll38-field-range,coll38-point-sort,coll38-single-field,dv38-rangeorder,dv38-sort,sort38-collect,sort38-countrest,sort38-execute,sort38-fed,sort38-finish,sort38-floor,sort38-hybrid,sort38-minimum,sort38-open,sort38-page,sort38-prefixrun,sort38-reject,sort38-restrict,sort38-results,sort38-runs,sort38-selected,sort38-setup,sort38-threshold,util38-rescore-sort
 J026e29a0bb	21723-21725,21728		coll38-field-merge,entry38-sort-page,sort38-escalate,sort38-escalatemerge,sort38-merge,sort38-sorted
 J25a7891e36			sort38-results
 J5a112b9829	21738,21741,21748		bulk37-runs,bulk37-threshold,coll38-accumulator,coll38-after,coll38-base,coll38-hit-layout,coll38-init,coll38-insert,coll38-pruning,coll38-ranked,coll38-results,coll38-run,coll38-scored,coll38-shared,entry38-cutoff-union
@@ -2304,17 +2364,17 @@ J198d7b32ca	23293-23295,23301-23304,23309-23311,23313-23316		bt-term-buffer,bto-
 Jd6925271b6	23337-23340,23344,23347,23350-23360		inv-arena,inv-grow,inv-hash,inv-memory,inv-probe,inv-sort,pp32-hash,pp32-term-order
 J65cc04672c			rm-term-position
 Jba90997d2f	23403-23405,23407		fac41-loader-cp
-J59a505f60b	23478-23491,23507		d47-73411,entry38-union-bits,mt36-builder,mt36-finalize,mt36-growth,mt36-sparse,mt36-upgrade,mt36-words,rng37-doc-set,rng37-range-path
+J59a505f60b	23486-23491,23507		b48-set-add,b48-set-upgrade,d47-73411,entry38-union-bits,mt36-builder,mt36-finalize,mt36-growth,mt36-sparse,mt36-upgrade,mt36-words,rng37-doc-set,rng37-range-path
 J37a11dca43			delp-count-mutations,delp-delete-new,delp-delete-order,delp-open,delp-ref-query,delp-refresh,delp-unreferenced,filedel-conditional,filedel-count,filedel-open,filedel-order,filedel-pin,filedel-release,filedel-state
 Jd9d8cc2dbc	23538-23541,23543-23551,23553-23554,23557-23560,23563-23565,23567-23568,23570-23576,23578-23598		dv37-bulk37-live-word,util38-bit-scan,util38-count-dense,util38-match-columns,util38-match-mark
 J072e7c78d8	23615,23618-23620,23624-23626		qc37-history
 Ja9bd586674			io39-group-in,io39-group-write,io39-slice-group
-J778afe72ad	23684-23688		cache37-bits,cache37-replay
+J778afe72ad	23684-23685		b48-set-iter,b48-set-move,b48-set-ram,b48-set-size,cache37-bits,cache37-replay
 J6327f8faca	23702-23708,23711		b47-tree-select
 J83d3626897	23845		c46-math,dv-numeric-cost,dv37-bulk37-cap,dv37-bulk37-rounding,stsk-levels
 Ja585690ac3	23890-23898,23903-23904		a47-sortable,b47-geo-pack,b47-shape-int,b47-shape-layout
 J1b005770bd	23906-23907,23909,23913-23914,23928,23931-23932,23935		offline-config,offline-load,offline-merge,offline-names,offline-order,offline-part,offline-read,offline-sort,offline-write
-Jd7521ee62a	23975-23976,23985-23986,23990-23992		coll38-merge-heap,m38-disjoin-heap,m38-queue,query38-mlt-heap,sort38-heap,sort38-heaporder,sort38-overflow,sort38-pq
+Jd7521ee62a	23975-23976,23985-23986,23990-23992		coll38-merge-heap,d48-60394,d48-60396,d48-60400,d48-60404,d48-60411,d48-60415,m38-disjoin-heap,m38-queue,query38-mlt-heap,sort38-heap,sort38-heaporder,sort38-overflow,sort38-pq
 Jebe237dd0e			query38-analysis-cache,query38-analysis-entry,query38-analysis-graph,query38-analysis-groups,query38-analysis-options,query38-analysis-phrase,query38-analysis-route
 Jc8f34c62ca			fac41-loader-api,fac41-spi-analyzer,fac41-spi-class
 J9e8cb29030			fac41-aware,fac41-word-load
@@ -2393,10 +2453,97 @@ J0cf09b9b1b	27077-27078		c46-depth,c46-lower
 J618f58f5b3	27081-27095,27097-27119,27125-27130,27143-27149,27159-27191		c46-grammar,c46-ident,c46-numeric,c46-precedence,c46-prefix,c46-tokens
 J0de4964c68	27198		c46-bad-parse,c46-error
 J85a1bd2069			c46-index,c46-member,c46-string,c46-variable
-Jc8a1dc875e	27590-27603,27607-27615,27619-27621		rng37-document,rng37-verified
-J2eea73ae22	27648-27660,27664-27672,27676-27678		rng37-document,rng37-verified
-Ja7471df070	27899-27903,27905-27906,27908-27909		mrg-facet-remap
-J2dcaa87e97	27988		mrg-facet-remap
+Jcdaaf49dce	27221,27227-27228,27233		b48-drill-eq,b48-drill-get,b48-drill-new,b48-drill-rewrite,b48-drill-term,b48-side-score
+Je979aa0530			b48-side-count,b48-side-executor,b48-side-facets,b48-side-manager,b48-side-new,b48-side-nohits,b48-side-options,b48-side-pair-manager,b48-side-score,b48-side-single,b48-side-sort,b48-side-top
+J15fa3d5a57	27259-27261,27263,27265,27267-27271		b48-dim-empty,b48-side-query
+J734c3e459a	27273,27288		b48-dim-advance,b48-dim-catchup,b48-dim-collect,b48-dim-first,b48-dim-init,b48-dim-scorer,b48-dim-select,b48-dim-union,b48-dim-window
+J84eb11a747			d48-59022,d48-59025
+J1e4fb8a989			d48-59033
+Ja341979a6c			b48-facet-term,b48-facet-view
+Jd85dfe8354			d48-59087
+Je6cb4cf75d	27302		d48-59107,d48-59110
+J3192ff10e6	27307		d48-59212
+Jc15cf698b0			b48-collect-docs,b48-collect-leaf,b48-collect-new,b48-collect-push,b48-sample-forward
+J2ad3848b81			b48-collect-drop,b48-manager-both,b48-manager-collect,b48-manager-field,b48-manager-init,b48-manager-merge,b48-manager-populate,b48-manager-score,b48-side-fcm,b48-sorted-pair,b48-sorted-route
+J22d118396d			a48-label-wire,d48-59037,d48-59042,d48-59045,d48-59048,d48-59303,d48-59305,d48-59311,d48-59317,d48-59318
+J5069d114a2			d48-59073,d48-59082
+J2ca723b8ea			d48-59125,d48-59126,d48-59362,d48-59366,d48-59370,d48-59371,d48-59374,d48-59379,d48-59383,d48-59385,d48-59389
+Jd50d35aec8	27390		c48-double-interface
+Ja76aac989d	27396-27397,27414-27415,27423-27424,27432-27433,27441-27442		c48-double-cast,c48-double-factory,c48-double-field,c48-double-interface,c48-double-long-read,c48-double-single,c48-double-sortable
+J62a9a85a77			b48-facet-set-view,b48-facet-terms
+Jbefe0f5769			b48-side-facets,d48-59438
+J9956d16bb7	27453		c48-long-interface
+Jea74f38530	27459-27460,27473-27474,27482-27483,27491-27492		c48-long-cast,c48-long-field,c48-long-interface,c48-long-single
+J72ea541448			b48-sample-estimate,b48-sample-get,b48-sample-init,b48-sample-manager,b48-sample-rng
+J5a0161b8a3			d48-59707
+Jbaf63d6223			d48-59122,d48-59126,d48-59710,d48-59714,d48-59718,d48-59721,d48-59723,d48-59728,d48-59732
+Ja4e537f6ef	27528,27530-27531		d48-60406,d48-60408
+J12851364a4	27533,27535-27536		d48-60406,d48-60408
+Jb28b37edc9	27537,27539,27542		d48-60406,d48-60408
+Je2514017ee			c48-dim
+Jb9c3dee693			c48-facet-double,c48-facet-validate
+Ja387c19205			c48-exact
+J62dd4f739a			c48-facet
+Jaf37aceb62			c48-facet-decode
+J1cebf026df			c48-matcher
+Jbcf6f85762			c48-facet-field,c48-facet-kind
+Jec54d000d1			c48-facet-float,c48-facet-validate
+Jeaea2bd3d5			c48-facet-int,c48-facet-validate
+J94ba90d97e			c48-facet-long,c48-facet-validate
+Jcb49d7b3a5			c48-sets-build,c48-sets-count,c48-sets-results
+J76265b2945			c48-ranges
+Jc8a1dc875e	27594-27595,27597-27599,27601-27602,27607,27609-27611,27613-27614,27619		c48-double-label,c48-double-limits,c48-double-query,c48-query-fast,c48-query-multi,c48-query-scan,c48-query-single,c48-query-text,c48-query-wrap,d48-59293,d48-59297,rng37-document,rng37-verified
+J63cf9a8494			c48-double-base,c48-double-count,c48-double-many,c48-double-source,c48-range-finish,c48-range-iter,c48-range-multi,c48-range-single,d48-59300,d48-59356
+Jd28826f616	27631		c48-dynamic,c48-dynamic-sort
+J61f3bdabb5			c48-counter-add,c48-counter-doc,c48-counter-hit,c48-counter-output,c48-exclusive
+J2eea73ae22	27651-27652,27654-27656,27658-27659,27664,27666-27668,27670-27671,27676		c48-long-label,c48-long-limits,c48-long-query,c48-query-fast,c48-query-multi,c48-query-scan,c48-query-single,c48-query-text,c48-query-wrap,d48-59293,rng37-document,rng37-verified
+Jd4133a3847	27686,27693-27694		c48-counter,c48-counter-add,c48-counter-doc,c48-counter-hit,c48-counter-output,d48-59353,d48-59356
+J5dfaea76c5			c48-long-base,c48-long-count,c48-long-many,c48-long-source,c48-range-finish,c48-range-iter,c48-range-multi,c48-range-single,d48-59300,d48-59356
+J095f13d8f7	27715-27716,27718		c48-counter-doc,c48-counter-hit,c48-counter-output,c48-nodes,c48-overlap,c48-roll
+J2886037510			c48-double-label,c48-long-label,c48-range
+J6f8447da9e			c48-double-count,c48-double-results,c48-long-count,c48-long-results,c48-range-core,c48-range-field,c48-range-finish,c48-range-iter,c48-range-results,d48-59300,d48-59302,d48-59353,d48-59359
+J474f782de8	27736-27737		c48-ror-double,c48-ror-text
+J6ff9f6b577			c48-ror-build,c48-ror-pack
+Jae0f7dc7a0	27745-27746		c48-ror-long,c48-ror-text
+J04b91771d4			c48-ror-build,c48-ror-pack
+Jaa4a37f171			c48-ror-build,c48-ror-double,c48-ror-long
+J1f511a79c0			c48-ror-build,c48-ror-count,c48-ror-results
+J601bab4044	27776		d48-59288,d48-59289,d48-59334,d48-59338,d48-59340,d48-59344,d48-59347
+J0632eec037			d48-59688,d48-59693,d48-59700
+Jaa9a99427d	27789-27790,27803		d48-59324,d48-59325,d48-59327,d48-59668,d48-59670,d48-59678,d48-59681,d48-59685
+Jd9955e73d0			d48-59107,d48-59122,d48-59287,d48-59334,d48-59350,d48-59678,d48-59688,d48-59690,d48-59695
+Jfb78a28f04	27814		d48-59036
+Jdb7b077a02	27823-27832		d48-59322
+J2325737d7d	27833		b48-aggregate-float,b48-aggregate-int
+Jc305ece973			b48-assoc-format,b48-assoc-init,b48-assoc-tag
+J2a9ebe5ad9			a48-label-check,a48-label-display,a48-label-eq,a48-label-hash,a48-label-key,a48-label-open,a48-label-order,a48-label-prefix
+J537517dffe			b48-count-all,b48-count-init,b48-count-matches,b48-count-values
+J0d72a9d075			b48-assoc-float,b48-assoc-format,b48-assoc-init,b48-assoc-tag
+Jdd4ab62df2			b48-tax-aggregate,b48-tax-aggregation,b48-tax-allocation,b48-tax-assoc-roll,b48-tax-init,b48-tax-queue,b48-tax-roll,b48-tax-storage,b48-tax-value
+J84e3a858b2			b48-assoc-format,b48-assoc-init,b48-assoc-int,b48-assoc-tag
+J52aee47fca			b48-tax-aggregate,b48-tax-aggregation,b48-tax-allocation,b48-tax-assoc-roll,b48-tax-init,b48-tax-queue,b48-tax-roll,b48-tax-storage,b48-tax-value
+J2fb2011f6c	27898		a48-linked-lookup,a48-linked-new,a48-linked-write,a48-lru-access,a48-lru-limit,a48-lru-state
+Ja7471df070	27908-27909		b48-map-fields,b48-map-move,b48-map-reload,b48-map-values,b48-map-wrap,mrg-facet-remap
+Jd72f4c6ceb	27910,27913		a48-array-ops,a48-arrays-views,b48-array-links,b48-array-view
+J32f7b9fe05	27917		b48-stats-run,b48-stats-tree
+Ja9d92883b2	27934		a48-nrt-current,a48-pair-current,a48-pair-debug,a48-pair-open,a48-pair-ref,a48-pair-reopen,a48-reader-current
+Jf1ee553fd4			b48-float-assoc,b48-float-score,b48-float-source,b48-tax-slot
+J30cdbadd17			b48-int-assoc,b48-tax-slot
+J7a2e74f212			a48-facet-dim,a48-facet-next,a48-facet-reader
+J61985f50d5	27961		b48-tax-aggregate,b48-tax-aggregation,b48-tax-allocation,b48-tax-arrays,b48-tax-children,b48-tax-count,b48-tax-dimension,b48-tax-error,b48-tax-init,b48-tax-label,b48-tax-list,b48-tax-order,b48-tax-queue,b48-tax-ranking,b48-tax-roll,b48-tax-specific,b48-tax-storage,b48-tax-top-path,b48-tax-value
+J2dcaa87e97	27988		b48-merge,mrg-facet-remap
+J3a3a949555	27995		a48-reader-ref,a48-reader-reopen,b48-reader-children,b48-reader-life,b48-reader-metadata,b48-reader-path
+Jfead11c059			a48-writer-contract
+J7da829cc5c	28038		a48-bounds,a48-lru-access,a48-lru-state,a48-nrt-open,a48-nrt-refresh,a48-reader-arrays,a48-reader-caches,a48-reader-display,a48-reader-meta,a48-reader-open,a48-reader-ord,a48-reader-ords,a48-reader-path,a48-reader-paths,a48-reader-raw,a48-reader-ref,a48-reader-reopen,a48-reader-size
+Je2dd845aa3			a48-ancestors,a48-cache-default,a48-cache-put,a48-enrich,a48-epoch,a48-exists,a48-find,a48-insert,a48-manager,a48-merge,a48-nrt-epoch,a48-nrt-open,a48-nrt-refresh,a48-ordinal-api,a48-ordinal-disk,a48-ordinal-ram,a48-replace,a48-rollback,a48-writer-add,a48-writer-arrays,a48-writer-close,a48-writer-commit,a48-writer-data,a48-writer-debug,a48-writer-errors,a48-writer-fill,a48-writer-guard,a48-writer-lifecycle,a48-writer-open,a48-writer-size,a48-writer-view
+Jf84dba682e			a48-enrich,a48-enriched-debug,a48-enriched-open,a48-insert,a48-reindex
+J00da6f4f0f	28112		a48-array-alloc,a48-array-ops,a48-arrays-add,a48-arrays-child,a48-arrays-load,a48-arrays-new,a48-arrays-ram,a48-arrays-views,b48-array-chunk
+Jecb8262dd6			a48-char-append,a48-char-index,a48-char-new,a48-char-text
+J5b177cc5e6			a48-counter,a48-label-api
+J3532cca847			a48-lru-cache,a48-typename
+J8b4aade759			a48-cache-new,a48-key
+J7054b3831b			a48-cache-bound,a48-cache-new,a48-cache-use,a48-key,a48-linked-lookup,a48-linked-new,a48-linked-write
+Jf686d6c523			a48-cache-api
 Jad84bbb57d	28258,28265-28267		coll38-collapse,sort38-collapse,sort38-collapsedhits,sort38-ends,sort38-groupcollect,sort38-grouporder,sort38-treeset
 J97e7f165ea	28297,28301		sort38-groupcache,sort38-groupcollect,sort38-selector,sort38-selector-api
 J2c5588bcee	28394,28400		sort38-selector
