@@ -2,7 +2,9 @@
 
 On resume load agent-efficiency and Repeated agent work per README. Use the audit root as workdir directly. Local helper read_check.py compared three separate reads with one batch, identical 1040 output bytes, 0.119 vs 0.057 s on one sample. Empty, malformed and partial-failure output and status matched. Use sh tools/ledger/validate-checkpoint.sh for full checks with retained output and exit.
 
-822 functional splits in 41 Rust files reference 2,527 Rust and 2,474 distinct Java IDs including 58 anchors. 4,943 unique queue IDs mapped, 90,696 outside these splits. 108 functions lack Java links including 30 harness, 24 extension and 7 integration groups. 9 other scoped functions use Java context only. See split-remainders.tsv for Java residuals and citations.tsv for legacy leads. No credit from inventory.
+1,031 functional splits in 52 Rust files reference 3,126 Rust and 3,006 distinct Java IDs including 60 anchors. 6,072 unique queue IDs mapped, 89,567 outside these splits. 126 functions lack Java links including 34 harness, 27 extension and 7 integration groups. 11 other scoped functions use Java context only. See split-remainders.tsv for Java residuals and citations.tsv for legacy leads. No credit from inventory.
+
+Use function-slices.tsv for prior evidence and check actual bodies, callers and diffs before reuse. EX802 is a Rust explicit seek issue outside the Java intersection contract. EX560 and EX564 describe different construction buffers, with separate input shapes. Do not sum them as a single peak.
 
 **Inventory reconciliation takes priority over routine batches.** Follow [reviewer workflow](README.md) and [priorities](priority.txt). Script repeated reads with audit_read.py and tools/ledger/read.py, persist inputs in the 521-batch manifest, run incremental checks locally and full checks before periodic publication. Challenge ready areas progressively.
 

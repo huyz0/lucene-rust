@@ -61,3 +61,25 @@ def build(files, ids, owner, links, meta, queue, scans, scopes, rows, write, exp
     fields='functions no_java queue linked remaining scanned_linked shared anchors extension harness integration extension-context harness-context integration-context'
     write('function-progress.tsv','subsystem scope '+fields,([*k,*[t[f] for f in fields.split()]] for k,t in sorted(totals.items())))
     print('Functional map',len(names),'splits',len(rust),'Rust',len(set(refs)-rust),'Java including anchors,',len(set(refs)&queue),'queue IDs, no review credit')
+
+def crosswalk(rows, cited, queue, scans, expand, join, write):
+    """Look up older evidence by shared M IDs only. No comparison inferred."""
+    by_key=defaultdict(set)
+    for r in cited:
+        for side in ('java','rust'):
+            for k in expand(r[side]):
+                by_key[k].add(r['slice'])
+    result=[]
+    for r in rows:
+        sides=[set(expand(r[side])) for side in ('java','rust')]
+        js,rs=[set().union(*(by_key[k] for k in keys)) for keys in sides]
+        both=js&rs
+        # A partial citation can include a caller or enclosing declaration.
+        full=[s for s in both if all(s in by_key[k] for keys in sides for k in keys)]
+        ks=(sides[0]|sides[1])&queue
+        result.append([r['function'],len(ks&scans),len(ks-scans),join(full),
+                       join(both-set(full)),join(js-rs),join(rs-js)])
+    write('function-slices.tsv','function scanned open full partial java_only rust_only',result)
+    print('Slice links',sum(bool(r[3]) for r in result),'full ID sets,',
+          sum(not r[3] and bool(r[4]) for r in result),'partial only,',
+          sum(not any(r[3:5]) for r in result),'no joint citation. No review credit.')

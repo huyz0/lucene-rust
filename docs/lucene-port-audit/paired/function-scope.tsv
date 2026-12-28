@@ -69,3 +69,12 @@ us-foreign-materialization	integration-context
 us-error-adapters	integration
 sgw-hc	extension
 sgw-faiss	integration
+btw-zstd	extension
+btw-test-layout	harness
+btw-test-root	harness
+btw-test-runs	harness
+btr-foreign-materialization	integration-context
+cw-rotation	harness
+cw-partition	extension
+cw-eviction	extension
+fst50-public-seek	extension-context
