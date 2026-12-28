@@ -442,3 +442,34 @@ fn a_fuzzy_query_keeps_at_most_the_clause_limit() {
         assert_eq!(count, MAX_CLAUSE_COUNT as u64);
     });
 }
+
+/// A blended document frequency above a field's document count makes that
+/// field's idf negative. Lucene still collects such a hit beside the other
+/// clause's (`MaxScoreCache` bounds a block at `0` or more), but a segment
+/// where the negative term is the only one collects it through
+/// `BatchScoreBulkScorer`, which wants a score of at least `0`.
+#[test]
+fn a_blended_term_with_a_negative_idf_is_scored_like_any_other() {
+    let title = || text("title", "x y");
+    let blended = |terms: Vec<(&str, f32)>| {
+        let terms = terms.into_iter().map(|(f, b)| (f, "x", b));
+        let q = BlendedTermQuery::new(terms, BlendedRewrite::Boolean).unwrap();
+        must(q)
+    };
+    let two = blended(vec![("body", 1.0), ("title", 2.0)]);
+    let three = blended(vec![("title", 1.0), ("body", 2.0), ("body", 2.0)]);
+    let body = |n: usize| (0..n).map(|_| text("body", "x z"));
+    let together = index(vec![[title()].into_iter().chain(body(2)).collect()]);
+    search(&together, None, |s| {
+        for q in [&two, &three] {
+            let found = hits(s, q);
+            assert_eq!(found.iter().map(|h| h.0).collect::<Vec<_>>(), [1, 2, 0]);
+            assert!(found[1].1 > 0.0 && found[2].1 < 0.0, "{found:?}");
+        }
+    });
+    let apart = index(vec![body(2).collect(), vec![title()]]);
+    search(&apart, None, |s| {
+        let found: Vec<i32> = hits(s, &two).iter().map(|h| h.0).collect();
+        assert_eq!(found, [0, 1]);
+    });
+}

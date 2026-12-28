@@ -1028,6 +1028,25 @@ pub struct BooleanQuery {
     pub minimum_should_match: usize,
 }
 
+/// Java's `Query.equals` between two clauses of a boolean query. A term is its
+/// field and bytes: the `TermStates` it may carry are not compared, so a fuzzy
+/// or blended query's term and the same term written out are one clause, and
+/// the first one's statistics score it.
+fn same_clause(a: &Clause, b: &Clause) -> bool {
+    match (a, b) {
+        (Clause::Term(a), Clause::Term(b)) => a.field == b.field && a.term == b.term,
+        (Clause::Boost(a), Clause::Boost(b)) => {
+            a.boost == b.boost && same_clause(&a.inner, &b.inner)
+        }
+        _ => a == b,
+    }
+}
+
+/// `Collection.contains` by [`same_clause`].
+fn holds(clauses: &[Clause], clause: &Clause) -> bool {
+    clauses.iter().any(|c| same_clause(c, clause))
+}
+
 /// Order-preserving exact-duplicate removal, keeping the first occurrence --
 /// the `HashSet` semantics `BooleanQuery`'s `clauseSets` gives `FILTER` and
 /// `MUST_NOT` clauses. A `Vec` scan rather than a hash set because [`Clause`]
@@ -1036,7 +1055,7 @@ pub struct BooleanQuery {
 fn dedup_clauses(clauses: &mut Vec<Clause>) {
     let mut seen: Vec<Clause> = Vec::with_capacity(clauses.len());
     clauses.retain(|clause| {
-        if seen.contains(clause) {
+        if holds(&seen, clause) {
             false
         } else {
             seen.push(clause.clone());
@@ -1062,8 +1081,8 @@ crate::work_budget::counter!(GROUP_PROBES);
 /// a style one.
 ///
 /// Borrow the keys until a duplicate actually requires a rebuild. Java uses
-/// a map for every query. Here only TermQuery has total equality, including
-/// its optional doc frequency. Keep other clauses in a separate linear scan
+/// a map for every query. Here only TermQuery has total equality (see
+/// [`same_clause`] for what it leaves out). Keep other clauses in a separate linear scan
 /// so a single phrase cannot force a wide term list back onto that scan.
 fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
     use std::collections::HashMap;
@@ -1083,7 +1102,7 @@ fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
                 .position(|(q, _)| {
                     #[cfg(test)]
                     GROUP_PROBES.add(1);
-                    *q == inner
+                    same_clause(q, inner)
                 })
                 .unwrap_or(groups.len())
         } else if let Clause::Term(term) = inner {
@@ -1092,7 +1111,9 @@ fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
             if terms.is_empty() {
                 terms.reserve(clauses.len());
             }
-            *terms.entry(term).or_insert(groups.len())
+            *terms
+                .entry((&term.field, &term.term))
+                .or_insert(groups.len())
         } else {
             other
                 .iter()
@@ -1100,7 +1121,7 @@ fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
                 .find(|&i| {
                     #[cfg(test)]
                     GROUP_PROBES.add(1);
-                    groups[i].0 == inner
+                    same_clause(groups[i].0, inner)
                 })
                 .unwrap_or_else(|| {
                     other.push(groups.len());
@@ -1518,7 +1539,7 @@ impl BooleanQuery {
         // predicate is `clauseSets.get(MUST)::contains` **or**
         // `clauseSets.get(FILTER)::contains` -- a clause required only as a
         // filter is just as excluded by a matching `MUST_NOT`.
-        if must_not.iter().any(|c| filter.contains(c)) {
+        if must_not.iter().any(|c| holds(&filter, c)) {
             return Clause::MatchNoDocs(
                 MatchNoDocsQuery::new().with_reason("FILTER clause also in MUST_NOT"),
             );
@@ -1533,7 +1554,7 @@ impl BooleanQuery {
             if let Clause::ConstantScore(cs) = unwrapped {
                 unwrapped = &cs.inner;
             }
-            must_not.contains(unwrapped)
+            holds(&must_not, unwrapped)
         }) {
             return Clause::MatchNoDocs(
                 MatchNoDocsQuery::new().with_reason("MUST clause also in MUST_NOT"),
@@ -1570,7 +1591,7 @@ impl BooleanQuery {
         // one.)
         if !filter.is_empty() {
             drop_match_all_filters(&mut filter, &must);
-            filter.retain(|c| !must.contains(c));
+            filter.retain(|c| !holds(&must, c));
         }
 
         // Rule 11: "convert FILTER clauses that are also SHOULD clauses to MUST
@@ -1582,12 +1603,12 @@ impl BooleanQuery {
         if !should.is_empty() && !filter.is_empty() {
             let promoted: Vec<Clause> = should
                 .iter()
-                .filter(|c| filter.contains(c))
+                .filter(|c| holds(&filter, c))
                 .cloned()
                 .collect();
             if !promoted.is_empty() {
-                should.retain(|c| !filter.contains(c));
-                filter.retain(|c| !promoted.contains(c));
+                should.retain(|c| !holds(&filter, c));
+                filter.retain(|c| !holds(&promoted, c));
                 minimum_should_match = minimum_should_match.saturating_sub(promoted.len());
                 must.extend(promoted);
             }
