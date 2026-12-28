@@ -10,6 +10,33 @@
 
 use super::*;
 
+/// Every doc-values column a source segment currently has, resolved
+/// per field to the **newest** generation rather than to the base
+/// `.dvm`/`.dvd`.
+///
+/// A doc-values update rewrites one field's whole column into a new
+/// generation (`field_updates`' module comment) and leaves the base
+/// pair on disk, superseded; which generation is current is recorded
+/// on the field's own `FieldInfo.docValuesGen` in the segment's
+/// *newest* `.fnm`. Reading the base pair for such a field would
+/// resurrect the pre-update values into the merged segment -- valid,
+/// checksummed, `CheckIndex`-clean, wrong.
+///
+/// `columns` holds each distinct `.dvm`/`.dvd` pair once (a segment's
+/// base pair covers every field no update has touched, so a per-field
+/// read would copy it once per field), and `per_field` points each
+/// field at the pair its current column lives in. The `.dvs` skip
+/// index is not opened: nothing in the merge consults it, and the
+/// merged one is rebuilt from the merged columns.
+pub(super) struct SourceDocValueColumns {
+    /// The `.dvd` as the directory opened it: mapped, it is not copied.
+    pub(super) columns: Vec<(doc_values::DocValuesMeta, Input)>,
+    pub(super) per_field: Vec<(i32, usize)>,
+    /// The columns whose data still has to be checksummed before the merge
+    /// reads it.
+    pub(super) unverified: Vec<usize>,
+}
+
 /// Raw `.tim`/`.tip`/`.tmd`/`.doc` bytes for a source that has
 /// postings, plus its `.pos`/`.pay` when the segment has them --
 /// `None` when that source's `.si` lists no `.tim` file.
