@@ -115,7 +115,8 @@ impl FloatDocValues for QueryDocValues<'_> {
                 .global
                 .and_then(|g| g.functions().rewritten_query(&self.q));
             let q = bound.unwrap_or(&self.rewritten);
-            self.scorer = crate::exec::build::build(&self.ctx, q, 1.0, Mode::Complete, false)?;
+            let q = crate::multi_segment::merge_in(self.ctx.global, q)?;
+            self.scorer = crate::exec::build::build(&self.ctx, &q, 1.0, Mode::Complete, false)?;
             self.built = true;
             self.this_doc_matches = None;
         }

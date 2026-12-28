@@ -954,7 +954,7 @@ fn explain_term(
 
     // `TermWeight` takes `searcher.collectionStatistics`/`termStatistics`:
     // reader-wide when the caller gathered them.
-    let (doc_freq, doc_count) = match global.and_then(|g| g.term(&query.field, &query.term)) {
+    let (doc_freq, doc_count) = match global.and_then(|g| g.term_query(query)) {
         Some(g) => (g.doc_freq, g.doc_count),
         None => (stats.doc_freq as i64, field_terms.doc_count as i64),
     };

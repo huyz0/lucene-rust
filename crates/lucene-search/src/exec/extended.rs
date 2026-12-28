@@ -2315,7 +2315,10 @@ fn fuzzy_blended(ctx: &LeafContext<'_>, q: &crate::FuzzyQuery) -> Result<Option<
     blended_expansion(&q.field, &own).map(Some)
 }
 
-fn blended_expansion(field: &str, e: &crate::FuzzyCollectionStats) -> Result<BlendedTermQuery> {
+pub(crate) fn blended_expansion(
+    field: &str,
+    e: &crate::FuzzyCollectionStats,
+) -> Result<BlendedTermQuery> {
     BlendedTermQuery::new(
         e.terms
             .iter()

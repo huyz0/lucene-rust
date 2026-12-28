@@ -3,14 +3,20 @@ use super::*;
 /// The statistics a sorted search hands its leaves, index-wide: every
 /// scored term's when the sort scores, else only what the query needs of
 /// the whole reader in any score mode
-/// ([`crate::multi_segment::unscored_preparation`]).
-pub(super) fn global_stats(
+/// ([`crate::multi_segment::unscored_preparation`]). `statistics` replaces
+/// the segments' own. Beside them, `query` with its
+/// [equal terms merged](crate::multi_segment::merge_terms()) if it scores.
+pub(super) fn merged_stats<'q>(
     segments: &[OpenSegment<'_>],
-    query: &BooleanQuery,
+    query: &'q BooleanQuery,
     sort: &[SortField],
     track: bool,
     similarity: Option<&dyn crate::similarities::Similarity>,
-) -> Result<Option<crate::GlobalStats>> {
+    statistics: Option<&dyn crate::index_searcher::StatisticsSource>,
+) -> Result<(
+    std::borrow::Cow<'q, BooleanQuery>,
+    Option<crate::GlobalStats>,
+)> {
     for key in sort {
         if let SortType::Custom(id) = key.ty {
             if let Some(source) = key_source(key, id) {
@@ -18,12 +24,13 @@ pub(super) fn global_stats(
             }
         }
     }
-    crate::multi_segment::leaf_stats(
-        segments,
-        query,
-        track || sort.iter().any(key_needs_scores),
-        similarity,
-    )
+    let scores = track || sort.iter().any(key_needs_scores);
+    let mut global = crate::multi_segment::leaf_stats(segments, query, scores, similarity)?;
+    if let (Some(g), Some(source)) = (global.as_mut(), statistics) {
+        g.override_statistics(source)?;
+    }
+    let merged = crate::multi_segment::merge_terms(global.as_ref().filter(|_| scores), query)?;
+    Ok((merged, global))
 }
 
 /// `sort` with each nested key's two queries rewritten over the reader, as

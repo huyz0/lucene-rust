@@ -621,7 +621,13 @@ fn score_parts<'a>(
     let source = rewritten(ctx, &q.source)?;
     let needs_scores = source.needs_scores();
     let mode = inner_mode(source.as_ref());
-    let Some(inner) = build::build(ctx, &q.in_query, sub_boost, mode, false)? else {
+    // Behind a minimum score its scores decide what matches, also under a
+    // clause that scores nothing, which the search's own merge leaves out.
+    let in_query = match needs_scores {
+        true => crate::multi_segment::merge_in(ctx.global, &q.in_query)?,
+        false => std::borrow::Cow::Borrowed(&*q.in_query),
+    };
+    let Some(inner) = build::build(ctx, &in_query, sub_boost, mode, false)? else {
         return Ok(None);
     };
     let cell = Rc::new(Cell::new(0.0f32));
