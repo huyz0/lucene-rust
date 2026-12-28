@@ -144,9 +144,37 @@ impl Drop for TempDir {
     }
 }
 
+/// The environment variable that sizes seeded stress loops.
+const STRESS_VAR: &str = "TESTS_STRESS";
+
+/// How many rounds a seeded stress or sweep test runs: `full` when
+/// `TESTS_STRESS=full` (CI's runs on `main` and its manual runs), otherwise
+/// `smoke` (a pull request, a local run). A pull request still runs every
+/// such test, on a slice of its seeds or offsets.
+pub fn stress(smoke: usize, full: usize) -> usize {
+    stress_for(std::env::var(STRESS_VAR).ok().as_deref(), smoke, full)
+}
+
+fn stress_for(value: Option<&str>, smoke: usize, full: usize) -> usize {
+    if value == Some("full") {
+        full
+    } else {
+        smoke
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stress_is_full_only_when_asked() {
+        assert_eq!(stress_for(Some("full"), 2, 40), 40);
+        assert_eq!(stress_for(Some("smoke"), 2, 40), 2);
+        assert_eq!(stress_for(None, 2, 40), 2);
+        let n = stress(3, 30);
+        assert!(n == 3 || n == 30);
+    }
 
     #[test]
     fn new_creates_a_directory_that_drop_removes() {
