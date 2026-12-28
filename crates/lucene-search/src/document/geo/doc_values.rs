@@ -132,9 +132,9 @@ impl DocumentQuery for LatLonDocValuesBoxQuery {
 /// score.
 #[derive(Debug, Clone)]
 pub struct LatLonDocValuesQuery {
-    pub field: String,
-    pub query_relation: QueryRelation,
-    pub geometries: Vec<LatLonGeometry>,
+    field: String,
+    query_relation: QueryRelation,
+    geometries: Vec<LatLonGeometry>,
     state: Arc<DvState>,
 }
 
@@ -155,6 +155,21 @@ impl std::fmt::Debug for DvState {
 }
 
 impl LatLonDocValuesQuery {
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// How a matching document relates to the geometries.
+    pub fn query_relation(&self) -> QueryRelation {
+        self.query_relation
+    }
+
+    /// The geometries searched, as given.
+    pub fn geometries(&self) -> &[LatLonGeometry] {
+        &self.geometries
+    }
+
     /// `LatLonDocValuesQuery(field, queryRelation, geometries...)`.
     ///
     /// # Errors
@@ -265,12 +280,22 @@ impl DocumentQuery for LatLonDocValuesQuery {
 /// documents with a value inside the geometries, at a constant score.
 #[derive(Debug, Clone)]
 pub struct XYDocValuesPointInGeometryQuery {
-    pub field: String,
-    pub geometries: Vec<XYGeometry>,
+    field: String,
+    geometries: Vec<XYGeometry>,
     component: Arc<dyn Component2D>,
 }
 
 impl XYDocValuesPointInGeometryQuery {
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// The geometries searched, as given.
+    pub fn geometries(&self) -> &[XYGeometry] {
+        &self.geometries
+    }
+
     /// `XYDocValuesPointInGeometryQuery(field, geometries...)`.
     ///
     /// # Errors

@@ -27,6 +27,21 @@ pub const MAX_CLAUSE_COUNT: usize = 1024;
 pub const TOO_MANY_NESTED_CLAUSES: &str =
     "Query contains too many nested clauses; maxClauseCount is set to 1024";
 
+/// `BooleanQuery.Builder.add`'s check, for a query that has `clauses`
+/// already and is given one more.
+///
+/// # Errors
+/// [`Error::InvalidQuery`] with `IndexSearcher.TooManyClauses`' message when
+/// it holds [`MAX_CLAUSE_COUNT`] already.
+pub fn check_clause_room(clauses: usize) -> Result<()> {
+    if clauses >= MAX_CLAUSE_COUNT {
+        return Err(Error::InvalidQuery(format!(
+            "maxClauseCount is set to {MAX_CLAUSE_COUNT}"
+        )));
+    }
+    Ok(())
+}
+
 /// `IndexSearcher.getNumClausesCheckVisitor`'s count: the visitor checks
 /// the count before adding each leaf, so `MAX_CLAUSE_COUNT + 1` leaves pass
 /// and one more is refused with `TooManyNestedClauses`' message.

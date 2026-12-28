@@ -353,7 +353,7 @@ pub mod feature_field {
         feature: &str,
         function: FeatureFunction,
         weight: f32,
-    ) -> Box<dyn DocumentQuery> {
+    ) -> Result<Box<dyn DocumentQuery>> {
         boxed_boost(
             Box::new(FeatureQuery::new(field, feature, function)),
             weight,
@@ -367,7 +367,7 @@ pub mod feature_field {
         weight: f32,
     ) -> Result<Box<dyn DocumentQuery>> {
         check_weight(weight)?;
-        Ok(query(field, feature, FeatureFunction::Linear, weight))
+        query(field, feature, FeatureFunction::Linear, weight)
     }
 
     /// `newLogQuery(fieldName, featureName, weight, scalingFactor)`.
@@ -383,12 +383,12 @@ pub mod feature_field {
                 "scalingFactor must be >= 1, got: {scaling_factor:?}"
             )));
         }
-        Ok(query(
+        query(
             field,
             feature,
             FeatureFunction::Log { scaling_factor },
             weight,
-        ))
+        )
     }
 
     /// `newSaturationQuery(fieldName, featureName, weight, pivot)`.
@@ -419,12 +419,12 @@ pub mod feature_field {
                 return Err(illegal(format!("pivot must be > 0, got: {p:?}")));
             }
         }
-        Ok(query(
+        query(
             field,
             feature,
             FeatureFunction::Saturation { pivot },
             weight,
-        ))
+        )
     }
 
     /// `newSigmoidQuery(fieldName, featureName, weight, pivot, exp)`.
@@ -442,12 +442,12 @@ pub mod feature_field {
         if !(exp > 0.0 && exp.is_finite()) {
             return Err(illegal(format!("exp must be > 0, got: {exp:?}")));
         }
-        Ok(query(
+        query(
             field,
             feature,
             FeatureFunction::Sigmoid { pivot, a: exp },
             weight,
-        ))
+        )
     }
 
     /// `newFeatureSort(field, featureName)`.
