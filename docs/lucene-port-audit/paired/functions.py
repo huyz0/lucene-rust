@@ -49,6 +49,8 @@ def build(files, ids, owner, links, meta, queue, scans, scopes, rows, write, exp
         keys=ids[path]&queue
         touched=used.get(path,set())
         linked=keys&touched
+        side='java' if path.startswith('java/') else 'rust'
+        t[side+'_remaining']+=len(keys-linked)
         t.update(queue=len(keys),linked=len(linked),remaining=len(keys-linked),
                  scanned_linked=len(linked&scans),shared=sum(len(refs.get(k,()))>1 for k in linked),
                  anchors=len(touched-queue))
@@ -59,6 +61,8 @@ def build(files, ids, owner, links, meta, queue, scans, scopes, rows, write, exp
     assert sum(t['linked'] for t in totals.values())==len(set(refs)&queue)
     write('split-remainders.tsv','file unresolved prior_unresolved functions',residual)
     fields='functions no_java queue linked remaining scanned_linked shared anchors extension harness integration extension-context harness-context integration-context'
+    fields+=' java_remaining rust_remaining'
+    assert all(t['java_remaining']+t['rust_remaining']==t['remaining'] for t in totals.values())
     write('function-progress.tsv','subsystem scope '+fields,([*k,*[t[f] for f in fields.split()]] for k,t in sorted(totals.items())))
     print('Functional map',len(names),'splits',len(rust),'Rust',len(set(refs)-rust),'Java including anchors,',len(set(refs)&queue),'queue IDs, no review credit')
 
