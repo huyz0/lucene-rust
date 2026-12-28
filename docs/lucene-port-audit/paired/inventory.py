@@ -129,11 +129,12 @@ def main():
         v=verification[r["slice"]]
         assert r["claim"] in v and r["reviewer"] in v, r["claim"]
     print("Independent claim checks",len(challenges),"across",len({r["slice"] for r in challenges}),"slices. No area closure.")
+    next_revisit={r['area']:r['revisit'] for r in areas}
     subject=Counter()
     for r in legacy:
         name=r['area']
         state='reopened'
-        if name.startswith('W041'):state='first-pass'
+        if name.startswith('W041') or next_revisit[name]=='initial paired read':state='first-pass'
         if name in {'IC01 hard deletes read','IC03 supplied-source miss'}:state='revisited'
         if name.startswith('PR1008-'):state='targeted'
         ps=[p for p in r['paths'].split(',') if p in files]

@@ -48,7 +48,7 @@ highlighter	harness	164	0	0	0	0	0	0	0	0	0
 highlighter	port	1561	0	0	0	125	0	0	0	0	0
 index	extension	697	0	0	0	0	367	0	0	0	0
 index	harness	1986	0	0	0	0	1967	0	0	0	0
-index	port	5689	1045	0	243	363	4782	1012	0	134	0
+index	port	5689	1065	0	286	300	4863	1041	0	181	0
 inference	harness	62	0	0	0	0	0	0	0	0	0
 inference	integration	230	0	0	0	0	0	0	0	0	0
 join	harness	55	0	0	0	0	55	0	0	0	0

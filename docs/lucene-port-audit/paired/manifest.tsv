@@ -532,3 +532,7 @@ writer86	primary	Writer updates merge middle and bridges
 open86	open86	Writer startup and metadata
 update86	update86	Writer batch replacement and direct changes
 merge86	merge86	Writer forced and planned merges
+fields87	primary	Field metadata schemas and construction
+open87	open86	Writer configuration and caller dispatch
+merge87	merge86	Rate limiter and disabled merge scheduling
+update87	update86	Binary numeric and sorted numeric overlay readers
