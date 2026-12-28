@@ -15,13 +15,27 @@ pub(super) fn verify_layer(
     disi: bool,
 ) -> Result<()> {
     use lucene_store::codec_util::{check_whole_file_footer, FOOTER_LENGTH};
+    check_layer(data, sci, suffix, version, disi)?;
+    check_whole_file_footer(data, data.len().saturating_sub(FOOTER_LENGTH))?;
+    Ok(())
+}
+
+/// What `Lucene90DocValuesProducer` checks as it opens a data file: the
+/// header (this segment's id and suffix), the version against the `.dvm`'s,
+/// and the footer's shape -- not the checksum over the whole file.
+pub(super) fn check_layer(
+    data: &[u8],
+    sci: &SegmentCommitInfo,
+    suffix: &str,
+    version: i32,
+    disi: bool,
+) -> Result<()> {
     if disi {
         doc_values::check_disi_header_footer(data, &sci.segment_id, suffix, version)?;
     } else {
         let actual = doc_values::check_data_header_footer(data, &sci.segment_id, suffix)?;
         check_version(version, actual, "dvd")?;
     }
-    check_whole_file_footer(data, data.len().saturating_sub(FOOTER_LENGTH))?;
     Ok(())
 }
 
@@ -121,7 +135,7 @@ pub fn open_overlay(
                 let original = &infos.fields[index];
                 if let Some(suffix) = field_per_field_component(original) {
                     layers.push(
-                        read_layer(source, sci, &files, &infos, index, &suffix, true)?
+                        read_layer(source, sci, &files, &infos, index, &suffix, Check::All)?
                             .ok_or_else(invalid)?,
                     );
                 }
@@ -140,8 +154,10 @@ pub fn open_overlay(
                 }
             }
             only.fields[0].doc_values_gen = gen;
-            layers
-                .push(read_layer(dir, sci, live, &only, 0, &component, true)?.ok_or_else(invalid)?);
+            layers.push(
+                read_layer(dir, sci, live, &only, 0, &component, Check::All)?
+                    .ok_or_else(invalid)?,
+            );
         }
     }
     let id = &sci.segment_id;

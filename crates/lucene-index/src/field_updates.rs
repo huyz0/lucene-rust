@@ -763,7 +763,46 @@ pub(crate) fn read_current_column(
     if let Some(column) = open_overlay(dir, sci, &infos.fields[index])? {
         return Ok(Some(column));
     }
-    read_layer(dir, sci, si_files, infos, index, per_field, false)
+    read_layer(dir, sci, si_files, infos, index, per_field, Check::Open)
+}
+
+/// [`read_current_column`] for a merge, which writes the values under a new
+/// checksum: whether the data's own is still to be verified
+/// (`DocValuesProducer.checkIntegrity`) is returned with it. Everything else
+/// is verified here -- an overlay's layers were before they were joined into
+/// one column, which has no footer.
+pub(crate) fn read_merge_column(
+    dir: &dyn Directory,
+    sci: &SegmentCommitInfo,
+    si_files: &[String],
+    infos: &FieldInfos,
+    index: usize,
+    per_field: &str,
+) -> Result<Option<(DocValuesMeta, Input, bool)>> {
+    if let Some((meta, data)) = open_overlay(dir, sci, &infos.fields[index])? {
+        return Ok(Some((meta, data, false)));
+    }
+    let column = read_layer(
+        dir,
+        sci,
+        si_files,
+        infos,
+        index,
+        per_field,
+        Check::AllButData,
+    )?;
+    Ok(column.map(|(meta, data)| (meta, data, true)))
+}
+
+/// How much of a column's files [`read_layer`] reads to check them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Check {
+    /// Headers, versions and the footers' shape.
+    Open,
+    /// Also the `.dvp`'s checksum; the caller verifies the `.dvd`'s.
+    AllButData,
+    /// Also every file's checksum, the skip index's included.
+    All,
 }
 
 fn read_layer(
@@ -773,7 +812,7 @@ fn read_layer(
     infos: &FieldInfos,
     index: usize,
     per_field: &str,
-    verify: bool,
+    check: Check,
 ) -> Result<Option<(DocValuesMeta, Input)>> {
     let field = &infos.fields[index];
     let field_number = field.number;
@@ -808,9 +847,11 @@ fn read_layer(
             })?;
         let (version, mut meta) =
             doc_values::parse_meta(&meta_bytes, &sci.segment_id, &suffix, &only)?;
-        if verify {
+        if check == Check::All {
             overlay::verify_layer(&data_bytes, sci, &suffix, version, false)?;
             overlay::verify_sidecars(dir, sci, si_files, &meta_name, &suffix, version)?;
+        } else {
+            overlay::check_layer(&data_bytes, sci, &suffix, version, false)?;
         }
         if doc_values::has_disi_file(version) {
             let disi_name = generation_file_name(&sci.segment_name, gen, per_field, "dvp");
@@ -822,7 +863,9 @@ fn read_layer(
                     gen,
                     ext: "dvp",
                 })?;
-            if verify {
+            if check == Check::Open {
+                overlay::check_layer(&disi_bytes, sci, &suffix, version, true)?;
+            } else {
                 overlay::verify_layer(&disi_bytes, sci, &suffix, version, true)?;
             }
             meta.attach_disi(doc_values::DisiBytes::new(std::sync::Arc::new(disi_bytes)));
@@ -866,9 +909,11 @@ fn read_layer(
     let data_bytes = dir.open(data_name)?;
     let (version, mut meta) =
         doc_values::parse_meta(&meta_bytes, &sci.segment_id, per_field, infos)?;
-    if verify {
+    if check == Check::All {
         overlay::verify_layer(&data_bytes, sci, per_field, version, false)?;
         overlay::verify_sidecars(dir, sci, si_files, meta_name, per_field, version)?;
+    } else {
+        overlay::check_layer(&data_bytes, sci, per_field, version, false)?;
     }
     if doc_values::has_disi_file(version) {
         let disi_name = si_files
@@ -882,7 +927,9 @@ fn read_layer(
                 suffix: per_field.to_string(),
             })?;
         let disi_bytes = dir.open(disi_name)?;
-        if verify {
+        if check == Check::Open {
+            overlay::check_layer(&disi_bytes, sci, per_field, version, true)?;
+        } else {
             overlay::verify_layer(&disi_bytes, sci, per_field, version, true)?;
         }
         meta.attach_disi(doc_values::DisiBytes::new(std::sync::Arc::new(disi_bytes)));
