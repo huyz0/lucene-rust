@@ -238,6 +238,7 @@ Skills are the process source of truth; `docs/` has the deep-dives.
 | Task | Skill |
 |------|-------|
 | Starting or resuming multi-step work, choosing tests, or preparing a gate run | [`development-speed`](.agents/skills/development-speed/SKILL.md) |
+| Repeating commands, batching source reads, monitoring jobs or reducing token use | [`agent-efficiency`](.agents/skills/agent-efficiency/SKILL.md) |
 | Crates / module boundaries / where code belongs | `architecture` |
 | Starting to port any Java class/format/algorithm, or deciding an area is done | `port-workflow` |
 | New decoder for a Lucene file format | `differential-testing` |
