@@ -1664,6 +1664,114 @@ j-iw-tragic	15706,15871-15874,15877-15878,15921,15924		unresolved	IndexWriter:62
 j-iw-validate-directory	15907		unresolved	IndexWriter:6954 requires original directory identity. Segment name and generation alone insufficient.
 j-iw-wait	15865	63668,63726,67097	partial	IndexWriter:5986 monitor wait vs merge and flush waits and scheduler sync. No single interchangeable wait primitive.
 j-iw-write-some	15714	65816,66146-66147	partial	IndexWriter:810 selects pooled DV work under RAM pressure. Writer:10841 and write_pending_try_changes drain updates, selection policy unresolved.
+j-join53a-both-access	29515,29517-29518	75915	partial	Both public clause fields exposed through children.
+j-join53a-both-api	29524,29528		unresolved	No supplier top-level scoring callback or scorer child tree located.
+j-join53a-both-cache	29525		unresolved	Delegation in segment_cacheable.rs:89 outside residual ID set.
+j-join53a-both-cost	29523	74910	partial	Cost on constructed scorer instead of lazy supplier.
+j-join53a-both-default	29514	77608	partial	Constructor requires explicit child limit.
+j-join53a-both-hash	29545	78930	partial	Parent key, limit and nested clauses in structural hash.
+j-join53a-both-match	29526	78241	partial	Combined child and parent leaf matches.
+j-join53a-both-rewrite	29541		unresolved	No dedicated dual clause rewrite located.
+j-join53a-both-weight	29519	74901	partial	Direct scorer assembly instead of weight object.
+j-join53a-down-access	29627,29629	75915	partial	Public parent and child traversal API.
+j-join53a-down-api	29633,29635,29646		unresolved	No dedicated unknown-count override, child scorer tree or rewrite located.
+j-join53a-down-hash	29650	78930	partial	Structural parent clause and filter hash.
+j-join53a-down-weight	29630	74884	partial	Parent scorer and mask assembled directly.
+j-join53a-dv-iterator	29733,29738-29739,29744,29750-29751,29754-29755,29757,29759-29760,29763		unresolved	Parent doc ID, iterator, skip and cost methods not located on random-access sort path.
+j-join53a-dv-num	29745-29746,29752	77754,77758-77759,77765	partial	Numeric parent selection via leaf column and fold.
+j-join53a-dv-parent	29756	77754,77758	partial	Leaf block context supplies parent and child masks.
+j-join53a-dv-sort	29732,29740	77754,77758-77759,77767	partial	Parent sorted values via leaf column and per-document selection.
+j-join53a-plain	29575-29578,29580,29582	77648-77653,77683	partial	Single and multivalue collection, score mode and terms transfer.
+j-join53a-points	29546	77698	partial	Validate sorted packed points, widths and scores.
+j-join53a-points-display	29563-29564	77686,77700	partial	Numeric rendering and scored point display.
+j-join53a-points-identity	29560-29562	77701,78930	partial	Query equality and structural hash.
+j-join53a-points-meta	29547,29555,29565		unresolved	No corresponding dedicated visitor, weight cache flag or RAM methods located.
+j-join53a-score-build	29583	77679,77683	partial	Collected terms and scores attached during join creation.
+j-join53a-score-display	29584	77681	partial	Scored terms formatting.
+j-join53a-score-identity	29586-29588	77682,78930	partial	Query equality and structural hash.
+j-join53a-score-meta	29585,29589,29593		unresolved	No dedicated field visitor, RAM estimator or per-weight cache method located.
+j-join53a-scored-init	29610,29614-29615,29617,29620,29622	77655-77657,77683	partial	Scoring mode and multiplicity determine collector behavior.
+j-join53a-scored-results	29611-29612,29619,29624	77662	partial	Finish term scores including averages.
+j-join53a-scored-score	29613,29625	77663,77665	partial	Collector mode with score supplied on collect.
+j-join53a-scored-sv	29616,29618	77660,77665	partial	Single value score accumulation including average.
+j-join53a-seek	29572-29574	77672-77678	partial	Ordered term cursor and seek transitions.
+j-join53a-single-cache	29511		unresolved	Never cacheable in segment_cacheable.rs:58, outside residual ID set.
+j-join53a-single-hash	29496	78930	partial	Structural hash of parent filter, parent ID and child.
+j-join53a-single-rewrite	29499		unresolved	No specific child rewrite and rebuild located.
+j-join53a-single-visit	29498	75915	partial	Exposed child traversal, visitor protocol separate.
+j-join53a-sort-hash	29727		unresolved	Dedicated sort-field hash unlocated.
+j-join53a-terms-build	29602	77671,77683	partial	TermSetSource in blended constant score query.
+j-join53a-terms-display	29606	77669	partial	Term set formatting.
+j-join53a-terms-enum	29604	77678	partial	Seeking term set enumerator.
+j-join53a-terms-identity	29607	77670	partial	Term source equality.
+j-join53a-terms-meta	29603,29605,29608-29609		unresolved	Dedicated visit, count, hash and accounting methods unresolved for blended wrapper.
+j-join53a-up-access	29652,29654	75915	partial	Child field exposed through traversal.
+j-join53a-up-api	29660,29663,29677,29699		unresolved	Supplier marker, count override, scorer child tree and rewrite unresolved.
+j-join53a-up-cost	29659	74865	partial	Cost exposed after scorer construction.
+j-join53a-up-hash	29703	78930	partial	Structural hash includes child and filter, omits mode.
+j-join53a-up-match	29662	78241	partial	Extended fallback to codec_matches, parent confirmation unresolved.
+j-join53a-up-weight	29655	74854-74856	partial	Child configuration and direct scorer construction.
+j-join53b-29356	29356-29358	77648,77652,77655,77664	partial	Leaf function supplied to base collector vs concrete per-leaf setup.
+j-join53b-29359	29359-29360	77652,77664	parallel	Sorted and sorted-set DV access in both term collector variants.
+j-join53b-29361	29361-29362	77649,77662	parallel	Collected terms and score arrays returned through ownership transfer.
+j-join53b-29363	29363,29374	77648,77655,77683	parallel	Single and multi-value collector selection with score mode dispatch.
+j-join53b-29364	29364-29373		unresolved	Diagnostic printing decorator around sorted-set iterator and dictionary.
+j-join53b-29375	29375-29378	77649,77651-77653,77683	partial	Scoreless collector used directly instead of generic wrapper.
+j-join53b-29379	29379		unresolved	Unsupported score access on scoreless wrapper.
+j-join53b-29380	29380-29381	77711-77712,77714	parallel	Manager configuration and collector creation.
+j-join53b-29382	29382-29385	77716-77718	parallel	Bind leaf ordinals and collect without scoring.
+j-join53b-29386	29386	77713	parallel	Union partial membership bitsets.
+j-join53b-29387	29387	77707,77710,77718	parallel	Translate ordinal if needed and set membership bit.
+j-join53b-29388	29388	77704,77729,77732	partial	Query assembled by factory or scoreless conversion with Rust leaf identity.
+j-join53b-29389	29389	79474	parallel	Default extended query leaf visitation.
+j-join53b-29391	29391-29392	77728	parallel	Query equality and membership representation.
+j-join53b-29393	29393	78930,79089	parallel	Structural clause hash dispatch and ordinal membership branch.
+j-join53b-29394	29394	77727	partial	Rust debug rendering includes additional identity.
+j-join53b-29395	29395		unresolved	Query retained memory accounting.
+j-join53b-29396	29396	75192	partial	Weight state folded into leaf scorer construction.
+j-join53b-29399	29399	80887	parallel	Segment cache explicit global ordinal exclusion.
+j-join53b-29408	29408	77721-77722	parallel	Collector initialization and ordinal count limit.
+j-join53b-29409	29409-29410	77719-77720	parallel	Membership with optional count bounds and score lookup.
+j-join53b-29411	29411-29412	77721,77726	parallel	Score mode dispatch for initial values and accumulation.
+j-join53b-29413	29413-29414	77724-77725	parallel	Leaf preparation and score requirements.
+j-join53b-29415	29415-29420	77706-77707,77725-77726	partial	Mapped and segment ordinal paths combined, score passed directly.
+j-join53b-29421	29421-29426	77631-77632,77721,77726	parallel	Min and max initial values and updates.
+j-join53b-29427	29427-29433	77634-77635,77720-77721,77726	parallel	Sum and average updates, initialization and final division.
+j-join53b-29434	29434-29443	77720-77721,77724-77726	partial	No-score collector and count-only paths folded into score mode branches.
+j-join53b-29444	29444-29446	77641-77643,77720-77721,77726	parallel	Lazy blocked scores initialization, writes and reads.
+j-join53b-29447	29447-29449	77641-77643,77719-77721,77726	parallel	Lazy blocked occurrence counts, update and lookup.
+j-join53b-29450	29450	77704,77732	partial	Scored query assembly and leaf identity in global join factory.
+j-join53b-29451	29451	79474	parallel	Default extended query leaf visitation.
+j-join53b-29453	29453-29454	77731	parallel	Scored ordinal query equality.
+j-join53b-29455	29455	78930,79089	parallel	Structural clause hash with scored ordinal branch.
+j-join53b-29456	29456	77730	partial	Rust debug rendering includes collection pointer.
+j-join53b-29457	29457		unresolved	Scored query retained memory accounting.
+j-join53b-29458	29458	75193	partial	Scored weight state folded into leaf scorer assembly.
+j-join53b-29461	29461	80887	parallel	Explicit exclusion from segment cache.
+j-join53b-29462	29462	75193,77041	partial	No specialized count on Java weight vs searcher count and no-score execution.
+j-join53b-29471	29471		unresolved	Private JoinUtil utility constructor.
+j-join53b-29472	29472,29489	77649,77662,77683	parallel	Term join entry point, search source and build scored or scoreless query.
+j-join53b-29473	29473	77690,77694,77698,77702	parallel	Numeric join source collection, sorted point preparation and target query selection.
+j-join53b-29474	29474-29477	77693,77695-77697	partial	Multi-value numeric leaf collection with direct score argument.
+j-join53b-29478	29478		unresolved	Numeric collector document-order assertion.
+j-join53b-29479	29479-29482	77692,77695-77697	partial	Single-value collection including missing zero and direct score argument.
+j-join53b-29483	29483-29486	77684-77685,77694,77702	partial	Four numeric point encoders over sorted entries vs streaming next.
+j-join53b-29487	29487-29488	77686,77700	partial	Numeric rendering helper and scored display, plain point query display open.
+j-join53b-29490	29490	77732	partial	Default global ordinal bounds overload vs explicit min and max parameters.
+j-join53b-29492	29492-29493	77692-77694	parallel	Numeric join per-key score retrieval and aggregation callbacks folded into collector.
+j-join53c-29292	29292	75176,75179,75186	partial	Base global ordinal scorer wiring.
+j-join53c-29300	29300		unresolved	Private utility constructor.
+j-join53c-29310	29310		unresolved	Private index-check utility constructor.
+j-join53c-29317	29317-29319		unresolved	Byte query formatting and equality require parent filter identity.
+j-join53c-29325	29325-29327		unresolved	Float query formatting and equality require parent filter identity.
+j-join53c-29328	29328-29331	82740	partial	Exact scoring groups matching sibling vectors by parent boundary.
+j-join53c-29332	29332-29335	82731,82738-82739	partial	Diversified collector initialization, child admission and competitive score.
+j-join53c-29336	29336		unresolved	Collector diagnostic text.
+j-join53c-29337	29337-29338	82724,82730,82732	partial	Result count and heap draining.
+j-join53c-29339	29339-29341,29347	82723-82724	partial	Cached heap root, length and storage.
+j-join53c-29342	29342-29344	82725-82727	partial	Parent lookup, insert and improvement.
+j-join53c-29345	29345-29346,29348-29351	82722,82725,82728-82730	partial	Heap repair, order, tie handling and uncached drain.
+j-join53c-29352	29352-29355	82745-82748	partial	Standard and optimistic per-leaf collector construction via shared vector dispatch.
 j-keep-last-init	16089	63848-63849	partial	KeepOnlyLastCommitDeletionPolicy construction vs deletion_policy:126 unit policy callbacks.
 j-ku43-base-args	3322	44439,44756,49015	partial	factory:156–178,180–186 macro expands base option handling and unknown rejection. No standalone Rust method ID.
 j-ku43-base-create	3324	48872	partial	factory:172–175,180–186 macro builds stream via linked constructor.
@@ -1826,6 +1934,21 @@ j-lwc-soft-field	16190	52617,65879	parallel	LiveIndexWriterConfig:462 soft-delet
 j-lwc-warmer	16168	65182,66140	partial	LiveIndexWriterConfig:275 getter vs lifecycle:168 warmer setter and writer:10550 use on merge. No live getter inferred.
 j-lz4-preset-object	11318,11322,11325-11326,11329	51938-51939,51942	partial	Instances, clone and release vs preset routines. Scratch ownership open.
 j-mapped-postings-advance	16251,16257		unresolved	MappingMultiPostingsEnum:93,145 unsupported advance and summed costs. merge.rs:3089 mapping lacks that cursor interface.
+j-memory54-31091	31091-31092,31095-31096,31100	78336	partial	Java chained slice allocation, writer and reader state vs flat occurrence grouping.
+j-memory54-31179	31179	78248-78250,78294-78298	partial	Prepare byte ordinal order and sorted set views.
+j-memory54-31180	31180	78248-78250,78291-78293	partial	Sort numeric rows before cursor access, compare EX274.
+j-memory54-31197	31197		unresolved	Explicit null skipper for single doc. Check inherited default.
+j-memory54-31201	31201-31202	78323-78324	partial	Java empty nearest search hooks distinct from vector access.
+j-memory54-31203	31203		unresolved	No-op integrity hook.
+j-memory54-31205	31205-31206,31217	78313-78315,78374-78375	partial	MemoryFields enumeration and nonempty count vs field registry and terms lookup.
+j-memory54-31229	31229	78274	partial	Slow impacts wrapper over one-doc postings. Adapter open.
+j-memory54-31245	31245-31251	78299-78300,78302-78308	partial	Single-cell point tree navigation, bounds and count.
+j-memory54-31267	31267		unresolved	Reader close hook vs ownership.
+j-memory54-31276	31276	78362,78392-78393	partial	Reset posting index arrays vs document state and hash lifetime.
+j-memory54-31277	31277-31281	78323,78349	partial	Float value access, dimension and iterator missing per EX288.
+j-memory54-31282	31282-31285		unresolved	Float similarity scorer, iterator and copy unavailable on rejected vector fields.
+j-memory54-31286	31286-31290	78324,78349	partial	Byte value access, dimension and iterator missing per EX288.
+j-memory54-31291	31291-31294		unresolved	Byte similarity scorer, iterator and copy unavailable on rejected vector fields.
 j-merge-state-abort	16360	65888,67006	partial	MergeState:247 checks OneMerge vs index_writer:1974 and rate limiter:323 cancellation outside state.
 j-merge-state-assembly	16364	66543,66595,66615	partial	MergeState:291 parallel arrays vs merge.rs:733 sources, options and maps passed separately.
 j-mid45-60-fields-read	4978-4980,4982,4984		unresolved	Read field metadata and decode doc values type and index option bytes.
@@ -1920,6 +2043,50 @@ j-mid45-87-lz4-mode	5481-5484		unresolved	LZ4 mode factories and display.
 j-mid45-87-lz4-read	5485-5487	51934,51941-51942	partial	Shared preset LZ4 length table and range decode only. No 87 codec routing.
 j-mid45-87-lz4-write	5489-5491	51926,51938-51939	partial	Shared dictionary, length framing and LZ4 blocks only. Check dictionary cap separately.
 j-mid45-87-stored	5511-5515		unresolved	Select legacy compression format by mode, create reader and refuse writes.
+j-misc55b-31298	31298,31300	93454	parallel	GetTermInfo CLI arguments and inline usage in tools.
+j-misc55b-31299	31299	93455	parallel	Open reader and print requested term frequencies.
+j-misc55b-31301	31301-31302	93457	parallel	HighFreqTerms CLI and inline usage in tools.
+j-misc55b-31309	31309	93459-93460	partial	Parse merge options and resolve supported policy classes vs reflection.
+j-misc55b-31310	31310	93461	parallel	IndexMergeTool main in tools.
+j-misc55b-31323	31323	67921	partial	Lossy term text accessor only, composite statistics display open.
+j-misc55b-31334	31334,31336-31337,31339	68025	partial	Resolve lazy field, reader, indexing type and token stream delegation open.
+j-misc55b-31356	31356	67952,67954,67956	partial	Parent-aware splitting and swaps, structural assertion open.
+j-misc55b-31371	31371-31372	67947,67950	partial	Borrow shared in-memory term slices with scratch pool vs cloned and closed inputs.
+j-misc55b-31388	31388-31389	67942,67947	partial	In-memory u32 term lists vs monotonic serialization and decoding.
+j-misc55b-31390	31390-31394	67942	partial	Prefix offsets and direct fill bypass bucket flush, reset and file pointer encoding.
+j-misc55b-31395	31395-31401	67942-67943	partial	Two posting scans and per-document cursors replace external bucket sorter and consumers.
+j-misc55b-31402	31402-31403	67942-67943	partial	Posting callback and scan completion vs long consumer lifecycle.
+j-misc55b-31408	31408	67969	partial	Decorate existing merge spec, per-reader wrapper forwarding open.
+j-misc55b-31431	31431-31432		unresolved	Core and reader cache delegation on filtered codec reader.
+j-misc55b-31434	31434	93467	parallel	Segment listing, deletion and copy CLI in tools.
+j-misc55b-31441	31441	93469-93470	partial	Multi-pass splitter CLI and input index existence check.
+j-misc55b-31446	31446-31447,31454-31455		unresolved	Fake delete wrapper close and cache identity hooks.
+j-misc55b-31448	31448	67992	partial	Per-leaf masks vs explicit wrapped sequential subreaders.
+j-misc55b-31466	31466-31467		unresolved	PK filtered reader core and reader cache helpers.
+j-misc55b-31480	31480	68128-68129	partial	ScoreDocKey exposes key as public field used in eviction and ranked results.
+j-misc55b-31481	31481	68129	partial	Result hit derives Debug, custom formatted representation open.
+j-misc55b-31540	31540,31542	68118-68119	parallel	Both leaf branches ignore scorer, Rust requests no scores.
+j-misc55b-31554	31554	68144	partial	Wrapped clause accessor, direct visitor forwarding open.
+j-misc55b-31555	31555	68143	partial	Derived equality includes description, Java compares inner query.
+j-misc55b-31556	31556	68146	partial	Rewrite returns inner clause, no direct weight implementation on wrapper.
+j-misc55b-31557	31557		unresolved	Human-readable wrapper hash.
+j-misc55c-31578	31578-31579		unresolved	Delegate path and explicit open state checks.
+j-misc55c-31581	31581	68176-68177	partial	Input threshold helper only, macro forwards open without direct access.
+j-misc55c-31583	31583-31584		unresolved	Close and JDK direct option availability.
+j-misc55c-31585	31585-31591		unresolved	Aligned output, dump, checksum, tail truncation and channel close missing.
+j-misc55c-31592	31592-31599		unresolved	Direct input buffer setup, seek, length and lifecycle missing.
+j-misc55c-31600	31600-31608		unresolved	Direct primitives, refill and bulk reads absent.
+j-misc55c-31609	31609-31610		unresolved	Direct channel cloning and slicing absent.
+j-misc55c-31616	31616	68171-68172	partial	RAF wrapper delegates input via macro.
+j-misc55c-31617	31617-31622		unresolved	Shared random access input, close, clone, slices and length.
+j-misc55c-31623	31623-31625		unresolved	Synchronized RAF reads, seek and descriptor validity.
+j-misc55c-31628	31628	67910-67911	partial	Generic output type rather than instance parameter.
+j-misc55c-31635	31635,31637	52975-52976,67917-67918	partial	Inherited FST skip through decoding vs explicit element skipping.
+j-misc55c-31641	31641		unresolved	List output type display.
+j-misc55c-31643	31643		unresolved	List RAM accounting.
+j-misc55c-31645	31645-31646	67897-67898	partial	Const generic sharing flag vs singleton selection.
+j-misc55c-31654	31654-31655		unresolved	Output assertion helpers, check type constraints.
+j-misc55c-31659	31659		unresolved	Two integer output RAM accounting.
 j-mo43-factory	3646	49181	partial	Typed construction vs no-arg SPI throw.
 j-mo43-tags-copy	3659-3660	43928,43930,43946	partial	Dynamic attribute clone and copy vs rebuilding tag builders.
 j-mo43-tags-get	3650	49195	partial	Public tags field filter context. No getter declaration.

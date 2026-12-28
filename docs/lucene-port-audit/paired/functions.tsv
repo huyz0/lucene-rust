@@ -503,6 +503,72 @@ a52-tests	62076-62077		Lone surrogate tests.
 a52-text	62069-62075	28564-28570	Text fragment scoring, adjacent merge and display.
 a52-weight	61996-62000	28929-28934	Earlier simplified path uses passage scoring formulas.
 a52-wtests	62816-62818		Memoized boundary walk tests.
+a53-both	74900-74901	29516,29522,29527	Construct both scorers and initialize child cap.
+a53-both-advance	74907-74910	29529-29532,29534,29537	Per-parent limit, stepping, advance and cost.
+a53-both-align	74904-74906	29531-29533,29535	Align iterators and cache scores on landing.
+a53-both-parent	74902-74903	29536-29537,29540	Validate parent and expose doc pair.
+a53-both-score	74911-74912	29538-29539	Combined score and bound.
+a53-boundaries	74844-74846	29667,29690,29697	Previous and next set bits and bounds with one-past convention.
+a53-bulk	74873-74874	29690-29692	Clip scoring window to whole blocks and test completion.
+a53-bulk-fold	74879-74880	29687-29688,29695,29697-29698	Transition parent, aggregate child hits and flush.
+a53-bulk-forward	74875-74878	29690,29693-29696	Pass through unsized collector and threshold signals.
+a53-bulk-prune	74881-74883	29653,29694,29696	Mode-gated competitive threshold propagation.
+a53-down	74884	29628,29631,29634	Construct parent scorer and child iterator.
+a53-down-advance	74887-74890	29636-29640,29642	Iterate or skip children of matched parents.
+a53-down-parent	74885-74886	29641,29645	Validate and expose parent.
+a53-down-score	74891-74892	29643-29644	Parent score and upper bound.
+a53-explain	74913-74915	29501,29520,29632,29661,29685-29686	Block join explanation dispatch and recursive clause context.
+a53-overlap	74853	29684,29697	Reject child-parent collision.
+a53-parents	74842-74843	29299,29656	Resolve parent producer against leaf segment.
+a53-scores	74847-74852	29672-29675	Double accumulator with Java min and max special values.
+a53-single	74893	29500,29502	Locate parent segment and child interval.
+a53-single-advance	74894-74897	29503-29507,29510	Clip exact child iterator to interval.
+a53-single-score	74898-74899	29508-29509	Child score and bound.
+a53-up	74856,74858	29656-29657,29664,29669,29676	Assemble parent approximation, optional confirmation and scorer.
+a53-up-advance	74859,74862-74865	29665-29668,29678,29680	Advance via block boundaries and expose parent position and cost.
+a53-up-bulk	74857	29658,29689	Select child bulk scorer for scored joins.
+a53-up-check	74866-74868	29669-29671,29679	Confirm child matches for candidate parent.
+a53-up-prune	74870-74872	29682-29683	Score bound and competitive threshold forwarding.
+a53-up-range	74861	29685	Explain current child range.
+a53-up-score	74860,74869	29681,29684	Accumulate matching children of current parent.
+a53-weight	74854-74855	29653	Scoreless child rewrite, mode and boost.
+a55-account	68135-68136	31558-31559	Initial bitset and RAM charge formula.
+a55-accumulate	68047-68051	31488-31489,31491-31493	Value availability, counters and field.
+a55-base	68040-68046	31484-31487,31490	Stats state and implementation hooks.
+a55-bits	68137-68139	31559-31561,31563	Global hit-indexed growth and high-water mark instead of leaf-relative range.
+a55-bits-manager	68140-68141	31564-31565	Shared tracker and collector creation.
+a55-bits-reduce	68142	31562-31563,31566	Merge global zero-based ranges up to highest match.
+a55-bytes-fold	68097	31529,31533,31537	Copy extrema from borrowed bytes.
+a55-bytes-merge	68096,68106,68115	31490	Shared byte stats reduction.
+a55-bytes-results	68099-68100,68108-68109	31494-31495	Byte extrema access.
+a55-display	68147	31553	Description rendering.
+a55-diverse	68126	31468-31469	Global and per-key queues with key callback.
+a55-diverse-hit	68130-68131	31470,31474-31476,31479	Global doc and score supplied to collector.
+a55-diverse-manager	68132-68134	31482-31483	Construct slices and greedily enforce key quotas after sorting.
+a55-diverse-results	68129	31471	Ranked hits and total.
+a55-double	68062-68066	31508-31509,31511,31525-31526,31528	Double bit decoding and arithmetic.
+a55-insert	68127-68128	31469,31472-31473	Per-key replacement, global competition and eviction cleanup.
+a55-leaves	68038-68039	31539	Locate global hits in reader list instead of leaf callback.
+a55-long	68057-68061	31504-31505,31507,31521-31522,31524	Long conversion, addition, ordering and zero.
+a55-many	68082,68090-68093	31512-31514,31521,31525	Sorted numeric setup and positioning.
+a55-many-merge	68095	31520,31524,31528	Combine moments using value counts and typed sums.
+a55-many-results	68083-68089	31494-31495,31515-31519,31523,31527	Multi-value count, sum and moments.
+a55-many-update	68094	31522,31526	Iterate all values per matching document.
+a55-numeric	68069,68076-68079	31496-31498,31504,31508	Numeric statistics setup and leaf positioning.
+a55-numeric-merge	68081	31503,31507,31511	Combine moments and typed sums.
+a55-numeric-results	68070-68075	31494-31495,31499-31502,31506,31510	Numeric extrema, sum, mean and dispersion.
+a55-numeric-update	68080	31505,31509	Single numeric online moments.
+a55-operations	68052-68056,68067-68068	31505,31509,31522,31526	Shared comparison and arithmetic for typed accumulation.
+a55-order	68123-68124	31478	Competitive score and doc tie order.
+a55-overflow	68125	31472,31477-31478	Bounded BTreeSet instead of ScoreDocKeyQueue.
+a55-readable	68143-68145	31549-31551	Debug query construction and access.
+a55-rewrite	68146	31552	Unwrap inner query.
+a55-set	68107,68110-68114	31534-31537	Sorted set values and extrema accumulation.
+a55-sorted	68098,68101-68105	31530-31533	Sorted leaf values and extrema accumulation.
+a55-stats-collector	68116-68117,68119	31538,31544-31545	Score-free stats collector and deferred error reporting.
+a55-stats-hit	68118	31539,31541,31543	Cached leaf, accumulate or add missing.
+a55-stats-manager	68120-68122	31546-31548	Stats factory and reduction.
+a55-tests	68148-68149		Eviction and missing-leaf tests.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -1127,6 +1193,94 @@ b52-verbatim	62167-62168	28669-28673	Verbatim value and skip remaining factories
 b52-visitor	61843-61846	28496,28498-28501	Term decoding, field selection and boost visitor.
 b52-weighted	61832-61839	28599-28603,28605,28641-28642	Position sensitivity, term weight, span membership and updates.
 b52-windows	62117-62119	28761,28763-28764	Marker splitting, fallback passage and overlap test.
+b53-accept	75177,75184-75185	29402-29403,29406-29407,29465-29466,29469-29470	Membership, score retrieval and two-phase verification cost.
+b53-bit-score	75164-75165	29551-29552,29596-29597	Shared score lookup with boost and maximum bound.
+b53-bit-test	75195	29554,29599	Bitset scorer walk fixture.
+b53-both-build	77608-77609	29512-29513	Parent and child query construction, child limit and combiner options.
+b53-both-display	77610	29542	Parent and child query display.
+b53-both-equality	77607,77611	29543-29544	Combiner name in equality vs Java operator equality.
+b53-child	77600-77602	29626,29647-29649	Parent to child query construction, display and equality.
+b53-column	75191	29398,29460	Materialized target column path vs approximation-driven ordinal scorers.
+b53-column-test	75197	29398,29460	Reuse of target ordinal column with scores and deletions.
+b53-combine	77606	29512-29513,29538	Default addition and custom parent child score combination.
+b53-contains	75166	29554,29599	Direct random membership over bitset used by both streams.
+b53-explain	75194	29397,29459,29549,29591	Term, point and ordinal join explanations.
+b53-iterator	75160-75163	29553-29554,29594,29598-29599	Shared bitset iteration, doc identity and cost for both join types.
+b53-leaf	75190	29398,29460	Resolve leaf index for segment-to-global mapping.
+b53-max	75159	29550,29592	Derive target leaf size for dense point and term buffers.
+b53-mode	77595	29686	Render score mode name for explanation, implicit Java enum display.
+b53-ordinal-batch	75188-75189	29296-29298,29402,29465	Batch constant-score approximations and otherwise verify individually.
+b53-ordinal-iterator	75179-75183	29295-29298	Approximation navigation and two-phase exposure.
+b53-ordinal-score	75186-75187	29293-29294	Current ordinal score and upper bound.
+b53-parent	77597-77599	29651,29700-29702	Child to parent query construction, display and equality.
+b53-point-cursor	75169-75170	29556,29558-29559	Packed point and score cursor state.
+b53-point-test	75196	29558-29559	Merge visitor progression fixture.
+b53-point-visit	75171-75173	29557-29559	Range pruning and forward merge of query points with document values.
+b53-point-weight	75174-75175	29548,29550	Point intersection, validation and dense score iterator setup.
+b53-producer	77596	29495,29544,29649,29702	Parent bitset producer comparison shared by query equality methods.
+b53-scored	75193	29452,29460,29463-29464,29467-29468	Build scored ordinal scorer and conditional no-score fallback.
+b53-siblings	77603-77605	29494-29495,29497	Single parent document child query construction, display and equality.
+b53-term-fill	75167	29594-29595,29600-29601	Fill target postings and apply first-match or overwrite semantics.
+b53-term-weight	75168	29590,29592	Term scorer construction and no-score fallback.
+b53-translate	75176,75178	29398,29402,29460,29465	Up-front segment ordinal translation heuristic vs per-match global lookup.
+b53-unscored	75192	29390,29398,29400-29401,29404-29405	Build unscored global ordinal scorer with or without ordinal map.
+b55-add	67973	31415	Added reader merges treated as forced.
+b55-bias	67955	31367	Bias from partition frequencies.
+b55-binary	68003,68006-68007	31416-31417	Binary DV key lookup and selected documents.
+b55-boundary	67952	31355	Parent lookup for partition boundaries.
+b55-compound	67980-67981	15313-15316	Delegate compound ratio and size configuration.
+b55-config	67929-67936	31341-31347	Reorderer defaults and graph partition, vocabulary and budget settings.
+b55-config-test	67962	31342-31346	Invalid settings fixture.
+b55-delegate	67975-67977	15311-15312,15321	Delegate compound choice, segment size and flush ceiling.
+b55-delete	68002	31426-31427	Apply deleted document selector across output segments.
+b55-deletes	67978-67979	15318-15319	Delegate deleted segment retention and merge counts.
+b55-digits	68017	31436	Size grouping format fixture.
+b55-doc-budget	67944	31385	Document RAM estimate.
+b55-error	67982		Convert index errors for misc utilities.
+b55-error-test	67989		Error message preservation fixture.
+b55-errors	67927-67928	31340	Reorder error display and conversion including RAM exhaustion.
+b55-extract	68004-68005	31418-31419	Derive deleted keys and per-segment live keys.
+b55-files	68010-68011	17006-17007,31436,31439	Compute segment file sets and byte totals for listing and copying.
+b55-finalize	68001	31423	Match output segments to selector order.
+b55-find	67970-67972	31411-31413	Natural, forced and deletion merge dispatch.
+b55-flush	67974	31414	Full flush merge dispatch.
+b55-forward	67942	31374-31376,31382	Two-pass contiguous in-memory term IDs vs temporary posting inversion.
+b55-frequency	67953	31354	Count partition term frequencies.
+b55-live	67984	31451,31463	Capture segment live masks for both splitters.
+b55-locate	67988	31463	Map global hit to local segment and ID vs leaf-local mask.
+b55-locate-test	67990-67991	31463	Segment boundaries, empty reader and invalid document fixtures.
+b55-log	67948-67949	31387	Approximate base-two logarithm and lookup table.
+b55-log-test	67960	31387	Approximate log fixture.
+b55-lookup	67947	31368-31370	Forward-index document term slice vs seek and decode.
+b55-map	67939-67940	31377-31380,31382,31384	Permutation setup, recursion threshold and bidirectional document map.
+b55-map-test	67961	31377,31382	Compare forked and serial maps.
+b55-matches	67985-67987	31461,31463	Collect query hits without scores for document masks.
+b55-merge-config	67966-67968	31404-31406	Policy wrapper and natural merge thresholds.
+b55-merge-info	67964	31410	Reordering diagnostic metadata.
+b55-merge-map	67963	31409	Reorder above minimum size, handle insufficient RAM.
+b55-merge-root	67965	31409	Forward optional block root marker during reorder.
+b55-middle	67994	31459-31460	Build exclusive upper bound from midpoint term.
+b55-multi	67992	31440,31442-31445,31449-31453	Sequential or interleaved partition using masks vs fake deletes.
+b55-parents	67945	31382	Collect parent marker bits from numeric values.
+b55-pivot	67958-67959	31358-31359,31361-31362	Pivot bias and document tie breaking.
+b55-pk	67995-67996	31461-31465	Split by complementary live and matching masks with filtered writes.
+b55-postings	67943	31373,31386	Filter terms, check per-thread budget and visit postings.
+b55-query	67993	31456,31458	Configure query-based primary key split.
+b55-reader	67941	31381	Reorder codec reader with computed map.
+b55-rearranger	67998-67999	31420-31422	Input, output and selector initialization with orchestration.
+b55-recursive	67954	31349-31353,31355	Partition recursively, restore document order and fork work.
+b55-remove	68012-68013	31437-31438	Segment lookup and removal.
+b55-root	67937-67938,67946	31382	Optional block root marker fallback beyond field metadata.
+b55-scratch	67950-67951	31348,31383	Pool frequency scratch vs thread-local allocation.
+b55-select	67997	31433	Document selector bitset contract.
+b55-selected	68000	31424-31425,31428-31430	Build one output segment per selector using filtered live masks.
+b55-shuffle	67956	31357,31365-31366	Parallel bias computation and selection.
+b55-spec	67969	31407	Decorate selected merge specifications by forced or natural size.
+b55-split	68014	31439	Copy selected segments to target.
+b55-splitter	68008-68009,68016	31435-31436	Open segment metadata and list formatted sizes.
+b55-swap	67957	31360,31363-31364	Exchange documents and update frequencies across partition.
+b55-version	68015	17106,17149,31438-31439	Compute minimum segment version for committed metadata.
+b55-writer	67983	31424,31426,31440,31457,31462	Open output writer shared by split and rearrange.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -2232,6 +2386,131 @@ c52-unknown	62600-62602	29079-29081	Detect unsupported leaves.
 c52-vectors	62624-62625	28970,28991,28996	Resolve vectors and reject missing full-index terms.
 c52-whole	62312-62318	29109-29110,29112-29113,29118	Whole text extent, reset and bounds.
 c52-whole-nav	62319-62322	29111,29114-29117	Whole text navigation.
+c53-bottom	77763-77764	29710-29711,29713,29716,29719,29723	Leaf value retrieval and bottom comparison.
+c53-byte	77581-77582	29312-29316	Byte dispatch to vector_query M82740,M82745-M82746,M82748.
+c53-cache	77588-77589,77591,77593	29568	Cache lifecycle, locking and parent mask computation.
+c53-check	77594	29311	Validate parent blocks and deletions.
+c53-compare	77753-77756	29710-29711,29713-29714,29716-29717,29719-29720,29723-29724	Leaf comparator selection and cross-leaf values.
+c53-float	77579-77580	29320-29324	Float dispatch to vector_query M82740,M82745-M82747.
+c53-fmt	77749		Parent sort diagnostics.
+c53-fold	77758-77759	29301-29303,29729-29731,29734-29736,29747-29749,29758,29761-29762	Filtered child fold and last parent cache.
+c53-identity	77590,77592	29569-29571	Debug and string identity.
+c53-init	77750-77752	29704-29707	Parent field config, direction and sort source.
+c53-initmask	77586-77587	29566-29567	Bind query for leaf masks.
+c53-minmax	77746	29736,29749	Select child extrema.
+c53-missing	77747-77748	29708-29709	Missing type and numeric sentinel.
+c53-numeric	77765-77766	29307-29309,29715,29718,29721-29722,29725-29726,29753,29765-29766	Numeric column selection and conversion.
+c53-ord	77767-77770	29304-29305,29712,29741-29743,29764	String column wrapping, lookup and size.
+c53-parents	77583	29314,29316,29322,29324	Leaf masks for exact and approximate search.
+c53-prefix	77743-77745		OpenSearch scoped prefix dictionary and local ordinal map cancellation.
+c53-producer	77584-77585	29299	Producer contract and key.
+c53-strings	77757	29737,29758	Missing string by version.
+c53-term	77760-77762	29711-29712,29741-29742	Selected ordinal, missing order and dictionary conversion.
+c53-tests	77771-77777		Parent folding and missing value tests.
+c54-binary	78286-78287	31186-31188	Byte cursor rewind and read.
+c54-capabilities	78262-78265	31213-31216	Frequency, offset, position and payload flags.
+c54-codec	78371-78372,78376	31128,31141,31181,31204	Lazily encode postings and norms and run segment searcher vs direct Java leaf.
+c54-cursor	78266-78269,78275	31218,31223-31225	Track current ordinal, term and iteration.
+c54-debug	78330,78368	31136	Hex term bytes and index diagnostics.
+c54-directory	78377,78380	31128,31181	Build and cache directory-backed single-document search fallback.
+c54-directory-export	78378		Expose fallback directory reader.
+c54-dispatch	78379	31128	Choose in-memory or directory-backed searcher.
+c54-document	78350	31110-31112	Build from document.
+c54-dv-lookup	78248-78250	31140,31182,31185-31186,31193-31196	Filter values by type and prepare numeric or binary views.
+c54-dv-write	78354-78355,78369	31124	Numeric and byte values with singleton enforcement.
+c54-error	78329	31119,31124	Argument error construction for field validation.
+c54-estimate	78301	16798,16800,31244	Estimate count by cell relation.
+c54-exists	78365	31130	Boolean match API.
+c54-expand	78254-78255	20172,20824-20825,31208	In-memory multi-term and fuzzy expansion vs query terms enumerators.
+c54-explicit	78370	31128,31181	Explicit document reconstruction for directory fallback.
+c54-field	78349	31115,31121-31124	Dispatch indexable field, points, values and storage, Rust rejects vectors.
+c54-field-init	78332	31137	Info initialization, occurrence width and field metadata.
+c54-field-options	78345-78346	31108,31120	Default field type, positions and optional offsets.
+c54-field-terms	78361	31139	Export copied vocabulary from sorted ordinals.
+c54-freeze	78360	31129,31138	Materialize frozen reader vs prepare field state.
+c54-frequency	78272-78273	31226-31227	Document and total frequency.
+c54-hash	78388,78391	23343,31125-31126	Hash term bytes and choose initial slot.
+c54-hash-add	78392-78393	23341,23343,23345,31125-31126	Insert or reuse ordinals and grow probe table.
+c54-hash-tests	78394-78396		Distribution and ordinal retention fixtures.
+c54-helpers	78312,78328	31270-31271	Reader and core cache helper exposure.
+c54-info	78352-78353	31119-31120	Register and retrieve field metadata.
+c54-init	78341-78344	31105-31108	Memory index defaults, similarity and options.
+c54-intersection	78300	16796-16797,31244,31252-31253	Single-cell point visitor dispatch.
+c54-keywords	78331,78351	31113-31114	Keyword tokens and UTF-16 offsets.
+c54-leaf	78309-78311	31181,31263-31264	Single-leaf layout and document counts.
+c54-leaf-norm	78321	31268	Norm access.
+c54-leaf-points	78322	31198	Point values access.
+c54-leaf-stored	78325	31265-31266	Visit stored field values.
+c54-leaf-terms	78315	31204,31207	Field terms access.
+c54-leaf-tv	78326	31261-31262	Term vector getter returns None vs Java indexed fields.
+c54-leaf-values	78316-78320	31185-31186,31193-31196	Open typed doc values cursors.
+c54-leaf-vectors	78323-78324	31199-31200	Missing KNN support, both getters return None.
+c54-lookup	78246-78247	31204,31207,31219-31220	Nonempty terms and exact lookup.
+c54-match-fallback	78256	21860,31128	Delegate matches through codec searcher.
+c54-matches	78381-78382	21860,31128	Direct and codec matches on the single document.
+c54-matches-options	78251-78252	31184,31213-31216	Matches leaf index options and position capability.
+c54-metadata	78313-78314,78327	31183-31184,31269	Live docs, fields and absent index sort.
+c54-norm	78337-78338	31138,31141,31268	Build field state and cache norm.
+c54-numeric	78283-78285	31153-31155	Numeric cursor creation, rewind and read.
+c54-one-doc	78279-78282	31142-31144,31148-31152,31155-31159,31164-31168,31174-31178,31188-31192	Shared one-doc cursor backing macro implementations.
+c54-point-info	78302-78308	31254-31260	Bounds, dimensions, packed width and counts.
+c54-point-init	78299	31140,31243	Sort points and compute bounds.
+c54-positions	78245,78253	31228,31237-31241	Materialized occurrence lists for matches vs cursor reads.
+c54-postings	78274	31228,31232-31242	Materialized one-document postings, optional positions.
+c54-reader	78363,78366-78367	31128,31138-31140,31181	Construct reader snapshot from document or reuse frozen reader.
+c54-reader-any	78384	31130	Match existence independent of numeric score.
+c54-reader-debug	78373		Rust snapshot debug form.
+c54-reader-new	78374-78375	31181-31182,31184,31204	Snapshot field infos and binary name lookup.
+c54-reader-score	78383,78385-78387	31130-31135	Rewrite, search first hit and recover score or zero.
+c54-reset	78362	31272	Clear document state.
+c54-search	78364	31130	Delegate scoring.
+c54-seek	78270-78271,78276	31219-31222	Binary term seek and ordinal positioning.
+c54-similarity	78359	31127	Replace similarity.
+c54-slices	78336	31093-31094,31097-31099,31101-31104	Prefix starts and regrouped occurrence buffer vs chained int slices.
+c54-sorted	78288-78290	31160-31163	Singleton ordinal, lookup and cardinality.
+c54-sorted-numeric	78291-78293	31145-31148	Rewind and iterate numeric row.
+c54-sorted-set	78294-78298	31169-31174	Rewind, ordinals and byte dictionary lookup.
+c54-state	78277-78278	31230-31231	Save and restore term state.
+c54-term	78356	31125	Single binary term indexing.
+c54-term-access	78389-78390	23326-23327	Packed byte arena count and ordinal lookup.
+c54-term-slot	78333-78334	31125-31126,31273-31275	Allocate term ordinal, update frequency and max.
+c54-term-sort	78335	31139	Sort first-seen ordinals by term.
+c54-terms	78257-78261	31208-31212	Terms iterator and aggregate statistics.
+c54-text	78347	31109	Analyze field text.
+c54-token	78339-78340,78357-78358	31126	Accumulate tokens, gaps, offsets, payloads and final position.
+c54-tokens	78348	31116-31118	Supplied tokens and optional position and offset gaps.
+c54-tv-occurrence	78432	28534,31238-31241	Translate term vector occurrence arrays for highlighter use.
+c54-tv-reader	78433	28534,28539,28996	Build MemoryIndexReader from vector with positions and offsets for highlighting, separate from KNN.
+c55-adapt	68198-68199,68201-68202	31311-31312	Similarity identity, shared access and overlap.
+c55-algebra	67901-67904	31649-31651,31656	Integer output prefix and arithmetic.
+c55-curves	68191-68194	22446,31316,31318-31319	Term and length functions and cached norms.
+c55-delegate	68152-68156	22817-22820,22868	Wrapped byte output and position.
+c55-direct	68173-68177	31576-31577,31580,31582	Policy and delegated output, missing direct backend.
+c55-encode	67905-67907	31652-31653,31658	Encode, decode and merge.
+c55-freq	67922-67924	31303-31308	High frequency comparators and bounded queue fill.
+c55-freqtests	67925-67926		Frequency ties and text fixtures.
+c55-lazy	68018-68022	31324-31328	Lazy field registration, loading and synchronized population.
+c55-limit	68032-68034	31295-31297	Collector memory limit and signed updates.
+c55-link	68168-68170	31611-31613	Hard link eligibility and fallback.
+c55-list	67908-67910	31639,31642	List view, display and single extraction.
+c55-listio	67915-67919	31632-31634,31636,31640	Arc and final outputs, list concatenation.
+c55-listmath	67911-67914	31629-31631,31638	Generic list prefix and arithmetic.
+c55-load	68023-68025	31329-31331	Name and load state, resolve real value.
+c55-memory	68030-68031	31626-31627	Counter interface.
+c55-memtests	68035-68037		Counter limits.
+c55-raf	68171-68172	31614-31615	Filesystem wrapper without RAF specialization.
+c55-score	68196-68197,68200	22446-22450	TFIDF scorer and explanation.
+c55-stats	67920-67921	31321-31322	Term stats and text conversion.
+c55-stests	68206-68211		SweetSpot curve and scorer tests.
+c55-storetests	68178-68185		Directory wrapper fixtures.
+c55-sweet	68186-68190	31311-31315	SweetSpot parameters, overlap and defaults.
+c55-text	68195	31320	Similarity display.
+c55-tf	68203-68205	22244,22446,31317	Frequency, inverse document frequency and norm table.
+c55-track	68157-68163	31569-31575	Merge, flush, temp context and counters.
+c55-tracked	68164-68167	22819-22820,31568,31571	Tracked and plain output dispatch.
+c55-tracker	68150-68151	31567-31568	Output name and close-time charge.
+c55-two	67897-67900	31644,31647-31648,31657	Two output construction and display.
+c55-values	68026-68029	31332-31333,31335,31338	Stored, text, binary and numeric access.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -2900,6 +3179,59 @@ d48-60406	60406-60407	27529,27534,27538,27541	Int and float comparison with ordi
 d48-60408	60408-60410	27527,27532,27540	Typed top-N construction.
 d48-60411	60411-60414	23979-23981,23984	Ordinal heap facade.
 d48-60415	60415	23980,23984	Full queue bottom threshold.
+d53-accept	77719-77720	29409-29410,29432,29441	Membership, occurrence bounds and score retrieval.
+d53-add	77639	29579,29581,29616,29621	Add term and decode existing ID sentinel.
+d53-bit	77709-77710	29387,29409,29416,29419,29437,29439	Membership reads and writes.
+d53-blocks	77641-77643	29444-29449	Shared lazy blocks for score and occurrence access.
+d53-buffer	77644-77647	29616,29618,29621,29623	Buffer scored ordinals, sort, resolve distinct terms and cache IDs vs per-hit lookup.
+d53-compat	77633,77656,77691,77722	29428,29431,29473,29616,29621	Host-version overrides for older summation precision across all three collectors.
+d53-diagnostic	77689	29473,29546	Hex bytes for point ordering errors.
+d53-dictionary	77703	16640,29491	Caller-facing global ordinal map builder over segment dictionaries.
+d53-downgrade	77729	29388,29452	Convert scored query to membership-only when bounds permit.
+d53-encode	77684-77685,77687-77688	29473,29483-29486	Numeric width and sortable integer, floating point encoding.
+d53-extrema	77631-77632	29422,29425,29473,29616,29621	Java float min and max rules for term, ordinal and numeric joins.
+d53-factory	77683	29363,29374-29375,29472,29489	Collect source terms and build target by score and multiplicity.
+d53-global	77732	29388,29450,29490-29491	Global join factory and source search, ordinary dictionaries only for fidelity.
+d53-hash-error	77638	29579,29581	Translate hash insertion failure to search error.
+d53-identity	77727-77728	29391-29392,29394	Unscored global query equality and debug display, scoped-map guard separate from upstream semantics.
+d53-late-detect	77733-77734		Late join detection across clause trees outside Lucene port.
+d53-late-entry	77735-77736		Late join resolver entry and reader alignment checks.
+d53-late-map	77737-77738	29491	Deferred source and target resolution and prefix-scoped map selection before calling global join factory.
+d53-late-traverse	77739-77742		Late join clause replacement and Boolean tree rebuilding.
+d53-manager	77711-77713	29380-29381,29386	Unscored global ordinal manager, slice allocation and union.
+d53-map	77706,77708	16646,29387,29416	Select segment map and translate ordinal with identity fallback.
+d53-member	77668	29574,29604	Direct term set membership by binary search alongside seeking enum.
+d53-multi	77661	29621,29623	Multi-valued term score or average update.
+d53-number-leaf	77695-77697	29474-29477,29479-29482	Numeric and sorted numeric leaf setup, score demand and collection.
+d53-numbers	77690,77692-77694	29473,29492-29493	Numeric map registration, score reduction and sorted output.
+d53-numeric	77702	29473,29483-29488	Execute numeric source and build plain or scored point query.
+d53-ord-leaf	77704-77705	29388,29398,29450,29460	Segment core to leaf index mapping vs reader context ordinal.
+d53-ordinal-hit	77726	29411,29416-29417,29419-29420,29422,29425,29428,29431,29436-29440	Translate hit, accumulate score and count across all modes.
+d53-ordinal-setup	77724-77725	29413-29415,29418,29435,29443	Score demand and sorted DV leaf binding.
+d53-point-identity	77700-77701	29561-29563	Scored point query display and equality.
+d53-point-query	77698-77699	29546,29556	Construct sorted point sequence and expose aligned scores.
+d53-prefix	77707	29387,29416	Join lookup wrapper with optional scoped dictionary offset and exclusion sentinel, full dictionary mapped separately.
+d53-reader	77637	29358,29382,29413,29475,29480	Require segment reader in Rust leaf adapter.
+d53-render	77686	29487-29488,29564	Numeric point text conversion.
+d53-score-hit	77665-77667	29613,29616,29618,29621,29623	Receive scores directly, process missing ordinals and drain pending matches.
+d53-score-leaf	77663-77664	29358-29360,29625	Scored sorted and sorted-set leaf setup.
+d53-scored-identity	77681-77682	29584,29586-29587	Scored term query display and equality.
+d53-scored-query	77679-77680	29583,29590,29595,29601	Iterate aligned term scores and convert to scoreless query.
+d53-seek	77672-77678	29572-29574,29604	Seeking term set cursor, acceptance and next seek adapters.
+d53-single	77660	29616,29618	Single-valued score or average update.
+d53-sort	77640	29583,29602	Extract term byte vectors and sorted ordinals from hash.
+d53-state	77721,77723	29408,29412,29421,29423-29424,29426-29427,29429-29430,29433-29434,29442,29450	Collector storage, initial score values and transfer to query.
+d53-sums	77634-77635	29428,29431-29432,29473,29616,29618-29619,29621,29623-29624	Total and average arithmetic, compare 10.6 double branch only.
+d53-term-hit	77650,77653-77654	29579,29581	Mark ordinals during collection and resolve terms at leaf finish.
+d53-term-leaf	77651-77652	29358-29360,29582	Scoreless leaf setup for sorted and sorted-set values.
+d53-term-query	77669-77671	29602,29606-29607	Terms query representation, display and equality.
+d53-term-result	77662	29361-29362,29611-29612,29619,29624	Finalize averages, terms and scores.
+d53-terms	77648-77649	29361,29575-29578,29580	Configure single or multi-value collector and extract keys.
+d53-unscored	77714-77715	29381,29386,29491	Initialize and transfer unscored collector bitmap.
+d53-unscored-leaf	77716-77718	29382-29385,29387	Bind ordinals and collect matching bits without scores.
+d53-weighted	77655,77657-77659	29610,29614-29616,29620-29621	Scored collector setup, slot initialization and growth.
+d53-weighted-identity	77730-77731	29453-29454,29456	Scored global query equality and debug display.
+d53-zero	77636	29616,29618	Positive zero test for single-valued score initialization.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

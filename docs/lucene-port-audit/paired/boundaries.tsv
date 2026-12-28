@@ -878,7 +878,7 @@ R811fdf6ad6	port	misc	shared	11	0	11	R811fdf6ad6	Jc6271a1663,Jd4da349a08	scaafdb
 R12c13fef63	port	misc	unmapped-rust	0	0	0	R12c13fef63		
 Rd9091af529	port	misc	shared	8	0	8	Rd9091af529	J17fb00da25,Jbf6f8ab900	
 R2650dad509	port	misc	shared	112	0	112	R2650dad509	J114d6819f8,J1999b6e582,J2cf761b47b,J3910696601,J441979f044,J9dc4e0c668,Je5224d6254,Jf96a92496e	
-R529bc2a125	port	misc	shared	36	0	36	R529bc2a125	J1beaf1dfa0,J29dae7cc6e,J49d4a67deb,J72d89c7278,Jaecc160937	
+R529bc2a125	port	misc	shared	36	0	36	R529bc2a125	J1beaf1dfa0,J29dae7cc6e,J49d4a67deb,J72d89c7278,Jaecc160937	scaabde390f76
 R88407e8e17	integration	inference	separate	7	0	7	R88407e8e17		
 R326c9d80f3	integration	inference	separate	4	0	4	R326c9d80f3		
 Ree7eedf6c4	integration	inference	separate	0	0	0	Ree7eedf6c4		
@@ -1197,7 +1197,7 @@ R8f6e092985	port	queries	shared	66	66	0	R8f6e092985	J04ff2264cb,J18477c8389,J34c
 Rae5e6941cf	harness	queries	separate	10	10	0	Rae5e6941cf		
 R35873966ec	port	search	unmapped-rust	5	5	0	R35873966ec		
 R08a394dfe6	port	search	unmapped-rust	13	13	0	R08a394dfe6		s652de73c7dae,sd18814a0f628
-R2c70cc6cdc	port	join	shared	5	5	0	R2c70cc6cdc	J378e9a4b51,J9ce687370b	
+R2c70cc6cdc	port	join	shared	5	5	0	R2c70cc6cdc	J378e9a4b51,J9ce687370b	s979755006e8f
 Rc8a6e41721	port	join	shared	11	11	0	Rc8a6e41721	J0748ca2b17,J5f8605bf53,J76f75bfdd8	
 R295a0ed5eb	port	join	shared	17	17	0	R295a0ed5eb	J053226d1e6,J4bf98e8649,J900fcf6be7,Jc666ec5169,Jcb7ab4614a	
 R1341df1b8b	unresolved	join	cross-scope	106	106	0	R1341df1b8b	J01c4c2dcb1,J0580856f20,J612da8cc4f,J6dd708ce19,J7a58503254,Ja267523191,Jb5bd69a825,Jcb52add855,Je4634244dc,Jeb43d1cde4,Jec44fb4d5c,Jf2f63337b0,Jf79262c88e	s64226ebbc4d2
@@ -1209,7 +1209,7 @@ R2e40722a36	unresolved	vector-search	cross-scope	95	95	0	R2e40722a36	J1a8313bb46
 R717c550658	harness	vector-search	separate	12	12	0	R717c550658		
 Rbd7b05b7ec	unresolved	vector-search	unmapped-rust	23	23	0	Rbd7b05b7ec		
 R4c9256fe28	harness	vector-search	separate	17	17	0	R4c9256fe28		
-R4593d7b1e7	unresolved	vector-search	unmapped-rust	27	27	0	R4593d7b1e7		s236d275e39f7,s33e41a3ca9bc,s38afc3a8c380,s41e88e5f1379,s4f78bc2b4c3c,s8af374fa2a33,s8fc6d8658c63,sab8aab5319b7,sbdc41dd90b18,sc07f3e4c16a6,sca5e7395ecc4,se6e1226bc68b
+R4593d7b1e7	unresolved	vector-search	unmapped-rust	27	27	0	R4593d7b1e7		s236d275e39f7,s33e41a3ca9bc,s38afc3a8c380,s41e88e5f1379,s4f78bc2b4c3c,s8af374fa2a33,s8fc6d8658c63,s979755006e8f,sab8aab5319b7,sbdc41dd90b18,sc07f3e4c16a6,sca5e7395ecc4,se6e1226bc68b
 R225a987003	port	vector-search	unmapped-rust	3	3	0	R225a987003		
 R02a08b1a17	port	search	unmapped-rust	24	24	0	R02a08b1a17		
 Rbd42a21ae4	port	search	unmapped-rust	65	65	0	Rbd42a21ae4		s3811f5cb9372
@@ -1322,7 +1322,7 @@ R7263f7476b	port	search	unmapped-rust	8	8	0	R7263f7476b
 Rb97addba8a	port	search	unmapped-rust	2	2	0	Rb97addba8a		
 Rb06463a282	port	search	unmapped-rust	13	13	0	Rb06463a282		
 R8f7ce62540	port	search	shared	180	180	0	R8f7ce62540	J1893006d98,J4e375f467b,J7b96ea3984,J83567dc784,J99de19f66d,Jac2cb864d2,Jc90497f4c9,Jd10ee15823,Jd2a225b07e,Jf11ce47395	s26b114aa83f5,s38afc3a8c380,s4f78bc2b4c3c,s789c97d481f5,saafd5aaf79c1,sc16ce360c909
-Re1733b9d9f	unresolved	vector-search	cross-scope	119	119	0	Re1733b9d9f	J026670e1ad,J27e2850a2b,J622dc0a088,J6a26ca49d3,J756e099330,J7ae2867ac5,J913ea4a812,J9bb6a6d39a,J9cff2cb2e9,Ja976e99cb8,Jbd18be6dd6,Jd4a3c696fa,Jd913ffef4b	s007d5c4875a7,s0cc93b0763bf,s109319db590c,s1b672446abf1,s1c46d43df66e,s3a4064a9a252,s41e88e5f1379,s4dc10e6eb984,s4f78bc2b4c3c,s8fc6d8658c63,sbf0e04f9c6b9,sc48d1571b1aa,sdcb4d323b8f6,se6e1226bc68b,see4366670ea6
+Re1733b9d9f	unresolved	vector-search	cross-scope	119	119	0	Re1733b9d9f	J026670e1ad,J27e2850a2b,J622dc0a088,J6a26ca49d3,J756e099330,J7ae2867ac5,J913ea4a812,J9bb6a6d39a,J9cff2cb2e9,Ja976e99cb8,Jbd18be6dd6,Jd4a3c696fa,Jd913ffef4b	s007d5c4875a7,s0cc93b0763bf,s109319db590c,s1b672446abf1,s1c46d43df66e,s3a4064a9a252,s41e88e5f1379,s4dc10e6eb984,s4f78bc2b4c3c,s8fc6d8658c63,s979755006e8f,sbf0e04f9c6b9,sc48d1571b1aa,sdcb4d323b8f6,se6e1226bc68b,see4366670ea6
 R89a3802cd0	port	vector-search	unmapped-rust	3	3	0	R89a3802cd0		
 R53129fbb69	extension	vector-search	separate	1	1	0	R53129fbb69		
 R26cdd183c8	extension	vector-search	separate	1	1	0	R26cdd183c8		
@@ -1445,7 +1445,7 @@ Rc3930f784d	port	store	shared	61	61	0	Rc3930f784d	J1988ad4b1b,J22422e91f2,J38a88
 R1deab917aa	harness	store	separate	61	61	0	R1deab917aa		
 R36c32419d5	port	store	shared	32	32	0	R36c32419d5	J1e44ece93c,J32aa71fefc,J7e6a1bea6c,Jeab86742d0	s61458d81bd97,safbd5a76c4c2,se43cacb37031
 R12b91aa5a5	harness	store	separate	14	14	0	R12b91aa5a5		
-Rf1a34e3023	port	store	shared	153	153	0	Rf1a34e3023	J0da01ae0de,J135f777dcc,J28396b9567,J4574b4f87f,J4ba22c1519,J5378226242,J6ac8f1b422,J8b6f5843e9,Jd13f6938ee,Jea52cc17f9,Jeffcb7a7da	s0c82c2021d72,s1aab778ec238,s41264709cfe0,s518ba6118885,s6d6f016e57b8,s85417f98bba2,sca1b792d2963,sd4078f87512c,sd6197b7aca58,sda6d1354801b,sf408c22dd99e
+Rf1a34e3023	port	store	shared	153	153	0	Rf1a34e3023	J0da01ae0de,J135f777dcc,J28396b9567,J4574b4f87f,J4ba22c1519,J5378226242,J6ac8f1b422,J8b6f5843e9,Jd13f6938ee,Jea52cc17f9,Jeffcb7a7da	s0c82c2021d72,s1aab778ec238,s41264709cfe0,s518ba6118885,s6d6f016e57b8,s85417f98bba2,sca1b792d2963,scaabde390f76,sd4078f87512c,sd6197b7aca58,sda6d1354801b,sf408c22dd99e
 Rf1d208de8a	harness	store	separate	64	64	0	Rf1d208de8a		
 R96e79b647f	port	store	shared	10	10	0	R96e79b647f	J20fb8fa145,J62ed4ed05e,J99f8ed8bc1	s0edfe6bc3e41,s9acc8492dddb
 Rcbac99323c	extension	store	separate	10	10	0	Rcbac99323c		
@@ -1619,7 +1619,7 @@ R4561943974	port	util	unmapped-rust	3	3	0	R4561943974
 Rfea4a3c5d5	port	util	shared	64	64	0	Rfea4a3c5d5	J1f32cb8eb4,J36e0140e9e,J64f240bdf9	s484300466de0
 R865968835d	port	util	shared	32	32	0	R865968835d	J6629f5f71d,Jd6925271b6	
 Rdf8e1e1b82	port	vectorization	unmapped-rust	19	19	0	Rdf8e1e1b82		se04ad2b63370
-R538eaaec80	port	util	shared	65	65	0	R538eaaec80	J7ebcd7fb88,Jd9d8cc2dbc	s0ceb2ae1a3cf,s484300466de0
+R538eaaec80	port	util	shared	65	65	0	R538eaaec80	J7ebcd7fb88,Jd9d8cc2dbc	s0ceb2ae1a3cf,s484300466de0,s979755006e8f
 Radb75fe4d3	harness	util	separate	6	6	0	Radb75fe4d3		
 R27e5866986	harness	util	separate	25	25	0	R27e5866986		
 R55eda7c0bb	port	util	shared	25	25	0	R55eda7c0bb	J037a337598,Ja652b1fafe	
@@ -3358,7 +3358,7 @@ J790b8fe241	port	index	shared	31	0	31	J790b8fe241	Rdb79d20f64	s36f64304df1a
 J77d8793647	port	index	shared	5	0	5	J77d8793647	R97c2a90c83	
 J31777548a1	port	index	candidate	47	7	40	J31777548a1,Rcf27aead90		s5e8e2a881d87
 J3908411943	port	index	candidate	16	9	7	J3908411943,Raac79eda42		s838ae03ba3ee
-Jf039e117d5	port	index	shared	237	92	145	Jf039e117d5	R52ae5a5344	s00d0c72058d8,s0551638f0a86,s08468348eb73,s1345582bacaa,s13b918101a4c,s1bfc8b55c3b1,s2a19f0811dd6,s2a62e3f0b843,s2ad5fe587c29,s2e417f4e9369,s34819ceb2483,s3da04f41e402,s44bb22469f82,s47d33bb4dfc5,s4c7f7e81a1e5,s4ef504307dab,s50bd78c63d53,s50e3f63855b4,s575b88ce26d0,s5b5f7979dd1c,s5dd6ec0a1c27,s5df59a6d5a0c,s617ad85d0e6d,s6257186cb5cf,s65d64ff1b4c3,s661345df24f1,s6a5e60c44a55,s6c7f993e9ff0,s6dab57e4d299,s6e6d1a09a8d9,s72c3e31bdc94,s7aed5c0da4ac,s7e2ceaac752b,s7e380a9f5739,s85417f98bba2,s86579c92c1ae,s86634f4e8bd2,s8a856562ff67,s8e886a48475f,s920d2985daf5,s94e9265411db,s99e52245bb82,s9ee73d61d6e9,sa106e3bbda49,sa3bec21531b0,sa68292341a9a,sac3218b6cdce,sac38dfae6c0b,sb513d061bb44,sb5973f0b4cd4,sba4f9c4a0884,sbcd375058024,sbf2f0e2e9c76,sc5de9b50cb2d,sc6278cfd0f80,sc7889edf35f5,sca65bf40b2ff,sca8422cf820b,scaafdb8ca4c9,scc9ee8f3581a,sd6faad0bf9a0,sd7ba215986cb,sda6d1354801b,sdbf31c26e884,sdd864a948880,sde9d13ff4a79,se5cb6c4bde8c,se90204a045e1,seeb62b8d8515,sf04d52e04c1b,sf13068c2c776,sf2afaff68983,sf55991fe13f9,sf9915b6f0b9b,sfb741fd7dc75,sfd4fed5d9dfc,sff222ed1a67e
+Jf039e117d5	port	index	shared	237	92	145	Jf039e117d5	R52ae5a5344	s00d0c72058d8,s0551638f0a86,s08468348eb73,s1345582bacaa,s13b918101a4c,s1bfc8b55c3b1,s2a19f0811dd6,s2a62e3f0b843,s2ad5fe587c29,s2e417f4e9369,s34819ceb2483,s3da04f41e402,s44bb22469f82,s47d33bb4dfc5,s4c7f7e81a1e5,s4ef504307dab,s50bd78c63d53,s50e3f63855b4,s575b88ce26d0,s5b5f7979dd1c,s5dd6ec0a1c27,s5df59a6d5a0c,s617ad85d0e6d,s6257186cb5cf,s65d64ff1b4c3,s661345df24f1,s6a5e60c44a55,s6c7f993e9ff0,s6dab57e4d299,s6e6d1a09a8d9,s72c3e31bdc94,s7aed5c0da4ac,s7e2ceaac752b,s7e380a9f5739,s85417f98bba2,s86579c92c1ae,s86634f4e8bd2,s8a856562ff67,s8e886a48475f,s920d2985daf5,s94e9265411db,s99e52245bb82,s9ee73d61d6e9,sa106e3bbda49,sa3bec21531b0,sa68292341a9a,sac3218b6cdce,sac38dfae6c0b,sb513d061bb44,sb5973f0b4cd4,sba4f9c4a0884,sbcd375058024,sbf2f0e2e9c76,sc5de9b50cb2d,sc6278cfd0f80,sc7889edf35f5,sca65bf40b2ff,sca8422cf820b,scaabde390f76,scaafdb8ca4c9,scc9ee8f3581a,sd6faad0bf9a0,sd7ba215986cb,sda6d1354801b,sdbf31c26e884,sdd864a948880,sde9d13ff4a79,se5cb6c4bde8c,se90204a045e1,seeb62b8d8515,sf04d52e04c1b,sf13068c2c776,sf2afaff68983,sf55991fe13f9,sf9915b6f0b9b,sfb741fd7dc75,sfd4fed5d9dfc,sff222ed1a67e
 J41053cc8b2	port	index	shared	45	3	42	J41053cc8b2	R52ae5a5344	s4ef504307dab,s68d182c34050,s6cba765dab14,s9319fc48ca37,sb967a6a5d1dd
 Jccb45681d0	port	index	reported-gap	4	0	4	Jccb45681d0		
 Jd16e532c62	port	index	shared	10	0	10	Jd16e532c62	R95999e432f	
@@ -3428,7 +3428,7 @@ J00a1fa28df	port	index	reported-gap	4	4	0	J00a1fa28df		s93efd53e6d1f
 J7de8ee3c44	port	index	shared	14	14	0	J7de8ee3c44	R18079d0ebc	s04896c51ea37,s1228285ce2e5,s12e074698da4,s82e2b586e261,s87e886afd370,s89501bd334cb,s93efd53e6d1f,s9d6a8ec3f268,sb497ac9692d6,sfa74492ed179
 J01cb5cbde9	port	index	shared	30	30	0	J01cb5cbde9	R8d17913bbf	s575b88ce26d0,s74ac1e622249,s7e380a9f5739,sb5bd46d7b46d,sb6fe0d49e206
 Je77045ed8c	port	index	shared	65	65	0	Je77045ed8c	R14b6d313ca	s0c82c2021d72,s0f6f90e1f91e,s2752db129876,s2773a2e91d0d,s47d33bb4dfc5,s50e3f63855b4,s62bccf92ac6f,s6c7f993e9ff0,s6d6f016e57b8,s75c2a3ed8ad5,s7e2ceaac752b,s7fb3233fa63a,s86634f4e8bd2,s9acc8492dddb,sae2c24e45dbe,sb3e3589e248f,sc0b36f780549,sca1b792d2963,sf408c22dd99e,sf93cb759fd8e,sfb741fd7dc75
-Ja5f9476c05	port	index	shared	18	18	0	Ja5f9476c05	Rc14be867de	s069ef4302ca4,s1345582bacaa,s15c666ef377f,s281a5c378aa2,s29fb5ca6e771,s2a62e3f0b843,s3280d5834305,s435d143e5a58,s575b88ce26d0,s89594674a0b0,sa106e3bbda49,saa4568cbc808,sbc3b502dbad4,sc0ef6eb76a5a,sd4078f87512c,sf55991fe13f9,sf9915b6f0b9b
+Ja5f9476c05	port	index	shared	18	18	0	Ja5f9476c05	Rc14be867de	s069ef4302ca4,s1345582bacaa,s15c666ef377f,s281a5c378aa2,s29fb5ca6e771,s2a62e3f0b843,s3280d5834305,s435d143e5a58,s575b88ce26d0,s89594674a0b0,sa106e3bbda49,saa4568cbc808,sbc3b502dbad4,sc0ef6eb76a5a,scaabde390f76,sd4078f87512c,sf55991fe13f9,sf9915b6f0b9b
 Jf3e7930afc	port	index	candidate	17	17	0	Jf3e7930afc,Rc8e8537618		s7fdd8cfd9e5f,sc5a1ccaf6c12
 Jc4a0f28dac	port	index	shared	5	5	0	Jc4a0f28dac	Ra672d0f7bd	sd4078f87512c
 J62dee232fd	port	index	shared	33	33	0	J62dee232fd	R18079d0ebc	s095d30182189,s3a3143059028,s4864cf387886,s63cdc7ca6061,s73b85ed7e687,s93efd53e6d1f,sae8b6dd7c112,sbdc41dd90b18,sceb9236340be,sd39979f9ba7f,se7617f392b08,sf2afaff68983
@@ -3532,7 +3532,7 @@ Jcdf0c30379	port	vectorization	unmapped-java	0	0	0	Jcdf0c30379
 J67638abcb4	unresolved	unknown	unmapped-java	0	0	0	J67638abcb4		
 J10a3559d7a	port	search	reported-gap	2	2	0	J10a3559d7a		
 J012b9b7fe0	port	vector-search	shared	12	12	0	J012b9b7fe0	R9f904b6e59	
-J9bb6a6d39a	port	vector-search	cross-scope	24	24	0	J9bb6a6d39a	Re1733b9d9f	s1c46d43df66e
+J9bb6a6d39a	port	vector-search	cross-scope	24	24	0	J9bb6a6d39a	Re1733b9d9f	s1c46d43df66e,s979755006e8f
 Jfaf1b1d3c3	port	search	shared	24	24	0	Jfaf1b1d3c3	R9eb4ae5f0c	sb723593ccf63,sd18814a0f628
 Jd913ffef4b	port	search	cross-scope	27	27	0	Jd913ffef4b	Re1733b9d9f	
 J756e099330	port	search	cross-scope	17	17	0	J756e099330	Re1733b9d9f	
@@ -4462,9 +4462,9 @@ J2187055331	port	join	candidate	46	46	0	J2187055331,Rff31f6f378
 J5f8605bf53	port	join	shared	1	1	0	J5f8605bf53	Rc8a6e41721	
 J2c02751502	port	join	shared	10	10	0	J2c02751502	Rfb43415cc0	
 J0748ca2b17	port	join	shared	2	2	0	J0748ca2b17	Rc8a6e41721	
-J9ce687370b	port	join	shared	8	8	0	J9ce687370b	R2c70cc6cdc	
-J378e9a4b51	port	join	shared	12	12	0	J378e9a4b51	R2c70cc6cdc	
-Ja976e99cb8	port	join	cross-scope	20	20	0	Ja976e99cb8	Re1733b9d9f	
+J9ce687370b	port	join	shared	8	8	0	J9ce687370b	R2c70cc6cdc	s979755006e8f
+J378e9a4b51	port	join	shared	12	12	0	J378e9a4b51	R2c70cc6cdc	s979755006e8f
+Ja976e99cb8	port	join	cross-scope	20	20	0	Ja976e99cb8	Re1733b9d9f	s979755006e8f
 J026670e1ad	port	join	cross-scope	4	4	0	J026670e1ad	Re1733b9d9f	
 Jeb43d1cde4	port	join	cross-scope	5	5	0	Jeb43d1cde4	R1341df1b8b	
 Jf79262c88e	port	join	cross-scope	19	19	0	Jf79262c88e	R1341df1b8b	
@@ -4663,8 +4663,8 @@ J302004f720	port	misc	candidate	36	0	36	J302004f720,Re3a96d96fc
 Jf4749a613e	port	misc	shared	3	0	3	Jf4749a613e	R8868d2db48	
 J3b7da2d087	port	misc	candidate	28	0	28	J3b7da2d087,Rba6346292a		
 Jb067b85b17	port	misc	unmapped-java	0	0	0	Jb067b85b17		
-J9e9f6d641c	port	misc	candidate	100	0	100	J9e9f6d641c,R2405ef59a5		s8894539812ae,sf13068c2c776
-J70674df001	port	misc	candidate	31	0	31	J70674df001,Rbef8d6aadc		
+J9e9f6d641c	port	misc	candidate	100	0	100	J9e9f6d641c,R2405ef59a5		s763d341852c8,s8894539812ae,sf13068c2c776
+J70674df001	port	misc	candidate	31	0	31	J70674df001,Rbef8d6aadc		s763d341852c8
 Jc6271a1663	port	misc	shared	4	0	4	Jc6271a1663	R811fdf6ad6	
 Jd4da349a08	port	misc	shared	14	0	14	Jd4da349a08	R811fdf6ad6	
 Jd18582b38a	port	misc	candidate	16	0	16	Jd18582b38a,Rd334b6e127		
@@ -4684,7 +4684,7 @@ Jb892d39ef1	port	misc	unmapped-java	0	0	0	Jb892d39ef1
 J09588d577c	port	misc	unmapped-java	0	0	0	J09588d577c		
 Jaecc160937	port	misc	shared	2	0	2	Jaecc160937	R529bc2a125	
 J29dae7cc6e	port	misc	shared	7	0	7	J29dae7cc6e	R529bc2a125	
-J49d4a67deb	port	misc	shared	35	0	35	J49d4a67deb	R529bc2a125	
+J49d4a67deb	port	misc	shared	35	0	35	J49d4a67deb	R529bc2a125	scaabde390f76
 J72d89c7278	port	misc	shared	3	0	3	J72d89c7278	R529bc2a125	
 J1beaf1dfa0	port	misc	shared	12	0	12	J1beaf1dfa0	R529bc2a125	
 Jf10403bb7c	port	misc	unmapped-java	0	0	0	Jf10403bb7c		
