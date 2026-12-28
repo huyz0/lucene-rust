@@ -1,6 +1,8 @@
 //! `QueryValueSource` and its `QueryDocValues`: a query's score where it
 //! matches, a default elsewhere.
 
+use std::sync::Arc;
+
 use crate::exec::{BoxScorer, LeafContext, Mode};
 use crate::explain::describe_clause;
 use crate::function::docvalues::{Float, FloatDocValues};
@@ -8,6 +10,7 @@ use crate::function::{
     java_float, out_of_order, BoxValues, FunctionContext, MutableValue, ObjectVal, ValueLeaf,
     ValueSource,
 };
+use crate::identity::Identity;
 use crate::query::Clause;
 use crate::Result;
 
@@ -19,9 +22,9 @@ use crate::Result;
 /// function query, as `createWeight`'s `searcher.createWeight` does).
 #[derive(Debug, Clone)]
 pub struct QueryValueSource {
-    q: Clause,
+    q: Arc<Clause>,
     /// `searcher.rewrite(q)`.
-    rewritten: Clause,
+    rewritten: Arc<Clause>,
     def_val: f32,
 }
 
@@ -29,8 +32,8 @@ impl QueryValueSource {
     pub fn new(q: impl Into<Clause>, def_val: f32) -> Self {
         let q = q.into();
         Self {
-            rewritten: q.clone().rewrite(),
-            q,
+            rewritten: Arc::new(q.clone().rewrite()),
+            q: Arc::new(q),
             def_val,
         }
     }
@@ -54,8 +57,8 @@ impl ValueSource for QueryValueSource {
     ) -> Result<BoxValues<'a>> {
         Ok(Box::new(Float(QueryDocValues {
             ctx: leaf.ctx,
-            q: self.q.clone(),
-            rewritten: self.rewritten.clone(),
+            q: Arc::clone(&self.q),
+            rewritten: Arc::clone(&self.rewritten),
             def_val: self.def_val,
             scorer: None,
             built: false,
@@ -70,6 +73,9 @@ impl ValueSource for QueryValueSource {
             java_float(self.def_val)
         )
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().query(&self.q).float(self.def_val);
+    }
     fn queries(&self) -> Vec<&Clause> {
         vec![&self.q]
     }
@@ -80,8 +86,8 @@ impl ValueSource for QueryValueSource {
 /// document).
 struct QueryDocValues<'a> {
     ctx: LeafContext<'a>,
-    q: Clause,
-    rewritten: Clause,
+    q: Arc<Clause>,
+    rewritten: Arc<Clause>,
     def_val: f32,
     scorer: Option<BoxScorer<'a>>,
     built: bool,
@@ -104,8 +110,12 @@ impl FloatDocValues for QueryDocValues<'_> {
         }
         self.last_doc_requested = doc;
         if !self.built {
-            self.scorer =
-                crate::exec::build::build(&self.ctx, &self.rewritten, 1.0, Mode::Complete, false)?;
+            let bound = self
+                .ctx
+                .global
+                .and_then(|g| g.functions().rewritten_query(&self.q));
+            let q = bound.unwrap_or(&self.rewritten);
+            self.scorer = crate::exec::build::build(&self.ctx, q, 1.0, Mode::Complete, false)?;
             self.built = true;
             self.this_doc_matches = None;
         }

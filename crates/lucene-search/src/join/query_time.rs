@@ -54,6 +54,7 @@ use lucene_util::version::Version;
 
 use super::ScoreMode;
 use crate::collector::ScoreMode as CollectorScoreMode;
+use crate::directory_reader::snapshot::LeafSnapshot;
 use crate::extended_query::{
     ExtendedQuery, MultiTermQuery, MultiTermSource, PointInSetQuery, RewriteMethod,
 };
@@ -1464,11 +1465,12 @@ pub fn ordinal_map(searcher: &IndexSearcher<'_, '_>, field: &str) -> Result<Arc<
     )?))
 }
 
-/// Segment cores (name and id) to their position among a searcher's
-/// segments: the `context.ord` a to-side scorer looks its segment's
-/// ordinal mapping up by.
+/// Segments to their position among a searcher's: the `context.ord` a
+/// to-side scorer looks its segment's ordinal mapping up by. Each is known by
+/// its core (name and id) and by the state of the reader the query was built
+/// over, so one reopened with other deletions or doc values is not it.
 #[derive(Debug, Default)]
-pub(crate) struct LeafOrds(HashMap<(String, [u8; 16]), usize>);
+pub(crate) struct LeafOrds(HashMap<(String, [u8; 16]), (usize, LeafSnapshot)>);
 
 impl LeafOrds {
     fn of(segments: &[OpenSegment<'_>]) -> Self {
@@ -1477,17 +1479,23 @@ impl LeafOrds {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, s)| {
-                    Some(((s.reader?.segment_name.clone(), s.reader?.segment_id()), i))
+                    let reader = s.reader?;
+                    Some((
+                        (reader.segment_name.clone(), reader.segment_id()),
+                        (i, reader.leaf_snapshot()),
+                    ))
                 })
                 .collect(),
         )
     }
 
-    /// The position of `reader`'s segment.
+    /// The position of `reader`'s segment, `None` for a segment, or a state
+    /// of one, the query was not built over.
     pub(crate) fn ord_of(&self, reader: &crate::directory_reader::SegmentReader) -> Option<usize> {
-        self.0
-            .get(&(reader.segment_name.clone(), reader.segment_id()))
-            .copied()
+        let (ord, built_over) = self
+            .0
+            .get(&(reader.segment_name.clone(), reader.segment_id()))?;
+        reader.is_snapshot(built_over).then_some(*ord)
     }
 }
 

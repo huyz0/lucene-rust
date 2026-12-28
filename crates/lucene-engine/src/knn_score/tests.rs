@@ -150,8 +150,8 @@ fn byte_spaces_score_as_the_script() {
 fn equality_names_the_target_and_zero_byte_cosine_is_nan() {
     let a = source(Space::L2, false, Target::Floats(vec![1.0, 2.0].into()));
     let b = source(Space::L2, false, Target::Floats(vec![1.0, 3.0].into()));
-    assert_ne!(a.equality_key(), b.equality_key());
-    assert_eq!(a.equality_key(), a.clone().equality_key());
+    assert!(!lucene_search::values_source::same_values(&a, &b));
+    assert!(lucene_search::values_source::same_values(&a, &a.clone()));
     let c = source(Space::Cosine, false, Target::Bytes(vec![1, 2].into()));
     assert!(c.score_bytes(&[1, 2], &[0, 0]).is_nan());
 }
@@ -238,11 +238,11 @@ fn sparse_vector_scores_follow_document_ids_even_in_reverse() {
         assert_eq!(values.double_value().unwrap(), 1.0);
 
         let formula = Blob::default().u8(0).f32(0.0).i32(1).u8(2);
-        let plain = s.equality_key();
+        let plain = s.clone();
         s.painless = Some(Arc::new(
             crate::knn_painless::decode(&mut Cursor::new(&formula.0)).unwrap(),
         ));
-        assert_ne!(plain, s.equality_key());
+        assert!(!lucene_search::values_source::same_values(&plain, &s));
         let mut script = s.get_values(&ctx, 0, None).unwrap();
         assert!(script.advance_exact(2).unwrap());
         assert_eq!(script.double_value().unwrap(), 4.0);

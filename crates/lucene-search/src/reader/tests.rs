@@ -2489,6 +2489,32 @@ impl LeafReader for TvLeaf {
     fn core_cache_helper(&self) -> Option<&CacheHelper> {
         None
     }
+    fn check_integrity(&self) -> Result<()> {
+        INTEGRITY_CHECKS.with(|n| n.set(n.get() + 1));
+        Ok(())
+    }
+}
+
+thread_local! {
+    static INTEGRITY_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[test]
+fn a_parallel_reader_checks_each_of_its_readers_once() {
+    let (a, b) = (
+        TvLeaf::leaf(&["a"], false, 3),
+        TvLeaf::leaf(&["b"], false, 3),
+    );
+    let mut nested: Arc<dyn LeafReader> = a.clone();
+    for _ in 0..10 {
+        nested = Arc::new(ParallelLeafReader::new(vec![nested]).unwrap());
+    }
+    nested.check_integrity().unwrap();
+    assert_eq!(INTEGRITY_CHECKS.take(), 1);
+    // A reader of stored fields alone is checked too.
+    let p = ParallelLeafReader::with_stored_fields_readers(vec![a.clone()], vec![a, b]).unwrap();
+    p.check_integrity().unwrap();
+    assert_eq!(INTEGRITY_CHECKS.take(), 2);
 }
 
 #[test]

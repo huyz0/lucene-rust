@@ -14,6 +14,23 @@ fn the_process_wide_automaton_cache_stays_bounded_under_distinct_patterns() {
     }
 }
 
+/// An entry is charged for its pattern, its automaton's tables and the ranges
+/// and offsets that index them.
+#[test]
+fn a_cached_pattern_is_charged_all_it_holds() {
+    let literal = vec![b'a'; 4096];
+    let p = WildcardPattern::new(&literal);
+    let dfa = p.to_dfa_cached();
+    let states = dfa.as_ref().unwrap().dfa.num_states();
+    let table = states * 2 * 4;
+    // A range per live state, an offset per state, two bytes per token.
+    let indexes = (states - 1) * 2 + states * 4;
+    assert!(entry_bytes(&p.tokens, &dfa) >= table + indexes + 2 * literal.len());
+    // A pattern too long for an automaton is a large key all the same.
+    let long = vec![Token::Literal(b'a'); MAX_CACHED_BYTES / 4];
+    assert!(entry_bytes(&long, &None) > MAX_CACHED_BYTES / 4);
+}
+
 fn m(pattern: &str, term: &str) -> bool {
     WildcardPattern::new(pattern.as_bytes()).matches(term.as_bytes())
 }

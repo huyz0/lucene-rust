@@ -1003,8 +1003,13 @@ impl<'a> GeoColumn<'a> {
         let Some(values) = sorted_numeric_in(r, info)? else {
             return Ok(GeoColumn::Live(None));
         };
-        let key = format!("geo\0{field}");
-        let built = r.query_cache().sort_column(&key, r.max_doc, &mut || {
+        let key = format!("geo\0{field:?}");
+        // The starts alone, which every document has.
+        let expected = idx(r.max_doc)
+            .saturating_add(1)
+            .saturating_mul(size_of::<usize>());
+        let cache = r.query_cache();
+        let built = cache.sized_sort_column(&key, r.max_doc, expected, &mut || {
             let mut fresh = sorted_numeric_in(r, info)?;
             let n = idx(r.max_doc);
             let mut starts = Vec::with_capacity(n + 1);

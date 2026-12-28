@@ -3,6 +3,7 @@
 //! writes. Their agreement with Lucene is `tests/document_fields_fixtures.rs`.
 
 use std::net::IpAddr;
+use std::sync::Arc;
 
 use lucene_index::document::{self as d, Document, IndexableField, Store};
 use lucene_index::index_writer::IndexWriter;
@@ -1357,4 +1358,146 @@ fn boosting_keeps_a_fieldless_query_constant_across_the_leaf() {
     assert_eq!(boosted.reads_no_terms(), MatchAllDocs.reads_no_terms());
     let top = search_top_docs(&leaves, &boosted, 1).unwrap();
     assert_eq!(top.score_docs[0].score, 3.0);
+}
+
+/// The hits of the clause `q` required on its own.
+fn clause_hits(r: &DirectoryReader, q: crate::extended_query::DocumentClause) -> Vec<(i32, f32)> {
+    use crate::query::{BooleanQuery, Clause};
+    let opened = r.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms: Vec<crate::index_searcher::SegmentNorms<'_, '_>> =
+        segments.iter().map(|_| None).collect();
+    let s = crate::index_searcher::IndexSearcher::new(&segments, &norms).unwrap();
+    let q = BooleanQuery::new().with_must([Clause::from(q)]);
+    let top = s.search(&q, 10).unwrap();
+    top.score_docs.iter().map(|h| (h.doc, h.score)).collect()
+}
+
+#[test]
+fn a_clause_keeps_a_boost_inside_its_query() {
+    use crate::extended_query::DocumentClause;
+    let tmp = TempDir::new("document-boost");
+    let r = index(
+        &tmp,
+        vec![vec![vec![b(d::StringField::new("id", "0", Store::No))]]],
+    );
+    let boosted = |q| Box::new(Boosted::new(q, 3.0)) as Box<dyn DocumentQuery>;
+    let q = |q: Box<dyn DocumentQuery>| DocumentClause::new("q", Arc::from(q));
+    assert_eq!(
+        clause_hits(&r, q(boosted(Box::new(MatchAllDocs)))),
+        [(0, 3.0)]
+    );
+    let twice = boosted(boosted(Box::new(MatchAllDocs)));
+    assert_eq!(clause_hits(&r, q(twice)), [(0, 9.0)]);
+}
+
+#[test]
+fn a_boosted_vector_search_looks_among_the_eligible_documents() {
+    use crate::extended_query::DocumentClause;
+    use crate::knn_search::{KnnLeafKind, KnnLeafQuery, KnnTarget};
+    use crate::query::{Clause, TermQuery};
+    let tmp = TempDir::new("document-boost-knn");
+    let euclidean = lucene_codecs::field_infos::VectorSimilarityFunction::Euclidean;
+    let row = |id: &str, v: f32| {
+        vec![
+            b(d::StringField::new("id", id, Store::No)),
+            b(d::KnnFloatVectorField::new("v", vec![v], euclidean).unwrap()),
+        ]
+    };
+    let r = index(&tmp, vec![vec![row("0", 0.0), row("1", 1.0)]]);
+    let kind = KnnLeafKind::TopK { k: 1, ef_search: 1 };
+    let knn = || KnnLeafQuery::new("v", KnnTarget::Float(vec![0.0]), kind).unwrap();
+    let nearest = |q: Box<dyn DocumentQuery>, id: &str| {
+        let filter = Clause::Term(TermQuery::new("id", id));
+        clause_hits(
+            &r,
+            DocumentClause::new("q", Arc::from(q)).with_filter(filter),
+        )
+    };
+    assert_eq!(nearest(Box::new(knn()), "1"), [(1, 0.5)]);
+    let boosted = || Box::new(Boosted::new(Box::new(knn()), 2.0));
+    assert_eq!(nearest(boosted(), "1"), [(1, 1.0)]);
+    // A filter without documents leaves nothing to search.
+    assert_eq!(nearest(boosted(), "2"), []);
+    let all = DocumentClause::new("q", Arc::from(boosted() as Box<dyn DocumentQuery>));
+    assert_eq!(clause_hits(&r, all), [(0, 2.0)]);
+}
+
+#[test]
+fn a_range_of_every_long_matches_a_field_with_doc_values_alone() {
+    let tmp = TempDir::new("document-full-range");
+    let r = index(
+        &tmp,
+        vec![vec![
+            vec![b(d::SortedNumericDocValuesField::new("f", 7))],
+            vec![b(d::StringField::new("id", "1", Store::No))],
+        ]],
+    );
+    let opened = r.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let range = |f: &str, lo, hi| docs(&leaves, &long_field::new_range_query(f, lo, hi).unwrap());
+    assert_eq!(range("f", i64::MIN, i64::MAX), [0]);
+    assert!(range("none", i64::MIN, i64::MAX).is_empty());
+    // A bounded range needs both structures.
+    assert!(range("f", 0, i64::MAX).is_empty());
+}
+
+#[test]
+fn keyword_sets_collect_each_live_document_once() {
+    // Enough documents that a small union is a list and a large one a set.
+    let tmp = TempDir::new("keyword-union");
+    let doc = |i: usize| {
+        let mut fields = vec![b(d::KeywordField::new(
+            "k",
+            format!("v{:02}", i % 40),
+            Store::No,
+        ))];
+        if i % 3 == 0 {
+            fields.push(b(d::KeywordField::new("k", "third", Store::No)));
+        }
+        fields.push(b(d::KeywordField::new("all", "every", Store::No)));
+        fields.push(b(d::KeywordField::new("all", format!("o{i}"), Store::No)));
+        fields
+    };
+    let r = index(&tmp, vec![(0..4000).map(doc).collect()]);
+    let mut opened = r.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(4000);
+    live.set_range(0, 4000);
+    // FBS: 4000 documents, set above.
+    live.clear(3);
+    // FBS: as above.
+    live.clear(41);
+    for deleted in [false, true] {
+        let mut leaves = opened.as_open_segments();
+        if deleted {
+            leaves[0].live_docs = Some(&live);
+        }
+        let want = |f: &dyn Fn(usize) -> bool| -> Vec<i32> {
+            (0..4000)
+                .filter(|&i| f(i) && !(deleted && (i == 3 || i == 41)))
+                .map(|i| i as i32)
+                .collect()
+        };
+        let set =
+            |field, terms: &[&[u8]]| docs(&leaves, &keyword_field::new_set_query(field, terms));
+        assert_eq!(set("k", &[b"third"]), want(&|i| i % 3 == 0));
+        assert_eq!(
+            docs(&leaves, &keyword_field::new_exact_query("k", b"v01")),
+            want(&|i| i % 40 == 1)
+        );
+        // Overlapping terms, past the size a list is kept at.
+        assert_eq!(
+            set("k", &[b"third", b"v01", b"v03", b"absent"]),
+            want(&|i| i % 3 == 0 || i % 40 == 1 || i % 40 == 3)
+        );
+        // A handful of documents.
+        assert_eq!(
+            set("all", &[b"o41", b"o7", b"o3999"]),
+            want(&|i| matches!(i, 7 | 41 | 3999))
+        );
+        // A term on every document is the only one read.
+        assert_eq!(set("all", &[b"every", b"o1", b"o2"]), want(&|_| true));
+        assert_eq!(crate::exec::multi_term::STREAMED_TERMS.with(|c| c.get()), 1);
+    }
 }

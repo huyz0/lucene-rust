@@ -1255,7 +1255,16 @@ pub enum IntervalScoreFunction {
     /// `SaturationFunction`: `w * (1 - k / (k + S))`.
     Saturation { pivot: f32 },
     /// `SigmoidFunction`: `w * (1 - k^a / (S^a + k^a))`, in `double`.
-    Sigmoid { pivot: f32, exp: f32, pivot_pa: f64 },
+    Sigmoid(Sigmoid),
+}
+
+/// [`IntervalScoreFunction::Sigmoid`]'s parameters, with `k^a` computed from
+/// them once.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sigmoid {
+    pivot: f32,
+    exp: f32,
+    pivot_pa: f64,
 }
 
 impl IntervalScoreFunction {
@@ -1284,11 +1293,11 @@ impl IntervalScoreFunction {
                 crate::explain::java_float(exp)
             )));
         }
-        Ok(IntervalScoreFunction::Sigmoid {
+        Ok(IntervalScoreFunction::Sigmoid(Sigmoid {
             pivot,
             exp,
             pivot_pa: f64::from(pivot).powf(f64::from(exp)),
-        })
+        }))
     }
 
     /// `scorer(weight).score(freq, norm)`.
@@ -1297,7 +1306,7 @@ impl IntervalScoreFunction {
             IntervalScoreFunction::Saturation { pivot } => {
                 weight * (1.0f32 - pivot / (pivot + freq))
             }
-            IntervalScoreFunction::Sigmoid { exp, pivot_pa, .. } => {
+            IntervalScoreFunction::Sigmoid(Sigmoid { exp, pivot_pa, .. }) => {
                 let pow = f64::from(freq).powf(f64::from(exp));
                 (f64::from(weight) * (1.0f64 - pivot_pa / (pow + pivot_pa))) as f32
             }
@@ -1329,7 +1338,7 @@ impl IntervalScoreFunction {
                     format!("S, the sloppy frequency of the interval query {interval}"),
                 ),
             ]),
-            IntervalScoreFunction::Sigmoid { pivot, exp, .. } => Explanation::match_(
+            IntervalScoreFunction::Sigmoid(Sigmoid { pivot, exp, .. }) => Explanation::match_(
                 score,
                 "Sigmoid function on interval frequency, computed as w * S^a / (S^a + k^a) from:",
             )

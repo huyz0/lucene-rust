@@ -54,6 +54,33 @@ impl Default for CompetitiveImpactAccumulator {
     }
 }
 
+/// The most bytes a level-1 entry's impacts take: its lengths are signed
+/// 16-bit numbers, and the `.pos`/`.pay` pointers (two vlongs and two vints
+/// at most) follow the impacts inside them.
+const MAX_LEVEL1_IMPACT_BYTES: usize = i16::MAX as usize - 64;
+
+/// Writes a level-1 entry's impacts and returns how many. Impacts past what
+/// the entry can hold, which only norms wider than a byte reach (Lucene
+/// writes a length its reader cannot use), are joined in pairs: the higher
+/// frequency with the lower norm bounds every score either one does.
+pub(super) fn write_level1(mut impacts: Vec<Impact>, out: &mut Vec<u8>) -> usize {
+    super::write_impacts(&impacts, out);
+    while out.len() > MAX_LEVEL1_IMPACT_BYTES {
+        impacts = impacts
+            .chunks(2)
+            .filter_map(|pair| {
+                Some(Impact {
+                    freq: pair.last()?.freq,
+                    norm: pair.first()?.norm,
+                })
+            })
+            .collect();
+        out.clear();
+        super::write_impacts(&impacts, out);
+    }
+    impacts.len()
+}
+
 impl CompetitiveImpactAccumulator {
     /// `CompetitiveImpactAccumulator.clear()`.
     pub(crate) fn clear(&mut self) {

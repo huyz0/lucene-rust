@@ -907,10 +907,9 @@ fn vector_values_sources_refuse_and_describe_as_java() {
     assert!(err(&as_byte, &ctx, 0).contains("field \"vec\" does not have byte vectors indexed"));
     let as_float = vs::float_vector_similarity("bvec", QV.to_vec());
     assert!(err(&as_float, &ctx, 0).contains("field \"bvec\" does not have float vectors indexed"));
-    let no_vectors = vs::float_vector_similarity("body", QV.to_vec());
-    assert!(err(&no_vectors, &ctx, 0).contains("does not have float vectors indexed"));
 
-    // A field the segment lacks: no values.
+    // A field without vectors at all, or one the segment lacks: no values.
+    empty(vs::float_vector_similarity("body", QV.to_vec()));
     empty(vs::float_vector_similarity("nosuch", QV.to_vec()));
     empty(vs::byte_vector_similarity("nosuch", vec![1, 2, 3, 4]));
     empty(vs::full_precision_float_vector_similarity(

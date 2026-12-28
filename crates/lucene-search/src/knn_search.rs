@@ -95,6 +95,9 @@ impl KnnLeafQuery {
             }
             _ => {}
         }
+        if let KnnTarget::Float(t) = &target {
+            crate::vector_query::check_finite(t)?;
+        }
         Ok(Self {
             field: field.into(),
             target,

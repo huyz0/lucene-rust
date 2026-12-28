@@ -227,14 +227,14 @@ type DfaKey = (Vec<u8>, u8, usize, bool);
 /// by every query in the process. Lucene rebuilds the automaton for every
 /// `FuzzyQuery`, and that build (the NFA, `UTF32ToUtf8`, the dense table) is
 /// most of what a short fuzzy query costs; the terms a workload fuzzes
-/// repeat, so a hit skips it. Bounded by the bytes its automata hold: a full
+/// repeat, so a hit skips it. Bounded by the bytes its entries hold: a full
 /// cache is emptied, which suits a working set that fits and costs one
 /// rebuild per term when it does not.
 struct SharedDfas {
     map: std::sync::Mutex<SharedDfaMap>,
 }
 
-/// A [`SharedDfas`]' automata, and the bytes they hold.
+/// A [`SharedDfas`]' automata, and the bytes they and their keys hold.
 #[derive(Default)]
 struct SharedDfaMap {
     dfas: std::collections::HashMap<DfaKey, SharedDfa>,
@@ -246,6 +246,10 @@ type SharedDfa = Option<std::sync::Arc<crate::automaton::CompiledDfa>>;
 
 /// What [`SharedDfas`] may hold before it is emptied.
 const SHARED_DFA_BUDGET_BYTES: usize = 16 << 20;
+
+/// What the map holds for an entry besides the term and the automaton: the
+/// entry's slot, and as much again for the slots it keeps free.
+const SHARED_DFA_SLOT_BYTES: usize = 2 * size_of::<(DfaKey, SharedDfa)>();
 
 fn shared_dfas() -> &'static SharedDfas {
     static CACHE: std::sync::OnceLock<SharedDfas> = std::sync::OnceLock::new();
@@ -264,15 +268,23 @@ impl SharedDfas {
         let weight = key
             .0
             .len()
-            .saturating_add(dfa.as_ref().map_or(0, |d| d.dfa.heap_bytes()));
+            .saturating_add(SHARED_DFA_SLOT_BYTES)
+            .saturating_add(dfa.as_ref().map_or(0, |d| d.ram_bytes()));
+        if weight > SHARED_DFA_BUDGET_BYTES / 4 {
+            return;
+        }
         let mut guard = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        let mut full = None;
         if guard.bytes.saturating_add(weight) > SHARED_DFA_BUDGET_BYTES {
-            guard.dfas.clear();
-            guard.bytes = 0;
+            // Replaced, not cleared: a cleared map keeps its slots.
+            full = Some(std::mem::take(&mut *guard));
         }
         if guard.dfas.insert(key, dfa).is_none() {
             guard.bytes = guard.bytes.saturating_add(weight);
         }
+        // Freeing the entries keeps no other query waiting.
+        drop(guard);
+        drop(full);
     }
 }
 

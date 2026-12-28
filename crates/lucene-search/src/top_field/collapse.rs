@@ -499,7 +499,7 @@ impl<'a> GroupColumn<'a> {
                 by_value,
             })
         };
-        let key = format!("group\0{field}\0{kind:?}");
+        let key = format!("group\0{field:?}\0{kind:?}");
         let cached = match seg.cache {
             Some(cache) => cache.sort_column(&key, max_doc, &mut build)?,
             None => None,

@@ -38,6 +38,7 @@ use lucene_codecs::vectors::{
 };
 use lucene_search::extended_query::ExtendedQuery;
 use lucene_search::function::FunctionScoreQuery;
+use lucene_search::identity::Identity;
 use lucene_search::query::Clause;
 use lucene_search::reader::doc_values::{get_binary, get_sorted_numeric};
 use lucene_search::reader::BinaryDocValues;
@@ -501,19 +502,18 @@ impl DoubleValuesSource for KnnScoreSource {
     fn describe(&self) -> String {
         format!("knn_score(field={}, space={:?})", self.field, self.space)
     }
-    fn equality_key(&self) -> String {
-        let target = match &self.target {
-            Target::Floats(q) => q.iter().map(|x| format!("{:08x}", x.to_bits())).collect(),
-            Target::Bytes(q) => q.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field).text(&format!(
+            "{:?} {:?} {}",
+            self.space, self.data_type, self.half_cosine
+        ));
+        match &self.target {
+            Target::Floats(q) => id.num(0).floats(q),
+            Target::Bytes(q) => id.num(1).bytes(q),
         };
-        let formula = self
-            .painless
-            .as_ref()
-            .map_or_else(String::new, |p| p.describe());
-        format!(
-            "knn_score(field={}, space={:?}, type={:?}, half_cosine={}, target={}, formula={formula})",
-            self.field, self.space, self.data_type, self.half_cosine, target
-        )
+        id.option(self.painless.as_ref(), |id, p| {
+            id.text(&p.describe());
+        });
     }
 }
 

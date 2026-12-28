@@ -44,6 +44,7 @@ use lucene_search::extended_query::{
     SynonymQuery, VisitEvent, VisitRecord,
 };
 use lucene_search::function::FunctionScoreQuery;
+use lucene_search::identity::Identity;
 use lucene_search::query::{BooleanQuery, Clause, FieldExistsQuery, PointsRangeQuery};
 use lucene_search::reader::doc_values::get_sorted_numeric;
 use lucene_search::reader::SortedNumericDocValues;
@@ -804,6 +805,10 @@ impl LongValuesSource for FirstValueSource {
 
     fn describe(&self) -> String {
         format!("long({})", self.0)
+    }
+
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.0);
     }
 }
 

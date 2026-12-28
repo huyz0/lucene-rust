@@ -16,7 +16,7 @@
 //! open: two processes never share the slabs.
 //!
 //! Index layout, little-endian: `MAGIC`, version (u32), identity (u32
-//! length, bytes), class sizes (u32 count, u32 each), hand (u64), files (u32
+//! length, bytes), page size (u64), class sizes (u32 count, u32 each), hand (u64), files (u32
 //! count; each u32 id, u32 key length, key bytes), each class's slots (u32
 //! count; each u32 file, u32 page, u32 length, u32 CRC, u8 chances, u8
 //! hits), the ring (u32 count, u32 slot each), then a CRC-32 of everything
@@ -37,7 +37,7 @@ use crate::error::{Error, Result};
 use crate::lock::lock_ignoring_poison;
 
 const MAGIC: &[u8; 8] = b"LRDTKEEP";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const INDEX: &str = "index";
 const INDEX_TMP: &str = "index.tmp";
 const LOCK: &str = "lock";
@@ -126,7 +126,13 @@ impl DiskTier {
             .collect();
         let (bytes, pages, held) = {
             let st = lock_ignoring_poison(&self.state);
-            encode(&st, &kept.identity, &self.class_len, &kept_ids)
+            encode(
+                &st,
+                &kept.identity,
+                self.page_size,
+                &self.class_len,
+                &kept_ids,
+            )
         };
         for files in lock_ignoring_poison(&self.slabs).iter() {
             for file in files {
@@ -160,7 +166,13 @@ pub(crate) fn load(tier: &DiskTier) -> Result<Loaded> {
     };
     let path = tier.root.join(INDEX);
     let read = match read_index(&path, max_index_bytes(tier.budget)) {
-        Ok(bytes) => decode(&bytes, &kept.identity, &tier.class_len, tier.max_chances),
+        Ok(bytes) => decode(
+            &bytes,
+            &kept.identity,
+            tier.page_size,
+            &tier.class_len,
+            tier.max_chances,
+        ),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("no saved index".to_owned()),
         Err(e) => Err(format!("the saved index does not read: {e}")),
     };
@@ -299,6 +311,7 @@ fn sync_dir(_dir: &Path) -> Result<()> {
 fn encode(
     st: &State,
     identity: &str,
+    page_size: usize,
     class_len: &[u32],
     kept: &HashSet<u32>,
 ) -> (Vec<u8>, u64, u64) {
@@ -315,6 +328,7 @@ fn encode(
     out.extend_from_slice(MAGIC);
     put_u32(&mut out, VERSION);
     put_text(&mut out, identity);
+    out.extend_from_slice(&(page_size as u64).to_le_bytes());
     put_u32(&mut out, class_len.len() as u32);
     for len in class_len {
         put_u32(&mut out, *len);
@@ -414,6 +428,7 @@ impl Input<'_> {
 fn decode(
     bytes: &[u8],
     identity: &str,
+    page_size: usize,
     class_len: &[u32],
     max_chances: u8,
 ) -> std::result::Result<State, String> {
@@ -442,13 +457,17 @@ fn decode(
     if input.text()? != identity {
         return Err("the saved index belongs to another store or build".to_owned());
     }
+    // The slot sizes are rounded, so they alone do not tell page sizes apart.
+    if input.u64()? != page_size as u64 {
+        return Err("the saved index has another page size".to_owned());
+    }
     let classes = input.u32()?;
     let mut lens = Vec::new();
     for _ in 0..classes.min(64) {
         lens.push(input.u32()?);
     }
     if lens != class_len {
-        return Err("the saved index has other slot sizes (another page size)".to_owned());
+        return Err("the saved index has other slot sizes".to_owned());
     }
     let hand = input.u64()?;
     let nfiles = input.u32()?;

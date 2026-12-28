@@ -69,9 +69,12 @@ use crate::{Error, Result};
 use disk_hnsw_leaf::disk_hnsw_leaf_results;
 use faiss_leaf::faiss_leaf_results;
 
+mod checks;
 mod disk_hnsw_leaf;
 mod faiss_leaf;
 mod grouped;
+pub(crate) use checks::check_finite;
+use checks::{check_k, check_target};
 pub use grouped::{
     search_grouped_byte_knn_per_segment, search_grouped_float_knn_per_segment, GroupFill,
     GroupMembers, SegmentGroups,
@@ -669,15 +672,6 @@ trait KnnQuery {
 enum Target<'q> {
     Float(&'q [f32]),
     Byte(&'q [u8]),
-}
-
-fn check_k(k: usize) -> Result<()> {
-    if k < 1 {
-        return Err(Error::InvalidKnnQuery(format!(
-            "k must be at least 1, got: {k}"
-        )));
-    }
-    Ok(())
 }
 
 /// The `.vemf`/`.vem` similarity ordinals, which are
@@ -2407,6 +2401,7 @@ fn plan_leaves<Q: KnnQuery>(
     extras: LeafExtras,
 ) -> Result<(Vec<ResolvedField>, Vec<LeafPlan>)> {
     check_k(query.k())?;
+    check_target(query.target())?;
     // `ctx.parent.reader().maxDoc()`: the whole index's document count.
     let index_max_doc: i64 = segments.iter().map(|s| s.vectors.max_doc as i64).sum();
     let mut resolved = Vec::with_capacity(segments.len());
@@ -3156,6 +3151,7 @@ fn vector_similarity_hits<T>(
     target: Target<'_>,
     encoding: VectorEncoding,
 ) -> Result<Vec<ScoreDoc>> {
+    check_target(target)?;
     let mut hits = Vec::new();
     for seg in segments {
         for (doc, score) in similarity_leaf(&seg.vectors, query, target, encoding)? {

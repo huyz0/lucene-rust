@@ -1370,6 +1370,8 @@ fn nested_function_queries_are_collected_once_each() {
     assert_eq!(found.len(), 21);
 }
 
+mod binding;
+
 /// The batched function paths against the document-at-a-time ones.
 mod batches {
     // The batched function paths against the document-at-a-time ones they

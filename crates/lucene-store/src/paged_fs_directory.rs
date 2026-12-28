@@ -292,7 +292,7 @@ impl PagedFsDirectory {
         let len = usize::try_from(file.len())
             .map_err(|_| crate::error::Error::Corrupted(format!("{name}: too large to open")))?;
         let whole = self.config.pins(name, file.len(), budget) || len <= page;
-        let key = shared::Key::of(&file, &path, page, false, whole)?;
+        let key = shared::Key::of(&file, &path, page, shared::View::Stored, whole)?;
         if let Some(input) = shared::reuse(&key) {
             return Ok(Some(input));
         }
@@ -346,7 +346,13 @@ impl PagedFsDirectory {
         file.set_page(page);
         file.set_decode(codec, layout, units as u64);
         let whole = self.config.pins(name, layout.plain_len, budget) || len <= page;
-        let key = shared::Key::of(&file, &path, page, true, whole)?;
+        let key = shared::Key::of(
+            &file,
+            &path,
+            page,
+            shared::View::Decoded(decoder.identity()),
+            whole,
+        )?;
         if let Some(input) = shared::reuse(&key) {
             return Ok(Some(input));
         }
@@ -531,6 +537,7 @@ impl Directory for PagedFsDirectory {
 /// once, as the kernel's page cache does for mapped files.
 #[cfg(target_os = "linux")]
 mod shared {
+    use std::borrow::Cow;
     use std::collections::HashMap;
     use std::os::unix::fs::MetadataExt;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -544,7 +551,7 @@ mod shared {
     /// One file as opened: its path (which names its read failures, so a
     /// file hard-linked into another shard is opened apart), its identity
     /// on disk (device, inode, length, change time), how its pages are cut
-    /// and whether they are decoded, and whether it was read whole. Lucene
+    /// and by what they are decoded, and whether it was read whole. Lucene
     /// never rewrites a file in place, and an open file's inode cannot be
     /// reused while it is open.
     #[derive(Clone, PartialEq, Eq, Hash)]
@@ -557,16 +564,29 @@ mod shared {
         len: u64,
         ctime: (i64, i64),
         page: usize,
-        decoded: bool,
+        view: View,
         whole: bool,
     }
 
+    /// A file's bytes as stored, or as the decoder of an identity
+    /// ([`crate::page_cache::PageDecoder::identity`]) gives them.
+    #[derive(Clone, PartialEq, Eq, Hash)]
+    pub(super) enum View {
+        Stored,
+        Decoded(Option<Cow<'static, str>>),
+    }
+
     impl Key {
+        /// Whether two opens of this key read the same bytes.
+        fn shares(&self) -> bool {
+            self.view != View::Decoded(None)
+        }
+
         pub(super) fn of(
             file: &super::local::LocalFile,
             path: &std::path::Path,
             page: usize,
-            decoded: bool,
+            view: View,
             whole: bool,
         ) -> Result<Key> {
             let meta = file.metadata()?;
@@ -578,7 +598,7 @@ mod shared {
                 len: file.len(),
                 ctime: (meta.ctime(), meta.ctime_nsec()),
                 page,
-                decoded,
+                view,
                 whole,
             })
         }
@@ -655,12 +675,14 @@ mod shared {
             let mut open = lock_ignoring_poison(&OPEN);
             let map = open.get_or_insert_with(HashMap::new);
             prune(map);
-            if let Some(Open::Paged(existing)) = map.get(&key) {
-                if let Some(existing) = existing.upgrade() {
-                    return Input::external_bytes(SharedPaged(existing));
+            if key.shares() {
+                if let Some(Open::Paged(existing)) = map.get(&key) {
+                    if let Some(existing) = existing.upgrade() {
+                        return Input::external_bytes(SharedPaged(existing));
+                    }
                 }
+                map.insert(key, Open::Paged(Arc::downgrade(&paged)));
             }
-            map.insert(key, Open::Paged(Arc::downgrade(&paged)));
         }
         // Readers check the header and footer as they open a file: both
         // ends in one batch. Only a hint; a fault retries what it misses.
@@ -677,12 +699,14 @@ mod shared {
         let mut open = lock_ignoring_poison(&OPEN);
         let map = open.get_or_insert_with(HashMap::new);
         prune(map);
-        if let Some(Open::Whole(existing)) = map.get(&key) {
-            if let Some(existing) = existing.upgrade() {
-                return Input::external_bytes(SharedWhole(existing));
+        if key.shares() {
+            if let Some(Open::Whole(existing)) = map.get(&key) {
+                if let Some(existing) = existing.upgrade() {
+                    return Input::external_bytes(SharedWhole(existing));
+                }
             }
+            map.insert(key, Open::Whole(Arc::downgrade(&whole)));
         }
-        map.insert(key, Open::Whole(Arc::downgrade(&whole)));
         Input::external_bytes(SharedWhole(whole))
     }
 

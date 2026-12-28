@@ -17,6 +17,7 @@ use crate::function::docvalues::{
 use crate::function::{
     java_double, not_weighted, BoxValues, FunctionContext, TopLevel, ValueLeaf, ValueSource,
 };
+use crate::identity::Identity;
 use crate::reader::{NumericDocValues, NO_MORE_DOCS};
 use crate::similarities::{CollectionStatistics, SimScorer, TermStatistics, TfIdfSimilarity};
 use crate::{Error, Result};
@@ -113,6 +114,14 @@ impl TermSpec {
     fn description(&self, name: &str) -> String {
         format!("{name}({},{})", self.field, self.val)
     }
+
+    /// `DocFreqValueSource.equals`: all four.
+    fn identity(&self, id: &mut Identity) {
+        id.text(&self.field)
+            .text(&self.val)
+            .text(&self.indexed_field)
+            .bytes(&self.indexed_bytes);
+    }
 }
 
 /// What `createWeight` computes for a `docfreq`/`idf` source: the term's
@@ -174,6 +183,9 @@ impl ValueSource for DocFreqValueSource {
     fn description(&self) -> String {
         self.spec.description(self.name())
     }
+    fn identity(&self, id: &mut Identity) {
+        self.spec.identity(id.of_type::<Self>());
+    }
     fn create_weight(&self, fcx: &mut FunctionContext, top: &TopLevel<'_>) -> Result<()> {
         let state = doc_freq_state(&self.spec, top)?;
         fcx.put(self, state);
@@ -225,6 +237,9 @@ impl ValueSource for IDFValueSource {
     }
     fn description(&self) -> String {
         self.spec.description(self.name())
+    }
+    fn identity(&self, id: &mut Identity) {
+        self.spec.identity(id.of_type::<Self>());
     }
     fn create_weight(&self, fcx: &mut FunctionContext, top: &TopLevel<'_>) -> Result<()> {
         let state = doc_freq_state(&self.spec, top)?;
@@ -359,6 +374,9 @@ impl ValueSource for TermFreqValueSource {
     fn description(&self) -> String {
         self.spec.description(self.name())
     }
+    fn identity(&self, id: &mut Identity) {
+        self.spec.identity(id.of_type::<Self>());
+    }
 }
 
 /// `TFValueSource`: the similarity's `tf` of the document's frequency of
@@ -422,6 +440,9 @@ impl ValueSource for TFValueSource {
     }
     fn description(&self) -> String {
         self.spec.description(self.name())
+    }
+    fn identity(&self, id: &mut Identity) {
+        self.spec.identity(id.of_type::<Self>());
     }
 }
 
@@ -502,6 +523,9 @@ impl ValueSource for TotalTermFreqValueSource {
     fn description(&self) -> String {
         self.spec.description(self.name())
     }
+    fn identity(&self, id: &mut Identity) {
+        self.spec.identity(id.of_type::<Self>());
+    }
     /// The term's `totalTermFreq` in each leaf, summed.
     fn create_weight(&self, fcx: &mut FunctionContext, top: &TopLevel<'_>) -> Result<()> {
         let mut ttf = 0i64;
@@ -548,15 +572,13 @@ impl ValueSource for SumTotalTermFreqValueSource {
     fn description(&self) -> String {
         format!("{}({})", self.name(), self.indexed_field)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.indexed_field);
+    }
     /// Each leaf's `Terms.getSumTotalTermFreq()` (`0` for a leaf without
     /// the field), summed.
     fn create_weight(&self, fcx: &mut FunctionContext, top: &TopLevel<'_>) -> Result<()> {
-        let mut sum = 0i64;
-        for leaf in &top.leaves {
-            if let Some(t) = leaf.fields.field(&self.indexed_field) {
-                sum = sum.wrapping_add(t.sum_total_term_freq);
-            }
-        }
+        let sum = top.field_totals(&self.indexed_field).sum_total_term_freq;
         fcx.put(self, WeightedLong(sum));
         Ok(())
     }
@@ -596,6 +618,9 @@ impl ValueSource for NumDocsValueSource {
     fn description(&self) -> String {
         format!("{}()", self.name())
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>();
+    }
     fn create_weight(&self, fcx: &mut FunctionContext, top: &TopLevel<'_>) -> Result<()> {
         fcx.put(self, ReaderCount(top.num_docs()?));
         Ok(())
@@ -630,6 +655,9 @@ impl ValueSource for MaxDocValueSource {
     }
     fn description(&self) -> String {
         format!("{}()", self.name())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>();
     }
     fn create_weight(&self, fcx: &mut FunctionContext, top: &TopLevel<'_>) -> Result<()> {
         fcx.put(self, ReaderCount(top.max_doc()?));
@@ -712,5 +740,8 @@ impl ValueSource for NormValueSource {
     }
     fn description(&self) -> String {
         format!("{}({})", self.name(), self.field)
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
     }
 }

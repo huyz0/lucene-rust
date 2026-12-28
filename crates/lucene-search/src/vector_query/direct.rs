@@ -27,6 +27,7 @@ fn run<Q: KnnQuery>(
     visited_limit: u64,
 ) -> Result<(Vec<ScoreDoc>, bool)> {
     check_k(query.k())?;
+    check_target(query.target())?;
     let resolved = resolve_field(input, query)?;
     let plan = LeafPlan {
         k: query.k(),

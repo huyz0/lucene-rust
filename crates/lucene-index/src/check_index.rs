@@ -119,6 +119,8 @@ use lucene_codecs::term_vectors;
 use lucene_codecs::vectors;
 use lucene_store::codec_util;
 use lucene_store::directory::{last_commit_generation, open_commit_file, Directory};
+mod doc_values_columns;
+use doc_values_columns::{cached_base_column, column_groups, BaseColumns, DocValuesColumn};
 mod exorcise;
 pub use exorcise::exorcise;
 mod retained_commits;
@@ -2749,32 +2751,32 @@ fn check_doc_values(
     let result = (|| -> Result<Vec<Check>, String> {
         // One opened column per `(generation, format instance)`, shared by
         // every field that lives in it.
-        let mut columns: Vec<((i64, String), DocValuesColumn)> = Vec::new();
+        //
+        // `.dvs` is opened when *any* field read from the column declares a
+        // skip index, not just the one that happens to open it.
+        let (field_groups, wants_dvs) = column_groups(&dv_fields);
+        // Groups are numbered by their first field, so they open in order.
+        let mut columns: Vec<DocValuesColumn> = Vec::with_capacity(wants_dvs.len());
         let mut out = Vec::new();
-        for fi in &dv_fields {
-            let key = column_key(fi);
-            let at = match columns.iter().position(|(k, _)| *k == key) {
-                Some(at) => at,
-                None => {
-                    // `.dvs` is opened when *any* field read from this
-                    // column declares a skip index, not just the one that
-                    // happens to open it: the column is shared.
-                    let wants_dvs = dv_fields.iter().any(|g| {
-                        g.doc_values_skip_index_type != field_infos::DocValuesSkipIndexType::None
-                            && column_key(g) == key
-                    });
-                    let column =
-                        open_field_column(dir, commit, si, field_infos, fi, wants_dvs, true)?;
-                    columns.push((key, column));
-                    columns.len().saturating_sub(1)
-                }
-            };
+        for (fi, at) in dv_fields.iter().zip(field_groups) {
+            if at == columns.len() {
+                let wants_dvs = wants_dvs[at];
+                columns.push(open_field_column(
+                    dir,
+                    commit,
+                    si,
+                    field_infos,
+                    fi,
+                    wants_dvs,
+                    true,
+                )?);
+            }
             let DocValuesColumn {
                 meta,
                 dvd,
                 dvs,
                 suffix,
-            } = &columns[at].1;
+            } = &columns[at];
             let (meta, dvd, dvs, suffix) = (meta, &dvd[..], dvs.as_deref(), suffix.as_str());
             let name = &fi.name;
             let mut problems = Problems::new();
@@ -3227,24 +3229,6 @@ fn check_doc_values(
     }
 }
 
-/// A base, generation or resolved overlay column for [`check_doc_values`].
-struct DocValuesColumn {
-    meta: doc_values::DocValuesMeta,
-    dvd: lucene_store::directory::Input,
-    dvs: Option<lucene_store::directory::Input>,
-    suffix: String,
-}
-
-/// Which column a field is read from: its update generation (`-1`: the
-/// base) and its `PerFieldDocValuesFormat` component (`Lucene90_1`), empty
-/// for a field whose `.fnm` entry carries no format attributes.
-fn column_key(fi: &field_infos::FieldInfo) -> (i64, String) {
-    (
-        fi.doc_values_gen,
-        crate::field_updates::field_per_field_component(fi).unwrap_or_default(),
-    )
-}
-
 /// Resolve overlays first, then single-field updates and base columns.
 /// Open skip data on demand and verify each physical column once during value checks.
 /// Overlay layers always need verification before their bytes are discarded.
@@ -3524,39 +3508,6 @@ pub(crate) fn open_base_column(
     Some(open_field_column(dir, commit, si, field_infos, fi, false, false).map(|c| (c.meta, c.dvd)))
 }
 
-/// One opened base column, keyed by [`column_key`].
-type BaseColumn = (
-    (i64, String),
-    (doc_values::DocValuesMeta, lucene_store::directory::Input),
-);
-
-/// [`open_base_column`] through a per-check cache, so several fields of one
-/// format instance open and parse its `.dvm` once.
-fn cached_base_column<'c>(
-    columns: &'c mut Vec<BaseColumn>,
-    dir: &dyn Directory,
-    commit: &SegmentCommitInfo,
-    si: &SegmentInfo,
-    field_infos: &FieldInfos,
-    fi: &field_infos::FieldInfo,
-) -> Result<(&'c doc_values::DocValuesMeta, &'c [u8]), String> {
-    let key = (
-        -1,
-        crate::field_updates::field_per_field_component(fi).unwrap_or_default(),
-    );
-    let at = match columns.iter().position(|(k, _)| *k == key) {
-        Some(at) => at,
-        None => {
-            let column = open_base_column(dir, commit, si, field_infos, fi)
-                .ok_or_else(|| "the segment has no doc-values files".to_string())??;
-            columns.push((key, column));
-            columns.len().saturating_sub(1)
-        }
-    };
-    let (meta, dvd) = &columns[at].1;
-    Ok((meta, &dvd[..]))
-}
-
 /// Which documents carry a value for `fi` -- `DocValuesIterator`'s
 /// "advanceExact returns true", which is what
 /// `PendingSoftDeletes.countSoftDeletes` counts over the soft-deletes field.
@@ -3735,7 +3686,7 @@ pub(crate) fn check_index_sort(
     let result = (|| -> Result<Vec<String>, String> {
         // Each field is read from its own `PerFieldDocValuesFormat`
         // instance's column, opened once per instance.
-        let mut columns: Vec<BaseColumn> = Vec::new();
+        let mut columns = BaseColumns::new();
         let mut per_field: Vec<(Vec<Option<i64>>, segment_info::SortKeyComparator)> =
             Vec::with_capacity(sort_fields.len());
         for sf in sort_fields {

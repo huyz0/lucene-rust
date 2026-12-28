@@ -126,14 +126,17 @@ pub struct ByteDfa {
 }
 
 impl ByteDfa {
-    /// The heap bytes the automaton holds (its transition table, byte
-    /// classes and accept flags), what a cache of automata bounds.
+    /// The heap bytes the automaton holds, what a cache of automata bounds.
     pub fn ram_bytes(&self) -> usize {
-        self.table
-            .len()
-            .saturating_mul(4)
-            .saturating_add(256)
-            .saturating_add(self.accept.len())
+        [
+            self.table.len().saturating_mul(size_of::<u32>()),
+            self.accept.len(),
+            self.live_ranges.len().saturating_mul(size_of::<(u8, u8)>()),
+            self.live_offsets.len().saturating_mul(size_of::<u32>()),
+            self.classes.len(),
+        ]
+        .iter()
+        .fold(0usize, |total, &n| total.saturating_add(n))
     }
 
     /// The start state, or [`DEAD`] when the automaton accepts nothing.
@@ -173,19 +176,6 @@ impl ByteDfa {
     /// Number of states, for tests and diagnostics.
     pub fn num_states(&self) -> usize {
         self.accept.len()
-    }
-
-    /// Bytes this automaton holds on the heap, for a cache's budget.
-    pub(crate) fn heap_bytes(&self) -> usize {
-        [
-            self.table.len().saturating_mul(size_of::<u32>()),
-            self.accept.len(),
-            self.live_ranges.len().saturating_mul(size_of::<(u8, u8)>()),
-            self.live_offsets.len().saturating_mul(size_of::<u32>()),
-            self.classes.len(),
-        ]
-        .iter()
-        .fold(0usize, |total, &n| total.saturating_add(n))
     }
 }
 

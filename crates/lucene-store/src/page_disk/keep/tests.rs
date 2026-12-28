@@ -96,10 +96,22 @@ fn another_identity_or_page_size_starts_empty_and_clears_the_directory() {
     let tmp = TempDir::new("keep-page-size");
     let root = saved(&tmp);
     let (_d, loaded) = DiskTier::open_kept(&root, 1 << 20, 2 * PAGE, 1, "id").unwrap();
-    assert!(
-        loaded.empty_because.unwrap().contains("other slot sizes"),
-        "a page size changes the slot sizes"
-    );
+    assert!(loaded.empty_because.unwrap().contains("another page size"));
+    drop(_d);
+    // A page size whose slots round to the same sizes: a page number names
+    // other bytes of the file all the same.
+    let tmp = TempDir::new("keep-page-size-rounded");
+    let root = saved(&tmp);
+    let (d, loaded) = DiskTier::open_kept(&root, 1 << 20, PAGE - 1024, 1, "id").unwrap();
+    assert_eq!(d.class_len, open_classes(&tmp));
+    assert!(loaded.empty_because.unwrap().contains("another page size"));
+    assert!(d.get(&key("a"), 3).is_none());
+}
+
+/// The slot sizes of a tier of [`PAGE`]-byte pages.
+fn open_classes(tmp: &TempDir) -> Vec<u32> {
+    let d = DiskTier::open(&tmp.path().join("other"), 1 << 20, PAGE, 1).unwrap();
+    d.class_len.clone()
 }
 
 #[test]
@@ -222,8 +234,8 @@ fn why(loaded: Loaded) -> String {
 }
 
 /// Offsets in the index [`saved`] writes: magic 8, version 4, identity
-/// 4 + 2, class count 4 and 2 classes of 4, hand 8.
-const FILES_AT: usize = 8 + 4 + 6 + 4 + 8 + 8;
+/// 4 + 2, page size 8, class count 4 and 2 classes of 4, hand 8.
+const FILES_AT: usize = 8 + 4 + 6 + 8 + 4 + 8 + 8;
 
 #[test]
 fn an_index_that_does_not_read_or_hold_together_starts_the_tier_empty() {

@@ -1,9 +1,35 @@
 //! What an add refuses before anything is buffered: a block a sorted index
 //! cannot flush, and positions `IndexingChain.PerField.invert` would refuse.
 
-use super::{Document, Error, IndexingConfig, Result};
+use super::{DocValuesType, DocValuesUpdate, Document, Error, FieldInfo, IndexingConfig, Result};
 
 impl IndexingConfig {
+    /// Java's `globalFieldNumberMap.verifyOrCreateDvOnlyField(field, dvType,
+    /// …)`, against this port's fixed field list: the field must exist and its
+    /// declared `DocValuesType` must match the update's kind. Java can *create*
+    /// the field; this port cannot (the field list is fixed at
+    /// [`IndexWriter::open`](super::IndexWriter::open), see the module doc), so
+    /// an unknown field is an error rather than an implicit schema change.
+    pub(crate) fn verify_doc_values_update_field(&self, update: &DocValuesUpdate) -> Result<()> {
+        let Some(info) = self.field_by_name(update.field()) else {
+            return Err(Error::UnknownDocValuesUpdateField(
+                update.field().to_string(),
+            ));
+        };
+        let ok = match update {
+            DocValuesUpdate::Numeric { .. } => info.doc_values_type == DocValuesType::Numeric,
+            DocValuesUpdate::Binary { .. } => info.doc_values_type == DocValuesType::Binary,
+        };
+        if !ok {
+            return Err(Error::WrongDocValuesUpdateType {
+                field: update.field().to_string(),
+                declared: format!("{:?}", info.doc_values_type),
+            });
+        }
+        doc_values_only(info)?;
+        self.verify_not_index_sort_field(update.field())
+    }
+
     /// `DocumentsWriterPerThread.updateDocuments`' refusal: a block of `docs`
     /// documents cannot be added to a writer with an index sort and no
     /// parent field. Every entry point that adds a block checks this before
@@ -69,4 +95,23 @@ impl IndexingConfig {
         }
         Ok(())
     }
+}
+/// That `field` holds nothing but doc values: an update rewrites those
+/// alone, and its points, postings or vectors would keep the old value. Java
+/// refuses a field with a skip index too; this writer rewrites that with the
+/// column.
+pub(super) fn doc_values_only(field: &FieldInfo) -> Result<()> {
+    let also = if field.point_dimension_count != 0 {
+        "is also indexed with points"
+    } else if field.index_options != lucene_codecs::field_infos::IndexOptions::None {
+        "is also indexed with postings"
+    } else if field.vector_dimension != 0 {
+        "is also indexed with vectors"
+    } else {
+        return Ok(());
+    };
+    Err(Error::NotDocValuesOnlyField {
+        field: field.name.clone(),
+        also,
+    })
 }

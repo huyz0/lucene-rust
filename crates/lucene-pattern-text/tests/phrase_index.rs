@@ -154,10 +154,6 @@ fn check(dir: &ByteBuffersDirectory, analyzer: Arc<Analyzer>, want: &Oracle<'_>)
             verifier.describe(),
             format!("pattern_phrase(message:{phrase})")
         );
-        assert_eq!(
-            verifier.equality_key(),
-            format!("pattern_phrase(message:{phrase},standard)")
-        );
         let all = Clause::MatchAllDocs(lucene_search::query::MatchAllDocsQuery::new(i32::MAX));
         let query = BooleanQuery::new().with_must([pattern_positional_query(all, verifier)]);
         assert_eq!(searcher.count(&query).unwrap(), expected, "{phrase}");

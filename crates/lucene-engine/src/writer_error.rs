@@ -57,6 +57,7 @@ pub fn writer_error(e: index_writer::Error) -> Status {
         | index_writer::Error::NoDocValuesUpdatesSupplied
         | index_writer::Error::UnknownDocValuesUpdateField(_)
         | index_writer::Error::WrongDocValuesUpdateType { .. }
+        | index_writer::Error::NotDocValuesOnlyField { .. }
         | index_writer::Error::EmptyIndexSort
         | index_writer::Error::UnknownIndexSortField(_)
         | index_writer::Error::UnsupportedIndexSortField(_, _)

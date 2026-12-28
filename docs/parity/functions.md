@@ -5,7 +5,7 @@ Inventory: `docs/inventory/lucene-queries.tsv` (`check-port-inventory.py
 --module queries`). Tests: `fixtures/src/GenFunction.java` ->
 `lucene-search-integration/tests/function_fixtures.rs` (97 value-source specs, 236
 searches, equal; M10 evidence). Unit:
-`lucene-search/src/function/tests.rs`.
+`lucene-search/src/function/tests.rs`, `lucene-search/src/function/tests/binding.rs`.
 
 | Java | Rust | Status |
 |---|---|---|

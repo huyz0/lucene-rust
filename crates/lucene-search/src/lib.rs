@@ -69,6 +69,7 @@ pub mod field_norms;
 pub mod function;
 pub mod fuzzy_like_this;
 pub mod global_ords;
+pub mod identity;
 pub mod index_searcher;
 pub mod intervals;
 pub mod java_math;

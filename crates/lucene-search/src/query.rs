@@ -823,10 +823,15 @@ impl Clause {
                     return inner;
                 }
                 match inner {
-                    Clause::Boost(nested) => Clause::Boost(Box::new(BoostQuery {
-                        inner: nested.inner,
-                        boost: boost * nested.boost,
-                    })),
+                    // A boost the search will refuse stays to be refused.
+                    Clause::Boost(nested)
+                        if BoostQuery::is_valid(boost) && BoostQuery::is_valid(nested.boost) =>
+                    {
+                        Clause::Boost(Box::new(BoostQuery {
+                            inner: nested.inner,
+                            boost: boost * nested.boost,
+                        }))
+                    }
                     none @ Clause::MatchNoDocs(_) => none,
                     inner => Clause::Boost(Box::new(BoostQuery {
                         inner: Box::new(inner),
@@ -2114,6 +2119,13 @@ impl BoostQuery {
             inner: Box::new(inner.into()),
             boost,
         }
+    }
+
+    /// Whether Java's constructor takes `boost`: a finite number, not below
+    /// zero (nor its negative). A search refuses a scoring clause with any
+    /// other, given or multiplied out of two.
+    pub fn is_valid(boost: f32) -> bool {
+        boost.is_finite() && !boost.is_sign_negative()
     }
 }
 

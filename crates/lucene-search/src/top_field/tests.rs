@@ -1,4 +1,6 @@
 #![cfg(test)]
+mod columns;
+
 thread_local! {
     /// Batches the batched sorted walk took on this thread.
     pub(super) static BATCHES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
@@ -1770,4 +1772,18 @@ fn batched_walk_cases(reader: &DirectoryReader) {
         }
     }
     assert_eq!(paged, 2 * sorts.len() * 9);
+}
+
+/// The size a numeric column is admitted to the cache by, before it is
+/// built, is the size it is then charged.
+#[test]
+fn a_numeric_columns_size_is_known_before_it_is_built() {
+    for n in [0i32, 1, 63, 64, 65, 100_000] {
+        let len = n as usize;
+        let built = SortColumn::Longs {
+            values: vec![0; len],
+            has: FixedBitSet::new(len),
+        };
+        assert_eq!(longs_bytes(n), built.ram_bytes(), "{n} documents");
+    }
 }

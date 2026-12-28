@@ -109,6 +109,9 @@ pub(crate) struct NrtState {
     /// The last snapshot's segment identities and the version it got, so an
     /// unchanged view keeps its version.
     last: Option<(Vec<SegmentKey>, i64)>,
+    /// The lowest version a current view can have: views below it differ
+    /// from the writer's in something their segments do not show.
+    current_from: i64,
 }
 
 impl NrtState {
@@ -117,6 +120,7 @@ impl NrtState {
             returned: Arc::default(),
             max_version: -1,
             last: None,
+            current_from: -1,
         }
     }
 }
@@ -185,11 +189,17 @@ impl IndexWriter<'_> {
             // The last commit's segments, not the in-memory list: applying
             // deletes changes a committed segment in place, with no commit.
             _ if keys == segment_keys(self.committed_segments())
-                && self.nrt.max_version <= committed =>
+                && self.nrt.max_version <= committed
+                && self.nrt.current_from <= committed =>
             {
                 committed
             }
-            _ => self.nrt.max_version.max(committed).saturating_add(1),
+            _ => self
+                .nrt
+                .max_version
+                .max(committed)
+                .saturating_add(1)
+                .max(self.nrt.current_from),
         };
         self.nrt.max_version = self.nrt.max_version.max(version);
         self.nrt.last = Some((keys, version));
@@ -207,6 +217,7 @@ impl IndexWriter<'_> {
     /// `IndexWriter.nrtIsCurrent(infos)`.
     pub fn nrt_is_current(&self, infos: &SegmentInfos) -> bool {
         !self.has_buffered_changes()
+            && infos.version >= self.nrt.current_from
             && segment_keys(&self.live_infos().segments) == segment_keys(&infos.segments)
     }
 
@@ -225,8 +236,17 @@ impl IndexWriter<'_> {
     pub fn advance_segment_infos_version(&mut self, new_version: i64) {
         if new_version > self.nrt.max_version {
             self.nrt.max_version = new_version;
-            self.nrt.last = None;
+            self.forget_nrt_view();
         }
+    }
+
+    /// `SegmentInfos.changed()` for a change the segments do not show: no
+    /// view handed out so far is current, and the next one gets a version
+    /// above theirs.
+    pub(crate) fn forget_nrt_view(&mut self) {
+        let given = self.nrt.max_version.max(self.segment_infos().version);
+        self.nrt.current_from = given.saturating_add(1);
+        self.nrt.last = None;
     }
 
     /// Releases every pin a dropped NRT reader handed back

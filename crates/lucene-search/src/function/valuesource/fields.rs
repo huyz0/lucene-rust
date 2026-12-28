@@ -16,6 +16,7 @@ use crate::function::{
     not_weighted, out_of_order, parse_java_int, BoxValues, FunctionContext, FunctionValues,
     MutableValue, ObjectVal, RangeMatcher, TopLevel, ValueLeaf, ValueSource,
 };
+use crate::identity::Identity;
 use crate::reader::doc_values as dv;
 use crate::reader::{
     BinaryDocValues, DocIdSetIterator, DocValuesIterator, NumericDocValues, SortedDocValues,
@@ -532,6 +533,9 @@ impl ValueSource for IntFieldSource {
     fn description(&self) -> String {
         format!("int({})", self.field)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+    }
     fn native_sort_field(&self, reverse: bool) -> Option<SortField> {
         let mut f = SortField::numeric(&self.field, SortType::Int, false);
         f.reverse = reverse;
@@ -588,6 +592,14 @@ impl ValueSource for MultiValuedIntFieldSource {
     }
     fn description(&self) -> String {
         format!("int({},{})", self.field, self.selector.name())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .num(self.selector as u64)
+            .option(self.missing_value, |id, v| {
+                id.long(v.into());
+            });
     }
     fn native_sort_field(&self, reverse: bool) -> Option<SortField> {
         Some(multi_sort(
@@ -697,6 +709,9 @@ impl ValueSource for LongFieldSource {
     fn description(&self) -> String {
         format!("long({})", self.field)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+    }
     fn native_sort_field(&self, reverse: bool) -> Option<SortField> {
         let mut f = SortField::numeric(&self.field, SortType::Long, false);
         f.reverse = reverse;
@@ -752,6 +767,14 @@ impl ValueSource for MultiValuedLongFieldSource {
     }
     fn description(&self) -> String {
         format!("long({},{})", self.field, self.selector.name())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .num(self.selector as u64)
+            .option(self.missing_value, |id, v| {
+                id.long(v);
+            });
     }
     fn native_sort_field(&self, reverse: bool) -> Option<SortField> {
         Some(multi_sort(
@@ -852,6 +875,9 @@ impl ValueSource for FloatFieldSource {
     fn description(&self) -> String {
         format!("float({})", self.field)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+    }
     /// `SortField(field, FLOAT)` over the raw bits a `FloatDocValuesField`
     /// stores, which `top_field`'s numeric keys (sortable bits) do not
     /// read: the value-source comparator instead, which orders the same
@@ -910,6 +936,14 @@ impl ValueSource for MultiValuedFloatFieldSource {
     }
     fn description(&self) -> String {
         format!("float({},{})", self.field, self.selector.name())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .num(self.selector as u64)
+            .option(self.missing_value, |id, v| {
+                id.float(v);
+            });
     }
     fn native_sort_field(&self, reverse: bool) -> Option<SortField> {
         Some(multi_sort(
@@ -976,6 +1010,9 @@ impl ValueSource for DoubleFieldSource {
     fn description(&self) -> String {
         format!("double({})", self.field)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+    }
     /// `SortField(field, DOUBLE)` over the raw bits a `DoubleDocValuesField`
     /// stores, which `top_field`'s numeric keys (sortable bits) do not
     /// read: the value-source comparator instead, which orders the same
@@ -1032,6 +1069,14 @@ impl ValueSource for MultiValuedDoubleFieldSource {
     }
     fn description(&self) -> String {
         format!("double({},{})", self.field, self.selector.name())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .num(self.selector as u64)
+            .option(self.missing_value, |id, v| {
+                id.double(v);
+            });
     }
     fn native_sort_field(&self, reverse: bool) -> Option<SortField> {
         Some(multi_sort(
@@ -1159,6 +1204,21 @@ impl ValueSource for EnumFieldSource {
     }
     fn description(&self) -> String {
         format!("enum({})", self.field)
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+        let mut names: Vec<_> = self.int_to_string.iter().collect();
+        names.sort();
+        id.num(names.len() as u64);
+        for (n, name) in names {
+            id.long(i64::from(*n)).text(name);
+        }
+        let mut ints: Vec<_> = self.string_to_int.iter().collect();
+        ints.sort();
+        id.num(ints.len() as u64);
+        for (name, n) in ints {
+            id.text(name).long(i64::from(*n));
+        }
     }
 }
 
@@ -1288,6 +1348,9 @@ impl ValueSource for BytesRefFieldSource {
     fn description(&self) -> String {
         self.field.clone()
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+    }
 }
 
 impl FieldCacheSource for BytesRefFieldSource {
@@ -1336,6 +1399,11 @@ impl ValueSource for SortedSetFieldSource {
             self.field,
             self.selector.name()
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .num(self.selector as u64);
     }
     fn native_sort_field(&self, reverse: bool) -> Option<SortField> {
         let mut f = SortField::string(&self.field, reverse);
@@ -1431,6 +1499,9 @@ impl ValueSource for JoinDocFreqValueSource {
     }
     fn description(&self) -> String {
         format!("{}({}:({}))", Self::NAME, self.field, self.qfield)
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field).text(&self.qfield);
     }
     /// Gathers every term of `field` across the leaves and its `docFreq`
     /// in `qfield`, summed over the leaves (`MultiTermsEnum.docFreq`).

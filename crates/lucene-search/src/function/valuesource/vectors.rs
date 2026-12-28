@@ -11,6 +11,7 @@ use lucene_codecs::field_infos::{VectorEncoding, VectorSimilarityFunction as Sim
 use crate::function::{
     java_float, out_of_order, BoxValues, FunctionContext, FunctionValues, ValueLeaf, ValueSource,
 };
+use crate::identity::Identity;
 use crate::reader::{ByteVectorValues, FloatVectorValues, LeafReader};
 use crate::{Error, Result};
 
@@ -232,6 +233,9 @@ impl ValueSource for FloatKnnVectorFieldSource {
     fn description(&self) -> String {
         format!("FloatKnnVectorFieldSource({})", self.field_name)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field_name);
+    }
 }
 
 /// `ByteKnnVectorFieldSource`: a `byte` vector field's vectors.
@@ -258,6 +262,9 @@ impl ValueSource for ByteKnnVectorFieldSource {
     }
     fn description(&self) -> String {
         format!("ByteKnnVectorFieldSource({})", self.field_name)
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field_name);
     }
 }
 
@@ -401,6 +408,13 @@ impl ValueSource for VectorSimilarityFunction {
             self.vector2.description()
         )
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .num(self.similarity as u64)
+            .num(self.kind as u64)
+            .function(self.vector1.as_ref())
+            .function(self.vector2.as_ref());
+    }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         vec![self.vector1.as_ref(), self.vector2.as_ref()]
     }
@@ -488,6 +502,9 @@ impl ValueSource for VectorValueSource {
     fn description(&self) -> String {
         let parts: Vec<String> = self.sources.iter().map(|s| s.description()).collect();
         format!("{}({})", self.name(), parts.join(","))
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().functions(&self.sources);
     }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         self.sources.iter().map(|s| s.as_ref()).collect()

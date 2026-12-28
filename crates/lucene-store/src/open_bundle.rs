@@ -8,10 +8,13 @@
 //! (`segments*`, `pending_*`, `_<segment>.<ext>`), so a stock reader or
 //! writer ignores it. A reader that finds it missing, unreadable or out of
 //! date reads each file by range as before: an entry is used only when the
-//! store's listing has the same name with the same length, and files are
-//! written once, so equal name and length mean equal bytes.
+//! store's listing has the same name with the same length and the store
+//! gives the object the version ([`BlobStore::version`]) the entry was
+//! taken from. A store without versions writes each name once, so there
+//! equal name and length mean equal bytes.
 //!
 //! Layout: magic, entry count, then per entry the name (u16 length +
+//! UTF-8), the version (a byte, 1 when there is one, then u16 length +
 //! UTF-8), the stored length (u64) and the bytes; a CRC-32 of everything
 //! before it ends the object.
 
@@ -26,7 +29,7 @@ use crate::lock::lock_ignoring_poison;
 /// The sidecar's object name.
 pub const OPEN_BUNDLE_NAME: &str = "accel-open-bundle.bin";
 
-const MAGIC: &[u8; 8] = b"ACCLOPN1";
+const MAGIC: &[u8; 8] = b"ACCLOPN2";
 
 /// The largest file a bundle holds: bigger ones are read by range, as the
 /// bundle's saving is in the many small files.
@@ -61,8 +64,8 @@ pub struct BundlePrimed {
     pub primed: usize,
     /// Bytes of those files.
     pub bytes: u64,
-    /// Entries skipped because the listing had no file of that name and
-    /// length.
+    /// Entries skipped because the store had no file of that name, length
+    /// and version.
     pub stale: usize,
     /// Whether a bundle was found and read.
     pub found: bool,
@@ -72,14 +75,38 @@ fn generation(name: &str) -> Option<u64> {
     u64::from_str_radix(name.strip_prefix("segments_")?, 36).ok()
 }
 
-fn encode(entries: &[(&str, &[u8])]) -> Vec<u8> {
+/// One file of a bundle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Entry<'a> {
+    pub(crate) name: &'a str,
+    /// The store's version of the object the bytes are of.
+    pub(crate) version: Option<&'a str>,
+    pub(crate) bytes: &'a [u8],
+}
+
+/// An entry whose version does not fit its length field is left out: it
+/// could never be matched.
+fn encode<'a>(entries: impl Iterator<Item = Entry<'a>>) -> Vec<u8> {
+    let entries: Vec<Entry<'a>> = entries
+        .filter(|e| e.version.is_none_or(|v| u16::try_from(v.len()).is_ok()))
+        .collect();
     let mut out = Vec::new();
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
-    for (name, bytes) in entries {
+    for Entry {
+        name,
+        version,
+        bytes,
+    } in entries
+    {
         let name_bytes = name.as_bytes();
         out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
         out.extend_from_slice(name_bytes);
+        out.push(u8::from(version.is_some()));
+        if let Some(version) = version {
+            out.extend_from_slice(&(version.len() as u16).to_le_bytes());
+            out.extend_from_slice(version.as_bytes());
+        }
         out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
         out.extend_from_slice(bytes);
     }
@@ -102,6 +129,14 @@ fn listing<S: BlobStore>(store: &S) -> Result<Vec<(String, u64)>> {
     }
 }
 
+/// A small file's bytes and the version of the object they are of; the
+/// version is `None` until the store has been asked.
+#[derive(Clone)]
+struct Kept {
+    bytes: Arc<[u8]>,
+    version: Option<Option<String>>,
+}
+
 /// The files a bundle for the store's current newest commit holds, read
 /// from the store: its `segments_N` and every file `is_bundled` accepts (of
 /// at most `max_file` bytes) that the listing shows.
@@ -109,7 +144,7 @@ fn collect<S: BlobStore>(
     store: &S,
     is_bundled: &dyn Fn(&str) -> bool,
     max_file: u64,
-) -> Result<BTreeMap<String, Arc<[u8]>>> {
+) -> Result<BTreeMap<String, Kept>> {
     let listing = listing(store)?;
     let newest = listing
         .iter()
@@ -127,10 +162,26 @@ fn collect<S: BlobStore>(
             is_bundled(name)
         };
         if take {
-            out.insert(name.clone(), Arc::from(&store.get(name)?[..]));
+            // Replaced while it was read: which content it is is unknown.
+            let version = store.version(name)?;
+            let bytes = Arc::from(&store.get(name)?[..]);
+            if store.version(name)? == version {
+                let version = Some(version);
+                out.insert(name.clone(), Kept { bytes, version });
+            }
         }
     }
     Ok(out)
+}
+
+impl Kept {
+    fn entry<'a>(&'a self, name: &'a str) -> Entry<'a> {
+        Entry {
+            name,
+            version: self.version.as_ref().and_then(|v| v.as_deref()),
+            bytes: &self.bytes,
+        }
+    }
 }
 
 /// Writes the bundle for the store's current newest commit: its
@@ -142,12 +193,11 @@ pub fn write_open_bundle<S: BlobStore>(
     max_file: u64,
 ) -> Result<BundleWritten> {
     let files = collect(store, is_bundled, max_file)?;
-    let entries: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
-    let out = encode(&entries);
+    let out = encode(files.iter().map(|(name, kept)| kept.entry(name)));
     let bytes = out.len() as u64;
     store.put(OPEN_BUNDLE_NAME, out)?;
     Ok(BundleWritten {
-        files: entries.len(),
+        files: files.len(),
         bytes,
     })
 }
@@ -156,7 +206,7 @@ pub fn write_open_bundle<S: BlobStore>(
 /// each commit without reading anything back: the bytes of the small files
 /// it wrote, kept as they are written, and dropped as they are deleted.
 pub(crate) struct BundleWriter {
-    files: Mutex<BTreeMap<String, Arc<[u8]>>>,
+    files: Mutex<BTreeMap<String, Kept>>,
     seeded: Mutex<bool>,
 }
 
@@ -195,8 +245,9 @@ impl BundleWriter {
 
     pub(crate) fn rename(&self, source: &str, dest: &str) {
         let mut files = lock_ignoring_poison(&self.files);
-        if let Some(bytes) = files.remove(source) {
-            files.insert(dest.to_string(), bytes);
+        if let Some(Kept { bytes, .. }) = files.remove(source) {
+            let version = None;
+            files.insert(dest.to_string(), Kept { bytes, version });
         }
     }
 
@@ -217,10 +268,16 @@ impl BundleWriter {
                 let live: std::collections::HashSet<&str> =
                     listed.iter().map(|(n, _)| n.as_str()).collect();
                 let mut seed = match store.get(OPEN_BUNDLE_NAME) {
-                    Ok(b) => parse_open_bundle(&b).map(|entries| {
+                    Ok(b) => parse_entries(&b).map(|entries| {
                         entries
                             .into_iter()
-                            .map(|(n, bytes)| (n, Arc::<[u8]>::from(bytes)))
+                            .map(|e| {
+                                let kept = Kept {
+                                    bytes: Arc::from(e.bytes),
+                                    version: Some(e.version.map(str::to_owned)),
+                                };
+                                (e.name.to_owned(), kept)
+                            })
                             .collect::<BTreeMap<_, _>>()
                     }),
                     Err(_) => None,
@@ -229,9 +286,9 @@ impl BundleWriter {
                     seed = Some(collect(store, &is_bundled_name, MAX_BUNDLED_FILE)?);
                 }
                 let mut files = lock_ignoring_poison(&self.files);
-                for (name, bytes) in seed.unwrap_or_default() {
+                for (name, kept) in seed.unwrap_or_default() {
                     if live.contains(name.as_str()) {
-                        files.entry(name).or_insert(bytes);
+                        files.entry(name).or_insert(kept);
                     }
                 }
                 *seeded = true;
@@ -240,16 +297,19 @@ impl BundleWriter {
         let mut files = lock_ignoring_poison(&self.files);
         let newest = generation(commit);
         files.retain(|n, _| !n.starts_with("segments_") || generation(n) == newest);
-        let mut entries: Vec<(&str, &[u8])> = Vec::new();
+        // An object replaced since its bytes were kept is no longer theirs.
+        files.retain(|name, kept| {
+            let Ok(now) = store.version(name) else {
+                return false;
+            };
+            *kept.version.get_or_insert_with(|| now.clone()) == now
+        });
         let mut total = 0u64;
-        for (name, bytes) in files.iter() {
-            total = total.saturating_add(bytes.len() as u64);
-            if total > MAX_BUNDLE_BYTES {
-                break;
-            }
-            entries.push((name.as_str(), &bytes[..]));
-        }
-        store.put(OPEN_BUNDLE_NAME, encode(&entries))
+        let fitting = files.iter().map_while(|(name, kept)| {
+            total = total.saturating_add(kept.bytes.len() as u64);
+            (total <= MAX_BUNDLE_BYTES).then(|| kept.entry(name))
+        });
+        store.put(OPEN_BUNDLE_NAME, encode(fitting))
     }
 }
 
@@ -282,10 +342,26 @@ impl OutputSink for Tee {
         } = *self;
         inner.finish()?;
         if let Some(buf) = buf {
-            lock_ignoring_poison(&writer.files).insert(name, Arc::from(buf));
+            let kept = Kept {
+                bytes: Arc::from(buf),
+                version: None,
+            };
+            lock_ignoring_poison(&writer.files).insert(name, kept);
         }
         Ok(())
     }
+}
+
+/// The names and bytes of a bundle's files, or `None` when `buf` is not a
+/// whole, intact bundle.
+pub fn parse_open_bundle(buf: &[u8]) -> Option<Vec<(String, &[u8])>> {
+    let entries = parse_entries(buf)?;
+    Some(
+        entries
+            .into_iter()
+            .map(|e| (e.name.to_owned(), e.bytes))
+            .collect(),
+    )
 }
 
 /// The entries of a bundle's bytes, or `None` when they are not a whole,
@@ -294,7 +370,7 @@ impl OutputSink for Tee {
 // never exceeds `body.len()`; the one length read from the file, `len`, is
 // added with `checked_add`. The other additions use small constants.
 #[allow(clippy::arithmetic_side_effects)]
-pub fn parse_open_bundle(buf: &[u8]) -> Option<Vec<(String, &[u8])>> {
+pub(crate) fn parse_entries(buf: &[u8]) -> Option<Vec<Entry<'_>>> {
     if buf.len() < 16 || &buf[..8] != MAGIC {
         return None;
     }
@@ -305,19 +381,32 @@ pub fn parse_open_bundle(buf: &[u8]) -> Option<Vec<(String, &[u8])>> {
     let count = u32::from_le_bytes(body[8..12].try_into().ok()?) as usize;
     let mut pos = 12usize;
     let mut out = Vec::with_capacity(count);
+    let text = |pos: &mut usize| {
+        let len = u16::from_le_bytes(body.get(*pos..*pos + 2)?.try_into().ok()?) as usize;
+        *pos += 2;
+        let text = std::str::from_utf8(body.get(*pos..*pos + len)?).ok()?;
+        *pos += len;
+        Some(text)
+    };
     for _ in 0..count {
-        let nl = u16::from_le_bytes(body.get(pos..pos + 2)?.try_into().ok()?) as usize;
-        pos += 2;
-        let name = std::str::from_utf8(body.get(pos..pos + nl)?)
-            .ok()?
-            .to_string();
-        pos += nl;
+        let name = text(&mut pos)?;
+        let versioned = *body.get(pos)? != 0;
+        pos += 1;
+        let version = if versioned {
+            Some(text(&mut pos)?)
+        } else {
+            None
+        };
         let len = u64::from_le_bytes(body.get(pos..pos + 8)?.try_into().ok()?) as usize;
         pos += 8;
         let end = pos.checked_add(len)?;
         let bytes = body.get(pos..end)?;
         pos = end;
-        out.push((name, bytes));
+        out.push(Entry {
+            name,
+            version,
+            bytes,
+        });
     }
     (pos == body.len()).then_some(out)
 }

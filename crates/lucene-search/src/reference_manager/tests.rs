@@ -168,6 +168,34 @@ fn lifetime_manager_records_acquires_prunes() {
 }
 
 #[test]
+fn a_pruner_may_use_the_manager_it_prunes() {
+    struct Reentrant(Arc<SearcherLifetimeManager<V>>);
+    impl Pruner for Reentrant {
+        fn do_prune(&self, _age_sec: f64) -> bool {
+            let last = self.0.acquire(2).unwrap();
+            last.is_some_and(|v| self.0.record(&v).is_ok())
+        }
+    }
+    let lm = Arc::new(SearcherLifetimeManager::new());
+    for v in 1..=2 {
+        lm.record(&Arc::new(V(v))).unwrap();
+    }
+    let pruner = Reentrant(Arc::clone(&lm));
+    let (done, pruned) = std::sync::mpsc::channel();
+    let manager = Arc::clone(&lm);
+    std::thread::spawn(move || {
+        manager.prune(&pruner);
+        done.send(()).unwrap();
+    });
+    pruned
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the pruner waits for the lock prune holds");
+    // The newest is pruned first, and the pruner then no longer finds it.
+    assert_eq!(lm.len(), 1);
+    assert!(lm.acquire(1).unwrap().is_some());
+}
+
+#[test]
 fn reopen_thread_waits_for_generations() {
     // `TestControlledRealTimeReopenThread`'s intent: a waiter on a
     // generation is released by a refresh that started after it.

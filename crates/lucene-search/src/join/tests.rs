@@ -831,3 +831,66 @@ fn diversifying_knn_queries_refuse_mismatched_segments() {
     assert!(byte.search(&[], &[]).unwrap().is_empty());
     assert!(float.search(&[], &[]).unwrap().is_empty());
 }
+
+#[test]
+fn a_global_ordinals_join_is_refused_by_a_reader_with_other_deletions() {
+    use crate::join::query_time::create_global_ordinals_join_query;
+    use lucene_index::document::SortedDocValuesField;
+    let tmp = TempDir::new("join-snapshot");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    for (id, kind) in [("c", "child"), ("p", "parent"), ("other", "none")] {
+        let mut d = doc(id, kind, 0);
+        d.add(SortedDocValuesField::new("key", b"k".to_vec()));
+        w.add_fields_document(&d).unwrap();
+    }
+    w.commit().unwrap();
+    let search = |reader: &DirectoryReader, join: Option<&Clause>, mode| {
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let norms: Vec<crate::index_searcher::SegmentNorms<'_, '_>> =
+            segments.iter().map(|_| None).collect();
+        let s = IndexSearcher::new(&segments, &norms).unwrap();
+        let kind = |k: &str| Clause::Term(TermQuery::new("type", k));
+        let (from, to) = (kind("child"), kind("parent"));
+        let built =
+            create_global_ordinals_join_query("key", &from, &to, &s, mode, None, 0, i32::MAX);
+        let built = built.unwrap();
+        let found = s
+            .search(&one(join.unwrap_or(&built).clone()), 10)
+            .map(|t| t.score_docs.iter().map(|h| h.doc).collect::<Vec<_>>());
+        (built, found)
+    };
+    for mode in [query_time_mode(false), query_time_mode(true)] {
+        let before = DirectoryReader::open(&dir).unwrap();
+        let (join, found) = search(&before, None, mode);
+        assert_eq!(found.unwrap(), [1]);
+        // Another reader of the same commit sees the same segments.
+        let again = DirectoryReader::open(&dir).unwrap();
+        assert_eq!(search(&again, Some(&join), mode).1.unwrap(), [1]);
+
+        w.delete_documents_by_term(&[Term::new("id", "c")]).unwrap();
+        w.commit().unwrap();
+        let after = DirectoryReader::open(&dir).unwrap();
+        assert_eq!(after.segment_readers()[0].max_doc, 3);
+        let err = search(&after, Some(&join), mode).1.unwrap_err();
+        assert!(err.to_string().contains("different index reader"), "{err}");
+        assert_eq!(search(&after, None, mode).1.unwrap(), [0i32; 0]);
+        // The child back for the next mode, in the first segment's place.
+        w.delete_all().unwrap();
+        for (id, kind) in [("c", "child"), ("p", "parent"), ("other", "none")] {
+            let mut d = doc(id, kind, 0);
+            d.add(SortedDocValuesField::new("key", b"k".to_vec()));
+            w.add_fields_document(&d).unwrap();
+        }
+        w.commit().unwrap();
+    }
+}
+
+fn query_time_mode(scores: bool) -> ScoreMode {
+    if scores {
+        ScoreMode::Max
+    } else {
+        ScoreMode::None
+    }
+}

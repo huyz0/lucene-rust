@@ -18,6 +18,7 @@ use super::{check_field_name, Fields, SpatialStrategy};
 use lucene_search::collector::ScoringCollector;
 use lucene_search::document::geo::idx;
 use lucene_search::document::{collect_live, double_point, reader, DocumentQuery};
+use lucene_search::identity::Identity;
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::reader::NumericDocValues;
 use lucene_search::values_source::{
@@ -334,5 +335,16 @@ impl DoubleValuesSource for DistanceValueSource {
 
     fn describe(&self) -> String {
         format!("DistanceValueSource({}, {})", self.strategy, self.from)
+    }
+
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .shared(&self.strategy.ctx)
+            .text(&self.strategy.field_name_x)
+            .text(&self.strategy.field_name_y)
+            .double(self.from.x())
+            .double(self.from.y())
+            .double(self.multiplier)
+            .double(self.null_value);
     }
 }

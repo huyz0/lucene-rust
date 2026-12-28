@@ -6,6 +6,7 @@
 //! and each page is authenticated and decrypted on its own when it is
 //! brought into memory. Only the header is read when the file opens.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -45,6 +46,14 @@ pub(crate) struct EncryptedDecoder<'a> {
 }
 
 impl PageDecoder for EncryptedDecoder<'_> {
+    /// Every key that opens a file opens it to the same bytes: the file
+    /// names its data key, and each chunk is authenticated under it. A
+    /// directory may answer an open from one already open without asking
+    /// for the key again, so one directory is for one key provider.
+    fn identity(&self) -> Option<Cow<'static, str>> {
+        Some(Cow::Borrowed("encrypted"))
+    }
+
     fn codec(
         &self,
         name: &str,

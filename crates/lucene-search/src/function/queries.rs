@@ -19,6 +19,7 @@ use super::{
     ValueSource,
 };
 use crate::explain::Explanation;
+use crate::identity::Identity;
 use crate::query::Clause;
 use crate::values_source::{
     BoxDoubleValues, BoxLongValues, DoubleValues, DoubleValuesSource, LongValues, LongValuesSource,
@@ -260,7 +261,7 @@ impl PartialEq for FunctionMatchQuery {
     /// lambdas compare).
     fn eq(&self, o: &Self) -> bool {
         Arc::ptr_eq(&self.filter, &o.filter)
-            && self.source.equality_key() == o.source.equality_key()
+            && crate::values_source::same_values(self.source.as_ref(), o.source.as_ref())
     }
 }
 
@@ -349,7 +350,7 @@ impl fmt::Debug for FunctionScoreQuery {
 impl PartialEq for FunctionScoreQuery {
     fn eq(&self, o: &Self) -> bool {
         self.in_query == o.in_query
-            && self.source.equality_key() == o.source.equality_key()
+            && crate::values_source::same_values(self.source.as_ref(), o.source.as_ref())
             && self.min_score.map(f32::to_bits) == o.min_score.map(f32::to_bits)
     }
 }
@@ -446,6 +447,29 @@ impl DoubleValues for MultiplicativeValues<'_> {
     }
 }
 
+/// The scores two readers take in step: each document is advanced to once.
+struct SharedScores<'c> {
+    inner: BoxDoubleValues<'c>,
+    doc: i32,
+    has_value: bool,
+}
+
+struct SharedScoresReader<'c>(Rc<RefCell<SharedScores<'c>>>);
+
+impl DoubleValues for SharedScoresReader<'_> {
+    fn advance_exact(&mut self, doc: i32) -> Result<bool> {
+        let mut s = self.0.borrow_mut();
+        if s.doc != doc {
+            s.has_value = s.inner.advance_exact(doc)?;
+            s.doc = doc;
+        }
+        Ok(s.has_value)
+    }
+    fn double_value(&mut self) -> Result<f64> {
+        self.0.borrow_mut().inner.double_value()
+    }
+}
+
 impl DoubleValuesSource for MultiplicativeBoostValuesSource {
     fn get_values<'c>(
         &self,
@@ -455,7 +479,23 @@ impl DoubleValuesSource for MultiplicativeBoostValuesSource {
     ) -> Result<BoxDoubleValues<'c>> {
         let scores = scores
             .ok_or_else(|| crate::Error::IllegalState("boost(): the scores are needed".into()))?;
-        let inner = self.boost.get_values(ctx, leaf, None)?;
+        // `boost.getValues(ctx, scores)`: a boost that reads the score reads
+        // the same document's as the product does.
+        let (scores, boost_scores): (BoxDoubleValues<'c>, Option<BoxDoubleValues<'c>>) =
+            if self.boost.needs_scores() {
+                let shared = Rc::new(RefCell::new(SharedScores {
+                    inner: scores,
+                    doc: -1,
+                    has_value: false,
+                }));
+                (
+                    Box::new(SharedScoresReader(Rc::clone(&shared))),
+                    Some(Box::new(SharedScoresReader(shared))),
+                )
+            } else {
+                (scores, None)
+            };
+        let inner = self.boost.get_values(ctx, leaf, boost_scores)?;
         Ok(Box::new(MultiplicativeValues {
             scores,
             boost: WithDefault {
@@ -478,6 +518,9 @@ impl DoubleValuesSource for MultiplicativeBoostValuesSource {
     }
     fn describe(&self) -> String {
         format!("boost({})", self.boost.describe())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().values(self.boost.as_ref());
     }
     fn rewrite(&self, top: &TopLevel<'_>) -> Result<Option<Arc<dyn DoubleValuesSource>>> {
         Ok(self.boost.rewrite(top)?.map(|boost| {
@@ -585,6 +628,11 @@ impl DoubleValuesSource for QueryBoostValuesSource {
             self.query.describe(),
             java_float(self.boost)
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .float(self.boost)
+            .values(self.query.as_ref());
     }
     fn rewrite(&self, top: &TopLevel<'_>) -> Result<Option<Arc<dyn DoubleValuesSource>>> {
         Ok(self.query.rewrite(top)?.map(|query| {
@@ -778,6 +826,9 @@ impl DoubleValuesSource for WrappedDoubleValuesSource {
     fn describe(&self) -> String {
         self.inner.description()
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().function(self.inner.as_ref());
+    }
     fn rewrite(&self, top: &TopLevel<'_>) -> Result<Option<Arc<dyn DoubleValuesSource>>> {
         Ok(Some(Arc::new(WrappedDoubleValuesSource {
             inner: Arc::clone(&self.inner),
@@ -811,8 +862,12 @@ impl DoubleValuesSource for WrappedDoubleValuesSource {
     }
 }
 
-/// `ValueSource.asDoubleValuesSource()`.
+/// `ValueSource.asDoubleValuesSource()`: the values source `source` wraps,
+/// when it wraps one.
 pub fn as_double_values_source(source: Arc<dyn ValueSource>) -> Arc<dyn DoubleValuesSource> {
+    if let Some(values) = source.wrapped_double_values() {
+        return values;
+    }
     Arc::new(WrappedDoubleValuesSource {
         inner: source,
         fcx: None,
@@ -865,6 +920,9 @@ impl LongValuesSource for WrappedLongValuesSource {
     }
     fn describe(&self) -> String {
         self.inner.description()
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().function(self.inner.as_ref());
     }
     fn rewrite(&self, top: &TopLevel<'_>) -> Result<Option<Arc<dyn LongValuesSource>>> {
         Ok(Some(Arc::new(WrappedLongValuesSource {
@@ -934,11 +992,17 @@ impl ValueSource for FromDoubleValuesSource {
     fn description(&self) -> String {
         self.inner.describe()
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().values(self.inner.as_ref());
+    }
     fn create_weight(&self, fcx: &mut FunctionContext, top: &TopLevel<'_>) -> Result<()> {
         if let Some(r) = self.inner.rewrite(top)? {
             fcx.put(self, Rewritten(r));
         }
         Ok(())
+    }
+    fn wrapped_double_values(&self) -> Option<Arc<dyn DoubleValuesSource>> {
+        Some(Arc::clone(&self.inner))
     }
     fn queries(&self) -> Vec<&Clause> {
         self.inner.queries()

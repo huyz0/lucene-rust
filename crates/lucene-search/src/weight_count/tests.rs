@@ -803,6 +803,7 @@ fn large_count_fixture() -> lucene_store::ByteBuffersDirectory {
             Store::No,
         ));
         doc.add(StringField::new("w", format!("t{:02}", i % 20), Store::No));
+        doc.add(StringField::new("r", format!("{}", i % 500), Store::No));
         writer.add_fields_document(&doc).unwrap();
     }
     writer.force_merge(1).unwrap();
@@ -1067,4 +1068,41 @@ fn a_multi_term_operand_joins_the_bit_set_plan() {
         ..Default::default()
     };
     assert_eq!(count_boolean(&seg, &sparse).unwrap(), None);
+}
+
+#[test]
+fn a_rare_term_reads_the_doc_values_side_of_a_wide_range() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::extended_query::{ExtendedQuery, IndexOrDocValuesQuery, NumericDocValuesRangeQuery};
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    // One document in 500, and a range over almost all of them.
+    let rare = Clause::Term(TermQuery::new("r", "0"));
+    let index = |hi| Clause::PointsRange(PointsRangeQuery::new("x", 10, hi));
+    let either = |hi| {
+        let dv = NumericDocValuesRangeQuery::new("x", 10, hi);
+        Clause::Extended(Box::new(ExtendedQuery::IndexOrDocValues(
+            IndexOrDocValuesQuery::new(
+                index(hi),
+                Clause::Extended(Box::new(ExtendedQuery::NumericDocValuesRange(dv))),
+            ),
+        )))
+    };
+    let count = |range: Clause| {
+        let query = BooleanQuery {
+            filter: vec![rare.clone(), range],
+            ..Default::default()
+        };
+        count_boolean(&seg, &query).unwrap()
+    };
+    // Left to the scorer, which leads with the term.
+    assert_eq!(count(either(39_000)), None);
+    // Without doc values, or with a range near the term's size, the points.
+    assert_eq!(count(index(39_000)), Some(78));
+    assert_eq!(count(either(300)), Some(0));
 }

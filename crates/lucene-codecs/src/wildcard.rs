@@ -217,14 +217,14 @@ impl WildcardPattern {
                 CompiledDfa::finite(dfa)
             })
         });
-        let bytes = dfa.as_ref().map_or(0, |d| d.ram_bytes());
+        let bytes = entry_bytes(&self.tokens, &dfa);
         if bytes > MAX_CACHED_BYTES / 4 {
             return dfa;
         }
         let mut cache = DFA_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         let held: usize = cache
-            .values()
-            .map(|d| d.as_ref().map_or(0, |d| d.ram_bytes()))
+            .iter()
+            .map(|(tokens, dfa)| entry_bytes(tokens, dfa))
             .sum();
         if cache.len() >= MAX_CACHED_PATTERNS || held.saturating_add(bytes) > MAX_CACHED_BYTES {
             cache.clear();
@@ -365,8 +365,14 @@ fn matches_from(tokens: &[Token], term: &[u8]) -> bool {
     }
 }
 
-type DfaCache =
-    std::collections::HashMap<Vec<Token>, Option<std::sync::Arc<crate::automaton::CompiledDfa>>>;
+type DfaCache = std::collections::HashMap<Vec<Token>, CachedDfa>;
+
+type CachedDfa = Option<std::sync::Arc<crate::automaton::CompiledDfa>>;
+
+/// What an entry of [`DFA_CACHE`] holds: the pattern and its automaton.
+fn entry_bytes(tokens: &[Token], dfa: &CachedDfa) -> usize {
+    size_of_val(tokens).saturating_add(dfa.as_ref().map_or(0, |d| d.ram_bytes()))
+}
 
 /// The process-wide automata of [`WildcardPattern::to_dfa_cached`], by
 /// pattern.
@@ -376,10 +382,8 @@ static DFA_CACHE: std::sync::LazyLock<std::sync::Mutex<DfaCache>> =
 /// Patterns [`DFA_CACHE`] holds before it is cleared.
 const MAX_CACHED_PATTERNS: usize = 512;
 
-/// Automaton bytes ([`ByteDfa::ram_bytes`]) [`DFA_CACHE`] holds before it is
-/// cleared; an automaton over a quarter of this is used and not kept.
-///
-/// [`ByteDfa::ram_bytes`]: crate::automaton::ByteDfa::ram_bytes
+/// Bytes ([`entry_bytes`]) [`DFA_CACHE`] holds before it is cleared; an
+/// entry over a quarter of this is used and not kept.
 const MAX_CACHED_BYTES: usize = 16 << 20;
 
 #[cfg(test)]

@@ -16,7 +16,7 @@
 //!
 //! Java compiles an expression to a hidden JVM class; here it is lowered to a
 //! tree evaluated with the same typing (see [`js`]). `hashCode` is not
-//! ported; `equals` is [`DoubleValuesSource::equality_key`] (the class, the
+//! ported; `equals` is [`DoubleValuesSource::identity`] (the class, the
 //! expression's text and each variable's own key, as Java's `equals`
 //! compares `variables`, `expression` and `needsScores`). A caching source
 //! rewrites to a caching source (Java's inherited `rewrite` returns a plain
@@ -29,6 +29,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lucene_search::explain::Explanation;
+use lucene_search::identity::Identity;
 use lucene_search::rescorer::{Rescorer, SortRescorer};
 use lucene_search::top_docs::TopDocs;
 use lucene_search::top_field::SortField;
@@ -509,18 +510,14 @@ impl DoubleValuesSource for ExpressionValueSource {
         .with_details(details))
     }
 
-    fn equality_key(&self) -> String {
-        let variables: Vec<String> = self.variables.iter().map(|v| v.equality_key()).collect();
-        format!(
-            "{}({}; {})",
-            if self.caching {
-                "CachingExpressionValueSource"
-            } else {
-                "ExpressionValueSource"
-            },
-            self.expression.source_text,
-            variables.join(", ")
-        )
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .num(u64::from(self.caching))
+            .text(&self.expression.source_text)
+            .num(self.variables.len() as u64);
+        for v in &self.variables {
+            id.values(v.as_ref());
+        }
     }
 
     fn rewrite(

@@ -43,6 +43,7 @@ use lucene_codecs::field_infos::{
 };
 
 use crate::explain::Explanation;
+use crate::identity::Identity;
 use crate::index_searcher::IndexSearcher;
 use crate::query::BooleanQuery;
 use crate::vector_query::VectorsInput;
@@ -299,12 +300,10 @@ pub trait DoubleValuesSource: Send + Sync {
     /// `toString()`.
     fn describe(&self) -> String;
 
-    /// What `equals` compares, as a string: two sources with the same key
-    /// are equal. [`describe`](Self::describe) for every source whose
-    /// `toString()` names all it depends on; an expression's (`expr(a*2)`)
-    /// does not name what its variables are bound to, so it overrides this.
-    fn equality_key(&self) -> String {
-        self.describe()
+    /// What `equals` compares: the source's type and every parameter. By
+    /// default a source equals only itself.
+    fn identity(&self, id: &mut Identity) {
+        id.only(self);
     }
 
     /// `rewrite(searcher)`: a source bound to the reader (`None`: this one
@@ -372,6 +371,16 @@ pub trait DoubleValuesSource: Send + Sync {
     }
 }
 
+/// `equals`: the same type and parameters ([`DoubleValuesSource::identity`]).
+pub fn same_values(a: &dyn DoubleValuesSource, b: &dyn DoubleValuesSource) -> bool {
+    std::ptr::addr_eq(a, b) || Identity::of_values(a) == Identity::of_values(b)
+}
+
+/// As [`same_values`].
+pub fn same_longs(a: &dyn LongValuesSource, b: &dyn LongValuesSource) -> bool {
+    std::ptr::addr_eq(a, b) || Identity::of_longs(a) == Identity::of_longs(b)
+}
+
 /// `LongValuesSource`.
 pub trait LongValuesSource: Send + Sync {
     fn get_values<'c>(
@@ -387,6 +396,10 @@ pub trait LongValuesSource: Send + Sync {
     }
     fn is_cacheable(&self, ctx: &ValuesContext<'_>, leaf: usize) -> bool;
     fn describe(&self) -> String;
+    /// As [`DoubleValuesSource::identity`].
+    fn identity(&self, id: &mut Identity) {
+        id.only(self);
+    }
     /// As [`DoubleValuesSource::rewrite`].
     ///
     /// # Errors
@@ -453,9 +466,10 @@ fn numeric_column<'c>(
         .map(|e| NumericReader::new(data, e)))
 }
 
-/// `DocValues.checkField`: a field whose doc values are of another type.
+/// `DocValues.checkField`: a field the leaf has with doc values of another
+/// type, or with none.
 fn check_doc_values_type(info: &FieldInfo, want: DocValuesType) -> Result<()> {
-    if info.doc_values_type != DocValuesType::None && info.doc_values_type != want {
+    if info.doc_values_type != want {
         return Err(Error::IllegalState(format!(
             "unexpected docvalues type {:?} for field '{}' (expected={want:?})",
             info.doc_values_type, info.name
@@ -510,6 +524,15 @@ impl Decoder {
             Decoder::Custom(f) => f(v),
         }
     }
+
+    fn identity(&self, id: &mut Identity) {
+        match self {
+            Decoder::Long => id.num(0),
+            Decoder::Double => id.num(1),
+            Decoder::Float => id.num(2),
+            Decoder::Custom(f) => id.num(3).shared(f),
+        };
+    }
 }
 
 /// `DoubleValuesSource.FieldValuesSource`.
@@ -558,6 +581,10 @@ impl DoubleValuesSource for FieldDoubleSource {
     }
     fn describe(&self) -> String {
         format!("double({})", self.field)
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+        self.decoder.identity(id);
     }
     /// `FieldValuesSource.explain` reads the field, not the scores.
     fn explain(
@@ -634,6 +661,9 @@ impl DoubleValuesSource for ScoresSource {
     fn describe(&self) -> String {
         "scores".to_string()
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>();
+    }
     fn explain(
         &self,
         _ctx: &ValuesContext<'_>,
@@ -671,6 +701,9 @@ impl DoubleValuesSource for ConstantSource {
     fn describe(&self) -> String {
         format!("constant({})", java_double(self.0))
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().double(self.0);
+    }
     fn explain(
         &self,
         _ctx: &ValuesContext<'_>,
@@ -704,7 +737,11 @@ pub fn constant(value: f64) -> Arc<dyn DoubleValuesSource> {
 /// under `query` (`ScoreMode.COMPLETE`, boost 1), where it matches.
 /// The query (as the boolean a searcher scores), its rewrite, and the query
 /// as given (its `toString`).
-struct QuerySource(BooleanQuery, crate::query::Clause, crate::query::Clause);
+struct QuerySource(
+    BooleanQuery,
+    crate::query::Clause,
+    Arc<crate::query::Clause>,
+);
 
 /// A leaf's matches and scores, ascending by document.
 struct SortedScores {
@@ -735,8 +772,12 @@ impl DoubleValuesSource for QuerySource {
         if let Some(lc) = ctx.exec_leaf() {
             // `WeightDoubleValuesSource.getValues`: the query's scorer
             // (`ScoreMode.COMPLETE`), advanced with the documents.
+            let bound = lc
+                .global
+                .and_then(|g| g.functions().rewritten_query(&self.1));
+            let q = bound.map_or(&self.1, |r| r.as_ref());
             let scorer =
-                crate::exec::build::build(&lc, &self.1, 1.0, crate::exec::Mode::Complete, false)?;
+                crate::exec::build::build(&lc, q, 1.0, crate::exec::Mode::Complete, false)?;
             return Ok(match scorer {
                 None => Box::new(EmptyDoubleValues),
                 Some(scorer) => Box::new(WeightScores {
@@ -764,6 +805,9 @@ impl DoubleValuesSource for QuerySource {
     }
     fn describe(&self) -> String {
         format!("score({})", crate::explain::describe_clause(&self.2))
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().query(&self.2);
     }
     /// `WeightDoubleValuesSource.explain`: the query's own explanation.
     fn explain(
@@ -840,7 +884,7 @@ pub fn from_clause(query: crate::query::Clause) -> Arc<dyn DoubleValuesSource> {
             ..Default::default()
         },
     };
-    Arc::new(QuerySource(as_boolean, rewritten, query))
+    Arc::new(QuerySource(as_boolean, rewritten, Arc::new(query)))
 }
 
 // ---------------------------------------------------------------------------
@@ -870,6 +914,9 @@ impl LongValuesSource for FieldLongSource {
     }
     fn describe(&self) -> String {
         format!("long({})", self.0)
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.0);
     }
 }
 
@@ -917,6 +964,9 @@ impl LongValuesSource for ConstantLongSource {
     }
     fn describe(&self) -> String {
         format!("constant({})", self.0)
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().long(self.0);
     }
 }
 
@@ -993,6 +1043,11 @@ impl LongValuesSource for DoubleAsLongSource {
             DoubleToLong::Sortable => format!("sortableLong({})", self.inner.describe()),
         }
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .num(self.how as u64)
+            .values(self.inner.as_ref());
+    }
     /// The inner source's rewrite, converted the same way.
     fn rewrite(
         &self,
@@ -1062,6 +1117,9 @@ impl DoubleValuesSource for LongAsDoubleSource {
     fn describe(&self) -> String {
         format!("double({})", self.0.describe())
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().longs(self.0.as_ref());
+    }
     /// `inner.rewrite(searcher).toDoubleValuesSource()`.
     fn rewrite(
         &self,
@@ -1096,7 +1154,11 @@ fn vector_field<'c>(
     let Some(info) = reader.field_infos().field_by_name(field) else {
         return Ok(None);
     };
-    if info.vector_dimension == 0 || info.vector_encoding != encoding {
+    // `getFloatVectorValues` has none for a field without vectors.
+    if info.vector_dimension == 0 {
+        return Ok(None);
+    }
+    if info.vector_encoding != encoding {
         return Err(Error::IllegalState(format!(
             "field \"{field}\" does not have {} vectors indexed",
             match encoding {
@@ -1180,6 +1242,9 @@ impl DoubleValuesSource for FloatVectorSource {
             "FloatVectorSimilarityValuesSource(fieldName={} queryVector={:?})",
             self.field, self.query
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field).floats(&self.query);
     }
 }
 
@@ -1273,6 +1338,9 @@ impl DoubleValuesSource for ByteVectorSource {
             self.query.iter().map(|&b| b as i8).collect::<Vec<_>>()
         )
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field).bytes(&self.query);
+    }
 }
 
 /// `DoubleValuesSource.similarityToQueryVector(ctx, byte[], field)`'s source
@@ -1330,6 +1398,14 @@ impl DoubleValuesSource for FullPrecisionSource {
             self.query
         )
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .floats(&self.query)
+            .option(self.function, |id, f| {
+                id.num(f as u64);
+            });
+    }
 }
 
 /// `new FullPrecisionFloatVectorSimilarityValuesSource(vector, field[,
@@ -1359,6 +1435,14 @@ pub trait MultiVectorSimilarity: Send + Sync {
         doc: &[Vec<f32>],
         function: VectorSimilarityFunction,
     ) -> Result<f32>;
+
+    /// What `equals` compares; by default a function only equals itself.
+    fn identity(self: Arc<Self>, id: &mut Identity)
+    where
+        Self: 'static,
+    {
+        id.shared(&self);
+    }
 }
 
 /// `LateInteractionFloatValuesSource.ScoreFunction`.
@@ -1371,6 +1455,10 @@ pub enum ScoreFunction {
 }
 
 impl MultiVectorSimilarity for ScoreFunction {
+    fn identity(self: Arc<Self>, id: &mut Identity) {
+        id.of_type::<Self>().num(*self as u64);
+    }
+
     fn compare(
         &self,
         query: &[Vec<f32>],
@@ -1606,6 +1694,16 @@ impl DoubleValuesSource for LateInteractionFloatValuesSource {
             self.field, self.function, self.query
         )
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .num(self.function as u64)
+            .num(self.query.len() as u64);
+        for token in &self.query {
+            id.floats(token);
+        }
+        Arc::clone(&self.score_function).identity(id);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1679,19 +1777,31 @@ impl crate::top_field::FieldComparatorSource for ValuesSortSource {
         &self,
         ctx: &ValuesContext<'_>,
     ) -> Result<Option<Arc<dyn crate::top_field::FieldComparatorSource>>> {
-        let (needs_searcher, needs_scores) = match &self.source {
+        let searcher = ctx.searcher()?;
+        // `producer.rewrite(searcher)`.
+        let top = crate::function::TopLevel::of_searcher(searcher, None);
+        let rewritten = match &self.source {
+            ValuesSortKind::Double(s) => s.rewrite(&top)?.map(ValuesSortKind::Double),
+            ValuesSortKind::Long(s) => s.rewrite(&top)?.map(ValuesSortKind::Long),
+        };
+        let source = rewritten.as_ref().unwrap_or(&self.source);
+        let (needs_searcher, needs_scores) = match source {
             ValuesSortKind::Double(s) => (s.needs_searcher(), s.needs_scores()),
             ValuesSortKind::Long(s) => (s.needs_searcher(), s.needs_scores()),
         };
         if !needs_searcher || needs_scores {
-            return Ok(None);
+            return Ok(rewritten.map(|source| {
+                Arc::new(Self {
+                    source,
+                    missing: self.missing,
+                }) as Arc<dyn crate::top_field::FieldComparatorSource>
+            }));
         }
-        let searcher = ctx.searcher()?;
         let mut leaves = HashMap::new();
         for (leaf, seg) in searcher.segments().iter().enumerate() {
             let max_doc = ctx.reader(leaf)?.max_doc;
             let mut values = vec![None; usize::try_from(max_doc).unwrap_or(0)];
-            match &self.source {
+            match source {
                 ValuesSortKind::Double(s) => {
                     let mut v = s.get_values(ctx, leaf, None)?;
                     if v.batch_capable() {

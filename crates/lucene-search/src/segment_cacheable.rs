@@ -76,6 +76,12 @@ pub fn is_cacheable(clause: &Clause, reader: Option<&SegmentReader>) -> bool {
                 is_cacheable(&q.in_query, reader)
                     && crate::function::source_cacheable(q.source.as_ref(), reader)
             }
+            // `CoveringWeight.isCacheable`: its minimum's, which reads doc
+            // values or runs a script.
+            crate::extended_query::ExtendedQuery::Covering(q) => {
+                crate::function::longs_cacheable(q.minimum_number_match.as_ref(), reader)
+                    && q.queries.iter().all(|c| is_cacheable(c, reader))
+            }
             crate::extended_query::ExtendedQuery::ToParentBlockJoin(_)
             | crate::extended_query::ExtendedQuery::ToChildBlockJoin(_)
             | crate::extended_query::ExtendedQuery::ParentsChildrenBlockJoin(_)

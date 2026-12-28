@@ -2241,6 +2241,9 @@ pub struct PerFieldSimilarity {
     default: Arc<dyn Similarity>,
     fields: HashMap<String, Arc<dyn Similarity>>,
     statistics: Option<StatisticsHandle>,
+    /// Whether every similarity here is the default BM25. Asked per search,
+    /// and of similarities that may hold each other, so kept.
+    all_default_bm25: bool,
 }
 
 /// A [`crate::index_searcher::StatisticsSource`] a similarity carries.
@@ -2267,6 +2270,7 @@ impl PerFieldSimilarity {
 
     pub fn new(default: Arc<dyn Similarity>) -> Self {
         Self {
+            all_default_bm25: default.is_default_bm25(),
             default,
             fields: HashMap::new(),
             statistics: None,
@@ -2274,8 +2278,21 @@ impl PerFieldSimilarity {
     }
 
     pub fn with_field(mut self, field: impl Into<String>, sim: Arc<dyn Similarity>) -> Self {
-        self.fields.insert(field.into(), sim);
+        let default = sim.is_default_bm25();
+        let replaced = self.fields.insert(field.into(), sim).is_some();
+        self.all_default_bm25 = if replaced {
+            self.default.is_default_bm25() && self.fields.values().all(|s| s.is_default_bm25())
+        } else {
+            self.all_default_bm25 && default
+        };
         self
+    }
+
+    /// The similarities a failure may come from: not the default BM25.
+    fn may_fail(&self) -> impl Iterator<Item = &Arc<dyn Similarity>> {
+        std::iter::once(&self.default)
+            .chain(self.fields.values())
+            .filter(|s| !s.is_default_bm25())
     }
 
     /// `PerFieldSimilarityWrapper.get(name)`.
@@ -2314,9 +2331,7 @@ impl Similarity for PerFieldSimilarity {
     fn is_default_bm25(&self) -> bool {
         // The fast path scores with the norms' own average length; statistics a source
         // supplies (an aggregated DFS) change it, so those scores go through the scorer.
-        self.statistics.is_none()
-            && self.default.is_default_bm25()
-            && self.fields.values().all(|s| s.is_default_bm25())
+        self.statistics.is_none() && self.all_default_bm25
     }
 
     fn as_tfidf(&self, field: &str) -> Option<&dyn TfIdfSimilarity> {
@@ -2332,7 +2347,7 @@ impl Similarity for PerFieldSimilarity {
     }
 
     fn take_failure(&self) -> Option<crate::Error> {
-        let all = || std::iter::once(&self.default).chain(self.fields.values());
+        let all = || self.may_fail();
         match all()
             .filter_map(|s| s.failure_order().map(|o| (o, s)))
             .min_by_key(|&(o, _)| o)
@@ -2343,10 +2358,7 @@ impl Similarity for PerFieldSimilarity {
     }
 
     fn failure_order(&self) -> Option<u64> {
-        std::iter::once(&self.default)
-            .chain(self.fields.values())
-            .filter_map(|s| s.failure_order())
-            .min()
+        self.may_fail().filter_map(|s| s.failure_order()).min()
     }
 }
 

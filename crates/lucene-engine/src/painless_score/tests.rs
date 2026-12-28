@@ -631,10 +631,10 @@ fn script_identity_ignores_run_numbers_but_distinguishes_expressions() {
     assert_eq!(f.describe(), "painless_filter");
     let s = source(&first.0);
     assert_eq!(s.describe(), "painless_score");
-    assert_eq!(
-        s.equality_key(),
-        PainlessScoreSource(function.0).equality_key()
-    );
+    assert!(lucene_search::values_source::same_values(
+        &s,
+        &PainlessScoreSource(function.0)
+    ));
     let binding = |v: f64| {
         source(&expression(
             0,
@@ -643,7 +643,10 @@ fn script_identity_ignores_run_numbers_but_distinguishes_expressions() {
             &[("x", Blob::default().u8(1).i64(v.to_bits() as i64))],
         ))
     };
-    assert_ne!(binding(1.0).equality_key(), binding(2.0).equality_key());
+    assert!(!lucene_search::values_source::same_values(
+        &binding(1.0),
+        &binding(2.0)
+    ));
 }
 
 #[test]
