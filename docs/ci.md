@@ -209,6 +209,62 @@ run the suite, and `scripts/ci-slowest-tests.py target/nextest/ci/junit.xml`
 (after `--profile ci`) lists the slowest tests, as every CI test job's summary
 does.
 
+Each test runs in its own process under nextest, so a fixture shared through
+a `static` is built again by every test: one-time fixtures only pay off under
+plain `cargo test`.
+
+## Test temp directories
+
+The Rust test jobs set `TMPDIR=/dev/shm`, so `TempDir` and every other
+`std::env::temp_dir()` user writes to tmpfs, where `fsync` costs nothing. Our
+tests commit and flush on real directories (one hot-tier stream issues 9,142
+`fsync` calls); Lucene's test framework skips most of its syncs instead
+(`MockDirectoryWrapper`). On a 4-core box the summed test time fell from
+1,436 s to 1,292-1,326 s, and the engine writer's NRT refresh test from 9.8 s
+to 2.0 s. The temp files peak at about 25 MB, so the runner's RAM is not at
+risk. Locally, `TMPDIR=/dev/shm cargo nextest run --workspace` does the same.
+Crash and power-loss tests simulate the lost writes in `CrashingDirectory`, so
+they do not depend on the operating system's `fsync`.
+
+## Debug info and linker
+
+CI builds tests with no debug info (`CARGO_PROFILE_*_DEBUG=0`); the
+workspace's own default is line tables. Cold `cargo test --workspace --tests
+--no-run` on a 4-core box, one test binary per crate:
+
+| Setting | Wall | CPU | Target dir |
+| --- | --- | --- | --- |
+| Full debug info (the old local default) | did not finish: disk full at 58 GB | | |
+| Line tables | 9m03-10m30 | 34-39 min | 17 GB |
+| Line tables, split debuginfo (`unpacked`) | 9m16 | 34 min | 12 GB |
+| Line tables, mold | 9m40 | 34 min | 18 GB |
+| No debug info | 8m10 | 30 min | 5.9 GB |
+| No debug info, mold | 8m20 | 30 min | 6.7 GB |
+
+mold gains nothing over the default linker (rust-lld on x86_64 Linux), so it
+is not used. A failing assertion still prints its file and line without debug
+info (`#[track_caller]` locations); only backtrace frames lose theirs. The
+shared compiler cache is sccache: in CI since #1010, and for local and Docker
+builds through `scripts/enable-sccache.sh` and `scripts/docker-test.sh`.
+
+## Stress tests
+
+The heaviest seeded loops size themselves with
+`lucene_util::test_support::stress(smoke, full)`: `TESTS_STRESS=full` (set
+on a push to `main` and in a manual run) gives the full size, anything else
+gives the slice. Every test still runs on a pull request.
+
+| Test | Pull request | Full |
+| --- | --- | --- |
+| `lucene-mvcc` model: random histories, node takeover, built-from-rows | 10 seeds | 40 seeds |
+| `block_join_merge_stress`, 24 seeds | 200 operations | 700 |
+| `hot_tier_updates::hot_row_stream`, 11 seeds | 200 operations | 600 |
+| `check_index` `.pos` byte-flip sweep | every 4th byte | every byte |
+
+Together they take 38 s of test time instead of 160 s on a 4-core box. The
+longest of them, the node takeover model, drops from 44 s to 12 s. Run
+`TESTS_STRESS=full cargo nextest run --workspace` to get what `main` runs.
+
 ## Not done, and why
 
 - **Committing `Cargo.lock`.** It is gitignored, so every job resolves the
