@@ -56,11 +56,11 @@ integration	engine	47	47	1022	2	0	1022	0	0	47	2	0
 integration	inference	20	20	230	0	0	230	0	0	20	0	0
 integration	scripting	58	58	1228	0	0	1228	0	0	58	0	0
 integration	sql	19	19	362	0	0	362	0	0	19	0	0
-port	analysis	752	833	7346	9	144	7202	64	81	671	38	15
-port	analysis-icu	69	78	1209	2	0	1209	0	9	60	1	0
-port	analysis-kuromoji	69	82	627	3	0	627	0	13	56	0	7
+port	analysis	752	833	7346	9	144	7202	64	81	671	40	15
+port	analysis-icu	69	78	1209	2	0	1209	0	9	60	6	0
+port	analysis-kuromoji	69	82	627	3	0	627	0	13	56	3	7
 port	analysis-morfologik	17	18	153	2	0	153	0	1	16	0	0
-port	analysis-nori	48	58	406	4	0	406	0	10	38	0	7
+port	analysis-nori	48	58	406	4	0	406	0	10	38	3	7
 port	analysis-opennlp	37	41	385	4	0	385	0	4	33	0	0
 port	analysis-phonetic	28	28	280	2	0	280	0	0	28	0	0
 port	analysis-smartcn	27	38	195	4	0	195	0	11	16	0	1
@@ -93,7 +93,7 @@ port	spatial-extras	91	98	1682	15	0	1682	0	7	84	1	0
 port	spatial3d	124	152	2388	4	29	2359	29	28	96	0	0
 port	store	80	83	1210	8	539	671	539	3	77	19	21
 port	suggest	97	107	1292	9	32	1260	32	10	87	1	2
-port	util	187	201	3182	11	832	2350	786	14	173	30	104
+port	util	187	201	3182	11	832	2350	786	14	173	31	104
 port	vector-search	91	93	1576	8	1199	377	590	2	89	43	6
 port	vectorization	27	28	524	0	143	381	101	1	26	12	4
 tool	tools	203	205	1763	4	0	1763	0	2	201	3	112

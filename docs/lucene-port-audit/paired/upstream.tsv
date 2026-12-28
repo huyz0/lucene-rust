@@ -1022,6 +1022,15 @@ j-hun42-tree-iterator	392-402		unresolved	Ordered key enumeration, traversal sta
 j-hun42-tree-lookup	382-384	44183,44193-44194	partial	Hyphenation lookup split between exact pattern map and prefix trie. General TernaryTree API open.
 j-hun42-tree-stats	403		unresolved	Ternary tree statistics display.
 j-hun42-weighted-debug	1180		unresolved	Weighted suggestion display.
+j-icu43-config	3277	48771-48773	partial	Abstract config initializer vs trait.
+j-icu43-fold	3193	47766	partial	Java SPI default throws vs typed argument construction.
+j-icu43-iter	3250,3254	47854-47859	partial	Iterator position context. Last and clone API parity unresolved.
+j-icu43-normal	3215	47760	partial	Java SPI default throws vs typed argument construction.
+j-icu43-reader	3208	47757	partial	Java SPI default throws vs typed argument construction.
+j-icu43-replace	3222,3224-3226	48835	partial	Scratch UTF16 Vec vs replaceable view, indexed reads and metadata.
+j-icu43-script	3308-3310	43929-43930,48824	partial	Custom attribute copy and equality context. Hash open.
+j-icu43-token	3282	47777	partial	Java SPI default throws vs typed argument construction.
+j-icu43-transform	3231	47763	partial	Java SPI default throws vs typed argument construction.
 j-ifd-diagnostics	15565,15568,15576		unresolved	IndexFileDeleter:510,601,674 deleted-commit assertion, logging and rendering. No matching diagnostics identified.
 j-ifd-directory	15580		unresolved	IndexFileDeleter:694 returns original directory. index_file_deleter:554–567 constructs commit descriptors using generation, files, counts and user data with no directory argument.
 j-ifd-release	15564	64867,64893,64895	partial	IndexFileDeleter:496 releases lastFiles at close. index_file_deleter:496,840,869 decrements previous checkpoint and held files. Separate final close cleanup unresolved.
@@ -1075,6 +1084,46 @@ j-iw-validate-directory	15907		unresolved	IndexWriter:6954 requires original dir
 j-iw-wait	15865	63668,63726,67097	partial	IndexWriter:5986 monitor wait vs merge and flush waits and scheduler sync. No single interchangeable wait primitive.
 j-iw-write-some	15714	65816,66146-66147	partial	IndexWriter:810 selects pooled DV work under RAM pressure. Writer:10841 and write_pending_try_changes drain updates, selection policy unresolved.
 j-keep-last-init	16089	63848-63849	partial	KeepOnlyLastCommitDeletionPolicy construction vs deletion_policy:126 unit policy callbacks.
+j-ku43-base-args	3322	44439,44756,49015	partial	factory:156–178,180–186 macro expands base option handling and unknown rejection. No standalone Rust method ID.
+j-ku43-base-create	3324	48872	partial	factory:172–175,180–186 macro builds stream via linked constructor.
+j-ku43-base-noarg	3323		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-build-category	3575		unresolved	Parse character definition source omitted per dict/mod:10–13.
+j-ku43-build-cli	3504-3506		unresolved	Dictionary build orchestration and CLI omitted per dict/mod:10–13. Bundled compiled data loaded.
+j-ku43-build-known	3526-3528		unresolved	CSV discovery, sorting and token dictionary build omitted per dict/mod:10–13.
+j-ku43-build-unknown	3571-3574		unresolved	Unknown dictionary source decoding and compilation omitted per dict/mod:10–13.
+j-ku43-completion-noarg	3346		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-copy-base	3608	43930,49103	partial	Generic dynamic attribute clone of Arc token in attributes:25–28 vs Java setToken.
+j-ku43-copy-inflect	3617	43930,49103	partial	Generic dynamic attribute clone of Arc token in attributes:55–58 vs Java setToken.
+j-ku43-copy-pos	3624	43930,49103	partial	Generic dynamic attribute clone of Arc token in attributes:97–100 vs Java setToken.
+j-ku43-copy-reading	3633	43930,49103	partial	Generic dynamic attribute clone of Arc token in attributes:127–130 vs Java setToken.
+j-ku43-cost-build	3502-3503		unresolved	Source matrix to connection cost writer omitted per dict/mod:10–13.
+j-ku43-cost-url	3497	48909-48910	partial	Connection cost bytes and path APIs. URL stream opening unresolved.
+j-ku43-format	3529		unresolved	Source format conversion for builder omitted per dict/mod:10–13.
+j-ku43-fst-inner	3543		unresolved	Package-visible raw FST accessor vs specialized shared morphology FST implementation.
+j-ku43-hira-args	3351	44439,44756,49015	partial	factory:156–178,187–193 macro expands base option handling and unknown rejection. No standalone Rust method ID.
+j-ku43-hira-create	3353	49118	partial	factory:172–175,187–193 macro builds stream via linked constructor.
+j-ku43-hira-noarg	3352		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-iteration-noarg	3376		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-kata-args	3389	44439,44756,49015	partial	factory:156–178,194–200 macro expands base option handling and unknown rejection. No standalone Rust method ID.
+j-ku43-kata-create	3391	49122	partial	factory:172–175,194–200 macro builds stream via linked constructor.
+j-ku43-kata-noarg	3390		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-known-url	3519	48955-48956	partial	System dictionary bytes and path APIs. URL stream opening unresolved.
+j-ku43-number-args	3420	44439,44756,49015	partial	factory:156–178,201–207 macro expands base option handling and unknown rejection. No standalone Rust method ID.
+j-ku43-number-create	3422	49062	partial	factory:172–175,201–207 macro builds stream via linked constructor.
+j-ku43-number-noarg	3421		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-pos-noarg	3426		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-reading-noarg	3435		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-stem-noarg	3385		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-tokenizer-noarg	3451		unresolved	Throwing no-arg SPI constructor vs typed registration in factory.rs.
+j-ku43-unknown-url	3563	48963-48964	partial	Unknown dictionary bytes and path APIs. URL stream opening unresolved.
+j-ku43-utils	3486		unresolved	Private utility class constructor. Rust module functions.
+j-ku43-write-category	3578-3579		unresolved	Character category and invoke tables for unknown dictionary omitted per dict/mod:10–13.
+j-ku43-write-entry	3530-3531		unresolved	Token metadata packing omitted per dict/mod:10–13.
+j-ku43-write-fst	3538,3541		unresolved	Known dictionary FST assignment and serialization omitted per dict/mod:10–13.
+j-ku43-write-kana	3532-3535		unresolved	Compact Katakana encoding and shared-prefix choice for entry writer omitted per dict/mod:10–13.
+j-ku43-write-known	3537,3539-3540		unresolved	Token dictionary target mapping and output omitted per dict/mod:10–13.
+j-ku43-write-tags	3536		unresolved	POS binary writer omitted per dict/mod:10–13.
+j-ku43-write-unknown	3576-3577,3580		unresolved	Unknown entry and mapping output omitted per dict/mod:10–13.
 j-la42-ar-createcomponents	5		unresolved	ArabicAnalyzer lang/ar:130–136 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
 j-la42-ar-defaults	1-4		unresolved	ArabicAnalyzer lang/ar:125–129 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
 j-la42-ar-normalize	6		unresolved	ArabicAnalyzer lang/ar:137–139 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
@@ -1198,6 +1247,10 @@ j-lz4-preset-object	11318,11322,11325-11326,11329	51938-51939,51942	partial	Inst
 j-mapped-postings-advance	16251,16257		unresolved	MappingMultiPostingsEnum:93,145 unsupported advance and summed costs. merge.rs:3089 mapping lacks that cursor interface.
 j-merge-state-abort	16360	65888,67006	partial	MergeState:247 checks OneMerge vs index_writer:1974 and rate limiter:323 cancellation outside state.
 j-merge-state-assembly	16364	66543,66595,66615	partial	MergeState:291 parallel arrays vs merge.rs:733 sources, options and maps passed separately.
+j-mo43-factory	3646	49181	partial	Typed construction vs no-arg SPI throw.
+j-mo43-tags-copy	3659-3660	43928,43930,43946	partial	Dynamic attribute clone and copy vs rebuilding tag builders.
+j-mo43-tags-get	3650	49195	partial	Public tags field filter context. No getter declaration.
+j-mo43-tags-state	3653,3655-3657	43929,49195	partial	filter:15–18 derived Option<Vec<String>> equality vs Java list of StringBuilder. Element identity and hash semantics open.
 j-mp-abort-check	16283	65888,66986,67006,67059	parallel	MergePolicy:406 abort check vs run_merge_with_progress, scheduled status and output check_aborted.
 j-mp-completion	16285-16287,16295-16297,16329-16334	63668,67096-67097	partial	MergePolicy:425,520,956 per-merge futures and observer counts, sync and async waits. Rust scheduler sync and concurrent wait cover a set of workers, no matching spec future found.
 j-mp-display	16277,16293-16294,16335	66681,67054	partial	MergePolicy:349,504,1024 merge, specification and observer strings vs segment names and scheduled merge formatting only.
@@ -1233,7 +1286,39 @@ j-nfu34-constant	16573-16581		unresolved	Java:152–209 constant numeric updates
 j-nfu34-constant-cursor	16582-16588		unresolved	Java:211–249 bitset cursor supplies constant, generation and presence. No corresponding optimized Rust update iterator identified.
 j-nfu34-iterator	16557-16560	52532	partial	Java:43–63 read min-adjusted numeric payload, reject binary. Rust pair values in direct column rewrite, no paged cursor.
 j-nfu34-pages	16561-16564,16568-16570,16572		unresolved	Java:69–93,111–143 min-adjusted packed or growable pages, aligned swap and accounting. Rust numeric update vectors have different storage.
+j-nlp43-chunk	3888	49483	partial	No-arg SPI throw vs typed arguments.
+j-nlp43-clear	3965	49478,49481,49484,49487	partial	Per-factory loading vs process-wide cache clear. Eviction semantics open.
+j-nlp43-close	3924	47661,49525	partial	Base close clears reader only. Token span cleanup in reset.
+j-nlp43-first	3912	49520	partial	Text install resets to start. Independent rewind API open.
+j-nlp43-lemma	3897	49486	partial	No-arg SPI throw vs typed arguments.
+j-nlp43-ner	3960	49489,49515	partial	Named resource to explicit model and op vs static model cache.
+j-nlp43-pos	3907	49480	partial	No-arg SPI throw vs typed arguments.
+j-nlp43-seek	3915-3920	49519-49522	partial	Forward and end cursor only. Arbitrary following, preceding, backward and text view unresolved.
+j-nlp43-sentence-op	3947	49526	partial	Null sentence detector fallback vs required typed detector.
+j-nlp43-token	3929	49477	partial	No-arg SPI throw vs typed arguments.
+j-nlp43-token-op	3950	49526	partial	Null tokenizer fallback vs explicit model.
 j-no-deletion-init	16513	63850-63851	partial	NoDeletionPolicy private initialization vs deletion_policy:143 unit policy callbacks.
+j-no43-cost-build	3781-3782		unresolved	Parse source matrix into connection costs writer.
+j-no43-cost-url	3776	49305-49306	partial	Matrix bytes or path ingestion covers data load only, URL stream adapter unpaired.
+j-no43-dictionary-cli	3783-3785		unresolved	Command-line dictionary, unknown and connection cost resource build.
+j-no43-internal-fst	3812		unresolved	Package accessor unwraps the underlying FST, distinct from returning a TokenInfoFST wrapper.
+j-no43-number-default	3718		unresolved	Throwing zero-argument number filter SPI constructor.
+j-no43-pos-copy	3873		unresolved	Copy token into target POS attribute via setter.
+j-no43-reading-copy	3879		unresolved	Copy token into target reading attribute via setter.
+j-no43-reading-default	3729		unresolved	Throwing zero-argument reading filter SPI constructor.
+j-no43-stop-default	3724		unresolved	Throwing zero-argument POS stop filter SPI constructor.
+j-no43-token-build	3799-3801		unresolved	Read and order lexical entries, compile FST and mappings.
+j-no43-token-entry	3802-3804		unresolved	Encode packed token fields and strings in dictionary buffer.
+j-no43-token-map	3806-3808		unresolved	Token entry writer setup, FST binding and source mapping.
+j-no43-token-output	3809-3810		unresolved	Binary dictionary resources and FST serialization.
+j-no43-token-pos	3805		unresolved	Emit part-of-speech table.
+j-no43-token-url	3793	49338-49339	partial	Rust accepts bytes or paths for the same dictionary and FST resources, URL opener unpaired.
+j-no43-tokenizer-default	3741		unresolved	Throwing zero-argument tokenizer SPI constructor.
+j-no43-unknown-build	3833-3836		unresolved	Parse unknown rows and construct class-indexed dictionary.
+j-no43-unknown-char	3840-3842		unresolved	Category, invoke and group settings and joint dictionary and character definition output.
+j-no43-unknown-definition	3837		unresolved	Read category ranges and invoke settings from character definitions.
+j-no43-unknown-entries	3838-3839		unresolved	Unknown dictionary row writer with character class to word ID mapping.
+j-no43-unknown-url	3826	49345-49346	partial	Rust accepts bytes or paths for the same unknown dictionary resources, no URL stream adapter identified.
 j-norm-bulk	11667,11673	54278,80127	partial	Single-byte longValues vs scalar ordinal access. Search bulk consumers open.
 j-norm-dense	11638-11643	80114-80117,80119-80120,80122,80216	parallel	147–178 direct target and maxDoc cost vs shared segment cursor.
 j-norm-integrity	11678	54273	partial	Producer integrity vs header/footer helper. Trace whole checksum caller.
@@ -1283,6 +1368,10 @@ j-pfmerge-restrict	12240	54434,54442,66550	partial	44–56 restrict field metada
 j-pfp-debug	12282		unresolved	Segment and format count diagnostic.
 j-pfp-read	12278-12279,12281	54451-54452	partial	Field count, release and merge reader clone vs grouped open. Reader sharing semantics open.
 j-pfp-writer	12262,12273	54433,54438	partial	Format and writer lifetime vs grouped file writes.
+j-ph43-bm	3971	49933	partial	SPI no-arg throw vs typed construction.
+j-ph43-dm	3977	49937	partial	SPI no-arg throw vs typed construction.
+j-ph43-double	3983	49929	partial	SPI no-arg throw vs typed construction.
+j-ph43-generic	3989	49923	partial	SPI no-arg throw vs typed construction.
 j-points-empty	10492-10496		unresolved	EMPTY rejects writing and getValues, no-op close and integrity. Equivalent sentinel routing uncertain.
 j-points-factory	10489,10491	51793,54648	partial	Format creation and reader contract vs writer factory hook and open.
 j-pointwriter-base	10501,10504	54786,54804	partial	Abstract construction and no-op temporary reader close vs native output lifecycle. Distinct resource ownership.
@@ -1655,6 +1744,63 @@ j-sr35-listeners	17206-17208,17210-17211	73114-73115,79927,79932,79934,80223	par
 j-srt-compare	17661-17667	67467-67469	partial	Sorter:91–128 compares doc IDs with TimSorter scratch operations. segment_writer:678 sorts a permutation by prepared keys then doc ID and applies it separately. Scratch callbacks internal.
 j-srt-id	17672-17673		unresolved	Sorter:248–255 identifies sort by string. No corresponding sort ID formatter located.
 j-srt-key	17655	66015,67467	partial	Sorter:38 rejects score-dependent sort. writer:6097 and segment_writer:655 take typed index sort descriptions, no general Sort constructor.
+j-ss43-allocate	4101	50192	unresolved	Choose multi and traversal direction at compile time vs runtime method dispatch.
+j-ss43-bi-label	4030	50059	unresolved	Bigram graph rendering. Destination bucket access only.
+j-ss43-bigram-free	4038	50067	unresolved	Probe for insertion vs lookup of existing hashes.
+j-ss43-bigram-raw	4036-4037	50064-50065	unresolved	Directory cache and raw bigramdict.dct ingestion vs prebuilt mem loader.
+j-ss43-bigram-save	4034	50132-50134	unresolved	Persist bigram dictionary as object stream. Rust writer test only.
+j-ss43-cell-clone	4097	50176	partial	Cell copy vs derived Copy and Clone on decoded record at egothor:151-153.
+j-ss43-cell-label	4098		unresolved	Cell text rendering.
+j-ss43-cn-empty	4002	50040	partial	SPI no-argument constructor throws vs from_args.
+j-ss43-compiler	4099-4100		unresolved	Egothor command-line table compiler.
+j-ss43-diff-compute	4105	50152	unresolved	Generate edit commands via dynamic programming. Rust applies commands only.
+j-ss43-diff-init	4102-4103		unresolved	Configure edit operation costs.
+j-ss43-diff-tool	4106-4108		unresolved	DiffIt command cost parsing and command-line execution.
+j-ss43-gb	4016-4017		unresolved	Legacy GB2312 ID conversion in both directions.
+j-ss43-gener	4109-4111		unresolved	Gener optimization and frequency pruning.
+j-ss43-lift	4112-4114		unresolved	Lift commands to parent rows with skip policy.
+j-ss43-merge	4137-4138		unresolved	Merge compatible rows and cells.
+j-ss43-mt-build	4116,4120	50187	unresolved	Base MultiTrie layer construction and chunk insertion. MultiTrie2 loader only.
+j-ss43-mt-full	4117		unresolved	Base multitrie full-key composition.
+j-ss43-mt-last	4118	50191-50192	unresolved	Base class traverses same key per layer. Rust dispatches to MultiTrie2 with key cropping.
+j-ss43-mt-print	4122		unresolved	Per-layer diagnostic counts.
+j-ss43-mt-reduce	4121		unresolved	Layer optimization.
+j-ss43-mt-write	4119	50187	unresolved	Serialize direction, BY and layers. Read-side context only.
+j-ss43-mt2-add	4124,4128	50187	unresolved	Build and insert into MultiTrie2 layers vs load only.
+j-ss43-mt2-full	4125	50191	unresolved	MultiTrie2 full match vs last-on-path composition.
+j-ss43-mt2-reduce	4130		unresolved	Apply reduction to each subtrie.
+j-ss43-mt2-split	4129,4133		unresolved	Decompose paired edits at even dash positions.
+j-ss43-mt2-write	4127	50187	unresolved	Delegate multi-table serialization. Read-side context only.
+j-ss43-opt2	4139-4140		unresolved	Optimizer2 stricter cell compatibility.
+j-ss43-optimize	4135-4136		unresolved	Optimize trie via row merging.
+j-ss43-pair-id	4059-4060	50057	partial	SegTokenPair equality and hashing include pair text vs derived PartialEq without materialized pair text.
+j-ss43-path-id	4045-4046	50062	partial	PathNode used during traceback. Derived PartialEq on weight and predecessor. Java hash contract open.
+j-ss43-path-order	4044	50062	partial	PathNode comparison vs direct minimum accumulated weight.
+j-ss43-pl-empty	4090	50194	partial	SPI no-argument constructor throws vs from_args.
+j-ss43-profile	3994-3995	50112-50113	partial	Java analysis-data directory and properties search vs Rust pack lookup.
+j-ss43-reduce	4141-4142		unresolved	Generic trie reduction.
+j-ss43-remap	4143-4144		unresolved	Remove row gaps and remap links.
+j-ss43-row-build	4146-4147	50176	partial	Empty and shared-cell row constructors vs default and cloned Vec in egothor:166-174.
+j-ss43-row-counts	4150-4152		unresolved	Cell, pointer and command totals.
+j-ss43-row-edit	4148-4149	50177-50179	unresolved	Mutate cell command or link vs lookup accessors.
+j-ss43-row-freq	4154	50176-50177	partial	Count field loaded into cell, accessor via at vs dedicated getter.
+j-ss43-row-print	4158		unresolved	Print cells.
+j-ss43-row-store	4156	50176	unresolved	Row serialization. Read-side context only.
+j-ss43-row-uniform	4157		unresolved	Check uniform command for lifting.
+j-ss43-seg-label	4053	50086	unresolved	Render flattened graph. Token listing context only.
+j-ss43-token-id	4055-4056	50088	partial	SegToken identity vs derived Eq and Hash on Rust fields. Hash contract open.
+j-ss43-trie-all	4163	50185	unresolved	All commands along path vs last command only.
+j-ss43-trie-build	4161-4162,4171	50180	unresolved	Empty or supplied trie construction and key insertion. Rust loads tables.
+j-ss43-trie-full	4167	50185	unresolved	Full match with skipped units vs last command traversal.
+j-ss43-trie-reduce	4172		unresolved	Delegate trie optimization.
+j-ss43-trie-stats	4164-4166,4173	50182	unresolved	Cell counts and printed metrics. Rows readable.
+j-ss43-trie-write	4170	50180	unresolved	Trie table serialization. Rust decode context only.
+j-ss43-word-delim	4068		unresolved	Expand punctuation rows into delimiter buckets.
+j-ss43-word-insert	4071-4072	50053,50098	unresolved	Locate vacant slot and insert index. Rust hash and lookup context only.
+j-ss43-word-merge	4069-4070		unresolved	Merge adjacent words and sort each frequency row.
+j-ss43-word-raw	4067		unresolved	Read legacy core entries from file.
+j-ss43-word-root	4063	50093-50094	unresolved	Raw coredict.dct loader with directory cache vs prebuilt mem path.
+j-ss43-word-save	4066	50132-50134	unresolved	Java serialized word dictionary writer. Rust fixture writer test only.
 j-st-fields	9541-9543	57080	partial	Field names to FieldInfo vs active field resolution in merge.
 j-st-order	9530,9532,9540	57076,57080	partial	Term cursor and secondary ordering including segment index vs direct merge selection.
 j-st-reset	9536-9537	57080	partial	Reusable field terms and iterator reset vs per-term merge loop.

@@ -199,6 +199,78 @@ bl-test-filter	51669-51674		tests:93–196 direct reads, custom selection, downs
 bl-test-sizing	51660-51668,51679		tests:17–90 fixtures and 302–312 large clamp, minimum probes.
 bl-view	51643-51647,51649-51650	8429,8431-8433	409–436,462–469 fields, count and optional filter joined by name. Java close separate.
 bl-write	51638	8465	208–258 delegate first, number lookup per field, allocate on first term and add only nonempty postings vs Java:420–463 nextDoc check.
+br43-char-check	47868		Iterator examples.
+br43-char-code	47862-47865		ICU CharacterIteration surrogate-aware code point movement and inspection.
+br43-char-dict	47866-47867		ICU UCharacterIterator wrapper and dictionary matcher code point read.
+br43-char-index	47854-47856	3247-3249	Relative begin, end and position.
+br43-char-set	47857-47859	3245-3246,3253	Current unit, first and reposition. CharIter clamps high position vs Java range exception.
+br43-char-step	47860-47861	3251-3252	Forward and backward UTF16 unit stepping with DONE sentinel.
+br43-char-view	47852-47853	3241-3244	CharArrayIterator portion. Rust binds a pre-sliced UTF16 view with local start zero vs Java array and offset.
+br43-compile-init	48266		Initialize rule builder over UTF16 rule string.
+br43-compile-run	48267	3285	ICUTokenizerFactory.parseRules constructs ICU iterator vs factory:284 compilation and deferred shared iterator construction.
+br43-data-load	48340-48341	3266	Compiled break data parsing via segmentation/config:46-47 vs Java getInstanceFromCompiledRules.
+br43-data-lookup	48342-48343		State row width and rule status lookup.
+br43-data-map	48337-48338		Runtime range classes in dense BMP and supplementary range maps.
+br43-data-table	48335-48336		State table deserialization and indexed access.
+br43-data-trie	48339		Category lookup via serialized trie or compiled map.
+br43-engine-break	47847		Find eligible run and dispatch dictionary segmentation.
+br43-engine-choices	47826-47827		PossibleWord initialization and dictionary candidates at offset.
+br43-engine-cjk-cut	47838		Normalized CJK dictionary path selection and boundary projection.
+br43-engine-cjk-init	47835		Korean or Chinese and Japanese classes and dictionary setup.
+br43-engine-deque	47809-47813,47818-47819		Deque backing, indexing, occupancy and reset for dictionary boundaries.
+br43-engine-ends	47814-47817		Deque insertion, pop and peek.
+br43-engine-kana	47836-47837		Katakana run detection and cost by length.
+br43-engine-list	47844-47846		Shared language engine registry, script resolution and unhandled coverage.
+br43-engine-load	47820,47825		Inflate vendored dictionaries and decode matcher header and trie.
+br43-engine-mark	47828-47831		Select, mark or backtrack candidate lengths and inspect prefix.
+br43-engine-match	47821-47824		Transform joiners and script offsets, match byte or char trie and fill lengths and costs.
+br43-engine-norm	47839-47843		NFKC service, incremental normalization and source offset mapping.
+br43-engine-sea-cut	47834		SEA candidate lookahead and unknown spans with Thai suffix treatment.
+br43-engine-sea-init	47832-47833		Thai, Lao, Khmer and Burmese dictionary and script-specific sets.
+br43-engine-tests	47848-47851		Deque and dictionary data examples including malformed headers.
+br43-node-clone	48272-48273		Recursive tree cloning.
+br43-node-find	48278		Depth-bounded node collection.
+br43-node-new	48268-48271		Initialize, allocate and copy arena nodes with depth error helper.
+br43-node-set	48275-48277		Flatten set nodes via replacement tree.
+br43-node-test	48279		Tree depth guard example.
+br43-node-vars	48274		Expand variable references.
+br43-parse-row	48280		Static scanner state table row constructor.
+br43-parse-test	48281		Scanner terminal error transitions.
+br43-rb-cache	48246,48258-48260		Circular boundary cache indexing, reset and forward cursor.
+br43-rb-construct	48247-48248		Direct constructors over bytes and text. Lucene config and factory take separate shared-data routes.
+br43-rb-data	48250		Borrow compiled rule data.
+br43-rb-dcache	48243-48245		Initialize, clear and advance dictionary boundary cache.
+br43-rb-dfill	48263		Hand off spans to language engines and record dictionary boundaries.
+br43-rb-fill	48261-48262		Discover and cache following boundaries and rule statuses.
+br43-rb-move	48253-48254	3235,3237	BreakIteratorWrapper current and next invoke ICU boundary cursor.
+br43-rb-run	48257	3237	Underlying forward state machine for next, including lookahead and dictionary count.
+br43-rb-shared	48249	3264,3284	Shared rule state constructor used by segmentation/config:132 and factory:299 vs cloning Java script templates.
+br43-rb-status	48255	3238	Scalar status selected when wrapper does not override for emoji.
+br43-rb-tests	48264-48265		Corrupt rules and forward status checks.
+br43-rb-text	48251-48252	3240	Wrapper setText via segmentation/break_iterator_wrapper:133-136 copies UTF16 range to iterator and resets caches.
+br43-rb-vector	48256		Full status vector retrieval.
+br43-scan-action	48302-48304		Parse action dispatch and unary or binary node creation.
+br43-scan-char	48291-48292		Raw and interpreted rule characters.
+br43-scan-end	48305-48306		Commit rule trees and options.
+br43-scan-error	48288-48290		Report line and column errors and extract rule substrings.
+br43-scan-id	48283-48284,48287		Identifier categories and symbol reference parser.
+br43-scan-init	48282		Scanner state and rule sets.
+br43-scan-parse	48293-48294		Parse-table loop and row predicates.
+br43-scan-set	48299-48301		Reuse, label and parse Unicode sets.
+br43-scan-stack	48295-48298		Syntax node stack and precedence correction.
+br43-scan-symbol	48285-48286		Variable chain resolution and cached set matcher retrieval.
+br43-set-add	48309-48310		Attach category values to participating sets.
+br43-set-build	48311-48313		Build classes, count categories and emit range map.
+br43-set-split	48307-48308		Range split and dictionary membership test.
+br43-table-accept	48328-48330		Mark accepting, lookahead and tagged states.
+br43-table-chain	48322-48324		Rule roots, chained follow positions and start anchor fixup.
+br43-table-export	48332		Choose table width and emit rows.
+br43-table-init	48314-48317		Forward state table build driver, size and internal error paths.
+br43-table-look	48326-48327		Allocate and resolve look-ahead slots.
+br43-table-states	48325		DFA state construction.
+br43-table-status	48331		Merge rule status groups.
+br43-table-tests	48333-48334		Start marker and missing tree examples.
+br43-table-tree	48318-48321		Nullable, first, last and follow position calculations.
 bt-advance	51243,51249-51251,51254	5905-5906,10839-10840,18013	2179-2271,2364-2446 stack walk and current bytes, infallible wrapper drops errors.
 bt-bitset	51287	10843,19771	2994-3035 postings reuse and singleton bit insertion. Compare iterator intoBitSet contract.
 bt-block-load	51195,51197,51363-51364	5824-5829,5873-5875,5930,10739-10744,10787,10854,25159	664-732,795-858,5255-5321 suffix algorithm and section decode. Stock path only.
@@ -667,9 +739,178 @@ coll38-vector	72642	20505,21310	collector:361 Push doc IDs for downstream query 
 conj36-bounds	72327-72328	19244-19246,19248	Block max windows capped at maxDoc with reusable sum bounds and score-first phase.
 conj36-docfirst	72329-72330	19247	Lead docs and required verification before dynamic pruning.
 conj36-probe	72331-72332		Test-only instrumentation of doc-first loop.
+core43-attr	48822-48829	3298-3307,3311	Script value, short and full names, reset and reflection.
+core43-attr-tests	48830		Script name probes.
+core43-break	48757-48760,48763	3234-3237,3240	Iterator advance, status and text handoff.
+core43-char-boundary	48734-48737	3201-3204	Span quick check, boundary growth and normalize-second-and-append.
+core43-char-factory	47757-47759	3207,3209-3210	Character filter configuration and normalization.
+core43-char-output	48738-48743	3199,3205-3206	Offset differences and front-drain result copy.
+core43-char-read	48729-48733	3196-3198,3200	Supplementary units, buffer sizing and refill.
+core43-char-tests	48744-48745		Buffer transition checks.
+core43-coll-tests	47753-47754		Key and doc values probes.
+core43-collator	47737-47739	3182-3184,3296	Shared collator and explicit stream wrap vs replaceable term attribute.
+core43-composite	48764-48765,48770	3255,3260-3261	Cache script breakers and select initial run.
+core43-composite-next	48766-48769	3256-3259	Run transition, position, status and script.
+core43-config	47755-47756	3192,3207,3214	Filtered normalizer construction, name and mode.
+core43-config-tests	48783		Iterator and type fixtures.
+core43-contract	48771-48773	3278-3280	Break iterator, type and CJ hooks.
+core43-data	48774-48777	3266	OnceLock compiled default, CJK and Myanmar data vs resource loader.
+core43-dispatch	48778-48782	3262-3265	Script and rule status mapping and dictionary choice.
+core43-emoji	48753-48756,48761-48762	3238-3239	Emoji lookup sets and status override.
+core43-error	48719-48727		ICU error classification and conversions.
+core43-error-tests	48728		Error conversion probes.
+core43-factory-tests	47780-47783		Resource and option fixtures.
+core43-fold	47784-47786	3190-3191	Folding data and normalizer selection.
+core43-fold-factory	47766-47768	3192,3194-3195	Folding normalizer and optional filter.
+core43-fold-tests	47787		Folding probes.
+core43-key	47740-47742	3297	Eager reusable key bytes vs getBytesRef on demand. Outermost stream restriction explicit.
+core43-key-analyzer	47743-47744	3188-3189	Keyword tokenizer with outer key filter vs custom factory.
+core43-key-field	47745-47752	3185-3187	Field delegation and raw key assignment.
+core43-lifecycle	48815-48820	3271-3272	Reset, end offsets and reader return.
+core43-norm-tests	48751-48752		Normalization fixtures.
+core43-normalizer	48746-48750	3211-3213	ASCII map and UTF8 quick check before UTF16 normalization.
+core43-registry	47779		Explicit Rust registry setup.
+core43-rules	47774-47776	3263,3265,3284	Script overrides and delegated type and CJ policy.
+core43-script-init	48784-48787,48789	3287-3290,3294	Run bounds, script code and reset.
+core43-script-split	48788,48790-48793	3291-3293,3295	Combining marks, code point and script classification.
+core43-script-tests	48794-48795		Script run checks.
+core43-tailor	47769-47773	3283,3285	Resource loading and custom break rule compilation.
+core43-term-factory	47760-47762	3214,3216-3217	Normalization of tokens and analyzer normalization path.
+core43-thai	48796-48800	2543,2546	Provider bridge to base Thai tokenizer. Context only.
+core43-thai-tests	48801-48803		Thai breaker probes.
+core43-token	48810-48814	3270,3276	Boundary advance and attribute updates.
+core43-token-factory	47777-47778	3281,3286	Parse script rule mappings and build tokenizer. Rust has fallback before inform.
+core43-token-init	48804-48806	3267-3269	Config and stream state.
+core43-token-tests	48821		Token and final offset checks.
+core43-trans-factory	47763-47765	3230,3232-3233	Direction and transform lookup, create and normalize.
+core43-transform	48831-48835	3218-3220	Position and UTF16 scratch vs replaceable term adapter.
+core43-transform-tests	48836-48837		Transform examples.
+core43-window	48807-48809	3273-3275	Whitespace cuts, retained tail and fill.
 crcverify-enumerate	63221	14333,17007,17102-17103,17123	101-169 verify latest commit including generation files and segments_N in parallel. Java commit enumeration and integrity check context, no identical standalone verifier.
 crcverify-file	63222	10174	174-221 open whole file and recompute CRC including explicit unsupported footerless diagnostic. Java checksumEntireFile primitive only.
 crcverify-report	63217-63220		73-92 local standalone checksum report totals and failed entries.
+ct43-ce-basic	47898-47900		icu4j/coll/collation:150 Simple and special weight expansion.
+ct43-ce-long	47891-47894		icu4j/coll/collation:105 Long primary, secondary and paired Latin weights.
+ct43-ce-offset	47901-47902		icu4j/coll/collation:182 Three-byte primary offset calculations.
+ct43-ce-payload	47895-47897		icu4j/coll/collation:131 Expansion index, length and digit extraction.
+ct43-ce-tags	47887-47890		icu4j/coll/collation:80 Classify CE32 tags and simple or long encodings.
+ct43-ce-unassigned	47903-47904		icu4j/coll/collation:216 Implicit unassigned code point weights.
+ct43-collator-cache	47911-47912		icu4j/coll/collator:84 Mutex-protected tailoring cache and locale fallback.
+ct43-collator-case	47924-47927		icu4j/coll/collator:384 Backward secondary, case level and case order.
+ct43-collator-doc-key	47932	3187	icu4j/coll/collator:485 Raw key allocates fresh vector and scratch for field setter 47747.
+ct43-collator-errors	47906-47909		icu4j/coll/collator:43 Illegal option and missing tailoring or root data errors.
+ct43-collator-instance	47913-47915		icu4j/coll/collator:184 Root and locale collator selection with keyword adjustment.
+ct43-collator-key	47935	3187,3297	icu4j/coll/collator:518 Write sort key using numeric and FCD choices and recycled iterator buffers.
+ct43-collator-locale	47917-47918		icu4j/coll/collator:249 Valid and actual locale access.
+ct43-collator-options	47919,47936-47938		icu4j/coll/collator:259 Parse option keywords, integer and reorder codes.
+ct43-collator-reuse	47933	3187,3297	icu4j/coll/collator:495 Reusable UTF16 and key scratch API. Term route 47742 retains scratch, field route 47747 enters via 47932.
+ct43-collator-root	47910		icu4j/coll/collator:72 OnceLock holding shared root tailoring result.
+ct43-collator-rules	47916		icu4j/coll/collator:241 Rule-based collator constructor explicitly unsupported.
+ct43-collator-strength	47920-47923		icu4j/coll/collator:355 Default settings, strength and decomposition.
+ct43-collator-units	47934		icu4j/coll/collator:511 Direct UTF16 raw key entry.
+ct43-collator-variable	47928-47931		icu4j/coll/collator:415 Shifted, numeric, maximum variable and script order.
+ct43-data-context	47949-47952		icu4j/coll/data:130 Compression, context lookup, offset and FCD data.
+ct43-data-errors	47942-47943		icu4j/coll/data:68 Data and option errors.
+ct43-data-load	47962-47963		icu4j/coll/data:399 UCA version and UCol format 5 tailoring reader over optional base.
+ct43-data-reorder	47957-47961		icu4j/coll/data:198 Build low and high reorder ranges for scripts.
+ct43-data-script	47953-47956		icu4j/coll/data:158 Script start, index and group boundary lookup.
+ct43-data-weights	47944-47948		icu4j/coll/data:96 CE32, full and Jamo weights with base fallback.
+ct43-fcd-class	47964-47966,47969		icu4j/coll/fcd:9 Combining class fast predicates and bit lookup.
+ct43-fcd-tibetan	47967-47968		icu4j/coll/fcd:35 Detect Tibetan composite vowel cases.
+ct43-id-compound	48358-48359	3230	icu4j/translit/id:338 Global filters and compound IDs under registry instance selection.
+ct43-id-inverse	48344-48345,48355		icu4j/translit/id:38 Special inverse registry and spec conversion.
+ct43-id-lex	48346-48352		icu4j/translit/id:56 ID whitespace, delimiters, identifier code points and substrings.
+ct43-id-spec	48353-48354,48356-48357		icu4j/translit/id:118 Parse filtered ID and canonical source, target and variant.
+ct43-id-stv	48360-48361		icu4j/translit/id:445 Canonical ID and source target variant conversion.
+ct43-iter-contract	48012-48013		icu4j/coll/iter:1006 Contiguous and discontiguous suffix trie matching.
+ct43-iter-direction	47997-48001		icu4j/coll/iter:501 FCD unit reads and switches between directions.
+ct43-iter-expand	48007		icu4j/coll/iter:786 Special CE32 expansion dispatch.
+ct43-iter-input	47991-47996		icu4j/coll/iter:352 Directional scalar reads, CE32 and surrogate handling.
+ct43-iter-next	47986-47990		icu4j/coll/iter:248 CE buffer drain, simple and slow weight dispatch.
+ct43-iter-numeric	48014-48015		icu4j/coll/iter:1191 Group digits and emit numeric segment weights.
+ct43-iter-offset	47981-47982		icu4j/coll/iter:115 UTF16 width and reverse offset.
+ct43-iter-prefix	48008		icu4j/coll/iter:939 Resolve prefix context.
+ct43-iter-replay	48009-48011		icu4j/coll/iter:963 Skip cursor movement during contraction replay.
+ct43-iter-segment	48002-48006		icu4j/coll/iter:639 Determine segment boundaries and normalize into scratch.
+ct43-iter-skip	47971-47976		icu4j/coll/iter:43 Clear, iterate and reposition skipped units.
+ct43-iter-skip-match	47977-47980		icu4j/coll/iter:85 Track skipped contractions and replace matched span.
+ct43-iter-state	47983-47985		icu4j/coll/iter:187 Initialize iterator with new or reused buffers and recover scratch.
+ct43-key-bocsu	48023-48026		icu4j/coll/keys:508 Identical level difference and run encoding.
+ct43-key-level	48016-48021		icu4j/coll/keys:50 Level mask, byte and weight buffers including reverse secondary.
+ct43-key-sort	48022	3187,3297	icu4j/coll/keys:116 Raw key levels through quaternary using four reusable vectors in caller 47935.
+ct43-locale-keywords	48041,48046-48047		icu4j/coll/locale:230 Keyword map, accessor and suffix.
+ct43-locale-name	48042-48045		icu4j/coll/locale:296 Canonicalize locale ID and root representation. Unsupported language tag paths open.
+ct43-locale-parts	48037-48040,48048		icu4j/coll/locale:85 Parse language, script, country and variant.
+ct43-locale-token	48029-48036		icu4j/coll/locale:29 Locale ID cursor, separators, aliases and prefix checks.
+ct43-parse-block	48416-48419,48440		icu4j/translit/parser:244 Parse directional rule and ID blocks.
+ct43-parse-check	48420-48422		icu4j/translit/parser:550 Variable indices and input or output legality.
+ct43-parse-errors	48407,48412-48413		icu4j/translit/parser:37 Rule syntax diagnostics and end boundary.
+ct43-parse-pragma	48414-48415,48423-48425		icu4j/translit/parser:152 Pragma patterns, integers and variable ranges.
+ct43-parse-ref	48408-48411		icu4j/translit/parser:88 Symbol and matcher lookup and variable references.
+ct43-parse-sections	48432-48439		icu4j/translit/parser:747 Illegal character sets, rule halves, nested sections and context removal.
+ct43-parse-segment	48428-48431		icu4j/translit/parser:677 Segment references and definitions, dot matcher and variables.
+ct43-parse-set	48426-48427		icu4j/translit/parser:650 Unicode sets and stand-in allocation.
+ct43-registry-build	48449-48451		icu4j/translit/registry:155 Load shipped IDs, built-ins, normalizers and unsupported factories.
+ct43-registry-create	48465		icu4j/translit/registry:623 Parse custom rules and construct transform.
+ct43-registry-lookup	48462-48464	3230	icu4j/translit/registry:546 Resolve individual and compound transform instances for factory.
+ct43-registry-map	48443-48446		icu4j/translit/registry:61 Register, hide and resolve entries.
+ct43-registry-resolve	48456-48458		icu4j/translit/registry:434 Normalized keys and registry fallback.
+ct43-registry-rules	48459-48461		icu4j/translit/registry:497 Materialize parsed rule or compound entry.
+ct43-registry-spec	48452-48455		icu4j/translit/registry:372 Script and locale spec resolution and chain construction.
+ct43-registry-state	48447-48448		icu4j/translit/registry:146 Global initialization and mutex access.
+ct43-replace-copy	48367	3223	icu4j/translit/mod:100 Copy range within vector by destination placement vs Java temporary array.
+ct43-replace-edit	48365-48366	3227-3229	icu4j/translit/mod:83 Clamp and splice UTF16 vector vs token buffer shift.
+ct43-replace-scalar	48363-48364	3221	icu4j/translit/mod:51 UTF16 Replaceable code point view, sentinel outside bounds.
+ct43-res-bundle	48072-48074		icu4j/coll/res:454 Bundle creation and parent locale via default script.
+ct43-res-chain	48075-48078		icu4j/coll/res:523 Depth-limited instantiation, fallback lookup and installed set.
+ct43-res-pack	48052-48055		icu4j/coll/res:30 Inflate embedded ICU4J 77.1 pack once and index file slices.
+ct43-res-payload	48069-48070		icu4j/coll/res:367 String and binary resource values.
+ct43-res-reader	48056-48062		icu4j/coll/res:108 Resource header, word and halfword storage, root and fallback flag.
+ct43-res-tables	48063-48068,48071		icu4j/coll/res:211 Key comparison, table layout, search and enumeration.
+ct43-rules-construct	48487-48491		icu4j/translit/rules:602 Rule context limits, indexing and masking.
+ct43-rules-freeze	48496-48498		icu4j/translit/rules:831 Register and freeze rules into 256 dispatch buckets.
+ct43-rules-index	48479-48480		icu4j/translit/rules:281 Candidate index matching.
+ct43-rules-match	48492,48494-48495		icu4j/translit/rules:707 Match, replace and advance positions around UTF16 units.
+ct43-rules-replace	48483,48486		icu4j/translit/rules:335 Variable and text replacement.
+ct43-rules-run	48499,48501	3219	icu4j/translit/rules:889 Rule selection and bounded iteration on filtered text.
+ct43-rules-set	48484-48485		icu4j/translit/rules:372 Unicode set and remainder matching.
+ct43-rules-source	48481-48482,48493,48500	3218	icu4j/translit/rules:307 Matcher and rule source contributions under filter setup.
+ct43-rules-state	48468-48472		icu4j/translit/rules:90 Thread-local reusable segment capture vector.
+ct43-rules-string	48476-48478		icu4j/translit/rules:156 Variable and nested string matching.
+ct43-rules-var	48473-48475		icu4j/translit/rules:129 Stand-in index, matcher and replacer resolution.
+ct43-settings-case	48098-48099,48104		icu4j/coll/settings:248 Case ordering and tertiary mask.
+ct43-settings-fast	48105-48106		icu4j/coll/settings:298 FCD bypass and numeric mode checks.
+ct43-settings-init	48083-48084		icu4j/coll/settings:48 Default collation options and validation errors.
+ct43-settings-primary	48091-48092,48107		icu4j/coll/settings:183 Permute primary weights with split-byte fallback.
+ct43-settings-reorder	48085-48090		icu4j/coll/settings:66 Reset, alias, construct or copy reorder tables and ranges.
+ct43-settings-strength	48093-48097		icu4j/coll/settings:211 Strength and option bit access.
+ct43-settings-variable	48100-48103,48108		icu4j/coll/settings:258 Alternate handling and maximum variable group.
+ct43-test-ce	47905		icu4j/coll/collation:236 CE layout fixtures.
+ct43-test-collator	47939-47941		icu4j/coll/collator:585 Loading, fallback and reorder fixtures.
+ct43-test-fcd	47970		icu4j/coll/fcd:227 Combining class fixtures.
+ct43-test-id	48362		icu4j/translit/id:501 ID fixtures.
+ct43-test-keys	48027-48028		icu4j/coll/keys:613 Weight level and BOCSU fixtures.
+ct43-test-locale	48049-48051		icu4j/coll/locale:422 Canonical locale and part fixtures.
+ct43-test-parser	48441-48442		icu4j/translit/parser:1126 Segment reference limit fixtures.
+ct43-test-registry	48466-48467		icu4j/translit/registry:670 Nested IDs and visibility fixtures.
+ct43-test-res	48079-48082		icu4j/coll/res:614 Pack, synthetic resource layouts and malformed fixtures.
+ct43-test-settings	48109-48110		icu4j/coll/settings:323 Option and reorder table fixtures.
+ct43-test-transform	48401-48406		icu4j/translit/mod:861 Replaceable placement, case, positioning and compound fixtures.
+ct43-transform-any	48394-48395		icu4j/translit/mod:562 Per-source cached Any transliterators.
+ct43-transform-bitmap	48368-48369	3218	icu4j/translit/mod:169 Construct 8 KiB BMP bitmap for installed filter and check membership.
+ct43-transform-break	48400		icu4j/translit/mod:820 Break iterator insertion transform.
+ct43-transform-case	48397-48399		icu4j/translit/mod:697 Bidirectional case context and conversion.
+ct43-transform-dispatch	48383-48385	3219	icu4j/translit/mod:299 Filtered non-incremental transform dispatch from 48835.
+ct43-transform-filter	48374-48376	3218	icu4j/translit/mod:233 Check and install filter for rule-based shortcut in 48831.
+ct43-transform-instance	48378	3230	icu4j/translit/mod:253 Transliterator instance by ID and direction from factory 47763.
+ct43-transform-inverse	48390		icu4j/translit/mod:493 Reverse direction lookup.
+ct43-transform-meta	48371-48373,48377		icu4j/translit/mod:215 Constructor, ID and kind metadata.
+ct43-transform-normal	48396		icu4j/translit/mod:643 Normalization transform.
+ct43-transform-range	48380-48382		icu4j/translit/mod:263 Whole string, units and range entrypoints.
+ct43-transform-rules	48379		icu4j/translit/mod:258 Create by explicit rules.
+ct43-transform-script	48370,48386,48391		icu4j/translit/mod:207 Script runs for Any transliteration.
+ct43-transform-source	48387-48389	3218	icu4j/translit/mod:453 Construct and intersect source set for optional filter.
+ct43-transform-width	48392-48393		icu4j/translit/mod:541 Wide script detection and width correction.
 cu-crc	86196	10174,22468,22475	282–319 crc32fast below 8 MiB, cached parallelism and combined pieces above subject to worker count vs Java:606–621 checksummed clone. Context only for incremental checksums.
 cu-footer-structure	86202-86203	10171-10173,10175	430–483 structural retrieval with optional expected length vs Java:525–598,629–635. No recomputation.
 cu-footer-verify	86199	10169,10173-10175,10180	351–400 cursor position, structural checks, full-slice CRC and high bits vs Java:432–445,560–635. Prior exception overload outside link.
@@ -2061,6 +2302,150 @@ ix31-upgrade-merged	66953	16313	R:163 is_merged / MergePolicy:791 isMerged. Dele
 ix31-upgrader-init	64921-64922	15690-15693	R:58 new / IndexUpgrader:88 parseArgs. Prior-commit option and argument parser. No Java main or usage mapping.
 ix31-upgrader-run	64923	15694	R:86 upgrade / IndexUpgrader:166 upgrade. Check index and retained commits then force rewrite with upgrade policy.
 ix31-upgrader-tests	64924-64929		R:132 copy_fixture. Rust fixture helpers and upgrade tests.
+ku43-analysis-chain	48842	3316	analyzer:92 Japanese tokenizer, base forms, POS, stops, Katakana and lowercasing.
+ku43-analysis-config	48840-48841	3312-3313	analyzer:63 Default or supplied user dictionary, mode and stop sets.
+ku43-analysis-normalize	48843	3317	analyzer:103 Lowercase normalization.
+ku43-analysis-reader	48844-48845	3318-3319	analyzer:108 CJK width reader in both routes.
+ku43-analysis-resources	48838-48839	3314-3315	analyzer:22 Lazy shared word and tag sets from bundled resources.
+ku43-attr-base	48852-48855	3603,3605,3607,3609	attributes:33 Base form getter, implementation class, clear and reflect.
+ku43-attr-inflection	48856-48860	3610-3611,3613-3614,3616,3618	attributes:63 Inflection type and form, class, clear and reflect.
+ku43-attr-pos	48861-48864	3619,3621,3623,3625	attributes:105 Part of speech getter, class, clear and reflect.
+ku43-attr-reading	48865-48869	3626-3627,3629-3630,3632,3634	attributes:135 Reading, pronunciation, class, clear and reflect.
+ku43-attr-text	48850-48851	3609,3618,3625,3634	attributes:16 Owned or borrowed reflection values.
+ku43-base-increment	48875	3321	base_form:29 Replace non-keyword token with available base form.
+ku43-base-stream	48872-48874	3320	base_form:15 Base form input wiring.
+ku43-char-instance	48905	3492,3495	dict/character_definition:75 Shared IPADIC character definition.
+ku43-char-kanji	48906-48907	3493-3494	dict/character_definition:88 Kanji and numeric Kanji classes and class name resolution.
+ku43-char-read	48903-48904	1856-1857,3491	dict/character_definition:61 Japanese character definition wraps shared morphology reader and class access.
+ku43-completion-chain	48847	3327	analyzer:140 Normal mode tokenizer with completion stream.
+ku43-completion-class	48876-48879	3481-3484	completion:15 Kana and half or full width lowercase predicates.
+ku43-completion-config	48846	3325-3326	analyzer:133 Completion analyzer options.
+ku43-completion-drain	48896,48899-48900	3332-3334,3337-3338	completion:335 Feed until outputs, pop front with positions and reset.
+ku43-completion-keys	48884-48885	3487-3488	completion:66 Shared romanizer and keystroke mapping parse.
+ku43-completion-mode	48888	3345	completion:188 Completion factory mode parsing.
+ku43-completion-outputs	48893	3341	completion:270 Generate original and romanized alternatives.
+ku43-completion-pending	48889-48892,48894	3336,3339-3340,3342-3344	completion:220 Pending text, reading accumulation and flush.
+ku43-completion-reader	48848-48849	3328-3329	analyzer:147 Completion reader setup for indexing and normalization.
+ku43-completion-roman	48886-48887	3489-3490	completion:119 Greedy longest match and alternative combinations in nested vectors.
+ku43-completion-stream	48895,48897-48898	3330-3331,3335	completion:322 New generator and reading attribute.
+ku43-completion-terms	48880-48883	3478-3480,3485	completion:29 Sequence tests and katakana conversion.
+ku43-cost-instance	48911	3498,3500-3501	dict/connection_costs:27 Bundled connection cost singleton.
+ku43-cost-load	48909-48910	1866,3496,3499	dict/connection_costs:17 Japanese header and path into common connection cost matrix.
+ku43-dict-base	48919	3509,3549,3597	dict/mod:128 Base form dispatch, no user form.
+ku43-dict-identity	48914-48915	1905,3454,3474	dict/mod:76 JaDict Arc identity and dictionary category.
+ku43-dict-inflect	48921-48922	3511-3512,3553-3554,3583-3584,3599-3600	dict/mod:161 Inflection values only for known words.
+ku43-dict-pos	48917	3507,3551,3596	dict/mod:110 Route part of speech to selected backing.
+ku43-dict-pronounce	48920	3510,3552,3582,3598	dict/mod:137 Pronunciation fallback distinguishes unknown reading.
+ku43-dict-reading	48918	3508,3550,3582,3595	dict/mod:119 Reading by dictionary, none for unknown.
+ku43-dict-trait	48916	1875,3523,3567,3587	dict/mod:99 Dispatch common MorphData for three dictionaries.
+ku43-factory-completion	49000-49001	3345,3347	factory:220 Parse INDEX default or QUERY and create completion stream.
+ku43-factory-config	48992-48993,48995-48996	3450	factory:50 Uppercase mode and parse dictionary, punctuation, compound and n-best parameters.
+ku43-factory-create	48999	3453	factory:140 Construct tokenizer and combine explicit and example-derived n-best costs.
+ku43-factory-iteration	49012-49013	3375,3377	factory:365 Separate kana and Kanji normalization flags and reader construction.
+ku43-factory-load	48994,48997-48998	3452	factory:99 Decode optional user dictionary with requested encoding and load through resource hook.
+ku43-factory-normalize	49014	3378	factory:386 Apply iteration reader during normalization.
+ku43-factory-pos-args	49006-49008	3425	factory:311 Resolve explicit tag files vs default stop tags.
+ku43-factory-pos-create	49011	3428	factory:344 Filter or pass through for absent set.
+ku43-factory-pos-load	49009-49010	3427	factory:331 Resource notification and word set load.
+ku43-factory-reading	49004-49005	3434,3436	factory:281 Read useRomaji default false and construct reading stream.
+ku43-factory-register	49015	9580	factory:393 Explicit typed registry insertion. No-argument factory expansions at factory:156–206 outside indexed Rust method list.
+ku43-factory-stem	49002-49003	3384,3386	factory:245 Validate minimum length and construct Katakana stem stream.
+ku43-info-backing	48941	1848	dict/token_info_dictionary:159 Expose common binary dictionary for source ID lookup.
+ku43-info-base	48945	3549,3557	dict/token_info_dictionary:185 Recover base from shared prefix and encoded suffix.
+ku43-info-bounds	48934,48936	3544-3545	dict/token_info_dictionary:53 Validate entry spans through optional base and pronunciation fields at load.
+ku43-info-byte	48937-48940	3546,3548,3558-3560	dict/token_info_dictionary:138 Byte and short reads plus flag checks.
+ku43-info-cost	48951-48954	1891-1893,3546-3548	dict/token_info_dictionary:296 Scalar IDs and cost plus combined two-short connection read.
+ku43-info-offsets	48946-48947	3555-3557	dict/token_info_dictionary:210 Variable reading and pronunciation field offsets.
+ku43-info-pos-table	48935	3544-3545	dict/token_info_dictionary:62 Parse POS resource and construct morph data over common BinaryDictionary.
+ku43-info-reading	48949-48950	3550,3552	dict/token_info_dictionary:258 Reading and pronunciation data or computed fallback.
+ku43-info-string	48948,48962	3561	dict/token_info_dictionary:238 Compact kana or full UTF16 string and lossy output.
+ku43-info-tags	48942-48944	3551,3553-3554	dict/token_info_dictionary:164 POS index, inflection type and form.
+ku43-kata-setup	49035,49037-49038	3379-3380	katakana_stem:19 Minimum length validation and input.
+ku43-kata-stem	49036,49039	3381-3383	katakana_stem:37 Prolonged sound mark removal, Katakana check and keyword gate.
+ku43-known-access	48959-48960	3523-3524	dict/token_info_dictionary:391 Access morph data and FST.
+ku43-known-instance	48958	3520,3522,3525	dict/token_info_dictionary:375 Lazy bundled known dictionary.
+ku43-known-load	48955	1846-1847,1906-1907,3521	dict/token_info_dictionary:333 Shared target map and binary reader, Japanese POS, FST cached kana and Han root arcs.
+ku43-known-path	48956-48957	3518	dict/token_info_dictionary:348 Path set or derive filenames from directory.
+ku43-known-word	48961	1848	dict/token_info_dictionary:401 Source ID to borrowed word ID slice through shared binary dictionary.
+ku43-mark-detect	49027-49030	3364-3367	iteration_mark:182 Gated Kana and Kanji predicates.
+ku43-mark-kana	49025	3361-3363	iteration_mark:158 Script-specific voicing branches.
+ku43-mark-offset	49034	3374	iteration_mark:223 Reader offset mapping.
+ku43-mark-reader	49019-49021,49031-49033	2651,3354-3357	iteration_mark:64 Reader wiring, rolling lookup, scalar and buffer reads.
+ku43-mark-span	49022-49024	3358-3360	iteration_mark:104 Repeat span bounds, normalization and source unit.
+ku43-mark-table	49017-49018,49026	3368-3373	iteration_mark:36 Shared offset dakuten tables, range and membership.
+ku43-num-arabic	49043-49046	3407-3410	number:41 Half and full width digits.
+ku43-num-basic	49054	3400	number:103 Parse plain digits and punctuation to decimal.
+ku43-num-class	49049-49050	3403-3404	number:71 Numeral character and whole term tests.
+ku43-num-cursor	49052-49053	3415-3419	number:93 Borrowed UTF16 number buffer cursor and bounds.
+ku43-num-increment	49065-49066	3393-3394	number:236 Numeral assembly, captured lookahead, position handling and reset.
+ku43-num-kanji	49041-49042	3401-3402,3411-3412	number:10 Kanji digit and magnitude tables.
+ku43-num-large	49059-49060	3396-3397	number:169 Large pair and accumulation.
+ku43-num-magnitude	49055-49056	3401-3402	number:126 Parse large and medium Kanji powers.
+ku43-num-medium	49057-49058	3398-3399	number:146 Medium pair and accumulation.
+ku43-num-new	49062-49064	3392	number:216 Stream setup and input.
+ku43-num-normalize	49061	3395	number:193 Decimal to plain string with invalid input fallback.
+ku43-num-separator	49047-49048,49051	3405-3406,3413-3414	number:62 Decimal and grouping punctuation, character and term checks.
+ku43-pack	49068-49069	3450,3492,3500,3522,3566	pack:29 Data pack availability check and retrieval for bundled resources.
+ku43-pos	49070-49071	3423-3424	pos_stop:21 Filtering stream and POS tag predicate.
+ku43-reading-exec	49072,49076	3431-3433	reading_form:12 UTF16 term and reading, Hiragana fallback and romanization.
+ku43-reading-setup	49073-49075	3429-3430	reading_form:24 Input and Romaji choice.
+ku43-resource-file	48913	3496,3518,3562	dict/mod:52 Whole file load and translated file errors for path entrypoints.
+ku43-resource-inflate	48912	3492,3500,3522,3566	dict/mod:47 Inflate vendored compressed dictionary bytes vs class resources.
+ku43-romanizer	48928-48932	3516-3517	dict/to_string_util:226 Append units or strings and romanize UTF16 input.
+ku43-test-attrs	48870-48871		attributes:170 Attribute state restoration errors.
+ku43-test-char	48908		dict/character_definition:113 IPADIC character fixture.
+ku43-test-completion	48901-48902		completion:398 Romanization fixtures.
+ku43-test-dict	48923		dict/mod:188 Dictionary identity fixture.
+ku43-test-factory	49016		factory:419 Encoding and unconfigured factory fixtures.
+ku43-test-kata	49040		katakana_stem:69 Minimum length fixture.
+ku43-test-number	49067		number:331 Number normalization fixture.
+ku43-test-token	49093		token:153 Token accessor and rendering fixture.
+ku43-test-tokenizer	49115		tokenizer:342 Modes and n-best examples fixture.
+ku43-test-translation	48933		dict/to_string_util:1062 Translation and reading fixtures.
+ku43-test-unknown	48970		dict/unknown_dictionary:105 Unknown class run fixture.
+ku43-test-user	48990-48991		dict/user_dictionary:297 CSV splitting, entries and errors.
+ku43-token-display	49090	3455	token:123 Token rendering.
+ku43-token-fields	49078-49080,49091-49092	1895-1905,3454	token:46 Borrow base token fields through trait and access dictionary identity.
+ku43-token-new	49077	1894,3454	token:21 Common surface and position backing plus Japanese dictionary and morphology ID.
+ku43-token-readings	49081-49082	3456-3457	token:61 Delegate reading and pronunciation to dictionary.
+ku43-token-tags	49083-49086	3458-3461	token:81 Delegate POS, inflection and base form.
+ku43-token-types	49087-49089	1905,3462-3464	token:106 Known, unknown and user predicates.
+ku43-tokenizer-calc	49102,49104	3448	tokenizer:193 Parse example pairs and combine deltas.
+ku43-tokenizer-cost	49100	1951,3449,3475	tokenizer:150 Set n-best cost on shared lattice state.
+ku43-tokenizer-emit	49103	3446,3604,3606,3612,3615,3620,3622,3628,3631,9847	tokenizer:212 Correct offsets and positions then reuse or allocate Arc token across four attributes.
+ku43-tokenizer-graph	49098-49099	3442,3470	tokenizer:140 Graphviz attachment and retrieval.
+ku43-tokenizer-interface	49106-49109	3446	tokenizer:275 Attribute access, conditional root and trait wiring.
+ku43-tokenizer-loop	49110	1912,3446	tokenizer:289 Invoke common forward until pending token or EOF, including punctuation-only batches.
+ku43-tokenizer-mode	49094	3450	tokenizer:36 Normal, search and extended mode conversion.
+ku43-tokenizer-new	49095-49097	1911,1947,3437-3441	tokenizer:64 Dictionary and mode setup for common Viterbi with Japanese state. Java AttributeFactory options open.
+ku43-tokenizer-probe	49101,49105	1952-1954,3447,3476	tokenizer:155 Locate UTF16 span, probe lattice delta and restore prior n-best setting.
+ku43-tokenizer-reset	49111-49114	1925-1926,3443-3445,9846,9848-9849	tokenizer:308 Reader contract, final offset and lattice reset.
+ku43-translations	48924-48927	3513-3515	dict/to_string_util:199 Binary search static POS and inflection translations.
+ku43-unknown-access	48966-48968	1848,3567,3569	dict/unknown_dictionary:66 Character and morphology access, shared word lookup.
+ku43-unknown-instance	48965	3564,3566,3570	dict/unknown_dictionary:51 Lazy bundled unknown dictionary.
+ku43-unknown-load	48963-48964	1846-1847,3562,3565,3581	dict/unknown_dictionary:29 Shared binary reader with Japanese POS and class definition.
+ku43-unknown-lookup	48969	3568	dict/unknown_dictionary:84 Group unknown run by class.
+ku43-uppercase-hira	49118-49121	3349-3350	uppercase:68 Small Hiragana conversion stream.
+ku43-uppercase-kata	49122-49125	3387-3388	uppercase:106 Small Katakana conversion stream.
+ku43-uppercase-map	49116-49117	3348	uppercase:8 Hiragana and Katakana character mappings.
+ku43-user-access	48986-48988	3587,3589-3590	dict/user_dictionary:237 Morphology, FST and segmentation access.
+ku43-user-build	48985	1906,3586,3591	dict/user_dictionary:168 Stable UTF16 order, validate segments, build user FST and feature rows.
+ku43-user-cost	48971-48973	1891-1893,3592-3594	dict/user_dictionary:37 User connection IDs and cost.
+ku43-user-find	48989	1908,3588	dict/user_dictionary:258 FST traversal and matched segment emission.
+ku43-user-open	48981-48984	3585	dict/user_dictionary:112 Comment and line parsing, CSV open and errors.
+ku43-user-parts	48974-48977	3586,3601	dict/user_dictionary:49 Split fields, trim trailing empty parts, compute UTF16 spans.
+ku43-user-values	48978-48980	3595-3596,3601-3602	dict/user_dictionary:84 Split feature row into reading and POS.
+ku43-vit-backtrace	49127,49140	1915,3471	viterbi:76 Japanese reconstruction, segmentation and compound alternatives over shared positions.
+ku43-vit-connection	49135	1872-1874,1918,3546-3548,3592-3594	viterbi:263 Combined connection tuple selected for common Viterbi add.
+ku43-vit-dict	49130,49134	1875,3474	viterbi:116 Dictionary dispatch and borrowed common morphology trait.
+ku43-vit-init	49128-49129	1947,3444,3465	viterbi:83 Japanese language state and per-document unknown run reset.
+ku43-vit-nbest	49141-49143	1916-1917,1948,1950-1952	viterbi:608 Delegate n-best trace and pending list cleanup to shared morphology with local state.
+ku43-vit-penalty	49131,49138	1920,3467-3468	viterbi:125 Length and Kanji penalty used as second-best threshold.
+ku43-vit-punctuation	49126	3477	viterbi:30 Java character category predicate.
+ku43-vit-register	49144	1949,3473	viterbi:629 Register Japanese lattice node with fragment and dictionary.
+ku43-vit-rescore	49132-49133	1918,3472	viterbi:131 Recycle retained and forward vectors to prune and rescore candidate paths.
+ku43-vit-unknown	49137,49139	1857-1859,1913-1914,3466,3469	viterbi:275 Skip repeated starts and group unknown characters using shared classification.
+ku43-vit-word	49136	1848,1912	viterbi:271 Common forward lookup hook delegates to known dictionary.
 lang41-ar-norm	45337-45338	13	Arabic letters and tashkeel removal.
 lang41-ar-prefix	45339	20,22	Prefix matching and minimum length.
 lang41-ar-stem	45341	19	Sequence of both cuts.
@@ -2533,6 +2918,37 @@ misc41-wd-stream	46012-46013	1805-1806	Graph emission and reset.
 misc41-wd-tests	46014-46016		Type, flags and offset checks.
 misc41-wd-type	45983-45989,45992	1840-1845	Character table, type predicates and fallback.
 misc41-wrapper-tests	46053-46061		Lifecycle and delegation probes.
+mo43-api	49167-49168	3641	Owned UTF16 lookup result.
+mo43-cfsa	49226-49235	3641	CFSA2 label map, variable integers and traversal.
+mo43-charset	49255-49260	3641	Supported encoding conversions and prefix bytes.
+mo43-data	49145-49147	3635-3636,3667	Lazy shared bundled Polish and Ukrainian dictionaries.
+mo43-decode	49163-49166	3641	Stem decoder and replacement rules.
+mo43-dict	49159-49162	3647	Header and metadata binding.
+mo43-dict-tests	49174-49179		Dictionary decoding and lookup checks.
+mo43-error-tests	49254		Error text probe.
+mo43-errors	49250-49253		Dependency error mapping.
+mo43-factory	49180-49186	3645,3647-3648	Resource and metadata paths or lazy default. Filter creation after inform.
+mo43-factory-tests	49188		Resource and argument probes.
+mo43-fast	49169-49173	3641	Surface encoding, matching, scratch slots and form views.
+mo43-fsa-arc	49239-49246	3641	Access label, final state, arc and successor.
+mo43-fsa-guard	49215-49217		Bounds and error helpers for dictionary dependency.
+mo43-fsa-match	49247-49249	3641	Sequence match and traversal with reusable scratch.
+mo43-fsa-read	49236-49238	3647	Dictionary graph loading and root selection.
+mo43-fsa5	49218-49225	3641	FSA5 header, arc decoding, destination and lookup.
+mo43-lemma	49192,49195	3640,3649,3658	Emit stem and split tag into reused buffers.
+mo43-lemma-tests	49200-49203		Tag and lowercase fixtures.
+mo43-lookup	49193-49194,49196-49199	3638-3639,3641-3644	Keyword gate, surface lookup, skip identical lowercase retry, stack subsequent lemmas and reset.
+mo43-meta-tests	49266-49268		Charset and metadata checks.
+mo43-metadata	49261-49265	3647	Properties, boolean parsing and conversion maps.
+mo43-pack	49269-49270		Bundled resource access.
+mo43-polish	49148-49150	3635-3637	Default or supplied dictionary and component construction.
+mo43-props	49271-49274	3647	Logical lines and Java property escapes.
+mo43-props-tests	49275-49277		Properties probes.
+mo43-register	49187		Explicit registry installation.
+mo43-tags	49189-49191	3651-3652,3654,3661	Optional tag list clearing and reflection.
+mo43-uk-index	49157	3667	Analysis chain with bundled dictionary.
+mo43-uk-init	49151,49153-49156	3662-3665	Stopwords and exclusions.
+mo43-uk-reader	49152,49158	3666	Normalize apostrophes and related input mappings.
 moflush-cfs	66821-66822	15313-15316	144-150 underlying compound settings access versus FilterMergePolicy getters and setters.
 moflush-delegate	66810-66814	15306-15309,15320	58-94 unwrap and ordinary, forced, delete and reader merge calls inherited in Java.
 moflush-deletes	66819-66820	15318-15319	136-142 fully deleted segment retention and deletes to merge delegation.
@@ -3228,11 +3644,312 @@ mwrite-sort-validation	66557		1067-1102 validate Rust precomputed sort key table
 mwrite-stored	66546	10586,17161	381-439 stored output triple via installed or native merge, Java writer.merge.
 mwrite-term-vectors	66549	10617,17162	477-499 installed term vector writer calls. Native chunk copy separate.
 mwrite-vector-files	66555	10385,17163	932-963 record streamed and deferred vector files without rewriting early outputs, Java writer merge context.
+nlp43-chunk-factory	49483-49485	3887,3889-3890,3958-3959	Optional chunker configuration, load and create.
+nlp43-chunk-features	49530-49531		Chunk context generation and sequence validation.
+nlp43-chunk-model	49527-49529	3937-3938,3959	Load chunk model and run chunk prediction beneath Lucene operation.
+nlp43-dict-clusters	49547-49549		Brown and word cluster ingestion and lookup.
+nlp43-dict-index	49536-49541		Dictionary normalization, insertion, membership and token bounds.
+nlp43-dict-lemma	49545-49546	3939-3940	Dictionary lemmatizer parsing and lookup under combined operation.
+nlp43-dict-lines	49550		Java line boundaries for dictionary resources.
+nlp43-dict-pos	49542-49544		Java splitting and POS tag dictionary.
+nlp43-dict-tests	49551-49555		Dictionary and cluster fixtures.
+nlp43-dict-xml	49532-49535		XML dictionary entry traversal and loading.
+nlp43-factory-errors	49475-49476	3908-3909,3930-3931	Adapt model load IO errors and missing-model creation failures.
+nlp43-features-args	49561-49569		Feature XML argument decoding, typed defaults and resource lookup.
+nlp43-features-build	49570-49573		Feature generator construction and factory dispatch.
+nlp43-features-prior	49582-49584		Prior sequence views over outcome IDs or strings.
+nlp43-features-resource	49556-49560		Feature resource providers and construction error translation.
+nlp43-features-run	49585-49588		Feature extraction and adaptive state updates and clearing.
+nlp43-features-tests	49593		Prior view parity fixture.
+nlp43-features-text	49574-49581		Feature string assembly, classes, tokenization and ngrams.
+nlp43-features-token	49589-49592		Script classification, recognition and token feature predicates.
+nlp43-lemma-context	49597-49598		Lemmatizer context generation and sequence validation.
+nlp43-lemma-edit	49599-49600		Java-compatible reversal and shortest edit script decoding.
+nlp43-lemma-factory	49486-49488	3896,3898-3899,3962-3964	Dictionary and statistical model configuration, loading and op construction.
+nlp43-lemma-input-access	49509-49510		Lemmatizer TokenFilter trait accessors.
+nlp43-lemma-model	49594-49596	3940,3964	Load and use statistical lemmatizer under Lucene operation.
+nlp43-lemma-op	49513-49514	3939-3940	Combined dictionary and statistical lemmatization fallback.
+nlp43-lemma-replay	49511-49512	3892,3894-3895	Replay attributes, substitute lemmas and reset.
+nlp43-lemma-sentence	49507-49508	3891,3893	Construct lemmatizing filter and gather non-keyword sentence inputs.
+nlp43-lemma-tests	49601-49602		Edit script fixtures.
+nlp43-ml-beam	49632-49637		Context and validity hooks and beam search with optional probabilities.
+nlp43-ml-eval	49624-49625		Model evaluation and best outcome selection.
+nlp43-ml-hash	49603-49607		Hash model keys from bytes, UTF-16 and machine words.
+nlp43-ml-model	49617-49623		Deserialize maxent parameters and expose outcome and index metadata.
+nlp43-ml-order	49626-49631		Sequence ordering and candidate queue operations.
+nlp43-ml-reader	49608-49616		Bounded model input primitives and UTF decoding.
+nlp43-model-access	49656-49664		Component properties, artifacts, dictionaries, model bytes and beam settings.
+nlp43-model-artifact	49644-49650		Artifact type selection, deserialization and errors.
+nlp43-model-component	49638-49641		Component names and factory and model descriptors.
+nlp43-model-validate	49651-49655		Load archive and validate manifest, factory and model outcomes.
+nlp43-model-version	49642-49643		Model version formatting and parsing.
+nlp43-ner-codec	49668-49672		Name type parsing, span decoding and sequence validation.
+nlp43-ner-context	49676-49678		Name probabilities, feature context and constraints.
+nlp43-ner-load	49489	3961	Load named entity model from resource loader.
+nlp43-ner-model	49665-49667	3941,3961	Name finder model loading and sequence codec configuration.
+nlp43-ner-op	49515-49517	3941-3943	Bind name finder, return spans and clear adaptive state.
+nlp43-ner-predict	49673-49675	3941-3943	Name finder inference and adaptive data clearing.
+nlp43-ner-tests	49679-49684		Name type, span codec and validation fixtures.
+nlp43-pos-cache	49686-49688		POS context cache insertion and lookup.
+nlp43-pos-context	49695-49697		Context features and candidate tag validation.
+nlp43-pos-factory	49480-49482	3906,3908-3909,3956-3957	Required POS resource, model loading and tagger filter creation.
+nlp43-pos-format	49689-49690,49692	3944	Penn tag translation and formatted tagger construction.
+nlp43-pos-load	49685	3957	POS model decoding.
+nlp43-pos-native	49691		Tagger construction bypassing translation.
+nlp43-pos-predict	49693-49694	3945	POS prediction and model beam selection.
+nlp43-pos-tests	49698		Context cache ordering fixture.
+nlp43-properties-parse	49703-49705		Logical lines, separators and escape conversion.
+nlp43-properties-read	49699-49702		Model properties loading and access.
+nlp43-properties-tests	49706		Properties syntax fixtures.
+nlp43-registration	49490		Explicit tokenizer and filter SPI registration.
+nlp43-sentence-break	49707,49710,49712-49715		Trim boundaries, EOS and break rules, features and whitespace search.
+nlp43-sentence-buffer	49491-49494	3932-3936	Extract attribute snapshots by sentence, carry lookahead, detect exhaustion and reset.
+nlp43-sentence-iterator	49518-49522	3910-3911,3913-3914,3921-3922	Sentence start detection, current, forward and end cursor over UTF-16 input.
+nlp43-sentence-model	49708-49709,49711	3946,3948,3953	Statistical sentence detector load and prediction.
+nlp43-tag-assign	49502	3883-3884,3902-3903	Apply predicted sentence tags to buffered token types.
+nlp43-tag-chunks	49499,49501	3881,3883,3938	Optional chunker binding and invocation on terms and tags.
+nlp43-tag-input	49495-49497	3883,3902	Shared term and type arrays for sentence tagging.
+nlp43-tag-input-access	49503-49504		Shared tagging filter TokenFilter trait accessors.
+nlp43-tag-pos	49498,49500	3900,3902,3945	POS filter binding and invocation on terms.
+nlp43-tag-replay	49505-49506	3882,3885-3886,3901,3904-3905	Buffered token replay and filter reset for POS and chunking.
+nlp43-text-char	49721-49728		Character classes, code point iteration and lowercasing.
+nlp43-text-string	49729-49733		Java trimming, search and scalar conversions.
+nlp43-text-tests	49734		Java string helper fixtures.
+nlp43-text-units	49716-49720		UTF-16 conversion and feature key composition.
+nlp43-token-boundary	49738-49741		Alphanumeric and abbreviation constraints and whitespace spans.
+nlp43-token-context	49742-49743		Token context and character predicates.
+nlp43-token-factory	49477-49479	3928,3930-3931,3952-3955	Sentence and tokenizer model args, resource loading, and stream construction with factory-owned models.
+nlp43-token-lifecycle	49525-49526	3923,3927	Construct segmenting tokenizer with detector and reset counters.
+nlp43-token-model	49735-49737	3949,3951,3955	Statistical tokenizer load and token span prediction.
+nlp43-word-spans	49523-49524	3925-3926	Segment sentence into term spans then emit words with offsets and sentence indices.
+nlp43-xml-content	49758-49760		Nested element parsing, text and entity decoding.
+nlp43-xml-syntax	49749-49757		Lexical scanning, names, prolog and miscellaneous markup.
+nlp43-xml-tests	49761-49763		Valid and malformed XML fixtures.
+nlp43-xml-tree	49744-49748		XML node access, parse entry and errors.
+nlp43-zip-content	49771-49774		Data descriptors, size and checksum checks and raw deflate.
+nlp43-zip-reader	49764-49770		ZIP errors, local header primitives and entry traversal.
+nlp43-zip-tests	49775-49778		Stored, deflated and corrupted archive fixtures.
+no43-analyzer-chain	49280	3687	Korean tokenizer, POS filtering, reading and lowercase.
+no43-analyzer-new	49278-49279	3685-3686	Dictionary, decompound, tags and unigram configuration.
+no43-analyzer-normalize	49281	3688	Lowercase normalization.
+no43-attr-class	49288,49292	23166	Implementation class names for state mismatch diagnostics.
+no43-attr-clear	49289,49293	3870,3878	Release current token reference.
+no43-attr-format	49286-49287,49290	3871-3872	Render tag descriptions and decomposed surface forms.
+no43-attr-pos	49282-49285	3860-3863,3865-3868	Retrieve POS type, left and right tags and morphemes from stored token.
+no43-attr-reading	49291,49294	3874,3876,3880	Reading extraction and reflection.
+no43-attr-tests	49295-49296		Missing-class restoration fixtures.
+no43-char-common	49297-49298	1856-1859,3768	Delegate to shared class data loader and predicates.
+no43-char-instance	49299	3768-3769,3774	Lazy shared character class resource.
+no43-char-korean	49300-49303	3770-3773	Hanja, Hangul, final consonant and class names.
+no43-char-tests	49304		Character definition fixture.
+no43-cost-instance	49307	3777,3779-3780	Lazy connection matrix via vendored data.
+no43-cost-load	49305-49306	1866,3775,3778	Delegate bytes to common connection-cost loader with Korean header.
+no43-dict-id	49310		Arc dictionary identity equality.
+no43-dict-load	49308-49309	3775,3792,3825	Vendored inflate and filesystem error translation.
+no43-dict-morph	49312	1875,3798,3832,3849	Dispatch common MorphData across three dictionary variants.
+no43-dict-parts	49317-49318	3790,3821,3845,3859	Known and user morpheme dispatch, unknown absent.
+no43-dict-pos	49313-49315	3786-3788,3817-3819,3855-3857	Known and unknown use shared token info POS logic, user sides fixed NNG.
+no43-dict-reading	49316	3789,3820,3844,3858	Known dictionary reading only.
+no43-dict-type	49311	1905,3677-3679	Map dictionary kind to token origin.
+no43-factory-base	49372-49373	3740	Access embedded FactoryBase vs inherited options.
+no43-factory-config	49371	3740	Options, mode and data pack presence.
+no43-factory-create	49376	3743	Tokenizer and user dictionary binding.
+no43-factory-decode	49370,49374-49375	3742	ResourceLoader hook decodes UTF8 or UTF-8 aliases vs Java configured CharsetDecoder, then opens user dictionary.
+no43-factory-number	49381-49382	3717,3719	Check options and create number filter.
+no43-factory-pos	49377-49378	3723,3725	Parse stop tags and build filtering stream.
+no43-factory-reading	49379-49380	3728,3730	Check options and create reading filter.
+no43-factory-register	49383		Explicit registration in Rust SPI.
+no43-factory-tests	49384		Encoding and option fixtures.
+no43-info-api	49342-49343	3796,3798	Expose morphology and token info FST.
+no43-info-bin	49324,49344	1848	Expose common binary dictionary and return target-map slice vs IntsRef view.
+no43-info-check	49319,49321-49323	3813-3824	Checked offsets, eager entry bounds and packed reads vs direct Java ByteBuffer access.
+no43-info-dir	49340	3792	Derive resource paths from common prefix.
+no43-info-fused	49337	1918,3814-3816	Three shorts from one six-byte slice with scalar fallback vs separate common Viterbi reads.
+no43-info-ids	49334-49336	1891-1893,3814-3816	Decode connection IDs and word cost.
+no43-info-instance	49341	3791,3795,3797	Lazy singleton over inflated resources vs classloader.
+no43-info-open	49338-49339	1846-1847,1906,3792,3794	Read common target map and dictionary, Korean POS and cached FST from bytes or paths.
+no43-info-parts	49332-49333	3821	Generic form conversion for explicit or surface-based morphemes.
+no43-info-read	49320	3813,3843	Read POS resource header and tag table shared with unknown.
+no43-info-reading	49329-49331	3820,3822,3824	Optional UTF-16 reading from length-prefixed data.
+no43-info-tag	49325-49328	3817-3819,3823	Packed POS type, left tag lookup and single-tag right shortcut.
+no43-mode	49461	3740	DecompoundMode enum conversion used by tokenizer factory.
+no43-num-arabic	49387-49390	3704-3707	Half and full width detection and digit conversion.
+no43-num-cursor	49396-49397	3712-3716	Option-returning current unit and position advancement.
+no43-num-hangul	49385-49386	3698-3699,3708-3709	Digit and exponent dispatch via match vs lookup tables.
+no43-num-init	49406-49408	3689,9815	Filter initialization and upstream access.
+no43-num-large	49403-49404	3693-3694	Combine large pairs and sum.
+no43-num-medium	49401-49402	3695-3696	Combine medium pairs and sum.
+no43-num-parse	49398	3697	Parse basic decimal text via BigDecimal subset.
+no43-num-power	49399-49400	3698-3699	Medium and large Hangul powers.
+no43-num-print	49405	3692	Normalize and strip zeros with source fallback.
+no43-num-punct	49391-49392,49395	3702-3703,3710-3711	Separator and decimal character and span tests.
+no43-num-reset	49410	3691	Reset filter state and delegate.
+no43-num-step	49409	3690	Lookahead, saved state replay and normalization across token runs.
+no43-num-tests	49411		Numeral normalization fixtures.
+no43-num-token	49393-49394	3700-3701	Character and full-token numeral classification.
+no43-pack	49412-49413		Require Korean language resources and resolve data pack file.
+no43-punct	49462,49468	3763-3765	Discard flag, first-unit classification and Araea special case.
+no43-reading-init	49428-49430	3726,9815	Attach reading attribute and expose input.
+no43-reading-step	49431	3727	Replace text when reading available.
+no43-scripts	49463-49464	3766-3767	Match scripts or common and inherited.
+no43-stop-init	49424,49427	3720-3721	Shared default POS tags and filter assembly.
+no43-stop-predicate	49425-49426	3721-3722	Compile stop tags to bit mask and test left POS.
+no43-tag	49417-49419	3744-3746	Enum label, integer code and description.
+no43-tag-resolve	49420-49421	3747-3748	Ordinal lookup and uppercased tag parsing.
+no43-tag-tests	49422-49423		POS ordinals and labels.
+no43-token-base	49435-49436,49444-49445	1894-1905,3677-3679,3751	Common morph token composition and enum kind vs inherited fields and type predicates.
+no43-token-debug	49443	3669,3676	Format both token variants.
+no43-token-known	49432	1894,3675,3751	Dictionary token stores KoDict, word ID and shared surface.
+no43-token-parts	49441-49442	3674,3684,3756	Morphemes as shared UTF-16 or materialized text.
+no43-token-pos	49437-49439	3670-3672,3680-3682,3752-3754	Dictionary-derived vs fixed decompound type and tags.
+no43-token-read	49440	3673,3683,3755	Optional dictionary reading.
+no43-token-split	49433-49434	1894,3668,3751	Decompound from string or shared UTF-16 units.
+no43-token-tests	49446		Variant fixture.
+no43-tokenizer-dot	49450	3739,3759	Register graph formatter on Korean trace hook.
+no43-tokenizer-dot-read	49451	3739	Read current formatter alongside setter.
+no43-tokenizer-life	49457-49459	1921,1925-1926,3735-3737,9846-9847,9849	Reset reader, buffer and lattice, derive corrected final offset and close.
+no43-tokenizer-new	49447-49448	3731-3733	Default dictionaries and configured Korean modes.
+no43-tokenizer-step	49456	1912,1922-1923,3738,3864,3869,3875,3877	Repeat common forward until pending or end, pop and expose surface, offsets, shared token attrs and positions.
+no43-tokenizer-view	49452-49455,49460	3734,9848	Rust attribute and tokenizer adapter, attach pending reader.
+no43-tokenizer-wire	49449	1911,3734,3757	Wire Korean hooks to generic Viterbi, configure longest user match and space penalty, register attributes.
+no43-type	49414-49416	3749-3750	Type name, wildcard and packed byte resolution.
+no43-unk-instance	49347	3827,3829,3831	Lazy loaded unknown data.
+no43-unk-lookup	49350	1848,3758	Common target map lookup for unknown class ID.
+no43-unk-morph	49348-49349	3830,3832	Expose character definition and shared morphology. Null reading and parts handled at KoDict.
+no43-unk-read	49345-49346	1846-1847,3825,3828,3843	Common binary loader and Korean token-info data for unknown entries.
+no43-user-api	49364-49365	3848-3849	User FST and morphology references.
+no43-user-build	49363	1906,3847,3851	Stable ordering and user FST, segmentation and right ID arrays.
+no43-user-cost	49351-49353	1891-1893,3852-3854	Fixed left ID and cost, per-entry right ID.
+no43-user-lookup	49366	1908-1910,3850	Traverse FST from each start and collect matching outputs.
+no43-user-parts	49356-49357	3859	Segment surface by stored lengths with generic form conversion.
+no43-user-pos	49354-49355	3855	Segmentation presence selects compound vs morpheme.
+no43-user-tests	49368-49369		User dictionary text, output and error fixtures.
+no43-user-text	49358-49362,49367	3846-3847	Java line, comment and whitespace parsing and UTF-16 lengths.
+no43-vit-backtrace	49474	1884,1915,3760	Resolve lattice path, graph output, unknown unigrams, punctuation and mixed decompounding into pending token stack.
+no43-vit-connect	49470	1891-1893,1918,3814-3816,3852-3854	Korean connection hook used by common morph/viterbi:781-836. Java add queries MorphData separately.
+no43-vit-dict	49467,49469	1875,3762	Dispatch owned dictionary or borrowed morphology by token type.
+no43-vit-index	49465		Signed lattice index conversion.
+no43-vit-init	49466	3757	Set Korean dictionary, character classes and decompound controls. Common lattice constructed in tokenizer.
+no43-vit-known	49471	1848,1912	Known candidate ID slice requested by shared forward scan.
+no43-vit-space	49472	1918-1919,3761	Korean left POS and space count feed common candidate costs.
+no43-vit-unknown	49473	1857-1859,1912,1914,1918,3758	Invoke and group on script, digit and punctuation then insert unknown candidates through shared add.
 norm-lookup	54274-54278	11642,11648,11651-11652,11664-11666,11668-11672,11674-11676	norms:273–452 dense and sparse scalar access vs producer:169,204,246–356,377–498. Iterator movement, merge buffering and longValues unresolved here.
 norm-open	54269-54273	11636,11650	norms:149–181,225–266 field metadata and structural checks vs producer:50–113,215–244. Full checksum at 505–508 outside this link.
 norm-sentinels	54266-54268	11630,11664	norms:96–118 dense/empty and constant constructors vs consumer:110–115 and producer:383–390.
 norm-write	54279-54283	11628-11632	norms:481–724 width, data, metadata and convenience writers vs consumer:38–175 including sparse IndexedDISI:121. Factory and merge outside.
 norm33-installed	67147	16021,16541	norms_writer:12–51 resolve field numbers and emit dense or sparse norms with tracked cleanup. index_writer:3527.
+norm43-byte-cursor	48518-48524,48526		BytesTrie signed byte access and match cursor.
+norm43-byte-value	48525,48527-48529		Decode or skip variable-width byte trie values.
+norm43-byte-walk	48530-48533		Decode branch deltas and advance byte trie.
+norm43-case-conditional	48579-48583		Context scans for cased letters and dotted or above marks.
+norm43-case-context	48560-48561		Context iterator direction and step contract.
+norm43-case-data	48562,48565-48567		Shared case data loader, trie and exception lookup.
+norm43-case-fold	48588-48589		Full folding and encoded case result emission.
+norm43-case-locale	48563		Map language to casing locale.
+norm43-case-lower	48584		Contextual lowercase expansion.
+norm43-case-slot	48564,48568-48572,48578		Exception flags, slot offsets, deltas and string output.
+norm43-case-tests	48590-48596		Mapping and conditional context fixtures.
+norm43-case-type	48573-48577		Case type, ignorable, dot and sensitivity predicates.
+norm43-case-upper	48585-48587		Upper and title mapping with conditional exceptions.
+norm43-chars-cursor	48534-48539,48543,48546		CharsTrie unit access and match cursor.
+norm43-chars-save	48540-48541		Save and restore UTF-16 match position.
+norm43-chars-supp	48542,48544		Feed supplementary code points as pairs.
+norm43-chars-value	48545,48547-48551		Read or skip values and intermediate node encodings.
+norm43-chars-walk	48552-48555		Decode branch deltas and advance unit trie.
+norm43-cp-index	47874-47878		Fast and small trie indexing including exceptional code points.
+norm43-cp-load	47871-47873		Tri3 decode and optional type and width constraints.
+norm43-cp-read	47879-47882		Retrieve point, BMP or supplementary value with error fallback.
+norm43-cp-tests	47883-47886		Code point trie construction and malformed-data checks.
+norm43-cp-width	47869-47870		Width-specific trie data length and lookup.
+norm43-impl-after	48211-48213		Composition boundary after position and trailing class guard.
+norm43-impl-before	48208-48210		Composition boundary before code point or indexed position.
+norm43-impl-cc	48160-48161,48195-48196,48220-48221		Derive canonical combining classes from encoded categories.
+norm43-impl-comp-boundary	48182-48184	3202-3203	Composition boundaries and inertness.
+norm43-impl-compose	48172,48174	3204,3213	Composition and boundary-aware append.
+norm43-impl-decomp-boundary	48177-48181	3202-3203	Decomposition boundaries and inertness.
+norm43-impl-decompose	48170-48171	3207,3214	Decompose input or append into existing output.
+norm43-impl-decomposition	48166-48167		Expand single characters to full or raw decomposition.
+norm43-impl-extra	48152-48154		UTF-16 width and guarded extra-data unit and slice reads.
+norm43-impl-fcd	48175-48176		Fast canonical decomposition validation, repair and append.
+norm43-impl-fcd-find	48216-48218		Search FCD boundaries and inspect previous trailing class.
+norm43-impl-fcd-inert	48185		FCD inert predicate.
+norm43-impl-fcd-value	48162-48165		Leading and trailing class retrieval including lead-unit shortcut.
+norm43-impl-find	48214-48215		Walk backward and forward to composition boundaries.
+norm43-impl-hangul	48149-48150,48188-48190,48219		Algorithmic Hangul and Jamo classification and decomposition.
+norm43-impl-lists	48201-48202		Composition list offsets by category.
+norm43-impl-map	48197-48200		Algorithmic mapping and encoded data indexes.
+norm43-impl-quick	48168-48169	3213	Specialized UTF-8 quick acceptance loops.
+norm43-impl-quick-compose	48173	3202,3213	Composition quick check and prefix scan.
+norm43-impl-read	48151		Nrm2 version 5 header, indexes, trie and extra normalization data.
+norm43-impl-recompose	48205-48207		Match composition list, recompose buffer and combine pairs.
+norm43-impl-short	48203-48204		Restricted decomposition and single-point output.
+norm43-impl-status	48157-48159,48186-48187,48191-48194		Compact status predicates for composition, decomposition and algorithmic changes.
+norm43-impl-tests	48240-48242		Hangul, per-code-point and malformed table checks.
+norm43-impl-trie	48155-48156		Normalization trie lookup with optional lead surrogate handling.
+norm43-name-data	48597-48602		Sized data reads and shared compressed character names.
+norm43-name-lookup	48606		ICU extended-name resolution for UnicodeSet.
+norm43-name-special	48603-48605		Noncharacters, extended categories and Hangul syllable lookup.
+norm43-name-tests	48607		Character name fixtures.
+norm43-norm-append	48133-48135	3204	Join at normalized boundary with optional second-span normalization.
+norm43-norm-ascii	48120-48122	3213	ASCII map and UTF-8 quick path before full token normalization.
+norm43-norm-boundary	48142-48144	3202-3203	Quick prefix and boundary predicates used across char-filter chunks.
+norm43-norm-check	48140-48141	3213	Full normalized check and tri-state quick check.
+norm43-norm-data	48124		Construct from supplied ICU binary bytes.
+norm43-norm-filter	48130	3192,3207,3214	Filtered normalizer wraps a UnicodeSet, checks strings.
+norm43-norm-fold	48125	3190,3192	Vendored UTR30 folding normalizer.
+norm43-norm-inert	48145		Mode-specific inertness.
+norm43-norm-modes	48126-48128	3196,3207,3211,3214	NFC, NFKC and NFKC case-folding constructors.
+norm43-norm-noop	48129		Identity implementation.
+norm43-norm-output	48131-48132,48146	3213	Owned or reusable UTF-16 destination and implementation dispatch.
+norm43-norm-point	48136-48139		Decomposition, raw mapping, pair composition and combining class dispatch.
+norm43-norm-share	48117-48119,48123	3207,3214	Normalizer2 shared data and mode selection via OnceLock and Arc.
+norm43-norm-span	48147-48148	3192,3207,3214	Alternating filtered spans and join normalization.
+norm43-prop-alias	48690-48691,48697-48698	3281	Loose alias comparison and script code selection for tailored rules.
+norm43-prop-category	48700	3293	Character type for mark recognition.
+norm43-prop-data	48687-48688,48696		LIP1 data loader, property names and shared storage.
+norm43-prop-extensions	48693-48694,48702	3292	Script extension lists and membership.
+norm43-prop-name	48695	3305-3306	Script short and long names.
+norm43-prop-script	48701	3295	Character script lookup before Lucene-specific combination.
+norm43-prop-space	48703	3273	Whitespace predicate used to select safe tokenizer buffer end.
+norm43-prop-table	48682-48686		Lazy per-property BMP table, run lookup and range iteration.
+norm43-prop-tests	48704-48706		Property data, table widths and bad input fixtures.
+norm43-prop-value	48689,48692,48699		Numeric property lookup and caching.
+norm43-reader	47788-47791,47794-47797		Bounds-checked binary cursor, seek, skip and slices.
+norm43-reader-endian	47792-47793,47798-47803		Endian flag and scalar and array decoding.
+norm43-reader-header	47804		ICU binary header magic, version and data format validation.
+norm43-reader-tests	47805-47808		Binary fixture builder, byte order and truncation.
+norm43-reorder-append	48227-48229		Ordered code point and span append.
+norm43-reorder-edit	48234-48236		Clear, truncate or insert at canonical order point.
+norm43-reorder-init	48222-48226		Reserve destination and expose reordering buffer state.
+norm43-reorder-iter	48237-48239		Reverse combining-class iterator during insertion.
+norm43-reorder-zero	48230-48233		Zero combining class append and flush.
+norm43-set-add	48628,48632,48639-48641,48657		Add point ranges or strings and distinguish singleton code points.
+norm43-set-algebra	48637,48642-48646		Clear, complement, drop strings, union, retain and subtract.
+norm43-set-cursor	48665-48673		Input and variable state, positions and lookahead.
+norm43-set-escape	48680-48681		Digit interpretation and escaped character decoding.
+norm43-set-index	48629		Matcher low-byte index test.
+norm43-set-intersect	48626-48627		Set overlap predicates.
+norm43-set-lookup	48638	3239	Point membership via range search.
+norm43-set-new	48622-48624	3192,3207,3214	Empty or pattern-based UnicodeSet with optional symbol table.
+norm43-set-parse	48651-48652,48658	3192,3207,3214	Parse UnicodeSet expressions and property patterns.
+norm43-set-pattern	48630-48631		Pattern output and syntax probe.
+norm43-set-probe	48677-48679		Detect property syntax and report pattern errors.
+norm43-set-prop	48649-48650		Apply integer property or alias.
+norm43-set-read	48674-48676		Next character with escape and ignored-space policy.
+norm43-set-size	48625,48633-48636	3192,3207,3214	Range and string views, size and empty checks.
+norm43-set-space	48659-48661		Pattern whitespace tests and trimming.
+norm43-set-span	48647-48648	3192,3207,3214	Walk forward and backward across filtered regions.
+norm43-set-symbol	48662-48664		Symbol table lookup, matcher and reference contract.
+norm43-set-value	48653-48656		Number, name and version conversion and invalid-name errors.
+norm43-trie-result	48516-48517		Shared dictionary trie result predicates.
+norm43-trie-tests	48556-48559		Dictionary trie short and long encodings.
+norm43-trie2-load	48502-48506		Read serialized Trie2 with 16 or 32 bit values and compute length.
+norm43-trie2-read	48507-48510		Index, data, point and single lead-unit paths.
+norm43-trie2-tests	48511-48515		Width, byte order and invalid header fixtures.
+norm43-units-convert	48714-48716		UTF-16 and Rust string conversion, ASCII shortcut and lossy decoding.
+norm43-units-decode	48707-48711	3202-3203,3291	Surrogate tests, forward and reverse UTF-16 point reads.
+norm43-units-encode	48712-48713		Surrogate construction and code point append.
+norm43-units-tests	48717-48718		Encoding and surrogate checks.
 normsink-api	54284-54286	10468,10483	30–39 same-wire writer factory and numeric field callback. Explicit close required.
 normsink-op	54287	10483,16021	47–62 close after operation, keep operation error on double failure. Compare writeNorms lifecycle. Panic path separate.
 normsink-tests	54288-54295		72–179 mock errors, factory, consumer and failure harness.
@@ -3460,6 +4177,60 @@ ph38-text-store-errors	81207-81208	22798	simpletext_writer:51 Directory bridge t
 ph38-text-updates	81197-81198	8905-8906,8914,9053-9054,17188-17189	simpletext_transcode:342 Separate base from deletion and field-info update generations, reconstruct file sets for published commits.
 ph38-tv-offsets	81688	28534,28996	term_vectors_query:114 Select supplied term names and sort vector offsets. Unified highlighter uses a term-vector reader and offset strategy, no direct helper identified.
 ph38-tv-read	81687	17953-17955	term_vectors_query:77 Public field vector lookup checks metadata before reading vector files vs TermVectors.get.
+ph43-bm	49951-49955	3966-3969	Alternative runs and stacked outputs.
+ph43-bm-config	49803-49808	3970	Name and rule types.
+ph43-bm-context	49826-49831	3968	Rule pattern and contexts.
+ph43-bm-engine	49785-49792	3970	Engine options and rules.
+ph43-bm-factory	49933-49936	3970,3972	Language and engine options.
+ph43-bm-final	49793-49795	3968	Encode with inferred or supplied languages and final passes.
+ph43-bm-langset	49809-49821	3968	Language masks, restriction and merge.
+ph43-bm-parser	49832-49836	3968	Phoneme expressions and rules.
+ph43-bm-phonemes	49779-49784	3968	Prefixes and phoneme rules.
+ph43-caver	49840-49850	3986	Substitution runs, vowel logic and version padding.
+ph43-caver-tests	49851		Helper checks.
+ph43-cologne	49852-49854	3986	Cologne code emission and suppression.
+ph43-cologne-tests	49855		Ignored letters.
+ph43-daitch	49956-49958	3973-3975	Branch codes, inject and reset.
+ph43-dm-branches	49862-49869	3974	Branch updates and single or multi code.
+ph43-dm-factory	49937-49940	3976,3978	Daitch injection.
+ph43-dm-parse	49856-49861	3974	Parse folding and replacement tables.
+ph43-dm-tests	49870-49871		Rule and empty probes.
+ph43-double	49948-49950	3979-3981	Both codes from one pass and queued states.
+ph43-double-context	49888-49892	3980	C CH L and M contexts.
+ph43-double-engine	49885-49887,49910-49911	3980	Clean, language heuristics and paired scan.
+ph43-double-factory	49929-49932	3982,3984	Max code length and injection.
+ph43-double-letters	49893-49909	3980	Letter handlers.
+ph43-double-result	49872-49876	3980	Primary and alternate caps.
+ph43-double-tests	49912-49913		Empty and length.
+ph43-double-text	49877-49884	3980	UTF16 lookaround and length.
+ph43-encoder	49914-49918	3986,3990-3992	Closed class list, code length and dispatch.
+ph43-encoder-tests	49919		Class probes.
+ph43-engine-tests	49796-49797		Prefix and engine probes.
+ph43-err-tests	49986		Error probe.
+ph43-error	49980-49985		Encoder exception mapping.
+ph43-factory-tests	49942-49944		Option fixtures.
+ph43-generic	49920-49928	3988,3990-3993	Fixed resolver vs ResourceLoader fallback. Clone vs reflective instantiation.
+ph43-guess	49798-49801	3968	Language rules and guessing.
+ph43-guess-tests	49802		Language checks.
+ph43-java-string	49969-49974		Replacement, whitespace and hash iteration.
+ph43-java-tests	49975-49979		String and hash checks.
+ph43-java-unit	49960-49968		UTF16 classes, casing and trim.
+ph43-langset-tests	49822-49823		Set operations.
+ph43-meta-tests	50005-50006		Metaphone examples.
+ph43-metaphone	49994-50004	3986	Bounded output and adjacent-letter rules.
+ph43-ny	50007-50014	3986	NYSIIS strict and first or remaining substitutions.
+ph43-ny-tests	50015		Flag probes.
+ph43-phonetic	49945-49947	3985-3987	Encode and original replay.
+ph43-rating	49987-49992	3986	Clean, remove vowels and repeats, truncate.
+ph43-rating-tests	49993		Short name checks.
+ph43-refined	50025-50029	3986	Refined mapping and output.
+ph43-register	49941		Explicit registry.
+ph43-resource	49824	3968	Beider Morse resource resolution.
+ph43-resource-tests	49825		Table checks.
+ph43-rule-tests	49837-49839		Rule map checks.
+ph43-sound-tests	50030-50032		Soundex fixtures.
+ph43-soundex	50016-50024	3986	Clean and map with H/W variants.
+ph43-stream-tests	49959		Run parsing.
 phr37-align	75089,75093-75096	19477-19480,19969,20223-20224,20965,20967,21334	phrase:476–493,526–556 aligns followers to first cursor and restarts lead on overshoot. Java ConjunctionDISI specializes first pair, optional impacts wrapper.
 phr37-confirm	75097-75099	19971,20920,20962-20964,21336	phrase:558–608 rejects by exact minimum or sloppy sum before reading positions and finding first match. Java TwoPhaseIterator calls matcher.maxFreq and nextMatch.
 phr37-construct	75074	19475,19477,19968,20961,20975,21328	phrase:205–242 orders approximation by cost and owns exact and sloppy scratch, norms and cache. Java splits scorer, matcher and ConjunctionDISI construction.
@@ -4394,6 +5165,105 @@ sortview-vector-ords	80506-80507	17706-17715	R:860 sorted_ords / SortingCodecRea
 sortview-vector-source	80434-80435	17753,17755-17756	R:417 float_vector_values / SortingCodecReader:562 getVectorReader. Create sorted typed value views.
 sortview-visit	80493-80496	16795,17701-17705	R:801 compare / PointValues:341 grow. Map visited doc IDs and preserve packed values and comparisons. Grow from visitor contract.
 sortview-wrap	80414-80415	17728-17729,17734	R:208 wrap_sorted / SortingCodecReader:390 wrap. Sort or accept existing map. Materializes live mask for nonidentity.
+ss43-bi-edges	50057	4024,4058	Pair smoothing and weights. Continue hash over second token vs materialize pair ID array.
+ss43-bi-index	50058-50061	4025-4028	Destination buckets, append and count.
+ss43-bi-new	50056	4023	Index graph and initialize edges.
+ss43-bi-path	50055,50062	4029	Shortest path and traceback with explicit missing-edge failure.
+ss43-bi-test	50063		Absent path case.
+ss43-bigram-count	50068	4040	Direct pair frequency.
+ss43-bigram-default	50064	4031-4032,4035	Lazy resource instance. External raw dictionary fallback open.
+ss43-bigram-probe	50066-50067	4039	Slot search by key or precomputed hash pair.
+ss43-bigram-read	50065	4033	Deserialize hash and frequency tables.
+ss43-bigram-reuse	50069	4024,4040	Reuse left word hash for graph edges vs recompute concatenated key.
+ss43-bigram-tests	50070-50072		Vendored bigram and fixtures.
+ss43-cn-args	50040-50042	4001,9549	Factory options and metadata plus data pack requirement.
+ss43-cn-chain	50036-50037	4009-4010	HMM, Porter and optional stop vs normalization.
+ss43-cn-check	50038-50039		Stemming and stop examples.
+ss43-cn-config	50033-50035	4004-4008	Stopword defaults, optional stop and provided set.
+ss43-cn-create	50043	4003	Build HMM tokenizer.
+ss43-cn-emit	50136-50137	3999-4000	Emit next token, offsets and reset.
+ss43-cn-error	50108-50110		SmartcnError message wrapper.
+ss43-cn-error-test	50111		Error text check.
+ss43-cn-ftest	50045		Factory options and registry cases.
+ss43-cn-pack	50113	4035,4064	Pack or embedded resource vs Java classpath dictionaries.
+ss43-cn-reg	50044	9580,9585	Explicit tokenizer registration vs Java SPI discovery.
+ss43-cn-require	50112		Explicit data pack preflight.
+ss43-cn-sentence	50135	3998	Segment active sentence into words.
+ss43-cn-tcheck	50139-50140		Token stream and segmentation examples.
+ss43-cn-tokenizer	50138	3996-3997	Construct sentence-based HMM tokenizer.
+ss43-convert	50150	4015	Restore placeholders and absolute offsets.
+ss43-diff	50152	4104	Apply edit pairs backwards with bounds handling.
+ss43-diff-test	50153-50155		Command and exception cutoff checks.
+ss43-eg-cell	50177-50179	4153,4155,4159	Retrieve cell command and next row.
+ss43-eg-compose	50191	4126,4131	Layered path commands, incompatible edit guard and early termination.
+ss43-eg-fields	50181-50184	4160,4169	Expose loaded table arrays and root, row getter context.
+ss43-eg-kind	50192	4094	Uppercase method selector routes trie type.
+ss43-eg-last	50185	4168-4169,4174-4176	Directional traversal retaining latest path command.
+ss43-eg-layers	50188-50189	4115	Expose decoded layers and BY fields.
+ss43-eg-length	50186	4134	Command pair consumed length.
+ss43-eg-multi	50187	4115,4123	MultiTrie2 constructor via MultiTrie stream layout.
+ss43-eg-query	50193	4095,4126,4168	Dispatch table variants vs virtual path lookup.
+ss43-eg-read	50169-50174	4145,4160	EOF, boolean and big endian primitives vs DataInputStream.
+ss43-eg-row	50176	4096,4145	Decode cells indexed by UTF16 unit.
+ss43-eg-skip	50190	4132	Direction-sensitive key cropping.
+ss43-eg-trie	50180	4160	Read direction, root, commands and rows.
+ss43-eg-utf	50175	4094,4160	Modified UTF table method and commands from Java streams.
+ss43-hash-more	50051-50052	4021	Secondary array hash and continuation.
+ss43-hash-one	50046	4018	Single-unit mixed FNV.
+ss43-hash-probe	50053	4039,4073	Modulus and nonnegative probe steps.
+ss43-hash-seq	50047-50048	4019	Array FNV with continuation entry.
+ss43-hash-step	50049-50050	4020	Wrapping secondary hash unit.
+ss43-hash-test	50054		Hash examples.
+ss43-hmm-graph	50074,50076	4041-4042	Character types, offsets and candidate graph expansion.
+ss43-hmm-new	50073,50075	4043	Default dictionary pair and alternate injection for HMM processing.
+ss43-hmm-select	50077	4043	BiSegGraph and path selection.
+ss43-norm-test	50090-50091		Conversion examples.
+ss43-normalize	50089	4057	Fullwidth, case and delimiter conversion.
+ss43-obj-class	50129-50130	4022	Class descriptors and typed arrays vs object filter and JDK deserialization.
+ss43-obj-cursor	50121-50125		Bounds and big endian cursor for Java serialization.
+ss43-obj-error	50119-50120	4022,4033,4065	Component type checks and stream error adaptation.
+ss43-obj-lookup	50131	4033,4065	Resolve array handles for dictionary reads.
+ss43-obj-read	50126	4033,4065	Primitive-array object stream root decoder in place of ObjectInputStream.
+ss43-obj-ref	50127-50128		Handle references and nested object dispatch.
+ss43-obj-test	50132-50134		Test-only stream and descriptor writer.
+ss43-pl-args	50194-50196	4089,9549	Factory options and metadata plus resource preflight.
+ss43-pl-atest	50219-50220		Polish analysis examples.
+ss43-pl-chain	50217-50218	4084-4085	Tokenization, stops, keyword gate and Polish stemming vs normalization.
+ss43-pl-check	50205		Invalid minimum length.
+ss43-pl-config	50214-50216	4081-4083	Defaults, alternate stops and exclusions.
+ss43-pl-create	50197	4091	New filter with default table.
+ss43-pl-error	50206-50208		Stempel error adaptation.
+ss43-pl-error-test	50209		Display example.
+ss43-pl-filter	50200-50201	4086-4087	Default and validated minimum stem length.
+ss43-pl-ftest	50199		Factory arguments and registration.
+ss43-pl-increment	50204	4088	Keyword and length guard, optional stem replacement.
+ss43-pl-input	50202-50203	4086-4087	Underlying stream access vs inherited filter input.
+ss43-pl-pack	50211	4079-4080	Data pack or embedded resources vs classpath stopwords and table.
+ss43-pl-reg	50198	9580,9585	Explicit token filter registration vs Java SPI discovery.
+ss43-pl-require	50210		Explicit data pack preflight.
+ss43-pl-stem	50225-50226	4095	Command lookup and apply with owned or reused buffer.
+ss43-pl-stem-test	50227-50229		Table and empty result examples.
+ss43-pl-stemmer	50222-50224	4092-4094	Preloaded table, serialized load and table handle.
+ss43-pl-stop	50212-50213	4079,9730	Lazy default set and case-aware copy.
+ss43-pl-table	50221	4080	Lazy shared Polish table. Vendored 10.5 data parity open.
+ss43-seg-add	50085	4051	Add candidate to start bucket.
+ss43-seg-index	50083	4050	Assign monotonically increasing token indices.
+ss43-seg-list	50084,50086	4052	Flatten by start into owned or borrowed tokens.
+ss43-seg-start	50078-50082	4047-4049	Start bucket lookup and maximum via shifted vector index.
+ss43-seg-test	50087		Ordering case.
+ss43-sentence	50148-50149	4014	HMM delegation and removal of boundary tokens.
+ss43-sentence-test	50151		Absolute offsets example.
+ss43-token	50088	4054	Segment token constructor.
+ss43-util-compare	50141-50142	4011-4012	Compare UTF16 suffixes or prefixes.
+ss43-util-tests	50144-50147		Comparison, prefix and category examples.
+ss43-util-type	50143	4013	Character category decision.
+ss43-word-default	50093	4061-4062,4064	Shared lazy dictionary from mem resource. External raw dictionary fallback open.
+ss43-word-find	50099,50103	4074	Binary search the remaining word.
+ss43-word-freq	50101-50102	4077-4078	Frequency lookup and indexed equality.
+ss43-word-prefix	50100	4075-4076	Prefix match with known starting position.
+ss43-word-read	50092,50094-50095	4065	Decode typed arrays from object stream, validate dimensions.
+ss43-word-slot	50096-50098	4073,4077-4078	First unit lookup and resolve dictionary row.
+ss43-word-tests	50104-50107		Vendored dictionary, fixtures and errors.
 st-si-name	56017,56020-56021	9095,9097,17079-17080	SimpleText:99,157–188 file names and pattern checks vs SegmentInfo:323–344.
 st-si-read	56018-56019,56022	9095-9096	SimpleText:143–150,199–290 count, version, raw sort payload and footer. Typed decoding at si-simple-read.
 st-si-write	56023	9097-9099	SimpleText:298–358 file admission and raw metadata output. Typed preparation at si-simple-write.

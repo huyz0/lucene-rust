@@ -63,10 +63,10 @@ base41-analyzer-reader	0	3
 base41-analyzer-shared	1	1	sffd975bb63fd			s6972583b2452,seb7b5cd3290f
 base41-analyzer-text	1	4		sffd975bb63fd		s6972583b2452,seb7b5cd3290f
 base41-attr-api	0	6		s74e18b541daa		
-base41-attr-binary	0	10				s95cab29eb7a1
+base41-attr-binary	0	10				s6776d9ca0d9b,s95cab29eb7a1
 base41-attr-boost	2	2				
 base41-attr-cast	0	8			s74e18b541daa	
-base41-attr-clear	1	8		s74e18b541daa		
+base41-attr-clear	1	8		s74e18b541daa		s6776d9ca0d9b
 base41-attr-clone	0	4				
 base41-attr-copy	1	10				
 base41-attr-custom	0	6		s74e18b541daa		
@@ -91,7 +91,7 @@ base41-attr-slot	0	9
 base41-attr-snapshot	0	3				
 base41-attr-spare	0	2				
 base41-attr-strict	0	2				
-base41-attr-term	0	11				
+base41-attr-term	0	11				s6776d9ca0d9b
 base41-attr-type	0	9				
 base41-builtin-chain	0	3				
 base41-builtin-normal	1	2			s95cab29eb7a1,sffd975bb63fd	
@@ -199,6 +199,78 @@ bl-test-filter	6	0
 bl-test-sizing	10	0				
 bl-view	11	0	s113c476ebba6			
 bl-write	2	0	s76da56515af5			s9b86663f927c
+br43-char-check	0	1				
+br43-char-code	0	4				
+br43-char-dict	0	2				
+br43-char-index	0	6				
+br43-char-set	0	6				
+br43-char-step	0	4				
+br43-char-view	0	6				
+br43-compile-init	0	1				
+br43-compile-run	0	2			sb0196030c3e9	
+br43-data-load	0	3				
+br43-data-lookup	0	2				
+br43-data-map	0	2				
+br43-data-table	0	2				
+br43-data-trie	0	1				
+br43-engine-break	0	1				
+br43-engine-choices	0	2				
+br43-engine-cjk-cut	0	1				
+br43-engine-cjk-init	0	1				
+br43-engine-deque	0	7				
+br43-engine-ends	0	4				
+br43-engine-kana	0	2				
+br43-engine-list	0	3				
+br43-engine-load	0	2				
+br43-engine-mark	0	4				
+br43-engine-match	0	4				
+br43-engine-norm	0	5				
+br43-engine-sea-cut	0	1				
+br43-engine-sea-init	0	2				
+br43-engine-tests	0	4				
+br43-node-clone	0	2				
+br43-node-find	0	1				
+br43-node-new	0	4				
+br43-node-set	0	3				
+br43-node-test	0	1				
+br43-node-vars	0	1				
+br43-parse-row	0	1				
+br43-parse-test	0	1				
+br43-rb-cache	0	4				
+br43-rb-construct	0	2				
+br43-rb-data	0	1				
+br43-rb-dcache	0	3				
+br43-rb-dfill	0	1				
+br43-rb-fill	0	2				
+br43-rb-move	0	4				
+br43-rb-run	0	2				
+br43-rb-shared	0	3			sb0196030c3e9	
+br43-rb-status	0	2				
+br43-rb-tests	0	2				
+br43-rb-text	0	3				
+br43-rb-vector	0	1				
+br43-scan-action	0	3				
+br43-scan-char	0	2				
+br43-scan-end	0	2				
+br43-scan-error	0	3				
+br43-scan-id	0	3				
+br43-scan-init	0	1				
+br43-scan-parse	0	2				
+br43-scan-set	0	3				
+br43-scan-stack	0	4				
+br43-scan-symbol	0	2				
+br43-set-add	0	2				
+br43-set-build	0	3				
+br43-set-split	0	2				
+br43-table-accept	0	3				
+br43-table-chain	0	3				
+br43-table-export	0	1				
+br43-table-init	0	4				
+br43-table-look	0	2				
+br43-table-states	0	1				
+br43-table-status	0	1				
+br43-table-tests	0	2				
+br43-table-tree	0	4				
 bt-advance	8	2		s76de64146e21	s5d6ed581768c,sa1c5f18dc93c	s113c476ebba6,s24f2f9ad317b
 bt-bitset	3	0			s5d6ed581768c,s6d8b9af7798e	
 bt-block-load	12	11		s1b03486c421c,s553c4b4525a9,s6bc11fc3c889		s24f2f9ad317b
@@ -506,7 +578,7 @@ cfsread-open	6	0		s518ba6118885,s6a289c873a7f,s6bc00c425b45
 cfsread-readonly	13	0		s518ba6118885		s41264709cfe0,sd6197b7aca58
 cfsread-tests	7	0				
 check33-block	2	0			s575b88ce26d0,sa42fe92101d0	
-check33-position	1	0			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,seb7b5cd3290f	
+check33-position	1	0			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,seb7b5cd3290f	
 chkidx-commit-invariants	3	0		sae2c24e45dbe	s62bccf92ac6f,s75c2a3ed8ad5,s9acc8492dddb,sb3e3589e248f,sfb741fd7dc75	s29c9f050f7a9,s9ed58b4d21f9
 chkidx-counter	3	0	s6a29e47009e8		s25081bbceb03,s62bccf92ac6f,s824215e3b990	
 chkidx-current-vectors	6	0	s92bb01534943	s4ef00333c5ff		
@@ -667,9 +739,178 @@ coll38-vector	3	0
 conj36-bounds	4	0				
 conj36-docfirst	2	0				
 conj36-probe	2	0				
+core43-attr	0	19				
+core43-attr-tests	0	1				
+core43-break	0	10				
+core43-char-boundary	0	8				
+core43-char-factory	0	6				
+core43-char-output	0	9				
+core43-char-read	0	9				
+core43-char-tests	0	2				
+core43-coll-tests	0	2				
+core43-collator	0	7		s6776d9ca0d9b		
+core43-composite	0	6				
+core43-composite-next	0	8				
+core43-config	0	5				
+core43-config-tests	0	1				
+core43-contract	0	6				
+core43-data	0	5				
+core43-dispatch	0	9				
+core43-emoji	0	8				
+core43-error	0	9				
+core43-error-tests	0	1				
+core43-factory-tests	0	4				
+core43-fold	0	5				
+core43-fold-factory	0	6				
+core43-fold-tests	0	1				
+core43-key	0	4	s6776d9ca0d9b			
+core43-key-analyzer	0	4		s6776d9ca0d9b		
+core43-key-field	0	11				
+core43-lifecycle	0	8				
+core43-norm-tests	0	2				
+core43-normalizer	0	8				
+core43-registry	0	1				sb0196030c3e9,se2f815ed31d4
+core43-rules	0	6			sb0196030c3e9	
+core43-script-init	0	10				
+core43-script-split	0	9				
+core43-script-tests	0	2				
+core43-tailor	0	7		sb0196030c3e9		
+core43-term-factory	0	6				
+core43-thai	0	7			sb686d942bd9e	
+core43-thai-tests	0	3				
+core43-token	0	7				
+core43-token-factory	0	4		sb0196030c3e9		
+core43-token-init	0	6				
+core43-token-tests	0	1				
+core43-trans-factory	0	6				
+core43-transform	0	8				
+core43-transform-tests	0	2				
+core43-window	0	4				
 crcverify-enumerate	6	0			s0f6f90e1f91e,s15285cffa2d0,s25081bbceb03,s29c9f050f7a9,s47d33bb4dfc5,sca1b792d2963,sd5e0143bf287,sf93cb759fd8e	
 crcverify-file	2	0			sebf9f231627e	
 crcverify-report	4	0				
+ct43-ce-basic	0	3				
+ct43-ce-long	0	4				
+ct43-ce-offset	0	2				
+ct43-ce-payload	0	3				
+ct43-ce-tags	0	4				
+ct43-ce-unassigned	0	2				
+ct43-collator-cache	0	2				
+ct43-collator-case	0	4				
+ct43-collator-doc-key	0	2				
+ct43-collator-errors	0	4				
+ct43-collator-instance	0	3				
+ct43-collator-key	0	3			s6776d9ca0d9b	
+ct43-collator-locale	0	2				
+ct43-collator-options	0	4				
+ct43-collator-reuse	0	3		s6776d9ca0d9b		
+ct43-collator-root	0	1				
+ct43-collator-rules	0	1				
+ct43-collator-strength	0	4				
+ct43-collator-units	0	1				
+ct43-collator-variable	0	4				
+ct43-data-context	0	4				
+ct43-data-errors	0	2				
+ct43-data-load	0	2				
+ct43-data-reorder	0	5				
+ct43-data-script	0	4				
+ct43-data-weights	0	5				
+ct43-fcd-class	0	4				
+ct43-fcd-tibetan	0	2				
+ct43-id-compound	0	3				
+ct43-id-inverse	0	3				
+ct43-id-lex	0	7				
+ct43-id-spec	0	4				
+ct43-id-stv	0	2				
+ct43-iter-contract	0	2				
+ct43-iter-direction	0	5				
+ct43-iter-expand	0	1				
+ct43-iter-input	0	6				
+ct43-iter-next	0	5				
+ct43-iter-numeric	0	2				
+ct43-iter-offset	0	2				
+ct43-iter-prefix	0	1				
+ct43-iter-replay	0	3				
+ct43-iter-segment	0	5				
+ct43-iter-skip	0	6				
+ct43-iter-skip-match	0	4				
+ct43-iter-state	0	3				
+ct43-key-bocsu	0	4				
+ct43-key-level	0	6				
+ct43-key-sort	0	3			s6776d9ca0d9b	
+ct43-locale-keywords	0	3				
+ct43-locale-name	0	4				
+ct43-locale-parts	0	5				
+ct43-locale-token	0	8				
+ct43-parse-block	0	5				
+ct43-parse-check	0	3				
+ct43-parse-errors	0	3				
+ct43-parse-pragma	0	5				
+ct43-parse-ref	0	4				
+ct43-parse-sections	0	8				
+ct43-parse-segment	0	4				
+ct43-parse-set	0	2				
+ct43-registry-build	0	3				
+ct43-registry-create	0	1				
+ct43-registry-lookup	0	4				
+ct43-registry-map	0	4				
+ct43-registry-resolve	0	3				
+ct43-registry-rules	0	3				
+ct43-registry-spec	0	4				
+ct43-registry-state	0	2				
+ct43-replace-copy	0	2				
+ct43-replace-edit	0	5				
+ct43-replace-scalar	0	3				
+ct43-res-bundle	0	3				
+ct43-res-chain	0	4				
+ct43-res-pack	0	4				
+ct43-res-payload	0	2				
+ct43-res-reader	0	7				
+ct43-res-tables	0	7				
+ct43-rules-construct	0	5				
+ct43-rules-freeze	0	3				
+ct43-rules-index	0	2				
+ct43-rules-match	0	3				
+ct43-rules-replace	0	2				
+ct43-rules-run	0	3				
+ct43-rules-set	0	2				
+ct43-rules-source	0	5				
+ct43-rules-state	0	5				
+ct43-rules-string	0	3				
+ct43-rules-var	0	3				
+ct43-settings-case	0	3				
+ct43-settings-fast	0	2				
+ct43-settings-init	0	2				
+ct43-settings-primary	0	3				
+ct43-settings-reorder	0	6				
+ct43-settings-strength	0	5				
+ct43-settings-variable	0	5				
+ct43-test-ce	0	1				
+ct43-test-collator	0	3				
+ct43-test-fcd	0	1				
+ct43-test-id	0	1				
+ct43-test-keys	0	2				
+ct43-test-locale	0	3				
+ct43-test-parser	0	2				
+ct43-test-registry	0	2				
+ct43-test-res	0	4				
+ct43-test-settings	0	2				
+ct43-test-transform	0	6				
+ct43-transform-any	0	2				
+ct43-transform-bitmap	0	3				
+ct43-transform-break	0	1				
+ct43-transform-case	0	3				
+ct43-transform-dispatch	0	4				
+ct43-transform-filter	0	4				
+ct43-transform-instance	0	2				
+ct43-transform-inverse	0	1				
+ct43-transform-meta	0	4				
+ct43-transform-normal	0	1				
+ct43-transform-range	0	3				
+ct43-transform-rules	0	1				
+ct43-transform-script	0	3				
+ct43-transform-source	0	4				
+ct43-transform-width	0	2				
 cu-crc	2	2		sebf9f231627e		
 cu-footer-structure	6	0	sebf9f231627e			sba32b7662320,sceb9236340be
 cu-footer-verify	6	0		sebf9f231627e	s61458d81bd97	
@@ -847,7 +1088,7 @@ dj37-window	10	0			sb723593ccf63
 dj37-wrap	5	0				
 doc33-estimate	1	2			s321f9000ddd7	
 docidx-add	2	2				
-docidx-add-term	2	2		s1c48ab3d1438,s594d31f6e312	s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,scadb8369c9fc,seb7b5cd3290f	s95b3cb73a882
+docidx-add-term	2	2		s1c48ab3d1438,s594d31f6e312	s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s6776d9ca0d9b,scadb8369c9fc,seb7b5cd3290f	s95b3cb73a882
 docidx-add-vector	7	0	s95b3cb73a882	s1c48ab3d1438	s88bf9d559baa,sbca376b87790	
 docidx-block	2	1			s575b88ce26d0,s95b3cb73a882,sa42fe92101d0	s03eb3b84438d,saafe55f39c81,sb3704690dacd
 docidx-buffer	3	0			s25ca26efa9b6,s575b88ce26d0,s781da66a3470,sa42fe92101d0	s03eb3b84438d,s594d31f6e312,sb3704690dacd
@@ -867,7 +1108,7 @@ docidx-single-readback	1	0
 docidx-string	1	1			s16d5f5464532,s1ad6e83adcfd,s9391de81cace	
 docidx-test	1	0				
 docidx-test-detach	1	0				
-docidx-token-stream	6	1		s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,seb7b5cd3290f	s594d31f6e312,s6edd9ed9c8ff	s5d82f65701a6,s6972583b2452,sffd975bb63fd
+docidx-token-stream	6	1		s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,seb7b5cd3290f	s594d31f6e312,s6776d9ca0d9b,s6edd9ed9c8ff	s5d82f65701a6,s6972583b2452,sffd975bb63fd
 docidx-unindexed	1	1				sed7d5d6be588
 docidx-update	3	4			sac38dfae6c0b	
 docidx-vector-flags	2	0	s95b3cb73a882		scadb8369c9fc	
@@ -1263,7 +1504,7 @@ fac41-arg-bool	2	3	s2dac30513ad3
 fac41-arg-char	2	3	s2dac30513ad3			
 fac41-arg-check	6	4	s2dac30513ad3			
 fac41-arg-enum	0	3				s2dac30513ad3
-fac41-arg-files	2	2	s36445f6ca982			
+fac41-arg-files	2	2	s36445f6ca982,sb0196030c3e9			
 fac41-arg-float	2	3	s2dac30513ad3			
 fac41-arg-get	0	2				s2dac30513ad3
 fac41-arg-hash	0	3				s2dac30513ad3
@@ -1304,7 +1545,7 @@ fac41-convert	0	3
 fac41-custom-adapter	0	3				
 fac41-custom-build	0	3				
 fac41-custom-builder	0	7				
-fac41-custom-char-filters	0	9		se2f815ed31d4	sb686d942bd9e	
+fac41-custom-char-filters	0	9		se2f815ed31d4	s4c0d9b28b833,sb0196030c3e9,sb686d942bd9e	
 fac41-custom-components	0	2				s1c9fa19b9c68
 fac41-custom-end	0	2				
 fac41-custom-gaps	0	4				s1c9fa19b9c68
@@ -1316,8 +1557,8 @@ fac41-custom-params	0	4				s7c814a7dbb3d
 fac41-custom-reader	0	2				s1c9fa19b9c68
 fac41-custom-reader-norm	0	2				s1c9fa19b9c68
 fac41-custom-term	0	2				
-fac41-custom-token-filters	0	10		se2f815ed31d4	sb686d942bd9e	
-fac41-custom-tokenizer	0	9		s7c814a7dbb3d,sb686d942bd9e,se2f815ed31d4		
+fac41-custom-token-filters	0	10		se2f815ed31d4	s4c0d9b28b833,sb0196030c3e9,sb686d942bd9e	
+fac41-custom-tokenizer	0	9		s4c0d9b28b833,s7c814a7dbb3d,sb0196030c3e9,sb686d942bd9e,se2f815ed31d4		
 fac41-custom-when	0	7		se2f815ed31d4		
 fac41-date-args	0	2				
 fac41-date-create	0	2				
@@ -1444,13 +1685,13 @@ fac41-snow-load	0	2
 fac41-spi-add	2	2	se2f815ed31d4			
 fac41-spi-analyzer	0	4				
 fac41-spi-class	0	5				se2f815ed31d4
-fac41-spi-constructor	1	3	se2f815ed31d4			sb686d942bd9e
+fac41-spi-constructor	1	3	se2f815ed31d4			sb0196030c3e9,sb686d942bd9e
 fac41-spi-entry	2	3	se2f815ed31d4			
 fac41-spi-list	1	6		se2f815ed31d4		
 fac41-spi-lock	2	2	se2f815ed31d4			
 fac41-spi-lookup	1	7		se2f815ed31d4		
 fac41-spi-name	1	4		se2f815ed31d4		
-fac41-spi-new	1	6		se2f815ed31d4		sb686d942bd9e
+fac41-spi-new	1	6		se2f815ed31d4		sb0196030c3e9,sb686d942bd9e
 fac41-spi-reg	1	6		se2f815ed31d4		
 fac41-split-args	0	2				
 fac41-split-create	0	2				
@@ -1832,9 +2073,9 @@ hun42-xml-pattern	0	4
 hun42-xml-text	0	8				
 hun42-xml-token	0	3				
 ic32-access	5	6			s3a19eb44fa47	
-ic32-end	1	0			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,seb7b5cd3290f	
+ic32-end	1	0			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,seb7b5cd3290f	
 ic32-field-hash	2	3				
-ic32-invert	3	3			s16d5f5464532,s1a26631c4244,s1ad6e83adcfd,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6edd9ed9c8ff,s9391de81cace,s95b3cb73a882,seb7b5cd3290f	scadb8369c9fc
+ic32-invert	3	3			s16d5f5464532,s1a26631c4244,s1ad6e83adcfd,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,s6edd9ed9c8ff,s9391de81cace,s95b3cb73a882,seb7b5cd3290f	scadb8369c9fc
 ic32-lookup	2	0				
 ic32-map-order	1	0				
 ic32-memory	1	0				
@@ -1870,10 +2111,10 @@ inv-hash	4	2
 inv-memory	2	2			s594d31f6e312	
 inv-options	3	2				
 inv-parallel	1	0				
-inv-position	1	0			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,seb7b5cd3290f	
+inv-position	1	0			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,seb7b5cd3290f	
 inv-prefetch	4	0				
 inv-probe	5	3			s1c48ab3d1438,s594d31f6e312,scadb8369c9fc	
-inv-record	1	4		scadb8369c9fc	s1a26631c4244,s1c48ab3d1438,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,seb7b5cd3290f	
+inv-record	1	4		scadb8369c9fc	s1a26631c4244,s1c48ab3d1438,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,seb7b5cd3290f	
 inv-sort	3	8		s594d31f6e312	s1c48ab3d1438,sb08d27ce0eb9	
 inv-state	9	10			s594d31f6e312	
 inv-test-hash	3	0				
@@ -1950,7 +2191,7 @@ iw-dv-schema	2	4			s036ec0da641c,s1331344fa318,s2ac02a6743b0,s4c170a1fb0ac,s55d7
 iw-dv-sorted	7	0			s49e6e3993074,sec51d95ee94f	s55d7c39b40fe
 iw-dv-sorted-numeric	9	0	s036ec0da641c			s55d7c39b40fe
 iw-dv-sorted-set	10	0		s5428d2e07790,sb08d27ce0eb9	s3a7207642c95,s49e6e3993074	
-iw-fast-inversion	3	2			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s69f18ad786bb,s6edd9ed9c8ff,seb7b5cd3290f	s920d2985daf5,sbb44f2a53f5c,scadb8369c9fc,scc9ee8f3581a
+iw-fast-inversion	3	2			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,s69f18ad786bb,s6edd9ed9c8ff,seb7b5cd3290f	s920d2985daf5,sbb44f2a53f5c,scadb8369c9fc,scc9ee8f3581a
 iw-field-lookup	11	9			sd096d44a5dfb	s7e5114bc7620
 iw-flush	6	3		sb513d061bb44,sbaa287c4111e	s5dd6ec0a1c27,s617ad85d0e6d,sa42fe92101d0,sd7ba215986cb,sf14b9e7defaf	s0551638f0a86,s2ad5fe587c29,s321f9000ddd7,s49e6e3993074,s5428d2e07790,s781da66a3470,sa76236dcc03d,sb4711dd95ff6,sbbdb29e8e6fa,sc7833243a8b6,sde9252893f5b,sffbc70d2a17e
 iw-force-expunge	2	3			s1bfc8b55c3b1,sac3218b6cdce,se90204a045e1	
@@ -1974,8 +2215,8 @@ iw-open	13	6		s50e3f63855b4,sca1b792d2963	s0c82c2021d72,s6c7f993e9ff0,sa3bec2153
 iw-pins	13	4			s47d33bb4dfc5,sda6d1354801b	s0551638f0a86,sdbf31c26e884
 iw-point-flush	14	1		s2ac02a6743b0,s58803e53232f,s8c6a90301b15,sadd65cb32178	s03956c9aecaa,s4fa1dcfa4eaf,sd7ffb66931d3,se4178bcd5c76	sc7833243a8b6
 iw-point-pack	5	1		s2ac02a6743b0	se4178bcd5c76	sadd65cb32178
-iw-postings	6	5		scadb8369c9fc	s16d5f5464532,s1a26631c4244,s1ad6e83adcfd,s1c48ab3d1438,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s69f18ad786bb,s6edd9ed9c8ff,s9391de81cace,seb7b5cd3290f	
-iw-postings-schema	8	10			s036ec0da641c,s1331344fa318,s16d5f5464532,s1a26631c4244,s1ad6e83adcfd,s1c9fa19b9c68,s2054ac6b119c,s2ac02a6743b0,s45be7f3f7a70,s4c170a1fb0ac,s55d7c39b40fe,s594d31f6e312,s5e8e2a881d87,s69f18ad786bb,s6edd9ed9c8ff,s9391de81cace,s9fe3ff61851e,sbbdb29e8e6fa,sc2bb8113a94b,seb7b5cd3290f,sec51d95ee94f,sed7d5d6be588	
+iw-postings	6	5		scadb8369c9fc	s16d5f5464532,s1a26631c4244,s1ad6e83adcfd,s1c48ab3d1438,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,s69f18ad786bb,s6edd9ed9c8ff,s9391de81cace,seb7b5cd3290f	
+iw-postings-schema	8	10			s036ec0da641c,s1331344fa318,s16d5f5464532,s1a26631c4244,s1ad6e83adcfd,s1c9fa19b9c68,s2054ac6b119c,s2ac02a6743b0,s45be7f3f7a70,s4c170a1fb0ac,s55d7c39b40fe,s594d31f6e312,s5e8e2a881d87,s6776d9ca0d9b,s69f18ad786bb,s6edd9ed9c8ff,s9391de81cace,s9fe3ff61851e,sbbdb29e8e6fa,sc2bb8113a94b,seb7b5cd3290f,sec51d95ee94f,sed7d5d6be588	
 iw-ram	11	5			s65d64ff1b4c3,sbf57cd60c19f	s6cba765dab14
 iw-reader-state	12	5		s2ad5fe587c29,s65d64ff1b4c3	sff222ed1a67e	s50e3f63855b4,s6c19b25c40b6,s7fb3233fa63a
 iw-recovery-pruning	3	0				s42875f5090e7,s6a5e60c44a55
@@ -2061,6 +2302,150 @@ ix31-upgrade-merged	1	1			s61a240908c1e
 ix31-upgrader-init	2	4				
 ix31-upgrader-run	1	1				s838ae03ba3ee
 ix31-upgrader-tests	6	0				
+ku43-analysis-chain	0	2				
+ku43-analysis-config	0	4				
+ku43-analysis-normalize	0	2				
+ku43-analysis-reader	0	4				
+ku43-analysis-resources	0	4				
+ku43-attr-base	0	8				
+ku43-attr-inflection	0	11				
+ku43-attr-pos	0	8				
+ku43-attr-reading	0	11				
+ku43-attr-text	0	6				
+ku43-base-increment	0	2				
+ku43-base-stream	0	4				
+ku43-char-instance	0	3				
+ku43-char-kanji	0	4				
+ku43-char-read	0	5				
+ku43-completion-chain	0	2				
+ku43-completion-class	0	8				
+ku43-completion-config	0	3				
+ku43-completion-drain	0	8				
+ku43-completion-keys	0	4				
+ku43-completion-mode	0	2				
+ku43-completion-outputs	0	2				
+ku43-completion-pending	0	11				
+ku43-completion-reader	0	4				
+ku43-completion-roman	0	4				
+ku43-completion-stream	0	6				
+ku43-completion-terms	0	8				
+ku43-cost-instance	0	4				
+ku43-cost-load	0	5				
+ku43-dict-base	0	4				
+ku43-dict-identity	0	5				
+ku43-dict-inflect	0	10				
+ku43-dict-pos	0	4				
+ku43-dict-pronounce	0	5				
+ku43-dict-reading	0	5				
+ku43-dict-trait	0	5				
+ku43-factory-completion	0	4				
+ku43-factory-config	0	5		s4c0d9b28b833		
+ku43-factory-create	0	2	s4c0d9b28b833			
+ku43-factory-iteration	0	4				
+ku43-factory-load	0	4	s4c0d9b28b833			
+ku43-factory-normalize	0	2				
+ku43-factory-pos-args	0	4				
+ku43-factory-pos-create	0	2				
+ku43-factory-pos-load	0	3				
+ku43-factory-reading	0	4				
+ku43-factory-register	1	1			se2f815ed31d4	
+ku43-factory-stem	0	4				
+ku43-info-backing	0	2				
+ku43-info-base	0	3				
+ku43-info-bounds	0	4				
+ku43-info-byte	0	9				
+ku43-info-cost	0	10				
+ku43-info-offsets	0	5				
+ku43-info-pos-table	0	3				
+ku43-info-reading	0	4				
+ku43-info-string	0	3				
+ku43-info-tags	0	6				
+ku43-kata-setup	0	5				
+ku43-kata-stem	0	5				
+ku43-known-access	0	4				
+ku43-known-instance	0	4				
+ku43-known-load	0	6				
+ku43-known-path	0	3				
+ku43-known-word	0	2				
+ku43-mark-detect	0	8				
+ku43-mark-kana	0	4				
+ku43-mark-offset	0	2				
+ku43-mark-reader	0	11				
+ku43-mark-span	0	6				
+ku43-mark-table	0	9				
+ku43-num-arabic	0	8				
+ku43-num-basic	0	2				
+ku43-num-class	0	4				
+ku43-num-cursor	0	7				
+ku43-num-increment	0	4				
+ku43-num-kanji	0	6				
+ku43-num-large	0	4				
+ku43-num-magnitude	0	4				
+ku43-num-medium	0	4				
+ku43-num-new	0	4				
+ku43-num-normalize	0	2				
+ku43-num-separator	0	7				
+ku43-pack	0	7			s4c0d9b28b833	
+ku43-pos	0	4				
+ku43-reading-exec	0	5				
+ku43-reading-setup	0	5				
+ku43-resource-file	0	4				
+ku43-resource-inflate	0	5				
+ku43-romanizer	0	7				
+ku43-test-attrs	0	2				
+ku43-test-char	0	1				
+ku43-test-completion	0	2				
+ku43-test-dict	0	1				
+ku43-test-factory	0	1				
+ku43-test-kata	0	1				
+ku43-test-number	0	1				
+ku43-test-token	0	1				
+ku43-test-tokenizer	0	1				
+ku43-test-translation	0	1				
+ku43-test-unknown	0	1				
+ku43-test-user	0	2				
+ku43-token-display	0	2				
+ku43-token-fields	0	17				
+ku43-token-new	0	3				
+ku43-token-readings	0	4				
+ku43-token-tags	0	8				
+ku43-token-types	0	7				
+ku43-tokenizer-calc	0	3				
+ku43-tokenizer-cost	0	4				
+ku43-tokenizer-emit	0	11				
+ku43-tokenizer-graph	0	4				
+ku43-tokenizer-interface	0	5				
+ku43-tokenizer-loop	0	3				
+ku43-tokenizer-mode	0	2			s4c0d9b28b833	
+ku43-tokenizer-new	0	10				
+ku43-tokenizer-probe	0	7				
+ku43-tokenizer-reset	0	11				
+ku43-translations	0	7				
+ku43-unknown-access	0	6				
+ku43-unknown-instance	0	4				
+ku43-unknown-load	0	7				
+ku43-unknown-lookup	0	2				
+ku43-uppercase-hira	0	6				
+ku43-uppercase-kata	0	6				
+ku43-uppercase-map	0	3				
+ku43-user-access	0	6				
+ku43-user-build	0	4			s4c0d9b28b833	
+ku43-user-cost	0	9				
+ku43-user-find	0	3				
+ku43-user-open	0	5			s4c0d9b28b833	
+ku43-user-parts	0	6			s4c0d9b28b833	
+ku43-user-values	0	7				
+ku43-vit-backtrace	0	4				
+ku43-vit-connection	0	10				
+ku43-vit-dict	0	4				
+ku43-vit-init	0	5				
+ku43-vit-nbest	0	9				
+ku43-vit-penalty	0	5				
+ku43-vit-punctuation	0	2				
+ku43-vit-register	0	3				
+ku43-vit-rescore	0	3				
+ku43-vit-unknown	0	7				
+ku43-vit-word	0	3				
 lang41-ar-norm	0	3				
 lang41-ar-prefix	0	3				
 lang41-ar-stem	0	2				
@@ -2533,6 +2918,37 @@ misc41-wd-stream	0	4
 misc41-wd-tests	0	3				
 misc41-wd-type	0	14				
 misc41-wrapper-tests	0	9				
+mo43-api	0	2				
+mo43-cfsa	0	10				
+mo43-charset	0	6				
+mo43-data	0	6				
+mo43-decode	0	4				
+mo43-dict	0	5				
+mo43-dict-tests	0	6				
+mo43-error-tests	0	1				
+mo43-errors	0	4				
+mo43-factory	0	10				
+mo43-factory-tests	0	1				
+mo43-fast	0	5				
+mo43-fsa-arc	0	8				
+mo43-fsa-guard	0	3				
+mo43-fsa-match	0	3				
+mo43-fsa-read	0	4				
+mo43-fsa5	0	8				
+mo43-lemma	0	5				
+mo43-lemma-tests	0	4				
+mo43-lookup	0	10				
+mo43-meta-tests	0	3				
+mo43-metadata	0	6				
+mo43-pack	0	2				
+mo43-polish	0	6				
+mo43-props	0	5				
+mo43-props-tests	0	3				
+mo43-register	0	1				
+mo43-tags	0	7				
+mo43-uk-index	0	2				
+mo43-uk-init	0	9				
+mo43-uk-reader	0	3				
 moflush-cfs	6	0			s61a240908c1e	s0659ef6f2979
 moflush-delegate	10	0			s61a240908c1e	s0659ef6f2979
 moflush-deletes	4	0			s61a240908c1e	s0659ef6f2979
@@ -2583,7 +2999,7 @@ morph42-fst-reverse	0	7
 morph42-fst-start	0	2				
 morph42-fst-table	0	4				
 morph42-fst-transition	0	4			s5ef90bfdb7b9,saab4e549dfaa	
-morph42-fst-user	0	3				
+morph42-fst-user	0	3			s4c0d9b28b833	
 morph42-fst-var	0	7			se43cacb37031	
 morph42-graph-best	0	4				
 morph42-graph-frame	0	6				
@@ -3228,11 +3644,312 @@ mwrite-sort-validation	1	0
 mwrite-stored	3	0		s5efcd79316d7,sbc3b502dbad4	sd096d44a5dfb,sd8e4085dc70b	
 mwrite-term-vectors	3	0		sbc3b502dbad4	saa4568cbc808,scb0fc36b21ff,sd8e4085dc70b,sff1c2f581918	
 mwrite-vector-files	3	0		sbc3b502dbad4	s3280d5834305,s9a58dc10b090,se35f9f8688b9	
+nlp43-chunk-factory	0	8				
+nlp43-chunk-features	0	2				
+nlp43-chunk-model	0	6				
+nlp43-dict-clusters	0	3				
+nlp43-dict-index	0	6				
+nlp43-dict-lemma	0	4				
+nlp43-dict-lines	0	1				
+nlp43-dict-pos	0	3				
+nlp43-dict-tests	0	5				
+nlp43-dict-xml	0	4				
+nlp43-factory-errors	0	6				
+nlp43-features-args	0	9				
+nlp43-features-build	0	4				
+nlp43-features-prior	0	3				
+nlp43-features-resource	0	5				
+nlp43-features-run	0	4				
+nlp43-features-tests	0	1				
+nlp43-features-text	0	8				
+nlp43-features-token	0	4				
+nlp43-lemma-context	0	2				
+nlp43-lemma-edit	0	2				
+nlp43-lemma-factory	0	9				
+nlp43-lemma-input-access	0	2				
+nlp43-lemma-model	0	5				
+nlp43-lemma-op	0	4				
+nlp43-lemma-replay	0	5				
+nlp43-lemma-sentence	0	4				
+nlp43-lemma-tests	0	2				
+nlp43-ml-beam	0	6				
+nlp43-ml-eval	0	2				
+nlp43-ml-hash	0	5				
+nlp43-ml-model	0	7				
+nlp43-ml-order	0	6				
+nlp43-ml-reader	0	9				
+nlp43-model-access	0	9				
+nlp43-model-artifact	0	7				
+nlp43-model-component	0	4				
+nlp43-model-validate	0	5				
+nlp43-model-version	0	2				
+nlp43-ner-codec	0	5				
+nlp43-ner-context	0	3				
+nlp43-ner-load	0	2				
+nlp43-ner-model	0	5				
+nlp43-ner-op	0	6				
+nlp43-ner-predict	0	6				
+nlp43-ner-tests	0	6				
+nlp43-pos-cache	0	3				
+nlp43-pos-context	0	3				
+nlp43-pos-factory	0	8				
+nlp43-pos-format	0	4				
+nlp43-pos-load	0	2				
+nlp43-pos-native	0	1				
+nlp43-pos-predict	0	3				
+nlp43-pos-tests	0	1				
+nlp43-properties-parse	0	3				
+nlp43-properties-read	0	4				
+nlp43-properties-tests	0	1				
+nlp43-registration	0	1				
+nlp43-sentence-break	0	6				
+nlp43-sentence-buffer	0	7				
+nlp43-sentence-iterator	0	11				
+nlp43-sentence-model	0	6				
+nlp43-tag-assign	0	4				
+nlp43-tag-chunks	0	5				
+nlp43-tag-input	0	5				
+nlp43-tag-input-access	0	2				
+nlp43-tag-pos	0	5				
+nlp43-tag-replay	0	7				
+nlp43-text-char	0	8				
+nlp43-text-string	0	5				
+nlp43-text-tests	0	1				
+nlp43-text-units	0	5				
+nlp43-token-boundary	0	4				
+nlp43-token-context	0	2				
+nlp43-token-factory	0	10				
+nlp43-token-lifecycle	0	4				
+nlp43-token-model	0	6				
+nlp43-word-spans	0	4				
+nlp43-xml-content	0	3				
+nlp43-xml-syntax	0	9				
+nlp43-xml-tests	0	3				
+nlp43-xml-tree	0	5				
+nlp43-zip-content	0	4				
+nlp43-zip-reader	0	7				
+nlp43-zip-tests	0	4				
+no43-analyzer-chain	0	2				
+no43-analyzer-new	0	4				
+no43-analyzer-normalize	0	2				
+no43-attr-class	0	3				
+no43-attr-clear	0	4				
+no43-attr-format	0	5				
+no43-attr-pos	0	12				
+no43-attr-reading	0	5				
+no43-attr-tests	0	2				
+no43-char-common	0	7				
+no43-char-instance	0	4				
+no43-char-korean	0	8				
+no43-char-tests	0	1				
+no43-cost-instance	0	4				
+no43-cost-load	0	5				
+no43-dict-id	0	1				
+no43-dict-load	0	5				
+no43-dict-morph	0	5				
+no43-dict-parts	0	6				
+no43-dict-pos	0	12				
+no43-dict-reading	0	5				
+no43-dict-type	0	5				
+no43-factory-base	0	3	s4c0d9b28b833			
+no43-factory-config	0	2	s4c0d9b28b833			
+no43-factory-create	0	2	s4c0d9b28b833			
+no43-factory-decode	0	4	s4c0d9b28b833			
+no43-factory-number	0	4				
+no43-factory-pos	0	4				
+no43-factory-reading	0	4				
+no43-factory-register	0	1				
+no43-factory-tests	0	1				
+no43-info-api	0	4				
+no43-info-bin	0	3				
+no43-info-check	0	16				
+no43-info-dir	0	2				
+no43-info-fused	0	4				
+no43-info-ids	0	9				
+no43-info-instance	0	4				
+no43-info-open	0	7				
+no43-info-parts	0	3				
+no43-info-read	0	3				
+no43-info-reading	0	6				
+no43-info-tag	0	8				
+no43-mode	0	2			s4c0d9b28b833	
+no43-num-arabic	0	8				
+no43-num-cursor	0	7				
+no43-num-hangul	0	6				
+no43-num-init	0	5				
+no43-num-large	0	4				
+no43-num-medium	0	4				
+no43-num-parse	0	2				
+no43-num-power	0	4				
+no43-num-print	0	2				
+no43-num-punct	0	7				
+no43-num-reset	0	2				
+no43-num-step	0	2				
+no43-num-tests	0	1				
+no43-num-token	0	4				
+no43-pack	0	2				
+no43-punct	0	3				
+no43-reading-init	0	5				
+no43-reading-step	0	2				
+no43-scripts	0	4				
+no43-stop-init	0	4				
+no43-stop-predicate	0	4				
+no43-tag	0	6				
+no43-tag-resolve	0	4				
+no43-tag-tests	0	2				
+no43-token-base	0	20				
+no43-token-debug	0	3				
+no43-token-known	0	4				
+no43-token-parts	0	5				
+no43-token-pos	0	12				
+no43-token-read	0	4				
+no43-token-split	0	5				
+no43-token-tests	0	1				
+no43-tokenizer-dot	0	3				
+no43-tokenizer-dot-read	0	2				
+no43-tokenizer-life	0	12				
+no43-tokenizer-new	0	5				
+no43-tokenizer-step	0	9				
+no43-tokenizer-view	0	7				
+no43-tokenizer-wire	0	4				
+no43-type	0	5				
+no43-unk-instance	0	4				
+no43-unk-lookup	0	2				
+no43-unk-morph	0	4				
+no43-unk-read	0	7				
+no43-user-api	0	4				
+no43-user-build	0	4			s4c0d9b28b833	
+no43-user-cost	0	9				
+no43-user-lookup	0	5				
+no43-user-parts	0	3				
+no43-user-pos	0	3				
+no43-user-tests	0	2				
+no43-user-text	0	8			s4c0d9b28b833	
+no43-vit-backtrace	0	4				
+no43-vit-connect	0	10				
+no43-vit-dict	0	4				
+no43-vit-index	0	1				
+no43-vit-init	0	2				
+no43-vit-known	0	3				
+no43-vit-space	0	3				
+no43-vit-unknown	0	5				
 norm-lookup	20	0		s7354f04ed632,s9f3c7b8273b0		s89594674a0b0
 norm-open	7	0	s2541774bd591		s50d848fc90ba	s89594674a0b0
 norm-sentinels	5	0		s89594674a0b0	s2541774bd591,s9f3c7b8273b0,scb5906ff0184	
 norm-write	10	0		s2541774bd591,s89594674a0b0,scb5906ff0184		
 norm33-installed	1	2		s89594674a0b0		
+norm43-byte-cursor	0	8				
+norm43-byte-value	0	4				
+norm43-byte-walk	0	4				
+norm43-case-conditional	0	5				
+norm43-case-context	0	2				
+norm43-case-data	0	4				
+norm43-case-fold	0	2				
+norm43-case-locale	0	1				
+norm43-case-lower	0	1				
+norm43-case-slot	0	7				
+norm43-case-tests	0	7				
+norm43-case-type	0	5				
+norm43-case-upper	0	3				
+norm43-chars-cursor	0	8				
+norm43-chars-save	0	2				
+norm43-chars-supp	0	2				
+norm43-chars-value	0	6				
+norm43-chars-walk	0	4				
+norm43-cp-index	0	5				
+norm43-cp-load	0	3				
+norm43-cp-read	0	4				
+norm43-cp-tests	0	4				
+norm43-cp-width	0	2				
+norm43-impl-after	0	3				
+norm43-impl-before	0	3				
+norm43-impl-cc	0	6				
+norm43-impl-comp-boundary	0	5				
+norm43-impl-compose	0	4				
+norm43-impl-decomp-boundary	0	7				
+norm43-impl-decompose	0	4				
+norm43-impl-decomposition	0	2				
+norm43-impl-extra	0	3				
+norm43-impl-fcd	0	2				
+norm43-impl-fcd-find	0	3				
+norm43-impl-fcd-inert	0	1				
+norm43-impl-fcd-value	0	4				
+norm43-impl-find	0	2				
+norm43-impl-hangul	0	6				
+norm43-impl-lists	0	2				
+norm43-impl-map	0	4				
+norm43-impl-quick	0	3				
+norm43-impl-quick-compose	0	3				
+norm43-impl-read	0	1				
+norm43-impl-recompose	0	3				
+norm43-impl-short	0	2				
+norm43-impl-status	0	9				
+norm43-impl-tests	0	3				
+norm43-impl-trie	0	2				
+norm43-name-data	0	6				
+norm43-name-lookup	0	1				
+norm43-name-special	0	3				
+norm43-name-tests	0	1				
+norm43-norm-append	0	4				
+norm43-norm-ascii	0	4				
+norm43-norm-boundary	0	5				
+norm43-norm-check	0	3				
+norm43-norm-data	0	1				
+norm43-norm-filter	0	4				
+norm43-norm-fold	0	3				
+norm43-norm-inert	0	1				
+norm43-norm-modes	0	7				
+norm43-norm-noop	0	1				
+norm43-norm-output	0	4				
+norm43-norm-point	0	4				
+norm43-norm-share	0	6				
+norm43-norm-span	0	5				
+norm43-prop-alias	0	5			sb0196030c3e9	
+norm43-prop-category	0	2				
+norm43-prop-data	0	3				
+norm43-prop-extensions	0	4				
+norm43-prop-name	0	3				
+norm43-prop-script	0	2				
+norm43-prop-space	0	1				
+norm43-prop-table	0	5				
+norm43-prop-tests	0	3				
+norm43-prop-value	0	3				
+norm43-reader	0	8				
+norm43-reader-endian	0	8				
+norm43-reader-header	0	1				
+norm43-reader-tests	0	4				
+norm43-reorder-append	0	3				
+norm43-reorder-edit	0	3				
+norm43-reorder-init	0	5				
+norm43-reorder-iter	0	3				
+norm43-reorder-zero	0	4				
+norm43-set-add	0	6				
+norm43-set-algebra	0	6				
+norm43-set-cursor	0	9				
+norm43-set-escape	0	2				
+norm43-set-index	0	1				
+norm43-set-intersect	0	2				
+norm43-set-lookup	0	2				
+norm43-set-new	0	6				
+norm43-set-parse	0	6				
+norm43-set-pattern	0	2				
+norm43-set-probe	0	3				
+norm43-set-prop	0	2				
+norm43-set-read	0	3				
+norm43-set-size	0	8				
+norm43-set-space	0	3				
+norm43-set-span	0	5				
+norm43-set-symbol	0	3				
+norm43-set-value	0	4				
+norm43-trie-result	0	2				
+norm43-trie-tests	0	4				
+norm43-trie2-load	0	5				
+norm43-trie2-read	0	4				
+norm43-trie2-tests	0	5				
+norm43-units-convert	0	3				
+norm43-units-decode	0	8				
+norm43-units-encode	0	2				
+norm43-units-tests	0	2				
 normsink-api	5	0	s89594674a0b0			s2541774bd591
 normsink-op	2	1	s89594674a0b0			s2541774bd591
 normsink-tests	8	0				
@@ -3309,7 +4026,7 @@ own42-html-init	0	6
 own42-html-lexer	0	11				
 own42-html-reader	0	10				
 own42-html-text	0	13				
-own42-keyword	0	18				
+own42-keyword	0	18				s6776d9ca0d9b
 own42-keyword-tests	0	1				
 own42-lines	0	5		s36445f6ca982		
 own42-mail-chain	0	11				
@@ -3460,6 +4177,60 @@ ph38-text-store-errors	2	1
 ph38-text-updates	9	0		s73b85ed7e687	s63cdc7ca6061,s93efd53e6d1f,sa213d763ecc8,sa71e1cd3986a,sdf51bb28c605	
 ph38-tv-offsets	1	2				
 ph38-tv-read	4	0			sf4f7125b2b0e	
+ph43-bm	0	9				
+ph43-bm-config	0	7				
+ph43-bm-context	0	7				
+ph43-bm-engine	0	9				
+ph43-bm-factory	0	6				
+ph43-bm-final	0	4				
+ph43-bm-langset	0	14				
+ph43-bm-parser	0	6				
+ph43-bm-phonemes	0	7				
+ph43-caver	0	11				
+ph43-caver-tests	0	1				
+ph43-cologne	0	3				
+ph43-cologne-tests	0	1				
+ph43-daitch	0	6				
+ph43-dm-branches	0	9				
+ph43-dm-factory	0	6				
+ph43-dm-parse	0	7				
+ph43-dm-tests	0	2				
+ph43-double	0	6				
+ph43-double-context	0	6				
+ph43-double-engine	0	6				
+ph43-double-factory	0	6				
+ph43-double-letters	0	18				
+ph43-double-result	0	6				
+ph43-double-tests	0	2				
+ph43-double-text	0	9				
+ph43-encoder	0	8				
+ph43-encoder-tests	0	1				
+ph43-engine-tests	0	2				
+ph43-err-tests	0	1				
+ph43-error	0	6				
+ph43-factory-tests	0	3				
+ph43-generic	0	14				
+ph43-guess	0	5				
+ph43-guess-tests	0	1				
+ph43-java-string	0	6				
+ph43-java-tests	0	5				
+ph43-java-unit	0	9				
+ph43-langset-tests	0	2				
+ph43-meta-tests	0	2				
+ph43-metaphone	0	11				
+ph43-ny	0	8				
+ph43-ny-tests	0	1				
+ph43-phonetic	0	4				
+ph43-rating	0	6				
+ph43-rating-tests	0	1				
+ph43-refined	0	5				
+ph43-register	0	1				
+ph43-resource	0	2				
+ph43-resource-tests	0	1				
+ph43-rule-tests	0	3				
+ph43-sound-tests	0	3				
+ph43-soundex	0	9				
+ph43-stream-tests	0	1				
 phr37-align	14	0			sb1548788f6eb	
 phr37-confirm	6	0				
 phr37-construct	4	0				
@@ -4394,6 +5165,105 @@ sortview-vector-ords	12	0	se81d9ade800b	sad4d8ab600d7,sb5394cbf4dca	s6b7a48e004e
 sortview-vector-source	4	0	sb5394cbf4dca,se81d9ade800b			sad4d8ab600d7,sbcd375058024
 sortview-visit	10	0	sdf175675abb7		s7d5b84f6197e	sb5394cbf4dca
 sortview-wrap	5	0	s5b5f7979dd1c	s72806234d328,sf13068c2c776		s617ab54e9dae
+ss43-bi-edges	0	1				
+ss43-bi-index	0	8				
+ss43-bi-new	0	2				
+ss43-bi-path	0	1				
+ss43-bi-test	0	1				
+ss43-bigram-count	0	2				
+ss43-bigram-default	0	4				
+ss43-bigram-probe	0	3				
+ss43-bigram-read	0	2				
+ss43-bigram-reuse	0	2				
+ss43-bigram-tests	0	3				
+ss43-cn-args	1	4			s602623ea11ee,s7c814a7dbb3d	
+ss43-cn-chain	0	4				
+ss43-cn-check	0	2				
+ss43-cn-config	0	8				
+ss43-cn-create	0	2				
+ss43-cn-emit	0	4				
+ss43-cn-error	0	3				
+ss43-cn-error-test	0	1				
+ss43-cn-ftest	0	1				
+ss43-cn-pack	0	3				
+ss43-cn-reg	2	1			se2f815ed31d4	
+ss43-cn-require	0	1				
+ss43-cn-sentence	0	2				
+ss43-cn-tcheck	0	2				
+ss43-cn-tokenizer	0	3				
+ss43-convert	0	2				
+ss43-diff	0	2				
+ss43-diff-test	0	3				
+ss43-eg-cell	0	6				
+ss43-eg-compose	0	3				
+ss43-eg-fields	0	6				
+ss43-eg-kind	0	2				
+ss43-eg-last	0	6				
+ss43-eg-layers	0	3				
+ss43-eg-length	0	2				
+ss43-eg-multi	0	3				
+ss43-eg-query	0	3				
+ss43-eg-read	0	8				
+ss43-eg-row	0	3				
+ss43-eg-skip	0	2				
+ss43-eg-trie	0	2				
+ss43-eg-utf	0	3				
+ss43-hash-more	0	3				
+ss43-hash-one	0	2				
+ss43-hash-probe	0	3				
+ss43-hash-seq	0	3				
+ss43-hash-step	0	3				
+ss43-hash-test	0	1				
+ss43-hmm-graph	0	4				
+ss43-hmm-new	0	3				
+ss43-hmm-select	0	2				
+ss43-norm-test	0	2				
+ss43-normalize	0	2				
+ss43-obj-class	0	3				
+ss43-obj-cursor	0	5				
+ss43-obj-error	0	5				
+ss43-obj-lookup	0	3				
+ss43-obj-read	0	3				
+ss43-obj-ref	0	2				
+ss43-obj-test	0	3				
+ss43-pl-args	1	4			s602623ea11ee,s7c814a7dbb3d	
+ss43-pl-atest	0	2				
+ss43-pl-chain	0	4				
+ss43-pl-check	0	1				
+ss43-pl-config	0	6				
+ss43-pl-create	0	2				
+ss43-pl-error	0	3				
+ss43-pl-error-test	0	1				
+ss43-pl-filter	0	3				
+ss43-pl-ftest	0	1				
+ss43-pl-increment	0	1				
+ss43-pl-input	0	3				
+ss43-pl-pack	0	3				
+ss43-pl-reg	2	1			se2f815ed31d4	
+ss43-pl-require	0	1				
+ss43-pl-stem	0	1				
+ss43-pl-stem-test	0	3				
+ss43-pl-stemmer	0	6				
+ss43-pl-stop	0	4				
+ss43-pl-table	0	2				
+ss43-seg-add	0	2				
+ss43-seg-index	0	2				
+ss43-seg-list	0	3				
+ss43-seg-start	0	8				
+ss43-seg-test	0	1				
+ss43-sentence	0	3				
+ss43-sentence-test	0	1				
+ss43-token	0	2				
+ss43-util-compare	0	4				
+ss43-util-tests	0	4				
+ss43-util-type	0	2				
+ss43-word-default	0	4				
+ss43-word-find	0	3				
+ss43-word-freq	0	4				
+ss43-word-prefix	0	3				
+ss43-word-read	0	4				
+ss43-word-slot	0	6				
+ss43-word-tests	0	4				
 st-si-name	7	0		sb3e3589e248f	s602623ea11ee,s74ac1e622249,sb5bd46d7b46d,sb6fe0d49e206	
 st-si-read	5	0	sb3e3589e248f	s602623ea11ee		
 st-si-write	4	0	sb3e3589e248f			
@@ -4760,7 +5630,7 @@ tok41-walk-stream	0	7
 tok41-window	0	8				
 tok41-wn-parse	0	10				
 tok41-wn-tests	0	3				
-tok41-wrapper	0	13				
+tok41-wrapper	0	13				s6776d9ca0d9b
 tok41-ws	0	6				
 try-delete	3	3		s00d0c72058d8,s5bb5d32701f3,s6e6d1a09a8d9	sdd864a948880,sf55991fe13f9	s86579c92c1ae
 try-dv	3	3		s7aed5c0da4ac	s6257186cb5cf,sca65bf40b2ff	s32bb3543f3bc,s5bb5d32701f3

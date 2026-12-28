@@ -1,4 +1,161 @@
 file	unresolved	prior_unresolved	functions
+R8768a9c69f			core43-coll-tests,core43-collator,core43-key,core43-key-analyzer,core43-key-field
+R1a2650e70d			core43-char-factory,core43-config,core43-factory-tests,core43-fold-factory,core43-registry,core43-rules,core43-tailor,core43-term-factory,core43-token-factory,core43-trans-factory
+Rf593075e91			core43-fold,core43-fold-tests
+R3ba248c305			norm43-reader,norm43-reader-endian,norm43-reader-header,norm43-reader-tests
+Re921086e35			br43-engine-break,br43-engine-choices,br43-engine-cjk-cut,br43-engine-cjk-init,br43-engine-deque,br43-engine-ends,br43-engine-kana,br43-engine-list,br43-engine-load,br43-engine-mark,br43-engine-match,br43-engine-norm,br43-engine-sea-cut,br43-engine-sea-init,br43-engine-tests
+Rcb141184a9			br43-char-check,br43-char-code,br43-char-dict,br43-char-index,br43-char-set,br43-char-step,br43-char-view
+R5a77758ea3			norm43-cp-index,norm43-cp-load,norm43-cp-read,norm43-cp-tests,norm43-cp-width
+R3a7c01595c			ct43-ce-basic,ct43-ce-long,ct43-ce-offset,ct43-ce-payload,ct43-ce-tags,ct43-ce-unassigned,ct43-test-ce
+R1a3871122c			ct43-collator-cache,ct43-collator-case,ct43-collator-doc-key,ct43-collator-errors,ct43-collator-instance,ct43-collator-key,ct43-collator-locale,ct43-collator-options,ct43-collator-reuse,ct43-collator-root,ct43-collator-rules,ct43-collator-strength,ct43-collator-units,ct43-collator-variable,ct43-test-collator
+Ra779d6d3d5			ct43-data-context,ct43-data-errors,ct43-data-load,ct43-data-reorder,ct43-data-script,ct43-data-weights
+R8cd68bad62			ct43-fcd-class,ct43-fcd-tibetan,ct43-test-fcd
+Rba720fecb4			ct43-iter-contract,ct43-iter-direction,ct43-iter-expand,ct43-iter-input,ct43-iter-next,ct43-iter-numeric,ct43-iter-offset,ct43-iter-prefix,ct43-iter-replay,ct43-iter-segment,ct43-iter-skip,ct43-iter-skip-match,ct43-iter-state
+Re97a987c60			ct43-key-bocsu,ct43-key-level,ct43-key-sort,ct43-test-keys
+R107f12f826			ct43-locale-keywords,ct43-locale-name,ct43-locale-parts,ct43-locale-token,ct43-test-locale
+R9a761afbc4			ct43-res-bundle,ct43-res-chain,ct43-res-pack,ct43-res-payload,ct43-res-reader,ct43-res-tables,ct43-test-res
+R89368a22b3			ct43-settings-case,ct43-settings-fast,ct43-settings-init,ct43-settings-primary,ct43-settings-reorder,ct43-settings-strength,ct43-settings-variable,ct43-test-settings
+R8e36e5637f			norm43-norm-append,norm43-norm-ascii,norm43-norm-boundary,norm43-norm-check,norm43-norm-data,norm43-norm-filter,norm43-norm-fold,norm43-norm-inert,norm43-norm-modes,norm43-norm-noop,norm43-norm-output,norm43-norm-point,norm43-norm-share,norm43-norm-span
+R6ce24ceeee			norm43-impl-after,norm43-impl-before,norm43-impl-cc,norm43-impl-comp-boundary,norm43-impl-compose,norm43-impl-decomp-boundary,norm43-impl-decompose,norm43-impl-decomposition,norm43-impl-extra,norm43-impl-fcd,norm43-impl-fcd-find,norm43-impl-fcd-inert,norm43-impl-fcd-value,norm43-impl-find,norm43-impl-hangul,norm43-impl-lists,norm43-impl-map,norm43-impl-quick,norm43-impl-quick-compose,norm43-impl-read,norm43-impl-recompose,norm43-impl-short,norm43-impl-status,norm43-impl-tests,norm43-impl-trie,norm43-reorder-append,norm43-reorder-edit,norm43-reorder-init,norm43-reorder-iter,norm43-reorder-zero
+R3f94d34790			br43-rb-cache,br43-rb-construct,br43-rb-data,br43-rb-dcache,br43-rb-dfill,br43-rb-fill,br43-rb-move,br43-rb-run,br43-rb-shared,br43-rb-status,br43-rb-tests,br43-rb-text,br43-rb-vector
+R5c8bb41570			br43-compile-init,br43-compile-run
+R1076cc20cc			br43-node-clone,br43-node-find,br43-node-new,br43-node-set,br43-node-test,br43-node-vars
+R315184aba8			br43-parse-row,br43-parse-test
+R239dd597e5			br43-scan-action,br43-scan-char,br43-scan-end,br43-scan-error,br43-scan-id,br43-scan-init,br43-scan-parse,br43-scan-set,br43-scan-stack,br43-scan-symbol
+Rbb359b1f38			br43-set-add,br43-set-build,br43-set-split
+R0999b604ff			br43-table-accept,br43-table-chain,br43-table-export,br43-table-init,br43-table-look,br43-table-states,br43-table-status,br43-table-tests,br43-table-tree
+Rad6292ca3a			br43-data-load,br43-data-lookup,br43-data-map,br43-data-table,br43-data-trie
+R6185787015			ct43-id-compound,ct43-id-inverse,ct43-id-lex,ct43-id-spec,ct43-id-stv,ct43-test-id
+R5616a003b3			ct43-replace-copy,ct43-replace-edit,ct43-replace-scalar,ct43-test-transform,ct43-transform-any,ct43-transform-bitmap,ct43-transform-break,ct43-transform-case,ct43-transform-dispatch,ct43-transform-filter,ct43-transform-instance,ct43-transform-inverse,ct43-transform-meta,ct43-transform-normal,ct43-transform-range,ct43-transform-rules,ct43-transform-script,ct43-transform-source,ct43-transform-width
+R7185a438bf			ct43-parse-block,ct43-parse-check,ct43-parse-errors,ct43-parse-pragma,ct43-parse-ref,ct43-parse-sections,ct43-parse-segment,ct43-parse-set,ct43-test-parser
+R18dd05fc48			ct43-registry-build,ct43-registry-create,ct43-registry-lookup,ct43-registry-map,ct43-registry-resolve,ct43-registry-rules,ct43-registry-spec,ct43-registry-state,ct43-test-registry
+Rcac65e4e57			ct43-rules-construct,ct43-rules-freeze,ct43-rules-index,ct43-rules-match,ct43-rules-replace,ct43-rules-run,ct43-rules-set,ct43-rules-source,ct43-rules-state,ct43-rules-string,ct43-rules-var
+Rcda87ae9d7			norm43-trie2-load,norm43-trie2-read,norm43-trie2-tests
+Re087322eab			norm43-byte-cursor,norm43-byte-value,norm43-byte-walk,norm43-chars-cursor,norm43-chars-save,norm43-chars-supp,norm43-chars-value,norm43-chars-walk,norm43-trie-result,norm43-trie-tests
+Rab82442513			norm43-case-conditional,norm43-case-context,norm43-case-data,norm43-case-fold,norm43-case-locale,norm43-case-lower,norm43-case-slot,norm43-case-tests,norm43-case-type,norm43-case-upper
+R00319eb436			norm43-name-data,norm43-name-lookup,norm43-name-special,norm43-name-tests
+R2d76562952			norm43-set-add,norm43-set-algebra,norm43-set-cursor,norm43-set-escape,norm43-set-index,norm43-set-intersect,norm43-set-lookup,norm43-set-new,norm43-set-parse,norm43-set-pattern,norm43-set-probe,norm43-set-prop,norm43-set-read,norm43-set-size,norm43-set-space,norm43-set-span,norm43-set-symbol,norm43-set-value
+R273d4e1d56			norm43-prop-alias,norm43-prop-category,norm43-prop-data,norm43-prop-extensions,norm43-prop-name,norm43-prop-script,norm43-prop-space,norm43-prop-table,norm43-prop-tests,norm43-prop-value
+R1a1c2ad015			norm43-units-convert,norm43-units-decode,norm43-units-encode,norm43-units-tests
+R0dff2df01b			core43-error,core43-error-tests
+R7a793742bb			core43-char-boundary,core43-char-output,core43-char-read,core43-char-tests
+R1f4e082eac			core43-norm-tests,core43-normalizer
+Rc1f25cf555			core43-break,core43-emoji
+Rc1a02780b0			core43-composite,core43-composite-next
+R7b929977cd			core43-config-tests,core43-contract,core43-data,core43-dispatch
+R5e76a01a4a			core43-script-init,core43-script-split,core43-script-tests
+Ra77b9419fb			core43-thai,core43-thai-tests
+R9779c57f75			core43-lifecycle,core43-token,core43-token-init,core43-token-tests,core43-window
+Re28e2dfda6			core43-attr,core43-attr-tests
+Rfb788cbddc			core43-transform,core43-transform-tests
+R98f307db1f			ku43-analysis-chain,ku43-analysis-config,ku43-analysis-normalize,ku43-analysis-reader,ku43-analysis-resources,ku43-completion-chain,ku43-completion-config,ku43-completion-reader
+R595a98856c			ku43-attr-base,ku43-attr-inflection,ku43-attr-pos,ku43-attr-reading,ku43-attr-text,ku43-test-attrs
+Rf94b0cd883			ku43-base-increment,ku43-base-stream
+R7cfb2ed57e			ku43-completion-class,ku43-completion-drain,ku43-completion-keys,ku43-completion-mode,ku43-completion-outputs,ku43-completion-pending,ku43-completion-roman,ku43-completion-stream,ku43-completion-terms,ku43-test-completion
+Ra4f9d94b63			ku43-char-instance,ku43-char-kanji,ku43-char-read,ku43-test-char
+R7f4eda83be			ku43-cost-instance,ku43-cost-load
+Ra83cb08ee0			ku43-dict-base,ku43-dict-identity,ku43-dict-inflect,ku43-dict-pos,ku43-dict-pronounce,ku43-dict-reading,ku43-dict-trait,ku43-resource-file,ku43-resource-inflate,ku43-test-dict
+R9d154c6a88			ku43-romanizer,ku43-test-translation,ku43-translations
+R5de954f621			ku43-info-backing,ku43-info-base,ku43-info-bounds,ku43-info-byte,ku43-info-cost,ku43-info-offsets,ku43-info-pos-table,ku43-info-reading,ku43-info-string,ku43-info-tags,ku43-known-access,ku43-known-instance,ku43-known-load,ku43-known-path,ku43-known-word
+R61fb06a95b			ku43-test-unknown,ku43-unknown-access,ku43-unknown-instance,ku43-unknown-load,ku43-unknown-lookup
+R11d415025e			ku43-test-user,ku43-user-access,ku43-user-build,ku43-user-cost,ku43-user-find,ku43-user-open,ku43-user-parts,ku43-user-values
+R12f264afab			ku43-factory-completion,ku43-factory-config,ku43-factory-create,ku43-factory-iteration,ku43-factory-load,ku43-factory-normalize,ku43-factory-pos-args,ku43-factory-pos-create,ku43-factory-pos-load,ku43-factory-reading,ku43-factory-register,ku43-factory-stem,ku43-test-factory
+R4f3bd4bcda			ku43-mark-detect,ku43-mark-kana,ku43-mark-offset,ku43-mark-reader,ku43-mark-span,ku43-mark-table
+R12f569e02c			ku43-kata-setup,ku43-kata-stem,ku43-test-kata
+R4296565fc7			ku43-num-arabic,ku43-num-basic,ku43-num-class,ku43-num-cursor,ku43-num-increment,ku43-num-kanji,ku43-num-large,ku43-num-magnitude,ku43-num-medium,ku43-num-new,ku43-num-normalize,ku43-num-separator,ku43-test-number
+R987ebb7a1e			ku43-pack
+R6861072479			ku43-pos
+Rb8f2402bc8			ku43-reading-exec,ku43-reading-setup
+R08af379b89			ku43-test-token,ku43-token-display,ku43-token-fields,ku43-token-new,ku43-token-readings,ku43-token-tags,ku43-token-types
+R1c332996e2			ku43-test-tokenizer,ku43-tokenizer-calc,ku43-tokenizer-cost,ku43-tokenizer-emit,ku43-tokenizer-graph,ku43-tokenizer-interface,ku43-tokenizer-loop,ku43-tokenizer-mode,ku43-tokenizer-new,ku43-tokenizer-probe,ku43-tokenizer-reset
+Rb9b13e4a4f			ku43-uppercase-hira,ku43-uppercase-kata,ku43-uppercase-map
+R568617f729			ku43-vit-backtrace,ku43-vit-connection,ku43-vit-dict,ku43-vit-init,ku43-vit-nbest,ku43-vit-penalty,ku43-vit-punctuation,ku43-vit-register,ku43-vit-rescore,ku43-vit-unknown,ku43-vit-word
+R56b9b9041d			mo43-data,mo43-polish,mo43-uk-index,mo43-uk-init,mo43-uk-reader
+R6cb2e0b49b			mo43-api,mo43-decode,mo43-dict,mo43-dict-tests,mo43-fast
+Rebb64501b4			mo43-factory,mo43-factory-tests,mo43-register
+R75ebf50486			mo43-lemma,mo43-lemma-tests,mo43-lookup,mo43-tags
+Rdfc397ca97			mo43-cfsa,mo43-fsa-arc,mo43-fsa-guard,mo43-fsa-match,mo43-fsa-read,mo43-fsa5
+R273fb06eb1			mo43-error-tests,mo43-errors
+R564117aaad			mo43-charset,mo43-meta-tests,mo43-metadata
+R58ddeb161c			mo43-pack
+R9370b0a3d2			mo43-props,mo43-props-tests
+R747cb49dff			no43-analyzer-chain,no43-analyzer-new,no43-analyzer-normalize
+Rf7b72788aa			no43-attr-class,no43-attr-clear,no43-attr-format,no43-attr-pos,no43-attr-reading,no43-attr-tests
+R1e7850d996			no43-char-common,no43-char-instance,no43-char-korean,no43-char-tests
+R003a082803			no43-cost-instance,no43-cost-load
+R6703a8e5f7			no43-dict-id,no43-dict-load,no43-dict-morph,no43-dict-parts,no43-dict-pos,no43-dict-reading,no43-dict-type
+R212f67f5d5			no43-info-api,no43-info-bin,no43-info-check,no43-info-dir,no43-info-fused,no43-info-ids,no43-info-instance,no43-info-open,no43-info-parts,no43-info-read,no43-info-reading,no43-info-tag
+R25112b24b7			no43-unk-instance,no43-unk-lookup,no43-unk-morph,no43-unk-read
+R222b322b5b			no43-user-api,no43-user-build,no43-user-cost,no43-user-lookup,no43-user-parts,no43-user-pos,no43-user-tests,no43-user-text
+Rfd3c89df77			no43-factory-base,no43-factory-config,no43-factory-create,no43-factory-decode,no43-factory-number,no43-factory-pos,no43-factory-reading,no43-factory-register,no43-factory-tests
+R1d6c797b3c			no43-num-arabic,no43-num-cursor,no43-num-hangul,no43-num-init,no43-num-large,no43-num-medium,no43-num-parse,no43-num-power,no43-num-print,no43-num-punct,no43-num-reset,no43-num-step,no43-num-tests,no43-num-token
+Rac3509fb4c			no43-pack
+R339daddacc			no43-tag,no43-tag-resolve,no43-tag-tests,no43-type
+R0adb189df5			no43-stop-init,no43-stop-predicate
+Rafcbbb2b3b			no43-reading-init,no43-reading-step
+Rc23f354297			no43-token-base,no43-token-debug,no43-token-known,no43-token-parts,no43-token-pos,no43-token-read,no43-token-split,no43-token-tests
+R26e3fcd250			no43-tokenizer-dot,no43-tokenizer-dot-read,no43-tokenizer-life,no43-tokenizer-new,no43-tokenizer-step,no43-tokenizer-view,no43-tokenizer-wire
+R33e6e55eed			no43-mode,no43-punct,no43-scripts,no43-vit-backtrace,no43-vit-connect,no43-vit-dict,no43-vit-index,no43-vit-init,no43-vit-known,no43-vit-space,no43-vit-unknown
+R3bf27d423e			nlp43-chunk-factory,nlp43-factory-errors,nlp43-lemma-factory,nlp43-ner-load,nlp43-pos-factory,nlp43-registration,nlp43-token-factory
+Rb718f63c0c			nlp43-lemma-input-access,nlp43-lemma-replay,nlp43-lemma-sentence,nlp43-sentence-buffer,nlp43-tag-assign,nlp43-tag-chunks,nlp43-tag-input,nlp43-tag-input-access,nlp43-tag-pos,nlp43-tag-replay
+Ra43144e864			nlp43-lemma-op,nlp43-ner-op
+Rfa3d876304			nlp43-sentence-iterator,nlp43-token-lifecycle,nlp43-word-spans
+R0816ee89b9			nlp43-chunk-features,nlp43-chunk-model
+Rd1bcdb4390			nlp43-dict-clusters,nlp43-dict-index,nlp43-dict-lemma,nlp43-dict-lines,nlp43-dict-pos,nlp43-dict-tests,nlp43-dict-xml
+Ra0fd4d214a			nlp43-features-args,nlp43-features-build,nlp43-features-prior,nlp43-features-resource,nlp43-features-run,nlp43-features-tests,nlp43-features-text,nlp43-features-token
+R464fa79cda			nlp43-lemma-context,nlp43-lemma-edit,nlp43-lemma-model,nlp43-lemma-tests
+R0f8fda8b6c			nlp43-ml-beam,nlp43-ml-eval,nlp43-ml-hash,nlp43-ml-model,nlp43-ml-order,nlp43-ml-reader
+R69f1ccdb46			nlp43-model-access,nlp43-model-artifact,nlp43-model-component,nlp43-model-validate,nlp43-model-version
+R79efb4e008			nlp43-ner-codec,nlp43-ner-context,nlp43-ner-model,nlp43-ner-predict,nlp43-ner-tests
+R7a4606883d			nlp43-pos-cache,nlp43-pos-context,nlp43-pos-format,nlp43-pos-load,nlp43-pos-native,nlp43-pos-predict,nlp43-pos-tests
+Rec0d93f948			nlp43-properties-parse,nlp43-properties-read,nlp43-properties-tests
+Ra75bd5e7a0			nlp43-sentence-break,nlp43-sentence-model
+R447567d727			nlp43-text-char,nlp43-text-string,nlp43-text-tests,nlp43-text-units
+Rb1eb4d311d			nlp43-token-boundary,nlp43-token-context,nlp43-token-model
+Rc066079579			nlp43-xml-content,nlp43-xml-syntax,nlp43-xml-tests,nlp43-xml-tree
+R0c082ae069			nlp43-zip-content,nlp43-zip-reader,nlp43-zip-tests
+Rbd3d42677b			ph43-bm-engine,ph43-bm-final,ph43-bm-phonemes,ph43-engine-tests
+Ra830c8e549			ph43-guess,ph43-guess-tests
+R000c89f7ab			ph43-bm-config,ph43-bm-langset,ph43-langset-tests
+R3d9cbe7e0d			ph43-resource,ph43-resource-tests
+R99b8cbc4bf			ph43-bm-context,ph43-bm-parser,ph43-rule-tests
+Rd4ee1947db			ph43-caver,ph43-caver-tests
+R6b0ab1b6e3			ph43-cologne,ph43-cologne-tests
+Rfc7801ca70			ph43-dm-branches,ph43-dm-parse,ph43-dm-tests
+R318d77cfa5			ph43-double-context,ph43-double-engine,ph43-double-letters,ph43-double-result,ph43-double-tests,ph43-double-text
+R444c9ccfef			ph43-encoder,ph43-encoder-tests
+R42863d929f			ph43-bm-factory,ph43-dm-factory,ph43-double-factory,ph43-factory-tests,ph43-generic,ph43-register
+R6fd8bdb99a			ph43-bm,ph43-daitch,ph43-double,ph43-phonetic,ph43-stream-tests
+Refbc89c8f4			ph43-java-string,ph43-java-tests,ph43-java-unit
+Ra9d0df77c2			ph43-err-tests,ph43-error
+R4da4ff288f			ph43-rating,ph43-rating-tests
+Rb5f262f649			ph43-meta-tests,ph43-metaphone
+Ra9439248c6			ph43-ny,ph43-ny-tests
+R1972c5a2dc			ph43-refined,ph43-sound-tests,ph43-soundex
+R237662ad22			ss43-cn-chain,ss43-cn-check,ss43-cn-config
+Re2d475abb5			ss43-cn-args,ss43-cn-create,ss43-cn-ftest,ss43-cn-reg
+R27dab0ef3f			ss43-hash-more,ss43-hash-one,ss43-hash-probe,ss43-hash-seq,ss43-hash-step,ss43-hash-test
+R8863b79dea			ss43-bi-edges,ss43-bi-index,ss43-bi-new,ss43-bi-path,ss43-bi-test
+R6245c60dc5			ss43-bigram-count,ss43-bigram-default,ss43-bigram-probe,ss43-bigram-read,ss43-bigram-reuse,ss43-bigram-tests
+Rad80959b69			ss43-hmm-graph,ss43-hmm-new,ss43-hmm-select
+R58e8d97490			ss43-seg-add,ss43-seg-index,ss43-seg-list,ss43-seg-start,ss43-seg-test
+R395a54d364			ss43-token
+Re99d369f43			ss43-norm-test,ss43-normalize
+Rcc573ec911			ss43-word-default,ss43-word-find,ss43-word-freq,ss43-word-prefix,ss43-word-read,ss43-word-slot,ss43-word-tests
+Rcd4b735227			ss43-cn-error,ss43-cn-error-test
+R2e34aa005d			ss43-cn-pack,ss43-cn-require
+Rb3d08ee252			ss43-obj-class,ss43-obj-cursor,ss43-obj-error,ss43-obj-lookup,ss43-obj-read,ss43-obj-ref,ss43-obj-test
+R4446f6d8c1			ss43-cn-emit,ss43-cn-sentence,ss43-cn-tcheck,ss43-cn-tokenizer
+R26897163a9			ss43-util-compare,ss43-util-tests,ss43-util-type
+R12303a875e			ss43-convert,ss43-sentence,ss43-sentence-test
+Rb849a44f11			ss43-diff,ss43-diff-test
+Rd0e3af33de			ss43-eg-cell,ss43-eg-compose,ss43-eg-fields,ss43-eg-kind,ss43-eg-last,ss43-eg-layers,ss43-eg-length,ss43-eg-multi,ss43-eg-query,ss43-eg-read,ss43-eg-row,ss43-eg-skip,ss43-eg-trie,ss43-eg-utf
+R9b6cec46b3			ss43-pl-args,ss43-pl-create,ss43-pl-ftest,ss43-pl-reg
+R16e77762ac			ss43-pl-check,ss43-pl-filter,ss43-pl-increment,ss43-pl-input
+Re57de34204			ss43-pl-error,ss43-pl-error-test
+R7d01c56a1f			ss43-pl-pack,ss43-pl-require
+R8f9f5a78ae			ss43-pl-atest,ss43-pl-chain,ss43-pl-config,ss43-pl-stop
+Re22ce6ff5f			ss43-pl-stem,ss43-pl-stem-test,ss43-pl-stemmer,ss43-pl-table
 R23e380f55f			base41-analyze-all,base41-analyze-each,base41-analyzer-api,base41-analyzer-chain,base41-analyzer-close,base41-analyzer-gap,base41-analyzer-new,base41-analyzer-normal,base41-analyzer-reader,base41-analyzer-shared,base41-analyzer-text,base41-builtin-chain,base41-builtin-normal,base41-chain-edit,base41-components,base41-delegate,base41-gap-builder,base41-keyword,base41-lease-life,base41-lease-release,base41-lease-route,base41-normal-input,base41-normal-life,base41-pool-get,base41-pool-put,base41-pool-slots,base41-reader-feed,base41-standard,base41-wrapper-chain,base41-wrapper-gaps,base41-wrapper-hooks,base41-wrapper-reader
 Rb741952030			base41-attr-api,base41-attr-binary,base41-attr-boost,base41-attr-cast,base41-attr-clear,base41-attr-clone,base41-attr-copy,base41-attr-custom,base41-attr-dyn,base41-attr-end,base41-attr-eq,base41-attr-flags,base41-attr-float,base41-attr-format,base41-attr-frequency,base41-attr-init,base41-attr-keyword,base41-attr-length,base41-attr-name,base41-attr-offset,base41-attr-payload,base41-attr-position,base41-attr-reflect,base41-attr-restore,base41-attr-sentence,base41-attr-slot,base41-attr-snapshot,base41-attr-spare,base41-attr-strict,base41-attr-term,base41-attr-type
 Ra7192eaf61			util42-auto-build,util42-auto-controls,util42-auto-cursor,util42-auto-holes,util42-auto-life,util42-auto-position,util42-auto-topology
@@ -804,20 +961,20 @@ J473160794c	1796		fac41-delimiter-args,fac41-delimiter-build,fac41-delimiter-loa
 J770dd3437b	1822-1823		misc41-wd-buffer,misc41-wd-init,misc41-wd-join,misc41-wd-stream
 J22663afbd4	1825		fac41-delimiter-args,fac41-delimiter-build,fac41-delimiter-load,fac41-delimiter-rule,fac41-escaped
 J294b0c5a40	1832		misc41-wd-iter,misc41-wd-type
-J69c6b6117d			morph42-dict-fields,morph42-dict-load,morph42-dict-lookup,morph42-res-input,morph42-v-dictionary
+J69c6b6117d			ku43-info-backing,ku43-known-load,ku43-known-word,ku43-unknown-access,ku43-unknown-load,ku43-vit-word,morph42-dict-fields,morph42-dict-load,morph42-dict-lookup,morph42-res-input,morph42-v-dictionary,no43-info-bin,no43-info-open,no43-unk-lookup,no43-unk-read,no43-vit-known
 J900f119d5f	1849-1852,1854		morph42-dict-fixture
-J318283185b	1860		morph42-char-flags,morph42-char-load
+J318283185b	1860		ku43-char-read,ku43-vit-unknown,morph42-char-flags,morph42-char-load,no43-char-common,no43-vit-unknown
 Jdda8852b67	1861-1864		morph42-char-fixture
-J3e82761568			morph42-cost-load,morph42-cost-row,morph42-cost-size
+J3e82761568			ku43-cost-load,morph42-cost-load,morph42-cost-row,morph42-cost-size,no43-cost-load
 Ja4d57e47e3	1868-1870		morph42-cost-fixture
-J4af8cf8b0f			morph42-token-cost,morph42-v-dictionary
-J2503b30074			morph42-graph-best,morph42-graph-frame,morph42-graph-id,morph42-graph-nodes
-J37637d9506			morph42-token-cost
-Jf05b8d47b9			morph42-token-base,morph42-token-surface,morph42-token-type
-J07a65a5300			morph42-fst-cache,morph42-fst-first,morph42-fst-load,morph42-fst-reader,morph42-fst-transition
+J4af8cf8b0f			ku43-dict-trait,ku43-vit-connection,ku43-vit-dict,morph42-token-cost,morph42-v-dictionary,no43-dict-morph,no43-vit-dict
+J2503b30074			morph42-graph-best,morph42-graph-frame,morph42-graph-id,morph42-graph-nodes,no43-vit-backtrace
+J37637d9506			ku43-info-cost,ku43-user-cost,morph42-token-cost,no43-info-ids,no43-user-cost,no43-vit-connect
+Jf05b8d47b9			ku43-dict-identity,ku43-token-fields,ku43-token-new,ku43-token-types,morph42-token-base,morph42-token-surface,morph42-token-type,no43-dict-type,no43-token-base,no43-token-known,no43-token-split
+J07a65a5300			ku43-known-load,ku43-user-build,ku43-user-find,morph42-fst-cache,morph42-fst-first,morph42-fst-load,morph42-fst-reader,morph42-fst-transition,no43-info-open,no43-user-build,no43-user-lookup
 J4f83f731bf			
-J57378719b0	1921-1924		morph42-v-add,morph42-v-back,morph42-v-backtrace,morph42-v-cost,morph42-v-count,morph42-v-dictionary,morph42-v-init,morph42-v-optional,morph42-v-penalty,morph42-v-position,morph42-v-ring-free,morph42-v-ring-grow,morph42-v-ring-init,morph42-v-ring-read,morph42-v-rolling,morph42-v-search,morph42-v-unknown
-Jd673997b65	1984		morph42-nb-best,morph42-nb-build,morph42-nb-costs,morph42-nb-fix,morph42-nb-links,morph42-nb-more,morph42-nb-node,morph42-nb-probe,morph42-nb-register,morph42-nb-root,morph42-nb-state,morph42-nb-trace,morph42-v-forward-links
+J57378719b0	1924		ku43-tokenizer-loop,ku43-tokenizer-new,ku43-tokenizer-reset,ku43-vit-backtrace,ku43-vit-connection,ku43-vit-nbest,ku43-vit-penalty,ku43-vit-rescore,ku43-vit-unknown,ku43-vit-word,morph42-v-add,morph42-v-back,morph42-v-backtrace,morph42-v-cost,morph42-v-count,morph42-v-dictionary,morph42-v-init,morph42-v-optional,morph42-v-penalty,morph42-v-position,morph42-v-ring-free,morph42-v-ring-grow,morph42-v-ring-init,morph42-v-ring-read,morph42-v-rolling,morph42-v-search,morph42-v-unknown,no43-info-fused,no43-tokenizer-life,no43-tokenizer-step,no43-tokenizer-wire,no43-vit-backtrace,no43-vit-connect,no43-vit-known,no43-vit-space,no43-vit-unknown
+Jd673997b65	1984		ku43-tokenizer-cost,ku43-tokenizer-new,ku43-tokenizer-probe,ku43-vit-init,ku43-vit-nbest,ku43-vit-register,morph42-nb-best,morph42-nb-build,morph42-nb-costs,morph42-nb-fix,morph42-nb-links,morph42-nb-more,morph42-nb-node,morph42-nb-probe,morph42-nb-register,morph42-nb-root,morph42-nb-state,morph42-nb-trace,morph42-v-forward-links
 J3c23047f8f	1992		fac41-grams-args,fac41-grams-create
 J86e2977d7f			base41-gram-edge,base41-gram-emit,base41-gram-validate,base41-gram-vector,tok41-edge-filter,tok41-gram-state
 J8c387148ba			tok41-ngram-init
@@ -937,7 +1094,7 @@ J8292268c93	2518-2521
 J9b1f3b5894			lang41-th-marks,lang41-th-norm
 J57a9ea79ea			lang41-th-repeat
 Jcc45c1b298	2534-2536		
-Jd4655ea87c	2538-2542,2544		lang41-th-breaker,lang41-th-new,lang41-th-sentence,lang41-th-word
+Jd4655ea87c	2538-2542,2544		core43-thai,lang41-th-breaker,lang41-th-new,lang41-th-sentence,lang41-th-word
 J677fa0822c	2548-2549		fac41-thai-args,fac41-thai-create
 Jcaac94d114	2551		lang41-tr-apostrophe
 Jf307e1ad17	2553-2555		
@@ -951,7 +1108,7 @@ J62ac0a725c			util42-elision
 J76f64623b0	2610		fac41-elision-args,fac41-elision-build,fac41-elision-load,fac41-elision-normalize
 J022b6a9757	2618-2619		fac41-loader-fs,fac41-loader-fs-read
 J66f97faffe	2622,2624,2626-2628,2634,2646-2649		lang41-k-access,lang41-k-buffer,lang41-k-write
-J4525bce26b			morph42-v-rolling,own42-rolling
+J4525bce26b			ku43-mark-reader,morph42-v-rolling,own42-rolling
 Jb880bed2fa			seg41-base,seg41-build,seg41-hooks,seg41-segment,seg41-step,seg41-window,util42-break-class,util42-break-step,util42-break-view
 Jeac9459873	2670		util42-stem-const,util42-stem-delete,util42-stem-end,util42-stem-start
 Je582c95839	2676		util42-unicode-space
@@ -991,13 +1148,162 @@ J8593bf4e89	3112-3113		morph42-snow-swedish-r-consonant-pair,morph42-snow-swedis
 Jd31d51a510	3129-3130		morph42-snow-tamil-r-fix-ending,morph42-snow-tamil-r-fix-endings,morph42-snow-tamil-r-fix-va-start,morph42-snow-tamil-r-has-min-length,morph42-snow-tamil-r-remove-command-suffixes,morph42-snow-tamil-r-remove-common-word-endings,morph42-snow-tamil-r-remove-plural-suffix,morph42-snow-tamil-r-remove-pronoun-prefixes,morph42-snow-tamil-r-remove-question-prefixes,morph42-snow-tamil-r-remove-question-suffixes,morph42-snow-tamil-r-remove-tense-suffix,morph42-snow-tamil-r-remove-tense-suffixes,morph42-snow-tamil-r-remove-um,morph42-snow-tamil-r-remove-vetrumai-urupukal,morph42-snow-tamil-stem
 Jc417dd5690	3172-3173		morph42-env-move,morph42-snow-turkish-r-append-u-to-stems-ending-with-d-or-g,morph42-snow-turkish-r-check-vowel-harmony,morph42-snow-turkish-r-is-reserved-word,morph42-snow-turkish-r-mark-casina,morph42-snow-turkish-r-mark-da,morph42-snow-turkish-r-mark-dan,morph42-snow-turkish-r-mark-dur,morph42-snow-turkish-r-mark-ki,morph42-snow-turkish-r-mark-lar,morph42-snow-turkish-r-mark-lari,morph42-snow-turkish-r-mark-na,morph42-snow-turkish-r-mark-nca,morph42-snow-turkish-r-mark-nda,morph42-snow-turkish-r-mark-ndan,morph42-snow-turkish-r-mark-nu,morph42-snow-turkish-r-mark-nun,morph42-snow-turkish-r-mark-nuz,morph42-snow-turkish-r-mark-possessives,morph42-snow-turkish-r-mark-su,morph42-snow-turkish-r-mark-suffix-with-optional-n-consonant,morph42-snow-turkish-r-mark-suffix-with-optional-s-consonant,morph42-snow-turkish-r-mark-suffix-with-optional-u-vowel,morph42-snow-turkish-r-mark-suffix-with-optional-y-consonant,morph42-snow-turkish-r-mark-sun,morph42-snow-turkish-r-mark-sunuz,morph42-snow-turkish-r-mark-ya,morph42-snow-turkish-r-mark-ydu,morph42-snow-turkish-r-mark-yken,morph42-snow-turkish-r-mark-yla,morph42-snow-turkish-r-mark-ymus-,morph42-snow-turkish-r-mark-ysa,morph42-snow-turkish-r-mark-yu,morph42-snow-turkish-r-mark-yum,morph42-snow-turkish-r-mark-yuz,morph42-snow-turkish-r-more-than-one-syllable-word,morph42-snow-turkish-r-post-process-last-consonants,morph42-snow-turkish-r-postlude,morph42-snow-turkish-r-stem-nominal-verb-suffixes,morph42-snow-turkish-r-stem-noun-suffixes,morph42-snow-turkish-r-stem-suffix-chain-before-ki,morph42-snow-turkish-stem
 J1a2f58d534	3180-3181		morph42-snow-yiddish-r-mark-regions,morph42-snow-yiddish-r-prelude,morph42-snow-yiddish-r-r1,morph42-snow-yiddish-r-r1plus3,morph42-snow-yiddish-r-standard-suffix,morph42-snow-yiddish-stem
-J9f2a2199cc	3392-3394,3403-3419		util42-decimal-init,util42-decimal-math,util42-decimal-output
+J718bbb13ae			core43-collator
+J0233894a81			core43-key-field,ct43-collator-doc-key,ct43-collator-key,ct43-collator-reuse,ct43-key-sort
+J6f66748a2f			core43-key-analyzer
+Jd80841b7dc			core43-fold,norm43-norm-fold
+J3174527264	3193		core43-config,core43-fold-factory,norm43-norm-filter,norm43-norm-fold,norm43-norm-span,norm43-set-new,norm43-set-parse,norm43-set-size,norm43-set-span
+J85d8b50946			core43-char-boundary,core43-char-output,core43-char-read,norm43-impl-comp-boundary,norm43-impl-compose,norm43-impl-decomp-boundary,norm43-impl-quick-compose,norm43-norm-append,norm43-norm-boundary,norm43-norm-modes,norm43-units-decode
+J7315ce7f4d	3208		core43-char-factory,core43-config,norm43-impl-decompose,norm43-norm-filter,norm43-norm-modes,norm43-norm-share,norm43-norm-span,norm43-set-new,norm43-set-parse,norm43-set-size,norm43-set-span
+J1f9e315348			core43-normalizer,norm43-impl-compose,norm43-impl-quick,norm43-impl-quick-compose,norm43-norm-ascii,norm43-norm-check,norm43-norm-modes,norm43-norm-output
+J872d72174a	3215		core43-config,core43-term-factory,norm43-impl-decompose,norm43-norm-filter,norm43-norm-modes,norm43-norm-share,norm43-norm-span,norm43-set-new,norm43-set-parse,norm43-set-size,norm43-set-span
+J4276a05f1c	3222,3224-3226		core43-transform,ct43-replace-copy,ct43-replace-edit,ct43-replace-scalar,ct43-rules-run,ct43-rules-source,ct43-transform-bitmap,ct43-transform-dispatch,ct43-transform-filter,ct43-transform-source
+Jab76d6e553	3231		core43-trans-factory,ct43-id-compound,ct43-registry-lookup,ct43-transform-instance
+J48d691987f			br43-rb-move,br43-rb-run,br43-rb-status,br43-rb-text,core43-break,core43-emoji,norm43-set-lookup
+J1d1117f8a5	3250,3254		br43-char-index,br43-char-set,br43-char-step,br43-char-view
+Jb347a50ae9			core43-composite,core43-composite-next
+J6fbe3a1f0b			br43-data-load,br43-rb-shared,core43-data,core43-dispatch,core43-rules
+J798e471073			core43-lifecycle,core43-token,core43-token-init,core43-window,norm43-prop-space
+Jdfc44535e2	3277		core43-contract
+Jcbbba30b25	3282		br43-compile-run,br43-rb-shared,core43-rules,core43-tailor,core43-token-factory,norm43-prop-alias
+J0502a4b065			core43-script-init,core43-script-split,norm43-prop-category,norm43-prop-extensions,norm43-prop-script,norm43-units-decode
+J454c04a827			core43-collator,core43-key,ct43-collator-key,ct43-collator-reuse,ct43-key-sort
+J107d6ae195			core43-attr
+J24de631801	3308-3310		core43-attr,norm43-prop-name
+Jf8bb933140			ku43-analysis-chain,ku43-analysis-config,ku43-analysis-normalize,ku43-analysis-reader,ku43-analysis-resources
+J7d5088f182			ku43-base-increment,ku43-base-stream
+J2196223d54	3322-3324		
+J2cc7fb675f			ku43-completion-chain,ku43-completion-config,ku43-completion-reader
+Jf256a85e22			ku43-completion-drain,ku43-completion-outputs,ku43-completion-pending,ku43-completion-stream
+J89a9750746	3346		ku43-completion-mode,ku43-factory-completion
+J0852a790db			ku43-uppercase-map
+Jafec70f7fa			ku43-uppercase-hira
+Jebdebaee87	3351-3353		
+Jf9e8075a53			ku43-mark-detect,ku43-mark-kana,ku43-mark-offset,ku43-mark-reader,ku43-mark-span,ku43-mark-table
+J80ed5c11a9	3376		ku43-factory-iteration,ku43-factory-normalize
+Jb3037b71d0			ku43-kata-setup,ku43-kata-stem
+J12915ca8de	3385		ku43-factory-stem
+Jf86f6edb65			ku43-uppercase-kata
+J365fb4338e	3389-3391		
+J9f2a2199cc			ku43-num-arabic,ku43-num-basic,ku43-num-class,ku43-num-cursor,ku43-num-increment,ku43-num-kanji,ku43-num-large,ku43-num-magnitude,ku43-num-medium,ku43-num-new,ku43-num-normalize,ku43-num-separator,util42-decimal-init,util42-decimal-math,util42-decimal-output
+J3cfb4a2f35	3420-3422		
+J05b6242955			ku43-pos
+J9410eb1b89	3426		ku43-factory-pos-args,ku43-factory-pos-create,ku43-factory-pos-load
+Jd91524f157			ku43-reading-exec,ku43-reading-setup
+Jaff9cd3284	3435		ku43-factory-reading
+Jc5f5f99af6			ku43-tokenizer-calc,ku43-tokenizer-cost,ku43-tokenizer-emit,ku43-tokenizer-graph,ku43-tokenizer-interface,ku43-tokenizer-loop,ku43-tokenizer-new,ku43-tokenizer-probe,ku43-tokenizer-reset,ku43-vit-init
+J7d970904e3	3451		ku43-factory-config,ku43-factory-create,ku43-factory-load,ku43-pack,ku43-tokenizer-mode
+Je5533e2326			ku43-dict-identity,ku43-token-display,ku43-token-fields,ku43-token-new,ku43-token-readings,ku43-token-tags,ku43-token-types
+Jaa4bd61f8a			ku43-dict-identity,ku43-tokenizer-cost,ku43-tokenizer-graph,ku43-tokenizer-probe,ku43-vit-backtrace,ku43-vit-dict,ku43-vit-init,ku43-vit-penalty,ku43-vit-punctuation,ku43-vit-register,ku43-vit-rescore,ku43-vit-unknown
+Jdc574a830e	3486		ku43-completion-class,ku43-completion-terms
+Jaa5108f80f			ku43-completion-keys,ku43-completion-roman
+J755b420e65			ku43-char-instance,ku43-char-kanji,ku43-char-read,ku43-pack,ku43-resource-inflate
+Jb0297dc4e3	3497		ku43-cost-instance,ku43-cost-load,ku43-pack,ku43-resource-file,ku43-resource-inflate
+Ja1f4c62d70			
+J78911bf75a			ku43-dict-base,ku43-dict-inflect,ku43-dict-pos,ku43-dict-pronounce,ku43-dict-reading
+Jedf874044d			ku43-romanizer,ku43-translations
+J527024e197	3519		ku43-dict-trait,ku43-known-access,ku43-known-instance,ku43-known-load,ku43-known-path,ku43-pack,ku43-resource-file,ku43-resource-inflate
 J10c6ce706d	3543		morph42-fst-load
-J2d28c8e29a	3585,3587-3590		morph42-fst-user
-J2a0e1d66b8	3689-3691,3700-3716		util42-decimal-init,util42-decimal-math,util42-decimal-output
-J06a2937bad	3757,3759-3764	3765	util42-script
+J44042f65f9			ku43-dict-base,ku43-dict-inflect,ku43-dict-pos,ku43-dict-pronounce,ku43-dict-reading,ku43-info-base,ku43-info-bounds,ku43-info-byte,ku43-info-cost,ku43-info-offsets,ku43-info-pos-table,ku43-info-reading,ku43-info-string,ku43-info-tags,ku43-vit-connection
+J77feda3ec9	3563		ku43-dict-trait,ku43-pack,ku43-resource-file,ku43-resource-inflate,ku43-unknown-access,ku43-unknown-instance,ku43-unknown-load,ku43-unknown-lookup
+Jfd581fd6bd			ku43-dict-inflect,ku43-dict-pronounce,ku43-dict-reading,ku43-unknown-load
+J2d28c8e29a			ku43-dict-trait,ku43-user-access,ku43-user-build,ku43-user-find,ku43-user-open,ku43-user-parts,morph42-fst-user
+Jb0d9d9c52e			ku43-dict-base,ku43-dict-inflect,ku43-dict-pos,ku43-dict-pronounce,ku43-dict-reading,ku43-user-build,ku43-user-cost,ku43-user-parts,ku43-user-values,ku43-vit-connection
+Jeb83cf13ec			ku43-attr-base,ku43-tokenizer-emit
+J26f49a994f	3608		ku43-attr-base,ku43-attr-text,ku43-tokenizer-emit
+Jc0c2174668			ku43-attr-inflection,ku43-tokenizer-emit
+J64297552f2	3617		ku43-attr-inflection,ku43-attr-text,ku43-tokenizer-emit
+J3c7f350177			ku43-attr-pos,ku43-tokenizer-emit
+J97c658ce74	3624		ku43-attr-pos,ku43-attr-text,ku43-tokenizer-emit
+Jf60f452626			ku43-attr-reading,ku43-tokenizer-emit
+Jc803b653e8	3633		ku43-attr-reading,ku43-attr-text,ku43-tokenizer-emit
+J2b7aa2a527			mo43-data,mo43-polish
+J2a96a85158			mo43-api,mo43-cfsa,mo43-charset,mo43-decode,mo43-fast,mo43-fsa-arc,mo43-fsa-match,mo43-fsa5,mo43-lemma,mo43-lookup
+Ja11a82f04c	3646		mo43-dict,mo43-factory,mo43-fsa-read,mo43-metadata,mo43-props
+Jaeb1975c13	3650		mo43-lemma,mo43-tags
+Jbd791e07b7	3653,3655-3657,3659-3660		mo43-lemma,mo43-tags
+Jd38de2adf5			mo43-data,mo43-uk-index,mo43-uk-init,mo43-uk-reader
+Jb5af1d4bd2			no43-token-debug,no43-token-parts,no43-token-pos,no43-token-read,no43-token-split
+J9c02d13d23			no43-dict-type,no43-token-base,no43-token-debug,no43-token-known,no43-token-parts,no43-token-pos,no43-token-read
+Ja03e7c8d3e			no43-analyzer-chain,no43-analyzer-new,no43-analyzer-normalize
+J2a0e1d66b8			no43-num-arabic,no43-num-cursor,no43-num-hangul,no43-num-init,no43-num-large,no43-num-medium,no43-num-parse,no43-num-power,no43-num-print,no43-num-punct,no43-num-reset,no43-num-step,no43-num-token,util42-decimal-init,util42-decimal-math,util42-decimal-output
+Jeecd9c2d63	3718		no43-factory-number
+J45b3033c39			no43-stop-init,no43-stop-predicate
+Jb79baf950f	3724		no43-factory-pos
+Jb712a4c672			no43-reading-init,no43-reading-step
+Jefbd2409bb	3729		no43-factory-reading
+Ja708c71ea1			no43-tokenizer-dot,no43-tokenizer-dot-read,no43-tokenizer-life,no43-tokenizer-new,no43-tokenizer-step,no43-tokenizer-view,no43-tokenizer-wire
+Jecd2b3abe0	3741		no43-factory-base,no43-factory-config,no43-factory-create,no43-factory-decode,no43-mode
+Jabe513ccf3			no43-tag,no43-tag-resolve,no43-type
+Jbe83ff912c			no43-token-base,no43-token-known,no43-token-parts,no43-token-pos,no43-token-read,no43-token-split
+J06a2937bad			no43-punct,no43-scripts,no43-tokenizer-dot,no43-tokenizer-wire,no43-unk-lookup,no43-vit-backtrace,no43-vit-dict,no43-vit-init,no43-vit-space,no43-vit-unknown,util42-script
+Jadb740025f			no43-char-common,no43-char-instance,no43-char-korean
+J4c94587cdf	3776		no43-cost-instance,no43-cost-load,no43-dict-load
+J2c6bfbdd75			
+J47b2bcf42a			no43-dict-parts,no43-dict-pos,no43-dict-reading
+J421fed1267	3793		no43-dict-load,no43-dict-morph,no43-info-api,no43-info-dir,no43-info-instance,no43-info-open
 Jb2cccf566a	3812		morph42-fst-load
-Jf0b4a5aac4	3846,3848-3850		morph42-fst-user
+J57e2498c72			no43-dict-parts,no43-dict-pos,no43-dict-reading,no43-info-check,no43-info-fused,no43-info-ids,no43-info-parts,no43-info-read,no43-info-reading,no43-info-tag,no43-vit-connect
+J67076ccff1	3826		no43-dict-load,no43-dict-morph,no43-unk-instance,no43-unk-morph,no43-unk-read
+J3ab4131356			no43-dict-parts,no43-dict-reading,no43-info-read,no43-unk-read
+Jf0b4a5aac4			morph42-fst-user,no43-dict-morph,no43-user-api,no43-user-build,no43-user-lookup,no43-user-text
+J0828d38aef			no43-dict-parts,no43-dict-pos,no43-dict-reading,no43-user-build,no43-user-cost,no43-user-parts,no43-user-pos,no43-vit-connect
+Jeb18c440ee			no43-attr-pos,no43-tokenizer-step
+Jcaa7eb223c	3873		no43-attr-clear,no43-attr-format,no43-attr-pos,no43-tokenizer-step
+Jf5f1840b8d			no43-attr-reading,no43-tokenizer-step
+Jd93f91496e	3879		no43-attr-clear,no43-attr-reading,no43-tokenizer-step
+J1a6371c503			nlp43-tag-assign,nlp43-tag-chunks,nlp43-tag-input,nlp43-tag-replay
+Ja9068baa30	3888		nlp43-chunk-factory
+Jd44c11a3ca			nlp43-lemma-replay,nlp43-lemma-sentence
+J2a8d3189f2	3897		nlp43-lemma-factory
+J8567f2d4c9			nlp43-tag-assign,nlp43-tag-input,nlp43-tag-pos,nlp43-tag-replay
+Jc1054af23a	3907		nlp43-factory-errors,nlp43-pos-factory
+J24bab389e2	3912,3915-3920		nlp43-sentence-iterator
+J9d2dd9293d	3924		nlp43-token-lifecycle,nlp43-word-spans
+Jf9adbc8eab	3929		nlp43-factory-errors,nlp43-token-factory
+J495a0e915f			nlp43-sentence-buffer
+Jddfcae1b99			nlp43-chunk-model,nlp43-tag-chunks
+J8e28e372a1			nlp43-dict-lemma,nlp43-lemma-model,nlp43-lemma-op
+J6dbd95c9dd			nlp43-ner-model,nlp43-ner-op,nlp43-ner-predict
+J27eae772a6			nlp43-pos-format,nlp43-pos-predict,nlp43-tag-pos
+Jb1cb726cc5	3947		nlp43-sentence-model
+J34666e00ab	3950		nlp43-token-model
+J3945a46a07	3960,3965		nlp43-chunk-factory,nlp43-chunk-model,nlp43-lemma-factory,nlp43-lemma-model,nlp43-ner-load,nlp43-ner-model,nlp43-pos-factory,nlp43-pos-load,nlp43-sentence-model,nlp43-token-factory,nlp43-token-model
+J00d3f5e574			ph43-bm,ph43-bm-context,ph43-bm-final,ph43-bm-langset,ph43-bm-parser,ph43-bm-phonemes,ph43-guess,ph43-resource
+J769c714441	3971		ph43-bm-config,ph43-bm-engine,ph43-bm-factory
+Jde383a06b2			ph43-daitch,ph43-dm-branches,ph43-dm-parse
+J6a88d2ddd5	3977		ph43-dm-factory
+Jf22a2adc09			ph43-double,ph43-double-context,ph43-double-engine,ph43-double-letters,ph43-double-result,ph43-double-text
+Jc6aab33985	3983		ph43-double-factory
+J0f1bc3a046			ph43-caver,ph43-cologne,ph43-encoder,ph43-metaphone,ph43-ny,ph43-phonetic,ph43-rating,ph43-refined,ph43-soundex
+J3c4d38ebd2	3989		ph43-encoder,ph43-generic
+J7a05fd8ab7			
+J37cc08cd1b			ss43-cn-emit,ss43-cn-sentence,ss43-cn-tokenizer
+J68fd3761ab	4002		ss43-cn-args,ss43-cn-create
+Jd06e222dda			ss43-cn-chain,ss43-cn-config
+J56a26209ba			ss43-util-compare,ss43-util-type
+J84ada3ed2e			ss43-convert,ss43-sentence
+Jb542abf0e1			
+Jb8d107e6d3	4016-4017		ss43-hash-more,ss43-hash-one,ss43-hash-seq,ss43-hash-step,ss43-obj-class,ss43-obj-error
+J72bbd0609d	4030		ss43-bi-edges,ss43-bi-index,ss43-bi-new,ss43-bi-path,ss43-bigram-reuse
+Jd013e8c14b	4034,4036-4038		ss43-bigram-count,ss43-bigram-default,ss43-bigram-probe,ss43-bigram-read,ss43-bigram-reuse,ss43-cn-pack,ss43-hash-probe,ss43-obj-error,ss43-obj-lookup,ss43-obj-read
+J5ffc3ba3af			ss43-hmm-graph,ss43-hmm-new,ss43-hmm-select
+J671b11a3e5	4044-4046		
+J1ae9183491	4053		ss43-seg-add,ss43-seg-index,ss43-seg-list,ss43-seg-start
+Jb414094414	4055-4056		ss43-token
+Jc47c486e93			ss43-normalize
+Jce9bf2652c	4059-4060		ss43-bi-edges
+J93d9cb6e29	4063,4066-4072		ss43-cn-pack,ss43-hash-probe,ss43-obj-error,ss43-obj-lookup,ss43-obj-read,ss43-word-default,ss43-word-find,ss43-word-freq,ss43-word-prefix,ss43-word-read,ss43-word-slot
+Jb39ca3f40d			ss43-pl-chain,ss43-pl-config,ss43-pl-pack,ss43-pl-stop,ss43-pl-table
+J758bf6a5a9			ss43-pl-filter,ss43-pl-increment,ss43-pl-input
+J519c150a06	4090		ss43-pl-args,ss43-pl-create
+Jcf51926766			ss43-eg-kind,ss43-eg-query,ss43-eg-utf,ss43-pl-stem,ss43-pl-stemmer
+Jbc6829918f	4097-4098		ss43-eg-row
+J85fda23881	4102-4103,4105		ss43-diff
+Jdda59a99f3	4116-4122		ss43-eg-layers,ss43-eg-multi
+J7ce7c84c18	4124-4125,4127-4130,4133		ss43-eg-compose,ss43-eg-length,ss43-eg-multi,ss43-eg-query,ss43-eg-skip
+Jff54c49a34	4146-4152,4154,4156-4158		ss43-eg-cell,ss43-eg-read,ss43-eg-row
+J6b2f385b11	4161-4167,4170-4173		ss43-eg-fields,ss43-eg-last,ss43-eg-query,ss43-eg-read,ss43-eg-trie,ss43-eg-utf
 Jf833f47560	4210-4229		
 J64f837b8f0	4279-4298		
 J216e7f2e82	4299-4301,4303-4306		post-format-routing
@@ -1112,14 +1418,14 @@ J6401b4bb6b			ust-extrema,ust-metadata,ust-reader-factories,ust-reader-open
 J10fe2b3568			ust-metadata,ust-reader-open,ust-union
 Jbc13c198fc	9524,9530,9532,9536-9537,9540-9543		usplit-st-end,usplit-st-format,usplit-st-group,usplit-st-merge-docs,usplit-st-merge-driver,usplit-st-merge-source,usplit-st-order,usplit-st-start
 Jd69b7fccda			ust-union
-Jea7c2070ca	9547-9548		fac41-arg-bool,fac41-arg-char,fac41-arg-check,fac41-arg-files,fac41-arg-float,fac41-arg-int,fac41-arg-optional,fac41-arg-regex,fac41-arg-required,fac41-arg-set,fac41-base,fac41-base-trait,fac41-class,fac41-digit,fac41-loader-decode,fac41-loader-lines,fac41-loader-snow,fac41-loader-words,fac41-misc-base,fac41-version
-J16ebaad147	9578-9579		fac41-spi-add,fac41-spi-constructor,fac41-spi-entry,fac41-spi-list,fac41-spi-lock,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg
+Jea7c2070ca	9547-9548		fac41-arg-bool,fac41-arg-char,fac41-arg-check,fac41-arg-files,fac41-arg-float,fac41-arg-int,fac41-arg-optional,fac41-arg-regex,fac41-arg-required,fac41-arg-set,fac41-base,fac41-base-trait,fac41-class,fac41-digit,fac41-loader-decode,fac41-loader-lines,fac41-loader-snow,fac41-loader-words,fac41-misc-base,fac41-version,ss43-cn-args,ss43-pl-args
+J16ebaad147	9578-9579		fac41-spi-add,fac41-spi-constructor,fac41-spi-entry,fac41-spi-list,fac41-spi-lock,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg,ku43-factory-register,ss43-cn-reg,ss43-pl-reg
 Jbcec7cf6d0	9596		base41-analyze-all,base41-analyze-each,base41-analyzer-api,base41-analyzer-chain,base41-analyzer-close,base41-analyzer-gap,base41-analyzer-new,base41-analyzer-normal,base41-analyzer-reader,base41-analyzer-shared,base41-analyzer-text,base41-builtin-normal,base41-components,base41-gap-builder,base41-lease-release,base41-lease-route,base41-normal-input,base41-normal-life,base41-pool-get,base41-pool-put,base41-pool-slots,base41-reader-feed,base41-stream-route,base41-tok-spare,iw-analysis,util42-char-adapter
 Jc118337e3a	9620,9632		base41-delegate,base41-wrapper-chain,base41-wrapper-gaps,base41-wrapper-hooks,base41-wrapper-reader
 Jf492494ce3	9633		util42-auto-cursor,util42-auto-life,util42-auto-topology
 J7eaf5b682d			base41-cache-fill,base41-cache-init,base41-cache-replay,query38-analysis-cache
 J1d36f0f587			tok41-case-stream
-J8d93cc97e1	9729,9732		lang41-el-membership,lang41-shared-set-copy,own42-set-hash,own42-set-init,own42-set-members,own42-set-view
+J8d93cc97e1	9729,9732		lang41-el-membership,lang41-shared-set-copy,own42-set-hash,own42-set-init,own42-set-members,own42-set-view,ss43-pl-stop
 J677efe6e89			own42-reader,own42-reader-filter,util42-char-reader
 Ja84b05db30	9737-9738,9744		fac41-base-trait,fac41-reader,fac41-reader-normalize,fac41-spi-list,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg
 J8ae7bf5e09	9748,9751,9753-9754,9759-9761		base41-lower-map,base41-lower-run,util42-case,util42-char-buffer,util42-char-read,util42-surrogate
@@ -1130,11 +1436,11 @@ J4090030768			base41-lower-run,base41-lower-stream,base41-lower-vector
 J44bc724cf0			own42-reader,own42-reader-reuse,own42-str,own42-units
 J5e369feb19	9801-9804		base41-stop-stream,base41-stop-vector
 Jde0f2cc27c			own42-stop-base
-Jf462e4f056			base41-cache-input,base41-filter-adapter,base41-filter-input,base41-filter-life,base41-lease-route,base41-lower-stream,base41-stop-stream,base41-stream-route
+Jf462e4f056			base41-cache-input,base41-filter-adapter,base41-filter-input,base41-filter-life,base41-lease-route,base41-lower-stream,base41-stop-stream,base41-stream-route,no43-num-init,no43-reading-init
 J18e895668c	9816-9817,9823		fac41-base-trait,fac41-spi-list,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg,fac41-token-filter,fac41-token-normalize
 J0adafe3b69	9830		base41-analyze-all,base41-analyze-each,base41-consume,base41-filter-life,base41-lease-life,base41-lease-release,base41-stream-api,base41-stream-box,base41-stream-life,util42-char-adapter,util42-pattern-stream,util42-simple-stream,util42-split-stream
 Je01f2a6e5c			util42-auto-build,util42-auto-controls,util42-auto-holes,util42-auto-position
-J193ccc263a	9850,9852		base41-reader-feed,base41-tok-bind,base41-tok-input,base41-tok-offset,base41-tok-spare,util42-char-adapter,util42-char-correct,util42-char-life,util42-pattern-stream,util42-simple-stream,util42-split-stream
+J193ccc263a	9850,9852		base41-reader-feed,base41-tok-bind,base41-tok-input,base41-tok-offset,base41-tok-spare,ku43-tokenizer-emit,ku43-tokenizer-reset,no43-tokenizer-life,no43-tokenizer-view,util42-char-adapter,util42-char-correct,util42-char-life,util42-pattern-stream,util42-simple-stream,util42-split-stream
 J387a055432	9853-9854,9860		fac41-base-trait,fac41-spi-list,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg,fac41-tokenizer
 J5301f5eeaa	9864		lang41-shared-set-comment,lang41-shared-set-plain,lang41-shared-set-snow,own42-dict-lines,own42-lines,own42-snow-list,own42-words
 Jc8db436256			base41-builtin-chain,base41-builtin-normal,base41-standard,own42-standard-chain
@@ -1766,7 +2072,7 @@ J5dd737fbb3	23022		cw-merge-exec,cwtrack-delegates,cwtrack-history,fu-rollback,o
 J6fa300740a			lock40-verify-close,lock40-verify-wire,lock40-verify-wrap
 J986a5f5952			
 Jff5c7de5da			base41-attr-api,base41-attr-dyn,base41-attr-end,base41-attr-format
-J6d1a76a66f	23146,23148-23155,23158,23161,23164,23167,23174		base41-attr-cast,base41-attr-clear,base41-attr-clone,base41-attr-copy,base41-attr-custom,base41-attr-end,base41-attr-eq,base41-attr-float,base41-attr-format,base41-attr-init,base41-attr-name,base41-attr-reflect,base41-attr-restore,base41-attr-slot,base41-attr-snapshot,base41-attr-strict
+J6d1a76a66f	23146,23148-23155,23158,23161,23164,23167,23174		base41-attr-cast,base41-attr-clear,base41-attr-clone,base41-attr-copy,base41-attr-custom,base41-attr-end,base41-attr-eq,base41-attr-float,base41-attr-format,base41-attr-init,base41-attr-name,base41-attr-reflect,base41-attr-restore,base41-attr-slot,base41-attr-snapshot,base41-attr-strict,no43-attr-class
 J4f08443ba4	23180		util38-cached-access,util38-cached-density
 J7ebcd7fb88	23197-23198,23200-23201		cache37-bits,cache37-replay,rng37-bit-interval,rng37-document-set,util38-bit-scan
 J98efc4f8eb	23228-23237,23239-23245		pp32-pool
