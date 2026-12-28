@@ -2389,3 +2389,33 @@ fn incompatible_vectors_disable_the_index_for_the_rest_of_the_buffer() {
         assert_eq!(columns.no_graph, [number]);
     }
 }
+
+/// A view keeps saying whether its documents carry payloads, whatever comes
+/// after it.
+#[test]
+fn a_later_payload_does_not_change_a_view() {
+    let tmp = TempDir::new("live-payloads");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 1, true);
+    w.add_explicit_documents(vec![doc(&f, 0)]).unwrap();
+    let view = w.open_live_view(None).unwrap();
+    let read = |view: &LiveView| {
+        let mut snap = w
+            .live_view_snapshot(view, &body(true, &["common"]))
+            .unwrap();
+        snap.buffers.remove(0).fields.remove(0)
+    };
+    let before = read(&view);
+    let mut later = doc(&f, 1);
+    let mut common = term("common", &[0]);
+    common.payloads = vec![b"xy".to_vec()];
+    later.fields.inverted[1].terms = vec![common].into();
+    w.add_explicit_documents(vec![later]).unwrap();
+    let after = read(&view);
+    assert!(!before.info.store_payloads && !after.info.store_payloads);
+    assert_eq!(before.terms, after.terms);
+    let newer = w.open_live_view(None).unwrap();
+    let newer = read(&newer);
+    assert!(newer.info.store_payloads);
+    assert_eq!(newer.terms[0].payload_bytes, b"xy");
+}

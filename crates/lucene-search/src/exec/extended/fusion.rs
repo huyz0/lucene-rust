@@ -305,8 +305,45 @@ pub(super) enum Rewritten {
     Fusion(LogOddsFusionQuery),
 }
 
+/// Whether `IndexSearcher.rewrite` turns `c` into a `MatchNoDocsQuery` from
+/// its structure alone. A term or an expansion no document has stays the
+/// query it is.
+fn rewrites_to_nothing(c: &Clause) -> bool {
+    match c {
+        Clause::MatchNoDocs(_) => true,
+        Clause::Phrase(p) => p.terms.is_empty(),
+        // One position is a boolean of its terms.
+        Clause::MultiPhrase(p) => match p.term_arrays.as_slice() {
+            [] => true,
+            [only] => only.is_empty(),
+            _ => false,
+        },
+        Clause::Boost(b) => rewrites_to_nothing(&b.inner),
+        Clause::ConstantScore(b) => rewrites_to_nothing(&b.inner),
+        Clause::DisjunctionMax(d) => d.disjuncts.iter().all(rewrites_to_nothing),
+        Clause::Boolean(b) => {
+            let optional = b.should.iter().filter(|c| !rewrites_to_nothing(c)).count();
+            let mut required = b.must.iter().chain(&b.filter);
+            (b.must.is_empty() && b.filter.is_empty() && optional == 0)
+                || b.minimum_should_match > optional
+                || b.must_not
+                    .iter()
+                    .any(|c| matches!(c, Clause::MatchAllDocs(_)))
+                || required.any(|c| rewrites_to_nothing(c) || b.must_not.contains(c))
+        }
+        Clause::Extended(e) => match e.as_ref() {
+            ExtendedQuery::BayesianScore(q) => rewrites_to_nothing(&q.query),
+            ExtendedQuery::LogOddsFusion(q) => q.clauses.iter().all(rewrites_to_nothing),
+            ExtendedQuery::Synonym(q) => q.terms.is_empty(),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 /// `LogOddsFusionQuery.rewrite`: no clause matches nothing, one is itself,
-/// and `MatchNoDocsQuery` clauses drop out with their weights renormalised.
+/// and clauses that rewrite to `MatchNoDocsQuery` drop out with their weights
+/// renormalised.
 pub(super) fn rewrite_log_odds(q: &LogOddsFusionQuery) -> Rewritten {
     if q.clauses.is_empty() {
         return Rewritten::None;
@@ -315,7 +352,7 @@ pub(super) fn rewrite_log_odds(q: &LogOddsFusionQuery) -> Rewritten {
         return Rewritten::One(q.clauses[0].clone());
     }
     let keep: Vec<usize> = (0..q.clauses.len())
-        .filter(|&i| !matches!(q.clauses[i], Clause::MatchNoDocs(_)))
+        .filter(|&i| !rewrites_to_nothing(&q.clauses[i]))
         .collect();
     if keep.len() == q.clauses.len() {
         return Rewritten::Fusion(q.clone());

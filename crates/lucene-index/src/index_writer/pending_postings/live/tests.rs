@@ -61,7 +61,10 @@ fn a_buffered_term_reads_as_the_flush_lays_it_out() {
             .iter()
             .find(|v| v.term() == t.as_bytes())
             .unwrap();
-        let full = runs.live_term(t.as_bytes(), true, 0).unwrap().unwrap();
+        let full = runs
+            .live_term(t.as_bytes(), true, 0..i32::MAX)
+            .unwrap()
+            .unwrap();
         assert_eq!(full.docs, want.docs(), "{t}");
         assert_eq!(full.position_lists(), want.position_lists(), "{t}");
         assert_eq!(full.offset_lists(), want.offset_lists(), "{t}");
@@ -71,12 +74,15 @@ fn a_buffered_term_reads_as_the_flush_lays_it_out() {
         }
         assert_eq!(full.payload_lengths, want.payload_lengths(), "{t}");
         assert_eq!(full.payload_bytes, want.payload_bytes(), "{t}");
-        let docs = runs.live_term(t.as_bytes(), false, 0).unwrap().unwrap();
+        let docs = runs
+            .live_term(t.as_bytes(), false, 0..i32::MAX)
+            .unwrap()
+            .unwrap();
         assert_eq!(docs.docs, want.docs(), "{t}");
         assert!(docs.positions.is_empty() && docs.payload_bytes.is_empty());
     }
-    assert!(runs.live_term(b"c", true, 0).unwrap().is_none());
-    assert!(runs.has_payloads());
+    assert!(runs.live_term(b"c", true, 0..i32::MAX).unwrap().is_none());
+    assert!(runs.live_stats().payloads);
 }
 
 /// The statistics count every buffered document, and a rollback takes
@@ -91,6 +97,7 @@ fn statistics_follow_adds_and_rollbacks() {
         // "a" 1+2+3 per three documents, "b" once each.
         sum_total_term_freq: 600 + 150,
         doc_count: 300,
+        payloads: true,
     };
     assert_eq!(p.live_field(0).unwrap().live_stats(), want);
     let cp = p.checkpoint(300);
@@ -136,14 +143,15 @@ fn sealed_blocks_read_as_the_streams() {
     let id = runs.terms.find(b"a").unwrap();
     assert_eq!(runs.sealed_blocks(id).len(), 3);
     for from in [0, 1, 255, 256, 257, 600, n - 1, n] {
-        let mut got = Vec::new();
-        runs.live_docs_of(b"a", from, &mut got);
-        let expect: Vec<_> = a.iter().copied().filter(|d| d.0 >= from).collect();
-        assert_eq!(got, expect, "a from {from}");
-        got.clear();
-        runs.live_docs_of(b"b", from, &mut got);
-        let expect: Vec<_> = b.iter().copied().filter(|d| d.0 >= from).collect();
-        assert_eq!(got, expect, "b from {from}");
+        for end in [0, 1, 255, 256, 257, 511, 513, 700, n - 1, n, i32::MAX] {
+            for (term, all) in [("a", &a), ("b", &b)] {
+                let mut got = vec![(-1, -1)];
+                runs.live_docs_of(term.as_bytes(), from..end, &mut got);
+                let mut expect = vec![(-1, -1)];
+                expect.extend(all.iter().filter(|d| d.0 >= from && d.0 < end));
+                assert_eq!(got, expect, "{term} in {from}..{end}");
+            }
+        }
     }
     // Cut back into the third block: it goes, the first two stay.
     let cut = 2 * SEALED_DOCS as i32 + 5;
@@ -152,7 +160,40 @@ fn sealed_blocks_read_as_the_streams() {
     let runs = p.live_field(0).unwrap();
     assert_eq!(runs.sealed_blocks(id).len(), 2);
     let mut got = Vec::new();
-    runs.live_docs_of(b"a", 0, &mut got);
+    runs.live_docs_of(b"a", 0..i32::MAX, &mut got);
     let expect: Vec<_> = a.iter().copied().filter(|d| d.0 < cut).collect();
     assert_eq!(got, expect);
+}
+
+/// Reads of documents after a long payload pass it once between them: the
+/// next goes on from past it.
+#[test]
+fn a_long_payload_is_passed_once() {
+    use crate::index_writer::pending_postings::Checkpoints;
+    let mut p = PendingPostings::default();
+    let long = vec![9u8; 1 << 20];
+    add(&mut p, 0, vec![term("a", &[0, 3], &long)]);
+    add(&mut p, 1, vec![term("a", &[1], b"xy")]);
+    add(&mut p, 2, vec![term("a", &[4], b"")]);
+    let runs = p.live_field(0).unwrap();
+    let checkpoints = Checkpoints::default();
+    let read = |docs| runs.live_term_range(b"a", docs, (&checkpoints, 0));
+    let first = read((1, 2)).unwrap();
+    assert_eq!(
+        (first.docs, first.payload_bytes),
+        (vec![(1, 1)], b"xy".to_vec())
+    );
+    let kept = checkpoints.ram_bytes();
+    assert!(kept > 0, "where the payload ended is kept");
+    let next = read((1, 3)).unwrap();
+    assert_eq!(next.docs, [(1, 1), (2, 1)]);
+    assert_eq!(next.positions, [1, 4]);
+    // The payload itself still reads whole.
+    let whole = read((0, 1)).unwrap();
+    assert_eq!(
+        whole.payload_lengths.iter().sum::<u32>() as usize,
+        whole.payload_bytes.len()
+    );
+    assert!(whole.payload_bytes.iter().all(|&b| b == 9));
+    assert!(whole.payload_bytes.len() >= long.len());
 }

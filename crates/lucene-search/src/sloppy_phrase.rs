@@ -101,28 +101,49 @@ impl PhraseRepeats {
     /// Keep the normal term-identity grouping difference, while walking the
     /// slots in Java's order so mixed equal/distinct offsets form its groups.
     pub(crate) fn for_phrase_positions(terms: &[Vec<u8>], offsets: &[i32]) -> Self {
-        let mut result = Self::for_phrase(terms);
-        if !result.has_rpts {
+        Self::for_phrase(terms).apart(offsets)
+    }
+
+    /// [`Self::for_phrase_positions`] for a
+    /// [`crate::query::MultiPhraseQuery`]. Where a repeating slot has
+    /// alternatives Java groups by the slots' terms alone, whatever their
+    /// offsets, and so does this.
+    pub(crate) fn for_multi_phrase_positions(
+        term_arrays: &[Vec<Vec<u8>>],
+        offsets: &[i32],
+    ) -> Self {
+        let result = Self::for_multi_phrase(term_arrays);
+        if result.has_multi_term_rpts {
             return result;
         }
-        result.groups.fill(-1);
+        result.apart(offsets)
+    }
+
+    /// Regroups repeating slots of one term each, already grouped by term,
+    /// so that no two of one offset are paired.
+    fn apart(mut self, offsets: &[i32]) -> Self {
+        if !self.has_rpts {
+            return self;
+        }
+        let by_term = std::mem::replace(&mut self.groups, vec![-1; offsets.len()]);
+        let groups = &mut self.groups;
         let mut next_group = 0i32;
-        for i in 0..terms.len() {
-            if result.groups[i] >= 0 {
+        for i in 0..by_term.len() {
+            if by_term[i] < 0 || groups[i] >= 0 {
                 continue;
             }
-            for j in i.saturating_add(1)..terms.len() {
-                if result.groups[j] >= 0 || offsets[i] == offsets[j] || terms[i] != terms[j] {
+            for j in i.saturating_add(1)..by_term.len() {
+                if groups[j] >= 0 || offsets[i] == offsets[j] || by_term[i] != by_term[j] {
                     continue;
                 }
-                if result.groups[i] < 0 {
-                    result.groups[i] = next_group;
+                if groups[i] < 0 {
+                    groups[i] = next_group;
                     next_group = next_group.saturating_add(1);
                 }
-                result.groups[j] = result.groups[i];
+                groups[j] = groups[i];
             }
         }
-        result
+        self
     }
 
     /// [`Self::detect`] for a [`crate::query::MultiPhraseQuery`], whose slots

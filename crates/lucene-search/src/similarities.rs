@@ -31,7 +31,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 pub use lucene_index::similarity::{default_compute_norm, FieldInvertState, NormSimilarity};
 use lucene_util::small_float;
@@ -251,8 +251,12 @@ pub trait TfIdfSimilarity: Similarity {
 
 /// `SmallFloat.byte4ToInt((byte) i)` for every norm byte, as a float
 /// (`SimilarityBase.LENGTH_TABLE`, `BM25Similarity.LENGTH_TABLE`).
-fn length_table() -> [f32; 256] {
-    std::array::from_fn(|i| small_float::byte4_to_int(i as u8) as f32)
+static LENGTHS: LazyLock<[f32; 256]> =
+    LazyLock::new(|| std::array::from_fn(|i| small_float::byte4_to_int(i as u8) as f32));
+
+/// The one [`LENGTHS`] every scorer reads.
+fn length_table() -> &'static [f32; 256] {
+    &LENGTHS
 }
 
 /// `SimilarityBase.log2`.
@@ -810,7 +814,7 @@ fn push_boost(subs: &mut Vec<Explanation>, stats: &BasicStats, description: &str
 struct BasicSimScorer<M> {
     model: M,
     stats: BasicStats,
-    lengths: [f32; 256],
+    lengths: &'static [f32; 256],
 }
 
 impl<M: BaseModel> SimScorer for BasicSimScorer<M> {

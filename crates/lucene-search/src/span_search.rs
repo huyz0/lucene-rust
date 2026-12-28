@@ -188,45 +188,48 @@ pub(crate) fn require_span_positions(fields: &BlockTreeFields, query: &SpanQuery
             }
         }
     }
-    /// Whether `q` has spans in this segment (Java's non-`null`).
-    fn walk(fields: &BlockTreeFields, q: &SpanQuery) -> Result<bool> {
-        match q {
-            SpanQuery::SpanTerm { field, term } => {
-                let Some(ft) = fields.field(field) else {
-                    return Ok(false);
-                };
-                if ft.try_seek_exact(term)?.is_none() {
-                    return Ok(false);
-                }
-                if !ft.index_options().subsumes_positions() {
-                    return Err(Error::IllegalState(format!(
-                        "field \"{field}\" was indexed without position data; cannot run SpanTermQuery (term={})",
-                        String::from_utf8_lossy(term)
-                    )));
-                }
-                Ok(true)
-            }
-            SpanQuery::SpanNear { clauses, .. } => {
-                for c in clauses {
-                    if !walk(fields, c)? {
-                        return Ok(false);
-                    }
-                }
-                Ok(true)
-            }
-            SpanQuery::SpanOr { clauses } => {
-                let mut any = false;
-                for c in clauses {
-                    any |= walk(fields, c)?;
-                }
-                Ok(any)
-            }
-        }
-    }
     if lacks(fields, query) {
-        walk(fields, query)?;
+        has_spans(fields, query)?;
     }
     Ok(())
+}
+
+/// Whether `q` has spans in this segment (`SpanWeight.getSpans`' non-`null`):
+/// a near none once one of its clauses has none. Fails as
+/// [`require_span_positions`] describes.
+fn has_spans(fields: &BlockTreeFields, q: &SpanQuery) -> Result<bool> {
+    match q {
+        SpanQuery::SpanTerm { field, term } => {
+            let Some(ft) = fields.field(field) else {
+                return Ok(false);
+            };
+            if ft.try_seek_exact(term)?.is_none() {
+                return Ok(false);
+            }
+            if !ft.index_options().subsumes_positions() {
+                return Err(Error::IllegalState(format!(
+                    "field \"{field}\" was indexed without position data; cannot run SpanTermQuery (term={})",
+                    String::from_utf8_lossy(term)
+                )));
+            }
+            Ok(true)
+        }
+        SpanQuery::SpanNear { clauses, .. } => {
+            for c in clauses {
+                if !has_spans(fields, c)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        SpanQuery::SpanOr { clauses } => {
+            let mut any = false;
+            for c in clauses {
+                any |= has_spans(fields, c)?;
+            }
+            Ok(any)
+        }
+    }
 }
 
 /// [`Clause::Span`]'s matched doc-ID list: [`span_doc_extents`]
@@ -344,7 +347,10 @@ pub(crate) fn span_leaf_positions(
     live_docs: Option<&FixedBitSet>,
     query: &SpanQuery,
 ) -> Result<Option<(Vec<i32>, Vec<(SpanLeafKey, HashMap<i32, Vec<i32>>)>)>> {
-    require_span_positions(fields, query)?;
+    // Nothing is read for a query this segment cannot match.
+    if !has_spans(fields, query)? {
+        return Ok(None);
+    }
     let mut leaves: Vec<SpanLeafKey> = Vec::new();
     collect_span_leaves(query, &mut leaves);
     // A segment without any leaf's field has no spans (`SpanTermWeight`

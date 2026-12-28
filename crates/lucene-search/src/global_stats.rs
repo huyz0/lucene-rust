@@ -118,6 +118,9 @@ const INDEXED_LEAVES: usize = 16;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GlobalStats {
     terms: HashMap<String, FieldEntries>,
+    /// Fields' own statistics where a query scores from a field without
+    /// naming a term of it (a span mask).
+    fields: HashMap<String, CollectionStats>,
     pub(super) fuzzy: HashMap<FuzzyQuery, FuzzyCollectionStats>,
     /// A multi-term query's reader-wide rewrite (`TermCollectingRewrite`),
     /// keyed by the query's `Debug` form; see
@@ -227,6 +230,23 @@ impl GlobalStats {
         &mut self,
         source: &dyn index_searcher::StatisticsSource,
     ) -> Result<()> {
+        for (field, stats) in &mut self.fields {
+            let local = (stats.doc_count > 0).then_some(similarities::CollectionStatistics {
+                max_doc: stats.max_doc,
+                doc_count: stats.doc_count,
+                sum_total_term_freq: stats.sum_total_term_freq,
+                sum_doc_freq: stats.sum_doc_freq,
+            });
+            if let Some(c) = source.collection_statistics(field, local)?.or(local) {
+                *stats = CollectionStats {
+                    doc_count: c.doc_count,
+                    max_doc: c.max_doc,
+                    sum_total_term_freq: c.sum_total_term_freq,
+                    sum_doc_freq: c.sum_doc_freq,
+                    ..CollectionStats::default()
+                };
+            }
+        }
         for (field, entries) in &mut self.terms {
             let terms = &mut entries.terms;
             let Some(local) = terms.values().map(|e| e.stats).find(|s| s.max_doc > 0) else {
@@ -286,6 +306,16 @@ impl GlobalStats {
         self.terms.get(field)?.terms.get(term).map(|e| &e.stats)
     }
 
+    /// Records a field's reader-wide statistics, no term counted.
+    pub(crate) fn insert_field(&mut self, field: String, stats: CollectionStats) {
+        self.fields.insert(field, stats);
+    }
+
+    /// The statistics [`Self::insert_field`] recorded.
+    pub(crate) fn field(&self, field: &str) -> Option<&CollectionStats> {
+        self.fields.get(field)
+    }
+
     /// Records a multi-term query's reader-wide rewrite under `key`.
     pub(crate) fn insert_extended_rewrite(&mut self, key: String, rewritten: Clause) {
         self.extended.insert(key, rewritten);
@@ -309,7 +339,10 @@ impl GlobalStats {
 
     /// True when nothing was gathered at all.
     pub fn is_empty(&self) -> bool {
-        self.terms.is_empty() && self.fuzzy.is_empty() && self.functions.is_empty()
+        self.terms.is_empty()
+            && self.fields.is_empty()
+            && self.fuzzy.is_empty()
+            && self.functions.is_empty()
     }
 
     /// The function queries' state the statistics pass computed.

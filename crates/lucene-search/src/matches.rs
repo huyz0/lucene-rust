@@ -839,11 +839,12 @@ fn phrase_matches<L: MatchesLeaf + ?Sized>(
     }
     crate::phrase_positions_check(seg.field_index_options(&q.field), q)?;
     let slots: Vec<Vec<Vec<u8>>> = q.terms.iter().map(|t| vec![t.clone()]).collect();
-    let repeats = PhraseRepeats::for_phrase(&q.terms);
+    let positions = q.positions();
+    let repeats = PhraseRepeats::for_phrase_positions(&q.terms, &positions);
     let phrase = Phrase {
         field: &q.field,
         slots: &slots,
-        positions: &q.positions(),
+        positions: &positions,
         slop: q.slop,
         repeats: &repeats,
     };
@@ -872,11 +873,12 @@ fn multi_phrase_matches<L: MatchesLeaf + ?Sized>(
         _ => {}
     }
     crate::multi_phrase_positions_check(seg.field_index_options(&q.field), q)?;
-    let repeats = PhraseRepeats::for_multi_phrase(&q.term_arrays);
+    let positions = q.positions();
+    let repeats = PhraseRepeats::for_multi_phrase_positions(&q.term_arrays, &positions);
     let phrase = Phrase {
         field: &q.field,
         slots: &q.term_arrays,
-        positions: &q.positions(),
+        positions: &positions,
         slop: q.slop,
         repeats: &repeats,
     };
@@ -924,7 +926,17 @@ fn positional_matches<L: MatchesLeaf + ?Sized>(
         occs.push(slot);
     }
     let spans = if phrase.slop == 0 {
-        exact_phrase_spans(&occs, phrase.positions)
+        match crate::phrase_search::exact_slot_order(phrase.slots, phrase.positions) {
+            None => exact_phrase_spans(&occs, phrase.positions),
+            Some(order) => {
+                let occs: Vec<_> = order
+                    .iter()
+                    .map(|&i| std::mem::take(&mut occs[i]))
+                    .collect();
+                let positions: Vec<_> = order.iter().map(|&i| phrase.positions[i]).collect();
+                exact_phrase_spans(&occs, &positions)
+            }
+        }
     } else {
         let positions: Vec<Vec<i32>> = occs
             .iter()

@@ -297,7 +297,13 @@ fn exact_phrase_freq_counts_like_the_buffered_count() {
         let len = 1 + next(40) as i32;
         let lists: Vec<Vec<i32>> = (0..n)
             .map(|_| {
-                let mut p: Vec<i32> = (0..len).filter(|_| next(3) == 0).collect();
+                // Now and then a token repeated on its position.
+                let mut p: Vec<i32> = (0..len)
+                    .flat_map(|x| {
+                        let times = [1, 0, 0, 1, 0, 0, 2, 0][next(8) as usize];
+                        std::iter::repeat_n(x, times)
+                    })
+                    .collect();
                 if p.is_empty() {
                     p.push(next(len as u64) as i32);
                 }
@@ -311,12 +317,12 @@ fn exact_phrase_freq_counts_like_the_buffered_count() {
         l.rotate_left(next(n as u64) as usize);
         let mut at = vec![(0, 0); n];
         assert_eq!(
-            exact_phrase_freq(&mut l, &mut at, |s| s as i32, false).unwrap(),
+            exact_phrase_freq(&mut l, &mut at, |s| s as i32, 0, false).unwrap(),
             want,
             "{lists:?}"
         );
         let mut l = legs(&slices);
-        let first = exact_phrase_freq(&mut l, &mut at, |s| s as i32, true).unwrap();
+        let first = exact_phrase_freq(&mut l, &mut at, |s| s as i32, 0, true).unwrap();
         assert_eq!(first, i32::from(want > 0), "{lists:?}");
         // Offsets: term `s` at `2 * s` matches the same positions spread out.
         let spread: Vec<Vec<i32>> = lists
@@ -327,7 +333,7 @@ fn exact_phrase_freq_counts_like_the_buffered_count() {
         let spread: Vec<&[i32]> = spread.iter().map(Vec::as_slice).collect();
         let mut l = legs(&spread);
         assert_eq!(
-            exact_phrase_freq(&mut l, &mut at, |s| 2 * s as i32, false).unwrap(),
+            exact_phrase_freq(&mut l, &mut at, |s| 2 * s as i32, 0, false).unwrap(),
             want
         );
     }
@@ -345,7 +351,7 @@ fn exact_phrase_freq_stops_reading_once_a_term_runs_out() {
         l.swap(0, 1);
         let mut at = vec![(0, 0); 2];
         assert_eq!(
-            exact_phrase_freq(&mut l, &mut at, |s| s as i32, false).unwrap(),
+            exact_phrase_freq(&mut l, &mut at, |s| s as i32, 0, false).unwrap(),
             freq
         );
         let read: usize = l.iter().map(|l| l.read).sum();

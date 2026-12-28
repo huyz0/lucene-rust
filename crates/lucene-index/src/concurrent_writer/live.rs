@@ -616,12 +616,10 @@ impl Deletes {
                 .field_by_name(field)
                 .and_then(|f| postings.live_field(f.number))
             {
-                runs.live_docs_of(bytes, 0, docs);
+                runs.live_docs_of(bytes, 0..limit, docs);
             }
             docs.iter()
-                .map(|&(d, _)| d)
-                .take_while(move |&d| d < limit)
-                .filter_map(|d| usize::try_from(d).ok())
+                .filter_map(|&(d, _)| usize::try_from(d).ok())
                 .collect::<Vec<usize>>()
         };
         let soft_field = cfg.soft_deletes_field().map(|f| f.name.as_str());
@@ -2251,16 +2249,19 @@ fn read_buffer(
         };
         let mut terms = Vec::new();
         for &t in names {
-            if let Some(mut p) = runs.live_term(t, w.positions, from)? {
-                p.truncate(view.max_doc);
+            if let Some(mut p) = runs.live_term(t, w.positions, from..view.max_doc)? {
                 if !p.docs.is_empty() {
+                    if !stats.payloads {
+                        // The first payload came after the view.
+                        p.payload_lengths.clear();
+                    }
                     terms.push(p);
                 }
             }
         }
         let mut info = w.info.clone();
         if w.positions {
-            info.store_payloads = runs.has_payloads();
+            info.store_payloads = stats.payloads;
         } else if info.index_options.subsumes_positions() {
             info.index_options = IndexOptions::DocsAndFreqs;
             info.store_payloads = false;

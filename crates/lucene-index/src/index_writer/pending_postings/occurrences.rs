@@ -9,6 +9,10 @@ use super::{live::LiveTerm, Columns, Cursor, FieldRuns, Occurrence};
 /// those a read wants.
 const APART: usize = if cfg!(test) { 3 } else { 256 };
 
+/// This many payload bytes count as one more document towards [`APART`]: a
+/// long payload is passed once, not by every later read.
+const PAYLOAD_BYTES: usize = 64;
+
 /// Where terms' streams stood at every [`APART`]th document, by field number
 /// and term id and ascending, as far as reads have gone: a term's streams only grow, so a
 /// later read goes on from there whatever it asks for.
@@ -62,6 +66,7 @@ impl FieldRuns {
         let mut cols = Columns::default();
         let mut passed: Vec<Cursor> = Vec::new();
         let mut since = 0usize;
+        let longer = |bytes: usize| (bytes / PAYLOAD_BYTES).saturating_add(1);
         loop {
             if since >= APART {
                 since = 0;
@@ -85,14 +90,19 @@ impl FieldRuns {
                 break;
             }
             if doc >= start {
+                let before = cols.payload_bytes.len();
                 self.take_doc(doc, freq, Some(&mut prox), 0, &mut cols);
+                let bytes = cols.payload_bytes.len().saturating_sub(before);
+                since = since.saturating_add(longer(bytes));
             } else {
                 let mut last = Occurrence::default();
+                let mut bytes = 0usize;
                 for _ in 0..freq {
-                    self.read_occurrence(&mut prox, &mut last, None);
+                    let len = self.read_occurrence(&mut prox, &mut last, None);
+                    bytes = bytes.saturating_add(len as usize);
                 }
+                since = since.saturating_add(longer(bytes));
             }
-            since = since.saturating_add(1);
         }
         if !passed.is_empty() {
             let mut all = checkpoints.lock();
