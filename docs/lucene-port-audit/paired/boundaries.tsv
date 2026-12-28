@@ -3908,12 +3908,12 @@ Jcb51bb5192	port	util	reported-gap	19	0	19	Jcb51bb5192
 Ja5d12fc158	port	util	reported-gap	8	0	8	Ja5d12fc158		
 J170f481cc5	port	util	reported-gap	9	0	9	J170f481cc5		
 Ja03c6505e2	port	util	reported-gap	8	0	8	Ja03c6505e2		
-Je58abb965a	port	util	shared	13	0	13	Je58abb965a	Ra539c98871	s98052e52c009
+Je58abb965a	port	util	shared	13	13	0	Je58abb965a	Ra539c98871	s98052e52c009
 J1974ad48fd	port	util	shared	7	0	7	J1974ad48fd	Rd09d7b79a8	
 J59a505f60b	port	util	shared	28	0	28	J59a505f60b	R9eb4ae5f0c	s7b992eaa7ddc,s922f91eda7ed,saad6621cf499,sd18814a0f628
 J37a11dca43	port	util	candidate	43	24	19	J37a11dca43,Rd5284c5193		sda6d1354801b
 Jf6519f9208	port	util	reported-gap	6	0	6	Jf6519f9208		
-Jbf557483dd	port	util	reported-gap	5	0	5	Jbf557483dd		
+Jbf557483dd	port	util	reported-gap	5	5	0	Jbf557483dd		
 Jd9d8cc2dbc	port	util	shared	60	0	60	Jd9d8cc2dbc	R538eaaec80	
 J2ebfbba317	port	util	reported-gap	4	0	4	J2ebfbba317		
 Jcdd948860d	port	util	reported-gap	10	0	10	Jcdd948860d		
@@ -3938,7 +3938,7 @@ J17cf6aa909	port	util	reported-gap	11	0	11	J17cf6aa909
 Ja17f827f09	port	util	reported-gap	17	0	17	Ja17f827f09		
 Jc6462734ea	port	util	reported-gap	7	0	7	Jc6462734ea		
 J6896aa523b	port	util	candidate	8	2	6	J6896aa523b,Re6c9ae187b		
-J4ccfcd86f5	port	util	shared	3	0	3	J4ccfcd86f5	Ra539c98871	
+J4ccfcd86f5	port	util	shared	3	3	0	J4ccfcd86f5	Ra539c98871	
 J987d401c06	port	util	reported-gap	29	0	29	J987d401c06		
 J6d8ad3f944	port	util	reported-gap	14	0	14	J6d8ad3f944		
 J3032f729fe	port	util	reported-gap	3	0	3	J3032f729fe		
@@ -3976,7 +3976,7 @@ J659d1e0071	port	util	candidate	26	17	9	J659d1e0071,Rc87ee032c5
 Jddb8636351	port	util	reported-gap	4	0	4	Jddb8636351		
 Jb9236c4bde	port	util	shared	23	0	23	Jb9236c4bde	Reba6f40091	
 Je5a15e5e0e	port	util	candidate	77	37	40	Je5a15e5e0e,Rfeabe0377a		sfabed4851a08
-J2e8ff745f6	port	util	shared	13	0	13	J2e8ff745f6	Ra539c98871	s98052e52c009,se7617f392b08
+J2e8ff745f6	port	util	shared	13	13	0	J2e8ff745f6	Ra539c98871	s98052e52c009,se7617f392b08
 Jcbb79c5e95	port	util	reported-gap	15	0	15	Jcbb79c5e95		
 J8a91cfe0a4	port	util	reported-gap	14	0	14	J8a91cfe0a4		
 Jc446546766	port	util	reported-gap	3	0	3	Jc446546766		s602623ea11ee
