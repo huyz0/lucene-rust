@@ -117,7 +117,8 @@ pub fn bq_msm(msm: usize, clauses: Vec<(O, Clause)>) -> Clause {
 
 /// One `#[test]` per `name: query => [docs];`, each `qtest` over a fresh
 /// `BaseExplanationTestCase` index, drawing from the test's own stream.
-#[macro_export]
+/// Reached through `#[macro_use] mod explanation_dsl;`; not every includer uses it.
+#[allow(unused_macros)]
 macro_rules! qtests {
     ($($name:ident: $q:expr => [$($d:expr),* $(,)?];)*) => {
         $(

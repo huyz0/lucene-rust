@@ -13,7 +13,7 @@
 //! a `MultiCollectorManager` -- and every way must return Lucene's hits,
 //! score bits and total. `count(query)` must equal Lucene's total.
 
-mod extended_support;
+use crate::extended_support;
 
 use std::collections::HashMap;
 

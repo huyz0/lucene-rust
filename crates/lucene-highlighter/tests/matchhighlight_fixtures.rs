@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use lucene_highlighter::{BreakKind as Kind, RuleBreakIterator};
 
-mod common;
+use crate::common;
 use common::{unesc, unesc16};
 
 fn dir() -> PathBuf {

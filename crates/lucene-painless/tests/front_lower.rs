@@ -14,7 +14,7 @@ use lucene_painless::jmap::{JMap, Order};
 use lucene_painless::value::{MapKind, Value};
 use lucene_painless::vm::{ParamsEnv, Throw, Vm};
 
-mod common;
+use crate::common;
 use common::{corpus, executions, matches, show, Outcome};
 
 /// The scripts that lowered and matched when this floor was last raised;

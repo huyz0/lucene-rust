@@ -19,7 +19,7 @@ use lucene_painless::typed::{lower, BatchEnv, BatchRegs};
 use lucene_painless::value::{MapKind, Value};
 use lucene_painless::vm::{ParamsEnv, Throw, Vm};
 
-mod common;
+use crate::common;
 use common::{corpus, executions, matches, same, show, Expected, Outcome};
 
 /// A batch with no fields and no score, as the corpus's scripts read.

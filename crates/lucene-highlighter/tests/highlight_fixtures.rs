@@ -20,7 +20,7 @@ use lucene_queryparser::classic::QueryParser;
 use lucene_search::query::Clause;
 use lucene_search::spans::SpanNode;
 
-mod common;
+use crate::common;
 use common::unesc;
 
 fn dir() -> PathBuf {

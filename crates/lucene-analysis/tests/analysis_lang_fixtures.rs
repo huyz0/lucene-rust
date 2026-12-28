@@ -4,7 +4,7 @@
 //! and `lang.words` -- each stemmer and normalizer over words built from its
 //! own suffixes, prefixes and characters -- word for word.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeMap;
 
