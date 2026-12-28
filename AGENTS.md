@@ -167,6 +167,7 @@ all the following checks.
 | I/O-fault run (`IndexWriter` through `MockDirectoryWrapper` at 10% I/O errors, 300 seeds; Lucene `CheckIndex` on 50) | `scripts/test-framework-faults.sh` |
 | Crash campaign (all crash models in parallel, varied conditions, optional `--load`) | `scripts/crash-storm.sh --duration SECS` |
 | Differential op-stream fuzzing vs Java `IndexWriter` (1000 seeds) | `scripts/op-stream-fuzz.sh` |
+| Random queries and random text vs Java Lucene (fixed seeds in CI; `--seeds`, `--minutes` for a hunt) | `scripts/query-fuzz.py`, `scripts/analysis-fuzz.py` |
 | Concurrent writer soak (threads + merges, every commit checked exactly; RSS/fds reported) | `cargo run --release -p lucene-search --example concurrent_soak -- --dir DIR --duration SECS` |
 | OpenSearch plugin, whole proof (real 3.9.0 node: native-vs-Lucene matrix, force-merge release, SIGKILL, OpenSearch's YAML suites vs a stock node) | `scripts/verify-opensearch.sh --yaml` (nodes are plain processes, no Docker; see `opensearch-plugin/README.md`) |
 | Accelerated engine, one node: it against OpenSearch's engine op for op, restart/SIGKILL/panic/breaker, YAML suites with every index on the accelerated engine | `scripts/verify-opensearch.sh --engine --yaml` (see `docs/opensearch-engine.md`) |

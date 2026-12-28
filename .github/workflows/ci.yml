@@ -808,6 +808,12 @@ jobs:
       # Lucene's IndexWriter and this port's, compared semantically.
       - name: Differential operation-stream fuzzing
         run: ./scripts/op-stream-fuzz.sh
+      # Random queries over random indexes, and random text through
+      # every analyzer, answered by real Lucene and by this port.
+      - name: Random comparison with Lucene
+        run: |
+          ./scripts/query-fuzz.py --seeds 0..100 --queries 30 --jobs 4 --cases "$RUNNER_TEMP/query-fuzz"
+          ./scripts/analysis-fuzz.py --seed 1
       # IndexWriter through MockDirectoryWrapper at 10% I/O errors,
       # 300 seeds; real Lucene's CheckIndex on 50 of them.
       - name: Test-framework fault run
