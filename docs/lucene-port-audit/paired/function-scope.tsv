@@ -78,3 +78,11 @@ cw-rotation	harness
 cw-partition	extension
 cw-eviction	extension
 fst50-public-seek	extension-context
+stcodec-name-test	harness
+stcodec-vector-test	harness
+mp-filter-tests	harness
+mp-log-tests	harness
+delp-ref-probes	harness
+delp-cache-benchmark	harness
+delp-parse-probe	harness
+delp-self-list	extension-context

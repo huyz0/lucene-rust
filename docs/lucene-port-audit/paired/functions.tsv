@@ -10,6 +10,15 @@ bf-test-set	51621-51622		fuzzy_set:444–479 membership and projection checks.
 bf-test-sizing	51618-51620		fuzzy_set:416–441 sizes, rounding, quality.
 bf-test-wire	51623-51626		fuzzy_set:482–530 roundtrip, invalid sizes, surplus words and ghost bits.
 bf-wire	51609-51610	8478-8479	267–332 header and words. Java:205–213 allocates declared longs, Rust reads bounded chunks and consumes surplus.
+bitv-config	50761,50763-50766	8161-8163,8166	188–193,222–252 defaults, graph parameters and dimension cap. Java 125–134 worker and executor controls unresolved here.
+bitv-debug	50752,50762	8160,8167	69,197 scorer and format diagnostics. Java supplier string only contextual.
+bitv-open	50768-50771	8165	329–377 open flat and graph components and access byte values vs fieldsReader factory. Hints and generic selection separate.
+bitv-ords	50757,50759	8152,8154-8156	138–140,154–156 ordinal translation and size. Java acceptance and values access require caller trace.
+bitv-score	50758	8151	144–152 normalized matching bits using xor_bit_count. SIMD dispatch separate.
+bitv-search	50772	8149,8154,8165	386–404 dedicated byte scorer, graph options, hit remap. Factory and scorer context only. Trace actual generic reader and filters separately IC51.
+bitv-supply	50755,50760	8147,8153,8157-8159	109–111,160–164 graph scorer and query overwrite. Supplier copy and independent workers open.
+bitv-target	50753-50754,50756	8148-8150	82–105,123–132 reject floats, construct owned byte target vs typed overloads. Check dimension failures.
+bitv-write	50767	8164,8168-8174	265–323 validate bytes, reopen flat values, threshold graphs then emit files. Java wrapper delegates merge and flush separately. Check lifecycle coverage.
 bl-display	51640,51648	8463,8468	296–305,441–448 format and producer displays. No enum rendering inferred.
 bl-factory	51628-51632	8420-8422,8469-8470	mod:111–146 factory, default max_doc sizing 0.1023, saturation >0.9, downsize target. Installed adapter state separate.
 bl-format	51633-51637	8423-8426,8464	159–193 names, delegate and factory constructors. Java read SPI and explicit write construction differ.
@@ -72,6 +81,17 @@ bt-tim-access	51184,51221,51275	5891,10825	413,1678,2848 dictionary byte views. 
 bt-trie-child	51361-51362	10916	5097-5254 lookupChild and child position. Strategy encoding in separate writer.
 bt-trie-read	51357-51360	10912-10915	4863-5096 node headers and variable-width child data.
 bt-zstd-extension	51196		741-791 whole-block dictionary zstd, nonstock header described at 98-106.
+bti-debug	51423		274–281 Rust Debug summary only.
+bti-descent	51424-51427	8350,8353-8355	286–373 root, stack, child FST arc and transition initialization vs enum:60,126–187. Frame and arc held together.
+bti-floor	51416-51417,51419	8370,8372	98–198 skip floor labels below transition minimum and load streams vs frame:104–235. Rust consumes ordinal deltas without exposing ord.
+bti-frame-init	51415,51418	8369,8371	57–95,131–143 frame defaults and transition bounds vs frame:97,126.
+bti-frame-metadata	51422	8376-8377	241–258 leaf vs term ordinal decode limit vs frame:277–315. Decoder shared with segment_enum.
+bti-frame-step	51420-51421	8373-8375	201–239 leaf or child suffix and pointer vs frame:237–275. Checked slice.
+bti-intersection	51439-51440	8363	520–594 common suffix across prefix and block, advance transitions and descend vs enum:327–504. Static runnable dispatch.
+bti-postings	51433	8359	419–422 delegate state and flags to reader vs enum:210. Impacts separate.
+bti-start	51436-51438	8361-8362,8364	442–518 suffix automaton state, reconstruct bytes and exclusive start vs enum:222–326,506. Assertion-only saved start separate.
+bti-state	51428-51432	8352,8356-8358	376–413 term, lazy frequencies and saved state vs enum:120,189–209. Metadata projection extra.
+bti-unsupported	51434-51435	8365-8368	428–439 unsupported ord and generic seek marker vs enum:523–541 overloads.
 bto-directory	51473-51474	8309-8310	61–82 read length-prefixed byte refs and seek trailing directory vs OrdsBlockTreeTermsReader:186–205. Used for data and index.
 bto-display	51480-51481	8316,8349	257–276 reader and field formatting vs reader:242 and OrdsFieldReader:182. Diagnostic output only.
 bto-enum-debug	51528	8399	589–596 Rust Debug field info vs enum toString:1141 segment rendering. Diagnostic context only.
@@ -228,6 +248,32 @@ cw-source	63754-63757	16353-16356	R:2913 next_merge / MergeScheduler:115 getNext
 cw-streamed	63720-63721		R:1734 recharge_stored. Streamed stored-byte recharge and opportunistic spill under core try-lock.
 cw-targeted	63742-63743	15745-15746,15748	R:2610 try_delete_document / IndexWriter:1701 tryDeleteDocument. Reader-relative delete or update.
 cw-unwrap	63741		R:2585 into_writer. Transfer inner writer ownership.
+delp-cache	64868,64887,64889	17068	507-514,764-767,785-795 cache .si lists by name and ID and prune dead segments. Java SegmentInfo.files context only.
+delp-cache-benchmark	64888		770-779 doc-hidden measurement-only cache reset for deleter_checkpoint example, compiled outside tests.
+delp-checkpoint	64867	15567,15569,15571,15575	477-501 inc new files then publish commit and apply policy or replace and release previous checkpoint.
+delp-commit-views	64872,64874,64880,64883	15575,15577-15579,15581-15582	554-566,590-592,648-650,668-674 snapshots, generation list, count and names. Java CommitPoint accessors context for bulk views.
+delp-count-mutations	64894-64895	15569-15572,23509-23513,23525-23526	849-889 update counters and queue zero-count names for deletion. Saturation and missing names separate.
+delp-delete-new	64877	15574,23519,23521	624-633 filter new files by active references before deletion.
+delp-delete-order	64898	23519,23522-23523	960-979 delete commit files before other files and stop on failed pass. Also remove sync state. Java FileDeleter:212-230.
+delp-drop-by-generation	64873	15562,15583	575-586 protect newest and release named generations at index_writer:7034. Java policy deletion contextual only.
+delp-files	64860-64862,64884	17007,17068,17123	94-140,682-719 union segment, update and live-doc files, optionally segments_N. Direct .si parse or cached lists versus SegmentInfos.files.
+delp-generation	64866	15559,17093	387-469 inflate existing and pending commit, segment and update generations from listing.
+delp-holds	64891-64893	15569-15572,15884-15885	814-846 hold segment files or supplied names, release and prune. Compare IndexWriter incRefDeleter and decRefDeleter.
+delp-list-commits	64905-64906	14515,17093,17096-17099,17123	1123-1183 latest and older commits, skip vanished files, sort and enumerate names. Directory API separate from live views.
+delp-name-filter	64899-64900	15558,15563	990-1029 lock exclusion, codec pattern and segments or pending prefixes. segments.gen exclusion scoped to commit recognition.
+delp-open	64863-64865	15555,15558,17096-17099,23514	259-362 enumerate files, initialize counts, load commits, remove orphans, checkpoint and apply policy. Java constructor calls inflateGens internally.
+delp-parse-generation	64901-64902	15559,15591,15593	1043-1087 split stems and bound parsed base36 generations. Invalid and extreme values separate.
+delp-parse-probe	64903		1093-1096 cfg(test) generation parser accessor.
+delp-policy	64871,64897	15555-15556,15562,15566-15567,15583-15584,15879	542-549,909-947 onInit or onCommit decisions and built-in retention release doomed files. Java deleteUnusedFiles delegates revisit.
+delp-policy-choice	64869-64870	15556,15566	522-535 replace policy and reevaluate. Java revisitPolicy context only for local setters.
+delp-ref-probes	64881-64882		654-666 cfg(test) tracked sizes and sorted reference names.
+delp-ref-query	64878-64879	15573,23515,23517	636-644 absent count zero, exists requires positive count.
+delp-refresh	64875-64876	15563,23517,23519	601-616 orphan scan and prepared commit exclusion at index_writer:7083. Java refresh:466-493 lacks such parameter.
+delp-segment-name	64904	15589,15592	1104-1117 segment prefix at underscore or dot. Java indexOfSegmentName and parseSegmentName.
+delp-self-list	64890	17079	801-807 add missing .si to older Rust lists. Java addFile writer-side context only.
+delp-sync	64885	15868,17123	729-742 sync unsynced files then cache successes. index_writer:7970 versus Java startCommit:6119-6120 syncing files(false).
+delp-sync-query	64886		746-748 public membership query for local durability cache.
+delp-unreferenced	64896	15558,23518	895-904 collect sorted zero-reference names during startup.
 dp-callbacks	63846-63847	15555-15556	R:119 on_init / IndexDeletionPolicy:62 onInit. Mutable commit slices for init and commit. Java callbacks receive ordered lists.
 dp-commit-view	63838-63843	15541-15542,15546-15547,15550-15551	R:61 new / IndexCommit:43 getSegmentsFileName. Owned generation, filenames, count and user data. No Directory or reader identity implied.
 dp-delete-flag	63844-63845	15544-15545	R:106 delete / IndexCommit:61 delete. Record deletion intent. File removal belongs to the deleter.
@@ -462,6 +508,7 @@ fst50-iterator	54124,54129-54133	8656,8667-8673	397–407,514–575 docs/freqs v
 fst50-open	54108,54113	8639-8641,8646	189–273,303–323 seek directory, linear field resolution, summary validation and dictionary loads vs FSTTermsReader:71–150,186–204. Integrity and close separate.
 fst50-postings	54126-54127,54137-54138,54164-54165	8658,8663,8669,8679	444–482,596–606,1033–1048 decode absolute state then singleton or general postings vs Java:309–313,358–367,507–517. Reuse, state copies and impacts outside.
 fst50-properties	54115-54123	8646,8648-8655	349–394 field metadata, capabilities and counts vs Java:186–204,219–259.
+fst50-public-seek	54158-54159	8681,8683	996–1007 fresh explicit seek exposed by memory/mod:70 and used in tests:510–525. Java Terms:62 forbids seeking after intersection. Internal walk only context.
 fst50-stack	54150-54156	8675,8689-8698	895–950 acceptance requires automaton and final arc. Frame validity, growth, push and rewind vs Java:690–753.
 fst50-stats	54128,54134-54136,54139	8661-8662,8666,8670	487–493,578–590,612–614 raw data, frequencies and unsupported ordinal vs Java base and updateEnum.
 fst50-writer	54104	8702,8707	65–83 output setup vs FSTTermsWriter:121–148,254–260. Java delegate initialization and close distinct.
@@ -480,6 +527,28 @@ fu-rollback	64665	16973,16999,17003,23021	218-262 snapshot and restore SCI while
 fu-round	64666	14604,16571,16934,16943,16964,16972-16974,16993,16998	265-431 compound or loose inputs, numeric and binary field order via java_hash_map_order, numeric generation and one fnm publication. Java packet iterators upstream context, Rust receives resolved update slices.
 fu-type	64675	15128,15757	680-689 accept matching or NONE DV type. Java verifyOrCreateDvOnlyField checks more than this local guard.
 fu-write-file	64684		956-961 local directory output helper, no distinct Java update method identified.
+gap-fixed-advance	50928-50929	8229,8231	500–526 next sample and ordinal division vs fixed reader:203–232. Explicit bounds error and optional end.
+gap-fixed-current	50923-50926	8227-8231	430–459 term, ord and pre-resolved pointer vs fixed reader:161–232 inline slice and offset arithmetic.
+gap-fixed-field	50913-50914	8243,8245-8246	116–159 per-field columns and interval sampling retaining predecessor vs fixed writer:88,127–153.
+gap-fixed-field-enum	50919,50921	8226,8232,8237	393–395,403–410 ordinal support and optional cursor vs fixed reader:157,235,313.
+gap-fixed-floor	50927	8228	466–494 binary search exact or preceding sample and update ordinal vs fixed reader:166.
+gap-fixed-inspection	50920,50922	8225	398–400,413–415 Rust interval and names. Java reader:87–114 constructor context only.
+gap-fixed-monotonic	50912,50916	8245,8248	102–108,188–204 flush monotonic offsets and addresses vs writer:117–133,183. Rust stages arrays.
+gap-fixed-open	50918	8225,8233,8239	264–390 tii checksum, directory and monotonic streams vs fixed reader:63,254,321. Rust pre-resolves keys and pointers.
+gap-fixed-output	50910,50917	8241-8242,8249-8250	67–91,207–231 interval and tii header, field directory and trailer vs fixed writer:59–86,207–252. Explicit interval.
+gap-fixed-prefix	50911,50915	8244,8247	95–98,163–185 first empty key then short sort keys, relative pointers and lengths vs writer:100,155.
+gap-variable-debug	51033,51044		157–162,375–379 Rust Debug writer and cursor. Java reader toString separate.
+gap-variable-field	51035-51037	8283,8285-8287	196–241 reset policy, seed empty FST, force first choice and shorten keys vs writer:210,248–291. Caller blockterms/writer:104–123.
+gap-variable-field-enum	51041-51042	8264,8270-8271	352–361 no ordinal support and optional field cursor vs reader:106,150. Unsupported ord operations in reader.rs.
+gap-variable-finalize	51038	8288	244–258 compile FST and serialize split field record vs writer:293. FST internals separate.
+gap-variable-floor	51045-51047	8265-8267	384–411 current, seekFloor and next vs reader:110–137. Optional end.
+gap-variable-frequency	51029-51031	8279-8281	88–112 doc frequency or interval selector vs writer:120–142.
+gap-variable-interval	51026-51028	8276-8278	51–74 interval selector resets for first choice and restarts at one vs writer:88–108.
+gap-variable-names	51043		364–366 Rust field names access. No equivalent base method identified.
+gap-variable-open	51040	8263	285–349 validate file positions and load field FSTs vs variable reader:45–100. Whole-file checks also at 294–295.
+gap-variable-output	51034,51039	8282,8289	167–192,261–270 tiv and tmv initialization, sentinel and footers vs writer:178,304. Memory buffers.
+gap-variable-policy	51024-51025	8274-8275	37–39 selector and field reset contract vs variable writer:77–80.
+gap-variable-prefix	51032	8284	120–129 mismatch plus one capped by key length vs writer:221–235.
 inv-arena	66246-66250	23323-23327,23348	101–130 arena offsets and byte slices vs pooled get and byteStart. No pool layout equivalence.
 inv-finish	66275-66276,66280	15458,18059-18060	558–618,656–658 sorted materialization, nested position vectors and parallel conversion vs Java flush:82–135 exposing sorted term streams. Downstream consumers separate.
 inv-grow	66260-66261	23345	237–253 slot promotion vs BytesRefHash:433–469 rehash. Pool-offset branch separate.
@@ -575,6 +644,54 @@ iw-vector-flush	66122	10381-10382,12217,18146-18148	R:10051 write_vector_files /
 iw-vector-input	65934-65939,66019-66020,66035-66037,66040	10345-10346,12791,12793-12797,12799-12800,12802-12805,16045,18147	R:4472 encoding / KnnFieldVectorsWriter:37 addValue. Dimension, encoding, copy/accounting and field shape. Java typed fields versus writer pairs.
 iw-writer-config	65953,65956-65960,65996	15723,15949-15950,15967	R:4787 config_snapshot / IndexWriter:1293 getConfig. Config snapshots, pooling and compound flag.
 live-write-contract	53888	10429,11625	live_docs_writer:13–37 fixed bits plus packed state and new count vs LiveDocsFormat:44–46 Bits, directory, commit and IO context. Lucene90 implementation contextual. Caller publishes generation.
+mp-cfs-decision	66697,66704	16309,16313	R:442 use_compound_file / MergePolicy:737 useCompoundFile. CFS size and ratio checks plus singleton merged-state test.
+mp-cfs-settings	66686-66690,66702-66703	16302-16303,16314-16317	R:316 new / MergePolicy:604 MergePolicy. Settings value and mutable access vs ratio and MB getter/setter API.
+mp-context	66669-66675	16323-16324,16326	R:128 num_deletes_to_merge / MergePolicy:910 numDeletesToMerge. Deletion and in-progress segment queries plus BasicMergeContext name set. No info stream here.
+mp-deletes	66700-66701	16318-16319	R:478 keep_fully_deleted_segment / MergePolicy:845 keepFullyDeletedSegment. Retention and delete accounting defaults. Reader supplier omitted at Rust interface.
+mp-filter-delete	66736-66737	15318-15319	R:100 keep_fully_deleted_segment / FilterMergePolicy:115 keepFullyDeletedSegment. Forward retention and delete adjustment.
+mp-filter-inner	66724-66725	15305,15320	R:29 new / FilterMergePolicy:39 FilterMergePolicy. Construct and unwrap delegate.
+mp-filter-owner	66726-66727		R:39 inner_mut. Mutable borrow or consume boxed delegate.
+mp-filter-select	66728-66732	15306-15310	R:50 find_merges / FilterMergePolicy:43 findMerges. Forward ordinary, forced, reader and full flush calls.
+mp-filter-settings	66738-66739	15313-15316	R:106 compound_file_settings / FilterMergePolicy:90 getNoCFSRatio. Getter and mutable access through delegated settings.
+mp-filter-size	66733-66735	15311-15312,15321	R:86 use_compound_file / FilterMergePolicy:78 useCompoundFile. Forward CFS decision, sizing and flush ceiling.
+mp-filter-tests	66756-66758		R:232 infos. Rust test scaffolding and delegation cases only.
+mp-full-flush	66696,66699	16308,16311	R:416 find_full_flush_merges / MergePolicy:704 findFullFlushMerges. Filter selected candidates by full-flush size ceiling.
+mp-hooks	66676,66679	16267,16271-16272	R:196 prepare / MergePolicy:252 OneMerge. Hook attachment and preparation correspond loosely to OneMerge subclass reader wrap and reorder.
+mp-log-bytes	66782-66790	16201,16203-16208	R:605 new / LogByteSizeMergePolicy:43 LogByteSizeMergePolicy. Byte policy defaults and MB conversions including forced cap. Macro forwards base methods.
+mp-log-complete	66770	16222	R:173 is_merged_all / LogMergePolicy:191 isMerged. Check targeted segment count and singleton merged state.
+mp-log-concurrency	66766-66767	16218-16219	R:139 target_search_concurrency / LogMergePolicy:149 setTargetSearchConcurrency. Target concurrency getter and update.
+mp-log-count	66773,66778	16225-16226	R:249 find_forced_merges_max_num_segments / LogMergePolicy:279 findForcedMergesMaxNumSegments. Forced count reduction and selection of limited route.
+mp-log-custom	66759,66761-66763	16310	R:46 fmt / MergePolicy:761 size. Unit introspection, custom sizing callback and debug adapter replace subclass override. Java method contextual.
+mp-log-docs	66791-66794	16209,16211-16212	R:665 new / LogDocMergePolicy:31 LogDocMergePolicy. Doc policy defaults and minimum. Macro delegation at log.rs:690–751 lacks separate IDs.
+mp-log-expunge	66779	16227	R:389 find_forced_deletes_merges / LogMergePolicy:418 findForcedDeletesMerges. Select runs with deletions.
+mp-log-factor	66764-66765	16214-16215	R:123 merge_factor / LogMergePolicy:108 getMergeFactor. Factor getter and validated update.
+mp-log-full	66775	16223	R:322 max_full_flush_merge_size / LogMergePolicy:215 maxFullFlushMergeSize. Full-flush size ceiling.
+mp-log-init	66760	16213	R:82 with_unit / LogMergePolicy:100 LogMergePolicy. Unit-based base configuration. Calibration and max-doc controls use Rust fields vs Java accessors.
+mp-log-limit	66771-66772	16224,16226	R:205 too_large / LogMergePolicy:227 findForcedMergesSizeLimit. Size or doc threshold splits forced merges around oversized segments.
+mp-log-natural	66780-66781,66795	16228-16231	R:423 find_merges / LogMergePolicy:481 compareTo. Level grouping and doc cap via positive-divisor ceil helper vs Math.ceilDiv. Max-doc field replaces accessor pair.
+mp-log-settings	66776-66777	16314-16317	R:326 compound_file_settings / MergePolicy:805 getNoCFSRatio. CFS settings via common trait.
+mp-log-size	66768-66769,66774	16202,16210,16216-16217,16220-16221	R:155 size_docs / LogByteSizeMergePolicy:51 size. Delete calibration for bytes or docs. Dispatch unit unless overridden.
+mp-log-tests	66796-66804		R:763 segs. Rust test fixtures and assertions only, including size override and arithmetic.
+mp-no-select	66705-66708	16517,16519-16521	R:513 find_merges / NoMergePolicy:36 findMerges. No ordinary or forced plans. Reader overload inherited in Rust vs explicit super call J16518.
+mp-no-shape	66709-66712	16522-16527	R:545 use_compound_file / NoMergePolicy:73 useCompoundFile. Preserve CFS, maximal size and settings interface.
+mp-one	66678	16265	R:233 new / MergePolicy:218 OneMerge. Segment-based plan and doc total. Java progress and lifecycle outside this constructor mapping.
+mp-project	66681,66684-66685		R:264 segment_names. Project segment names into groups or runnable pairs retaining hooks.
+mp-readers	66680,66695	16266,16305	R:254 from_readers / MergePolicy:237 OneMerge. Reader inputs reduced to count and aggregate in Rust vs retained readers with live docs and numDocs.
+mp-root-field	66677		R:207 block_root_field. Optional block root field metadata on hooks.
+mp-segment	66665-66668	16310,16313	R:89 new / MergePolicy:761 size. Context only. MergeSegment snapshots name, version, bytes, deletions and CFS inputs from stats, unlike live SegmentCommitInfo access.
+mp-select	66692-66694	16304,16306-16307	R:381 find_merges / MergePolicy:626 findMerges. Ordinary, forced and delete-only policy entry points. Eight triggers at api.rs:58–67 and MergeTrigger.java:23–47, no enum method IDs.
+mp-size	66691,66698	16310,16312	R:365 default_size / MergePolicy:761 size. Default deletion-adjusted bytes. Java assertion helper contextual.
+mp-spec	66682-66683	16291-16292	R:276 new / MergePolicy:491 MergeSpecification. Empty specification plus append. No completion tracking mapped.
+mp-tier-floor	66720	18095	R:687 max_full_flush_merge_size / TieredMergePolicy:225 maxFullFlushMergeSize. Full-flush bound from floor segment bytes.
+mp-tier-init	66713,66716,66722-66723	16314-16317,18086	R:580 new / MergePolicy:805 getNoCFSRatio. Tiered wrapper configuration and CFS defaults.
+mp-tier-input	66714	18102,18106	R:593 stats / TieredMergePolicy:305 SegmentSizeAndDocs. Stats projection for tiered selection vs sorted size and document records.
+mp-tier-retain	66721	16318	R:691 keep_fully_deleted_segment / MergePolicy:845 keepFullyDeletedSegment. Configurable fully-deleted retention vs base Java default.
+mp-tier-select	66717-66719	18107-18108,18112-18113	R:633 find_merges / TieredMergePolicy:354 findMerges. Dispatch natural, forced and delete-only requests. Actual Rust scoring in parent module.
+mp-tier-spec	66715	16265,16292	R:607 to_spec / MergePolicy:218 OneMerge. Convert returned name groups back into segment plans.
+mp-wrap-forward	66749-66755	15311-15316,15318-15319,15321	R:198 use_compound_file / FilterMergePolicy:78 useCompoundFile. Explicit forwarding of remaining policy methods vs inherited FilterMergePolicy.
+mp-wrap-inner	66740-66742	15317,15320,16621	R:128 fmt / FilterMergePolicy:110 toString. Compose filter and wrapper callback. Debug output contextual to Java string rendering.
+mp-wrap-readers	66747	15307	R:186 find_merges_for_readers / FilterMergePolicy:50 findMerges. Direct reader delegation, inherited Java route outside wrapSpec.
+mp-wrap-spec	66743-66746,66748	16622-16626	R:149 wrap_spec / OneMergeWrappingMergePolicy:44 findMerges. Rewrite each selected plan through wrapper for ordinary, forced, deletion and full flush routes.
 mrg-concat	66575	14536-14538,16358-16359	1503-1511 source-order live IDs. Java deletion maps and sequential merger are streaming counterparts.
 mrg-diagnostics	66607	15802,15849-15851	2691-2716 merge factor, forced bound or addIndexes source. Shuffle flag separate from ordinary diagnostics.
 mrg-doc-map	66615,66617	14530,16358-16359,16362-16363,16468	3089-3108,3124-3132 full maxDoc maps, negative or missing entries drop. Java DocMap get and deletion compaction.
@@ -668,6 +785,23 @@ norm-sentinels	54266-54268	11630,11664	norms:96–118 dense/empty and constant c
 norm-write	54279-54283	11628-11632	norms:481–724 width, data, metadata and convenience writers vs consumer:38–175 including sparse IndexedDISI:121. Factory and merge outside.
 overlay-open	64636	17044-17047,17050	71–218 open ordered generation layers, verify files and collect numeric, binary and sorted numeric rows vs Java:126–201,217–225 wrapping iterators. Layer merge algorithms elsewhere.
 overlay-verify	64633-64635	11605,17053	10–67 check version, DISI, data and skip sidecar checksums vs Java SegmentDocValuesProducer:237–242 unique producers. Verify exact producer coverage separately.
+par-composite-cache	80083,80087	16677,16681	418-425,443-445 helper shared for identical singleton composites. Java constructor caches result.
+par-composite-construction	80081-80082	16675-16678,16680	345-415 verify maxDoc, leaf counts and boundaries, zip corresponding leaves. Java close ownership distinct.
+par-composite-counts	80084-80085	14158-14159	430-439 saturating leaf sums versus inherited BaseCompositeReader counts.
+par-composite-leaves	80086,80088-80089	14170,15636,16678	440-442,449-460 contexts and ordered children, Arc handle clones local. Java prepared leaf array and inherited traversal.
+par-doc-values	80064-80069,80078	16706-16712	214-243,307-313 five DV families, norms and skipper by field owner.
+par-integrity	80080	16718	319-328 iterate main and stored lists. Java:489-493 checks completeReaderSet, repeated handles can differ.
+par-knn	80060	16716-16717	182-196 delegate target, accepts and limit to field owner or return empty. Java float and byte collector overloads.
+par-leaf-cache	80055,80059,80077	16700-16701	151-158,176-178,304-306 delegate both helpers only for identical singleton inputs by Arc identity.
+par-leaf-construction	80050-80051	16683-16685	54-131 align maxDoc, check major and sort, first field owner wins including terms and TV. Java:149-169. Arc ownership distinct from closeSubReaders.
+par-leaf-stats	80056-80058,80061-80062	15636,16692-16693,16695-16696	163-174,198-206 merged field infos and one leaf, first reader counts and live docs.
+par-metadata	80075-80076	16685,16720	298-303 combine metadata with sort selected during construction.
+par-reader-views	80052-80053	16685,16719	134-141 main and stored slices. Java getParallelReaders exposes main only, constructor contextual for stored slice.
+par-routing	80054,80063	16685,16694	143-147,208-212 first-owner lookup and indexed-only terms map.
+par-singleton	80079		314-318 preserve owner sorted-numeric singleton hint, no direct Java wrapper hook identified.
+par-spatial	80070-80072	16713-16715	244-254 points and float or byte vector access by field.
+par-stored	80073	16697,16699	257-269 visit stored readers in order with field-number remap. Java prefetch separate.
+par-term-vectors	80074	16687-16691,16702,16704	271-297 fetch once per selected index, remap and filter to owners. Java identity map and ParallelFields.
 post-batch	54805,54807-54809	11014-11015,16857	batch:23–30,110–182 visitor, upper bound, capped copy and advance vs Lucene104 reader:1036–1090 packed and bitset routes. No-frequency fallback base:134 uses 16. Check caller mode separately.
 post-bit-window	55035,55053	4334,4336,4590,4593,11013,11015-11016	4430 and 5239 shifted OR and bounded window vs intoBitSet:970 and buffer helpers. nextPostings:1036 belongs to postings/batch.rs.
 post-decode-instrumentation	55011-55013		3807–3825 test_only_block_decode_counter record/reset/count, instrumentation only.
@@ -916,6 +1050,27 @@ si-sort-number	67311-67312	21379,21429	894–964 plain sort and typed numeric mi
 si-sort-numeric-selector	67313,67315	21429,21431	968–977,996–1007 numeric selector and missing key vs SortedNumericSortField:127–173.
 si-sort-term-selector	67314,67316-67318	19205,21503,21505	980–991,1014–1045 set selector and string missing marker also used by binary provider.
 si-sort-write	67323-67327	12180,17505,17509,19206-19207,21380,21382,21430,21432,21504,21506	1110–1219 provider names and missing key encodings vs SortFieldProvider:70–77 dispatch and serialize. f1e0db0fa moved sortable conversions to numeric_utils.
+sinfos-buffered	67409	17009	397–412 one-shot buffered generation. Check release behavior.
+sinfos-commit	67415	17125	817–820 prepare then finish. Caller owns generation.
+sinfos-default	67396	16985	250–269 default commit record vs supplied info.
+sinfos-encode	67421	17106	925–990 whole commit bytes vs IndexOutput. Compare version gates.
+sinfos-files	67412	17007	530–560 Vec contains dedup over SI, live, field and DV files vs Java set. Check overlays.
+sinfos-finish	67417	17124	873–891 rename then sync. Reverse rename vs Java 1016–1026 deletion and rollback. Check outer cleanup.
+sinfos-gen-delete	67403	16994-16995	323–327 publish deletion generation. Java failure increment lacks separate peer here.
+sinfos-gen-dv	67404,67407	17002-17003	332–336,366–368 DV publish vs failed write advance.
+sinfos-gen-fields	67405-67406	16998-16999	344–360 field info publish and next-only advance.
+sinfos-gen-guard	67393-67395	16985,17100,17106	119–177 generation ceiling and debug checks. Java parse and output context, upper edge open.
+sinfos-gen-next	67397-67399,67411	16985,16996,17000,17004	276–288,501–509 explicit nonzero else derive from current vs initialized counters.
+sinfos-gen-set	67400-67402	16997,17001,17005	292–307 next-write overrides. Check inflation callers.
+sinfos-id	67410	17027	466–485 hash segment and generation tuple vs Java ID refresh. Rollback reuse open.
+sinfos-latest	67414	17102-17104,17114-17117	780–783 store supplies bytes and generation. Retry outside module.
+sinfos-names	67419-67420	17092,17094,17105,17124	904–920 store naming from supplied generation. Next generation selection separate.
+sinfos-parse	67413	17096-17101	585–772 parse including overlays vs directory and codec resolution. Validation boundaries open.
+sinfos-prepare	67416	17105,17122	833–864 sync metadata then materialize, write and sync pending name. Cleanup on close and sync errors.
+sinfos-rollback	67418	17121	896–902 best effort pending removal vs pending state tracking.
+sinfos-update-files	67408	16987	382–391 per-field replace or append vs Java whole map and renaming.
+sinfos-version-read	67424-67425	17099-17100	1018–1034 component check and VInt triplet. Invalid version errors open.
+sinfos-version-write	67422-67423	17106	996–1012 version helpers vs inline fields.
 slow-composite-cache	80372,80390	17431,17437	253-255,372-374 both cache helpers absent for composite.
 slow-composite-context	80369-80371,80374-80375,80388-80389	15636,17326,17432-17436	240-252,270-275,366-371 count and metadata aggregation, one leaf, no index sort. Java MultiBits versus materialized Rust mask.
 slow-composite-docs	80368,80386-80387	17327-17330,17335-17344,17349	224-236,352-365 resolve doc base then remap stored visitor and term-vector numbers. Java TV get contextual for remapping.
@@ -943,6 +1098,37 @@ slow-point-traverse	80399-80400	16796-16798,16800,17386,17388-17389,17394-17397	
 st-si-name	56017,56020-56021	9095,9097,17079-17080	SimpleText:99,157–188 file names and pattern checks vs SegmentInfo:323–344.
 st-si-read	56018-56019,56022	9095-9096	SimpleText:143–150,199–290 count, version, raw sort payload and footer. Typed decoding at si-simple-read.
 st-si-write	56023	9097-9099	SimpleText:298–358 file admission and raw metadata output. Typed preparation at si-simple-write.
+stcodec-compound	55623	8790	141–143 compound descriptor vs format instance.
+stcodec-dv	55622	8789	133–138 DV descriptor. Trace writer selection outside accessor.
+stcodec-identity	55614	8781	89–91 static name vs Java constructor registration. SPI coverage open.
+stcodec-infos	55618-55619	8785-8786	112–119 field and segment metadata descriptors vs Java object getters.
+stcodec-knn	55625	8792,8988	154–156 concrete format with factories, Java constructor supplies name.
+stcodec-knn-input	55611	8990	60–67 borrowed vector data with explicit metadata and FieldInfos vs SegmentReadState.
+stcodec-knn-limit	55612	8991	70–72 default dimension cap. Compare constant definitions separately.
+stcodec-knn-output	55610	8989	52–54 creates writer without SegmentWriteState. Trace output binding.
+stcodec-live	55621	8788	127–129 live docs descriptor. Deletion handling separate.
+stcodec-name-test	55626		165–190 Rust format identity harness.
+stcodec-norms	55620	8787	122–124 norms descriptor. Actual consumer separate.
+stcodec-points	55624	8791	146–151 points extensions vs format instance.
+stcodec-postings	55615	8782	94–99 named extension descriptor. Operational postings dispatch separate.
+stcodec-stored	55616	8783	102–104 fields extension vs stored fields object.
+stcodec-terms	55617	8784	107–109 vectors extension vs term vectors object.
+stcodec-unnamed	55613	8783-8788,8790	80–85 unnamed extension descriptors vs Java 41–48 format instances. Context only.
+stcodec-vector-test	55627		193–211 Rust writer and reader harness.
+stdvw-binary	55801-55802,55810	8891-8893	347–392,614–633 strings, widths and padded entries vs binary producer passes. Check temporary lifetimes.
+stdvw-docs	55798	8890,8893-8895,8904	270–282 slice ordering and bounds vs producer iterator contracts. No standalone Java validator identified.
+stdvw-field	55795-55797	8889-8891,8894-8895,8904	232–266 duplicate rejection, input enum dispatch and schema checks vs per-kind Java entry points and assertions. Malformed inputs open.
+stdvw-finish	55809	8907	599–610 empty guard, END and checksum, returns buffer vs assert and resource close.
+stdvw-format	55793,55799,55808	8890,8893-8894,8906	207,284,589 fixed-width zero patterns, lines and field header. Escaping delegated.
+stdvw-interval	55787-55792	8890,8894-8895,8904	150–203 shared doc boundary, extrema and final partial group vs inline loops e.g. Java 629–645. Confirm reset for every type.
+stdvw-multi-number	55805	8895-8903	471–511 materialized CSV and displayed bytes for binary path vs Java 528–588 per-doc producer adapter. Advance methods lack direct peers.
+stdvw-multi-ord	55806	8904	517–568 list sizing and padded ord output vs 675–764 builders. High multiplicity open.
+stdvw-number	55800	8890	294–340 missing zero expands origin after statistics, i128 delta vs BigInteger:213. Empty and extreme widths open.
+stdvw-output	55786,55794	8805,8888	103–105,223–229 segment naming and buffered writer construction vs directory output. Format factory contextual.
+stdvw-shape	55811-55812	8894-8895,8904	636–671 split flat counts and guard ordinals vs iterator boundaries and assertions. Invalid columns unresolved.
+stdvw-single	55803	8894	399–447 single ord column and missing sentinel. Shared dictionary below.
+stdvw-skip	55807	8905	571–586 interval serialization vs 769–793 record fields and terminator. Reader consumption separate.
+stdvw-terms	55804	8894,8904	451–463 term rows used by both ordinal layouts. Check byte display width.
 stsk-buffer	56030-56031	9118,10449	152–194 buffer promotion, child offsets after lower entry vs MultiLevelSkipListWriter:128–166.
 stsk-init	56037-56041	9100,9108-9109,10431-10432,10438	317–387 construction, reset and level pointers vs SimpleTextSkipReader and multilevel init. Reader reuse separate.
 stsk-levels	56024-56025	10439,10444,23846	simpletext/skip:64–88 integer log and level count vs multilevel reader:201–208 and writer construction.
@@ -1029,4 +1215,3 @@ ust-reader-open	57094	9405,9407,9497,9501-9503	114–159 open shared files, asse
 ust-statistics	57104-57107	9396-9399	224–241 size, total frequency, document frequency sum and doc count delegate to per-field terms vs UniformSplitTerms:99–117.
 ust-union	57090-57092	9504,9544-9546	34–87 combine shared dictionary pointer, block range and maximum last term. Java builder:42 asserts pointer equality, Rust returns corruption on mismatch. Empty builder rejected.
 ust-version	57098	9405	177–179 expose parsed version. UniformSplitTermsReader constructor context for header version only, no equivalent getter identified.
-fst50-public-seek	54158-54159	8681,8683	996–1007 fresh explicit seek exposed by memory/mod:70 and used in tests:510–525. Java Terms:62 forbids seeking after intersection. Internal walk only context.

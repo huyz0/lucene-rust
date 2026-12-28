@@ -1,7 +1,11 @@
 file	unresolved	prior_unresolved	functions
+R020ddb5f57			bitv-config,bitv-debug,bitv-open,bitv-ords,bitv-score,bitv-search,bitv-supply,bitv-target,bitv-write
+R35daee865c			gap-fixed-advance,gap-fixed-current,gap-fixed-field,gap-fixed-field-enum,gap-fixed-floor,gap-fixed-inspection,gap-fixed-monotonic,gap-fixed-open,gap-fixed-output,gap-fixed-prefix
 R0ba48f6608			btr-block,btr-byte-cursor,btr-display,btr-field-debug,btr-field-features,btr-field-iterator,btr-field-stats,btr-fields,btr-foreign-materialization,btr-index-bytes,btr-index-dispatch,btr-index-ord,btr-integrity,btr-next,btr-open,btr-ordinal,btr-postings,btr-seek-bytes,btr-state,btr-statistics
+Reb5ccd3415			gap-variable-debug,gap-variable-field,gap-variable-field-enum,gap-variable-finalize,gap-variable-floor,gap-variable-frequency,gap-variable-interval,gap-variable-names,gap-variable-open,gap-variable-output,gap-variable-policy,gap-variable-prefix
 R4eb937710a			bt-advance,bt-bitset,bt-block-load,bt-ceiling,bt-combine,bt-compiled,bt-current-postings,bt-dfa-next,bt-dfa-stack,bt-dictionary-export,bt-entry-walk,bt-enum-lifecycle,bt-exact,bt-field-container,bt-field-options,bt-field-overrides,bt-field-ownership,bt-field-postings,bt-field-record,bt-floor-routing,bt-frame-reset,bt-frame-seek,bt-fuzzy,bt-headers,bt-hidden-view,bt-index-adapter,bt-index-debug,bt-legacy-field,bt-matcher,bt-metadata,bt-metadata-probe,bt-ngram-extension,bt-prefetch,bt-regexp,bt-regexp-probes,bt-scratch-pool,bt-selected-occurrences,bt-singleton,bt-slice-input,bt-stack,bt-state-postings,bt-term-buffer,bt-term-state,bt-test-decode,bt-tim-access,bt-trie-child,bt-trie-read,bt-zstd-extension
 Rfb20109376			btw-block,btw-columns,btw-field,btw-floor,btw-index,btw-keys,btw-node,btw-pointer,btw-save,btw-stats,btw-strategy,btw-test-layout,btw-test-root,btw-test-runs,btw-window,btw-zstd
+R3b6076abea			bti-debug,bti-descent,bti-floor,bti-frame-init,bti-frame-metadata,bti-frame-step,bti-intersection,bti-postings,bti-start,bti-state,bti-unsupported
 Rb6a8ca7745			bto-directory,bto-display,bto-field-bounds,bto-field-debug,bto-field-enums,bto-field-features,bto-field-layout,bto-field-postings,bto-field-stats,bto-fields,bto-integrity,bto-open
 R7eeed73ca5			bto-enum-debug,bto-enum-push,bto-enum-stack,bto-frame-child,bto-frame-entry,bto-frame-floor,bto-frame-load,bto-frame-match,bto-frame-metadata,bto-next,bto-ordinal-seek,bto-output-search,bto-postings,bto-seek-bytes,bto-seek-prefix,bto-state-init,bto-state-seek,bto-statistics,bto-term-buffer,bto-term-ord
 Rd97c79e056			bf-account,bf-allocate,bf-estimate,bf-optimal,bf-probe,bf-resize,bf-size,bf-test-set,bf-test-sizing,bf-test-wire,bf-wire
@@ -20,6 +24,8 @@ R80b1d27d9c			pp-completion-name,pp-completion-write,pp-custom,pp-installed,pp-i
 Rfca6ae9a26			post-bit-window,post-decode-instrumentation,post-dense-advance,post-eager-cursor,post-eager-docs,post-feature-requests,post-file-inputs,post-format-routing,post-full-block,post-impact-decode,post-impact-views,post-lazy-access,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-occurrence-sinks,post-payload-access,post-position-blocks,post-position-columns,post-position-iteration,post-position-origin,post-positions-setup,post-selected-occurrences,post-shallow-inline,post-shallow-trailing,post-skip-headers,post-tail-block,post-term-metadata,post-wire-validation
 Rb527c17371			post-batch,post-mask
 R9c16692aff			pw-batch-entry,pw-borrowed-input,pw-dictionary-field,pw-dictionary-finish,pw-dictionary-open,pw-dictionary-training,pw-doc-block,pw-field-encode,pw-field-statistics,pw-foreign-rewrite,pw-impact-fixture,pw-impact-frontier,pw-impact-wire,pw-level-one,pw-level-zero,pw-options,pw-payload-reorder,pw-positions,pw-postings-entry,pw-postings-finish,pw-postings-open,pw-skip-integers,pw-state-access,pw-state-encoding,pw-stream-field,pw-stream-finish,pw-stream-output,pw-tail-docs,pw-term-encode,pw-term-input,pw-term-window,pw-validation,pw-window-metadata
+R8a7c760e86			stcodec-compound,stcodec-dv,stcodec-identity,stcodec-infos,stcodec-knn,stcodec-knn-input,stcodec-knn-limit,stcodec-knn-output,stcodec-live,stcodec-name-test,stcodec-norms,stcodec-points,stcodec-postings,stcodec-stored,stcodec-terms,stcodec-unnamed,stcodec-vector-test
+R8ba58be949			stdvw-binary,stdvw-docs,stdvw-field,stdvw-finish,stdvw-format,stdvw-interval,stdvw-multi-number,stdvw-multi-ord,stdvw-number,stdvw-output,stdvw-shape,stdvw-single,stdvw-skip,stdvw-terms
 R635a6bd75b			st-si-name,st-si-read,st-si-write
 R60c27023a0			stsk-buffer,stsk-init,stsk-levels,stsk-lines,stsk-load,stsk-next,stsk-parse,stsk-status,stsk-target,stsk-view,stsk-write,stsk-writer
 R4175642831			sf-add-document,sf-captured-view,sf-chunk-cache,sf-chunk-encode,sf-chunk-header,sf-decompress,sf-document,sf-expansion-bound,sf-finish,sf-finish-probes,sf-flush,sf-header-fixture,sf-index-lookup,sf-integrity,sf-large-stream,sf-late-id,sf-literal-fixture,sf-lz4-hc,sf-merge-chunks,sf-merge-document,sf-merge-policy,sf-mode,sf-open,sf-output-stream,sf-paged-flush,sf-prefetch,sf-read-ahead,sf-read-field,sf-read-header-ints,sf-read-numeric,sf-reader-dimensions,sf-rebind,sf-serialized,sf-slice-input,sf-sliced-input,sf-text-value,sf-visit,sf-write-header-ints,sf-write-modes,sf-write-numeric,sf-writer-init,sf-writer-memory,sf-zstd-dictionary,sf-zstd-mode
@@ -36,19 +42,25 @@ Rb1f8473903			dp-callbacks,dp-commit-view,dp-delete-flag,dp-keep-all,dp-last-n,d
 R95847394ce			fu-attributes,fu-base-types,fu-binary,fu-codec-check,fu-current-column,fu-current-infos,fu-entry,fu-field,fu-filenames,fu-layer,fu-publish,fu-rollback,fu-round,fu-type,fu-write-file
 Rbc32d6500f			overlay-open,overlay-verify
 R3652d37179			fp-account,fp-delete-ram,fp-delete-request,fp-init,fp-interface,fp-largest,fp-notify,fp-pending,fp-threshold,fp-transfer
+Rac763d1f3c			delp-cache,delp-cache-benchmark,delp-checkpoint,delp-commit-views,delp-count-mutations,delp-delete-new,delp-delete-order,delp-drop-by-generation,delp-files,delp-generation,delp-holds,delp-list-commits,delp-name-filter,delp-open,delp-parse-generation,delp-parse-probe,delp-policy,delp-policy-choice,delp-ref-probes,delp-ref-query,delp-refresh,delp-segment-name,delp-self-list,delp-sync,delp-sync-query,delp-unreferenced
 R52ae5a5344			iw-adaptive-dv,iw-adds,iw-analysis,iw-apply-updates,iw-capacity,iw-codec-config,iw-codec-dv,iw-codec-hooks,iw-codec-names,iw-codec-postings,iw-codec-vectors,iw-column-input,iw-commit,iw-commit-data,iw-compression,iw-concurrent-eligibility,iw-delete-all,iw-delete-api,iw-delete-nodes,iw-delete-tickets,iw-deletion-policy,iw-dv-binary,iw-dv-dispatch,iw-dv-numeric,iw-dv-schema,iw-dv-sorted,iw-dv-sorted-numeric,iw-dv-sorted-set,iw-fast-inversion,iw-field-lookup,iw-flush,iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-graph-cache,iw-ivf,iw-lookup-fixture,iw-merge-config,iw-merge-events,iw-merge-execute,iw-merge-lifecycle,iw-merge-publish,iw-merge-run,iw-merge-selection,iw-merge-shuffle,iw-merge-sizing,iw-names,iw-norms,iw-open,iw-pins,iw-point-flush,iw-point-pack,iw-postings,iw-postings-schema,iw-ram,iw-reader-state,iw-recovery-pruning,iw-retention,iw-rollback,iw-row-layout,iw-segment-build,iw-segment-publication,iw-segment-versions,iw-sequence,iw-soft-count,iw-soft-updates,iw-sort-flush,iw-sort-merge,iw-sort-schema,iw-source-updates,iw-term-vectors,iw-update-api,iw-update-schema,iw-vector-flush,iw-vector-input,iw-writer-config
 R14430257de			exp-add,exp-add-options,exp-append,exp-buffer,exp-error,exp-flush,exp-lean,exp-membership,exp-memory,exp-numbers,exp-parent-check,exp-parent-config,exp-parent-key,exp-parent-register,exp-postings,exp-register,exp-reset,exp-schema,exp-soft-update,exp-stream-mode,exp-switch,exp-trusted,exp-value-check,exp-vector-add,exp-vector-check
 R270454bd9b			inv-arena,inv-finish,inv-grow,inv-hash,inv-memory,inv-options,inv-parallel,inv-position,inv-prefetch,inv-probe,inv-record,inv-sort,inv-state,inv-truncate
 R2202ae0e8b			inv-test-hash,inv-test-parallel,inv-test-reference,inv-test-state
 Rc14be867de			mrg-concat,mrg-diagnostics,mrg-doc-map,mrg-dv-route,mrg-entry,mrg-facet-remap,mrg-field-reconcile,mrg-field-schema,mrg-file-output,mrg-format-coverage,mrg-ivf-partitions,mrg-matching,mrg-options,mrg-point-merge,mrg-point-order,mrg-point-visitor,mrg-postings-plan,mrg-postings-route,mrg-prune,mrg-range-merge,mrg-range-schedule,mrg-reorder,mrg-reverse-fields,mrg-run-append,mrg-run-buffers,mrg-run-order,mrg-run-views,mrg-sentinel,mrg-sort,mrg-source-results,mrg-stored-facades,mrg-stored-installed,mrg-stored-native,mrg-stored-remap,mrg-stored-scatter,mrg-stored-source,mrg-stored-strategy,mrg-stored-visitor,mrg-term-cursors,mrg-tv-installed,mrg-tv-native,mrg-tv-strategy,mrg-vector-plan,mrg-vector-source
+Re3bae78efe			mp-cfs-decision,mp-cfs-settings,mp-context,mp-deletes,mp-full-flush,mp-hooks,mp-no-select,mp-no-shape,mp-one,mp-project,mp-readers,mp-root-field,mp-segment,mp-select,mp-size,mp-spec,mp-tier-floor,mp-tier-init,mp-tier-input,mp-tier-retain,mp-tier-select,mp-tier-spec
+Rd3bdbda0f8			mp-filter-delete,mp-filter-inner,mp-filter-owner,mp-filter-select,mp-filter-settings,mp-filter-size,mp-filter-tests,mp-wrap-forward,mp-wrap-inner,mp-wrap-readers,mp-wrap-spec
+R3e48aeeb9f			mp-log-bytes,mp-log-complete,mp-log-concurrency,mp-log-count,mp-log-custom,mp-log-docs,mp-log-expunge,mp-log-factor,mp-log-full,mp-log-init,mp-log-limit,mp-log-natural,mp-log-settings,mp-log-size,mp-log-tests
 R29dceceeee			ms-auto-rate,ms-backlog,ms-backpressure,ms-construct,ms-description,ms-dispatch,ms-engine-stall,ms-fixed-rate,ms-launch,ms-limits,ms-liveness,ms-merge-debug,ms-merge-request,ms-none,ms-observability,ms-panic,ms-pending,ms-progress,ms-release,ms-scheduler,ms-serial,ms-shared,ms-singleton,ms-source,ms-state-lock,ms-sync,ms-tagged-source,ms-thread-rates,ms-throttle,ms-units,ms-worker
 R8d17913bbf			si-binary-read,si-binary-write,si-compare,si-diagnostics,si-dispatch,si-files,si-float-total,si-key-types,si-simple-read,si-simple-write,si-sort-dispatch,si-sort-display,si-sort-header,si-sort-number,si-sort-numeric-selector,si-sort-term-selector,si-sort-write
+R14b6d313ca			sinfos-buffered,sinfos-commit,sinfos-default,sinfos-encode,sinfos-files,sinfos-finish,sinfos-gen-delete,sinfos-gen-dv,sinfos-gen-fields,sinfos-gen-guard,sinfos-gen-next,sinfos-gen-set,sinfos-id,sinfos-latest,sinfos-names,sinfos-parse,sinfos-prepare,sinfos-rollback,sinfos-update-files,sinfos-version-read,sinfos-version-write
 R8bfb6f5617			sgw-bytes,sgw-compound,sgw-faiss,sgw-file,sgw-flush,sgw-hc,sgw-id,sgw-mode,sgw-native,sgw-order,sgw-permute,sgw-publish,sgw-seal,sgw-sorted
 R18079d0ebc			dr-append-live,dr-attachment,dr-average-length,dr-cache-keys,dr-children,dr-clone,dr-commit-list,dr-compound,dr-debug,dr-derived-source,dr-derived-vectors,dr-dv-suffix,dr-exists,dr-exists-dv,dr-file-names,dr-find-commit,dr-flat-vectors,dr-hnsw-codes,dr-identity,dr-integrity,dr-ivf,dr-knn,dr-leaf-norms,dr-leaf-stats,dr-lean,dr-live-count,dr-live-view,dr-masked-schema,dr-norm-plans,dr-open,dr-ordering,dr-ords,dr-parents,dr-point-count,dr-point-reader,dr-postings,dr-prefetch,dr-query-bind,dr-query-cache,dr-refresh,dr-reopen-live,dr-reuse,dr-run-ords,dr-scalar,dr-soft-view,dr-standalone,dr-stored,dr-stored-run,dr-suggest,dr-term-vectors,dr-totals,dr-vector-count,dr-visibility,dr-visible-visitor
 R6f23a14099			mt-aggregate,mt-bounds,mt-collect,mt-details,mt-enumerate,mt-fields,mt-impacts,mt-movement,mt-postings,mt-seek,mt-stats,mt-top
 Rb4379cfd26			exit-cache,exit-deadline,exit-directory,exit-dv-cursor,exit-dv-movement,exit-dv-slices,exit-dv-values,exit-dv-wrap,exit-error,exit-leaf,exit-points-check,exit-points-properties,exit-points-run,exit-points-visitor,exit-points-wrap,exit-terms,exit-terms-forward,exit-terms-properties,exit-terms-sampling,exit-vector-check,exit-vector-values,exit-vector-wrap
 R25ccb0713e			rf-directory-cache,rf-directory-counts,rf-directory-delegate,rf-directory-leaves,rf-directory-reopen,rf-directory-wrap,rf-dv-binary,rf-dv-borrowed-batches,rf-dv-numeric,rf-dv-sorted,rf-dv-sorted-numeric,rf-dv-sorted-set,rf-leaf-cache,rf-leaf-coercion,rf-leaf-context,rf-leaf-doc-values,rf-leaf-documents,rf-leaf-live,rf-leaf-metadata,rf-leaf-owner,rf-leaf-spatial,rf-leaf-terms,rf-leaf-vector-search,rf-postings-cursor,rf-postings-detail,rf-singleton-hint,rf-term-position,rf-term-postings,rf-terms-defaults,rf-terms-properties
 Rdb79d20f64			rm-binary,rm-borrowed-multi,rm-byte-values,rm-bytes-display,rm-cache-identity,rm-cache-lifetime,rm-children,rm-core-key,rm-debug,rm-dictionary,rm-dictionary-extrema,rm-dictionary-stats,rm-doc-cursor,rm-doc-offsets,rm-dv-cursor,rm-flatten,rm-float-values,rm-handles,rm-impacts-interface,rm-integrity,rm-knn,rm-leaf-count,rm-leaf-dv,rm-leaf-fields,rm-leaf-lookup,rm-leaf-norms,rm-leaf-payloads,rm-leaf-points,rm-leaf-postings,rm-leaf-vectors,rm-materialized,rm-materialized-docs,rm-materialized-positions,rm-merged-fields,rm-metadata,rm-numeric,rm-parallel-metadata,rm-point-runs,rm-point-tree,rm-point-visitor,rm-postings,rm-postings-batch,rm-postings-flags,rm-reader-context,rm-reader-counts,rm-reader-field-stats,rm-reader-terms,rm-seek-state,rm-segment-access,rm-singleton,rm-skipper,rm-slow-bounds,rm-slow-postings,rm-sorted,rm-sorted-numeric,rm-sorted-set,rm-stored-remap,rm-stored-route,rm-term-ord,rm-term-position,rm-term-postings,rm-term-state,rm-term-stats,rm-term-vector-remap,rm-vector-route
+Rf5c27d8cd5			par-composite-cache,par-composite-construction,par-composite-counts,par-composite-leaves,par-doc-values,par-integrity,par-knn,par-leaf-cache,par-leaf-construction,par-leaf-stats,par-metadata,par-reader-views,par-routing,par-singleton,par-spatial,par-stored,par-term-vectors
 R98c2de8f48			slow-composite-cache,slow-composite-context,slow-composite-docs,slow-composite-dv,slow-composite-integrity,slow-composite-search,slow-composite-terms,slow-composite-vectors,slow-composite-wrap,slow-leaf-cache,slow-leaf-context,slow-leaf-docs,slow-leaf-dv,slow-leaf-integrity,slow-leaf-search,slow-leaf-singleton,slow-leaf-spatial,slow-leaf-terms,slow-leaf-wrap,slow-point-bounds,slow-point-properties,slow-point-shift,slow-point-sources,slow-point-traverse
 Rd77842dd92			cu-crc,cu-footer-structure,cu-footer-verify,cu-footer-write,cu-header-peek,cu-header-read,cu-header-size,cu-header-write,cu-index-read,cu-whole-file
 Jf833f47560	4210-4229		
@@ -80,12 +92,18 @@ Ja1fd62db9c	6429-6448
 Jf6767037f8	6537-6556		
 J33494d72d9	6564-6566,6568-6571		post-format-routing
 Jb606f9b36d	6573-6577,6580-6589,6591-6599,6601-6602,6605-6612,6614-6626,6628-6641,6643-6655		post-file-inputs,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-trailing,post-term-metadata
+J03c5e1cd32			bitv-debug,bitv-ords,bitv-score,bitv-search,bitv-supply,bitv-target
+Jdfac37a62a			bitv-config,bitv-debug,bitv-open,bitv-search,bitv-write
 Je3eb91475a	8175-8179,8182,8187,8205		btr-block,btr-byte-cursor,btr-display,btr-field-features,btr-field-iterator,btr-field-stats,btr-fields,btr-foreign-materialization,btr-integrity,btr-next,btr-open,btr-ordinal,btr-postings,btr-seek-bytes,btr-state,btr-statistics
-J40d8629ed1	8225-8229,8233-8240		btr-index-dispatch,btr-index-ord
+J40d8629ed1	8234-8236,8238,8240		btr-index-dispatch,btr-index-ord,gap-fixed-advance,gap-fixed-current,gap-fixed-field-enum,gap-fixed-floor,gap-fixed-inspection,gap-fixed-open
+J7f424e6c50			gap-fixed-field,gap-fixed-monotonic,gap-fixed-output,gap-fixed-prefix
 J1b8189b14d	8252		btr-index-bytes,btr-index-dispatch,btr-index-ord
-J7c7fc7e874	8263-8264,8272-8273		btr-index-bytes,btr-index-dispatch,btr-index-ord
+J7c7fc7e874	8272-8273		btr-index-bytes,btr-index-dispatch,btr-index-ord,gap-variable-field-enum,gap-variable-floor,gap-variable-open
+J6cd7494b12			gap-variable-field,gap-variable-finalize,gap-variable-frequency,gap-variable-interval,gap-variable-output,gap-variable-policy,gap-variable-prefix
 J46690593bd	8311		bto-directory,bto-display,bto-fields,bto-integrity,bto-open
 J4a2150676a			bto-display,bto-field-bounds,bto-field-enums,bto-field-features,bto-field-layout,bto-field-stats,bto-open
+Jfbdc578095	8351,8360		bti-descent,bti-intersection,bti-postings,bti-start,bti-state,bti-unsupported
+J37d64eba7c			bti-floor,bti-frame-init,bti-frame-metadata,bti-frame-step
 Jda64d342e9	8384-8385,8388,8395,8400		bto-enum-debug,bto-enum-push,bto-enum-stack,bto-field-postings,bto-frame-load,bto-next,bto-ordinal-seek,bto-output-search,bto-postings,bto-seek-bytes,bto-seek-prefix,bto-state-seek,bto-statistics,bto-term-ord
 Jeef445d575	8414		bto-frame-child,bto-frame-entry,bto-frame-floor,bto-frame-load,bto-frame-match,bto-frame-metadata,bto-next,bto-ordinal-seek,bto-seek-bytes,bto-state-init,bto-statistics,bto-term-buffer
 Jdd7bc38eed			bl-factory
@@ -94,6 +112,10 @@ J0b0364a36b			bl-factory
 J51c5afcdbc			bf-account,bf-allocate,bf-estimate,bf-optimal,bf-probe,bf-resize,bf-size,bf-wire
 J91d118c79f	8645,8659-8660,8664-8665,8674,8699,8701		fst50-arcs,fst50-display,fst50-fields,fst50-fold,fst50-iaccess,fst50-inext,fst50-intersect,fst50-iseek,fst50-iterator,fst50-open,fst50-postings,fst50-properties,fst50-public-seek,fst50-stack,fst50-stats
 Jdd21fe6942			fst50-field,fst50-finish,fst50-writer
+J3ab319bffe			stcodec-compound,stcodec-dv,stcodec-identity,stcodec-infos,stcodec-knn,stcodec-live,stcodec-norms,stcodec-points,stcodec-postings,stcodec-stored,stcodec-terms,stcodec-unnamed
+Jded196316e	8804,8806		stdvw-output
+J4cd4311b15			stdvw-binary,stdvw-docs,stdvw-field,stdvw-finish,stdvw-format,stdvw-interval,stdvw-multi-number,stdvw-multi-ord,stdvw-number,stdvw-output,stdvw-shape,stdvw-single,stdvw-skip,stdvw-terms
+J99fa714b17			stcodec-knn,stcodec-knn-input,stcodec-knn-limit,stcodec-knn-output
 J8e0ece187f			si-simple-read,si-simple-write,st-si-name,st-si-read,st-si-write
 Jb49f356f68			stsk-init,stsk-parse,stsk-status,stsk-target,stsk-view
 J632e02ba6a			stsk-buffer,stsk-lines,stsk-write,stsk-writer
@@ -211,7 +233,7 @@ J334a5e8d2e	13468,13470-13473		sf-document,sf-text-value
 J11868e5688	13481-13486,13488-13501		sf-text-value
 J27d6eafcb6	13503-13509		
 Je9fab3c16d	14146-14147		bt-matcher
-Ja62d7f164d	14156,14161,14169		dr-append-live,dr-average-length,dr-children,dr-norm-plans,dr-ordering,dr-reuse,dr-totals,rf-directory-counts,rf-directory-leaves,rm-leaf-lookup,rm-reader-field-stats,rm-reader-terms,rm-stored-route,rm-vector-route
+Ja62d7f164d	14156,14161,14169		dr-append-live,dr-average-length,dr-children,dr-norm-plans,dr-ordering,dr-reuse,dr-totals,par-composite-counts,par-composite-leaves,rf-directory-counts,rf-directory-leaves,rm-leaf-lookup,rm-reader-field-stats,rm-reader-terms,rm-stored-route,rm-vector-route
 J9872ec92d1	14171,14173,14175,14177		btr-seek-bytes,rm-seek-state
 Je99c4d3e86	14178,14180-14181		dv-binary-addresses,dv-binary-cursor,rm-binary
 J58cbd31b83	14182-14192,14194		fu-binary
@@ -225,7 +247,7 @@ J3ba26aef3f	14392-14399,14405,14416,14420		dr-exists-dv,dr-integrity,dr-leaf-nor
 J4a25ef6e06	14422-14423		rf-directory-leaves,rm-children,rm-flatten
 J11e18919f6	14427-14429,14432		dr-children,dr-query-bind,dr-reuse,rm-children,rm-flatten,rm-reader-context
 J3c402a8a2a	14455,14457,14460,14464,14475-14476,14483-14486		cw-merge-exec,cw-merge-stop,cw-plan,iw-merge-run,ms-auto-rate,ms-backlog,ms-backpressure,ms-construct,ms-description,ms-dispatch,ms-engine-stall,ms-fixed-rate,ms-launch,ms-limits,ms-liveness,ms-observability,ms-panic,ms-state-lock,ms-sync,ms-thread-rates,ms-throttle,ms-units,ms-worker
-Jdaa3ed2bcd	14502,14505-14506,14511-14514,14516-14527		dr-commit-list,dr-lean,dr-open,dr-ordering,dr-refresh,rf-directory-reopen
+Jdaa3ed2bcd	14502,14505-14506,14511-14514,14516-14527		delp-list-commits,dr-commit-list,dr-lean,dr-open,dr-ordering,dr-refresh,rf-directory-reopen
 J6934c87850	14528-14529,14531-14535		mrg-concat,mrg-doc-map,mrg-range-merge,mrg-run-order
 J6a5a351564	14544-14571,14573,14575,14581		dr-exists-dv,rm-singleton
 Je0aba83daa	14582-14589,14591-14603,14605-14639		fu-binary,fu-round
@@ -252,6 +274,7 @@ J56245b7c20	15188		exit-dv-cursor,exit-dv-values,rf-dv-binary
 Jca7fd32d45	15195,15197-15201,15204-15205,15209		rf-leaf-cache,rf-leaf-live,rf-leaf-metadata,rf-leaf-owner
 Ja2613b07ca	15219,15225-15229,15231-15233		dr-live-view,dr-soft-view,rf-directory-cache,rf-directory-delegate,rf-directory-reopen,rf-directory-wrap
 Jf9842f6bc4	15239-15243,15253-15255,15267,15269,15279,15292,15294		exit-terms-forward,exit-terms-properties,rf-leaf-doc-values,rf-leaf-documents,rf-leaf-live,rf-leaf-metadata,rf-leaf-owner,rf-leaf-spatial,rf-leaf-terms,rf-leaf-vector-search,rf-postings-cursor,rf-postings-detail,rf-term-position,rf-term-postings,rf-terms-properties,rm-segment-access
+J53fc1192c3			mp-filter-delete,mp-filter-inner,mp-filter-select,mp-filter-settings,mp-filter-size,mp-wrap-forward,mp-wrap-inner,mp-wrap-readers
 J2ca01589ee	15322		exit-dv-cursor,exit-dv-values,rf-dv-numeric
 J889c8cbeca	15329,15335-15336		exit-dv-cursor,exit-dv-values,rf-dv-sorted
 Jb28e1cd29a	15341		exit-dv-cursor,exit-dv-values,rf-dv-sorted-numeric
@@ -268,15 +291,15 @@ Jfdc03c16f0	15534		post-eager-cursor,post-impact-views
 J4f1647e808			post-impact-views
 J45e4d85b46			post-impact-views,post-shallow-inline,rm-impacts-interface
 J89967ad2a4	15543,15548-15549,15552-15553		dp-commit-view,dp-delete-flag
-J0fcbde32b6	15554		dp-callbacks,iw-deletion-policy
-J9e38d3680f	15557-15561,15563-15566,15568,15573,15575-15584		iw-deletion-policy,iw-pins
-Jbc5a74e835	15585,15588,15591,15593		dr-file-names,fu-filenames,iw-codec-names
+J0fcbde32b6	15554		delp-open,delp-policy,delp-policy-choice,dp-callbacks,iw-deletion-policy
+J9e38d3680f	15557,15560-15561,15564-15565,15568,15576,15580		delp-checkpoint,delp-commit-views,delp-count-mutations,delp-delete-new,delp-drop-by-generation,delp-generation,delp-holds,delp-name-filter,delp-open,delp-parse-generation,delp-policy,delp-policy-choice,delp-ref-query,delp-refresh,delp-unreferenced,iw-deletion-policy,iw-pins
+Jbc5a74e835	15585,15588		delp-parse-generation,delp-segment-name,dr-file-names,fu-filenames,iw-codec-names
 Je031b7f6f5	15595,15597-15600		cu-header-read
 Ja67c5eedd1	15601-15603,15605-15609		cu-header-read
 J5612cca410			mrg-field-schema
-J790b8fe241	15612,15617,15619-15620,15622,15624-15626,15633-15634		dr-clone,rf-directory-cache,rf-directory-leaves,rf-leaf-cache,rf-leaf-context,rm-cache-identity,rm-cache-lifetime,rm-handles,rm-leaf-count,rm-reader-context,rm-reader-counts,rm-reader-field-stats,rm-reader-terms,rm-stored-route,rm-vector-route,slow-composite-context,slow-leaf-context
+J790b8fe241	15612,15617,15619-15620,15622,15624-15626,15633-15634		dr-clone,par-composite-leaves,par-leaf-stats,rf-directory-cache,rf-directory-leaves,rf-leaf-cache,rf-leaf-context,rm-cache-identity,rm-cache-lifetime,rm-handles,rm-leaf-count,rm-reader-context,rm-reader-counts,rm-reader-field-stats,rm-reader-terms,rm-stored-route,rm-vector-route,slow-composite-context,slow-leaf-context
 J31777548a1	15648-15653,15655-15661,15663,15665,15667,15669,15671,15673,15675,15677,15679,15681-15687		si-compare,si-float-total,si-key-types
-Jf039e117d5	15697-15708,15710-15711,15714-15715,15724-15727,15729,15731,15734,15737,15740-15742,15747,15756,15763-15764,15785,15789-15801,15803-15805,15809-15816,15829,15833-15840,15842,15844,15857-15866,15869,15871-15875,15877-15878,15886-15888,15890,15893,15897-15899,15906-15908,15910-15931		cw-abandon,cw-add,cw-barrier,cw-capacity,cw-clear,cw-commit,cw-config,cw-cut,cw-deletes,cw-dirty,cw-dv,cw-full-flush,cw-init,cw-live,cw-merge-exec,cw-merge-pause,cw-merge-stop,cw-metrics,cw-next,cw-plan,cw-publication,cw-reader,cw-rollback,cw-schema,cw-soft,cw-targeted,dr-append-live,dr-lean,exp-add,exp-buffer,exp-register,exp-reset,exp-soft-update,exp-trusted,exp-vector-add,fu-current-infos,fu-type,iw-adds,iw-analysis,iw-apply-updates,iw-capacity,iw-commit,iw-commit-data,iw-delete-all,iw-delete-api,iw-delete-tickets,iw-deletion-policy,iw-field-lookup,iw-flush,iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-merge-execute,iw-merge-lifecycle,iw-merge-publish,iw-merge-run,iw-merge-selection,iw-merge-sizing,iw-names,iw-open,iw-pins,iw-postings,iw-ram,iw-reader-state,iw-retention,iw-rollback,iw-segment-build,iw-segment-publication,iw-soft-count,iw-soft-updates,iw-sort-schema,iw-source-updates,iw-update-api,iw-update-schema,iw-writer-config,mrg-diagnostics,mrg-entry,mrg-reorder,ms-merge-request,ms-pending,sgw-compound,si-diagnostics
+Jf039e117d5	15697-15708,15710-15711,15714-15715,15724-15727,15729,15731,15734,15737,15740-15742,15747,15756,15763-15764,15785,15789-15801,15803-15805,15809-15816,15829,15833-15840,15842,15844,15857-15866,15869,15871-15875,15877-15878,15886-15888,15890,15893,15897-15899,15906-15908,15910-15931		cw-abandon,cw-add,cw-barrier,cw-capacity,cw-clear,cw-commit,cw-config,cw-cut,cw-deletes,cw-dirty,cw-dv,cw-full-flush,cw-init,cw-live,cw-merge-exec,cw-merge-pause,cw-merge-stop,cw-metrics,cw-next,cw-plan,cw-publication,cw-reader,cw-rollback,cw-schema,cw-soft,cw-targeted,delp-holds,delp-policy,delp-sync,dr-append-live,dr-lean,exp-add,exp-buffer,exp-register,exp-reset,exp-soft-update,exp-trusted,exp-vector-add,fu-current-infos,fu-type,iw-adds,iw-analysis,iw-apply-updates,iw-capacity,iw-commit,iw-commit-data,iw-delete-all,iw-delete-api,iw-delete-tickets,iw-deletion-policy,iw-field-lookup,iw-flush,iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-merge-execute,iw-merge-lifecycle,iw-merge-publish,iw-merge-run,iw-merge-selection,iw-merge-sizing,iw-names,iw-open,iw-pins,iw-postings,iw-ram,iw-reader-state,iw-retention,iw-rollback,iw-segment-build,iw-segment-publication,iw-soft-count,iw-soft-updates,iw-sort-schema,iw-source-updates,iw-update-api,iw-update-schema,iw-writer-config,mrg-diagnostics,mrg-entry,mrg-reorder,ms-merge-request,ms-pending,sgw-compound,si-diagnostics
 J41053cc8b2	15932,15940-15941,15948,15951-15956,15959,15961-15962,15965,15968-15969,15972,15974		cw-assist-setting,dr-ordering,exp-parent-config,iw-analysis,iw-codec-config,iw-deletion-policy,iw-merge-config,iw-merge-events,iw-norms,iw-open,iw-ram,iw-sort-schema,iw-update-schema,iw-writer-config
 Jccb45681d0			iw-merge-events
 J158eb43f68	16009,16022-16025,16028,16032,16038,16055,16057-16060,16064,16069-16085		cw-ingest,exp-add-options,exp-buffer,exp-flush,exp-lean,exp-memory,exp-parent-check,exp-parent-key,exp-parent-register,exp-postings,exp-stream-mode,exp-value-check,exp-vector-add,exp-vector-check,inv-position,inv-record,inv-state,iw-column-input,iw-dv-dispatch,iw-dv-schema,iw-fast-inversion,iw-norms,iw-point-flush,iw-point-pack,iw-postings,iw-postings-schema,iw-row-layout,iw-segment-build,iw-sort-flush,iw-sort-schema,iw-vector-input,sgw-flush,sgw-order,sgw-sorted
@@ -287,11 +310,15 @@ J17f5b57887			dr-identity,rm-metadata,rm-parallel-metadata
 J607c96dda2	16123-16124,16150		dr-leaf-stats,dr-parents,rf-leaf-cache,rf-leaf-vector-search,rm-core-key,rm-integrity,rm-knn,rm-leaf-count,rm-leaf-dv,rm-leaf-fields,rm-leaf-norms,rm-leaf-points,rm-leaf-postings,rm-leaf-vectors,rm-metadata,rm-reader-field-stats,rm-reader-terms,rm-skipper
 J1c3bd6f698	16157-16159		rm-flatten,rm-reader-context
 J8f21f754f1	16160-16187,16190-16192,16194		cw-assist-setting,exp-parent-config
+J0bf0b4700c			mp-log-bytes,mp-log-size
+Jffe8547674			mp-log-docs,mp-log-size
+J69a066c26a	16232		mp-log-complete,mp-log-concurrency,mp-log-count,mp-log-expunge,mp-log-factor,mp-log-full,mp-log-init,mp-log-limit,mp-log-natural,mp-log-size
 J4ae3b047e5	16237-16240,16242-16243		mrg-postings-plan,mrg-range-merge,mrg-run-append,mrg-run-views,mrg-term-cursors
 J56834c040d	16251,16257		mrg-range-merge,mrg-run-append,mrg-run-order,mrg-run-views
-J9c66b32872	16258,16261-16264,16266-16268,16270,16274-16280,16283,16285-16287,16289-16303,16305,16308-16317,16320-16335		iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-merge-config,iw-merge-events,iw-merge-execute,iw-merge-selection,iw-merge-sizing,iw-retention,mrg-reorder,ms-merge-request,ms-progress
+J9c66b32872	16258,16261-16264,16268,16270,16274-16280,16283,16285-16287,16289-16290,16293-16301,16320-16322,16325,16327-16335		iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-merge-config,iw-merge-events,iw-merge-execute,iw-merge-selection,iw-merge-sizing,iw-retention,mp-cfs-decision,mp-cfs-settings,mp-context,mp-deletes,mp-full-flush,mp-hooks,mp-log-custom,mp-log-settings,mp-one,mp-readers,mp-segment,mp-select,mp-size,mp-spec,mp-tier-init,mp-tier-retain,mp-tier-spec,mrg-reorder,ms-merge-request,ms-progress
 Jf8864c4029	16345,16347-16348,16350-16352		cw-source,ms-scheduler,ms-source
 Ja4363803fd	16360-16361,16364		mrg-concat,mrg-doc-map,mrg-sort,mrg-stored-facades,mrg-stored-source
+J394a51747b			
 Jf7e14486e9	16371-16400,16403-16421		dr-ords
 J6867d4c443	16422-16425		
 J3dc0bfb5aa	16431,16433,16443		ms-dispatch,ms-release,ms-shared,ms-singleton,ms-sync,ms-tagged-source
@@ -301,17 +328,20 @@ J66bdc58c6b			iw-sort-merge,mrg-doc-map,mrg-sort,mrg-stored-facades
 Jd96e037958	16474-16477		mrg-postings-plan,mrg-term-cursors,mt-aggregate,mt-bounds,mt-collect,mt-enumerate
 J7f44f17859	16490-16491,16495,16497-16498,16507,16511-16512		mrg-range-merge,mrg-range-schedule,mrg-run-append,mrg-run-views,mrg-term-cursors,mt-enumerate,mt-impacts,mt-postings,mt-seek,mt-stats,mt-top
 Jb1ef1b82e0	16513		dp-keep-all
+Jc24110e213	16516,16518,16528-16530		mp-no-select,mp-no-shape
 Je659ac8d5c	16531-16532,16534-16536		ms-none
 Jbd19e1f57b	16543-16551		iw-norms
 Jafd68c71d0	16552,16556		dv-numeric-access,dv-numeric-windows,rm-numeric
 J26afd62f31	16557-16570,16572-16588		fu-round
 J25f5c78b36	16589,16593-16595,16599-16620		iw-column-input,iw-dv-numeric
+Jb9b244873f			mp-wrap-inner,mp-wrap-spec
 Jce7c4de429	16629		rm-term-state
 Jb09e5c6edb	16630-16639,16644-16651		dr-ords,dr-run-ords
 J429725e054	16652-16658		
 J06751a626a	16659-16665		
 J5bbbea2148	16666-16674		
-J1a4a60edf2	16683-16684,16686-16698,16700-16703,16705-16715,16717-16719	16716	rm-parallel-metadata,rm-stored-remap,rm-term-vector-remap
+Je93efdd6bf	16679,16682		par-composite-cache,par-composite-construction,par-composite-leaves
+J1a4a60edf2	16686,16698,16703,16705		par-doc-values,par-integrity,par-knn,par-leaf-cache,par-leaf-construction,par-leaf-stats,par-metadata,par-reader-views,par-routing,par-spatial,par-stored,par-term-vectors,rm-parallel-metadata,rm-stored-remap,rm-term-vector-remap
 J77afe5ac36	16721-16725		
 Jddffc4b064			dp-persistent-open,dp-persistent-pin,dp-persistent-restore,dp-persistent-save,dp-persistent-unpin
 J1b3361871b	16774-16788,16793,16799,16801		dr-point-count,exit-points-run,rm-point-runs,rm-point-tree,rm-point-visitor,slow-point-shift,slow-point-traverse
@@ -322,12 +352,12 @@ J1b59470b74			exit-deadline
 Jc807020fe0	16878-16879		exit-deadline
 Jb9c8545b63	16908-16910,16912		rm-leaf-lookup
 Jc649ca1a3c	16913-16933,16937-16938,16940-16942,16944-16953,16956-16963,16965-16971,16975-16984		fu-base-types,fu-binary,fu-codec-check,fu-current-column,fu-entry,fu-field,fu-filenames,fu-publish,fu-rollback,fu-round
-J0d98693ced	16985-16986,16991-16992,16994-16997,17000-17001,17004-17005,17007-17012,17015-17028		fu-current-column,fu-current-infos,fu-publish,fu-rollback,fu-round,iw-merge-sizing
+J0d98693ced	16986,16991-16992,17008,17010-17012,17015-17026,17028		delp-files,fu-current-column,fu-current-infos,fu-publish,fu-rollback,fu-round,iw-merge-sizing,sinfos-buffered,sinfos-default,sinfos-files,sinfos-gen-delete,sinfos-gen-dv,sinfos-gen-fields,sinfos-gen-guard,sinfos-gen-next,sinfos-gen-set,sinfos-id,sinfos-update-files
 J6f7328d7ba	17036-17037		dr-attachment,dr-cache-keys,dr-compound
 J00a1fa28df	17039,17041		fu-layer
 J7de8ee3c44	17052,17054-17055		dr-dv-suffix,dr-exists-dv,dr-integrity,fu-current-column,fu-layer,overlay-open,overlay-verify
-J01cb5cbde9	17057,17060-17061,17063-17067,17069-17075,17082-17084		dr-file-names,dr-identity,dr-parents,rm-metadata,si-binary-read,si-diagnostics,si-files,si-simple-write,st-si-name
-Je77045ed8c	17087,17090-17101,17104,17107-17114,17117-17120,17123,17125-17128,17131,17134,17136-17147,17149-17150		dr-find-commit,iw-capacity,iw-commit,iw-commit-data,iw-merge-publish,iw-open,iw-rollback,iw-segment-versions
+J01cb5cbde9	17057,17060-17061,17063-17067,17069-17075,17082-17084		delp-cache,delp-files,delp-self-list,dr-file-names,dr-identity,dr-parents,rm-metadata,si-binary-read,si-diagnostics,si-files,si-simple-write,st-si-name
+Je77045ed8c	17087,17090-17091,17095,17107-17113,17118-17120,17126-17128,17131,17134,17136-17147,17149-17150		delp-files,delp-generation,delp-list-commits,delp-open,delp-sync,dr-find-commit,iw-capacity,iw-commit,iw-commit-data,iw-merge-publish,iw-open,iw-rollback,iw-segment-versions,sinfos-commit,sinfos-encode,sinfos-finish,sinfos-gen-guard,sinfos-latest,sinfos-names,sinfos-parse,sinfos-prepare,sinfos-rollback,sinfos-version-read,sinfos-version-write
 Ja5f9476c05	17155,17158,17164-17167		mrg-dv-route,mrg-entry,mrg-field-reconcile,mrg-point-merge,mrg-postings-plan,mrg-postings-route,mrg-reverse-fields,mrg-stored-facades,mrg-stored-installed,mrg-stored-native,mrg-tv-installed,mrg-tv-native,mrg-vector-plan
 J62dee232fd	17191,17194,17202-17203,17205-17208,17210-17211,17214-17215,17217		dr-cache-keys,dr-flat-vectors,dr-identity,dr-integrity,dr-leaf-norms,dr-live-count,dr-live-view,dr-parents,dr-point-reader,dr-postings,dr-query-cache,dr-reopen-live,dr-standalone,dr-stored,dr-term-vectors,fu-current-infos,fu-layer,rm-core-key,rm-leaf-count,rm-metadata
 J4b5dc08443	17226		ms-serial
@@ -366,7 +396,7 @@ J65b1099d5d	17981-17982,17996-18005		bt-compiled,bt-enum-lifecycle,bt-field-opti
 Jfe6df8a16e	18006-18007,18021-18035		bt-advance,bt-ceiling,bt-exact,bt-field-postings,bt-prefetch,bt-state-postings,bt-term-state,pw-state-access,pw-term-input,rm-doc-offsets,rm-materialized,rm-seek-state,rm-slow-bounds,rm-term-ord,rm-term-position,rm-term-postings,rm-term-stats
 Jc76f9c655b	18049-18055		
 Jef4396d511	18056-18058,18061-18064,18066-18075,18077-18078,18080-18085		inv-finish,inv-memory,inv-probe,inv-record,inv-sort,inv-state
-Jdbeecb7e05	18086-18107,18110-18111,18114-18116	18108-18109	iw-force-expunge,iw-force-merge
+Jdbeecb7e05	18087-18094,18096-18101,18103-18105,18110-18111,18114-18116	18109	iw-force-expunge,iw-force-merge,mp-tier-floor,mp-tier-init,mp-tier-input,mp-tier-select
 J0d3c5e7e68			iw-commit,iw-rollback
 J5df4fb59fd	18134		
 J730afefd20	18135-18144		
@@ -394,6 +424,7 @@ Jb934acc278	23250-23259,23261-23263		rm-bytes-display
 J198d7b32ca	23293-23295,23301-23304,23309-23311,23313-23316		bt-term-buffer,bto-term-buffer
 Jd6925271b6	23337-23340,23344,23347,23350-23360		inv-arena,inv-grow,inv-hash,inv-memory,inv-probe,inv-sort
 J65cc04672c			rm-term-position
+J37a11dca43	23508,23516,23520,23524		delp-count-mutations,delp-delete-new,delp-delete-order,delp-open,delp-ref-query,delp-refresh,delp-unreferenced
 J83d3626897	23845,23847,23849-23854		dv-numeric-cost,stsk-levels
 Jb234b6ef3a	24322-24332,24334-24335		dv-term-prefix,iw-names,sgw-id,tv-writer-prefix
 Jf7cc4e075d	24587-24591,24593-24600		bt-compiled,bt-regexp
