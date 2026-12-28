@@ -540,3 +540,8 @@ chain88	primary	IndexingChain schema inversion batch and flush
 open88	open86	Postings field writer and sorted views
 merge88	merge86	In-memory postings traversal
 update88	update86	Field inversion state and custom norms
+dv89	primary	Update values and filtering adapters
+exit89	primary	Exitable directory and leaf readers
+merge89	merge86	Index sorter and merge sorting
+open89	open86	MultiDocValues
+update89	update86	Numeric doc values writer and access
