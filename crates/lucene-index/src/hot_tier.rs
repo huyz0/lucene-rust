@@ -317,7 +317,9 @@ fn op_bytes(
 fn update_field_bytes(u: &DocValuesUpdate) -> usize {
     match u {
         DocValuesUpdate::Numeric { field, .. } => field.capacity(),
-        _ => 0,
+        DocValuesUpdate::Binary { field, value, .. } => field
+            .capacity()
+            .saturating_add(value.as_ref().map_or(0, Vec::capacity)),
     }
 }
 
@@ -765,6 +767,10 @@ impl HotTier {
         self.docs_up(op.docs.len());
         let mut s = lock(&self.shards[shard]);
         let mut dropped = s.rows.insert(key, op);
+        if dropped.is_none() {
+            // Counted before a drain can take it out again.
+            self.rows.fetch_add(1, Ordering::AcqRel);
+        }
         drop(s);
         if let Some(old) = &dropped {
             self.docs_down(old.docs.len());
@@ -773,7 +779,6 @@ impl HotTier {
             self.release(old.bytes);
             self.coalesced.fetch_add(1, Ordering::Relaxed);
         } else {
-            self.rows.fetch_add(1, Ordering::AcqRel);
             self.admitted.fetch_add(1, Ordering::Relaxed);
         }
         match (carried, dropped.is_some()) {
@@ -819,10 +824,10 @@ impl HotTier {
         let Some(op) = s.rows.remove(&key) else {
             return Ok(true);
         };
-        self.rows_down();
         let (bytes, docs) = (op.bytes, op.docs.len());
         // Applied with the shard held, counted until it is applied.
         let r = apply(op);
+        self.rows_down();
         self.release(bytes);
         self.docs_down(docs);
         r?;
@@ -861,10 +866,10 @@ impl HotTier {
         let Some(op) = s.rows.remove(key) else {
             return Ok(false);
         };
-        self.rows_down();
         let (bytes, docs) = (op.bytes, op.docs.len());
         // Applied with the shard held, counted until it is applied.
         let r = apply(op);
+        self.rows_down();
         self.release(bytes);
         self.docs_down(docs);
         r?;
@@ -896,11 +901,15 @@ impl HotTier {
             let Some(shard) = self.shards.get(i) else {
                 continue;
             };
-            let held = lock(shard).rows.remove(&k);
-            if let Some(op) = held {
-                self.rows_down();
+            // Applied with the shard held, counted until it is applied: a
+            // newer operation of the row waits for this one, where one that
+            // found no row held would go through ahead of it and then be
+            // deleted by it.
+            let mut s = lock(shard);
+            if let Some(op) = s.rows.remove(&k) {
                 let (bytes, docs) = (op.bytes, op.docs.len());
                 let r = apply(op);
+                self.rows_down();
                 self.release(bytes);
                 self.docs_down(docs);
                 r?;
@@ -909,6 +918,18 @@ impl HotTier {
         }
         self.drained.fetch_add(n as u64, Ordering::Relaxed);
         Ok(n)
+    }
+
+    /// Drops every held operation unapplied: what a rollback does to them.
+    pub(crate) fn discard(&self) {
+        for shard in &self.shards {
+            let rows = std::mem::take(&mut lock(shard).rows);
+            for op in rows.values() {
+                self.rows_down();
+                self.release(op.bytes);
+                self.docs_down(op.docs.len());
+            }
+        }
     }
 
     /// What to write in place of a dropped operation, when configured.
@@ -1021,6 +1042,43 @@ mod tests {
             evict_sample: 8,
             history: None,
         }
+    }
+
+    /// A newer operation of a row that a drain is applying waits for it: the
+    /// older one, applied last, would delete the newer one's documents.
+    #[test]
+    fn an_operation_of_a_row_being_drained_lands_after_it() {
+        use std::sync::mpsc;
+        let tier = HotTier::build(cfg(1 << 22), 3);
+        let mut early = Applied::new();
+        for v in 1..=3 {
+            run(&tier, &mut early, 1, v, 100);
+        }
+        assert_eq!(tier.stats().held_rows, 1);
+        let order = Mutex::new(Vec::new());
+        let (applying, reached) = mpsc::channel();
+        std::thread::scope(|scope| {
+            let (tier, order) = (&tier, &order);
+            let settled = scope.spawn(move || {
+                reached.recv().unwrap();
+                // What a plain add does first.
+                let mut apply = |_: HeldOp| -> Result<(), Infallible> { Ok(()) };
+                let _ = tier.settle(b"d1", &mut apply);
+                lock(order).push("add");
+            });
+            let mut apply = |_: HeldOp| -> Result<(), Infallible> {
+                let held = !tier.is_empty();
+                lock(order).push(if held { "counted" } else { "forgotten" });
+                applying.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(100));
+                lock(order).push("held");
+                Ok(())
+            };
+            assert_eq!(tier.drain(&mut apply), Ok(1));
+            settled.join().unwrap();
+        });
+        assert_eq!(*lock(&order), ["counted", "held", "add"]);
+        assert!(tier.is_empty());
     }
 
     #[test]

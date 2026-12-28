@@ -184,7 +184,10 @@ mod explicit;
 mod inverted_terms;
 mod lazy_doc_values;
 mod lifecycle;
+#[cfg(test)]
+mod merge_integrity_tests;
 mod merge_reading;
+use merge_reading::SourceDocValueColumns;
 pub(crate) mod packed_fields;
 pub(crate) mod pending_postings;
 mod pluggable_merge;
@@ -1219,11 +1222,7 @@ fn numeric_column<'c>(
         .find(|f| pred(f) && f.doc_values_type == DocValuesType::Numeric)?;
     let &(_, at) = columns.per_field.iter().find(|(n, _)| *n == field.number)?;
     let (meta, data) = &columns.columns[at];
-    Some((
-        data.as_slice(),
-        meta.numeric_entry(field.number)?,
-        field.number,
-    ))
+    Some((data, meta.numeric_entry(field.number)?, field.number))
 }
 
 /// `RecoverySourcePruneMergePolicy.wrapReader` for one source: the field's
@@ -4131,30 +4130,6 @@ struct DocValuesFieldConfig {
     skip_index: bool,
 }
 
-/// Every doc-values column a source segment currently has, resolved
-/// per field to the **newest** generation rather than to the base
-/// `.dvm`/`.dvd`.
-///
-/// A doc-values update rewrites one field's whole column into a new
-/// generation (`field_updates`' module comment) and leaves the base
-/// pair on disk, superseded; which generation is current is recorded
-/// on the field's own `FieldInfo.docValuesGen` in the segment's
-/// *newest* `.fnm`. Reading the base pair for such a field would
-/// resurrect the pre-update values into the merged segment -- valid,
-/// checksummed, `CheckIndex`-clean, wrong.
-///
-/// `columns` holds each distinct `.dvm`/`.dvd` pair once (a segment's
-/// base pair covers every field no update has touched, so a per-field
-/// read would copy it once per field), and `per_field` points each
-/// field at the pair its current column lives in. The `.dvs` skip
-/// index is not opened: nothing in the merge consults it, and the
-/// merged one is rebuilt from the merged columns.
-#[derive(Debug, Clone)]
-struct SourceDocValueColumns {
-    columns: Vec<(doc_values::DocValuesMeta, Vec<u8>)>,
-    per_field: Vec<(i32, usize)>,
-}
-
 /// One field this writer computes and writes real norms (`.nvm`/`.nvd`, via
 /// [`lucene_codecs::norms::write_fields`]) for, derived once per flush by
 /// [`IndexingConfig::norms_field_configs`] from this writer's fixed `fields`
@@ -5217,7 +5192,9 @@ impl<'d> IndexWriter<'d> {
         &mut self,
         packet: Option<crate::buffered_updates::FrozenBufferedUpdates>,
     ) -> Result<()> {
-        self.write_pending_try_changes()?;
+        // Joins the stream first, as Java's `publishFrozenUpdates` pushes it
+        // before anything can fail: the operations in it were acknowledged,
+        // and a failure below leaves it there for the next call to apply.
         if let Some(packet) = packet {
             self.updates_stream.push(packet);
         }
@@ -8217,7 +8194,6 @@ impl IndexWriter<'_> {
         private: Option<crate::buffered_updates::FrozenBufferedUpdates>,
         sort_map: Option<Vec<usize>>,
     ) -> Result<()> {
-        self.write_pending_try_changes()?;
         self.publish_segment_with(ticket, sci, si_files, private, sort_map, true)
     }
 
@@ -8240,7 +8216,6 @@ impl IndexWriter<'_> {
         sort_map: Option<Vec<usize>>,
         freeze_global: bool,
     ) -> Result<()> {
-        self.write_pending_try_changes()?;
         let segment_name = sci.segment_name.clone();
         debug_assert_eq!(segment_name, ticket.segment_name);
         // `publishFrozenUpdates` before `publishFlushedSegment`: the packet the
@@ -8291,6 +8266,9 @@ impl IndexWriter<'_> {
         let live = self.live_infos();
         self.deleter.checkpoint(&live, false)?;
 
+        // Only now that the segment and the packets are in: a failure here
+        // must not lose documents and deletes already acknowledged.
+        self.write_pending_try_changes()?;
         if freeze_global {
             self.apply_all_deletes_and_updates()?;
         } else {
@@ -10518,6 +10496,8 @@ impl IndexWriter<'_> {
     /// The start of a merge, `IndexWriter.mergeInit`: claim the merged
     /// segment's name and id, and snapshot each source's commit info -- its
     /// deletion and doc-values generations as the merge will read them.
+    /// [`Error::MergeAborted`] when a source left the index since the merge
+    /// was registered (its last documents were deleted by document ID).
     pub(crate) fn begin_merge(&mut self, names: &[String]) -> Result<MergePlan> {
         self.write_pending_try_changes()?;
         // A merged segment is published with `buffered_deletes_gen == -1`,
@@ -10527,13 +10507,10 @@ impl IndexWriter<'_> {
         // every packet before `finish_commit` runs `auto_merge`, and a
         // concurrent writer applies each packet under its control lock in
         // the call that pushed it, so the stream is empty whenever the lock
-        // is free. Assert
-        // it rather than rely on the reading: if a packet ever outlives the
-        // call that pushed it, this is the line that says so.
-        debug_assert!(
-            !self.updates_stream.any(),
-            "a delete packet outlived its flush; a merged segment would take it"
-        );
+        // is free. The exception is a packet whose apply failed, which stays
+        // in the stream for a retry: retried here, and no merge starts while
+        // it still fails.
+        self.apply_stream_packets()?;
         let merged_name = self.new_segment_name();
         let merged_id = generate_segment_id(self.segment_infos.counter);
         let sources = names
@@ -10543,10 +10520,10 @@ impl IndexWriter<'_> {
                     .segments
                     .iter()
                     .find(|s| &s.segment_name == name)
-                    .expect("merge_policy::find_merges only proposes segment names this writer currently has committed")
-                    .clone()
+                    .cloned()
+                    .ok_or(Error::MergeAborted)
             })
-            .collect::<Vec<SegmentCommitInfo>>();
+            .collect::<Result<Vec<SegmentCommitInfo>>>()?;
         let early_compound = match self.cfg.merged_segment_warmer {
             Some(_) => Some(self.compound_file_decider()?),
             None => None,
@@ -10599,9 +10576,13 @@ impl IndexWriter<'_> {
     ///
     /// Returns whether the merge was published (`false`: abandoned).
     pub(crate) fn finish_merge(&mut self, plan: MergePlan, outcome: MergeOutcome) -> Result<bool> {
-        self.write_pending_try_changes()?;
         let held = plan.held.clone();
-        let result = self.finish_merge_holding(plan, outcome);
+        // As in `begin_merge`: a packet whose apply failed while the merge
+        // ran is owed by the sources, not by the merged segment.
+        let result = self
+            .write_pending_try_changes()
+            .and_then(|()| self.apply_stream_packets())
+            .and_then(|()| self.finish_merge_holding(plan, outcome));
         // After the merge is published (or abandoned): released last, so the
         // sources' files go only once nothing else references them.
         // A published merge already dropped its sources' pooled postings in
