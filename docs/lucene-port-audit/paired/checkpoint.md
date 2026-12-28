@@ -2,7 +2,7 @@
 
 On resume load agent-efficiency and Repeated agent work per README. Use the audit root as workdir directly. Refresh first and pass --unsplit to subjects.py for new assignments. Local helper read_check.py compared three separate reads with one batch, identical 1040 output bytes, 0.119 vs 0.057 s on one sample. Empty, malformed and partial-failure output and status matched. Use sh tools/ledger/validate-checkpoint.sh for full checks with retained output and exit.
 
-1,397 functional splits in 88 Rust files reference 3,932 Rust and 3,757 distinct Java IDs including 69 anchors. 7,620 unique queue IDs mapped, 88,019 outside these splits. 165 functions lack Java links including 46 harness, 33 extension and 9 integration groups. 14 other scoped functions use Java context only. See split-remainders.tsv for Java residuals and citations.tsv for legacy leads. No credit from inventory.
+1,597 functional splits in 98 Rust files reference 4,484 Rust and 4,206 distinct Java IDs including 69 anchors. 8,621 unique queue IDs mapped, 87,018 outside these splits. 184 functions lack Java links including 51 harness, 36 extension and 9 integration groups. 14 other scoped functions use Java context only. See split-remainders.tsv for Java residuals and citations.tsv for legacy leads. No credit from inventory.
 
 Use function-slices.tsv for prior evidence and check actual bodies, callers and diffs before reuse. EX802 is a Rust explicit seek issue outside the Java intersection contract. EX560 and EX564 describe different construction buffers, with separate input shapes. Do not sum them as a single peak.
 

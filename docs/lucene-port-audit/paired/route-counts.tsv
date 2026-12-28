@@ -25,13 +25,13 @@ bindings	integration	0	1	0	0	407	0	0	0	0	0
 classification	port	0	0	0	0	233	0	0	0	0	0
 codecs	extension	0	0	0	100	23	0	0	0	100	23
 codecs	harness	50	23	0	1273	102	50	23	0	1273	102
-codecs	port	3301	2216	0	216	5	3301	2216	0	216	5
+codecs	port	3851	1685	0	197	5	3851	1685	0	197	5
 compression	harness	0	0	0	38	25	0	0	0	38	18
 compression	integration	0	0	0	0	39	0	0	0	0	0
 compression	port	1	38	0	80	58	0	38	0	51	40
 document	extension	0	0	0	0	43	0	0	0	0	0
 document	harness	0	3	0	158	43	0	3	0	158	43
-document	port	31	2347	0	186	16	31	2347	0	186	16
+document	port	78	2326	0	160	16	78	2326	0	160	16
 engine	harness	0	0	0	0	220	0	0	0	0	0
 engine	integration	0	3	0	0	1019	0	0	0	0	0
 expressions	harness	0	0	0	0	33	0	0	0	0	0
@@ -48,7 +48,7 @@ highlighter	harness	0	0	0	0	164	0	0	0	0	0
 highlighter	port	0	0	0	14	1672	0	0	0	0	0
 index	extension	0	25	0	339	333	0	25	0	339	3
 index	harness	12	2	0	1936	36	12	2	0	1936	17
-index	port	3839	2223	0	762	516	3039	2160	0	510	10
+index	port	4243	1919	0	667	511	3362	1861	0	486	10
 inference	harness	0	0	0	0	62	0	0	0	0	0
 inference	integration	0	0	0	0	230	0	0	0	0	0
 join	harness	0	0	0	53	2	0	0	0	53	2

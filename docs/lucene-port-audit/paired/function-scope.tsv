@@ -101,3 +101,11 @@ mrate-extra-writes	extension-context
 mrate-path	extension
 softview-overlay-encode	extension
 usplit-st-adapter	integration
+segopts-probes	harness
+chkidx-test-si	harness
+docidx-test-detach	harness
+docidx-single-readback	harness
+docidx-test	harness
+chkidx-hnsw	extension
+docidx-detach	extension
+tmpmerge-injection	extension

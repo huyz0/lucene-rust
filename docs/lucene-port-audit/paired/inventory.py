@@ -1,6 +1,6 @@
 """Build a candidate work partition. No source hint grants review credit."""
 from collections import defaultdict, Counter
-import csv, hashlib, itertools, pathlib, sys, time
+import csv, hashlib, itertools, pathlib, re, sys, time
 from taxonomy import classify
 P=pathlib.Path(__file__).resolve().parent
 ROOT=P.parents[1]
@@ -111,7 +111,14 @@ def main():
     checks={r["area"]:r["verification"] for r in areas}
     verification={r["slice"]:checks[r["area"]] for r in legacy}
     challenges=list(read(P/'challenges.tsv'))
-    for r in challenges:
+    external=list(read(P/'external.tsv'))
+    labels={r['slice']:r['area'] for r in legacy}
+    assert len({(r['claim'],r['reviewer']) for r in external})==len(external)
+    assert {r['claim'] for r in external}.isdisjoint(r['claim'] for r in challenges)
+    for r in external:
+        assert None not in r and all(r.values()) and r['claim']==labels[r['slice']]
+        assert re.fullmatch(r'PR[0-9]+-[A-Z]+',r['claim'])
+    for r in challenges+external:
         v=verification[r["slice"]]
         assert r["claim"] in v and r["reviewer"] in v, r["claim"]
     print("Independent claim checks",len(challenges),"across",len({r["slice"] for r in challenges}),"slices. No area closure.")
