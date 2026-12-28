@@ -97,6 +97,7 @@ def main():
     p.add_argument("--index", required=True)
     p.add_argument("--queries", default=os.path.join(ROOT, "benchmarks", "queries.tsv"))
     p.add_argument("--baseline", required=True)
+    p.add_argument("--require-baseline", action="store_true")
     p.add_argument("--history")
     p.add_argument("--retries", type=int, default=2)
     p.add_argument("--regress", type=float, default=0.10)
@@ -126,7 +127,9 @@ def main():
     if args.negative_control > 1:
         env["BENCH_NEGATIVE_CONTROL"] = str(args.negative_control)
     baseline = {}
-    if os.path.exists(args.baseline) and not args.update_baseline:
+    if args.require_baseline and args.update_baseline:
+        p.error("cannot update a required reference baseline")
+    if (args.require_baseline or os.path.exists(args.baseline)) and not args.update_baseline:
         baseline = {k: positive(v["ratio"]) for k, v in load_tsv(args.baseline, lines).items()}
     elif not args.update_baseline:
         # Ratios move with the CPU: a baseline is only meaningful on the

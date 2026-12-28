@@ -89,6 +89,10 @@ hardcode) and stay tracked.
 
 ## Commands
 
+For [native-first validation](docs/development-speed.md#native-first-feedback),
+preview `scripts/gate --plan`. Use `scripts/gate --no-full` to refuse a full run.
+Faster feedback tiers leave merge checks intact.
+
 **Run tests in the container, or without Docker.** On a Linux box with no container
 runtime (a cloud VM, a CI runner) nothing here needs one: `scripts/lr test quick|e2e|full`
 runs the gate and every OpenSearch proof natively, with nodes as plain processes

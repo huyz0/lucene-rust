@@ -16,7 +16,8 @@ when choosing a command, batch or helper.
    commands. Return distinct results, counts, omissions and evidence locations.
    Expand only the context needed to decide, including counterexamples.
 3. **Wait once.** Save raw output and exit status. Use completion events or a
-   blocking wait. Inspect changes on failure, a missed deadline or a real stall.
+   blocking wait. Use `scripts/gate --resume` for the latest smart gate job.
+   Inspect changes on failure, a missed deadline or a real stall.
 4. **Prove equivalence.** Compare a sample against the original command, including
    a failure and an empty result. Preserve scope, exit codes and source revisions.
    Never infer review coverage or a passing test from a summary.

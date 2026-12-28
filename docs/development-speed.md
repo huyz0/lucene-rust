@@ -13,6 +13,83 @@ findings separate. A newly found failure that breaks an acceptance check
 stays in scope. For ports, finish the benchmark and optimisation for one
 area before starting another.
 
+## Native-first feedback
+
+From a Linux checkout, use `scripts/gate --plan` to see the backend, missing
+native tools and exact commands. The default follows the repository selector.
+Explicit feedback modes supplement the required gate. Hooks and CI retain their
+existing selection rules. A fast or affected result never certifies a merge.
+
+| Command | Scope |
+| --- | --- |
+| `scripts/gate --fast -p lucene-search` | Library tests for one package. Repeat `-p` to batch packages. |
+| `scripts/gate --fast` | Changed crates’ library tests, plus integration tests when test files change |
+| `scripts/gate --affected` | Clippy and tests for changed crates plus transitive workspace consumers |
+| `scripts/gate --perf --index benchmarks/.corpus/merged --baseline benchmarks/baseline/local/merged.tsv` | Existing paired Java/Rust benchmark, recall and regression checks |
+| `scripts/gate --full` | Complete repository gate including workspace coverage, ARM lint and release tests |
+| `scripts/gate --report` | Latest local record, commands, logs and elapsed times |
+| `scripts/gate --resume` | Reattach to the latest recorded job, verifying its tree on completion |
+
+For automatic feedback, the scope includes the branch delta from the
+merge base with origin/main plus staged, unstaged and non-ignored new files.
+Only Rust files in a known crate's src or tests directories qualify.
+Unknown changes, shared inputs or missing graph information escalate to full.
+Use `--plan` first on mixed changes. Explicit `--fast -p` is independent
+of this inference. Cargo metadata includes optional, dev and build edges.
+External consumers, generated code and Java behavior need their own checks.
+Inspect the actual test counts and keep required differential and performance
+reviews. The selector has no method-level coverage oracle.
+
+### Native prerequisites
+
+Run `sdk env install` from the root with SDKMAN to install the versions in
+[.sdkmanrc](../.sdkmanrc). The runner also locates those versions when a shell
+has not initialized SDKMAN. Install the [Rust toolchain](../rust-toolchain.toml),
+a C compiler, and for full validation, the ARM64 Rust target, ARM64 cross
+compiler and headers on x86, and cargo-llvm-cov. Set `LUCENE_JAVA_SRC` to the
+pinned checkout, or put it in `target/lucene-10.6.1` for Java citation checks.
+
+Choose `--native` to require a ready native toolchain or `--docker` for isolation.
+Automatic fallback occurs before execution. Test failures, unavailable data and
+build errors stay visible. Native jobs use the Docker runner's lock and
+disk checks. Choose Docker for constrained hosts that need memory and PID caps.
+Do not disable the shared lock to run benchmarks alongside builds.
+
+### Evidence and profiling
+
+Keep the workload and baseline inside the repo. Docker mounts separate volumes
+over benchmarks/.corpus and target-docker. Use other paths for host inputs.
+For native hardware counts add `--counters` to the performance command. Linux
+perf records both pinned runners independently, including JVM startup and
+warmup. Use those totals for diagnosis only. Compare latency with uninstrumented
+runs on a quiet, equivalent machine. Keep allocation and peak-memory measurements
+for the affected workload separate.
+
+Logs and JSON live under target/smart-gate. A completed record identifies HEAD
+and a digest of local edits. Ignored inputs, external data and the runtime
+environment can change, so the runner never substitutes a past pass for a new
+validation. Resume only monitors a job. Cargo handles compilation reuse.
+
+## Changes to the gate itself
+
+Use `scripts/gate --no-full` to run the selected checks with a hard limit.
+If a full run is necessary the command stops with exit 2 before starting it.
+Use `--plan` to inspect the selection. A refusal leaves validation outstanding.
+The dispatcher checks again if the selection changes between planning and launch.
+
+The `tooling` plan runs on the host without acquiring the heavy job lock. It
+checks shell syntax and entry points, dependency selection, backend dispatch,
+receipts, synthetic benchmark comparisons, hardware-counter handling and
+failure propagation. The benchmark tests run the real comparison shell with
+fixture runners. They cannot establish actual throughput or memory usage.
+
+Only the explicit harness paths in [the selector](../scripts/change-gate.py)
+qualify, alone or with docs and skills. The additional smart-gate test
+registration in the full script is checked against the base byte for byte.
+Other changes to the full script, coverage enforcement, compiler settings,
+Docker isolation, other SDK pins, or combinations with product code retain
+the full requirement. The hooks and PR dispatcher use the same selector.
+
 ## Gate selection
 
 Preview with `scripts/docker-test.sh gate --plan`, then run
@@ -25,6 +102,7 @@ Preview with `scripts/docker-test.sh gate --plan`, then run
 | `docs/inventory/lucene-*.tsv` | Compare each changed inventory with its module jar |
 | Store, store-crypto, codecs, index, search, replicator, test framework, tokenizer corpus test, crate manifests and examples | Full gate. On PRs the Java write-path job must succeed. |
 | Other workspace crates | Run `cargo test --locked -p <package> --tests` for the affected packages together. Cargo builds required dependencies and runs only the selected packages’ unit and integration tests. |
+| Gate and benchmark harnesses listed above | Host tooling checks plus any changed docs and skills |
 | Shared inputs, unknown paths or no reliable comparison | Run the full gate |
 
 Manual runs include branch changes since the merge base with `origin/main`,
