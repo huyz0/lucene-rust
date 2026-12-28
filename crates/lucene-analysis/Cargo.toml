@@ -37,3 +37,5 @@ path = "tests/concatenate_graph_memory.rs"
 [[test]]
 name = "host_lucene_version"
 path = "tests/host_lucene_version.rs"
+
+[lints]

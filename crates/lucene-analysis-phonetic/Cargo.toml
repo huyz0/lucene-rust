@@ -14,3 +14,5 @@ lucene-analysis = { path = "../lucene-analysis" }
 [dev-dependencies]
 # The shared factory-configuration harness (lucene-analysis/tests/support).
 lucene-util = { path = "../lucene-util" }
+
+[lints]

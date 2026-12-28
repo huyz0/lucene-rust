@@ -39,3 +39,5 @@ path = "tests/arena_growth.rs"
 [[test]]
 name = "arena_steps"
 path = "tests/arena_steps.rs"
+
+[lints]
