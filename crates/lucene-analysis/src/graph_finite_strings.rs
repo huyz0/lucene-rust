@@ -109,12 +109,30 @@ impl GraphTokenStreamFiniteStrings {
         start_state: i32,
         end_state: i32,
     ) -> Result<Vec<FiniteStringsTokenStream>, AnalysisError> {
+        self.finite_strings_up_to(start_state, end_state, usize::MAX)
+    }
+
+    /// [`Self::finite_strings_between`], the first `limit` of them: a graph's
+    /// paths grow exponentially with its length, and a caller that refuses
+    /// more than so many need not hold the rest.
+    ///
+    /// # Errors
+    /// As [`Self::finite_strings_between`].
+    pub fn finite_strings_up_to(
+        &self,
+        start_state: i32,
+        end_state: i32,
+        limit: usize,
+    ) -> Result<Vec<FiniteStringsTokenStream>, AnalysisError> {
         let mut it = FiniteStringsIterator::with_range(&self.det, start_state, end_state);
         let mut out = Vec::new();
-        while let Some(ids) = it
-            .next_string()
-            .map_err(|e| AnalysisError::IllegalArgument(e.to_string()))?
-        {
+        while out.len() < limit {
+            let Some(ids) = it
+                .next_string()
+                .map_err(|e| AnalysisError::IllegalArgument(e.to_string()))?
+            else {
+                break;
+            };
             out.push(FiniteStringsTokenStream {
                 atts: self.tokens.first().cloned().unwrap_or_default(),
                 tokens: ids

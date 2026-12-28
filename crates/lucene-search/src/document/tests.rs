@@ -335,7 +335,7 @@ fn generic_queries_and_the_search_loop() {
         vec![0, 2]
     );
     assert_eq!(docs(&leaves, &FieldExists { field: "n".into() }), vec![1]);
-    let boosted = Boosted::new(Box::new(MatchAllDocs), 2.5);
+    let boosted = Boosted::new(Box::new(MatchAllDocs), 2.5).unwrap();
     let top = search_top_docs(&leaves, &boosted, 2).unwrap();
     assert_eq!(top.total_hits.value, 3);
     assert_eq!(top.score_docs.len(), 2);
@@ -348,7 +348,8 @@ fn generic_queries_and_the_search_loop() {
             i64::MAX,
         )),
         2.0,
-    );
+    )
+    .unwrap();
     let hits = search_all(&leaves, &q).unwrap();
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].score, 2.0);
@@ -1220,7 +1221,7 @@ fn feature_queries_prune_by_impacts() {
     let norms: Vec<SegmentNorms<'_, '_>> = leaves.iter().map(|_| None).collect();
     let searcher = IndexSearcher::new(&leaves, &norms).unwrap();
     let clause = |q: Box<dyn DocumentQuery>, boost: f32| -> Clause {
-        let q: Arc<dyn DocumentQuery> = Arc::new(Boosted::new(q, boost));
+        let q: Arc<dyn DocumentQuery> = Arc::new(Boosted::new(q, boost).unwrap());
         DocumentClause::new(format!("{q:?}"), q).into()
     };
     let functions = [
@@ -1241,6 +1242,7 @@ fn feature_queries_prune_by_impacts() {
         for (q, boost) in [(x(), 2.0f32), (y(), 0.5)] {
             let mut hits = Hits::default();
             Boosted::new(q, boost)
+                .unwrap()
                 .score_leaf(&leaves[0], 1.0, &mut hits)
                 .unwrap();
             for (doc, score) in hits.0 {
@@ -1267,6 +1269,7 @@ fn feature_queries_prune_by_impacts() {
         alone.must.push(clause(x(), 2.0));
         let mut hits = Hits::default();
         Boosted::new(x(), 2.0)
+            .unwrap()
             .score_leaf(&leaves[0], 1.0, &mut hits)
             .unwrap();
         let mut each = hits.0;
@@ -1350,11 +1353,31 @@ fn boosting_keeps_a_fieldless_query_constant_across_the_leaf() {
     );
     let opened = r.open_segments().unwrap();
     let leaves = opened.as_open_segments();
-    let boosted = Boosted::new(Box::new(MatchAllDocs), 3.0);
+    let boosted = Boosted::new(Box::new(MatchAllDocs), 3.0).unwrap();
     assert_eq!(boosted.field(), None);
     assert!(boosted.scores_leaf(&leaves[0]).unwrap());
     assert!(boosted.constant_score());
     assert_eq!(boosted.reads_no_terms(), MatchAllDocs.reads_no_terms());
     let top = search_top_docs(&leaves, &boosted, 1).unwrap();
     assert_eq!(top.score_docs[0].score, 3.0);
+}
+
+/// `BoostQuery`'s constructor: `-0.0`, a negative and a non-finite boost are
+/// refused, by the distance queries that take one as their weight too.
+#[test]
+fn a_boost_must_be_a_positive_float() {
+    use crate::document::geo::lat_lon_point;
+    use crate::document::point_queries::long_field;
+    for weight in [-1.0, -0.0, f32::NAN, f32::INFINITY] {
+        for got in [
+            Boosted::new(Box::new(MatchAllDocs), weight).map(|q| Box::new(q) as Box<_>),
+            lat_lon_point::new_distance_feature_query("f", weight, 0.0, 0.0, 1.0),
+            long_field::new_distance_feature_query("f", weight, 0, 1),
+        ] {
+            let got: Result<Box<dyn DocumentQuery>> = got;
+            let e = got.unwrap_err().to_string();
+            assert!(e.contains("boost must be a positive float, got "), "{e}");
+        }
+    }
+    assert!(Boosted::new(Box::new(MatchAllDocs), 0.0).is_ok());
 }
