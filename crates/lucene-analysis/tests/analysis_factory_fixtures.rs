@@ -16,7 +16,7 @@
 
 #[path = "support/factory_config.rs"]
 mod factory_config;
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 

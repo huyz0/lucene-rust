@@ -8,8 +8,7 @@
 //! Every row must be equal.
 #![allow(clippy::arithmetic_side_effects)] // test code: no value read off disk
 
-#[path = "../../lucene-analysis/tests/support/mod.rs"]
-mod support;
+use crate::support;
 
 use lucene_analysis::factory::CustomAnalyzer;
 use lucene_analysis::util::WhitespaceTokenizer;

@@ -21,7 +21,7 @@ fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-mod common;
+use crate::common;
 
 fn unesc(s: &str) -> String {
     common::decode(s, None)

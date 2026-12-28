@@ -5,8 +5,8 @@
 //! search-equivalence corpus, each equal to what Lucene 10.5.0 gives on the
 //! same `java.util.Random` streams.
 
-mod explanation_dsl;
-mod similarity_cases;
+use crate::explanation_dsl;
+use crate::similarity_cases;
 
 use std::fmt::Write as _;
 

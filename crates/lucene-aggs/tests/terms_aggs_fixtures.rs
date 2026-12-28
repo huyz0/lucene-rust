@@ -10,7 +10,7 @@
 //! over the whole shard, and per slice of a concurrent search over the
 //! non-contiguous slices `[[0,2],[1,3]]`. Every bucket and count must match.
 
-mod common;
+use crate::common;
 
 use std::collections::HashMap;
 

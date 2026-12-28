@@ -21,7 +21,7 @@
 //!   `DOUBLE`, score, doc) and `RescoreTopNQuery` over three sources -- every
 //!   hit by document and score bits (and sort values).
 
-mod extended_support;
+use crate::extended_support;
 
 use std::collections::HashMap;
 use std::sync::Arc;

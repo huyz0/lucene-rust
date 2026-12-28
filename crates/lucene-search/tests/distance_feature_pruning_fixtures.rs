@@ -11,7 +11,7 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 
-mod fixture_checks;
+use crate::fixture_checks;
 
 use lucene_search::collector::TotalHitsRelation;
 use lucene_search::directory_reader::DirectoryReader;

@@ -1,5 +1,6 @@
 [package]
 name = "lucene-search"
+autotests = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -201,3 +202,14 @@ test = true
 [[example]]
 name = "crash_fuzz"
 test = true
+
+# Every file under tests/ is a module of one `integration` binary (tests/integration.rs),
+# so the crate links one test executable instead of one per file.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+# Own process: measures, sets or hooks process-wide state.
+[[test]]
+name = "word2vec_bounded_memory"
+path = "tests/word2vec_bounded_memory.rs"

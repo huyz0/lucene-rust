@@ -2,7 +2,7 @@
 //! must return what DataFusion returns for the same statement, over indexes
 //! with and without point trees and with deletions.
 
-mod common;
+use crate::common;
 
 use common::*;
 use lucene_sql::router::Shape;

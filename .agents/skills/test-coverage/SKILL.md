@@ -14,7 +14,9 @@ layers**, and both are required, not either/or:
 1. **Differential tests** (`crates/*/tests/*_fixtures.rs`, see the
    `differential-testing` skill): prove format fidelity against real
    Java-written bytes. These naturally only exercise the happy path a real
-   Lucene writer produces.
+   Lucene writer produces. A new `tests/<file>.rs` is a module of the
+   crate's one test binary: add `#[path = "<file>.rs"] mod <file>;` to
+   `tests/integration.rs` (`scripts/check-test-targets.py` fails otherwise).
 2. **Unit tests** (`#[cfg(test)] mod tests` inside the module itself): prove
    the decoder's own boundary and error handling — truncated input, corrupted
    magic/checksum, illegal enum markers, negative counts, empty/singleton/many

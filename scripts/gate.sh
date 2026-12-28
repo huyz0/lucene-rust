@@ -78,6 +78,8 @@ python3 scripts/check-dev-notes.py
 
 echo "gate: check-file-size (no source file over 3000 production lines grows)"
 python3 scripts/check-file-size.py
+echo "gate: check-test-targets (every tests/*.rs is in a test binary)"
+python3 scripts/check-test-targets.py
 
 echo "gate: check-java-size (no plugin Java file or method over its limit grows)"
 python3 scripts/check-java-size.py

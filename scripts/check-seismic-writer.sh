@@ -13,7 +13,7 @@ mkdir -p "$work/idx" "$work/check"
 cp "$root/scripts/seismic/Check.java" "$work/check/"
 
 SEISMIC_WRITER_OUT="$work/idx" SEISMIC_PRINT="$work/rust.txt" \
-    cargo test -q --manifest-path "$root/Cargo.toml" -p lucene-sparse --test seismic_writer
+    cargo test -q --manifest-path "$root/Cargo.toml" -p lucene-sparse --test integration -- seismic_writer::
 chmod -R a+rwX "$work"
 
 home="$(python3 "$root/opensearch-plugin/e2e/nodectl.py" dist stock)"

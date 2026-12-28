@@ -505,8 +505,9 @@ done
 require_test() {
   local package="$1" suite="$2" name="$3" log="$WORK/$2.log"
   shift 3
-  if cargo test --quiet -p "$package" --test "$suite" -- --exact "$name" --show-output --format pretty >"$log" 2>&1 &&
-      grep -Fxq "test $name ... ok" "$log" && ! grep -q skipped "$log"; then
+  # Each tests/<suite>.rs is a module of the crate's one `integration` binary.
+  if cargo test --quiet -p "$package" --test integration -- --exact "$suite::$name" --show-output --format pretty >"$log" 2>&1 &&
+      grep -Fxq "test $suite::$name ... ok" "$log" && ! grep -q skipped "$log"; then
     local marker
     for marker in "$@"; do
       if ! grep -Fxq "$marker" "$log"; then

@@ -2,7 +2,7 @@
 //! `FreeTextSuggester` answers as Lucene's does over a free-text corpus for
 //! unigram to four-gram models, writes Lucene's bytes, and reads them back.
 
-mod support;
+use crate::support;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
