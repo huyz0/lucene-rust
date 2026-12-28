@@ -393,6 +393,10 @@ R35f4b16062			b49-binary,b49-builder-build,b49-builder-options,b49-bytes-algebra
 Rdf18d0ed48			c49-arc,c49-arc-access,c49-arc-copy,c49-arc-flags,c49-arc-layout,c49-bit-count,c49-bit-scan,c49-bit-test,c49-bytes,c49-ceil-arc,c49-clone,c49-compiled,c49-convert,c49-corrupt,c49-debug,c49-direct,c49-dot,c49-end,c49-find,c49-fixed,c49-indexed,c49-last,c49-lookup,c49-meta,c49-metadata,c49-next-arc,c49-popcount,c49-presence,c49-rank,c49-read,c49-read-label,c49-reader,c49-real,c49-root,c49-save,c49-skip,c49-target-arcs,c49-target-first,c49-target-last,c49-tests,c49-top-add,c49-top-init,c49-top-search,c49-top-start,c49-unicode
 Rd7c98a8330			c49-accumulate,c49-ceil,c49-ceil-continuous,c49-ceil-direct,c49-ceil-list,c49-ceil-packed,c49-current,c49-current-label,c49-descend,c49-enum-init,c49-enum-read,c49-exact,c49-floor,c49-floor-back,c49-floor-back-binary,c49-floor-back-continuous,c49-floor-back-direct,c49-floor-continuous,c49-floor-direct,c49-floor-list,c49-floor-packed,c49-floor-scan,c49-fork,c49-grow,c49-label,c49-next,c49-rewind,c49-target
 Ra3f0074541			aux38-fuzzy-boost,aux38-fuzzy-chars,aux38-fuzzy-check,aux38-fuzzy-compile,aux38-fuzzy-distance,aux38-fuzzy-own,aux38-fuzzy-setup,aux38-fuzzy-shared
+R55f14e786d			b64-docs,b64-format,b64-posting,b64-sizes,b64-version
+R95baa3b9e6			b64-directory,b64-field,b64-field-keys,b64-fields,b64-integrity,b64-iterator,b64-open,b64-reader-errors,b64-statistics
+R9187198d5e			b64-block-input,b64-buffer,b64-ceil,b64-current,b64-entries,b64-enum,b64-exact,b64-floor,b64-frame,b64-load,b64-metadata,b64-next,b64-postings,b64-prefix,b64-push,b64-scan,b64-stack,b64-state,b64-sub
+R759a1ab8df			b64-blocks,b64-close,b64-encode,b64-finish,b64-hex,b64-index,b64-input,b64-occurrence,b64-options,b64-output,b64-write
 Racc67babd0			format-disi,format-fixtures,format-host
 Rb67304104b			idisi-dense,idisi-doc,idisi-exact,idisi-expand,idisi-header,idisi-jump,idisi-jumps,idisi-local,idisi-or,idisi-rank,idisi-read,idisi-reset,idisi-samples,idisi-slices,idisi-sparse,idisi-window,idisi-write
 R9798950b1d			live90-decode,live90-fixed,live90-mask
@@ -713,6 +717,27 @@ Rc67192bd99			c63-acquire,c63-communication,c63-copy-guard,c63-files,c63-finish,
 Rdf0617c405			c63-cleanup,c63-cleanup-tests,c63-delete,c63-deleter,c63-deleter-lock,c63-refs
 Rde893c6821			d63-71741,d63-71742,d63-71743,d63-71744,d63-71746,d63-71748,d63-71750,d63-71751
 Ra444ada117			d63-71753,d63-71755,d63-71757
+R48e5e15630			d64-71758,d64-71760,d64-71762,d64-71765,d64-71768,d64-71769
+Rf3b968726c			d64-71771,d64-71774,d64-71777,d64-71781,d64-71782,d64-71783,d64-71784
+Rc4082aaa03			d64-71786,d64-71787,d64-71789,d64-71791,d64-71794,d64-71797,d64-71800,d64-71801,d64-71803
+Rb160e43cec			d64-71806,d64-71809,d64-71814,d64-71817
+R152187a979			d64-71818,d64-71822,d64-71823
+R76600087ba			d64-71824
+R175b35695f			a64-base,a64-borrow,a64-builder-cutter,a64-dummy,a64-key,a64-long,a64-main,a64-managers,a64-orchestrator,a64-overall,a64-range-build,a64-rank-settings,a64-result,a64-reuse,a64-sideways,a64-taxonomy
+R5d34d41510			a64-by-aggregate,a64-by-count,a64-by-count-value,a64-by-ord,a64-by-value,a64-sort,a64-supplier
+Ra44f6af69e			a64-long-hit,a64-long-label,a64-long-map,a64-tax-cut,a64-tax-hit,a64-tax-rollup
+Rbc864d2664			a64-histogram-buckets,a64-histogram-bulk,a64-histogram-count,a64-histogram-decode,a64-histogram-doc,a64-histogram-leaf,a64-histogram-limit,a64-histogram-manager,a64-histogram-query,a64-histogram-relation,a64-histogram-search,a64-histogram-skip
+R2050b7eea9			a64-candidate,a64-length,a64-taxonomy-children,a64-top
+R41ed808d19			a64-label-api,a64-range-label,a64-taxonomy-label
+R83bea28bab			a64-array,a64-collect,a64-collector,a64-cut-api,a64-empty,a64-finish,a64-hash,a64-manager,a64-manager-access,a64-ordinal,a64-record-api,a64-record-end,a64-slots
+Ra99d9fd73b			a64-post-hit,a64-post-init,a64-post-run,a64-post-slices
+Rb8c445dc14			a64-double-ranges,a64-intervals,a64-long-ranges,a64-lookup,a64-multi-value,a64-range-leaf,a64-range-tree,a64-rollup,a64-single-value,a64-tracker
+Rc3920632e3			a64-aggregate,a64-aggregate-hit,a64-aggregate-results,a64-children,a64-count,a64-count-hit,a64-count-results,a64-delegate-hit,a64-delegates,a64-float,a64-integer,a64-recorder-state
+Rde1f2df1b1			b64-adapter,b64-collector,b64-debug,b64-dispatch,b64-phrase,b64-spans,b64-tests,b64-util
+Rd2752e0c0a			d64-72100,d64-72103,d64-72106,d64-72110,d64-72112,d64-72113,d64-72114,d64-72116,d64-72120,d64-72125,d64-72127,d64-72128,d64-72130
+R47f596996d			c64-hit-collect,c64-hit-init,c64-hit-manager,c64-hit-order,c64-hit-pop,c64-hit-reduce,c64-hit-tests,c64-hit-top,c64-hit-total
+Raf4d699683			d64-72156,d64-72162,d64-72165,d64-72166,d64-72167,d64-72168,d64-72169,d64-72173,d64-72175,d64-72179,d64-72182,d64-72183
+R3eaef6adcd			c64-attributes,c64-fmt,c64-handle,c64-name,c64-profile-create,c64-profile-reduce,c64-profile-tests,c64-profiler,c64-threshold,c64-time,c64-tree,c64-unwrap
 R25ef07ffba			sim38-bayes-checks,sim38-bayes-estimate,sim38-bayes-random,sim38-bayes-reservoir
 Ra7ef4a1d39			sort38-bitpool,sort38-bitprobes
 Rf9d8136be2			dv37-bulk37-acc,dv37-bulk37-bits-optional,dv37-bulk37-cache,dv37-bulk37-cache-hooks,dv37-bulk37-cap,dv37-bulk37-clause,dv37-bulk37-compact-checks,dv37-bulk37-confirm-run,dv37-bulk37-constant,dv37-bulk37-dismax,dv37-bulk37-essential,dv37-bulk37-exact-default,dv37-bulk37-fused-copy,dv37-bulk37-heap,dv37-bulk37-hit-probe,dv37-bulk37-leg-state,dv37-bulk37-live-word,dv37-bulk37-masked,dv37-bulk37-max-drive,dv37-bulk37-max-filter,dv37-bulk37-max-filter-window,dv37-bulk37-max-open,dv37-bulk37-max-partition,dv37-bulk37-minimum,dv37-bulk37-msm-cost,dv37-bulk37-msm-window,dv37-bulk37-norm-sharing,dv37-bulk37-prune,dv37-bulk37-range-mask,dv37-bulk37-residual,dv37-bulk37-rounding,dv37-bulk37-sim-bound,dv37-bulk37-skip,dv37-bulk37-term-batches,dv37-bulk37-term-create,dv37-bulk37-term-cursor,dv37-bulk37-term-filter,dv37-bulk37-term-forward,dv37-bulk37-term-score,dv37-bulk37-term-window,dv37-bulk37-trait
@@ -793,6 +818,7 @@ Rff49530f87			a61-compare,a61-conditional,a61-default,a61-default-meta,a61-divid
 R8a0dcb158a			d61-qbind,d61-qvals,d61-qvs
 R896e16587a			b61-const-double,b61-const-int,b61-describe,b61-docfreq,b61-frequency,b61-idf,b61-max-doc,b61-norm,b61-num-docs,b61-postings,b61-sum-total,b61-tf,b61-tfidf,b61-total,b61-weighted-long
 Rb139178717			a61-byte-field,a61-component-values,a61-components,a61-dimension,a61-encoding,a61-float-field,a61-similarity,a61-similarity-name,a61-similarity-values,a61-vector-doc,a61-vector-open,a61-vector-values
+R93a0b79809			c64-fuzzy-add,c64-fuzzy-clause,c64-fuzzy-debug,c64-fuzzy-eq,c64-fuzzy-expand,c64-fuzzy-group,c64-fuzzy-hash,c64-fuzzy-init,c64-fuzzy-priority,c64-fuzzy-rewrite,c64-fuzzy-stats,c64-fuzzy-term,c64-fuzzy-tests,c64-fuzzy-text
 R15ea5dc41e			aux38-ords-build,aux38-ords-cache,aux38-ords-checks,aux38-ords-column,aux38-ords-error,aux38-ords-keep,aux38-ords-lookup,aux38-ords-reuse
 R637ae34495			aux38-stats-checks,aux38-stats-functions,aux38-stats-fuzzy,aux38-stats-override,aux38-stats-rewrites,aux38-stats-states,aux38-stats-store,aux38-stats-types
 R2e6a720f1a			entry38-clause-limit,entry38-collect,entry38-complete,entry38-construct,entry38-count,entry38-escalate,entry38-explain,entry38-leaf-scores,entry38-manager,entry38-match-all,entry38-prepare,entry38-rescore-docs,entry38-rescore-rewrite,entry38-rewrite,entry38-rewrite-checks,entry38-score-page,entry38-score-stats,entry38-scorer-switch,entry38-similarity,entry38-slices,entry38-sort-page,entry38-statistics,entry38-timeout
@@ -857,6 +883,9 @@ R5a92fafcff			rd33-tv-doc,rd33-tv-position,rd33-tv-postings,rd33-tv-seek,rd33-tv
 R9b70715197			ix31-manager-deref,ix31-manager-init,ix31-manager-refresh
 Rd85bfdc209			entry38-lifetime-prune,entry38-lifetime-record,entry38-lifetime-size,entry38-lifetime-use,entry38-live-values,entry38-ref-hooks,entry38-ref-life,entry38-ref-lock,entry38-ref-refresh,entry38-ref-register,entry38-refresh-commit,entry38-refresh-writer,entry38-reopen-gen,entry38-reopen-worker,entry38-search-current,entry38-search-factory,entry38-search-manager-access,entry38-search-manager-forward,entry38-search-manager-open
 Ra42ddccb64			util38-rescore-contract,util38-rescore-error,util38-rescore-factory,util38-rescore-identity,util38-rescore-interaction,util38-rescore-order,util38-rescore-query,util38-rescore-search,util38-rescore-sort,util38-rescore-values,util38-rescore-walk,util38-rescore-window,util38-rescore-winners
+R69f81d14cd			c64-cover-advance,c64-cover-cost,c64-cover-cursor,c64-cover-eq,c64-cover-init,c64-cover-max,c64-cover-min,c64-cover-rewrite,c64-cover-score,c64-cover-text,c64-cover-weight
+Rdd40fa6be1			c64-wild-address,c64-wild-build,c64-wild-expand,c64-wild-init,c64-wild-multi,c64-wild-pos,c64-wild-resolve,c64-wild-scorer,c64-wild-term
+R207684799f			c64-auto-display,c64-auto-edge,c64-auto-finish,c64-auto-id,c64-auto-init,c64-auto-match,c64-auto-position,c64-auto-query,c64-auto-rewrite,c64-auto-rewrite-key,c64-auto-scorer,c64-auto-states,c64-auto-stream,c64-auto-terms,c64-auto-tests,c64-auto-token
 Rd09e904f1c			sort38-selected
 Rd185d11cce			seg38-eligibility,seg38-test
 Rfe3123ec32			util38-match-columns,util38-match-context,util38-match-docs,util38-match-mark,util38-match-scored
@@ -3425,11 +3454,91 @@ J70569176b3			b63-connection,b63-factory,b63-source,b63-warm,c63-copy-state,c63-
 J07619cc194			c63-cleanup,c63-delete,c63-deleter,c63-ref-access,c63-refs
 Jbd4f1b59ec			b63-factory,b63-hooks,b63-launch,b63-push,b63-queue,b63-registry,b63-replica,b63-selection,b63-temp,b63-warm,b63-worker,c63-copy-guard,c63-files,c63-finish,c63-job,c63-launch,c63-merge,c63-notify,c63-point,c63-replica-close,c63-replica-commit,c63-replica-flags,c63-replica-init,c63-start,c63-switch,c63-temp,d63-71746
 J81ac2fca0d	35643		c63-segments-access,d63-71742,d63-71743,d63-71744,d63-71746,d63-71748,d63-71750,d63-71751
+J7e9f1909b7			b64-collector
+J73b949b6cf			b64-adapter,b64-dispatch,b64-phrase,b64-spans,b64-util
+J4bc6357355			b64-format,b64-open,b64-sizes,b64-version,b64-write
+J40edaaa4a8	35913-35914,35917,35919		b64-block-input,b64-integrity,b64-metadata,b64-open,b64-postings
+Jfafc3464d5	35921,35930		b64-encode,b64-hex,b64-occurrence,b64-options,b64-write
+J1cddfd96b6	35937-35938,35943,35949,35952-35954		b64-buffer,b64-ceil,b64-current,b64-enum,b64-exact,b64-load,b64-next,b64-postings,b64-prefix,b64-push,b64-stack,b64-state
+Jc4a5196f35	35966		b64-block-input,b64-buffer,b64-ceil,b64-entries,b64-floor,b64-frame,b64-load,b64-metadata,b64-next,b64-scan,b64-sub
+J6fde6939ef			b64-state
+J64f933a1d5	35981-35983		b64-docs
+Jd865ade56e			b64-posting
+J029b7124a1	35998,36003		b64-directory,b64-fields,b64-integrity,b64-open,b64-reader-errors
+J6df5682929	36010-36014		b64-blocks,b64-close,b64-finish,b64-index,b64-occurrence,b64-options,b64-output,b64-write
+Jb9b382fd03	36028-36031,36037		b64-field,b64-field-keys,b64-iterator,b64-statistics
 J8415cea824			quant-context,quant-default,quant-forgy,quant-missing,quant-plus,quant-reservoir,quant-restarts,quant-sample,quant-step
 Jd688c57e3c	36050-36051,36053-36055		qsample-array,qsample-create,qsample-draw,qsample-read
+J6b4707db34	36061,36065,36071,36074		d64-71758,d64-71760,d64-71762,d64-71765,d64-71768,d64-71818,d64-71822
+Jafde502809	36077		d64-71824
+J2ccb0ea244	36081		d64-71824
+J6384c9be67	36085,36091		d64-71771,d64-71774,d64-71777,d64-71781,d64-71782,d64-71783
+J93090ef4cf	36108,36112,36118,36121		d64-71786,d64-71787,d64-71789,d64-71791,d64-71794,d64-71797,d64-71800,d64-71801,d64-71818,d64-71822
+Jb7af434317	36125		d64-71824
+Jaf968a8c98	36136,36139-36140		d64-71806,d64-71809,d64-71814,d64-71818
+Jf74fc83e06	36143		d64-71824
+Jf1d59c6338			a64-collector,a64-finish
+Jd49ded59c0			a64-manager
+Jb020c37670	36152,36154		a64-collect,a64-collector
+J792019640f			a64-children,a64-cut-api
+J477492071b			a64-cut-api
+J3832ebf3ea	36166		a64-long-hit,a64-long-label,a64-long-map
+Je3171e5277			a64-tax-cut,a64-tax-hit,a64-tax-rollup
+Jec6e04d4a0			a64-double-ranges
+J1207602dc3			a64-tracker
+Jf8192976ba	36207-36208,36219-36220		a64-intervals,a64-long-ranges,a64-lookup,a64-multi-value,a64-range-leaf,a64-single-value
+J43e8255711	36222-36223,36225		a64-range-tree
+J22c4de66b9	36226		a64-intervals,a64-multi-value,a64-range-leaf,a64-single-value
+J700f3ffb1d	36235		a64-intervals,a64-multi-value,a64-range-leaf,a64-range-tree,a64-rollup,a64-single-value
+Jb5a7db0d44			a64-candidate
+J8a82bec6ea	36251		a64-supplier
+J88037bb5a1			a64-length
+J1484e7e738			a64-array,a64-borrow,a64-empty,a64-ordinal
+J89678f48b9			a64-taxonomy-children
+J6d0a4e15d6			a64-top
+Jeec5a75aad			a64-label-api
+J74fa2ed0d0			a64-label-api
+J43a80c004d	36275		a64-range-label
+J36adf86431			a64-taxonomy-label
+Jf59e8ad0e2	36286,36289,36294		a64-histogram-doc,a64-histogram-leaf,a64-histogram-limit,a64-histogram-manager,a64-histogram-query,a64-histogram-search,a64-histogram-skip
+Jeef2f13042			a64-histogram-manager,a64-histogram-search
+J4b2de07b04			a64-histogram-buckets,a64-histogram-bulk,a64-histogram-count,a64-histogram-decode,a64-histogram-query,a64-histogram-relation
+Je4d39bbab9			a64-children,a64-count,a64-count-hit,a64-count-results,a64-recorder-state,a64-slots
+J9ada948562			a64-finish,a64-record-api,a64-record-end
+J78b77707d9			a64-record-api
+Ja003a08183			a64-aggregate,a64-aggregate-hit,a64-aggregate-results,a64-children,a64-recorder-state,a64-slots
+Ja42aa4ba85			a64-delegate-hit,a64-delegates
+Jf515777cf0			a64-float,a64-integer
+J396e7dd1da	36384		a64-base,a64-builder-cutter,a64-overall,a64-rank-settings,a64-result,a64-reuse
+Jdee712f551	36389		a64-base,a64-builder-cutter,a64-overall,a64-result
+J8ea5aca76f	36390,36392,36396,36401,36406,36410-36411,36413		a64-by-aggregate,a64-by-count,a64-by-count-value,a64-by-ord,a64-by-value,a64-sort
+Ja9ca2de096			a64-sideways
+Ja20627e710			a64-key,a64-result,a64-reuse
+J6d0ae87579			a64-main,a64-managers,a64-orchestrator
+J932fec986d	36443		a64-builder-cutter,a64-key,a64-long,a64-overall,a64-result,a64-reuse
+Jbfc200406d			a64-post-hit,a64-post-init,a64-post-run,a64-post-slices
+Jc28dd12781	36459		a64-range-build
+J0481897b07	36471		a64-builder-cutter,a64-key,a64-overall,a64-result,a64-taxonomy
 J7a9aef07ab	36476		moflush-settings,moflush-window
+J0fc26439bc	36479,36484,36489,36495-36496		c64-fuzzy-add,c64-fuzzy-eq,c64-fuzzy-expand,c64-fuzzy-group,c64-fuzzy-hash,c64-fuzzy-init,c64-fuzzy-priority,c64-fuzzy-rewrite,c64-fuzzy-stats,c64-fuzzy-term,c64-fuzzy-text
 Jd686774980	36508-36513,36515-36532		query38-combined
+J6eccae8a5f	36536-36538,36540,36543-36544,36546		c64-cover-eq,c64-cover-init,c64-cover-rewrite,c64-cover-text,c64-cover-weight
+J752aa395c9	36548,36555		c64-cover-advance,c64-cover-cost,c64-cover-cursor,c64-cover-max,c64-cover-min,c64-cover-score,c64-cover-weight
+J29ee0ae252	36564,36567-36569,36571-36573		d64-72100,d64-72103,d64-72106
+J578c375757			c64-hit-collect,c64-hit-init,c64-hit-order,c64-hit-pop,c64-hit-top,c64-hit-total
+Jaaab7af1a5	36595		c64-hit-manager,c64-hit-reduce
 J9222c65272	36596-36607		
+J21189a87d4	36609-36610,36633-36635,36637-36643		d64-72156,d64-72162,d64-72165,d64-72166,d64-72167,d64-72168,d64-72169,d64-72173,d64-72175,d64-72179,d64-72182
+J8a8df38f76	36659,36661,36666-36667,36671-36673,36689-36696,36698-36699,36702-36704,36706-36707,36709-36711,36716,36720-36722,36728-36736		c64-wild-address,c64-wild-build,c64-wild-expand,c64-wild-init,c64-wild-multi,c64-wild-pos,c64-wild-resolve,c64-wild-scorer,c64-wild-term
+J0d02f52d6d	36742-36743		c64-attributes,c64-name,c64-profiler,c64-time,c64-tree
+Jb8a536ab27			c64-profile-create,c64-profile-reduce
+J6f59efd3b4	36752-36754		c64-tree
+Jb0a08f7ea4	36758		c64-attributes,c64-profiler,c64-threshold,c64-time
+Jfc184b70ee	36845,36848-36850,36854-36855		d64-72110,d64-72112,d64-72113,d64-72114,d64-72116,d64-72120
+J2efdc92f40	36858,36862-36863,36866,36869		d64-72125,d64-72127,d64-72128
+Ja1accece53	36884-36886,36889,36891-36892,36894		c64-auto-display,c64-auto-edge,c64-auto-finish,c64-auto-id,c64-auto-init,c64-auto-rewrite,c64-auto-scorer,c64-auto-states,c64-auto-terms
+J6589658825	36911		c64-auto-match,c64-auto-position,c64-auto-scorer
+Jda6660e8e5			c64-auto-query,c64-auto-stream,c64-auto-token
 J09d0a430b3	37762-37766,37768		b47-globe-outside,b47-globe-sort,c47-fields,c47-geo-key,c47-outside-key
 J66dffff686	37776-37779,37785-37787,37789		b47-globe-factories
 J8e974084bd	37791-37792,37794		c47-column,c47-geo-bottom,c47-geo-field,c47-geo-key,c47-leaf,c47-source,c47-top

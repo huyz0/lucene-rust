@@ -3258,6 +3258,204 @@ j-rp35-memory	16891,16899-16900		unresolved	Java:144,284–315 per-reader update
 j-rp35-pending	16892,16903	62910,65815	partial	Java:156,382 checks pooled pending deletes and DV changes separately vs try_modify:143 and queue aggregate flags.
 j-rp35-persist	16898,16902	65816,66140,66146	partial	Java:265–277,349 writes live and DV changes by completed generation vs writer-level pending drains before merge or commit.
 j-rp35-release	16895-16896	67222,67225,67227	partial	Java:187–236 release may persist changes and close drops readers vs Arc return, explicit eviction and clear. No equivalent flush-on-release.
+j-s64a-35659	35659-35668		unresolved	Per-field writer accumulating document and field-to-group ordinals over shared unique values unlocated.
+j-s64a-35669	35669-35671		unresolved	DedupFlat format factory and vdm/vdd codec selection unlocated in per_field_knn_vectors.
+j-s64a-35672	35672-35676		unresolved	Shared group metadata parsing, data input and field lookup unlocated.
+j-s64a-35677	35677-35678,35680-35683		unresolved	Random scorers and byte/float values backed by dedup entries unlocated.
+j-s64a-35679	35679,35684-35689		unresolved	Integrity, merge reader lifecycle and shared data accounting unlocated.
+j-s64a-35690	35690-35697		unresolved	Group unwrap and field-order scorer suppliers unlocated.
+j-s64a-35698	35698-35702		unresolved	Scalar, bulk and updateable scoring through ordinal indirection unlocated.
+j-s64a-35703	35703-35706,35709-35710		unresolved	Shared flat writer, group flush and finish lifecycle unlocated.
+j-s64a-35707	35707-35708		unresolved	Merge registration and deferred shared-group finish unlocated.
+j-s64a-35711	35711-35715,35728		unresolved	Flush-time group registration, serialization coordination and accounting unlocated.
+j-s64a-35716	35716-35721		unresolved	Byte group identity, copy and serialization unlocated.
+j-s64a-35722	35722-35727		unresolved	Float group identity, copy and serialization unlocated.
+j-s64a-35729	35729-35737		unresolved	Unique-vector group insertion, lookup and serialization contract unlocated.
+j-s64a-35738	35738-35742,35745-35746		unresolved	Dedup HNSW scalar format configuration unlocated. HnswScalarQuantized uses ordinary storage.
+j-s64a-35743	35743	53622	partial	Lucene99 graph writing only via hnsw_vectors.rs:142. Dedup scalar flat writer wiring unlocated.
+j-s64a-35744	35744	53631	partial	Lucene99 graph opening only via hnsw_vectors.rs:803. Dedup scalar flat reader wiring unlocated.
+j-s64a-35747	35747-35751,35754-35755		unresolved	Dedup HNSW configuration unlocated. Hnsw selects ordinary flat storage.
+j-s64a-35752	35752	53622	partial	Lucene99 graph writing only via hnsw_vectors.rs:142. Shared flat writer wiring unlocated.
+j-s64a-35753	35753	53631	partial	Lucene99 graph opening only via hnsw_vectors.rs:803. Shared flat reader wiring unlocated.
+j-s64a-35756	35756-35759		unresolved	Merge group registration and deferred output across fields unlocated.
+j-s64a-35760	35760-35761		unresolved	Merged doc traversal writing each new group value once unlocated.
+j-s64a-35762	35762-35768		unresolved	Byte group merge identity, copy and serialization unlocated.
+j-s64a-35769	35769-35777		unresolved	Float group merge including prequantized record reuse unlocated.
+j-s64a-35778	35778-35782		unresolved	Field and subreader adapters for dedup group merging unlocated.
+j-s64a-35783	35783-35790		unresolved	Similarity-to-flavor selection and stable group wire codes unlocated.
+j-s64a-35791	35791-35795		unresolved	Per-group flavor blocks with distinct-vector records unlocated.
+j-s64a-35796	35796-35798		unresolved	Shared quantized group load and view unlocated.
+j-s64a-35799	35799-35808		unresolved	Quantized field views mapping documents and ordinal prefetch to shared records unlocated.
+j-s64a-35809	35809-35817		unresolved	Group-backed quantized value access, corrective terms and scorer unlocated.
+j-s64a-35818	35818-35831		unresolved	Combined raw and quantized group view including rescoring unlocated.
+j-s64a-35832	35832-35834		unresolved	Dedup scalar format factory and vdqm/vdd/vdqd selection unlocated.
+j-s64a-35835	35835-35840		unresolved	Group metadata, quantized block validation and field lookup unlocated.
+j-s64a-35841	35841-35842,35844-35851		unresolved	Group-backed scorer, vector access, quantization state and merge supplier unlocated.
+j-s64a-35843	35843,35852-35855		unresolved	Shared raw and quantized integrity, lifecycle and accounting unlocated.
+j-s64a-35856	35856-35858		unresolved	Quantized group unwrap and asymmetric merge scoring unlocated.
+j-s64a-35859	35859-35864		unresolved	Group key, field mapping and end marker serialization unlocated.
+j-s64a-35865	35865-35866		unresolved	Dedup-specific hash and alignment helpers unlocated.
+j-s64a-35867	35867-35870		unresolved	Group and field ordinal mapping interface unlocated.
+j-s64a-35871	35871-35882		unresolved	Shared byte slice load, field remapping, prefetch and scoring unlocated.
+j-s64a-35883	35883-35894		unresolved	Shared float slice load, field remapping, prefetch and scoring unlocated.
+j-s64a-35895	35895-35897		unresolved	Dedup scorer iterator and bulk score adapter unlocated.
+j-s64a-35898	35898-35901		unresolved	Field-to-group ordinal access and copy variants unlocated.
+j-s64a-35902	35902-35905		unresolved	Off-heap field-to-group ordinal reader and copy unlocated.
+j-s64b-35913	35913	53709	parallel	Frame initializes an embedded default term state.
+j-s64b-35914	35914		unresolved	Empty postings reader close, no standalone Rust postings reader.
+j-s64b-35917	35917		unresolved	Java rejects direct reader impacts calls.
+j-s64b-35919	35919		unresolved	Postings reader diagnostic name.
+j-s64b-35921	35921	53790	parallel	Pending term embeds document and version directly.
+j-s64b-35930	35930		unresolved	Empty postings writer close, separate from dictionary finalization.
+j-s64b-35937	35937-35938	53746,53748,53750,53755	partial	Seek and next transitions without the Java assertion-only EOF flag.
+j-s64b-35943	35943		unresolved	Detailed frame and arc diagnostic dump.
+j-s64b-35949	35949	53754	partial	Ordinary singleton postings available without SlowImpactsEnum wrapper.
+j-s64b-35952	35952-35953		unresolved	Java rejects ordinal seeking and ordinal retrieval.
+j-s64b-35954	35954		unresolved	Enum diagnostic with segment identity.
+j-s64b-35966	35966	53724-53725	partial	Leaf and branch scans assume matching prefix without Java assertion helper.
+j-s64b-35981	35981-35982		unresolved	Docs-only offsets return negative sentinels in Java, Rust offsets belong to positional variant.
+j-s64b-35983	35983		unresolved	Java rejects docs-only payload access, Rust exposes payload on positional variant.
+j-s64b-35998	35998	53679	partial	Reader owns dictionary and field index storage released on drop without explicit early clear.
+j-s64b-36003	36003		unresolved	Terms reader summary string.
+j-s64b-36010	36010	53790,53792	parallel	PendingEntry variants tag term versus block.
+j-s64b-36011	36011	53790	parallel	Copy pending term bytes and preserve posting metadata.
+j-s64b-36012	36012		unresolved	Pending term diagnostic string.
+j-s64b-36013	36013	53793	parallel	Construct pending block with prefix, floor and version metadata.
+j-s64b-36014	36014		unresolved	Pending block diagnostic string.
+j-s64b-36028	36028-36031	53685,53789	partial	Writer enforces positional field options, reader lacks per-field capability getters.
+j-s64b-36037	36037		unresolved	Field statistics diagnostic string.
+j-s64b-36050	36050		unresolved	Java rejects SampleReader copying.
+j-s64b-36051	36051		unresolved	Origin index slice delegation absent from FloatVectorSource.
+j-s64b-36053	36053		unresolved	Origin vector byte length delegation absent from sampled source.
+j-s64b-36054	36054-36055		unresolved	Java rejects ordinal to document mapping and acceptance masks, Rust origin ordinal is a different operation.
+j-s64c-36479	36479,36484	76928,78930	partial	Shared extended clause hash of fuzzy parameters rather than separate source and query hashes.
+j-s64c-36489	36489	79474	partial	Default extended query leaf visitation.
+j-s64c-36495	36495-36496	76937,76942	partial	Public ignore_tf setting and term selection rather than methods.
+j-s64c-36497	36497-36501	75111-75113,75121	parallel	Flat segment and clause path timer report, no aggregated thread record.
+j-s64c-36508	36508	75914,75919	unresolved	Query name and debug representation vs combined query rendering.
+j-s64c-36509	36509-36510	75919,78930	partial	Derived equality and extended structural hash over fields, weights and terms.
+j-s64c-36511	36511		unresolved	Combined query heap accounting.
+j-s64c-36512	36512	74699	partial	Empty fields or terms short-circuit when building scorer.
+j-s64c-36513	36513	75920,79474	unresolved	Field-term pairs exist, no corresponding per-field traversal found in generic visitor.
+j-s64c-36515	36515,36517-36518	74699-74700	partial	Unscored Boolean route or weighted combined collection statistics.
+j-s64c-36516	36516	74700	unresolved	Only available norms cursors gathered, cross-leaf consistency check unlocated.
+j-s64c-36519	36519-36520	74699-74700	unresolved	Boolean matches delegation and combined scorer explanation not identified.
+j-s64c-36521	36521-36523	74679,74694,74699-74701	partial	Construct weighted postings scorer or bulk scorer without separate supplier.
+j-s64c-36524	36524	80887	partial	Java weight reports false vs extended query cacheability dispatch.
+j-s64c-36525	36525-36526	74688,74700	partial	Parallel weights and cursors instead of weighted disjunction wrapper.
+j-s64c-36527	36527-36532	74679,74688-74691,74695-74696	partial	Shared frequency scorer, iterator, scoring and bound.
+j-s64c-36536	36536-36537	78930,80827	partial	Covering clause structural hash and textual comparison.
+j-s64c-36538	36538		unresolved	Covering query RAM accounting.
+j-s64c-36540	36540	75915,79474	unresolved	Child access present, SHOULD visitor traversal unlocated.
+j-s64c-36543	36543-36544	80830,80834	unresolved	No dedicated covering matches or explanation path established.
+j-s64c-36546	36546	80887	partial	Cacheability follows covering children vs Java minimum source.
+j-s64c-36548	36548	80830	unresolved	Child scorer construction without child reporting interface.
+j-s64c-36555	36555	80834	parallel	Confirmation inside advance without separate match cost.
+j-s64c-36595	36595	72146-72147	unresolved	Collectors move into reduce, no manager collector list getter located.
+j-s64c-36596	36596-36598	74677,74700	partial	Scorer and multi-field norm selection in shared combined parts.
+j-s64c-36599	36599	74695,74707	partial	Per-document and bulk scoring with combined norms.
+j-s64c-36600	36600	74677	unresolved	Norm lookup without dedicated multi-field explanation.
+j-s64c-36601	36601-36603	74669-74678	partial	Weighted norm cursor, decoding, combination and re-encoding.
+j-s64c-36604	36604-36607	74677	parallel	Direct norm access vs doc ID getter and unsupported iterator methods.
+j-s64c-36659	36659	80840	partial	Public field on wildcard phrase.
+j-s64c-36661	36661	79474	unresolved	Generic visitation vs field-filtered MUST child walk.
+j-s64c-36666	36666	80849	partial	No match represented by resolved clause rather than no-match weight.
+j-s64c-36667	36667	80887	partial	Default cacheability dispatch vs empty phrase weight.
+j-s64c-36671	36671-36673	78930,80840	partial	Derived equality, debug text and shared extended hashing.
+j-s64c-36689	36689-36691,36698-36699,36706-36707	80841-80843,80849	partial	Enum variants identify literal or expandable terms and hold rewrite data.
+j-s64c-36692	36692-36693	80849,80851	partial	Resolve term data by dispatch on phrase term kind.
+j-s64c-36694	36694-36696,36702-36704,36709-36711	78930,80841,80843	partial	Enum debug and equality with shared clause hashing vs individual term wrappers.
+j-s64c-36716	36716,36720,36722	80849	unresolved	Terms data diagnostic strings.
+j-s64c-36721	36721	80849,80851	partial	Expanded bytes and per-segment alternatives vs retained term state record.
+j-s64c-36728	36728	80849	partial	Segment terms size for optimization order.
+j-s64c-36729	36729-36736		unresolved	Wildcard phrase test counters and reset.
+j-s64c-36742	36742-36743	72201-72203	unresolved	No timed leaf creation or weight handoff in flat collector interface.
+j-s64c-36752	36752-36754	72190	partial	Result time, reason and name are public fields.
+j-s64c-36758	36758	72202	parallel	Time collect on wrapper directly instead of creating timed leaf collector.
+j-s64c-36762	36762-36764	75120-75122	parallel	Session records timers per segment path rather than leaf timer map.
+j-s64c-36765	36765-36766	75113,75121	parallel	Per-timer estimates and flat report vs aggregate thread result and total.
+j-s64c-36767	36767,36770-36771	75119,75122-75125	parallel	Thread-local session and clause timers vs shared map of thread breakdowns.
+j-s64c-36768	36768-36769,36772	75112-75113,75121	unresolved	Per-timer starts and estimates, no cross-thread query totals located.
+j-s64c-36773	36773-36775	75119,75121-75122	parallel	Node timers and reports instead of hierarchical query breakdown.
+j-s64c-36776	36776	75114-75115	parallel	Variant name extracted from Debug output instead of Java class.
+j-s64c-36777	36777	75114	unresolved	Variant label only, no profile query description located.
+j-s64c-36778	36778,36780	75128,78914-78915	parallel	Profile separate segment run and wrap scorer construction vs searcher weight interception.
+j-s64c-36781	36781		unresolved	Searcher rewrite time getter.
+j-s64c-36782	36782	75121,78914	parallel	Flat report for second run vs profile result tree.
+j-s64c-36783	36783-36786	75114,75121	parallel	Flat kind and timers vs named and described profile results.
+j-s64c-36787	36787-36789	75112-75113,75121	unresolved	No equivalent aggregated thread start, elapsed time and breakdown list.
+j-s64c-36790	36790	75121,75127	parallel	Clause paths describe nesting without result children getter.
+j-s64c-36791	36791-36793	75128,75130-75132,75139	parallel	Profile wrapper creation, doc ID and timed scoring.
+j-s64c-36794	36794	75127	unresolved	Clause path children do not expose scorer child relationships.
+j-s64c-36795	36795-36797	75133-75134	parallel	Timed advance and next on wrapped scorer.
+j-s64c-36798	36798-36804	75132-75138	parallel	Shared cursor and two-phase match timing instead of wrapping approximation separately.
+j-s64c-36805	36805-36807	75140-75143	parallel	Shallow advance, score bounds and minimum competitive score.
+j-s64c-36808	36808-36810	75107-75108,75122	parallel	Timer allocation and monotonic clock.
+j-s64c-36811	36811-36815	75109-75113	parallel	Sampled start, stop, count, earliest time and estimate.
+j-s64c-36816	36816-36818	75122,75131	parallel	Timer kind indexing instead of Java leaf-level enum metadata.
+j-s64c-36819	36819-36823	75116-75119,75122,75127-75130	parallel	Track clause paths and nested frames instead of dependency token tree.
+j-s64c-36824	36824-36826	75121	parallel	Ordered path reports without recursive result reconstruction.
+j-s64c-36827	36827-36829		unresolved	Separate query rewrite start, stop and total.
+j-s64c-36830	36830,36833	75128,75130,75150	parallel	Wrap scorer builds at root and children rather than Weight supplier.
+j-s64c-36831	36831	78914-78915	unresolved	Profile search can count results, no separate Weight.count timer.
+j-s64c-36834	36834	75126,75149,78915	parallel	Disable fused paths in profile session vs default Java bulk scorer.
+j-s64c-36835	36835-36837	75135	unresolved	Cursor cost only, supplier top-level marker and Weight cacheability unlocated.
+j-s64c-36884	36884	78930,80855	partial	Finished automaton identity used in extended query hash.
+j-s64c-36885	36885-36886		unresolved	Automaton RAM accounting and DOT export.
+j-s64c-36889	36889	80853	unresolved	Query rendering vs weight representation.
+j-s64c-36891	36891	80887	partial	Default extended query cacheability.
+j-s64c-36892	36892	80874	unresolved	No dedicated term automaton explanation located.
+j-s64c-36894	36894	79474,80866	unresolved	Query terms available but field-filtered SHOULD visitation unlocated.
+j-s64c-36911	36911	80874	unresolved	Materialized scores do not expose original subs on current document.
+j-s64d-36061	36061		unresolved	Raw field setter rejection vs typed-only access.
+j-s64d-36065	36065,36071,36074		unresolved	Field and query rendering.
+j-s64d-36077	36077		unresolved	Double bound rendering.
+j-s64d-36081	36081		unresolved	Float bound rendering.
+j-s64d-36085	36085,36091		unresolved	Cell and visitor diagnostics.
+j-s64d-36108	36108		unresolved	Raw field setter rejection vs typed-only access.
+j-s64d-36112	36112,36118,36121		unresolved	Field and query rendering.
+j-s64d-36125	36125		unresolved	Integer bound rendering.
+j-s64d-36136	36136,36139-36140		unresolved	Box rendering.
+j-s64d-36143	36143		unresolved	Long bound rendering.
+j-s64d-36152	36152,36154	71972-71975	partial	Score-independent collection vs default scorer and competitive hooks.
+j-s64d-36166	36166	71894,71939	partial	Ordinal label loop via default mapping.
+j-s64d-36207	36207-36208	72015-72016,72018	partial	Cached skipper decision vs leaf advance, direct block counterpart unresolved.
+j-s64d-36219	36219-36220		unresolved	Cutter diagnostics.
+j-s64d-36222	36222-36223,36225		unresolved	Interval tree diagnostics and indentation.
+j-s64d-36226	36226	72000,72002	partial	Disjoint cutter construction.
+j-s64d-36235	36235	72000,72003	partial	Overlapping cutter construction.
+j-s64d-36251	36251	71869-71870	partial	Value creation instead of reuse hook.
+j-s64d-36275	36275	71939,71945	parallel	Default label loop over range ordinal mapping.
+j-s64d-36286	36286,36289,36294	71924-71926	partial	Scoreless histogram vs leaf scorer callbacks.
+j-s64d-36384	36384	71825-71826	partial	Builder receiver vs explicit self method.
+j-s64d-36389	36389	71825-71826	partial	Common builder receiver.
+j-s64d-36390	36390		unresolved	Utility constructor.
+j-s64d-36392	36392,36396,36401,36406,36413	71871,71873,71875,71877,71879	partial	Comparable creation vs mutation.
+j-s64d-36410	36410-36411		unresolved	Comparator value identity methods.
+j-s64d-36443	36443	71833,71836	partial	Long builder receiver.
+j-s64d-36459	36459		unresolved	Range factory utility constructor.
+j-s64d-36471	36471	71827	partial	Taxonomy builder receiver.
+j-s64d-36476	36476		unresolved	Units utility constructor.
+j-s64d-36564	36564		unresolved	Static query utility constructor.
+j-s64d-36567	36567-36568	72101-72102	partial	ByteRange derives equality and hashing.
+j-s64d-36569	36569		unresolved	Byte range string.
+j-s64d-36571	36571-36572	72100	partial	LongRange derives equality and hashing.
+j-s64d-36573	36573		unresolved	Numeric range string.
+j-s64d-36609	36609-36610	72157	partial	RangeClause derives equality and hashing.
+j-s64d-36633	36633		unresolved	Leaf cacheability hook.
+j-s64d-36634	36634	72168	partial	Count fast path vs general point intersection.
+j-s64d-36635	36635,36642-36643		unresolved	Range rendering and abstract dimension printer.
+j-s64d-36637	36637-36638	72158,72168	partial	Dimension fields checked at build and execution.
+j-s64d-36639	36639		unresolved	Query hash method.
+j-s64d-36640	36640-36641	72161	partial	Derived equality on built query.
+j-s64d-36845	36845		unresolved	Numeric display.
+j-s64d-36848	36848-36849	72110-72111	partial	Derived equality on resolved intervals vs endpoint checks.
+j-s64d-36850	36850		unresolved	Numeric query hash.
+j-s64d-36854	36854-36855		unresolved	Numeric match cost and cacheability hooks.
+j-s64d-36858	36858		unresolved	Ordinal range display.
+j-s64d-36862	36862	72125	partial	Derived equality on sorted clauses.
+j-s64d-36863	36863		unresolved	Term query hash.
+j-s64d-36866	36866,36869		unresolved	Cacheability and value iterator cost hooks.
 j-sci-counts	17018-17021,17026	63120,66081,67172,67413	partial	SegmentCommitInfo:365–392,453 hard and soft counts vs public counters, soft stamping at writer:7728 and checks. Setter constraints and inclusive helper unresolved.
 j-sci-current-gens	17010-17011,17015,17017	65184,65205,65208,67172,67413	parallel	SegmentCommitInfo:320,350,360 flags and generations vs segment_infos:195–198 fields used for live files, updates and NRT segment keys.
 j-sci-delete-stream	17008	62889,67409	partial	SegmentCommitInfo:306 buffered generation vs segment_infos:397 setter and update applicability. No distinct getter needed for public state.

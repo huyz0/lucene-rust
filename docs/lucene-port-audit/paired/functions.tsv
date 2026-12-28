@@ -963,6 +963,93 @@ a62-text	71069-71074	34628-34630,34632,34635-34636	UTF-16 units, escape marks an
 a62-unwrap	71078	34536-34537,35176	Preserve former parent kind when simplifying.
 a62-walk	71159,71163	34582-34584	Traverse with explicit parent kind and child ordering.
 a62-wildcard	71166-71169	35236,35238-35240	Classify prefix or general wildcard and normalize literal spans.
+a64-aggregate	72043-72045	36341,36348-36349	Aggregation metadata, reduced lookup and recursive rollup.
+a64-aggregate-hit	72051-72052	36342,36346,36350-36351	Record leaf values and publish aggregation map.
+a64-aggregate-results	72046-72050	36342-36347	Segment aggregation state and result reduction.
+a64-array	71954-71956	36258-36259	Array-backed ordinal cursor.
+a64-base	71825-71826	36372,36385-36386,36388	Common builder and kind dispatch.
+a64-borrow	71841	36256	Borrowed ordinal iterator forwarding.
+a64-builder-cutter	71833,71836	36376,36386,36439,36466	Resolve configured or shared cutter.
+a64-by-aggregate	71874-71875	36400,36402-36404	Aggregation and count tie breakers.
+a64-by-count	71872-71873	36395,36397-36399	Count and ordinal tie.
+a64-by-count-value	71878-71879	36412,36414-36416	Count then long key.
+a64-by-ord	71871	36391,36393-36394	Reverse ordinal key.
+a64-by-value	71876-71877	36405,36407-36409	Long value key.
+a64-candidate	71933-71934	36249-36250	Restrict recorded ordinals to candidate labels.
+a64-children	72031	36157,36332,36348	Resolve required children for recursive rollup.
+a64-collect	71972,71975	36151,36153	Lazy initialization and per-hit ordinal recording.
+a64-collector	71969-71970,71973-71974	36145-36147,36151	Collector setup and segment transitions.
+a64-count	72032-72035	36324-36325,36330,36332,36334	Count map, updates and recursive rollup.
+a64-count-hit	72041-72042	36326,36330,36333-36334	Increment leaf counts and publish completed map.
+a64-count-results	72036-72040	36326-36331	Create count leaf, reduce and access recorded ordinals.
+a64-cut-api	71958-71961	36155-36158	Leaf cutter, exact positioning and rollup hooks.
+a64-delegate-hit	72060-72061	36358-36359	Forward each hit and finish owned delegate states.
+a64-delegates	72053-72059	36352-36357	Compose recorders, fan out reduction and reject unsupported operations.
+a64-double-ranges	72020-72021	36180-36182	Convert doubles to sortable longs and delegate.
+a64-dummy	71855-71859		No-op Rust collector and manager for absent main collector.
+a64-empty	71957	36256	Empty ordinal sentinel.
+a64-finish	71971,71976	36146,36338	Return per-leaf state on segment completion.
+a64-float	72025-72028	36362-36363,36366-36367,36370-36371	Floating addition and Java maxima.
+a64-hash	71984-71988		Deterministic hash implementation for facet maps.
+a64-histogram-buckets	71913-71916	36320-36323	Bucket finalization and bounds.
+a64-histogram-bulk	71909	36310-36312,36317	Intersect points with bucket visitor instead of explicit node traversal.
+a64-histogram-count	71919-71921	36311,36313-36315,36318-36319	ID and packed callbacks versus direct subtree counting.
+a64-histogram-decode	71910-71912	36308-36309,36317	Decode numeric point widths and check bucket density.
+a64-histogram-doc	71924-71927	36282-36284,36287,36290-36292,36296,36298	Collector transitions, naive collection, skipper dispatch and finish.
+a64-histogram-leaf	71908	36282,36285,36288,36293,36301	Bulk eligibility, singleton, skipper and naive collection choices.
+a64-histogram-limit	71905	36299	Bucket limit guard.
+a64-histogram-manager	71900-71901,71903-71904	36281,36304-36307	Histogram configuration, segment collectors and merging.
+a64-histogram-query	71906-71907	36302-36303,36310	Resolve point range and decode query bounds.
+a64-histogram-relation	71917-71918	36314-36316	Advance active bucket and classify cell.
+a64-histogram-search	71902	36300,36306	Bind query and shared collection tracking.
+a64-histogram-skip	71922-71923	36295-36297	Skip doc value blocks and count hits.
+a64-integer	72022-72024	36360-36361,36364-36365,36368-36369	Checked integer sum and maxima.
+a64-intervals	72002-72003	36200,36206,36227,36236	Partition disjoint or overlapping ranges into elementary intervals.
+a64-key	71832	36430,36444,36465	Collector sharing key by facet kind.
+a64-label-api	71938-71941	36269-36272	Ordinal and label conversion contracts.
+a64-length	71928-71930	36253-36255	Count ordinal iterator length.
+a64-long	71828	36438	Distinct long builder configuration.
+a64-long-hit	71897-71899	36160-36162	Distinct value ordinal collection.
+a64-long-label	71892-71893,71895-71896	36159,36163-36164	Distinct field, reverse lookup and rendering.
+a64-long-map	71890-71891,71894	36165,36167	Assign shared ordinals and construct reverse map.
+a64-long-ranges	71999-72001	36195-36199,36205	Detect overlaps and choose range representation.
+a64-lookup	72013-72014	36212,36217	Binary search interval boundaries with previous-hit hint.
+a64-main	71848-71854	36436	Composite main and facet collector lifecycle with reduction.
+a64-manager	71977-71979,71982-71983	36148-36150	Collector allocation and recorder reduction.
+a64-manager-access	71980-71981		Rust cutter and recorder references.
+a64-managers	71847	36437	Group builders into collection managers.
+a64-multi-value	72016-72017	36211,36213,36231,36241,36243	Track and roll up sorted values then emit ordinal hits.
+a64-orchestrator	71860-71863	36432-36435	Add builders and collect with optional main output.
+a64-ordinal	71951-71953	36256-36257	Ordinal iteration, materialization and boxed forwarding.
+a64-overall	71837-71838	36380,36387,36441,36467,36469	Parent ordinal and aggregate dimension count.
+a64-post-hit	71997	36452-36456,36458	Replay matching documents with optional scores.
+a64-post-init	71994-71995	36445-36448	Arrange drill down and sideways results by leaf.
+a64-post-run	71996	36450-36451,36457	Process slices serially and reduce results.
+a64-post-slices	71998	36449	Partition matching leaves by size.
+a64-range-build	71843-71846	36460-36463	Long and double range factory by field or explicit source.
+a64-range-label	71942-71945	36273-36274	Map ordinal to requested range label.
+a64-range-leaf	72015	36201-36204,36209-36210,36214-36215,36228-36230,36232-36233,36238-36240,36244-36245	Select single or multi-valued range cutter.
+a64-range-tree	72004-72005	36221,36224,36237	Split tree and assign outputs.
+a64-rank-settings	71829-71831	36373-36375	Top N and ranking order.
+a64-record-api	71962,71964-71968	36335-36340	Record ordinal and expose reduced results.
+a64-record-end	71963	36335,36338	Explicit owned leaf recorder completion.
+a64-recorder-state	72029-72030	36325,36349	Lock and validate reduced state.
+a64-result	71839-71840	36377-36379,36383,36388,36431,36440,36468,36470	Rank matching ordinals and assemble labels and counts.
+a64-reuse	71834-71835,71842	36381-36383,36428-36429,36442	Initialize or reuse manager and access recorder.
+a64-rollup	72006	36242,36247	Traverse matching branches and record requested ranges.
+a64-sideways	71864-71868	36420-36427	Drill-down and per-dimension sideways managers and discarded outputs.
+a64-single-value	72018-72019	36216,36218,36234,36246,36248	Single selected interval and overlapping ordinal iteration.
+a64-slots	71989-71993	36326,36330,36342,36346	Synchronize owned segment slot reservation, completion and reduction.
+a64-sort	71880	36417-36419	Sort ordinals by supplied keys.
+a64-supplier	71869-71870	36252	Comparable creation and borrowed forwarding.
+a64-tax-cut	71881-71884	36168-36172,36177	Taxonomy cutter, children arrays and segment creation.
+a64-tax-hit	71888-71889	36178-36179	Per-document taxonomy ordinals.
+a64-tax-rollup	71885-71887	36173-36176	Select roots and iterate child ordinals.
+a64-taxonomy	71827	36464	Taxonomy builder configuration.
+a64-taxonomy-children	71931-71932	36260-36261	Filter direct taxonomy children.
+a64-taxonomy-label	71946-71950	36276-36280	Taxonomy conversion in both directions including batches.
+a64-top	71935-71937	36262-36268	Rank bounded ordinal set by priority queue.
+a64-tracker	72007-72012	36183-36194	Bit tracker, range presence, freeze and iteration.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -2054,6 +2141,58 @@ b63-temp	71544	35637	Temporary replica output creation.
 b63-transfer	71556-71557,71568	35558-35560,35572	Transfer retained file outputs and current progress, supplying replacement input at visit.
 b63-warm	71641	35613,35635	Local merge pre-copy transport to replicas.
 b63-worker	71629-71630	35557,35627	Local visit loop and completion callback.
+b64-adapter	72093	35657	Translate core SpanQuery representation to executable SpanNode.
+b64-block-input	53696-53701,53726	35915,35959,35964-35965	Checked reads, length conversions and Java logical shifts.
+b64-blocks	53791-53793	36017-36018,36021	Track term prefixes, split floor blocks and serialize entries.
+b64-buffer	53702-53708	35941-35942,35971	Emulate mutable BytesRefBuilder preserving capacity beyond logical length.
+b64-ceil	53741,53748-53749	35942,35968,35970	Ceiling lookup and completion.
+b64-close	53786	36006-36007,36023-36024	Serialize field directories, pointers and footers.
+b64-collector	72080-72084	35652-35654	Collect non-null payload bytes, reset and access results.
+b64-current	53751-53753	35945-35947	Current term bytes and frequencies.
+b64-debug	72085		Debug formatting for payload utility.
+b64-directory	53677-53678	35996-35997	Length-prefixed bytes and trailer directory seek.
+b64-dispatch	72088	35657	Dispatch query variants and recurse over eligible clauses.
+b64-docs	53659-53665	35974-35980	Singleton document reset via construction, advancement and frequency.
+b64-encode	53787	35929	Encode document and version metadata.
+b64-entries	53714-53718,53739	35961-35963	Advance compressed suffix cursor through leaf and branch entries.
+b64-enum	53727	35931	Construct segment enum and static frame.
+b64-exact	53744-53747	35939-35941	Exact seek with version threshold, final block scan and version retrieval.
+b64-field	53685	36025	Decode root pointer and load field FST.
+b64-field-keys	53686,53693-53695	36025	Expose field and index metadata via accessors.
+b64-fields	53680-53682	35999-36001	Lookup, enumerate and count fields.
+b64-finish	53794	36004,36022	Flush root and record field metadata.
+b64-floor	53719	35964	Find floor block for target.
+b64-format	53653-53654	35906-35907	Default and explicit block size settings.
+b64-frame	53709-53711	35955-35957	Construct traversal frame and track floor data and ordinal.
+b64-hex	53795	35926	Format diagnostic byte strings.
+b64-index	53788	36015-36016	Compile floor and subblock index with maximum version.
+b64-input	53783		Clone borrowed field input descriptor.
+b64-integrity	53683	35918,36002	Dictionary checksum and postings integrity.
+b64-iterator	53684	36032	Create segment terms iterator.
+b64-load	53712-53713,53738	35932,35959-35960	Initialize input and load or rewind frame.
+b64-metadata	53720	35915,35965	Decode doc and absolute or delta version up to current entry.
+b64-next	53750	35944,35958	Descend to next term and traverse floor blocks.
+b64-occurrence	53790	35924-35928,36020	Filter deleted docs and enforce unique document, position and version payload.
+b64-open	53679	35909,35912,35995	Open dictionary and index, check headers and load fields.
+b64-options	53789	35923,36019	Validate field options and initialize term writer.
+b64-output	53784	36009	Encode block pointer with flags.
+b64-phrase	72090-72092	35657	Build phrase and multiphrase span alternatives and slop.
+b64-posting	53666-53675	35984-35994	Single positional posting, payload and offsets.
+b64-postings	53754	35916,35948	Select singleton docs or positional postings.
+b64-prefix	53735,53742-53743	35941-35942	Reuse shared FST prefix, accumulate outputs and find arcs.
+b64-push	53734,53736-53737	35935-35936	Push frame by index output or block pointer.
+b64-reader-errors	53676	35995	Adapt corruption errors.
+b64-scan	53722-53725,53740	35968-35971	Dispatch suffix comparison and reconstruct term for leaf or branch scan.
+b64-sizes	53655-53656	35907	Accessors for format block settings.
+b64-spans	72089	35658	Enumerate matching spans across leaves.
+b64-stack	53728-53733	35933-35934	Current and reusable traversal frames and arcs.
+b64-state	53755-53756	35950-35951,35972-35973	Save and restore copied term state.
+b64-statistics	53687-53692	36026-36027,36033-36036	Counts and term extrema.
+b64-sub	53721	35967	Seek child block pointer.
+b64-tests	72094-72099		Payload fixtures and query conversion and reset tests.
+b64-util	72086-72087	35655-35656	Bind searcher and collect query payloads.
+b64-version	53657-53658	35910-35911	Eight-byte version payload encoding.
+b64-write	53785	35908,35920,35922,36005,36008	Initialize file pair and dispatch fields to postings writer.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -3729,6 +3868,77 @@ c63-temp	71721	35637	Temporary replica output.
 c63-timeout	71682-71683	35602-35603	Remote close timeout access and validation.
 c63-wait	71692	35611	Wait for outstanding remote copy states.
 c63-warmer	71675	35595-35596	Collect merged metadata and dispatch warming hook.
+c64-attributes	72194-72196	36738-36740,36761	Elapsed time, reason and name.
+c64-auto-display	80853	36879	Automaton field and state rendering.
+c64-auto-edge	80860-80862	36873-36875,36880	Add term or wildcard transitions with term IDs.
+c64-auto-finish	80863-80865	36876-36877,36882	Validate and determinize automaton and require finished state.
+c64-auto-id	80854	36881,36883	Finished automaton pointer vs Java query identity.
+c64-auto-init	80856-80857	36870	Initialize field and expose it.
+c64-auto-match	80878-80879	36910,36916	Transition active states and count accepted paths.
+c64-auto-position	80875-80877	36895,36908-36909	Initialize, address and shift active position states.
+c64-auto-query	80873	36919	Build automaton from graph tokens.
+c64-auto-rewrite	80868	36893	Rewrite simple accepted languages.
+c64-auto-rewrite-key	80855		Pointer key for rewrite reuse.
+c64-auto-scorer	80874	36878,36887-36888,36890,36895-36907,36912-36915	Rewrite, gather statistics and materialize leaf scores vs posting queues and lazy document traversal.
+c64-auto-states	80858-80859	36871-36872	Create and mark accepting states.
+c64-auto-stream	80869,80871-80872	36917-36918	Token converter defaults and position increment policy.
+c64-auto-terms	80866-80867	36878,36893	Enumerate and resolve term IDs.
+c64-auto-tests	80880-80884		Validation, rewriting, graph conversion and path count fixtures.
+c64-auto-token	80870	36919	Graph token value record substitutes for stream attributes.
+c64-cover-advance	80834	36551,36554,36556-36559	Find and confirm candidate in one advance loop.
+c64-cover-cost	80835	36553	Approximation cost.
+c64-cover-cursor	80832-80833	36549-36550,36563	Current document and next.
+c64-cover-eq	80827	36535	Clause multiset and minimum source via text.
+c64-cover-init	80828	36533	Validate minimum source and clauses.
+c64-cover-max	80837-80838	36562	Score bound and unbounded flag.
+c64-cover-min	80831	36552	Minimum clamp and missing value.
+c64-cover-rewrite	80829	36539	Constant minimum rewrite.
+c64-cover-score	80836	36560-36561	Sum matching child scores.
+c64-cover-text	80826	36534	Query debug display.
+c64-cover-weight	80830	36541-36542,36545,36547	Build child scorers and per-document minimum values.
+c64-fmt	72207		Manager diagnostics.
+c64-fuzzy-add	76938	36483,36486	Validate edits and add per-field source.
+c64-fuzzy-clause	76930		Wrap fuzzy query in extended clause.
+c64-fuzzy-debug	76927		Debug view of settings.
+c64-fuzzy-eq	76928	36480-36481,36485	Analyzer identity, field arguments and settings.
+c64-fuzzy-expand	76943-76945	36487	Analyze input, enumerate competitive variants and apply IDF.
+c64-fuzzy-group	76941	36490	Group variants by source term and combine alternatives.
+c64-fuzzy-hash	76935	36490	Term hashing for Java map order.
+c64-fuzzy-init	76937	36482	Query limits and analyzer.
+c64-fuzzy-priority	76931-76933	36491-36493	Per-token and global queues with score then term tie ordering.
+c64-fuzzy-rewrite	76939-76940	36490	Reader setup, queue and rewrite dispatch.
+c64-fuzzy-stats	76934,76936	36487	Document frequency and reader document count.
+c64-fuzzy-term	76942	36488	Variant term with optional constant scoring.
+c64-fuzzy-tests	76946-76952		Variant grouping, limits, queue ordering, rendering and scoring fixtures.
+c64-fuzzy-text	76929	36494	Null display.
+c64-handle	72197		Clone profiling state independently from the wrapped collector.
+c64-hit-collect	72143-72144	36584-36587	Complete scoring with pre-shifted doc IDs, list promotion and strict replacement.
+c64-hit-init	72138	36583	Validate hit count and initialize deferred heap.
+c64-hit-manager	72145-72146	36592-36593	Per-slice collector construction.
+c64-hit-order	72135-72137	36587,36589	Heap priority by score and doc tie.
+c64-hit-pop	72141	36589	Sorted list or destructive heap extraction.
+c64-hit-reduce	72147	36594	Merge top docs across collectors.
+c64-hit-tests	72148-72155		Hit limits, ordering, queue extraction and merge fixtures.
+c64-hit-top	72140,72142	36588,36590-36591	Bounded and default top docs retrieval.
+c64-hit-total	72139	36587	Expose exact running hit count.
+c64-name	72191	36741	Simple type name extraction.
+c64-profile-create	72208-72209	36747-36749	Manager factory and collector creation.
+c64-profile-reduce	72210	36750	Sum collector times without children.
+c64-profile-tests	72211-72214		Names, timings, child reports and reduction fixtures.
+c64-profiler	72192-72193	36737,36756	Wrap collector and child handles, explicit name option.
+c64-threshold	72204-72206	36760	Propagate competitive threshold requests through wrapper via Rust collector hooks.
+c64-time	72201-72203	36744,36757,36759	Time collect and score-mode calls.
+c64-tree	72189-72190,72198	36745-36746,36751,36755	Tree result from shared handle and child snapshots.
+c64-unwrap	72199-72200		Borrow or recover wrapped collector.
+c64-wild-address	80848	36718-36719	Segment expansion lookup key by address.
+c64-wild-build	80845-80846	36687-36688	Slop and builder completion.
+c64-wild-expand	80851	36678-36680	Segment multi-term enumeration and limit.
+c64-wild-init	80839-80840	36658,36682-36683	Initialize builder and segment optimization.
+c64-wild-multi	80843-80844,80847	36685-36686,36705	Check field and multi-term source type.
+c64-wild-pos	80850	36681	Require positions.
+c64-wild-resolve	80849	36660,36662-36665,36674-36677,36700-36701,36708,36712-36715,36717-36718,36723-36727	Resolve terms and segment eligibility, budget expansions and collect stats.
+c64-wild-scorer	80852	36668-36670,36719	Resolve leaf alternatives and build phrase scorer.
+c64-wild-term	80841-80842	36684-36685,36697	Add literal term bytes or typed field term.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -4694,6 +4904,61 @@ d63-71751	71751-71752	35642,35647	Segment filename and initialization diagnostic
 d63-71753	71753-71754	35578	File metadata display and debug.
 d63-71755	71755-71756	35577	Copy state display and debug.
 d63-71757	71757		Formatting fixture.
+d64-71758	71758-71759	36059,36063-36064	Fixed i128 dimensions and packing.
+d64-71760	71760-71761	36066-36067	Sortable dimension bytes.
+d64-71762	71762-71764	36060,36062-36063	Replace and retrieve values.
+d64-71765	71765-71767	36068-36070	Exact and rectangular bounds.
+d64-71768	71768	36072-36073	Set query.
+d64-71769	71769-71770		Integer fixtures.
+d64-71771	71771-71773	36092	Hit priority.
+d64-71774	71774-71776	36083-36084	Cell priority.
+d64-71777	71777-71780	36086-36090	Bottom distance and visitor.
+d64-71781	71781	36093	Rectangle distance.
+d64-71782	71782	36094	Searcher entry and results.
+d64-71783	71783	36092	Point tree traversal with hit and cell queues.
+d64-71784	71784-71785		Distance and tie probes.
+d64-71786	71786	36105,36111	Half field creation.
+d64-71787	71787-71788	36095-36096	Adjacent half values.
+d64-71789	71789-71790	36097-36102	Half conversion and rounding.
+d64-71791	71791-71793	36110,36113-36114	Dimension packing and decoding.
+d64-71794	71794-71796	36106-36107,36109-36110	Replace and retrieve values.
+d64-71797	71797-71799	36115-36117	Exact and range queries.
+d64-71800	71800	36119-36120,36122	Set query.
+d64-71801	71801-71802	36103-36104	Signed short byte order.
+d64-71803	71803-71805		Half probes.
+d64-71806	71806-71808	36127-36129	Box field and packing.
+d64-71809	71809-71813	36131-36135	Spatial relation constructors.
+d64-71814	71814-71816	36130,36137-36138	Check and encode coordinates.
+d64-71817	71817		Box probe.
+d64-71818	71818-71821	36059-36060,36105,36107,36128-36129	Shared dimensions and types.
+d64-71822	71822	36062,36109	Single numeric constraint.
+d64-71823	71823		Point indexing fixture.
+d64-71824	71824	36075-36076,36078-36080,36082,36123-36124,36126,36141-36142,36144	Macro fixture only, expansions outside declaration list.
+d64-72100	72100-72102	36565-36566,36570	Byte and long endpoints.
+d64-72103	72103-72105	36579-36582	Numeric builder and cardinality selection.
+d64-72106	72106-72109	36574-36578	Term builder and cardinality selection.
+d64-72110	72110-72111	36838-36844	Numeric edges, ties and sweep.
+d64-72112	72112	36847	No term reads vs field visit.
+d64-72113	72113	36846,36851-36853	Leaf scoring and skipper.
+d64-72114	72114-72115	36852-36853	Numeric pruning and floor lookup.
+d64-72116	72116-72119	36852-36853	Singleton and multivalue access.
+d64-72120	72120-72124	36852-36853	Cursor under skipper approximation.
+d64-72125	72125-72126	36856-36857,36860	Term sorting and ordinal merging.
+d64-72127	72127	36861	No term reads vs field visit.
+d64-72128	72128-72129	36859,36864-36865,36867-36868	Ordinal bits, rejection and collection.
+d64-72130	72130-72134		Resolution and builder probes.
+d64-72156	72156-72161	36608,36611-36616	Clause storage, checks and builder.
+d64-72162	72162-72164	36619-36620,36636	Field and overlap merging.
+d64-72165	72165	36615-36616	Packed bound checks.
+d64-72166	72166	36617	Term independence vs field visit.
+d64-72167	72167	36618-36619	One-dimensional rewrite.
+d64-72168	72168	36621-36622,36628-36632	Leaf shortcut and collection.
+d64-72169	72169-72172	36623-36627	Visitor relation and document accumulation.
+d64-72173	72173-72174	36653-36657	Single range match and cell relation.
+d64-72175	72175-72178	36648-36650	Tree pruning and membership.
+d64-72179	72179-72181	36644-36647,36651,36653	Single or tree dispatch.
+d64-72182	72182	36648,36651-36652	Median selection and bounds.
+d64-72183	72183-72188		Tree and malformed clause probes.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

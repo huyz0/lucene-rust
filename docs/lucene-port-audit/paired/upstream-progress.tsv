@@ -31,7 +31,7 @@ points	port	274	190	0	76	8	0	0
 queries	port	2062	1644	77	309	32	0	0
 queryparser	port	1455	881	11	339	224	0	0
 replicator	port	95	92	2	1	0	0	0
-sandbox	port	1260	29	0	0	0	1231	0
+sandbox	port	1260	719	75	111	355	0	0
 search	port	3145	2087	19	701	338	0	100
 spatial-extras	port	792	0	0	0	0	792	0
 spatial3d	port	1307	64	0	0	0	1243	0
