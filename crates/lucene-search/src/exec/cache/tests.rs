@@ -970,3 +970,26 @@ fn compound_admission_counts_each_sibling_of_a_shared_predicate_separately() {
     cold(&query(1));
     assert_eq!(cache.stats().0, 1);
 }
+
+#[test]
+fn ineligible_ordinary_clauses_reuse_keys_and_nested_wide_filters_skip_them() {
+    KEYS.with(|keys| keys.borrow_mut().clear());
+    let term = Clause::Term(TermQuery::new("tenant", "a"));
+    let ordinary = Clause::from(BooleanQuery::new().with_filter([term.clone()]));
+    let nested = Clause::from(
+        BooleanQuery::new()
+            .with_filter([Clause::from(DisjunctionMaxQuery::new(vec![term; 64], 0.0))]),
+    );
+    let hash = uncacheable_hash(&ordinary);
+    let first = KEYS.with(|keys| keys.borrow()[0].2.clone());
+    assert_eq!(hash, first.hash);
+    for _ in 0..9 {
+        assert_eq!(uncacheable_hash(&ordinary), hash);
+        uncacheable_hash(&nested);
+    }
+    KEYS.with(|keys| {
+        let keys = keys.borrow();
+        assert_eq!(keys.len(), 1);
+        assert!(Arc::ptr_eq(&first.text, &keys[0].2.text));
+    });
+}

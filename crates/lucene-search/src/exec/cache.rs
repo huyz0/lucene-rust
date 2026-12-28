@@ -473,37 +473,49 @@ struct Predicates {
 
 // Visit in clause order, including negative clauses. Two Boolean queries
 // can print alike even when the predicates have exchanged positions.
-fn visit_predicates(clause: &Clause, visit: &mut impl FnMut(&crate::function::FunctionMatchQuery)) {
+// Return false when a policy-only walk encounters a permanently
+// ineligible compound. Result keys always traverse the whole clause.
+fn visit_predicates(
+    clause: &Clause,
+    limit: usize,
+    visit: &mut impl FnMut(&crate::function::FunctionMatchQuery),
+) -> bool {
     use crate::extended_query::ExtendedQuery;
     match clause {
         Clause::Boolean(b) => {
-            for c in b
-                .must
-                .iter()
-                .chain(&b.filter)
-                .chain(&b.should)
-                .chain(&b.must_not)
-            {
-                visit_predicates(c, visit);
-            }
+            let widths = [
+                b.must.len(),
+                b.filter.len(),
+                b.should.len(),
+                b.must_not.len(),
+            ];
+            widths.iter().sum::<usize>() <= limit
+                && b.must
+                    .iter()
+                    .chain(&b.filter)
+                    .chain(&b.should)
+                    .chain(&b.must_not)
+                    .all(|c| visit_predicates(c, limit, visit))
         }
         Clause::DisjunctionMax(d) => {
-            for c in &d.disjuncts {
-                visit_predicates(c, visit);
-            }
+            d.disjuncts.len() <= limit
+                && d.disjuncts
+                    .iter()
+                    .all(|c| visit_predicates(c, limit, visit))
         }
-        Clause::ConstantScore(c) => visit_predicates(&c.inner, visit),
-        Clause::Boost(b) => visit_predicates(&b.inner, visit),
+        Clause::ConstantScore(c) => visit_predicates(&c.inner, limit, visit),
+        Clause::Boost(b) => visit_predicates(&b.inner, limit, visit),
         Clause::Extended(e) => {
             if let ExtendedQuery::FunctionMatch(q) = e.as_ref() {
                 visit(q);
+                true
             } else {
-                for c in e.children() {
-                    visit_predicates(c, visit);
-                }
+                e.children()
+                    .into_iter()
+                    .all(|c| visit_predicates(c, limit, visit))
             }
         }
-        _ => {}
+        _ => true,
     }
 }
 
@@ -524,24 +536,20 @@ fn uncacheable_hash(clause: &Clause) -> u64 {
     };
     std::mem::discriminant(clause).hash(&mut h);
     widths.hash(&mut h);
-    // A compound wider than Java's rewrite threshold can never become
-    // cacheable. Record its use without walking its children.
-    if widths.iter().sum::<usize>() > crate::segment_cacheable::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD
-    {
-        return h.finish();
-    }
     let mut found = false;
-    visit_predicates(clause, &mut |q| {
-        Arc::as_ptr(&q.filter).cast::<()>().hash(&mut h);
-        found = true;
-    });
-    if found {
+    let complete = visit_predicates(
+        clause,
+        crate::segment_cacheable::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD,
+        &mut |q| {
+            Arc::as_ptr(&q.filter).cast::<()>().hash(&mut h);
+            found = true;
+        },
+    );
+    if found || !complete {
         return h.finish();
     }
     // Keep ordinary clauses' existing samples across eligibility changes.
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    format!("{clause:?}").hash(&mut h);
-    h.finish()
+    clause_key(clause).hash
 }
 
 /// A clause's cache key: its formatted text and that text's hash, taken
@@ -569,7 +577,7 @@ impl CacheKey {
     fn for_clause(clause: &Clause) -> Self {
         let mut key = Self::new(format!("{clause:?}").into());
         let mut predicates = Predicates::default();
-        visit_predicates(clause, &mut |q| {
+        visit_predicates(clause, usize::MAX, &mut |q| {
             let source = q.source.equality_key();
             // A Weak still reserves the inline allocation after drop.
             predicates.bytes = predicates
@@ -910,9 +918,8 @@ impl SegmentQueryCache {
         if self.query_results_disabled() || never || max_doc < MIN_SEGMENT_SIZE {
             return Ok(None);
         }
-        // CachingWrapperWeight.onUse also counts uncacheable leaves. Keep
-        // only their policy hash, without cloning the clause into KEYS or
-        // evaluating a potentially large source equality key.
+        // CachingWrapperWeight.onUse also counts uncacheable leaves. Skip
+        // memoization for ineligible predicates and wide compounds.
         let key = cacheable.then(|| clause_key(clause));
         let policy_key = PolicyKey {
             hash: key
