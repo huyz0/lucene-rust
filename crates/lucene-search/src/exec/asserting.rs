@@ -423,6 +423,10 @@ impl Scorer for AssertingScorer<'_> {
         self.inner.prefers_batches()
     }
 
+    fn prefers_unscored_batches(&self) -> bool {
+        self.inner.prefers_unscored_batches()
+    }
+
     fn constant_scores(&self) -> bool {
         self.inner.constant_scores()
     }

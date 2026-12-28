@@ -72,7 +72,11 @@ final class DirectResponse {
         // Retained sources need only per-hit framing here. JsonOut still grows for long IDs and fields.
         JsonOut out = new JsonOut(512 + Math.max(found - from, 0) * (lease == null ? 512 : 256));
         out.append("{\"took\":").append((System.nanoTime() - start) / 1_000_000)
-            .append(",\"timed_out\":false,\"_shards\":{\"total\":1,\"successful\":1,\"skipped\":0,\"failed\":0},\"hits\":{");
+            .append(",\"timed_out\":false");
+        if (hits.aggregations() != null && counts.length > 4 && counts[4] == 1) {
+            out.append(",\"terminated_early\":true");
+        }
+        out.append(",\"_shards\":{\"total\":1,\"successful\":1,\"skipped\":0,\"failed\":0},\"hits\":{");
         org.apache.lucene.search.TotalHits total = window.total(counts[1], counts[2] == 1);
         if (total == null && shape.totalAsInt()) {
             out.append("\"total\":-1,");

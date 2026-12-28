@@ -12,7 +12,9 @@ fn root(variant: &str) -> PathBuf {
 fn unhex(value: &str) -> Vec<u8> {
     value
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
         .collect()
 }
@@ -368,6 +370,52 @@ fn native_text_two_phase_windows_match_filtered_java_postings() {
                 )
             })
             .collect();
+        // A two-phase prohibition whose approximation hits every document
+        // and confirms none or all of the required hits. Start mid-word.
+        let predicate = |reject_all| {
+            Box::new(Predicate {
+                doc: -1,
+                max_doc,
+                reject_all,
+                batches: 0,
+            })
+        };
+        for reject_all in [false, true] {
+            let cursor =
+                TermPostings::text(te.impacts(text::FREQS).unwrap(), terms.has_freqs()).unwrap();
+            let required = crate::exec::Bulk::TwoPhaseTerm(
+                Box::new(TermLeg::scoring(cursor, 1.0, None, cost, f32::MAX)),
+                predicate(false),
+                Box::default(),
+            );
+            let mut scorer = crate::exec::Bulk::ReqExcl(
+                Box::new(required),
+                predicate(reject_all),
+                FixedBitSet::new(0),
+            );
+            let mut hits = TopDocsCollector::with_total_hits_threshold(3, u64::MAX);
+            scorer
+                .score(
+                    crate::exec::Mode::Complete,
+                    Some(&mixed),
+                    &mut hits,
+                    131,
+                    max_doc,
+                )
+                .unwrap();
+            let count = postings
+                .iter()
+                .filter(|&&(d, _)| d >= 131 && d % 3 != 1 && d % 5 != 0)
+                .count();
+            assert_eq!(
+                hits.total_hits().value,
+                if reject_all { count as u64 } else { 0 }
+            );
+            let crate::exec::Bulk::ReqExcl(_, _, mask) = scorer else {
+                unreachable!()
+            };
+            assert_eq!(mask.len(), 0, "only the fixed window should be used");
+        }
         for live in [None, Some(&mixed), Some(&empty)] {
             for reject_all in [false, true] {
                 for exhaustive in [false, true] {
@@ -402,7 +450,7 @@ fn native_text_two_phase_windows_match_filtered_java_postings() {
                                 &mut leg,
                                 &mut filter,
                                 &mut run,
-                                live,
+                                |doc| live.is_none_or(|bits| bits.get_doc(doc)),
                                 &mut actual,
                                 min,
                                 max,

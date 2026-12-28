@@ -254,7 +254,9 @@ impl ShapeField {
         }
         let mut bytes = [0u8; TRIANGLE_BYTES];
         for (out, v) in bytes
-            .chunks_exact_mut(Self::BYTES)
+            .as_chunks_mut::<{ Self::BYTES }>()
+            .0
+            .iter_mut()
             .zip([min_y, min_x, max_y, max_x, y, x, bits])
         {
             out.copy_from_slice(&int_to_sortable_bytes(v));

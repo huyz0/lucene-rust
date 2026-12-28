@@ -199,12 +199,9 @@ impl PrefixQuery {
 /// ordering (term-dictionary order would be close to the *opposite*
 /// selection: term order is uncorrelated with edit distance).
 ///
-/// **`max_edits` is not validated here.** Real `FuzzyQuery`'s constructor
-/// throws when `maxEdits > LevenshteinAutomata.MAXIMUM_SUPPORTED_DISTANCE`
-/// (2), because Lucene ships parametric automaton descriptions only for
-/// distances 1 and 2. This port's matcher is a DP with no such ceiling, so a
-/// larger value works and simply has no Lucene equivalent -- see
-/// [`lucene_codecs::fuzzy::MAXIMUM_SUPPORTED_DISTANCE`].
+/// **`max_edits` above 2 is refused when the query runs** ([`Self::check`]),
+/// as Java's constructor refuses it: Lucene ships parametric automaton
+/// descriptions only for distances 1 and 2.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FuzzyQuery {
     pub field: String,
@@ -232,6 +229,22 @@ impl FuzzyQuery {
             transpositions: true,
             max_expansions: Self::DEFAULT_MAX_EXPANSIONS,
         }
+    }
+
+    /// `FuzzyQuery`'s constructor check: `maxEdits` above
+    /// [`lucene_codecs::fuzzy::MAXIMUM_SUPPORTED_DISTANCE`] is refused with
+    /// Java's message.
+    ///
+    /// # Errors
+    /// [`crate::Error::IllegalArgument`] for `max_edits > 2`.
+    pub fn check(&self) -> crate::Result<()> {
+        if self.max_edits > lucene_codecs::fuzzy::MAXIMUM_SUPPORTED_DISTANCE {
+            return Err(crate::Error::IllegalArgument(format!(
+                "maxEdits must be between 0 and {}",
+                lucene_codecs::fuzzy::MAXIMUM_SUPPORTED_DISTANCE
+            )));
+        }
+        Ok(())
     }
 
     /// Builder method setting `max_expansions` (see this struct's doc comment
@@ -579,20 +592,12 @@ impl MatchNoDocsQuery {
 /// default `CONSTANT_SCORE_BLENDED_REWRITE` rewrite is exactly this: a
 /// constant-scoring rewrite, not `SCORING_BOOLEAN_REWRITE`).
 ///
-/// **Why `terms: Vec<Vec<u8>>` instead of a `PrefixCodedTerms`-style packed
-/// encoding**: real `TermInSetQuery` sorts, dedupes, and prefix-compresses
-/// its terms into a `PrefixCodedTerms` for compact storage and to enable its
-/// `SetEnum`'s ping-pong intersection against the terms dict. This port's
-/// existing multi-term clauses (`Wildcard`/`Prefix`/`Fuzzy`/`Regexp`) all
-/// resolve by intersecting the terms dict once per query and unioning
-/// postings, so there's no equivalent packed-storage need here; a plain
-/// `Vec<Vec<u8>>` matches [`TermQuery::term`]'s own raw-bytes convention and
-/// needs no packing/sorting step. Duplicate terms in `terms` are harmless --
-/// [`crate::resolve_clause_docs`]'s `Clause::TermInSet` arm already
-/// deduplicates the resulting doc-ID list (same as `WildcardQuery`'s
-/// multi-term union), matching real `TermInSetQuery.packTerms`'s own
-/// dedup step, just applied to doc IDs downstream rather than to `terms`
-/// upfront.
+/// **`terms` is a plain sorted `Vec<Vec<u8>>`, not a `PrefixCodedTerms`**:
+/// [`Self::new`] sorts and dedupes it once, as `TermInSetQuery`'s
+/// constructor does before packing, so each segment walks the set in term
+/// order without sorting it again. The prefix compression is only a storage
+/// saving and is not reproduced. A struct literal may leave `terms`
+/// unsorted or duplicated; the expansion then sorts its own copy.
 ///
 /// **Empty `terms`**: matches nothing (an empty union is empty), the same
 /// "no doc ever collected" outcome [`MatchNoDocsQuery`] documents, requiring
@@ -610,10 +615,21 @@ impl TermInSetQuery {
         field: impl Into<String>,
         terms: impl IntoIterator<Item = impl Into<Vec<u8>>>,
     ) -> Self {
+        // `PrefixCodedTerms`: sorted and deduplicated once, here, so each
+        // segment walks the set in term order without sorting it again.
+        let mut terms: Vec<Vec<u8>> = terms.into_iter().map(Into::into).collect();
+        terms.sort_unstable();
+        terms.dedup();
         Self {
             field: field.into(),
-            terms: terms.into_iter().map(Into::into).collect(),
+            terms,
         }
+    }
+
+    /// Whether [`Self::terms`] is strictly ascending, as [`Self::new`]
+    /// leaves it (a struct literal may not).
+    pub(crate) fn is_sorted_set(&self) -> bool {
+        self.terms.windows(2).all(|w| w[0] < w[1])
     }
 }
 
@@ -1017,6 +1033,9 @@ fn dedup_clauses(clauses: &mut Vec<Clause>) {
     });
 }
 
+#[cfg(test)]
+crate::work_budget::counter!(GROUP_PROBES);
+
 /// Java's `Deduplicate <occur> clauses by summing up their boosts` block, for
 /// one bucket: unwrap each clause's `BoostQuery` chain multiplying the boosts,
 /// sum per distinct unwrapped clause, and rebuild **only** when that collapsed
@@ -1030,16 +1049,56 @@ fn dedup_clauses(clauses: &mut Vec<Clause>) {
 /// differently for three or more duplicates, which is a score difference, not
 /// a style one.
 ///
-/// A `Vec` scan rather than a hash map, for the same reason
-/// [`dedup_clauses`] uses one: [`Clause`] is only `PartialEq` (it carries
-/// `f32` tie-breakers) and clause lists are bounded by `maxClauseCount`.
+/// Borrow the keys until a duplicate actually requires a rebuild. Java uses
+/// a map for every query. Here only TermQuery has total equality, including
+/// its optional doc frequency. Keep other clauses in a separate linear scan
+/// so a single phrase cannot force a wide term list back onto that scan.
 fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
-    let mut groups: Vec<(Clause, f64)> = Vec::with_capacity(clauses.len());
+    use std::collections::HashMap;
+
+    if clauses.len() < 2 {
+        return false;
+    }
+    let mut groups: Vec<(&Clause, f64)> = Vec::with_capacity(clauses.len());
+    let mut terms = HashMap::new();
+    let mut other = Vec::<usize>::new();
     for clause in clauses.iter() {
         let (inner, boost) = unwrap_boost_chain(clause);
-        match groups.iter_mut().find(|(q, _)| *q == inner) {
-            Some((_, summed)) => *summed += boost,
-            None => groups.push((inner, boost)),
+        // A scan of up to eight clauses costs at most 28 comparisons.
+        let slot = if clauses.len() <= 8 {
+            groups
+                .iter()
+                .position(|(q, _)| {
+                    #[cfg(test)]
+                    GROUP_PROBES.add(1);
+                    *q == inner
+                })
+                .unwrap_or(groups.len())
+        } else if let Clause::Term(term) = inner {
+            #[cfg(test)]
+            GROUP_PROBES.add(1);
+            if terms.is_empty() {
+                terms.reserve(clauses.len());
+            }
+            *terms.entry(term).or_insert(groups.len())
+        } else {
+            other
+                .iter()
+                .copied()
+                .find(|&i| {
+                    #[cfg(test)]
+                    GROUP_PROBES.add(1);
+                    groups[i].0 == inner
+                })
+                .unwrap_or_else(|| {
+                    other.push(groups.len());
+                    groups.len()
+                })
+        };
+        if slot == groups.len() {
+            groups.push((inner, boost));
+        } else {
+            groups[slot].1 += boost;
         }
     }
     if groups.len() == clauses.len() {
@@ -1048,6 +1107,7 @@ fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
     *clauses = groups
         .into_iter()
         .map(|(query, boost)| {
+            let query = query.clone();
             let boost = boost as f32;
             if boost != 1.0 {
                 Clause::Boost(Box::new(BoostQuery::new(query, boost)))
@@ -1062,14 +1122,27 @@ fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
 /// `while (query instanceof BoostQuery) { boost *= bq.getBoost(); query =
 /// bq.getQuery(); }` -- the innermost non-`BoostQuery` clause and the product
 /// of every boost wrapping it.
-fn unwrap_boost_chain(clause: &Clause) -> (Clause, f64) {
+fn unwrap_boost_chain(clause: &Clause) -> (&Clause, f64) {
     let mut boost = 1.0f64;
     let mut current = clause;
     while let Clause::Boost(b) = current {
         boost *= b.boost as f64;
         current = &b.inner;
     }
-    (current.clone(), boost)
+    (current, boost)
+}
+
+/// "Remove FILTER clauses that ... match all documents", beside another `must`
+/// or `filter`. Java's filters are a set, in which all of these are one, so of
+/// filters that are nothing else one stays, whatever `max_doc` each was built
+/// with: with none left the query would require nothing.
+pub(crate) fn drop_match_all_filters(filter: &mut Vec<Clause>, must: &[Clause]) {
+    let is_all = |c: &Clause| matches!(c, Clause::MatchAllDocs(_));
+    if must.is_empty() && filter.iter().all(is_all) {
+        filter.truncate(1);
+    } else {
+        filter.retain(|c| !is_all(c));
+    }
 }
 
 impl BooleanQuery {
@@ -1484,9 +1557,7 @@ impl BooleanQuery {
         // kept, not the `FILTER` one, because the `MUST` copy is the scoring
         // one.)
         if !filter.is_empty() {
-            if filter.len() > 1 || !must.is_empty() {
-                filter.retain(|c| !matches!(c, Clause::MatchAllDocs(_)));
-            }
+            drop_match_all_filters(&mut filter, &must);
             filter.retain(|c| !must.contains(c));
         }
 

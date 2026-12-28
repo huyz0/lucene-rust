@@ -12812,3 +12812,44 @@ fn byte_only_merge_preserves_vectors_across_float_accelerators() {
         assert!(!dir.list_all().unwrap().contains(&format!("{seg}.ivv")));
     }
 }
+
+/// `IndexingChain.PerField.invert` refuses a document whose positions pass
+/// `IndexWriter.MAX_POSITION` with an `IllegalArgumentException`; here the
+/// add is refused the same way, nothing is buffered, and the writer goes on.
+/// Three one-token values with a gap of 1,073,741,760 put the last token at
+/// 2,147,483,522, past `Integer.MAX_VALUE - 128`; two values stay under it.
+#[test]
+fn a_document_past_the_position_limit_is_refused() {
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let fields = vec![stored_only_field("id", 0), body_field(1)];
+    let mut writer = IndexWriter::open(&dir, fields, "Lucene104", version()).unwrap();
+    writer.set_postings_field(Some("body")).unwrap();
+    writer.set_position_increment_gap(1_073_741_760);
+    let doc = |values: &[&str]| Document {
+        fields: values
+            .iter()
+            .map(|v| StoredField {
+                field_number: 1,
+                value: FieldValue::String((*v).to_string()),
+            })
+            .collect(),
+    };
+    match writer.add_document(doc(&["a", "b", "c"])) {
+        Err(Error::Document(crate::document::Error::IllegalArgument(m))) => assert_eq!(
+            m,
+            "position 2147483522 is too large for field 'body': max allowed position is \
+             2147483519"
+        ),
+        other => panic!("expected the position refusal, got {other:?}"),
+    }
+    assert!(writer
+        .add_documents(vec![doc(&["a"]), doc(&["a", "b", "c"])])
+        .is_err());
+    assert_eq!(
+        writer.pending_doc_count(),
+        0,
+        "a refused add buffers nothing"
+    );
+    writer.add_document(doc(&["a", "b"])).unwrap();
+    assert_eq!(writer.pending_doc_count(), 1);
+}

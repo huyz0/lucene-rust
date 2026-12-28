@@ -358,7 +358,7 @@ impl<'a> SliceInput<'a> {
     pub fn read_group_vints_i32(&mut self, dst: &mut [i32]) -> Result<()> {
         const MASKS: [u32; 4] = [0xFF, 0xFFFF, 0xFF_FFFF, u32::MAX];
         let mut done = 0;
-        for group in dst.chunks_exact_mut(4) {
+        for group in dst.as_chunks_mut::<4>().0 {
             // `pos <= buf.len()`, so `pos + 17` cannot overflow a `usize`.
             let Some(bytes) = self.buf.get(self.pos..self.pos + 17) else {
                 break;
@@ -668,8 +668,8 @@ impl DataInput for SliceInput<'_> {
             .and_then(|n| self.pos.checked_add(n))
             .ok_or_else(|| self.eof())?;
         let src = self.buf.get(self.pos..end).ok_or_else(|| self.eof())?;
-        for (d, c) in dst.iter_mut().zip(src.chunks_exact(4)) {
-            *d = u32::from_le_bytes(c.try_into().unwrap());
+        for (d, c) in dst.iter_mut().zip(src.as_chunks::<4>().0) {
+            *d = u32::from_le_bytes(*c);
         }
         self.pos = end;
         Ok(())
@@ -683,8 +683,8 @@ impl DataInput for SliceInput<'_> {
             .and_then(|n| self.pos.checked_add(n))
             .ok_or_else(|| self.eof())?;
         let src = self.buf.get(self.pos..end).ok_or_else(|| self.eof())?;
-        for (d, c) in dst.iter_mut().zip(src.chunks_exact(8)) {
-            *d = i64::from_le_bytes(c.try_into().unwrap());
+        for (d, c) in dst.iter_mut().zip(src.as_chunks::<8>().0) {
+            *d = i64::from_le_bytes(*c);
         }
         self.pos = end;
         Ok(())
@@ -717,7 +717,7 @@ impl DataInput for SliceInput<'_> {
     fn read_group_vints(&mut self, dst: &mut [u64]) -> Result<()> {
         const MASKS: [u32; 4] = [0xFF, 0xFFFF, 0xFF_FFFF, u32::MAX];
         let mut done = 0;
-        for group in dst.chunks_exact_mut(4) {
+        for group in dst.as_chunks_mut::<4>().0 {
             // `pos <= buf.len()`, so `pos + 17` cannot overflow a `usize`.
             let Some(bytes) = self.buf.get(self.pos..self.pos + 17) else {
                 break;

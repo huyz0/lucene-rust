@@ -1112,6 +1112,18 @@ fn run_limited(
     slices: &[Vec<usize>],
     bucket_limit: usize,
 ) -> Result<Vec<Vec<AggResult>>> {
+    run_with(reader, query, nodes, slices, |g| {
+        g.with_bucket_limit(bucket_limit)
+    })
+}
+
+fn run_with(
+    reader: &DirectoryReader,
+    query: &BooleanQuery,
+    nodes: &[AggNode],
+    slices: &[Vec<usize>],
+    limits: impl for<'g> Fn(Globals<'g>) -> Globals<'g>,
+) -> Result<Vec<Vec<AggResult>>> {
     let mut opened = reader.open_segments().unwrap();
     opened.open_points().unwrap();
     let segments = opened.as_open_segments();
@@ -1128,7 +1140,7 @@ fn run_limited(
         reader.segment_readers(),
         query,
         nodes,
-        &Globals::new(&ords).with_bucket_limit(bucket_limit),
+        &limits(Globals::new(&ords)),
         slices,
         None,
     )
@@ -1448,13 +1460,132 @@ fn a_pass_over_the_bucket_limit_stops_before_building_results() {
     }
 }
 
-// A nested `terms` holds a key for every (owning bucket, value) pair it
-// meets, while its result keeps `shard_size` of them: the pairs, not the
-// kept buckets, are bounded by the limit, at the pair that would pass it.
+// The key limit bounds what a pass holds: the (owner, value) pairs of a
+// nested aggregation at any depth, kept or not, up to the pair that passes
+// it. The bucket limit does not see them, and top-level keys are not bound.
 #[test]
-fn a_nested_terms_stops_at_the_limit_on_its_pairs_not_its_kept_buckets() {
+fn a_key_limit_stops_a_pass_at_the_nested_pair_past_it() {
     let reader = fixture("metric_aggs_index");
-    let node = AggNode::Histogram {
+    let terms = |field: &str, shard_size, subs| AggNode::NumericTerms {
+        script: None,
+        missing: None,
+        field: field.to_string(),
+        kind: ValueKind::Long,
+        shard_size,
+        order: TermsOrder::CountDesc,
+        subs,
+    };
+    // Every pair of `ml` under `i`, counted where all are kept.
+    let every = [terms("i", 100_000, vec![terms("ml", 100_000, Vec::new())])];
+    let full = run(&reader, &all(), &every, &whole(&reader)).unwrap();
+    let AggResult::NumericTerms { buckets, subs } = &full[0][0] else {
+        panic!("{:?}", full[0][0]);
+    };
+    let top = buckets[0].1.len();
+    let AggResult::NumericTerms { buckets, .. } = &subs[0] else {
+        panic!("{:?}", subs[0]);
+    };
+    let pairs: usize = buckets.iter().map(|(_, kept)| kept.len()).sum();
+    assert!(pairs > top && top > 1, "{pairs} pairs of {top}");
+
+    for depth in [1, 2] {
+        // One key kept at each level.
+        let mut node = terms("i", 1, vec![terms("ml", 1, Vec::new())]);
+        for _ in 1..depth {
+            node = AggNode::Range {
+                script: None,
+                missing: None,
+                field: "i".to_string(),
+                kind: ValueKind::Long,
+                ranges: vec![(f64::NEG_INFINITY, f64::INFINITY)],
+                subs: vec![node],
+            };
+        }
+        let nodes = std::slice::from_ref(&node);
+        let limited = |keys: usize| {
+            run_with(&reader, &all(), nodes, &whole(&reader), |g| {
+                g.with_bucket_limit(1_000).with_key_limit(keys)
+            })
+        };
+        let unbound = run(&reader, &all(), nodes, &whole(&reader)).unwrap();
+        assert_eq!(limited(pairs).unwrap(), unbound, "depth {depth}");
+        let over = limited(pairs - 1);
+        assert!(
+            matches!(over, Err(lucene_search::Error::TooManyBuckets(n, l)) if n == pairs && l == n - 1),
+            "depth {depth}: {over:?}"
+        );
+        // No bucket limit: the key limit is checked all the same.
+        let alone = run_with(&reader, &all(), nodes, &whole(&reader), |g| {
+            g.with_key_limit(1)
+        });
+        assert!(
+            matches!(alone, Err(lucene_search::Error::TooManyBuckets(2, 1))),
+            "depth {depth}: {alone:?}"
+        );
+    }
+
+    // Fixed buckets grow with their owners: three an owner of `i`.
+    let ranges = |subs| AggNode::Range {
+        script: None,
+        missing: None,
+        field: "i".to_string(),
+        kind: ValueKind::Long,
+        ranges: vec![(f64::NEG_INFINITY, f64::INFINITY); 3],
+        subs,
+    };
+    let fixed = [terms("i", 1, vec![ranges(Vec::new())])];
+    let limited = |keys: usize| {
+        run_with(&reader, &all(), &fixed, &whole(&reader), |g| {
+            g.with_bucket_limit(1_000).with_key_limit(keys)
+        })
+    };
+    assert_eq!(
+        limited(top * 3).unwrap(),
+        run(&reader, &all(), &fixed, &whole(&reader)).unwrap()
+    );
+    let over = limited(top * 3 - 1);
+    assert!(
+        matches!(over, Err(lucene_search::Error::TooManyBuckets(n, _)) if n == top * 3),
+        "{over:?}"
+    );
+    let alone = [ranges(Vec::new())];
+    let bound = run_with(&reader, &all(), &alone, &whole(&reader), |g| {
+        g.with_key_limit(1)
+    });
+    assert_eq!(
+        bound.unwrap(),
+        run(&reader, &all(), &alone, &whole(&reader)).unwrap()
+    );
+
+    // A top-level aggregation's keys are the field's values.
+    let flat = [terms("i", 1, Vec::new())];
+    let bound = run_with(&reader, &all(), &flat, &whole(&reader), |g| {
+        g.with_key_limit(1)
+    });
+    assert_eq!(
+        bound.unwrap(),
+        run(&reader, &all(), &flat, &whole(&reader)).unwrap()
+    );
+}
+
+// Stock counts buckets as it builds them: a nested `terms` keeps
+// `shard_size` keys per owner, and only under owners that are themselves
+// built. The (owner, value) pairs a pass meets are not buckets, so a limit
+// below them but above the kept buckets passes (`terms tag > terms num` at
+// 5M documents was refused at `search.max_buckets` 2M when stock answered).
+#[test]
+fn the_bucket_limit_counts_kept_buckets_not_nested_pairs() {
+    let reader = fixture("metric_aggs_index");
+    let terms = |field: &str, subs| AggNode::NumericTerms {
+        script: None,
+        missing: None,
+        field: field.to_string(),
+        kind: ValueKind::Long,
+        shard_size: 1,
+        order: TermsOrder::CountDesc,
+        subs,
+    };
+    let histogram = |subs| AggNode::Histogram {
         script: None,
         missing: None,
         field: "i".to_string(),
@@ -1462,33 +1593,58 @@ fn a_nested_terms_stops_at_the_limit_on_its_pairs_not_its_kept_buckets() {
         interval: 1.0,
         offset: 0.0,
         hard_bounds: (None, None),
-        subs: vec![AggNode::NumericTerms {
-            script: None,
-            missing: None,
-            field: "ml".to_string(),
-            kind: ValueKind::Long,
-            shard_size: 1,
-            order: TermsOrder::CountDesc,
-            subs: Vec::new(),
-        }],
+        subs,
     };
+    let pairs = |r: &AggResult| -> usize {
+        match r {
+            AggResult::Histogram { buckets, .. } => buckets.iter().map(Vec::len).sum(),
+            other => panic!("{other:?}"),
+        }
+    };
+
+    // `terms i > terms ml`, one key kept at each level: at least the
+    // parent's bucket and its child's are built.
+    let node = terms("i", vec![terms("ml", Vec::new())]);
     let nodes = std::slice::from_ref(&node);
     let full = run(&reader, &all(), nodes, &whole(&reader)).unwrap();
-    let AggResult::Histogram { buckets, .. } = &full[0][0] else {
-        panic!("{:?}", full[0][0]);
-    };
-    let histogram_buckets = buckets.iter().map(Vec::len).sum::<usize>();
-    // What the pass counts from below: the histogram's buckets and one kept
-    // terms bucket (shard_size 1).
-    let limit = histogram_buckets + 1;
-    let over = run_limited(&reader, &all(), nodes, &whole(&reader), limit);
+    let owners = pairs(
+        &run(
+            &reader,
+            &all(),
+            &[histogram(vec![terms("ml", Vec::new())])],
+            &whole(&reader),
+        )
+        .unwrap()[0][0],
+    );
+    assert!(owners > 2, "{owners} owners");
+    let at = run_limited(&reader, &all(), nodes, &whole(&reader), 2).unwrap();
+    assert_eq!(at, full, "the pairs under dropped owners are not counted");
+    let over = run_limited(&reader, &all(), nodes, &whole(&reader), 0);
     assert!(
-        matches!(over, Err(lucene_search::Error::TooManyBuckets(n, l)) if n > l && l == limit),
+        matches!(over, Err(lucene_search::Error::TooManyBuckets(1, 0))),
         "{over:?}"
     );
-    // A limit the pairs fit in passes.
-    let fits = run_limited(&reader, &all(), nodes, &whole(&reader), usize::MAX - 1).unwrap();
+
+    // Under a histogram every owner is built: its buckets count, and the
+    // nested `terms` at least one kept key.
+    let node = histogram(vec![terms("ml", Vec::new())]);
+    let nodes = std::slice::from_ref(&node);
+    let full = run(&reader, &all(), nodes, &whole(&reader)).unwrap();
+    let histogram_buckets = pairs(&full[0][0]);
+    let fits = run_limited(
+        &reader,
+        &all(),
+        nodes,
+        &whole(&reader),
+        histogram_buckets + 1,
+    )
+    .unwrap();
     assert_eq!(fits, full);
+    let over = run_limited(&reader, &all(), nodes, &whole(&reader), histogram_buckets);
+    assert!(
+        matches!(over, Err(lucene_search::Error::TooManyBuckets(n, l)) if n > l && l == histogram_buckets),
+        "{over:?}"
+    );
 }
 
 #[test]

@@ -25,6 +25,10 @@ pub fn murmur3_h1(key: &[u8], seed: i64) -> i64 {
     const C1: u64 = 0x87c3_7b91_1142_53d5;
     const C2: u64 = 0x4cf5_ad43_2745_937f;
     let (mut h1, mut h2) = (seed as u64, seed as u64);
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut blocks = key.chunks_exact(16);
     for b in &mut blocks {
         let k1 = u64::from_le_bytes(b[..8].try_into().expect("8 bytes"));

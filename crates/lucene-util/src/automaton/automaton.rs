@@ -248,7 +248,7 @@ impl Automaton {
     pub fn copy(&mut self, other: &Automaton) {
         let state_offset = self.get_num_states();
         let trans_offset = self.transitions.len() as i32;
-        for pair in other.states.chunks_exact(2) {
+        for pair in other.states.as_chunks::<2>().0 {
             let first = if pair[0] != -1 {
                 pair[0] + trans_offset
             } else {
@@ -264,7 +264,7 @@ impl Automaton {
                 .copied()
                 .take(idx(other.get_num_states())),
         );
-        for tr in other.transitions.chunks_exact(3) {
+        for tr in other.transitions.as_chunks::<3>().0 {
             self.transitions.push(tr[0] + state_offset);
             self.transitions.push(tr[1]);
             self.transitions.push(tr[2]);
@@ -364,12 +364,15 @@ impl Automaton {
     /// ends+1, plus 0, sorted and deduplicated.
     pub fn get_start_points(&self) -> Vec<i32> {
         let mut points = vec![MIN_CODE_POINT];
-        for pair in self.states.chunks_exact(2) {
+        for pair in self.states.as_chunks::<2>().0 {
             if pair[0] < 0 {
                 continue;
             }
             let start = idx(pair[0]);
-            for tr in self.transitions[start..start + 3 * idx(pair[1])].chunks_exact(3) {
+            for tr in self.transitions[start..start + 3 * idx(pair[1])]
+                .as_chunks::<3>()
+                .0
+            {
                 points.push(tr[1]);
                 if tr[2] < MAX_CODE_POINT {
                     points.push(tr[2] + 1);

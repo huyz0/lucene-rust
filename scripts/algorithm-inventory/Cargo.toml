@@ -1,0 +1,12 @@
+[package]
+name = "algorithm-inventory"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+tree-sitter = "0.26.11"
+tree-sitter-java = "0.23.5"
+tree-sitter-rust = "0.24.2"

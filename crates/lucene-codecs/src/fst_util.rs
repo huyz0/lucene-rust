@@ -29,6 +29,10 @@ use crate::fst_compiler::{CompiledFst, FstOutputs, FstReadError, ReverseReader};
 /// reads the table as longs). Bit order does not matter to a count, so the
 /// table's bytes are counted in whatever order they sit in.
 pub(crate) fn popcount_bytes(bytes: &[u8]) -> u32 {
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut words = bytes.chunks_exact(8);
     let mut count: u32 = 0;
     for w in &mut words {

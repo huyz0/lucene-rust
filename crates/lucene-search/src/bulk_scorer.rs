@@ -50,13 +50,18 @@ use crate::Result;
 
 mod postings;
 pub(crate) use postings::{PhrasePostings, TermPostings};
+mod conjunction;
+#[cfg(test)]
+pub(crate) use conjunction::shared_norm_reads;
+pub(crate) use conjunction::ConjunctionBulk;
 mod req_opt;
 pub(crate) use req_opt::ReqOptBulk;
+mod unit_scores;
 mod window;
 use window::{PooledScores, WindowBits};
 
 /// `MaxScoreBulkScorer.INNER_WINDOW_SIZE`.
-const INNER_WINDOW_SIZE: i32 = 1 << 12;
+pub(crate) const INNER_WINDOW_SIZE: i32 = 1 << 12;
 
 /// The 64 bits of `live` from document `from` on (bit `i` is document
 /// `from + i`); bits past its end are clear.
@@ -255,6 +260,25 @@ pub(crate) trait BulkLeg {
     fn advance_exact_cheap(&mut self, _target: i32) -> Option<bool> {
         None
     }
+    /// A constant-scored leg over a cached bit set: the set, whose bits a
+    /// conjunction can test itself. The leg's score does not depend on where
+    /// it is positioned. `None` for any other leg.
+    fn filter_set(&self) -> Option<std::sync::Arc<crate::exec::cache::CachedSet>> {
+        None
+    }
+    /// Whether this leg scores BM25 over the same norms as `other`, so
+    /// [`Self::norm_inverse`] of one serves [`Self::score_at`] of both.
+    fn shares_norms(&self, _other: &Self) -> bool {
+        false
+    }
+    /// The current document's norm inverse, for [`Self::score_at`].
+    fn norm_inverse(&mut self) -> Result<f32> {
+        Ok(similarity::UNNORMED_NORM_INVERSE)
+    }
+    /// [`Self::score`] with the document's norm inverse already read.
+    fn score_at(&mut self, _norm_inverse: f32) -> Result<f32> {
+        self.score()
+    }
 }
 
 /// What [`MaxScore`] keeps per clause besides the iterator itself
@@ -340,6 +364,26 @@ impl MaxScoreLeg for TermLeg<'_> {
         base: i32,
         out: &mut DocScores,
     ) -> Result<()> {
+        #[cfg(test)]
+        crate::MASKED_BATCHES.add(1);
+        loop {
+            self.ensure_competitive()?;
+            let TermPostings::Binary(cursor) = &mut self.cursor else {
+                break;
+            };
+            if !cursor
+                .try_masked_block(base, up_to, mask, &mut out.docs, &mut self.freqs)
+                .map_err(lucene_codecs::blocktree::Error::Postings)?
+            {
+                break;
+            }
+            if !out.docs.is_empty() {
+                return self.score_batch(out);
+            }
+        }
+        if self.unit_scores.is_some() {
+            return self.masked_unit_batch(up_to, mask, base, out);
+        }
         self.next_docs_and_scores_where(up_to, None, |d| Ok(mask_bit(mask, base, d)), out)
     }
 }
@@ -365,6 +409,27 @@ impl BulkLeg for TermLeg<'_> {
     fn score(&mut self) -> Result<f32> {
         TermLeg::score(self)
     }
+    fn shares_norms(&self, other: &Self) -> bool {
+        self.scoring
+            && other.scoring
+            && match (&self.norms, &other.norms) {
+                (Some(a), Some(b)) => a.same_norms(b),
+                _ => false,
+            }
+    }
+    #[inline]
+    fn norm_inverse(&mut self) -> Result<f32> {
+        let doc = self.cursor.doc_id();
+        match self.norms.as_mut() {
+            Some(n) => Ok(n.norm_inverse(doc)?),
+            None => Ok(similarity::UNNORMED_NORM_INVERSE),
+        }
+    }
+    #[inline]
+    fn score_at(&mut self, norm_inverse: f32) -> Result<f32> {
+        let freq = self.cursor.freq().unwrap_or(1) as f32;
+        Ok(similarity::do_score(self.weight, freq, norm_inverse))
+    }
     #[inline]
     fn advance_shallow(&mut self, target: i32) -> Result<i32> {
         TermLeg::advance_shallow(self, target)
@@ -388,6 +453,8 @@ impl BulkLeg for TermLeg<'_> {
 /// `ImpactsDISI` / `MaxScoreCache` state that lets it skip blocks.
 pub(crate) struct TermLeg<'a> {
     cursor: TermPostings<'a>,
+    unit_freq: bool,
+    unit_scores: Option<Box<unit_scores::UnitScores<'a>>>,
     /// `boost * idf`; `0` for a non-scoring (`FILTER`) clause.
     weight: f32,
     /// `false` for a `FILTER` clause or a `ConstantScoreQuery` around a term:
@@ -527,6 +594,7 @@ impl<'a> TermLeg<'a> {
         let max_score_global = similarity::do_score(weight, f32::MAX, norm_one);
         let docs_only_impacts = cursor.binary_docs_only_impacts();
         let mut leg = Self::new(cursor, weight, true, norms, cost, global_max);
+        leg.unit_freq = max_freq == 1.0;
         leg.max_score_global = max_score_global;
         if docs_only_impacts {
             // `Lucene104PostingsReader`'s impacts for a field without
@@ -596,6 +664,8 @@ impl<'a> TermLeg<'a> {
     ) -> Self {
         Self {
             cursor,
+            unit_freq: false,
+            unit_scores: None,
             weight,
             scoring,
             constant: 0.0,
@@ -1151,6 +1221,11 @@ impl<'a> TermLeg<'a> {
             out.scores.resize(out.docs.len(), self.constant);
             return Ok(());
         }
+        if let Some(unit) = &self.unit_scores {
+            if unit.gather(out) {
+                return Ok(());
+            }
+        }
         match self.norms.as_mut() {
             Some(n) => n.norm_inverse_batch(&out.docs, &mut self.norm_inv)?,
             None => {
@@ -1382,7 +1457,7 @@ pub(crate) fn score_term_two_phase_window<C: ScoringCollector + ?Sized>(
     leg: &mut TermLeg<'_>,
     filter: &mut dyn crate::exec::Scorer,
     run: &mut TwoPhaseRun,
-    live_docs: Option<&FixedBitSet>,
+    accept: impl Fn(i32) -> bool,
     collector: &mut C,
     min: i32,
     max: i32,
@@ -1413,7 +1488,7 @@ pub(crate) fn score_term_two_phase_window<C: ScoringCollector + ?Sized>(
         let mut last;
         let mut read = 0usize;
         loop {
-            if live_docs.is_none_or(|l| l.get_doc(doc)) {
+            if accept(doc) {
                 run.docs.push(doc);
                 run.freqs.push(leg.cursor.freq().unwrap_or(1));
             }
@@ -1901,169 +1976,6 @@ impl MsmBulk {
 }
 
 // ---------------------------------------------------------------------------
-// A conjunction: BlockMaxConjunctionBulkScorer.
-// ---------------------------------------------------------------------------
-
-/// `BlockMaxConjunctionBulkScorer`'s buffers, kept across windowed calls.
-pub(crate) struct ConjunctionBulk {
-    sum_of_others: Vec<f64>,
-    single: DocScores,
-    acc: DocScoreAcc,
-    /// `maxDoc`, or `NO_MORE_DOCS` when the segment's is not known.
-    max_doc: i32,
-}
-
-impl ConjunctionBulk {
-    /// `new BlockMaxConjunctionBulkScorer(maxDoc, scorers)`'s state for `n`
-    /// clauses; `max_doc` is `NO_MORE_DOCS` when unknown.
-    pub(crate) fn new(n: usize, max_doc: i32) -> Self {
-        Self {
-            sum_of_others: vec![f64::INFINITY; n],
-            single: DocScores::default(),
-            acc: DocScoreAcc::default(),
-            max_doc,
-        }
-    }
-
-    /// `BlockMaxConjunctionBulkScorer.score(collector, acceptDocs, min, max)`
-    /// over `legs`, which must be at least two, cheapest first. Returns the
-    /// next document to score, `NO_MORE_DOCS` once past `maxDoc`.
-    pub(crate) fn score<L: BulkLeg, C: ScoringCollector + ?Sized>(
-        &mut self,
-        legs: &mut [L],
-        live_docs: Option<&FixedBitSet>,
-        collector: &mut C,
-        min: i32,
-        max: i32,
-    ) -> Result<i32> {
-        // Lucene 10.6 (branch_10_6, #16855): scoring stops at `maxDoc`
-        // rather than iterating windows up to the given `max`.
-        let max = max.min(self.max_doc);
-        let n = legs.len();
-        let (sum_of_others, single, acc) =
-            (&mut self.sum_of_others, &mut self.single, &mut self.acc);
-        let mut window_min = legs[0].doc_id().max(min);
-        if min_competitive_score(collector) == 0.0 {
-            window_min = conjunction_doc_first(legs, live_docs, collector, min, max)?;
-        }
-        while window_min < max {
-            // The cheapest clause's block boundary is the window.
-            let shallow = legs[0].advance_shallow(window_min)?;
-            let window_max = last_window_or_capped(shallow, window_min, max);
-
-            // `computeMaxScore`.
-            for leg in legs.iter_mut() {
-                leg.advance_shallow(window_min)?;
-            }
-            let mut max_window_score = 0.0f64;
-            for (i, leg) in legs.iter_mut().enumerate() {
-                let m = leg.max_score(window_max)? as f64;
-                sum_of_others[i] = m;
-                max_window_score += m;
-            }
-            for i in (0..n - 1).rev() {
-                sum_of_others[i] += sum_of_others[i + 1];
-            }
-
-            // `scoreWindowScoreFirst`.
-            let window_end = window_max.saturating_add(1);
-            let mut min_competitive = min_competitive_score(collector);
-            if (max_window_score as f32) >= min_competitive {
-                if legs[0].doc_id() < window_min {
-                    legs[0].advance(window_min)?;
-                }
-                if legs[0].doc_id() < window_end {
-                    loop {
-                        legs[0].next_docs_and_scores(window_end, live_docs, single)?;
-                        if single.docs.is_empty() {
-                            break;
-                        }
-                        // The first clause's filter folded into the copy.
-                        let first = if sum_of_others[1] != sum_of_others[0] {
-                            min_required_score(sum_of_others[1], min_competitive, n)
-                        } else {
-                            0.0
-                        };
-                        if first > 0.0 {
-                            acc.copy_from_filtered(single, first);
-                        } else {
-                            acc.copy_from(single);
-                        }
-                        for i in 1..n {
-                            let remaining = sum_of_others[i];
-                            // Two equal consecutive sums mean clause `i - 1` scores
-                            // nothing, so filtering again would remove nothing.
-                            if i > 1 && remaining != sum_of_others[i - 1] {
-                                filter_competitive_hits(acc, remaining, min_competitive, n);
-                            }
-                            apply_required_clause(acc, &mut legs[i])?;
-                        }
-                        acc.collect_all(collector);
-                        min_competitive = min_competitive_score(collector);
-                    }
-                    let mut max_other = -1;
-                    for leg in &legs[1..] {
-                        max_other = max_other.max(leg.doc_id());
-                    }
-                    if legs[0].doc_id() < max_other {
-                        legs[0].advance(max_other)?;
-                    }
-                }
-            } else {
-                // The whole window goes without a single block body decoded.
-                #[cfg(any(test, feature = "test-support"))]
-                crate::test_only_maxscore_block_skip_counter::record_skip();
-            }
-            window_min = legs[0].doc_id().max(window_end);
-        }
-        Ok(if window_min >= self.max_doc {
-            NO_MORE_DOCS
-        } else {
-            window_min
-        })
-    }
-}
-
-/// `scoreDocFirstUntilDynamicPruning`: a plain leapfrog, scoring every match,
-/// until the collector publishes a threshold. Returns the lead's next doc.
-fn conjunction_doc_first<L: BulkLeg, C: ScoringCollector + ?Sized>(
-    legs: &mut [L],
-    live_docs: Option<&FixedBitSet>,
-    collector: &mut C,
-    min: i32,
-    max: i32,
-) -> Result<i32> {
-    let mut doc = legs[0].doc_id();
-    if doc < min {
-        doc = legs[0].advance(min)?;
-    }
-    'outer: while doc < max {
-        if live_docs.is_none_or(|l| l.get_doc(doc)) {
-            for i in 1..legs.len() {
-                let mut other = legs[i].doc_id();
-                if other < doc {
-                    other = legs[i].advance(doc)?;
-                }
-                if other != doc {
-                    doc = legs[0].advance(other)?;
-                    continue 'outer;
-                }
-            }
-            let mut score = 0.0f64;
-            for leg in legs.iter_mut() {
-                score += leg.score()? as f64;
-            }
-            collector.collect(doc, score as f32);
-            if min_competitive_score(collector) > 0.0 {
-                return legs[0].next_doc();
-            }
-        }
-        doc = legs[0].next_doc()?;
-    }
-    Ok(doc)
-}
-
-// ---------------------------------------------------------------------------
 // A dismax of terms, a window at a time.
 // ---------------------------------------------------------------------------
 
@@ -2229,6 +2141,9 @@ pub(crate) struct MaxScore {
     /// `filterMatches`: the filter's documents in the current inner window,
     /// when [`Self::with_filter`] chose the bit-set path over leapfrogging.
     filter_matches: Option<WindowBits>,
+    /// A cached range can supply bits cheaply until pruning makes
+    /// jumping between competitive postings cheaper.
+    mask_until_competitive: bool,
     /// The segment's `maxDoc` (`NO_MORE_DOCS` when unknown): no candidate
     /// lies at or past it.
     max_doc: i32,
@@ -2273,6 +2188,7 @@ impl MaxScore {
             acc: DocScoreAcc::default(),
             min_competitive: 0.0,
             filter_matches: None,
+            mask_until_competitive: false,
             max_doc: NO_MORE_DOCS,
         }
     }
@@ -2284,13 +2200,28 @@ impl MaxScore {
         self
     }
 
+    pub(crate) fn with_filter_bits(mut self) -> Self {
+        self.filter_matches = Some(WindowBits::new());
+        self
+    }
+
+    pub(crate) fn with_range_mask(mut self) -> Self {
+        self.mask_until_competitive = true;
+        self.with_filter_bits()
+    }
+
+    /// Whether the filter is read a window at a time into a bit set.
+    pub(crate) fn filters_by_bits(&self) -> bool {
+        self.filter_matches.is_some()
+    }
+
     /// The constructor's filter heuristic: a filter on a segment of at least one inner window, is read a window at a time
     /// into a bit set when the sparsest clause is no sparser than it, or
     /// when more than four clauses together are no sparser -- the candidate
     /// stream is then dense enough that bulk gating beats an `advance` per
     /// candidate. Otherwise the filter leapfrogs with the essential clauses.
     pub(crate) fn with_filter<L: MaxScoreLeg>(
-        mut self,
+        self,
         legs: &[L],
         filter_cost: i64,
         max_doc: Option<i32>,
@@ -2303,7 +2234,7 @@ impl MaxScore {
                 .map(MaxScoreLeg::leg_cost)
                 .fold(0i64, i64::saturating_add);
             if min_cost >= filter_cost || (legs.len() > 4 && cost >= filter_cost) {
-                self.filter_matches = Some(WindowBits::new());
+                return self.with_filter_bits();
             }
         }
         self
@@ -2473,7 +2404,9 @@ impl MaxScore {
             return Ok(());
         }
         let inner_max = max.min(top_doc.saturating_add(INNER_WINDOW_SIZE));
-        if self.filter_matches.is_some() {
+        if self.filter_matches.is_some()
+            && !(self.mask_until_competitive && self.min_competitive > 0.0)
+        {
             return self.fill_via_bit_set(legs, filter, live_docs, collector, top_doc, inner_max);
         }
         self.acc.docs.clear();
@@ -2535,13 +2468,19 @@ impl MaxScore {
         let Some(mut bits) = self.filter_matches.take() else {
             return Ok(());
         };
+        // The filter writes whole words relative to the aligned base.
+        // Keep the actual lower bound for advances, including resumed ranges.
+        let start = inner_min;
+        let inner_min = start & !63;
+        let inner_max = inner_max.min(inner_min.saturating_add(INNER_WINDOW_SIZE));
         // ARITH: `inner_min <= inner_max <= inner_min + INNER_WINDOW_SIZE`.
         let len = (inner_max - inner_min) as usize;
-        bits.words_mut(len).fill(0);
+        let words = bits.words_mut(len);
+        words.fill(0);
         let mut doc = filter.doc_id();
-        if doc < inner_max {
-            if doc < inner_min {
-                doc = filter.advance(inner_min)?;
+        if doc < inner_max && !filter.fill_filter_bits(start, inner_max, words)? {
+            if doc < start {
+                doc = filter.advance(start)?;
             }
             // `DocIdSetIterator.intoBitSet`'s default loop, or
             // `TwoPhaseIterator.intoBitSet`'s: only the approximation's
@@ -2566,24 +2505,26 @@ impl MaxScore {
                 }
             }
         }
-        // Dropping documents before they are scored pays when the filter is
-        // sparse in this window; for a dense one the per-document test costs
-        // more than the scores it saves, so the window is checked after.
+        // Compact postings before BM25 on mixed windows. This also avoids
+        // a hard-to-predict visibility branch during score accumulation.
+        // Near full visibility keep the contiguous scoring batches.
         self.window_scores.begin(&mut self.window_matches);
-        let sparse = bits
+        let mask_first = bits
             .words(len)
             .iter()
             .map(|w| w.count_ones() as usize)
             .sum::<usize>()
-            .saturating_mul(8)
-            < len;
+            .saturating_mul(4)
+            <= len.saturating_mul(3);
         loop {
             let (top, top_doc) = self.top();
             if top_doc >= inner_max {
                 break;
             }
-            loop {
-                if sparse {
+            // A nonempty batch can exhaust this leg's window. Avoid
+            // asking every such leg for a final empty batch.
+            while legs[top].doc_id() < inner_max {
+                if mask_first {
                     legs[top].next_docs_and_scores_masked(
                         inner_max,
                         bits.words(len),
@@ -2598,7 +2539,7 @@ impl MaxScore {
                 }
                 for (&doc, &score) in self.single.docs.iter().zip(&self.single.scores) {
                     let i = (doc - inner_min) as usize;
-                    if !sparse && !mask_bit(bits.words(len), inner_min, doc) {
+                    if !mask_first && !mask_bit(bits.words(len), inner_min, doc) {
                         continue;
                     }
                     // FBS: `next_docs_and_scores_masked(inner_max, ..)` only returns docs
@@ -2689,6 +2630,10 @@ impl MaxScore {
         let n = legs.len();
         let first_window_lead = self.first_essential.min(n - 1);
         let mut window_max = NO_MORE_DOCS;
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for k in first_window_lead..n {
             let i = self.order[k];
             if filter_cost.is_some_and(|c| legs[i].leg_cost() < c) {

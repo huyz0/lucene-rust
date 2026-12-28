@@ -549,12 +549,19 @@ pub fn search_phrase_query_scored_with_stats<C: ScoringCollector>(
     // `BM25Similarity.idfExplain(TermStatistics[])` sums in a double and
     // casts once: an `f32` sum of three or more idfs can be an ulp off.
     let mut idf_acc = 0.0f64;
-    let mut term_doc_freqs = Vec::with_capacity(query.terms.len());
+    let mut states = Vec::with_capacity(query.terms.len());
+    let saved = global.map(|g| g.leaf_states(&query.field, fields));
     for term in &query.terms {
-        let Some(stats) = field_terms.try_seek_exact(term)? else {
+        let Some(state) = crate::scorer_term_state(
+            field_terms,
+            saved.as_ref().and_then(|lookup| lookup(term)),
+            term,
+        )?
+        else {
             return Ok(());
         };
-        term_doc_freqs.push(stats.doc_freq);
+        let stats = state.stats;
+        states.push(state);
         // Reader-wide statistics where the caller has them, exactly as the term
         // path does. A phrase's idf is the sum of its terms' idfs, so a
         // per-segment idf here is wrong in the same way and for the same
@@ -575,13 +582,11 @@ pub fn search_phrase_query_scored_with_stats<C: ScoringCollector>(
     // (`docFreq == 1`, whose one posting lives in the term dictionary) keeps
     // the eager path below.
     if let Some(doc_in) = doc_in {
-        if term_doc_freqs.iter().all(|&df| df > 1) {
-            let mut cursors = Vec::with_capacity(query.terms.len());
-            for (term, &df) in query.terms.iter().zip(&term_doc_freqs) {
-                let Some(cursor) = field_terms.lazy_positions(term, doc_in, pos_in)? else {
-                    return Ok(());
-                };
-                cursors.push((cursor, df as i64));
+        if states.iter().all(|s| s.stats.doc_freq > 1) {
+            let mut cursors = Vec::with_capacity(states.len());
+            for state in states {
+                let cursor = field_terms.lazy_positions_for(&state, doc_in, pos_in)?;
+                cursors.push((cursor, i64::from(state.stats.doc_freq)));
             }
             let repeats = sloppy_phrase::PhraseRepeats::for_phrase(&query.terms);
             return phrase_scorer::score_phrase(

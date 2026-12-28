@@ -2,6 +2,7 @@
 
 mod changes;
 mod columns;
+mod rank;
 mod sorted;
 
 use std::collections::{HashMap, HashSet};
@@ -12,13 +13,14 @@ use lucene_codecs::field_infos::FieldInfos;
 use lucene_index::index_writer::{DocumentVector, VectorValue};
 use lucene_search::field_norms::{avg_field_length, FieldNorms};
 use lucene_search::index_searcher::{IndexSearcher, SegmentNorms, StatisticsSource};
-use lucene_search::knn_search::{knn_top_hits_by_segment, KnnTarget};
+use lucene_search::knn_search::{knn_top_hits_by_segment_with, KnnTarget, Probes};
 use lucene_search::live_segment::LiveInputs;
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::points_query::PointsInput;
 use lucene_search::query::{BooleanQuery, Clause};
-use lucene_search::similarities::{CollectionStatistics, TermStatistics};
+use lucene_search::similarities::{CollectionStatistics, Similarity, TermStatistics};
 use lucene_search::top_docs::TopDocs;
+use lucene_search::vector_query::filter_bitsets;
 use lucene_search::{ScoreMode, ScoringCollector};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -30,6 +32,7 @@ use crate::sealed::{self, Sealed};
 use crate::versions::{Mask, Totals};
 use crate::{Error, Result, Ts};
 pub use columns::ColumnSegment;
+pub use rank::Counts;
 pub use sorted::SortKey;
 
 /// A match: the caller's key, and its score.
@@ -63,18 +66,45 @@ pub struct Snapshot {
     parts: Vec<Part>,
 }
 
-/// Matching documents as a bit set.
-struct Bits(FixedBitSet);
+/// Matching documents by number, up to one more than `most`.
+struct Few {
+    docs: Vec<u32>,
+    most: usize,
+}
 
-impl ScoringCollector for Bits {
+impl Few {
+    fn has_more(&self) -> bool {
+        self.docs.len() > self.most
+    }
+}
+
+impl ScoringCollector for Few {
     fn collect(&mut self, doc_id: i32, _score: f32) {
-        if let Some(d) = usize::try_from(doc_id).ok().filter(|d| *d < self.0.len()) {
-            self.0.set(d);
+        if !self.has_more() {
+            self.docs.extend(u32::try_from(doc_id));
         }
     }
 
+    fn collect_many(&mut self, docs: &[i32], _scores: &[f32], doc_base: i32) -> usize {
+        for &doc in docs {
+            self.collect(doc_base.saturating_add(doc), 0.0);
+        }
+        docs.len()
+    }
+
+    /// No document scores as much: once there are too many, the rest need
+    /// not be found.
+    fn min_competitive_score(&self) -> Option<f32> {
+        self.has_more().then_some(f32::MAX)
+    }
+
+    fn constant_score_hits_needed(&self) -> Option<u64> {
+        let left = self.most.saturating_add(1).saturating_sub(self.docs.len());
+        u64::try_from(left).ok()
+    }
+
     fn score_mode(&self) -> ScoreMode {
-        ScoreMode::CompleteNoScores
+        ScoreMode::TopDocs
     }
 }
 
@@ -163,7 +193,7 @@ impl Snapshot {
 
     /// The best `n` documents by number.
     fn best(&self, query: &BooleanQuery, n: usize) -> Result<TopDocs> {
-        self.searching(query, |searcher, exact| {
+        self.searching(query, None, |searcher, exact| {
             Ok(match exact {
                 Some(exact) => searcher.search_with_statistics(query, n, exact)?,
                 None => searcher.search(query, n)?,
@@ -176,15 +206,49 @@ impl Snapshot {
     /// # Errors
     /// As [`Self::search`].
     pub fn count(&self, query: &BooleanQuery) -> Result<u64> {
-        self.searching(query, |searcher, _| Ok(searcher.count(query)?))
+        self.searching(query, None, |searcher, _| Ok(searcher.count(query)?))
+    }
+
+    /// Gives `each` the key of every document that `query` matches, in no
+    /// order, without scoring any: cheaper than [`Self::search`] where all of
+    /// them are wanted. False once there are more than `most`, when it was
+    /// given only some. Commits may wait while `each` runs, so it is to be
+    /// short, and to ask nothing of the index.
+    ///
+    /// # Errors
+    /// As [`Self::search`].
+    pub fn keys(
+        &self,
+        query: &BooleanQuery,
+        most: usize,
+        mut each: impl FnMut(&[u8]),
+    ) -> Result<bool> {
+        let clause = Clause::Boolean(Box::new(query.clone()));
+        let request = Request::new(&self.schema, &clause)?;
+        let mut left = most;
+        for part in self.parts.iter().filter(|p| p.mask.visible > 0) {
+            let few = Few {
+                docs: Vec::new(),
+                most: left,
+            };
+            let few = collect(&self.schema, part, &part.mask, &clause, &request, few)?;
+            if few.has_more() {
+                return Ok(false);
+            }
+            left = left.saturating_sub(few.docs.len());
+            part.keys(&few.docs, &mut each)?;
+        }
+        Ok(true)
     }
 
     /// Runs `f` over every part that has a visible document, scored on one
     /// scale: with statistics the segments do not hold themselves when a
-    /// buffer is among them.
+    /// buffer is among them. A `similarity` scores by them in place of the
+    /// default one, looking at every match.
     fn searching<R>(
         &self,
         query: &BooleanQuery,
+        similarity: Option<&dyn Similarity>,
         f: impl FnOnce(&IndexSearcher<'_, '_>, Option<&Exact>) -> Result<R>,
     ) -> Result<R> {
         let request = Request::new(&self.schema, &Clause::Boolean(Box::new(query.clone())))?;
@@ -279,16 +343,17 @@ impl Snapshot {
             }
         }
         let norms: Vec<SegmentNorms<'_, '_>> = norms.iter().map(Some).collect();
-        let searcher = IndexSearcher::new(&segments, &norms)?;
-        if live.iter().all(Vec::is_empty) {
-            return f(&searcher, None);
-        }
-        let exact = Exact {
+        let exact = live.iter().any(|v| !v.is_empty()).then(|| Exact {
             hidden: chunks::hidden(&terms, live.iter().flatten()),
             terms,
             totals: statistics,
-        };
-        f(&searcher, Some(&exact))
+        });
+        let mut searcher = IndexSearcher::new(&segments, &norms)?;
+        if let Some(similarity) = similarity {
+            searcher.set_similarity(similarity);
+            searcher.set_statistics(exact.as_ref().map(|e| e as &dyn StatisticsSource));
+        }
+        f(&searcher, exact.as_ref())
     }
 
     /// Each buffer's postings for `request`, none for the other parts.
@@ -370,6 +435,27 @@ impl Snapshot {
         probes: usize,
         filter: Option<&Clause>,
     ) -> Result<Vec<Hit>> {
+        let probes = match probes {
+            0 => Probes::Auto,
+            n => Probes::Fixed(n),
+        };
+        self.knn_with(field, target, k, candidates, probes, filter)
+    }
+
+    /// [`Self::knn`] with more ways to say how many clusters to read:
+    /// [`Probes::Growing`] reads until more bring next to nothing nearer.
+    ///
+    /// # Errors
+    /// As [`Self::knn`].
+    pub fn knn_with(
+        &self,
+        field: &str,
+        target: &KnnTarget,
+        k: usize,
+        candidates: usize,
+        probes: Probes,
+        filter: Option<&Clause>,
+    ) -> Result<Vec<Hit>> {
         // Checked as a document's vector is.
         self.schema.check(&Document {
             vectors: vec![DocumentVector {
@@ -444,7 +530,7 @@ impl Snapshot {
         target: &KnnTarget,
         k: usize,
         candidates: usize,
-        probes: usize,
+        probes: Probes,
         filter: Option<&Clause>,
         points: bool,
     ) -> Result<Vec<(f32, i32)>> {
@@ -470,7 +556,7 @@ impl Snapshot {
         }
         let candidates = candidates.max(k);
         let found =
-            knn_top_hits_by_segment(&segments, field, target, k, candidates, filter, probes)?;
+            knn_top_hits_by_segment_with(&segments, field, target, k, candidates, filter, probes)?;
         Ok(found.iter().map(|h| (h.score, h.doc_id)).collect())
     }
 }
@@ -483,6 +569,44 @@ fn matching(
     clause: &Clause,
     request: &Request,
 ) -> Result<FixedBitSet> {
+    let mut found = FixedBitSet::new(mask.len);
+    opened(schema, part, mask, request, |segments| {
+        for (seg, mut bits) in segments.iter().zip(filter_bitsets(segments, clause)?) {
+            if let Some(live) = seg.live_docs {
+                bits.and(live);
+            }
+            let at = usize::try_from(seg.doc_base).unwrap_or(usize::MAX);
+            let len = bits.len().min(mask.len.saturating_sub(at));
+            FixedBitSet::or_range(&bits, 0, &mut found, at, len);
+        }
+        Ok(())
+    })?;
+    Ok(found)
+}
+
+/// `found` with those documents.
+fn collect<C: ScoringCollector>(
+    schema: &Schema,
+    part: &Part,
+    mask: &Mask,
+    clause: &Clause,
+    request: &Request,
+    found: C,
+) -> Result<C> {
+    opened(schema, part, mask, request, |segments| {
+        matched(segments, clause, found)
+    })
+}
+
+/// Runs `f` over the segments of `part`, as far as `mask` shows it, opened
+/// for `request`.
+fn opened<R>(
+    schema: &Schema,
+    part: &Part,
+    mask: &Mask,
+    request: &Request,
+    f: impl FnOnce(&[OpenSegment<'_>]) -> Result<R>,
+) -> Result<R> {
     match &part.source {
         Source::Buffer(b) => {
             let terms = chunks::terms(request);
@@ -495,7 +619,7 @@ fn matching(
                 .iter()
                 .zip(&inputs)
                 .map(|(v, inputs)| v.segment(inputs, 0));
-            matched(&segments.collect::<Vec<_>>(), mask.len, clause)
+            f(&segments.collect::<Vec<_>>())
         }
         Source::Sealed(s) => {
             let mut opened = s.reader.open_segments()?;
@@ -507,19 +631,22 @@ fn matching(
                 live_docs: Some(&*mask.bits),
                 ..segment
             });
-            matched(&segments.collect::<Vec<_>>(), mask.len, clause)
+            f(&segments.collect::<Vec<_>>())
         }
     }
 }
 
-/// The documents of `segments`, `len` in all, that `clause` matches.
-fn matched(segments: &[OpenSegment<'_>], len: usize, clause: &Clause) -> Result<FixedBitSet> {
+/// `found` with the documents of `segments` that `clause` matches.
+fn matched<C: ScoringCollector>(
+    segments: &[OpenSegment<'_>],
+    clause: &Clause,
+    mut found: C,
+) -> Result<C> {
     let mut query = BooleanQuery::new();
     query.filter.push(clause.clone());
-    let mut bits = Bits(FixedBitSet::new(len));
     let norms = vec![None; segments.len()];
-    IndexSearcher::new(segments, &norms)?.search_collector(&query, &mut bits)?;
-    Ok(bits.0)
+    IndexSearcher::new(segments, &norms)?.search_collector(&query, &mut found)?;
+    Ok(found)
 }
 
 /// The opened files of a run, which its [`OpenSegment`] borrows.
@@ -640,6 +767,19 @@ impl Part {
                 .ok()
                 .and_then(|d| b.key(d))
                 .ok_or_else(|| Error::Corrupt("a hit past the buffer".into())),
+        }
+    }
+
+    fn keys(&self, docs: &[u32], each: &mut dyn FnMut(&[u8])) -> Result<()> {
+        match &self.source {
+            Source::Sealed(s) => docs.iter().try_for_each(|&doc| {
+                each(s.key(doc)?);
+                Ok(())
+            }),
+            Source::Buffer(b) => match b.keys(docs, each) {
+                true => Ok(()),
+                false => Err(Error::Corrupt("a hit past the buffer".into())),
+            },
         }
     }
 

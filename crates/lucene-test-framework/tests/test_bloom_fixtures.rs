@@ -58,7 +58,9 @@ fn java_adapter_reads_and_writes_every_byte_including_saturated_filters() {
             let row: Vec<_> = line.split('\t').collect();
             let term: Vec<_> = row[0]
                 .as_bytes()
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|h| u8::from_str_radix(std::str::from_utf8(h).unwrap(), 16).unwrap())
                 .collect();
             let (next, stats) = walk.try_next().unwrap().unwrap();

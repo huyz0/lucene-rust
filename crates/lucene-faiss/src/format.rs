@@ -391,8 +391,10 @@ impl<'a> Reader<'a> {
         let n = self.count(8)?;
         Ok(self
             .take(n * 8)?
-            .chunks_exact(8)
-            .map(|c| f64::from_le_bytes(c.try_into().unwrap_or_default()))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|c| f64::from_le_bytes(*c))
             .collect())
     }
 
@@ -400,8 +402,10 @@ impl<'a> Reader<'a> {
         let n = self.count(4)?;
         Ok(self
             .take(n * 4)?
-            .chunks_exact(4)
-            .map(|c| i32::from_le_bytes(c.try_into().unwrap_or_default()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| i32::from_le_bytes(*c))
             .collect())
     }
 
@@ -409,8 +413,10 @@ impl<'a> Reader<'a> {
         let n = self.count(8)?;
         Ok(self
             .take(n * 8)?
-            .chunks_exact(8)
-            .map(|c| u64::from_le_bytes(c.try_into().unwrap_or_default()))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|c| u64::from_le_bytes(*c))
             .collect())
     }
 
@@ -418,8 +424,10 @@ impl<'a> Reader<'a> {
         let n = self.count(8)?;
         Ok(self
             .take(n * 8)?
-            .chunks_exact(8)
-            .map(|c| i64::from_le_bytes(c.try_into().unwrap_or_default()))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|c| i64::from_le_bytes(*c))
             .collect())
     }
 
@@ -430,8 +438,10 @@ impl<'a> Reader<'a> {
         };
         Ok(self
             .take(bytes)?
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes(c.try_into().unwrap_or_default()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
             .collect())
     }
 }
@@ -641,8 +651,10 @@ fn read_index_at(r: &mut Reader<'_>, depth: u32) -> Result<Index> {
                 .map(|(ids, bytes)| InvList {
                     ids,
                     codes: bytes
-                        .chunks_exact(4)
-                        .map(|c| f32::from_le_bytes(c.try_into().unwrap_or_default()))
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|c| f32::from_le_bytes(*c))
                         .collect(),
                 })
                 .collect::<Vec<_>>();
@@ -806,7 +818,7 @@ fn read_invlists<'a>(
                 return corrupt("sparse inverted list sizes");
             }
             let mut sizes = vec![0u64; nlist];
-            for pair in pairs.chunks_exact(2) {
+            for pair in pairs.as_chunks::<2>().0 {
                 let Some(slot) = usize::try_from(pair[0]).ok().and_then(|l| sizes.get_mut(l))
                 else {
                     return corrupt("sparse inverted list number");
@@ -835,8 +847,10 @@ fn read_invlists<'a>(
             return corrupt("inverted list ids overrun the index");
         }
         let ids = id_bytes
-            .chunks_exact(8)
-            .map(|c| i64::from_le_bytes(c.try_into().unwrap_or_default()))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|c| i64::from_le_bytes(*c))
             .collect();
         lists.push((ids, codes));
     }

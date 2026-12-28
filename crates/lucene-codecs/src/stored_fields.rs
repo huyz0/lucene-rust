@@ -3606,8 +3606,8 @@ fn read_packed_ints<const BPV: usize>(
     input.skip(packed.len())?;
     let mut words = [0u64; 64];
     for block in packed.chunks_exact(block_bytes) {
-        for (w, b) in words.iter_mut().zip(block.chunks_exact(8)) {
-            *w = u64::from_le_bytes(b.try_into().expect("chunks_exact(8)"));
+        for (w, b) in words.iter_mut().zip(block.as_chunks::<8>().0) {
+            *w = u64::from_le_bytes(*b);
         }
         for lane in 0..values_per_word {
             let shift = (values_per_word - 1 - lane) * BPV;

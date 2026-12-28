@@ -28,6 +28,32 @@ use crate::Result;
 /// `AbstractMultiTermQueryConstantScoreWrapper.BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD`.
 pub(crate) const BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD: usize = 16;
 
+#[cfg(test)]
+thread_local! {
+    /// How many expanded terms the last [`dense_term_alone`] kept.
+    pub(crate) static STREAMED_TERMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// `MultiTermQueryConstantScoreBlendedWrapper`'s rule: a term whose `docFreq`
+/// is the field's `docCount` matches every document any other term can, so
+/// it runs alone; `total_doc_freq` becomes its `docFreq`.
+pub(crate) fn dense_term_alone(
+    terms: &mut Vec<(Vec<u8>, SeekedTerm)>,
+    total_doc_freq: &mut i64,
+    doc_count: i32,
+) {
+    if let Some(i) = terms
+        .iter()
+        .position(|(_, s)| s.stats.doc_freq == doc_count)
+    {
+        let dense = terms.swap_remove(i);
+        *total_doc_freq = i64::from(dense.1.stats.doc_freq);
+        *terms = vec![dense];
+    }
+    #[cfg(test)]
+    STREAMED_TERMS.with(|c| c.set(terms.len()));
+}
+
 /// The scorer for a multi-term `clause`: `Ok(None)` when it is not one this
 /// takes (the caller resolves it up front), `Ok(Some(None))` when it matches
 /// nothing in this segment.
@@ -72,7 +98,7 @@ pub(crate) fn multi_term<'a>(
             None => None,
         },
         _ => {
-            let Some((field, terms, _)) = crate::expanded_terms(ctx.fields, clause)? else {
+            let Some((field, terms, _)) = crate::expanded_terms(ctx.fields, clause, true)? else {
                 // The field is not in this segment.
                 return Ok(Some(None));
             };
@@ -595,18 +621,22 @@ impl Scorer for TermUnion<'_> {
     }
 
     fn next_doc(&mut self) -> Result<i32> {
-        let cur = self.doc;
-        for leg in self.legs.iter_mut() {
-            if leg.doc_id() <= cur {
-                leg.next_doc()?;
-            }
+        // The winning legs already return their next document. Fold the
+        // minimum into this pass so a term union visits each leg just once.
+        let mut next = NO_MORE_DOCS;
+        for leg in &mut self.legs {
+            let doc = leg.doc_id();
+            next = next.min(if doc <= self.doc {
+                leg.next_doc()?
+            } else {
+                doc
+            });
         }
-        if let Some(b) = self.bits.as_mut() {
-            if b.doc_id() <= cur {
-                b.next_doc()?;
-            }
+        if let Some(b) = &mut self.bits {
+            let doc = b.doc_id();
+            next = next.min(if doc <= self.doc { b.next_doc()? } else { doc });
         }
-        self.doc = self.min_doc();
+        self.doc = next;
         Ok(self.doc)
     }
 
@@ -638,9 +668,285 @@ impl Scorer for TermUnion<'_> {
     }
 }
 
+/// Every doc of every term, as `max_doc` bits (deleted docs included).
+#[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+pub(crate) fn union_words(
+    field_terms: &lucene_codecs::blocktree::FieldTerms,
+    terms: &[(Vec<u8>, SeekedTerm)],
+    doc_in: &lucene_codecs::postings::DocInput<'_>,
+    max_doc: i32,
+) -> Result<Vec<u64>> {
+    let pe = |e| -> crate::Error { lucene_codecs::blocktree::Error::Postings(e).into() };
+    let nwords = (max_doc as usize).div_ceil(64);
+    let mut words = vec![0u64; nwords];
+    let end = (nwords * 64).min(i32::MAX as usize) as i32;
+    let mut reuse = None;
+    for (term, seeked) in terms {
+        if let Some(doc) = seeked.singleton_doc() {
+            if let Some(w) = words.get_mut(doc as usize >> 6) {
+                *w |= 1u64 << (doc & 63);
+            }
+            continue;
+        }
+        if seeked.stats.doc_freq <= 1 {
+            if let Some(postings) =
+                field_terms.postings_with_flags(term, Some(doc_in), PostingsFlags::DocsOnly)?
+            {
+                for &doc in &postings.docs {
+                    if let Some(w) = words.get_mut(doc as usize >> 6) {
+                        *w |= 1u64 << (doc & 63);
+                    }
+                }
+            }
+            continue;
+        }
+        let cursor =
+            field_terms.reuse_postings_for(seeked, doc_in, PostingsFlags::DocsOnly, &mut reuse)?;
+        cursor.next_doc().map_err(pe)?;
+        cursor.into_window(0, end, &mut words).map_err(pe)?;
+    }
+    Ok(words)
+}
+
+/// The sparse counterpart to [`bitset_constant_score_union`]. The
+/// sum of posting counts fits in less space than a segment-sized bit set.
+pub(crate) fn sparse_constant_score_union<C: crate::collector::ScoringCollector>(
+    field: &lucene_codecs::blocktree::FieldTerms,
+    terms: &[(Vec<u8>, SeekedTerm)],
+    input: &lucene_codecs::postings::DocInput<'_>,
+    live_docs: Option<&FixedBitSet>,
+    collector: &mut C,
+) -> Result<bool> {
+    let mut docs = Vec::new();
+    let mut reuse = None;
+    for (_, state) in terms {
+        if let Some(doc) = state.singleton_doc() {
+            docs.push(doc);
+            continue;
+        }
+        let cursor = field.reuse_postings_for(state, input, PostingsFlags::DocsOnly, &mut reuse)?;
+        loop {
+            let doc = cursor.next_doc()?;
+            if doc == NO_MORE_DOCS {
+                break;
+            }
+            docs.push(doc);
+        }
+    }
+    lucene_util::doc_id_sort::sort_dedup_doc_ids(&mut docs);
+    for doc in docs {
+        if live_docs.is_none_or(|bits| bits.get_doc(doc)) {
+            collector.collect(doc, 1.0);
+        }
+    }
+    Ok(true)
+}
+
+/// `MultiTermQueryConstantScoreBlendedWrapper` past 16 terms, for a
+/// collector that stops after a fixed number of constant-scored hits (the
+/// `totalHits` threshold): the 16 terms with the highest `docFreq` stay lazy
+/// iterators and every other term's postings are ORed into one segment-sized
+/// bit set (`DocIdSetBuilder`). The union then runs a window of doc ids at a
+/// time in doc-id order at `1.0` until the collector can take no more, so a
+/// frequent term is read only as far as the hits it takes reach, not to the
+/// end of its postings; the hits the collector only has to count are counted
+/// by popcount.
+#[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>(
+    field_terms: &lucene_codecs::blocktree::FieldTerms,
+    terms: &[(Vec<u8>, SeekedTerm)],
+    total_doc_freq: i64,
+    doc_in: &lucene_codecs::postings::DocInput<'_>,
+    live_docs: Option<&FixedBitSet>,
+    max_doc: i32,
+    collector: &mut C,
+) -> Result<bool> {
+    // An exhaustive count (`TotalHitCountCollector`) reads every posting
+    // anyway: one set of every term, by popcount, as `DocIdStream.count()`.
+    // Even with a finite threshold, no posting can be skipped if the
+    // sum of the term frequencies cannot fill the collector.
+    if collector.score_mode().is_exhaustive()
+        || collector
+            .constant_score_hits_needed()
+            .is_some_and(|n| total_doc_freq as u64 <= n)
+    {
+        let mut words = union_words(field_terms, terms, doc_in, max_doc)?;
+        if let Some(live) = live_docs {
+            crate::small_union::retain_live(&mut words, live, 0);
+        }
+        let mut remaining: u64 = words.iter().map(|w| u64::from(w.count_ones())).sum();
+        if collector.add_hits(remaining) {
+            return Ok(true);
+        }
+        for (i, mut word) in words.into_iter().enumerate() {
+            while word != 0 {
+                if collector.count_losing_hits(remaining, 1.0) {
+                    return Ok(true);
+                }
+                collector.collect((i * 64) as i32 + word.trailing_zeros() as i32, 1.0);
+                word &= word - 1;
+                remaining -= 1;
+            }
+        }
+        return Ok(true);
+    }
+    let pe = |e| -> crate::Error { lucene_codecs::blocktree::Error::Postings(e).into() };
+    let nwords = (max_doc as usize).div_ceil(64);
+    let mut words = vec![0u64; nwords];
+    let end = (nwords * 64).min(i32::MAX as usize) as i32;
+    // The terms kept as iterators: the highest `docFreq`s, as the blended
+    // wrapper's queue keeps them.
+    let mut by_freq: Vec<usize> = (0..terms.len()).collect();
+    // Only membership in the leading group matters. Preserve the
+    // previous stable tie order without sorting the long tail.
+    if by_freq.len() > BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD {
+        by_freq.select_nth_unstable_by_key(BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD, |&i| {
+            (std::cmp::Reverse(terms[i].1.stats.doc_freq), i)
+        });
+    }
+    let mut lazy = vec![false; terms.len()];
+    for &i in by_freq.iter().take(BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD) {
+        lazy[i] = terms[i].1.singleton_doc().is_none() && terms[i].1.stats.doc_freq > 1;
+    }
+    let mut cursors = Vec::new();
+    let mut heads = Vec::new();
+    let mut reuse = None;
+    for ((term, seeked), lazy) in terms.iter().zip(lazy) {
+        if lazy {
+            let mut c = field_terms.lazy_postings_for(seeked, doc_in, PostingsFlags::DocsOnly)?;
+            heads.push(c.next_doc().map_err(pe)?);
+            cursors.push(c);
+            continue;
+        }
+        if let Some(doc) = seeked.singleton_doc() {
+            if let Some(w) = words.get_mut(doc as usize >> 6) {
+                *w |= 1u64 << (doc & 63);
+            }
+            continue;
+        }
+        if seeked.stats.doc_freq <= 1 {
+            if let Some(postings) =
+                field_terms.postings_with_flags(term, Some(doc_in), PostingsFlags::DocsOnly)?
+            {
+                for &doc in &postings.docs {
+                    if let Some(w) = words.get_mut(doc as usize >> 6) {
+                        *w |= 1u64 << (doc & 63);
+                    }
+                }
+            }
+            continue;
+        }
+        let cursor =
+            field_terms.reuse_postings_for(seeked, doc_in, PostingsFlags::DocsOnly, &mut reuse)?;
+        cursor.next_doc().map_err(pe)?;
+        cursor.into_window(0, end, &mut words).map_err(pe)?;
+    }
+    // `BooleanScorer`'s window: the lazy terms are ORed into the bit set a
+    // window at a time, just before the window is collected.
+    const WINDOW_WORDS: usize = 64;
+    let mut wi = 0;
+    while wi < nwords {
+        let stop = (wi + WINDOW_WORDS).min(nwords);
+        let (base, top) = ((wi * 64) as i32, (stop * 64).min(i32::MAX as usize) as i32);
+        for (c, head) in cursors.iter_mut().zip(heads.iter_mut()) {
+            if *head < top {
+                *head = c.into_window(base, top, &mut words[wi..stop]).map_err(pe)?;
+            }
+        }
+        if let Some(live) = live_docs {
+            crate::small_union::retain_live(&mut words[wi..stop], live, wi);
+        }
+        while wi < stop {
+            let need = collector.constant_score_hits_needed();
+            if need == Some(0) {
+                return Ok(true);
+            }
+            if let Some(need) = need {
+                let c = u64::from(words[wi].count_ones());
+                if c > 0
+                    && c <= need
+                    && collector.count_losing_hits(0, 1.0)
+                    && collector.count_losing_hits(c, 1.0)
+                {
+                    wi += 1;
+                    continue;
+                }
+            }
+            let mut bits = words[wi];
+            while bits != 0 {
+                let doc = (wi * 64) as i32 + bits.trailing_zeros() as i32;
+                bits &= bits - 1;
+                collector.collect(doc, 1.0);
+                if collector.pruning_threshold().is_some_and(|s| s >= 1.0) {
+                    return Ok(true);
+                }
+            }
+            wi += 1;
+        }
+    }
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A wide prefix at the `totalHits` threshold reads its frequent terms
+    /// only as far as the hits the collector takes: `blended` keeps the 16
+    /// highest `docFreq`s lazy, as Lucene does, where ORing every posting
+    /// first read a term in every document to its end (eventdata at 5M rows,
+    /// 1.7 ms against Lucene's 0.28).
+    #[test]
+    fn a_wide_prefix_at_the_hit_threshold_reads_a_frequent_term_only_to_its_hits() {
+        use crate::directory_reader::DirectoryReader;
+        use crate::query::PrefixQuery;
+        use lucene_codecs::postings::test_only_block_decode_counter as decodes;
+        use lucene_index::document::{Document, Store, TextField};
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+
+        const DOCS: usize = 100_000;
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        {
+            let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            w.set_ram_buffer_size_mb(1024.0).unwrap();
+            for i in 0..DOCS {
+                // One term in every document, and 40 terms of 2-3 documents.
+                let body = format!("pall p{} other", i % 40_000);
+                let mut d = Document::new();
+                d.add(TextField::new("body", body, Store::No));
+                w.add_fields_document(&d).unwrap();
+            }
+            w.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let mut segs = opened.as_open_segments();
+        assert_eq!(segs.len(), 1);
+        for s in &mut segs {
+            s.cache = None;
+        }
+        let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+        let norms: Vec<_> = norms.iter().map(Some).collect();
+        let q = BooleanQuery {
+            must: vec![Clause::Prefix(PrefixQuery::new("body", "p"))],
+            ..Default::default()
+        };
+        decodes::reset();
+        let (hits, total) =
+            crate::multi_segment::search_boolean_query_multi_segment_maxscore_counting(
+                &segs, &q, &norms, 10, 10_000,
+            )
+            .unwrap();
+        let read = decodes::count();
+        assert_eq!(
+            hits.iter().map(|h| h.doc_id).collect::<Vec<_>>(),
+            (0..10).collect::<Vec<_>>()
+        );
+        assert!(total.value > 10_000, "{total:?}");
+        // `pall` alone is 391 blocks; the 10,001 hits it takes are 40.
+        assert!(read < 120, "{read} blocks decoded");
+    }
 
     /// The queue is Lucene's: it keeps 16 terms of the highest `docFreq`s,
     /// an incoming tie replacing the heap top, and hands back every other

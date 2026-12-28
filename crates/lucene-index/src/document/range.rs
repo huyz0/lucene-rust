@@ -464,13 +464,25 @@ fn never_nan<T>(_: T) -> bool {
 
 numeric_range!(
     /// `IntRange`: an `int` box of 1..=4 dimensions.
-    IntRange, IntRangeDocValuesField, i32, 4, "IntRange", never_nan,
-    int_to_sortable_bytes, sortable_bytes_to_int
+    IntRange,
+    IntRangeDocValuesField,
+    i32,
+    4,
+    "IntRange",
+    never_nan,
+    int_to_sortable_bytes,
+    sortable_bytes_to_int
 );
 numeric_range!(
     /// `LongRange`: a `long` box of 1..=4 dimensions.
-    LongRange, LongRangeDocValuesField, i64, 8, "LongRange", never_nan,
-    long_to_sortable_bytes, sortable_bytes_to_long
+    LongRange,
+    LongRangeDocValuesField,
+    i64,
+    8,
+    "LongRange",
+    never_nan,
+    long_to_sortable_bytes,
+    sortable_bytes_to_long
 );
 numeric_range!(
     /// `FloatRange`: a `float` box of 1..=4 dimensions.

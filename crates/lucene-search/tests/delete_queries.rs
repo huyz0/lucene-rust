@@ -158,3 +158,30 @@ fn delete_committed_and_buffered_matches_only_before_the_cutoff() {
         assert_eq!(live, expected, "{name}");
     }
 }
+
+/// Two ranges that each hold every document of a segment delete all of them,
+/// and of the others only those in both.
+#[test]
+fn ranges_that_cover_a_segment_delete_it() {
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let version = LuceneVersion {
+        major: 10,
+        minor: 6,
+        bugfix: 1,
+    };
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
+    for (id, points) in [("a", [1, 2, 3]), ("b", [2, 3, 4])] {
+        for p in points {
+            let mut d = Document::new();
+            d.add(StringField::new("id", format!("{id}{p}"), Store::Yes));
+            d.add(LongPoint::new("p", &[p]).unwrap());
+            w.add_fields_document(&d).unwrap();
+        }
+        w.commit().unwrap();
+    }
+    let ranges = [(0, 3), (1, 9)].map(|(lo, hi)| PointsRangeQuery::new("p", lo, hi));
+    let query = boolean(BooleanQuery::new().with_filter(ranges));
+    w.delete_documents_by_query(&[query]).unwrap();
+    w.commit().unwrap();
+    assert_eq!(DirectoryReader::open(&dir).unwrap().num_docs(), 1);
+}

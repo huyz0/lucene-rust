@@ -25,6 +25,10 @@ impl FxHasher {
 impl Hasher for FxHasher {
     #[inline]
     fn write(&mut self, bytes: &[u8]) {
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let mut chunks = bytes.chunks_exact(8);
         for c in &mut chunks {
             let mut w = [0u8; 8];
@@ -100,6 +104,10 @@ pub mod avalanche {
         }
 
         fn write(&mut self, bytes: &[u8]) {
+            #[expect(
+                clippy::chunks_exact_to_as_chunks,
+                reason = "Keep the iterator and its remainder together."
+            )]
             let mut chunks = bytes.chunks_exact(8);
             for c in &mut chunks {
                 let mut w = [0u8; 8];

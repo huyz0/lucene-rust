@@ -91,5 +91,46 @@ class StorageChecks(unittest.TestCase):
                 validate(path)
 
 
+class DockerCacheChecks(unittest.TestCase):
+    def test_evict_only_detached_managed_targets(self):
+        cache = runpy.run_path(str(SCRIPTS / "docker-cache.py"))
+        def volume(i, size, links="0", label=cache["LABEL"]):
+            return dict(Name=f"lucene-rust-target-{i:012x}", Size=size, Links=links, Labels=label)
+        active = volume(1, "3GB")
+        rows = [active, volume(2, "500MB"), volume(3, "4GB", "1"),
+                volume(4, "5GB", label=""), volume(5, "1.5GB"),
+                dict(volume(6, "100GB"), Name="lucene-rust-corpus")]
+        total, unused = cache["candidates"](rows, active["Name"], 13 * 10**9)
+        self.assertEqual(total, 14 * 10**9)
+        self.assertEqual([name for _, name in unused], [rows[4]["Name"], rows[1]["Name"]])
+        self.assertFalse(cache["candidates"](rows, active["Name"], total)[1])
+
+    def test_cargo_build_layout(self):
+        base = Path(os.environ.get("CARGO_TARGET_DIR", SCRIPTS.parent / "target")).resolve()
+        base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as root:
+            target = Path(root)
+            # Force pressure on tiny fixtures without allocating gigabytes.
+            mock = target / "du"
+            mock.write_text("#!/bin/sh\necho 2097152\n")
+            mock.chmod(0o755)
+            package = target / "debug/build/example"
+            for name in ["a" * 16, "b" * 16, "c" * 16, "unrelated"]:
+                out = package / name / "out"
+                out.mkdir(parents=True)
+                if not name.startswith("c"):
+                    os.utime(out, (1, 1))
+            coverage = target / "llvm-cov-target"
+            coverage.mkdir()
+            env = dict(os.environ, PATH=f"{target}:{os.environ['PATH']}",
+                       CARGO_TARGET_DIR=root, TARGET_MAX_GB="1", PREFLIGHT="1")
+            subprocess.run(["bash", SCRIPTS / "preflight.sh", "after-coverage"],
+                           env=env, check=True)
+            self.assertFalse((package / ("a" * 16)).exists())
+            self.assertTrue((package / ("c" * 16)).exists())
+            self.assertTrue((package / "unrelated").exists())
+            self.assertFalse(coverage.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

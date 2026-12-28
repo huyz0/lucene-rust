@@ -734,7 +734,15 @@ pub fn int4_dibit_dot_product(q: &[u8], d: &[u8]) -> i64 {
 pub fn xor_bit_count(a: &[u8], b: &[u8]) -> i32 {
     check_same(a.len(), b.len());
     let mut distance = 0i32;
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut ac = a.chunks_exact(8);
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut bc = b.chunks_exact(8);
     for (x, y) in (&mut ac).zip(&mut bc) {
         let x = u64::from_ne_bytes(x.try_into().expect("8 bytes"));

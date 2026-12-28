@@ -123,6 +123,7 @@ jobs:
             # The plugin links lucene-ffi, so every crate it builds counts.
             plugin:
               - *everything
+              - 'connectors/flight/src/main/java/**'
               - 'crates/**'
               - 'fixtures/**'
               - 'opensearch-plugin/**'
@@ -170,6 +171,8 @@ jobs:
         with:
           shared-key: gate
           save-if: false
+      - uses: ./.github/actions/setup-sccache
+        if: needs.changes.outputs.crates == 'true'
       - run: bash scripts/change-gate.sh native --base HEAD^1
 
   # ---------------------------------------------------------------------------
@@ -321,6 +324,7 @@ jobs:
             . -> target
             benchmarks/rust-runner -> target
           save-if: false
+      - uses: ./.github/actions/setup-sccache
       - uses: ./.github/actions/rust-static
 
   # ---------------------------------------------------------------------------
@@ -376,6 +380,7 @@ jobs:
             . -> target
             benchmarks/rust-runner -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
 
       - uses: taiki-e/install-action@v2
         with:
@@ -493,6 +498,7 @@ jobs:
         with:
           shared-key: gate
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
@@ -550,6 +556,7 @@ jobs:
         with:
           shared-key: release
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
@@ -577,6 +584,7 @@ jobs:
         with:
           shared-key: fips
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - name: Build and test with the FIPS module only
         run: scripts/build-fips.sh --test
       - name: The plugin's library with the FIPS module only
@@ -598,6 +606,7 @@ jobs:
         with:
           shared-key: js
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - name: The crate
         run: |
           export CARGO_TARGET_DIR=$PWD/target
@@ -689,6 +698,7 @@ jobs:
         with:
           shared-key: release
           save-if: false
+      - uses: ./.github/actions/setup-sccache
       - name: Every stemmer reproduces snowball-data's output.txt
         run: ./scripts/check-snowball-vocabulary.sh
       # The generated stemmers are exactly gen_snowball.sh's output over the
@@ -719,6 +729,7 @@ jobs:
         with:
           shared-key: write-path
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - uses: actions/cache@v4
         with:
           path: fixtures/.jars
@@ -749,6 +760,7 @@ jobs:
         with:
           shared-key: release
           save-if: false
+      - uses: ./.github/actions/setup-sccache
       # Only a subset of the fixture jars is needed here.
       - uses: actions/cache/restore@v4
         with:
@@ -804,6 +816,8 @@ jobs:
           cache-workspace-crates: false
           lookup-only: ${{ github.event_name == 'push' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
+        if: needs.changes.outputs.heavy == 'true' || steps.ffi-cache.outputs.cache-hit != 'true'
       # What opensearch-plugin/build.gradle's cargoBuild runs.
       - name: Build liblucene_ffi
         if: needs.changes.outputs.heavy == 'true' || steps.ffi-cache.outputs.cache-hit != 'true'
@@ -817,12 +831,44 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
+  # Main skips the heavy plugin jobs. Seed Java compilation independently
+  # of Cargo so Rust-only changes can reuse it across PRs and plugin jobs.
+  plugin-java-cache:
+    needs: changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.plugin == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: java-cache
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: &plugin-java-key plugin-java-8.14.3-jdk25-${{ hashFiles('opensearch-plugin/src/main/**/*.java', 'opensearch-plugin/src/optional/**/*.java', 'connectors/flight/src/main/**/*.java', 'opensearch-plugin/*.gradle', 'opensearch-plugin/gradle.properties', 'scripts/opensearch-dist.sh') }}
+      - uses: actions/setup-java@v5
+        if: steps.java-cache.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.java-cache.outputs.cache-hit != 'true'
+        with:
+          gradle-version: '8.14.3'
+          cache-disabled: true
+      - name: Warm Java compilation without building the native library
+        if: steps.java-cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/opensearch-dist.sh
+          gradle --no-daemon -p opensearch-plugin compileJava
+
+  # ---------------------------------------------------------------------------
   # The OpenSearch plugin, on the architectures it ships for. Builds the
   # plugin against the pinned OpenSearch image's own jars, runs the JVM-side
   # differential self test, installs it into a real 3.9.0 node, and runs the
   # query matrix (native vs Lucene), force-merge reader release, SIGKILL
   # recovery. The manual arm64 run also runs the REST YAML suites here.
-  # ---------------------------------------------------------------------------
   opensearch:
     name: opensearch plugin (${{ matrix.arch }})
     needs: [changes, ffi-lib]
@@ -848,10 +894,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: &plugin-java-cache
+          path: ~/.gradle/caches/build-cache-1
+          key: *plugin-java-key
+          restore-keys: plugin-java-8.14.3-jdk25-
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release
           save-if: false
+      - uses: ./.github/actions/setup-sccache
+        if: matrix.arch != 'x64'
       # The library the ffi-lib job built, instead of compiling it again here
       # (docs/ci.md). Gradle's cargoBuild is skipped when nativeLib is set.
       - uses: actions/download-artifact@v4
@@ -893,6 +946,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: *plugin-java-cache
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release
@@ -944,6 +999,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: *plugin-java-cache
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release
@@ -987,10 +1044,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: *plugin-java-cache
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: fips
           save-if: false
+      - uses: ./.github/actions/setup-sccache
       - name: The FIPS plugin's encrypted store, and its zip
         run: |
           scripts/opensearch-dist.sh
@@ -1021,6 +1081,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: *plugin-java-cache
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release
@@ -1060,6 +1122,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: *plugin-java-cache
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release
@@ -1119,6 +1183,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: *plugin-java-cache
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release
@@ -1163,6 +1229,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: *plugin-java-cache
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release
@@ -1301,6 +1369,7 @@ jobs:
       - opensearch-upgrade
       - fuzz
       - ffi-lib
+      - plugin-java-cache
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -1309,19 +1378,19 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key)\t\(.value.result)"'
-          # A selected Rust PR needs both independent jobs. Main and manual
+          # Selected Rust runs require the fuzz job, including cache warming on main.
+          # PRs also need the independent static job. Main and manual
           # runs execute the same static checks inside the coverage job.
           echo "$RESULTS" | jq -e '
             if .changes.outputs.rust == "true"
-            then (.["gate-x64"].result == "success" and
+            then (.["gate-x64"].result == "success" and .fuzz.result == "success" and
               (env.GITHUB_EVENT_NAME != "pull_request" or .["static-x64"].result == "success"))
             else true end' >/dev/null
-          # The selected Java oracles and fuzz suite must run, even if a job
+          # The selected Java oracles must run, even if a job
           # condition is changed independently of the path selector.
           echo "$RESULTS" | jq -e '
             if .changes.outputs.rust == "true" and .changes.outputs.heavy == "true"
-            then (.["write-path"].result == "success" and .["write-path-release"].result == "success"
-              and .fuzz.result == "success")
+            then (.["write-path"].result == "success" and .["write-path-release"].result == "success")
             else true end' >/dev/null
           # Both lifecycle jobs, the YAML matrix and both compatibility jobs must run when selected.
           echo "$RESULTS" | jq -e '

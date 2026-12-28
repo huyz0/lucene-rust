@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""Run native-first validation. Fast and affected runs provide feedback only."""
+import argparse
+import contextlib
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+REPORTS = ROOT / "target/smart-gate"
+selector = runpy.run_path(str(ROOT / "scripts/change-gate.py"))
+DOCKER = "scripts/docker-test.sh"
+ARM = "aarch64-unknown-linux-gnu"
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def configure():
+    # Shell startup files are not normally read by agents.
+    sdk = Path(os.environ.get("SDKMAN_DIR", Path.home() / ".sdkman"))
+    for line in (ROOT / ".sdkmanrc").read_text().splitlines():
+        name, version = line.split("=", 1)
+        home = sdk / "candidates" / name / version
+        if home.is_dir():
+            os.environ[name.upper() + "_HOME"] = str(home)
+            os.environ["PATH"] = f"{home}/bin:" + os.environ["PATH"]
+    cross = Path.home() / ".local/opt/lucene-cross/usr"
+    if not shutil.which("aarch64-linux-gnu-gcc") and (cross / "bin").is_dir():
+        os.environ["PATH"] = f"{cross}/bin:" + os.environ["PATH"]
+        libs = str(cross / "lib/x86_64-linux-gnu")
+        os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [libs, os.getenv("LD_LIBRARY_PATH")]))
+    local = ROOT / "target/lucene-10.6.1"
+    if local.is_dir():
+        os.environ.setdefault("LUCENE_JAVA_SRC", str(local.resolve()))
+    os.environ.setdefault("CARGO_BUILD_JOBS", "8")
+
+
+def impact(files, packages, downstream):
+    """Return None on unknown scope. Include optional, build and dev edges."""
+    owners = {Path(p["manifest_path"]).parent: p["name"] for p in packages}
+    selected = set()
+    for path in files:
+        folder = (ROOT / path).parent
+        crate = next((owners[d] for d in [folder, *folder.parents] if d in owners), None)
+        if not crate or not re.fullmatch(r"crates/[^/]+/(src|tests)/.+\.rs", path):
+            return None
+        selected.add(crate)
+    if downstream:
+        previous = set()
+        while selected != previous:
+            previous = selected.copy()
+            for package in packages:
+                if any(d["name"] in selected for d in package["dependencies"]):
+                    selected.add(package["name"])
+    return sorted(selected) or None
+
+
+def plan(tier, files, explicit):
+    if tier in ("selected", "fast", "affected") and not explicit:
+        checks = selector["select"](files)
+        if "tooling" in checks:
+            return "tooling", checks
+    if tier == "selected":
+        return ("full" if checks == ["full"] else tier), checks
+    if tier in ("fast", "affected"):
+        if explicit:
+            # Cargo validates explicit names. This deliberately scopes only feedback.
+            return tier, sorted(set(explicit))
+        if files and shutil.which("cargo"):
+            try:
+                packages = json.loads(output("cargo", "metadata", "--no-deps", "--locked",
+                                             "--format-version", "1"))["packages"]
+            except (subprocess.CalledProcessError, ValueError, KeyError):
+                return "full", []
+            targets = impact(files, packages, tier == "affected")
+            if targets:
+                return tier, targets
+        return "full", []
+    return tier, []
+
+
+def native_gaps(tier):
+    if platform.system() != "Linux" or "microsoft" in platform.release().lower():
+        return ["native requires Linux outside WSL"]
+    tools = ["cargo", "rustc", "cc", "java", "javac", "bash", "rustup"]
+    if tier == "full":
+        tools += ["cargo-llvm-cov", "rustfmt"]
+        if platform.machine() != "aarch64":
+            tools.append("aarch64-linux-gnu-gcc")
+    if tier in ("affected", "full"):
+        tools.append("cargo-clippy")
+    if tier == "perf":
+        tools += ["taskset"]
+    missing = [t for t in tools if not shutil.which(t)]
+    if missing:
+        return missing
+    try:
+        version = re.search(r'^channel = "([^"]+)"', (ROOT / "rust-toolchain.toml").read_text(), re.M)[1]
+        if output("rustc", "--version").split()[1] != version:
+            missing.append(f"rustc {version}")
+        if not output("javac", "-version").startswith("javac 21."):
+            missing.append("JDK 21")
+        if tier == "full":
+            if ARM not in output("rustup", "target", "list", "--installed").splitlines():
+                missing.append(ARM)
+            if "llvm-tools" not in output("rustup", "component", "list", "--installed"):
+                missing.append("llvm-tools")
+    except (OSError, subprocess.CalledProcessError):
+        missing.append("toolchain probe failed")
+    return missing
+
+
+def backend(request, gaps, counters):
+    if request == "docker" and counters:
+        raise ValueError("hardware counters require native execution")
+    if request == "native" or counters:
+        if gaps:
+            raise ValueError("native unavailable: " + ", ".join(gaps))
+        return "native"
+    return "docker" if request == "docker" or gaps else "native"
+
+
+def commands(tier, targets, engine, perf, integration=False):
+    docker = engine == "docker"
+    if tier in ("selected", "tooling"):
+        return [["bash", "scripts/change-gate.sh", "native" if engine == "host" else engine]]
+    if tier == "full":
+        return [[DOCKER, "gate", "--full"] if docker else ["bash", "scripts/gate.sh"]]
+    prefix = [DOCKER] if docker else []
+    if tier == "perf":
+        return [prefix + ["python3", "scripts/bench-gate.py", "--require-baseline", *perf]]
+    packages = [a for name in targets for a in ("-p", name)]
+    steps = [["cargo", "test", "--locked", *packages, "--lib" if tier == "fast" and not integration else "--tests"]]
+    if tier == "affected":
+        steps.insert(0, ["cargo", "clippy", "--locked", *packages, "--all-targets", "--", "-D", "warnings"])
+    return [prefix + step for step in steps]
+
+
+@contextlib.contextmanager
+def native_lock():
+    # Same directory and owner convention as docker-test.sh. Never steal a lock.
+    lock = Path(os.environ.get("DOCKER_TEST_LOCK", Path.home() / ".lucene-rust-docker-test.lock"))
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError(f"busy: inspect {lock}/owner before retrying") from None
+    owner = lock / "owner"
+    stamp = f"{ROOT} pid {os.getpid()} since {time.time()} (native gate)"
+    try:
+        owner.write_text(stamp)
+        yield
+    finally:
+        if owner.exists() and owner.read_text() == stamp:
+            owner.unlink()
+            lock.rmdir()
+
+
+def snapshot():
+    """Identify tracked edits and non-ignored new files without writing the index."""
+    digest = hashlib.sha256(subprocess.check_output(
+        ["git", "diff", "--no-ext-diff", "--binary", "HEAD", "--"]))
+    for name in sorted(selector["paths"]("ls-files", "-z", "--others", "--exclude-standard")):
+        path = Path(name)
+        digest.update(str(path.lstat().st_mode).encode() + b":")
+        digest.update(os.fsencode(name) + b"\0")
+        if path.is_symlink():
+            digest.update(os.fsencode(os.readlink(path)))
+        elif path.is_file():
+            digest.update(str(path.stat().st_size).encode() + b":")
+            with path.open("rb") as f:
+                for block in iter(lambda: f.read(1024 * 1024), b""):
+                    digest.update(block)
+        else:
+            raise ValueError(f"cannot identify input {path}")
+    return {"head": output("git", "rev-parse", "HEAD"), "edits": digest.hexdigest()}
+
+
+def latest(wait):
+    reports = list(REPORTS.glob("*/result.json"))
+    if not reports:
+        raise ValueError("no local reports")
+    report = max(reports, key=lambda p: json.loads(p.read_text()).get("started", 0))
+    while True:
+        record = json.loads(report.read_text())
+        if not wait or record["status"] != "running":
+            break
+        try:
+            os.kill(record["pid"], 0)
+        except ProcessLookupError:
+            raise ValueError(f"interrupted, no final result at {report}") from None
+        time.sleep(3)
+    print(json.dumps(record, indent=2))
+    if wait and record.get("inputs") != snapshot():
+        raise ValueError("tree changed since this run")
+    return 0 if record["status"] in ("passed", "feedback only") else record.get("exit", 1)
+
+
+def execute(info):
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix=datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S-%f-"), dir=REPORTS))
+    print(f"Evidence: {directory}", flush=True)
+    info.update(started=time.time_ns(), pid=os.getpid(), steps=[], status="running", directory=str(directory))
+    if "inputs" not in info:
+        info["inputs"] = snapshot()
+    report = directory / "result.json"
+    def save():
+        temp = report.with_suffix(".tmp")
+        temp.write_text(json.dumps(info, indent=2) + "\n")
+        temp.replace(report)
+    save()
+    if info["counters"]:
+        os.environ["SMART_GATE_COUNTERS"] = str(directory)
+    for i, command in enumerate(info["commands"]):
+        log = directory / f"{i}.log"
+        start = time.monotonic()
+        with log.open("wb") as f:
+            try:
+                rc = subprocess.run(command, stdout=f, stderr=subprocess.STDOUT).returncode
+            except KeyboardInterrupt:
+                info.update(status="interrupted", exit=130)
+                save()
+                raise
+        elapsed = round(time.monotonic() - start, 2)
+        info["steps"].append(dict(log=log.name, seconds=elapsed, exit=rc))
+        print(f"{log.name}: exit {rc} in {elapsed}s", flush=True)
+        if not rc and snapshot() != info["inputs"]:
+            print("gate: tree changed during validation", file=sys.stderr)
+            info["error"] = "tree changed during validation"
+            rc = 3
+        if rc:
+            info["exit"] = rc if rc > 0 else 128 - rc
+            info["status"] = "failed"
+            save()
+            subprocess.run(["tail", "-n", "16", str(log)])
+            return info["exit"]
+        save()
+    info["status"] = "feedback only" if info["tier"] in ("fast", "affected") else "passed"
+    save()
+    print(info["status"])
+    return 0
+
+
+def main():
+    os.chdir(ROOT)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    tiers = parser.add_mutually_exclusive_group()
+    for name in ["fast", "affected", "full", "perf"]:
+        tiers.add_argument("--" + name, action="store_const", const=name, dest="tier")
+    engines = parser.add_mutually_exclusive_group()
+    for name in ["native", "docker"]:
+        engines.add_argument("--" + name, action="store_const", const=name, dest="engine")
+    parser.set_defaults(tier="selected", engine="auto")
+    parser.add_argument("-p", "--package", action="append", help="explicit --fast scope only")
+    parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--no-full", action="store_true", help="refuse to launch the full gate")
+    tiers.add_argument("--report", action="store_true", help="print latest local run record")
+    tiers.add_argument("--resume", action="store_true", help="wait for latest local run, never restart it")
+    parser.add_argument("--index", type=Path)
+    parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--counters", action="store_true", help="collect native perf stat on both benchmark runners")
+    args = parser.parse_args()
+    if (args.report or args.resume) and len(sys.argv) != 2:
+        parser.error("use --report or --resume alone")
+    if args.report or args.resume:
+        return latest(args.resume)
+    if args.package and (args.tier != "fast" or any(not re.fullmatch("lucene-[a-z0-9-]+", name) for name in args.package)):
+        parser.error("-p is restricted to --fast")
+    configure()
+    inputs = snapshot()
+    files = selector["changes"](False, None)
+    tier, targets = plan(args.tier, files, args.package)
+    if args.no_full and tier == "full" and not args.plan:
+        parser.error("full gate required, refused by --no-full")
+    if args.no_full or tier == "tooling":
+        os.environ["SMART_GATE_NO_FULL"] = "1"
+    # These host-side checks never build, run Docker or wait for its lock.
+    if tier == "tooling":
+        engine, gaps = "host", []
+    else:
+        gaps = [] if args.engine == "docker" else native_gaps(tier)
+        engine = backend(args.engine, gaps, args.counters)
+    perf = []
+    os.environ.pop("SMART_GATE_COUNTERS", None)
+    if tier == "perf":
+        if not args.index or not args.baseline:
+            parser.error("--perf needs --index DIR and --baseline FILE")
+        if not any(args.index.glob("segments_*")) or not args.baseline.is_file():
+            parser.error("provide a populated index directory and existing baseline")
+        for flag, path in [("--index", args.index), ("--baseline", args.baseline)]:
+            rel = path.resolve().relative_to(ROOT)
+            if engine == "docker" and (rel.parts[:2] == ("benchmarks", ".corpus")
+                                        or rel.parts[:1] in (("target-docker",), (".git",))):
+                parser.error(f"Docker shadows {rel}. Use a different repo path or native.")
+            perf.extend([flag, str(rel)])
+        os.environ.pop("BENCH_RUNNER", None)
+        os.environ.pop("BENCH_NEGATIVE_CONTROL", None)
+        if args.counters and not shutil.which("perf"):
+            parser.error("install Linux perf to use --counters")
+    elif args.index or args.baseline or args.counters:
+        parser.error("use --perf for benchmark options")
+    integration = not args.package and any("/tests/" in path for path in files or ())
+    steps = commands(tier, targets, engine, perf, integration)
+    if engine == "native" and tier in ("fast", "affected", "perf"):
+        steps.insert(0, ["scripts/preflight.sh", "container"])
+    info = dict(inputs=inputs, request=args.tier, tier=tier, backend=engine, native_gaps=gaps,
+                targets=targets, commands=steps, counters=args.counters)
+    print(json.dumps(info), flush=True)
+    if args.plan:
+        return 0
+    if engine == "host":
+        return execute(info)
+    if engine == "native":
+        with native_lock():
+            return execute(info)
+    # Docker Desktop can mount the checkout but may refuse host /tmp.
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    os.environ["TMPDIR"] = str(REPORTS)
+    return execute(info)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"gate: {exc}")

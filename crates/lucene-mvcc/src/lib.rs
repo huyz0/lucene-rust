@@ -103,7 +103,7 @@ pub use document::{Change, Document, Schema};
 pub use error::{Error, Result};
 pub use index::{MergeStats, OpenOptions, SealStats, SegmentStats, VersionedIndex};
 pub use sealed::keys::KeyRange;
-pub use snapshot::{ColumnSegment, Hit, Snapshot, SortKey};
+pub use snapshot::{ColumnSegment, Counts, Hit, Snapshot, SortKey};
 
 /// A commit timestamp. `0` and `u64::MAX` are not valid ones.
 pub type Ts = u64;

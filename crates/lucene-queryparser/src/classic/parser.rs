@@ -476,9 +476,8 @@ impl<'p> Parser<'p> {
 
     /// `Term(field)`.
     fn term(&mut self, field: Option<&str>) -> PResult<Option<ParsedQuery>> {
-        let q;
         let boost;
-        match self.ntk()? {
+        let q = match self.ntk()? {
             BAREOPER | STAR | TERM | PREFIXTERM | WILDTERM | REGEXPTERM | NUMBER => {
                 let (mut prefix, mut wildcard, mut regexp) = (false, false, false);
                 let term = match self.ntk()? {
@@ -511,7 +510,7 @@ impl<'p> Parser<'p> {
                 boost = b;
                 let image = self.rt.tokens[term].image.clone();
                 let slop_image = fuzzy_slop.map(|t| self.rt.tokens[t].image.clone());
-                q = self.handle_bare_token_query(
+                self.handle_bare_token_query(
                     field,
                     &image,
                     slop_image.as_deref(),
@@ -519,7 +518,7 @@ impl<'p> Parser<'p> {
                     wildcard,
                     fuzzy_slop.is_some(),
                     regexp,
-                )?;
+                )?
             }
             RANGEIN_START | RANGEEX_START => {
                 let mut start_inc = false;
@@ -578,7 +577,7 @@ impl<'p> Parser<'p> {
                 } else {
                     Some(string(&self.discard_escape_char(&image2)?))
                 };
-                q = self.get_range_query(field, part1, part2, start_inc, end_inc)?;
+                self.get_range_query(field, part1, part2, start_inc, end_inc)?
             }
             QUOTED => {
                 let term = self.consume(QUOTED)?;
@@ -586,10 +585,10 @@ impl<'p> Parser<'p> {
                 boost = b;
                 let image = self.rt.tokens[term].image.clone();
                 let slop_image = fuzzy_slop.map(|t| self.rt.tokens[t].image.clone());
-                q = self.handle_quoted_term(field, &image, slop_image.as_deref())?;
+                self.handle_quoted_term(field, &image, slop_image.as_deref())?
             }
             _ => return Err(self.no_match(24)),
-        }
+        };
         Ok(self.handle_boost(q, boost))
     }
 

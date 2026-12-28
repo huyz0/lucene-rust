@@ -13,6 +13,12 @@ become changelogs (it reached 1.25 MB in one file before the split).
 
 ## Rules
 
+- For algorithm reviews, follow the [Java-first audit](../../../docs/algorithms/README.md)
+  and record differences even where Rust wins. Check the introducing commit
+  and subsequent changes before assigning a reason. Keep route links current
+  and show [port gaps](../../../docs/algorithms/ports.md) separately from
+  alternative implementations. Check omission signals against live code.
+
 - **Update the ledger in the same commit** that ports, partially ports, or
   deliberately defers a Java file/format. One row per Java class or format
   concept, pointing at the Rust module that owns it.
@@ -46,6 +52,11 @@ become changelogs (it reached 1.25 MB in one file before the split).
   class per row) or the area file -- never raise the budget to fit.
 
 ## Enforced by
+
+- On demand, `python3 scripts/check-algorithms.py --require-resolved` checks
+  source snapshots, decision anchors, direct route links and history. It rejects
+  unverified comparisons. Separate host extensions from missing Java behavior.
+  Semantic equivalence requires human review.
 
 - `scripts/check-parity.py` (in `scripts/gate.sh` and CI): every Rust path
   and `::item` in a Rust column exists; every `crates/*/src/*.rs` (bar

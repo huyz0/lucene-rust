@@ -795,6 +795,9 @@ fn score_positions(
         // An in-order near of terms is scored straight from the positions.
         let ordered_terms = ordered_term_leaves(&compiled);
         let pair = unordered_pair(&compiled);
+        // BM25's two parts, read once: `Bm25Scorer.score` inline, the same
+        // expression, without a dynamic call per document.
+        let bm25 = scorer.as_ref().and_then(|s| s.bm25_parts());
         let mut doc = approximate(&compiled, start, &mut sources)?;
         let mut remaining = 0usize;
         while doc < end {
@@ -839,7 +842,10 @@ fn score_positions(
                             Some(n) => n.norm_long(doc)?.unwrap_or(1),
                             None => 1,
                         };
-                        scores.push(scorer.score(freq, norm));
+                        scores.push(match bm25 {
+                            Some((w, cache)) => w - w / (1.0 + freq * cache[norm as u8 as usize]),
+                            None => scorer.score(freq, norm),
+                        });
                     }
                 }
             }

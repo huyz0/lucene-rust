@@ -650,8 +650,8 @@ impl<'a> SubstringIndex<'a> {
             let body = body
                 .get(..words * 8)
                 .ok_or_else(|| corrupt("short bitset"))?;
-            for (w, chunk) in body.chunks_exact(8).enumerate() {
-                let mut word = u64::from_le_bytes(chunk.try_into().unwrap_or_default());
+            for (w, chunk) in body.as_chunks::<8>().0.iter().enumerate() {
+                let mut word = u64::from_le_bytes(*chunk);
                 while word != 0 {
                     out.push((w as u32) << 6 | word.trailing_zeros());
                     word &= word - 1;

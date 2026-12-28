@@ -1,10 +1,19 @@
-# The nightly performance gate 
+# On-demand performance checks
 
-The query-mix harness as a standing gate:
+For a local or Actions replay against Java and a Rust baseline, use the
+[on-demand comparison](../../benchmarks/on-demand/README.md). The
+`boolean-scale` mode exercises short and wide disjunctions. The separate
+**On-demand query mix** workflow keeps the fixed corpus and QPS gate.
 `.github/workflows/nightly-perf.yml` runs the query mix
 (`benchmarks/queries.tsv`) on both corpora (`merged`, `segmented`, 1M
-documents from `scripts/bench-corpus.sh`) every night, through
+documents from `scripts/bench-corpus.sh`) when dispatched through
 `scripts/bench-gate.py`, which wraps `scripts/bench-compare.sh`.
+
+Run suites sequentially on a quiet machine. Finish builds, indexing,
+tests and gates before taking measurements. For single-threaded comparisons
+use the same pinned CPU, warm each query and threshold, and alternate the
+engine order. Prefer retired instructions for work comparisons. Repeat
+noisy rows and suspected regressions separately before drawing conclusions.
 
 ## What fails the build
 
@@ -12,23 +21,23 @@ documents from `scripts/bench-corpus.sh`) every night, through
 |---|---|
 | recall | the engines disagree on a query's hit count or top-hit set, or their top scores differ by more than 1e-5 |
 | slower than Lucene | a query's Rust/Lucene qps ratio is below 1.0 |
-| regression | a query's ratio fell more than 10% below the baseline recorded on the same machine class (`benchmarks/baseline/ci/<corpus>.tsv` for the nightly job, `benchmarks/baseline/local/` for the development machine) |
+| regression | a query's ratio fell more than 10% below the baseline recorded on the same machine class (`benchmarks/baseline/ci/<corpus>.tsv` for the hosted job, `benchmarks/baseline/local/` for the development machine) |
 
 The gate compares ratios, not qps. Both engines run in the same job on the
 same machine, so the runner's own speed cancels out. A query that fails on
 timing is measured again, both engines, up to twice more, and fails only if
 its best ratio still fails. Runs of the same build move by about ±9% per
-query, and a single noisy pass must not fail a night.
+query, and a single noisy pass must not fail a run.
 
 Every run appends its ratios to `perf-history-<corpus>.jsonl`. The file is
-carried from night to night in the Actions cache, failed runs included, and
+carried from run to run in the Actions cache, failed runs included, and
 uploaded as the run's artifact. A slide shows up there as a trend before it
 crosses a threshold.
 
 ### Why this bar and not M1's 1.5×
 
 M1's bar is "≥1.5× on at least 80% of queries, none slower". It is not met on
-the current build (numbers below). Gating on it would fail every night, and a
+the current build (numbers below). Gating on it would fail every run, and a
 gate that is always red is ignored. The gate instead holds what the build does
 meet and must keep: nothing slower than Lucene, and nothing slower than it was.
 The 1.5×/80% target stays recorded as not met.
@@ -54,7 +63,7 @@ The local command still runs the full mix in a single process per engine.
 
 ## Result validation
 
-The nightly job sets `BENCH_EXPECT_LAYOUT`. The Java reader checks for one
+The hosted job sets `BENCH_EXPECT_LAYOUT`. The Java reader checks for one
 leaf on the merged index and more than one on the segmented index. A small
 unmerged corpus can contain just one segment. Check the generated manifest
 before using such a corpus for comparisons across segments.
@@ -91,7 +100,7 @@ matched on ordered IDs, sort values and the thresholded total.
 | Six leaves | 38.6 µs | 421.2 µs |
 
 The host was shared with other builds. These measurements use the micro
-runner's top 10. The nightly mix collects 50 hits and needs its own hosted
+runner's top 10. The hosted mix collects 50 hits and needs its own hosted
 baseline. To exercise q76 with the other sorted cases, run
 `scripts/bench-micro.sh --bench sort_pruning --index benchmarks/.corpus/merged`
 and repeat with the segmented index.
@@ -166,10 +175,10 @@ Lucene and there are no recall mismatches in any run below.
 | nightly job #6 (hosted runner), 049b651 | merged | **71/87 (82%)** | 2.57x |
 | nightly job #6 (hosted runner), 049b651 | segmented | **75/87 (86%)** | 2.74x |
 
-**M6's criterion -- the bar met on the nightly job -- is met by run #5**
+**M6's criterion -- the bar met on the hosted job -- is met by run #5**
 ([run](https://github.com/huyz0/lucene-rust/actions/runs/36948975124)), on
 both corpora, with nothing slower than Lucene (merged minimum 1.00x, q76) and
-no recall mismatch. The margin is thin, which is why the nightly gate stays on
+no recall mismatch. The margin is thin, which is why the gate stays on
 "not slower, not regressed" rather than on 1.5x. Before run #5 the
 hosted runner reads lower than the development VM, and it is noisy: between
 runs #3 and #4 the same queries moved 15-25% (q05 1.55x then 1.22x), with
@@ -202,7 +211,7 @@ the gate script changes.
 ## What it cannot catch
 
 - A regression smaller than 10% on a query, or a slow drift of a few percent
-  a night. The history shows those; the gate does not fail on them.
+  per run. The history shows those; the gate does not fail on them.
 - A slowdown both engines share. Both run on the same machine and corpus,
   so a slower machine, or a change that slows both, leaves the ratio unchanged.
 - A query shape outside `benchmarks/queries.tsv`. The REST-level shapes are
@@ -210,7 +219,135 @@ the gate script changes.
 - A regression on a machine class with no baseline. Ratios vary with the CPU,
   so the development machine's baselines (`benchmarks/baseline/local/`) do
   not gate the hosted runner. Until a runner-recorded baseline is committed
-  to `benchmarks/baseline/ci/`, the nightly job applies only the
+  to `benchmarks/baseline/ci/`, the hosted job applies only the
   slower-than-Lucene and recall rules. To record one, run the workflow with
   `update_baseline` and commit the artifact's `benchmarks/baseline/ci/*.tsv`.
   Do the same after a runner change.
+
+## Exact term disjunctions
+
+For a mixed OR, the largest posting list can dominate the document count
+while hundreds of small lists dominate the cost of setting up scorers.
+Splitting an exact search into MaxScore ranking and a separate count then
+reopens those lists. Lucene's exhaustive Boolean scorer gets both results
+in one pass.
+
+In Lucene 10.6.1, `TopScoreDocCollector.scoreMode` selects `COMPLETE`
+for exact totals. For a plain OR, `BooleanScorerSupplier.optionalBulkScorer`
+then chooses `BooleanScorer`. The Rust comparison used the existing exhaustive
+scoring path with split counting disabled for wide term ORs. The split
+introduced to skip scoring long lists can lose its advantage when the heap
+takes longer to fill. In a Geonames sweep, always scoring in one pass also
+used more instructions on small heaps, so the planner estimates when splitting pays.
+
+For an unlimited hit threshold, default similarity and at least eight
+present plain terms, start with one pass. The planner uses reader-wide
+document frequencies already gathered for scoring. Let M be the mean
+postings per present list rounded up. Absent terms do not affect M.
+The balanced-list rule and known-total shortcut still apply.
+
+| Average postings M | When to split an unbalanced OR requiring a count |
+|---|---|
+| Up to one block (256) | Keep one pass |
+| Over one block, and either M ≤ 512 or one list dominates | Split if 4 × top K < M for dense or unknown coverage, or 8 × top K < M for sparse coverage |
+| Over two blocks without a dominant list | Split if top K < M |
+
+A list dominates when the other lists together have at most 1/32 of its
+postings. A high mean in this case can hide the cost of reopening many
+short lists. Reuse the short-list heap rule. A small heap can still make
+skipping profitable. The decision uses physical posting counts only for
+planning. The collector still checks live documents and computes the exact
+total. The known-total shortcut requires a reader without deletes.
+
+Here sparse means that the most frequent term covers at most 1/16 of all
+documents, using known segment sizes without deletes. That leaves fewer
+postings to skip per window. When a size is unknown or a leaf has deletes,
+the planner uses the dense estimate. These are empirical estimates.
+The short-list cutoff allows for the cost
+of opening many small lists twice. Exercise both sides with
+`cargo test -p lucene-search --lib mixed_or_split_boundaries`. The
+`mixed_term_or` tests count actual second passes and compare the hits with
+exhaustive scoring.
+
+To reproduce the mixed lists, use the [manual replay](../../benchmarks/on-demand/README.md)
+with `--mode boolean-scale --datasets geonames --widths 2,7,8,9,16,64,256,512,1000
+--seed 959 --top 10 --thresholds exact --instructions required
+--rounds 9 --repeats 9 --warmup 65`. Set
+`--docs 100000` or `--docs 1000000`. For the deleted index add
+`--segments 4 --deletes 10` at 100,000 documents. Keep the whole width list
+because the sampler advances its random state at each width.
+
+Geonames mixed 1,000-term OR, exact top 10, seed 959. Median retired user
+instructions per search on the replay thread, in millions (nine rounds).
+All three runs matched Java's ordered hits, scores and exact total.
+
+| Documents | Segments | Rust `681dbc9c4` | Single pass | Java 10.6.1 |
+|---|---:|---:|---:|---:|
+| 100k | 1 | 40.26 | 21.02 | 31.08 |
+| 1M | 1 | 71.49 | 23.82 | 35.99 |
+| 100k, 10% deletes | 4 | 75.51 | 41.95 | 64.60 |
+
+For the larger heaps, use the same Geonames setup with
+`--widths 31,65,127,193,383,769,1024 --top 1,100,1000 --seed 171 --queries boolean,head --warmup 60`.
+The same nine-round comparison for mixed lists gave these results in
+millions of instructions per exact search.
+
+| Documents | Terms | Top K | Rust `681dbc9c4` | Single pass | Java 10.6.1 |
+|---|---:|---:|---:|---:|---:|
+| 100k | 31 | 1,000 | 7.78 | 4.73 | 6.77 |
+| 100k | 65 | 1,000 | 9.27 | 5.04 | 7.49 |
+| 1M | 31 | 1,000 | 9.02 | 3.48 | 8.21 |
+| 1M | 65 | 100 | 9.21 | 3.05 | 8.05 |
+| 1M | 65 | 1,000 | 17.69 | 4.38 | 9.50 |
+
+### Dominant term replay
+
+Use the same manual replay with `--widths 8,17,29,37,53,64,81,112,200
+--top 5,25,75,125,250,500,1500 --thresholds exact --queries boolean,head
+--seed 67443 --rounds 7 --repeats 5 --warmup 40 --instructions required`.
+The previous 14 mixed-list gaps used Geonames at 1M documents, Geonames
+at 100k with four segments and 10% deletes, and Eventdata at 100k with
+one segment and 10% deletes.
+
+For these queries Lucene uses a single scored pass even with deletes.
+Compare with `3a473bd00`, which required top K to reach the mean for
+lists averaging more than two blocks. Test the boundary with
+`cargo test -p lucene-search --lib mixed_or_with_one_dominant_list`.
+The `mixed_term_or` work budget also checks a term covering every physical
+document under a live-document mask.
+
+## Filtered terms and expansions
+
+Trace Java's `BooleanScorerSupplier.filteredOptionalBulkScorer` and
+`TopScoreDocCollector` before changing the range plan. Exact totals use
+one COMPLETE pass. TOP_SCORES can skip noncompetitive blocks. For terms
+under a point filter, compare the work of scanning a mask word per 64
+documents with the sum of posting lengths. Test sparse lists separately
+and cross the point where a competitive score first becomes available.
+
+A wide filtered disjunction can have many short lists. Stop requesting
+batches from a list when its cursor reaches the window end. The
+`uncached_expansions` test budgets at most one request per short list
+per window and checks that a lone sparse or thresholded term skips
+construction of a separate counting query.
+
+For phrases and fuzzy rewrites, check `PhraseQuery`, `FuzzyTermsEnum` and
+`TermStates` for term-state reuse across leaves. For prefix and wildcard
+queries, compare the small disjunction and blended paths in
+`AbstractMultiTermQueryConstantScoreWrapper`. An exact constant-score
+collector can count remaining ties in bulk once its heap is full.
+
+Run the deterministic budgets with `cargo test -p lucene-search --lib
+uncached_expansions`, `cargo test -p lucene-search --lib
+phrase_and_fuzzy_scorers` and `cargo test -p lucene-codecs --lib
+masked_block`. Reproduce the comparison with the candidate staged:
+
+```sh
+python3 benchmarks/on-demand/validate.py --mode boolean-scale \
+  --base d6a4659ac --candidate fix=INDEX --instructions required \
+  --queries phrase,range,prefix,wildcard,fuzzy --datasets geonames,eventdata \
+  --docs 100000 --top 1,10,1000 --thresholds exact,10000,0 --output /tmp/filtered
+```
+
+Repeat on Geonames at 1M documents, with four segments and 10% deletes at
+100k, and on synthetic data at 10k. Include Boolean and single-term controls.

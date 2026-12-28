@@ -57,7 +57,9 @@ hardcode) and stay tracked.
    against Lucene on the same bytes, then optimise until it is not slower —
    and only then start the next area. A port left slower than Java is a bug;
    a redesign made before the faithful port and its benchmark exist is too.
-   See **port-workflow**, then **rust-performance** for stage 3.
+   Before every optimisation, including changes to existing fast paths, trace
+   the same case through the pinned Java source and measure its strategy as
+   the baseline. See **port-workflow**, then **rust-performance** for stage 3.
 4. **`unsafe` only in `lucene-util`, `lucene-store`, and `lucene-ffi`.** Every
    other crate is `#![forbid(unsafe_code)]`. See **ffi-safety**.
 5. **A Rust panic must never cross the FFI boundary into the JVM.** Every
@@ -87,6 +89,10 @@ hardcode) and stay tracked.
 
 ## Commands
 
+For [native-first validation](docs/development-speed.md#native-first-feedback),
+preview `scripts/gate --plan`. Use `scripts/gate --no-full` to refuse a full run.
+Faster feedback tiers leave merge checks intact.
+
 **Run tests in the container, or without Docker.** On a Linux box with no container
 runtime (a cloud VM, a CI runner) nothing here needs one: `scripts/lr test quick|e2e|full`
 runs the gate and every OpenSearch proof natively, with nodes as plain processes
@@ -104,7 +110,7 @@ scripts/docker-test.sh bash                     # a shell inside it
 ```
 
 It caps memory (16 GiB, swap disabled), CPUs, pids and `/tmp`, and pins both
-toolchains the gate is defined against (Rust 1.97.1, JDK 21) with the Lucene
+toolchains the gate is defined against (Rust 1.101.0, JDK 21) with the Lucene
 10.5.0 jars baked in — so fixture generation and write-path verification are
 reproducible and offline. The cap is not bureaucracy: an unbounded local build
 has repeatedly exhausted this project's WSL2 VM and killed the running session,
@@ -236,6 +242,7 @@ Skills are the process source of truth; `docs/` has the deep-dives.
 | Task | Skill |
 |------|-------|
 | Starting or resuming multi-step work, choosing tests, or preparing a gate run | [`development-speed`](.agents/skills/development-speed/SKILL.md) |
+| Repeating commands, batching source reads, monitoring jobs or reducing token use | [`agent-efficiency`](.agents/skills/agent-efficiency/SKILL.md) |
 | Crates / module boundaries / where code belongs | `architecture` |
 | Starting to port any Java class/format/algorithm, or deciding an area is done | `port-workflow` |
 | New decoder for a Lucene file format | `differential-testing` |

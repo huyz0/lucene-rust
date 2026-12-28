@@ -133,6 +133,52 @@ class ChangeGate(unittest.TestCase):
                 self.assertEqual(self.plan("--staged"), "full")
                 self.commit()
 
+    def test_tooling_scope(self):
+        self.write("scripts/gate", "#!/usr/bin/env python3\n")
+        self.assertEqual(self.plan(), "tooling")
+        self.write("scripts/bench-compare.sh", "exit 0")
+        self.write("docs/guide.md", "changed")
+        self.write(SKILL, VALID + "\n")
+        self.assertEqual(self.plan(), "docs skills tooling")
+        self.cmd("git", "add", ".")
+        self.assertEqual(self.plan("--staged"), "docs skills tooling")
+        self.commit()
+        self.assertEqual(self.plan("--base", "HEAD^1"), "docs skills tooling")
+        for path in ("crates/lucene-a/src/lib.rs", "scripts/coverage.sh",
+                     "scripts/docker-test.sh", "scripts/other-gate.py", "Cargo.lock"):
+            with self.subTest(path=path):
+                self.write(path, "changed")
+                self.assertEqual(self.plan(), "full")
+                if path.startswith("crates/"):
+                    self.write(path, "")
+                else:
+                    (self.root / path).unlink()
+
+    def test_gate_body_limited_to_new_test_registration(self):
+        before = "python3 scripts/test-change-gate.py\nrun-coverage 95\n"
+        self.write("scripts/gate.sh", before)
+        self.cmd("git", "add", ".")
+        self.commit()
+        self.cmd("git", "update-ref", "refs/remotes/origin/main", "HEAD")
+        added = before.replace("run-coverage", "python3 scripts/test-smart-gate.py\nrun-coverage")
+        self.write("scripts/gate.sh", added)
+        self.assertEqual(self.plan(), "tooling")
+        self.write("scripts/gate.sh", added.replace("95", "90"))
+        self.assertEqual(self.plan(), "full")
+        self.write("scripts/gate.sh", before)
+        self.write(".sdkmanrc", "java=21.0.13.1+2-tem\ngradle=8.14.3\n")
+        self.assertEqual(self.plan(), "tooling")
+        self.write(".sdkmanrc", "java=17\n")
+        self.assertEqual(self.plan(), "full")
+
+    def test_no_full_guard(self):
+        self.write("scripts/gate.sh", "echo SHOULD_NOT_RUN; exit 99")
+        self.write("Cargo.lock", "changed")
+        self.env["SMART_GATE_NO_FULL"] = "1"
+        result = self.cmd("bash", "scripts/change-gate.sh", "native", fail=True)
+        self.assertIn("full gate required", result)
+        self.assertNotIn("SHOULD_NOT_RUN", result)
+
     def test_renames_and_shared_changes(self):
         self.assertEqual(self.plan(), "full")
         self.cmd("git", "mv", "crates/lucene-a/src/lib.rs", "docs/new.md")

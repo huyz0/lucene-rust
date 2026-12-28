@@ -75,6 +75,10 @@ impl Column {
             let tail = std::mem::take(&mut self.tail);
             self.window(&tail);
         }
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let mut windows = values.chunks_exact(WINDOW);
         for w in windows.by_ref() {
             self.window(w);

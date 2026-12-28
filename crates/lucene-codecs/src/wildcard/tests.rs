@@ -63,17 +63,6 @@ fn question_mark_matches_one_multi_byte_utf8_codepoint() {
 }
 
 #[test]
-fn question_mark_falls_back_to_one_byte_on_invalid_utf8() {
-    // A `?` positioned at a non-UTF-8 byte (continuation byte or invalid
-    // lead byte) has no codepoint to align to, so it falls back to
-    // consuming exactly 1 byte -- confirms the fallback path in
-    // `utf8_codepoint_len` rather than panicking or misbehaving.
-    let p = WildcardPattern::new(b"a?c");
-    assert!(p.matches(&[b'a', 0x80, b'c'])); // 0x80: bare continuation byte
-    assert!(p.matches(&[b'a', 0xFF, b'c'])); // 0xFF: never a valid UTF-8 byte
-}
-
-#[test]
 fn star_suffix_is_prefix_matching() {
     assert!(m("term*", "term"));
     assert!(m("term*", "term0000"));
@@ -161,11 +150,15 @@ fn escaping_a_non_special_byte_is_a_harmless_no_op() {
     assert!(m(r"a\bc", "abc"));
 }
 
+/// Lucene's `WildcardQuery` automaton is built over code points, so a term
+/// that is not valid UTF-8 never matches a glob -- not even `*` -- while
+/// `PrefixQuery`'s binary automaton takes any bytes after the prefix.
 #[test]
-fn matches_bytes_that_are_not_valid_utf8() {
-    // Terms are arbitrary bytes, not guaranteed UTF-8 -- confirm the
-    // matcher operates byte-wise and doesn't assume valid UTF-8.
-    let p = WildcardPattern::new(&[b'a', b'*', 0xFF]);
-    assert!(p.matches(&[b'a', 0x80, 0xFF]));
-    assert!(!p.matches(&[b'a', 0x80, 0xFE]));
+fn a_glob_matches_only_utf8_terms_and_a_prefix_any_bytes() {
+    let bad = b"ab\xff";
+    for glob in [&b"*"[..], b"ab*", b"ab?", b"a*"] {
+        assert!(!WildcardPattern::new(glob).matches(bad), "{glob:?}");
+    }
+    assert!(WildcardPattern::new(b"ab*").matches("ab\u{20ac}".as_bytes()));
+    assert!(WildcardPattern::prefix(b"ab").matches(bad));
 }

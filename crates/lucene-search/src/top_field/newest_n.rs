@@ -55,6 +55,11 @@ const MAX_SHARE_SHIFT: u32 = 3;
 /// the slices may cover.
 const MATCH_FACTOR: u64 = 1;
 
+/// Past this many segments, the fewest estimated matches per segment the
+/// slices pay for.
+const MANY_SEGMENTS: u64 = 16;
+const MIN_MATCHES_PER_SEGMENT: u64 = 1024;
+
 /// How much the count grows after a slice without a hit.
 const GROWTH_EMPTY: u64 = 8;
 
@@ -429,6 +434,12 @@ pub(super) fn search(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
     // newest match lies far back costs the ordinary search's time plus the
     // slices').
     let matches = crate::slices::estimated_matches(run.segments, run.query);
+    // Each slice searches every segment again: over many segments holding few
+    // matches each, that fixed cost is more than the ordinary search visits.
+    let segments = u64::try_from(run.segments.len()).unwrap_or(u64::MAX);
+    if segments > MANY_SEGMENTS && matches / segments < MIN_MATCHES_PER_SEGMENT {
+        return Ok(None);
+    }
     let limit = (values >> MAX_SHARE_SHIFT).max(matches.saturating_mul(MATCH_FACTOR));
     let n = u64::try_from(run.top_n).unwrap_or(u64::MAX);
     // `searchAfter`: no value better than its own is a hit, so cells wholly

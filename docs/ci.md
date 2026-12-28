@@ -61,7 +61,7 @@ runner minutes, 60 of them arm64. So the runs are tiered:
 | run | what runs |
 |---|---|
 | pull request | everything the change touches, **x64 only**, tests plain (no coverage) |
-| push to `main` | `checks`, `gate (x64)` **with the coverage gate**, `lucene-search in release (x64)`, `fips`, FFI cache warming for plugin changes and fuzz dependency warming for Rust changes |
+| push to `main` | `checks`, `gate (x64)` **with the coverage gate**, `lucene-search in release (x64)`, `fips`, FFI and Java cache warming for plugin changes and fuzz dependency warming for Rust changes |
 | `workflow_dispatch` (manual) | every job, x64 and arm64, regardless of what changed |
 
 What only a manual run covers: the arm64 jobs (gate, release tests,
@@ -174,13 +174,26 @@ regardless.
 The separate fuzz workspace resolves its ignored lockfile before cache lookup.
 Its `actions/cache` key includes the dated nightly, target triple, cargo-fuzz
 binary, resolved lockfile, fuzz manifest and Cargo configuration. On a Rust
-push to `main`, an exact hit skips the download and build. A miss builds
+push to `main`, an exact hit skips the cache download and build. A miss builds
 the targets and strips all local path packages before saving only the fuzz
 workspace's `target` directory. Only `main` writes the cache.
 
 Selected PRs and manual runs always build all nine targets and run them
 with AddressSanitizer for 60 seconds each, three at a time. Seeds come from
 the checkout. Corpora, logs and crash artifacts stay outside the cache.
+
+In CI, sccache reuses eligible Rust library compilations across fresh
+checkouts. Only main writes compiler outputs. Check the sccache post-job
+statistics for hits and misses. Test executables and final linking still
+run locally on the runner. Fuzz builds keep their separate nightly cache.
+
+The OpenSearch plugin enables Gradle's build cache. Look for `FROM-CACHE`
+on compilation tasks. On main, `plugin-java-cache` runs
+`compileJava` on a cache miss without building Rust. The plugin jobs restore
+that cache across PRs. Gradle checks the sources, compiler and classpath
+before reuse. Rust changes alone leave Java compilation inputs unchanged.
+The plugin ZIP still takes the current native library as an input.
+Native-backed unit tests always run, as do the engine and YAML tests.
 
 ## The test runner: nextest
 
@@ -198,10 +211,6 @@ does.
 
 ## Not done, and why
 
-- **sccache** across jobs would let unchanged crates skip compiling, but the
-  test binaries (the expensive part: lucene-search's unit tests alone take
-  ~9 minutes to build in release) are executables, which sccache does not
-  cache. Worth measuring once the rest has settled.
 - **Committing `Cargo.lock`.** It is gitignored, so every job resolves the
   newest compatible dependency versions itself ("Locking 112 packages"). A
   committed lock file would make runs reproducible and give the cache a

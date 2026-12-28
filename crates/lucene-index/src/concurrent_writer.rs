@@ -1377,6 +1377,9 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 "a native document under a parent field (set_parent_field)",
             ));
         }
+        for entry in &docs {
+            cfg.check_positions(&entry.doc)?;
+        }
         let count = docs.len();
         self.add_with(delete, None, count, |dwpt| {
             let before = dwpt.num_docs();
@@ -2324,7 +2327,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         self.update_ram(|c| c.flush_done(ram_bytes));
         let _ = self
             .buffered_docs
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 Some(n.saturating_sub(doc_count))
             });
         match outcome {

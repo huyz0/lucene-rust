@@ -300,6 +300,11 @@ impl Window {
     }
 }
 
+/// The fewest matches (summed clause costs) for which an unscored listing
+/// reads windows rather than stepping: about 250 documents per window on a
+/// million-document segment.
+const UNSCORED_WINDOWS_MIN_COST: i64 = 1 << 16;
+
 /// A clause a [`BlockBoundaryPropagator`] reads through.
 pub(crate) trait Clause {
     type Scorer: Scorer + ?Sized;
@@ -511,6 +516,53 @@ impl<'a, S: Scorer + ?Sized + 'a> DisjunctionScorer<'a, S> {
 
     /// The window's next document after the current one, or the clauses'
     /// smallest once it is spent.
+    /// The active window's documents from the current one on, appended to
+    /// `docs` (live ones only) until it holds [`super::NEXT_DOCS_BATCH`]:
+    /// the window's words walked once, a set bit at a time, rather than a
+    /// search for the next bit per document. Leaves the scorer on the first
+    /// document not taken, as [`Self::window_next`] would.
+    fn drain_window(
+        &mut self,
+        live_docs: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
+        docs: &mut Vec<i32>,
+    ) {
+        let win = &self.window;
+        // ARITH: `base <= doc < end`, a window of at most `WINDOW_DOCS`.
+        #[allow(clippy::arithmetic_side_effects)]
+        let at = (self.doc - win.base) as usize;
+        let mut w = at >> 6;
+        let mut word = win.bits.get(w).map_or(0, |&b| b & (u64::MAX << (at & 63)));
+        loop {
+            while word != 0 {
+                // ARITH: `w < bits.len() <= WINDOW_DOCS / 64` and a bit under
+                // 64 keep the document inside the window.
+                #[allow(clippy::arithmetic_side_effects)]
+                let doc = win.base + (w << 6) as i32 + word.trailing_zeros() as i32;
+                if docs.len() == super::NEXT_DOCS_BATCH {
+                    self.doc = doc;
+                    return;
+                }
+                if live_docs.is_none_or(|l| l.get_doc(doc)) {
+                    docs.push(doc);
+                }
+                word &= word.wrapping_sub(1);
+            }
+            w = w.wrapping_add(1);
+            match win.bits.get(w) {
+                Some(&b) => word = b,
+                None => break,
+            }
+        }
+        self.window.active = false;
+        self.doc = self.min_doc();
+    }
+
+    /// Whether [`Scorer::next_docs_unscored`] steps one document at a time
+    /// rather than reading windows.
+    fn windowed_unscored_off(&self) -> bool {
+        self.needs_scores || self.two_phase || self.propagator.is_some() || !self.heap.is_linear()
+    }
+
     fn window_next(&mut self) -> i32 {
         match self.window.next_from(self.doc.saturating_add(1)) {
             Some(d) => self.doc = d,
@@ -778,17 +830,19 @@ impl<S: Scorer + ?Sized> Scorer for DisjunctionScorer<'_, S> {
     /// The window of `BooleanScorer`: the clauses' documents of a stretch
     /// read as bits, then listed in order -- a clause's batch each, not a
     /// virtual call per document.
+    fn prefers_unscored_batches(&self) -> bool {
+        // A sparse disjunction fills windows that hold a few documents each,
+        // which costs more than stepping to them.
+        self.cost() >= UNSCORED_WINDOWS_MIN_COST && !self.windowed_unscored_off()
+    }
+
     fn next_docs_unscored(
         &mut self,
         up_to: i32,
         live_docs: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
         out: &mut crate::bulk_scorer::DocScores,
     ) -> Result<()> {
-        if self.needs_scores
-            || self.two_phase
-            || self.propagator.is_some()
-            || !self.heap.is_linear()
-        {
+        if self.windowed_unscored_off() {
             return super::docs_one_by_one(self, up_to, live_docs, out);
         }
         out.docs.clear();
@@ -800,13 +854,9 @@ impl<S: Scorer + ?Sized> Scorer for DisjunctionScorer<'_, S> {
                 }
                 self.fill_window(up_to, false)?;
             }
-            let doc = self.doc;
-            if live_docs.is_none_or(|l| l.get_doc(doc)) {
-                out.docs.push(doc);
-                out.scores.push(0.0);
-            }
-            self.window_next();
+            self.drain_window(live_docs, &mut out.docs);
         }
+        out.scores.resize(out.docs.len(), 0.0);
         Ok(())
     }
 
@@ -838,12 +888,13 @@ impl<S: Scorer + ?Sized> Scorer for DisjunctionScorer<'_, S> {
                 }
                 self.fill_window(up_to, true)?;
             }
-            let doc = self.doc;
-            if live_docs.is_none_or(|l| l.get_doc(doc)) {
-                out.docs.push(doc);
-                out.scores.push(self.window_score(doc));
+            // The window's scores stay readable until the next fill.
+            let from = out.docs.len();
+            self.drain_window(live_docs, &mut out.docs);
+            for k in from..out.docs.len() {
+                let score = self.window_score(out.docs[k]);
+                out.scores.push(score);
             }
-            self.window_next();
         }
         Ok(())
     }

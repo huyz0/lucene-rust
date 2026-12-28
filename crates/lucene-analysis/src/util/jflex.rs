@@ -106,8 +106,10 @@ impl JFlexTables {
             let bytes = take(count.checked_mul(4).ok_or_else(|| corrupt("count"))?)?;
             tables.push(
                 bytes
-                    .chunks_exact(4)
-                    .map(|c| i32::from_le_bytes(c.try_into().expect("4 bytes")))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| i32::from_le_bytes(*c))
                     .collect(),
             );
         }

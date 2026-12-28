@@ -868,6 +868,9 @@ pub struct Globals<'g> {
     /// less what it made already): a pass whose buckets pass it stops with
     /// [`lucene_search::Error::TooManyBuckets`] instead of building them all.
     bucket_limit: usize,
+    /// The most buckets each nested aggregation may hold during a pass, those
+    /// the build drops included ([`Globals::with_key_limit`]).
+    key_limit: usize,
     /// The reader-wide preparation of each filter query's function queries
     /// (a `script` filter, say), by the filter's address: a segment's
     /// filter bits are built with it ([`filter_bits`]).
@@ -890,15 +893,9 @@ impl<'g> Globals<'g> {
             ords,
             missing: HashMap::new(),
             bucket_limit: usize::MAX,
+            key_limit: usize::MAX,
             filter_stats: HashMap::new(),
         }
-    }
-
-    /// These globals with a bucket limit ([`Globals::bucket_limit`]).
-    #[must_use]
-    pub fn with_bucket_limit(mut self, limit: usize) -> Self {
-        self.bucket_limit = limit;
-        self
     }
 
     fn missing(&self, field: &str, term: &[u8]) -> Result<MissingTerm> {
@@ -1101,36 +1098,6 @@ impl MetricCol {
             _ => None,
         }
     }
-}
-
-/// At most how many buckets `nodes`' results will hold, from below: what
-/// `consumeBucketsAndMaybeBreak` will count when they are built. Every
-/// histogram bucket collected is built, a terms aggregation builds up to
-/// its shard size (each owner's, so at least the smaller of that and all its
-/// keys), a range or filters aggregation its fixed buckets per owner.
-fn buckets_made(nodes: &[AggNode], states: &[State]) -> usize {
-    let mut made = 0usize;
-    for (node, state) in nodes.iter().zip(states) {
-        let (own, subs) = match (node, state) {
-            (
-                AggNode::Histogram { .. } | AggNode::DateHistogram { .. },
-                State::Keyed { keys, subs, .. },
-            ) => (keys.len(), subs.as_slice()),
-            (
-                AggNode::Terms { shard_size, .. } | AggNode::NumericTerms { shard_size, .. },
-                State::Keyed { keys, subs, .. },
-            ) => (keys.len().min(*shard_size), subs.as_slice()),
-            (AggNode::Range { .. } | AggNode::Filters { .. }, State::Fixed { docs, subs, .. }) => {
-                (docs.len(), subs.as_slice())
-            }
-            (_, State::Keyed { subs, .. } | State::Fixed { subs, .. }) => (0, subs.as_slice()),
-            _ => (0, &[][..]),
-        };
-        made = made
-            .saturating_add(own)
-            .saturating_add(buckets_made(node.subs(), subs));
-    }
-    made
 }
 
 /// The collected state of one aggregation (`BucketsAggregator` and kin).
@@ -4185,6 +4152,7 @@ pub fn aggregate_tree_cached(
         ords: globals.ords,
         missing: resolve_missing(nodes, globals, readers)?,
         bucket_limit: globals.bucket_limit,
+        key_limit: globals.key_limit,
         filter_stats: resolve_filter_stats(nodes, segments)?,
     };
     let globals = &resolved;
@@ -4312,8 +4280,8 @@ pub fn aggregate_tree_cached(
                 // Buckets grow with the documents collected: the request's
                 // memory bound (or a cancel) stops it here.
                 lucene_util::memory::checkpoint()?;
-                if globals.bucket_limit != usize::MAX {
-                    check_limit(nodes, states, globals.bucket_limit)?;
+                if globals.bucket_limit != usize::MAX || globals.key_limit != usize::MAX {
+                    check_limits(nodes, states, globals)?;
                 }
                 for ((n, s), l) in nodes.iter().zip(states).zip(leaves) {
                     if l.done || l.zoned {
@@ -4555,7 +4523,7 @@ pub fn aggregate_tree_cached(
         .fold(0, u64::saturating_add);
     let one =
         |slice: &[usize]| -> Result<std::result::Result<Vec<AggResult>, segment_cache::Inexact>> {
-            let mut states = new_states(nodes, globals.bucket_limit);
+            let mut states = new_states(nodes, globals.key_limit);
             let slice_docs: u64 = slice
                 .iter()
                 .filter_map(|&i| segments.get(i))
@@ -4611,7 +4579,7 @@ pub fn aggregate_tree_cached(
                     // the segment's matches.
                     let mut fresh: Vec<Vec<State>> = missed
                         .iter()
-                        .map(|_| new_states(nodes, globals.bucket_limit))
+                        .map(|_| new_states(nodes, globals.key_limit))
                         .collect();
                     let mut ranges: Vec<(i32, i32, &mut [State])> = missed
                         .iter()
@@ -4632,7 +4600,7 @@ pub fn aggregate_tree_cached(
                     for (&b, f) in missed.iter().zip(fresh) {
                         // A block whose key table refused a key holds a
                         // truncated answer: it fails here, never cached.
-                        check_limit(nodes, &f, globals.bucket_limit)?;
+                        check_limits(nodes, &f, globals)?;
                         let part = segment_cache::SegmentPart::of(nodes, f, i, globals)?;
                         // A part its deadline cut short is this request's
                         // alone.
@@ -4652,7 +4620,7 @@ pub fn aggregate_tree_cached(
             // Buckets counted from the points, read from the cache, or made
             // after the last window's check, are counted here, before any
             // result is built.
-            check_limit(nodes, &states, globals.bucket_limit)?;
+            check_limits(nodes, &states, globals)?;
             let mut terms = TermLookup::new(readers);
             let mut results = nodes
                 .iter()

@@ -337,8 +337,10 @@ mod tests {
     fn a_stock_written_index_is_read_and_searched() {
         let file = fixture("stock_knn_hnsw_l2.faissc");
         let vectors: Vec<f32> = fixture("stock_knn_hnsw_l2.vectors")
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
             .collect();
         let reader = FaissReader::from_stock_files(&[(3, &file[..])], &|n| {
             (n == 3).then_some(VectorSimilarityFunction::Euclidean)

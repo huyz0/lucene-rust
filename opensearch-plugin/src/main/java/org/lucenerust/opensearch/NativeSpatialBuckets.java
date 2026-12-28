@@ -8,7 +8,6 @@ import java.lang.reflect.Constructor;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -70,7 +69,61 @@ final class NativeSpatialBuckets {
         };
     }
 
-    private record Cell(long key, long docs) {}
+    /**
+     * The cells a shard keeps: all of them up to {@code limit}, else the {@code limit} with the most documents, the
+     * higher signed hash first on a tie, as BucketPriorityQueue pops the lowest count, then lowest signed hash, first.
+     */
+    static int[] top(long[] keys, long[] docs, int limit) {
+        int total = keys.length;
+        if (total <= limit) {
+            int[] all = new int[total];
+            for (int i = 0; i < total; i++) {
+                all[i] = i;
+            }
+            return all;
+        }
+        // A min-heap of the kept cells, the weakest at its root.
+        int[] heap = new int[limit];
+        int size = 0;
+        for (int i = 0; i < total; i++) {
+            if (size < limit) {
+                int at = size++;
+                heap[at] = i;
+                while (at > 0) {
+                    int parent = (at - 1) >>> 1;
+                    if (weaker(heap[parent], heap[at], keys, docs)) {
+                        break;
+                    }
+                    int t = heap[parent];
+                    heap[parent] = heap[at];
+                    heap[at] = t;
+                    at = parent;
+                }
+            } else if (limit > 0 && weaker(heap[0], i, keys, docs)) {
+                heap[0] = i;
+                int at = 0;
+                while (true) {
+                    int left = 2 * at + 1;
+                    if (left >= size) {
+                        break;
+                    }
+                    int child = left + 1 < size && weaker(heap[left + 1], heap[left], keys, docs) ? left + 1 : left;
+                    if (weaker(heap[at], heap[child], keys, docs)) {
+                        break;
+                    }
+                    int t = heap[child];
+                    heap[child] = heap[at];
+                    heap[at] = t;
+                    at = child;
+                }
+            }
+        }
+        return heap;
+    }
+
+    private static boolean weaker(int a, int b, long[] keys, long[] docs) {
+        return docs[a] != docs[b] ? docs[a] < docs[b] : keys[a] < keys[b];
+    }
 
     static Node grid(AggregatorBase agg, AggregatorFactory f, ValuesSourceConfig config) throws ReflectiveOperationException {
         if (!points(config) || !((GeoBoundingBox) get(f, "geoBoundingBox")).isUnbounded()) {
@@ -106,15 +159,17 @@ final class NativeSpatialBuckets {
                 for (int i = 0; i < n; i++) {
                     in.getLong(); // significant-terms collector's subset size
                     int total = in.getInt();
-                    List<Cell> cells = new ArrayList<>(total);
+                    long[] keys = new long[total];
+                    long[] docs = new long[total];
                     for (int j = 0; j < total; j++) {
-                        cells.add(new Cell(in.getLong(), in.getLong()));
+                        keys[j] = in.getLong();
+                        docs[j] = in.getLong();
                     }
-                    // BucketPriorityQueue pops the lowest count, then lowest signed hash, first.
-                    cells.sort(Comparator.comparingLong(Cell::docs).thenComparingLong(Cell::key).reversed());
-                    List<Object> winners = new ArrayList<>(Math.min(total, shardSize));
-                    for (Cell cell : cells.subList(0, Math.min(total, shardSize))) {
-                        winners.add(bucket.newInstance(cell.key(), cell.docs(), InternalAggregations.EMPTY));
+                    // Every reduce of the grid hashes its buckets, so the shard's list order does not matter.
+                    int[] kept = top(keys, docs, shardSize);
+                    List<Object> winners = new ArrayList<>(kept.length);
+                    for (int j : kept) {
+                        winners.add(bucket.newInstance(keys[j], docs[j], InternalAggregations.EMPTY));
                     }
                     results.add(grid.newInstance(agg.name(), size, winners, agg.metadata()));
                 }

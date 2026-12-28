@@ -52,6 +52,9 @@ lucene-vector-quant = { path = "../lucene-vector-quant" }
 lucene-util = { path = "../lucene-util", features = ["test-support"] }
 # `CrashingDirectory`, for `examples/crash_fuzz.rs`.
 lucene-store = { path = "../lucene-store", features = ["test-util"] }
+# The postings block-decode counter, for tests that bound the postings a
+# search reads.
+lucene-codecs = { path = "../lucene-codecs", features = ["test-support"] }
 criterion.workspace = true
 # Re-signs a Rust-written file's footer after normalising its segment id, for
 # the byte-for-byte fixture comparisons (`tests/merge_reorder_fixtures.rs`).

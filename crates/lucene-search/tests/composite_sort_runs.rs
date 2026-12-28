@@ -670,3 +670,29 @@ fn sorted_by_the_keys_after_pinned_ones() {
     }
     assert!(early_hits > 0);
 }
+
+#[test]
+fn missing_should_keeps_the_sort_run_without_opening_points() {
+    let dir = TempDir::new("sorted-range-missing-should");
+    let fs = FsDirectory::open(&dir);
+    let sort = [IndexSortField::long("ts", false, Some(i64::MAX))];
+    index(&fs, Some(&sort), Shape::Flat);
+    let reader = DirectoryReader::open(&fs).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut segments = opened.as_open_segments();
+    for segment in &mut segments {
+        segment.points = None;
+        segment.cache = None;
+    }
+    let norms = vec![None; segments.len()];
+    let q = BooleanQuery {
+        filter: vec![points("ts", 0, 200)],
+        minimum_should_match: 1,
+        ..BooleanQuery::new().with_should([TermQuery::new("body", "absent")])
+    };
+    assert!(
+        search_boolean_query_multi_segment(&segments, &q, &norms, 10)
+            .unwrap()
+            .is_empty()
+    );
+}

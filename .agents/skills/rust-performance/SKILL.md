@@ -14,6 +14,26 @@ ratio is at least 1.0. A port left slower than Java is a bug, not a milestone.
 
 ## Rules
 
+- **Trace Java first, including for regressions.** Follow the
+  [baseline checklist](../../../docs/porting-workflow.md#before-every-optimisation)
+  before tuning an existing Rust path or adding a shortcut. Record the
+  pinned Java methods, the chosen branch, and measurements against the
+  equivalent Rust path and current Rust. For filtered terms and expansions,
+  [vary density and top K](../../../docs/benchmarks/perf-gate.md#filtered-terms-and-expansions)
+  on both sides of the switch to competitive scoring.
+
+- **Run performance comparisons sequentially.** Finish builds, indexing,
+  tests and gates before measuring. Run one suite at a time on an idle
+  host, even when separate cores are available. Pin Java, Rust baseline
+  and candidate to the same CPU for single-threaded comparisons. Warm
+  each measured query and threshold, then alternate engine order with
+  only one active request at a time. Keep intentional concurrency inside
+  a workload identical across engines. Record revisions, CPU, warmup,
+  rounds and dispersion. Prefer retired instructions and report elapsed
+  time separately. Repeat noisy comparisons and suspected regressions in
+  isolation. If noise persists, flag the result and ask for a quiet rerun
+  before drawing conclusions.
+
 - **No GC-shaped object graphs.** Skip Java's allocation-avoidance machinery
   (ByteBlockPool, parallel arrays, AttributeSource reuse) — Rust gets
   deterministic memory for free. Use arenas (`bumpalo`) per-DWPT/per-query
@@ -40,9 +60,13 @@ ratio is at least 1.0. A port left slower than Java is a bug, not a milestone.
 
 ## Enforced by
 
-- Nothing mechanical (perf regressions don't fail `cargo test`). Profile the
-  new component against Java on the same workload before moving to the next
-  area — treat that as the gate.
+- The reviewer checks the Java trace and benchmark evidence manually.
+  CI cannot determine which Java branch ran from a result alone.
+
+- For a deterministic regression, add a [work budget](../../../benchmarks/on-demand/README.md#unit-test-work-budgets)
+  to `cargo test -p lucene-search --lib`. Verify it catches the original
+  excess work. Profile against Java with the manual replay. Work budgets
+  cover instrumented operations only.
 - Code review: an area finished with a ratio below 1.0 and no written-up
   cause, or a redesign that landed before the area's faithful port and
   benchmark existed, is a review failure (`port-workflow`).

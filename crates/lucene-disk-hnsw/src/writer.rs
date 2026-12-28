@@ -466,7 +466,7 @@ impl DiskHnswWriter {
                     #[allow(clippy::arithmetic_side_effects)]
                     let nbs = &adjacency[new * max_neighbors..][..count];
                     let at = layout.neighbors_start();
-                    for (o, nb) in rec[at..].chunks_exact_mut(4).zip(nbs) {
+                    for (o, nb) in rec[at..].as_chunks_mut::<4>().0.iter_mut().zip(nbs) {
                         o.copy_from_slice(&nb.to_le_bytes());
                     }
                     if layout.inline_code_len() > 0 {

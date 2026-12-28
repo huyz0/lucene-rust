@@ -12,6 +12,9 @@ pub struct Probing {
     pub(super) query: Vec<f32>,
     pub(super) k: usize,
     pub(super) probes: Vec<usize>,
+    /// The clusters scanned before it is asked whether to go on, and the
+    /// hits that this is about.
+    first: (usize, usize),
     pub(super) rerank: usize,
     /// Whether reranking stops once no candidate left can matter.
     pub(super) early_stop: bool,
@@ -39,7 +42,7 @@ impl IvfReader {
         let mut probing = self.route(field, query, params, None)?;
         let f = self.described(field)?;
         self.ask_for_docs(f);
-        let probes = probing.probes.iter();
+        let probes = probing.probes.iter().take(probing.first.0);
         let held = probes.copied().filter(|&c| f.cluster_size(c) > 0);
         probing.there = if f.is_flat() {
             let lists: Vec<_> = held.map(|c| f.flat_range(c)).collect();
@@ -108,9 +111,20 @@ impl IvfReader {
             Rerank::Bounded { cap } => (cap, true),
             Rerank::Auto => (f.auto_rerank(params.k), true),
         };
-        let nprobe = match params.nprobe {
-            Probes::Fixed(n) => n.max(1),
-            Probes::Auto => f.auto_nprobe(),
+        let mut hits = params.k;
+        let (first, nprobe) = match params.nprobe {
+            Probes::Fixed(n) => (n.max(1), n.max(1)),
+            Probes::Auto => (f.auto_nprobe(), f.auto_nprobe()),
+            Probes::Growing {
+                least,
+                most,
+                hits: wanted,
+            } => {
+                hits = wanted.clamp(1, params.k.max(1));
+                let first = f.auto_nprobe().max(least);
+                let most = if f.is_flat() { first } else { most };
+                (first, first.max(most.min(f.clusters())))
+            }
         };
         let probes = match among {
             _ if params.k == 0 || f.count == 0 => Vec::new(),
@@ -125,6 +139,7 @@ impl IvfReader {
             query,
             k: params.k,
             probes,
+            first: (first, hits),
             rerank,
             early_stop,
             there: false,
@@ -144,6 +159,7 @@ impl IvfReader {
         let Probing {
             query,
             probes,
+            first,
             k,
             rerank,
             early_stop,
@@ -160,6 +176,7 @@ impl IvfReader {
                 self.postings.as_ref(),
                 query,
                 probes,
+                *first,
                 size,
                 accept,
                 *early_stop && *rerank > 0,

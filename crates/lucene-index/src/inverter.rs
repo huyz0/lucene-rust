@@ -41,6 +41,10 @@ const FX_K: u64 = 0x517c_c1b7_2722_0a95;
 #[inline]
 pub fn hash_bytes(bytes: &[u8]) -> u64 {
     let mut h: u64 = bytes.len() as u64;
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut chunks = bytes.chunks_exact(8);
     for c in &mut chunks {
         let w = u64::from_le_bytes(c.try_into().expect("chunks_exact(8)"));
@@ -885,7 +889,8 @@ fn merge_runs(index_options: IndexOptions, mut runs: Vec<FieldInverter>) -> Inve
 }
 
 /// `IndexingChain`'s position arithmetic: clamp at `IndexWriter.MAX_POSITION`
-/// rather than overflow. The same rule `indexing_chain` applies.
+/// rather than overflow. The same rule `indexing_chain` applies; the writer
+/// refuses a document that would reach the limit before buffering it.
 #[inline]
 fn advance_position(position: i32, increment: i32) -> i32 {
     match position.checked_add(increment) {

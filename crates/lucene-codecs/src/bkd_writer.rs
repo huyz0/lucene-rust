@@ -937,6 +937,10 @@ impl<'d> BkdWriter<'d> {
             self.common_prefix_lengths.fill(c.bytes_per_dim);
             for i in from + 1..to {
                 let r = heap.record(i);
+                #[expect(
+                    clippy::needless_range_loop,
+                    reason = "Keep the absolute index and the original range bounds."
+                )]
                 for dim in 0..c.num_dims {
                     if self.common_prefix_lengths[dim] != 0 {
                         let o = dim * c.bytes_per_dim;
@@ -950,6 +954,10 @@ impl<'d> BkdWriter<'d> {
             }
             let mut sorted_dim = 0;
             let mut sorted_dim_cardinality = usize::MAX;
+            #[expect(
+                clippy::needless_range_loop,
+                reason = "Keep the absolute index and the original range bounds."
+            )]
             for dim in 0..c.num_dims {
                 let prefix = self.common_prefix_lengths[dim];
                 if prefix < c.bytes_per_dim {
@@ -971,6 +979,10 @@ impl<'d> BkdWriter<'d> {
             let mut leaf_cardinality = 1;
             for i in from + 1..to {
                 let (prev, next) = (heap.record(i - 1), heap.record(i));
+                #[expect(
+                    clippy::needless_range_loop,
+                    reason = "Keep the absolute index and the original range bounds."
+                )]
                 for dim in 0..c.num_dims {
                     let s = dim * c.bytes_per_dim + self.common_prefix_lengths[dim];
                     let e = dim * c.bytes_per_dim + c.bytes_per_dim;
@@ -1979,6 +1991,10 @@ impl<'d> BkdWriter<'d> {
             let first = values.value(from).to_vec();
             for i in from + 1..to {
                 let v = values.value(i);
+                #[expect(
+                    clippy::needless_range_loop,
+                    reason = "Keep the absolute index and the original range bounds."
+                )]
                 for dim in 0..c.num_dims {
                     let o = dim * c.bytes_per_dim;
                     let p =

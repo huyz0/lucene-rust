@@ -48,7 +48,7 @@ pub(crate) mod intervals;
 pub(crate) mod join;
 pub(crate) mod leaf;
 pub(crate) mod multi_term;
-mod phrase;
+pub(crate) mod phrase;
 pub mod profile;
 pub(crate) mod query_join;
 pub(crate) mod ranges;
@@ -258,6 +258,13 @@ pub(crate) trait Scorer {
     /// batches. Only a scorer whose [`Self::set_min_competitive_score`] does
     /// nothing may say so: the batches skip nothing a threshold could.
     fn prefers_batches(&self) -> bool {
+        false
+    }
+    /// Whether [`Self::next_docs_unscored`] is this scorer's cheaper way to
+    /// list its matches, for a caller that needs no scores and no threshold:
+    /// a window it fills a block at a time, read back a word at a time,
+    /// where stepping pays a search per document.
+    fn prefers_unscored_batches(&self) -> bool {
         false
     }
     /// Whether every score [`Self::next_docs_and_scores`] produces is a

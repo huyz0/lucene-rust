@@ -193,3 +193,47 @@ fn a_scored_window_scores_as_the_walk_does() {
     assert_eq!(mixed.advance(target).unwrap(), target);
     assert_eq!(mixed.score().unwrap().to_bits(), want[k + 900].1.to_bits());
 }
+
+/// A match-only pass (a count) lists a dense disjunction through its windows
+/// -- a word at a time -- and a sparse one a document at a time, where a
+/// window would hold a few documents; both list exactly what stepping finds.
+#[test]
+fn a_count_reads_a_dense_disjunctions_windows_and_steps_a_sparse_one() {
+    use crate::collector::ScoringCollector;
+    use crate::exec::bulk::Bulk;
+    use crate::exec::Mode;
+    use lucene_util::fixed_bit_set::FixedBitSet;
+    #[derive(Default)]
+    struct Docs(Vec<i32>);
+    impl ScoringCollector for Docs {
+        fn collect(&mut self, doc: i32, score: f32) {
+            assert_eq!(score, 0.0);
+            self.0.push(doc);
+        }
+    }
+    const MAX: i32 = 300_000;
+    let dense: Vec<Vec<i32>> = (0..3)
+        .map(|m: i32| (0..MAX).filter(|d| (d + m) % (2 + m) == 0).collect())
+        .collect();
+    let mut live = FixedBitSet::new(MAX as usize);
+    for i in 0..MAX as usize {
+        if i % 9 != 0 {
+            live.set(i);
+        }
+    }
+    for (lists, windows) in [(dense, true), (lists(), false)] {
+        let d = disjunction(&lists);
+        assert_eq!(d.prefers_unscored_batches(), windows);
+        let mut want: Vec<i32> = lists.iter().flatten().copied().collect();
+        want.sort_unstable();
+        want.dedup();
+        want.retain(|&x| live.get_doc(x));
+        let mut bulk = Bulk::Scorer(Box::new(d), 0.0);
+        let mut got = Docs::default();
+        let next = bulk
+            .score(Mode::NoScores, Some(&live), &mut got, 0, NO_MORE_DOCS)
+            .unwrap();
+        assert_eq!(next, NO_MORE_DOCS);
+        assert_eq!(got.0, want);
+    }
+}

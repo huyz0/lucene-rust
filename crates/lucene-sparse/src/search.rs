@@ -293,7 +293,7 @@ impl ForwardVectors {
             // `SparseVector` resolves them as Java does.
             items.clear();
             let mut clash = false;
-            for c in bytes.chunks_exact(8) {
+            for c in bytes.as_chunks::<8>().0 {
                 let token = u32::from_be_bytes([c[0], c[1], c[2], c[3]]) % TOKEN_MODULUS;
                 let (word, bit) = ((token / 64) as usize, 1u64 << (token % 64));
                 if let Some(w) = seen.get_mut(word) {

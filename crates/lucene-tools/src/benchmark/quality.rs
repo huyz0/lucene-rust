@@ -350,6 +350,10 @@ impl QualityStats {
                 avg.recall += stat.recall;
                 avg.mrr += stat.mrr;
                 avg.max_good_points += stat.max_good_points;
+                #[expect(
+                    clippy::needless_range_loop,
+                    reason = "Keep the absolute index and the original range bounds."
+                )]
                 for j in 1..=MAX_POINTS {
                     avg.p_at[j] += stat.precision_at(j as i32)?;
                 }

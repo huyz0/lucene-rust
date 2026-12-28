@@ -24,6 +24,7 @@ use super::build::{
 };
 use super::conjunction::ConjunctionScorer;
 use super::conjunction::LegConjunctionScorer;
+use super::conjunction::TermBitsConjunction;
 use super::disjunction::{Combine, DisjunctionScorer};
 use super::leaf::{TermScorer, ZeroScorer};
 use super::req::{ReqExclScorer, ReqOptSumScorer};
@@ -120,6 +121,14 @@ pub(crate) enum Bulk<'a> {
     /// The same over `ReqOptSumScorer(ReqExclScorer(ConjunctionScorer,
     /// TermScorer), TermScorer)` (`+a +b ?c -d`).
     ReqExclOptTerm(Box<ReqExclOptTerm<'a>>, f32),
+    /// The same over `ReqOptSumScorer(ReqExclScorer(TermScorer, TermScorer),
+    /// TermScorer)` (`+a ?b -c`).
+    ReqTermExclOptTerm(Box<ReqTermExclOptTerm<'a>>, f32),
+    /// The same over `ReqOptSumScorer(ConjunctionScorer(TermScorer, bits),
+    /// TermScorer)` (`+a #bits ?b`), the filter a cached bit set.
+    ReqTermBitsOptTerm(Box<ReqTermBitsOptTerm<'a>>, f32),
+    /// The same with one prohibited term (`+a #bits ?b -c`).
+    ReqTermBitsExclOptTerm(Box<ReqTermBitsExclOptTerm<'a>>, f32),
     /// The same approximation with cached prohibited term membership.
     ReqBitsExclOptTerm(Box<ReqExclOptTerm<'a, super::cache::CachedScorer>>, f32),
     /// `ReqExclBulkScorer`.
@@ -156,6 +165,17 @@ pub(crate) type ReqOptTermSum<'a> = ReqOptSumScorer<TermScorer<'a>, TermSum<'a>>
 
 /// [`Bulk::FilterOptTermSum`]' scorer.
 pub(crate) type FilterOptTermSum<'a> = ReqOptSumScorer<ZeroScorer<TermScorer<'a>>, TermSum<'a>>;
+
+/// [`Bulk::ReqTermExclOptTerm`]' scorer.
+pub(crate) type ReqTermExclOptTerm<'a> =
+    ReqOptSumScorer<ReqExclScorer<TermScorer<'a>, TermScorer<'a>>, TermScorer<'a>>;
+
+/// [`Bulk::ReqTermBitsOptTerm`]' scorer.
+pub(crate) type ReqTermBitsOptTerm<'a> = ReqOptSumScorer<TermBitsConjunction<'a>, TermScorer<'a>>;
+
+/// [`Bulk::ReqTermBitsExclOptTerm`]' scorer.
+pub(crate) type ReqTermBitsExclOptTerm<'a> =
+    ReqOptSumScorer<ReqExclScorer<TermBitsConjunction<'a>, TermScorer<'a>>, TermScorer<'a>>;
 
 /// [`Bulk::ReqExclOptTerm`]' scorer.
 pub(crate) type ReqExclOptTerm<'a, E = TermScorer<'a>> =
@@ -206,6 +226,9 @@ impl<'a> Bulk<'a> {
             Bulk::FilterOptTermSum(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqBitsExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqExclOptTerm(s, _) => super::Scorer::cost(&**s),
+            Bulk::ReqTermExclOptTerm(s, _) => super::Scorer::cost(&**s),
+            Bulk::ReqTermBitsOptTerm(s, _) => super::Scorer::cost(&**s),
+            Bulk::ReqTermBitsExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqExcl(req, ..) => req.cost(),
             Bulk::Combined(window) => window.cost(),
             Bulk::BlockJoin(join) => join.cost(),
@@ -240,6 +263,9 @@ impl<'a> Bulk<'a> {
             Bulk::FilterOptTermSum(..) => "filter_opt_term_sum",
             Bulk::ReqBitsExclOptTerm(..) => "req_bits_excl_opt_term",
             Bulk::ReqExclOptTerm(..) => "req_excl_opt_term",
+            Bulk::ReqTermExclOptTerm(..) => "req_term_excl_opt_term",
+            Bulk::ReqTermBitsOptTerm(..) => "req_term_bits_opt_term",
+            Bulk::ReqTermBitsExclOptTerm(..) => "req_term_bits_excl_opt_term",
             Bulk::ReqExcl(..) => "req_excl",
             Bulk::DisMax(..) => "dismax",
             Bulk::Union(..) => "union",
@@ -287,7 +313,7 @@ impl<'a> Bulk<'a> {
                     leg,
                     &mut **filter,
                     run,
-                    live_docs,
+                    |doc| live_docs.is_none_or(|live| live.get_doc(doc)),
                     collector,
                     min,
                     max,
@@ -318,6 +344,15 @@ impl<'a> Bulk<'a> {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::ReqExclOptTerm(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::ReqTermExclOptTerm(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::ReqTermBitsOptTerm(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::ReqTermBitsExclOptTerm(s, published) => {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::FilterOptTermSum(s, published) => {
@@ -810,13 +845,12 @@ fn default_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     if !two_phase
         && prune
         && needs_scores
-        && live_docs.is_none()
         && doc < max
-        && scorer.doc_id_run_end().min(max).saturating_sub(doc) >= DENSE_RUN_MIN
+        && scorer.doc_id_run_end().min(max).saturating_sub(doc) >= TOP_RUN_MIN
         && super::batches_on()
     {
         if let Some(score) = scorer.constant_score() {
-            return constant_runs_top(scorer, published, collector, score, doc, max);
+            return constant_runs_top(scorer, published, live_docs, collector, score, doc, max);
         }
     }
     if needs_scores && doc < max && scorer.prefers_batches() && super::batches_on() {
@@ -832,6 +866,19 @@ fn default_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
             return confirm_score(
                 scorer, published, prune, live_docs, collector, score, doc, max,
             );
+        }
+    }
+    // Matches only: the scorer's own batches, where it reads them cheaper.
+    if !needs_scores && !prune && !two_phase && doc < max && scorer.prefers_unscored_batches() {
+        let mut batch = DocScores::default();
+        loop {
+            scorer.next_docs_unscored(max, live_docs, &mut batch)?;
+            if batch.docs.is_empty() {
+                return Ok(scorer.doc_id());
+            }
+            for &d in &batch.docs {
+                collector.collect(d, 0.0);
+            }
         }
     }
     while doc < max {
@@ -942,17 +989,19 @@ fn constant_runs_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
 }
 
 /// [`default_score`]'s loop over a constant-score scorer's runs of
-/// consecutive matches (no deleted documents) for a collector that prunes:
-/// each document is collected, with the threshold published after it, as
-/// the loop would, until the collector's queue is full; from there each
-/// later document of the run would only bump the count, so the next
+/// consecutive matches for a collector that prunes: each live document is
+/// collected, with the threshold published after it, as the loop would,
+/// until the collector's queue is full; from there each later live
+/// document of the run would only bump the count, so the next
 /// [`ScoringCollector::constant_score_hits_needed`] of them are counted at
-/// once, and the threshold is published where the loop would have
+/// once (by popcount over the live documents, as `DenseConjunctionBulkScorer`
+/// applies them), and the threshold is published where the loop would have
 /// published it. `doc` is the scorer's current document, below `max`.
 /// Returns the next document to score.
 fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     scorer: &mut S,
     published: &mut f32,
+    live_docs: Option<&FixedBitSet>,
     collector: &mut C,
     score: f32,
     mut doc: i32,
@@ -961,6 +1010,12 @@ fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     while doc < max {
         let end = scorer.doc_id_run_end().min(max);
         while doc < end {
+            if let Some(live) = live_docs {
+                if !live.get_doc(doc) {
+                    doc = doc.saturating_add(1);
+                    continue;
+                }
+            }
             collector.collect(doc, score);
             publish(scorer, published, collector)?;
             if *published > score {
@@ -975,14 +1030,9 @@ fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
             let next = doc + 1;
             let need = collector.constant_score_hits_needed().unwrap_or(0);
             if need > 0 && next < end && collector.count_losing_hits(0, score) {
-                let left = u64::try_from(end - next).unwrap_or(0);
-                let n = need.min(left);
+                let (n, to) = live_prefix(live_docs, next, end, need);
                 if collector.count_losing_hits(n, score) {
-                    // ARITH: `n <= end - next`, so the sum is at most `end`.
-                    #[allow(clippy::arithmetic_side_effects)]
-                    {
-                        doc = next + n as i32;
-                    }
+                    doc = to;
                     if n == need {
                         // The last one counted is where the loop publishes.
                         publish(scorer, published, collector)?;
@@ -1001,6 +1051,52 @@ fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     }
     Ok(doc)
 }
+
+/// The first `need` live documents of `from..end` (all of them if fewer):
+/// how many there are, and the document just past the last one counted.
+#[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+fn live_prefix(live_docs: Option<&FixedBitSet>, from: i32, end: i32, need: u64) -> (u64, i32) {
+    let Some(live) = live_docs else {
+        let n = need.min(u64::try_from(end.saturating_sub(from)).unwrap_or(0));
+        // ARITH: `n <= end - from`, so the sum is at most `end`.
+        #[allow(clippy::arithmetic_side_effects)]
+        return (n, from + n as i32);
+    };
+    let (from, end) = (from as usize, end as usize);
+    let words = live.words();
+    let mut counted = 0u64;
+    let mut at = from;
+    while at < end {
+        // One word, masked to `at..end`.
+        let wi = at >> 6;
+        let lo = at & 63;
+        let hi = (end - (wi << 6)).min(64);
+        let mut w = words.get(wi).copied().unwrap_or(0) >> lo;
+        if hi - lo < 64 {
+            w &= (1u64 << (hi - lo)) - 1;
+        }
+        let c = u64::from(w.count_ones());
+        if counted + c >= need {
+            // The (need - counted)-th set bit of `w` ends the prefix.
+            let mut k = need - counted;
+            let mut bit = 0usize;
+            while k > 0 {
+                bit = w.trailing_zeros() as usize;
+                w &= w - 1;
+                k -= 1;
+            }
+            return (need, (at + bit + 1) as i32);
+        }
+        counted += c;
+        at = (wi << 6) + hi;
+    }
+    (counted, end as i32)
+}
+
+/// The shortest run [`constant_runs_top`] takes: below it a run is not worth
+/// leaving the document-at-a-time loop for. A small segment's whole
+/// `match_all` run is shorter than [`DENSE_RUN_MIN`].
+const TOP_RUN_MIN: i32 = 64;
 
 /// `DenseConjunctionBulkScorer.WINDOW_SIZE / 2`: the shortest run of
 /// matches handed over as a range.
@@ -1076,10 +1172,27 @@ fn constant_bits_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
         collector.add_hits(n);
         at = end;
     }
+    // Hits collected one by one; the tail count is tried every 16th, so a
+    // collector that never allows it (one feeding aggregations) costs one
+    // call per 16 hits, not one per hit.
+    let mut collected = 0u32;
     while at < end {
         let d = at as i32;
         if live_docs.is_none_or(|l| l.get_doc(d)) {
             collector.collect(d, score);
+            collected = collected.wrapping_add(1);
+            if !prune && collected.is_multiple_of(16) && collector.count_losing_hits(0, score) {
+                // An exact count with the queue full: every later hit ties
+                // on score and loses on doc id, so the rest of the window
+                // only adds to the total. Count it by popcount.
+                // ARITH: `at < end <= len`.
+                #[allow(clippy::arithmetic_side_effects)]
+                let (n, _) = count_set_bits(words, live_docs, at + 1, end, u64::MAX);
+                if collector.count_losing_hits(n, score) {
+                    at = end;
+                    break;
+                }
+            }
             if prune {
                 publish(scorer, published, collector)?;
                 if *published > score {
@@ -1234,6 +1347,33 @@ fn bit_filtered_term<C: ScoringCollector + ?Sized>(
     }
 }
 
+/// Exact exclusions can decode postings in batches. Two-phase
+/// exclusions need confirmation on each candidate before it is marked.
+fn mark_excluded(
+    excl: &mut dyn super::Scorer,
+    end: i32,
+    batch: &mut DocScores,
+    mut mark: impl FnMut(usize),
+) -> Result<()> {
+    if excl.two_phase() {
+        let mut doc = excl.doc_id();
+        while doc < end {
+            if excl.matches()? {
+                mark(doc as usize);
+            }
+            doc = excl.next_doc()?;
+        }
+    } else {
+        while excl.doc_id() < end {
+            excl.next_docs_unscored(end, None, batch)?;
+            for &doc in &batch.docs {
+                mark(doc as usize);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `ReqExclBulkScorer.score` (Lucene 10.6): windows of 4096 documents, each
 /// with the excluded clause's matches bulk-loaded and inverted into the mask
 /// (and-ed with the live documents) the required bulk scorer collects
@@ -1298,30 +1438,41 @@ fn req_excl_score<C: ScoringCollector + ?Sized>(
                 }
             }
         }
+        // WindowBits: the batched term can test a window-relative mask
+        // directly. A late exclusion must not allocate a segment-sized mask.
+        if let Bulk::TwoPhaseTerm(leg, filter, run) = req {
+            let base = lo >> 6;
+            if !marked {
+                mark_excluded(excl, window_max, &mut excluded, |d| {
+                    prohibited[(d >> 6) - base] |= 1 << (d & 63);
+                })?;
+            }
+            up_to = crate::bulk_scorer::score_term_two_phase_window(
+                leg,
+                &mut **filter,
+                run,
+                |doc| {
+                    let d = doc as usize;
+                    prohibited[(d >> 6) - base] & (1 << (d & 63)) == 0
+                        && live_docs.is_none_or(|live| live.get_doc(doc))
+                },
+                collector,
+                window_min,
+                window_max,
+            )?;
+            continue;
+        }
         window.clear_range(previous.0, previous.1.min(window.len()));
         if window.len() < hi {
             *window = FixedBitSet::new(hi.max(window.len().saturating_mul(2)));
         }
-        // An exact iterator can decode a postings block at a time. A
-        // two-phase iterator first needs confirmation on the current doc.
         if marked {
             window.or_words_at(lo >> 6, &prohibited);
-        } else if !excl.two_phase() {
-            while excl.doc_id() < window_max {
-                excl.next_docs_unscored(window_max, None, &mut excluded)?;
-                for &doc in &excluded.docs {
-                    // FBS: the batch ends before window_max, covered by window.
-                    window.set(doc as usize);
-                }
-            }
         } else {
-            let mut d = excl.doc_id();
-            while d < window_max {
-                if excl.matches()? {
-                    window.set(d as usize);
-                }
-                d = excl.next_doc()?;
-            }
+            mark_excluded(excl, window_max, &mut excluded, |doc| {
+                // FBS: the batch ends before window_max, covered by window.
+                window.set(doc);
+            })?;
         }
         let length = hi - lo;
         let valid = live_docs.map_or(length, |l| length.min(l.len().saturating_sub(lo)));
@@ -1551,6 +1702,16 @@ pub(crate) fn bulk_boolean<'a>(
     bulk_boolean_own(ctx, q, boost, mode)
 }
 
+/// A filter read into window bits scores the survivors of each batch; for
+/// a term whose every frequency is one, a norm-byte table gives the score.
+fn prepare_masked_unit_scores(state: &MaxScore, legs: &mut [TermLeg<'_>]) {
+    if state.filters_by_bits() {
+        for leg in legs {
+            leg.prepare_unit_scores();
+        }
+    }
+}
+
 /// `BooleanWeight.bulkScorer`: `BooleanQuery.rewrite`'s single-clause
 /// unwrapping, then `BooleanScorerSupplier.booleanScorer()`, then
 /// `DefaultBulkScorer` over the scorer tree when that declines.
@@ -1634,6 +1795,9 @@ pub(crate) fn bulk_boolean_own<'a>(
     // `booleanScorer()`: the positive clauses' bulk scorer, if there is one.
     let required = must.len() + filter.len();
     let all_legs = |v: &[(Child<'a>, &Clause)]| v.iter().all(|(c, _)| c.is_leg());
+    // `BooleanScorerSupplier.booleanScorer` uses the scorer tree when the
+    // positive side visits at most 0.3% of documents and has exclusions.
+    let sparse_limit = ctx.max_doc.map(|max| 3 * i64::from(max) / 1000);
     let positive: Option<Bulk<'a>> = if required == 0 {
         if should.len() == 1 {
             let (c, clause) = should.pop().expect("one optional clause");
@@ -1673,7 +1837,28 @@ pub(crate) fn bulk_boolean_own<'a>(
             None
         }
     } else if must.is_empty() && should.len() > 1 && msm >= 1 {
-        if mode == Mode::TopScores && msm == 1 && all_legs(&should) {
+        // A materialized range can supply the mask one word at a time.
+        // For sparse scoring terms, keep jumping to candidates instead of
+        // copying a window for a handful of hits.
+        let range_bits = match filter.as_slice() {
+            [(Child::Scorer(s), Clause::PointsRange(_))] if s.constant_bits().is_some() => {
+                let cost = should
+                    .iter()
+                    .map(|(c, _)| c.cost())
+                    .fold(0_i64, i64::saturating_add);
+                ctx.max_doc.is_some_and(|max| {
+                    cost >= i64::from(max / 64)
+                        && cost >= 2 * i64::from(lucene_codecs::postings::BLOCK_SIZE)
+                })
+            }
+            _ => false,
+        };
+        if (mode == Mode::TopScores
+            || (mode == Mode::Complete
+                && matches!(filter.as_slice(), [(_, Clause::PointsRange(_))])))
+            && msm == 1
+            && all_legs(&should)
+        {
             let mut legs: Vec<TermLeg<'a>> = std::mem::take(&mut should)
                 .into_iter()
                 .map(|(c, _)| c.into_leg())
@@ -1685,10 +1870,15 @@ pub(crate) fn bulk_boolean_own<'a>(
                 let term = super::leaf::TermScorer::at_level(c.into_leg(), false, true);
                 let cost = super::Scorer::cost(&term);
                 let state = state.with_filter(&legs, cost, ctx.max_doc);
+                prepare_masked_unit_scores(&state, &mut legs);
                 Some(Bulk::TermFilteredDisjunction(legs, Box::new(term), state))
             } else {
                 let filter_scorer = filter_of(std::mem::take(&mut filter));
-                let state = state.with_filter(&legs, filter_scorer.cost(), ctx.max_doc);
+                let mut state = state.with_filter(&legs, filter_scorer.cost(), ctx.max_doc);
+                if range_bits && !state.filters_by_bits() {
+                    state = state.with_range_mask();
+                }
+                prepare_masked_unit_scores(&state, &mut legs);
                 Some(Bulk::Disjunction(legs, Some(filter_scorer), state))
             }
         } else if mode == Mode::TopScores && msm == 1 {
@@ -1780,6 +1970,23 @@ pub(crate) fn bulk_boolean_own<'a>(
             // a range, a prefix): Lucene's `ConjunctionScorer` under
             // `DefaultBulkScorer`, a batch at a time.
             let (c, _) = must.pop().expect("one scoring clause");
+            // Decide before consuming the children, even after a two-phase
+            // filter warms into a cached set. A rebuild would sample the
+            // same clauses twice and repeat expensive range walks.
+            if !must_not.is_empty()
+                && sparse_limit.is_some_and(|limit| {
+                    c.cost() <= limit || filter.iter().any(|(child, _)| child.cost() <= limit)
+                })
+            {
+                return bulk_tree_of(
+                    vec![c],
+                    children(filter),
+                    children(should),
+                    must_not,
+                    msm,
+                    mode,
+                );
+            }
             let filter_scorer = filter_of(std::mem::take(&mut filter));
             if filter_scorer.two_phase() {
                 if !filter_scorer.batch_matches() || !super::batches_on() {
@@ -1792,17 +1999,20 @@ pub(crate) fn bulk_boolean_own<'a>(
                         mode,
                     );
                 }
-                return Ok(Some(Bulk::TwoPhaseTerm(
+                // Like FilteredTerm, the positive side still needs the
+                // common MUST_NOT handling below.
+                Some(Bulk::TwoPhaseTerm(
                     Box::new(c.into_leg()),
                     filter_scorer,
                     Box::default(),
-                )));
+                ))
+            } else {
+                Some(Bulk::FilteredTerm(
+                    Box::new(c.into_leg()),
+                    filter_scorer,
+                    DocScores::default(),
+                ))
             }
-            Some(Bulk::FilteredTerm(
-                Box::new(c.into_leg()),
-                filter_scorer,
-                DocScores::default(),
-            ))
         } else if mode.needs_scores()
             && must.len() == 1
             && filter.iter().all(|(c, _)| !c.is_leg())
@@ -1921,6 +2131,71 @@ pub(crate) fn bulk_boolean_own<'a>(
             true,
         )?;
         Some(Bulk::ReqOptTerms(Box::new(s), 0.0))
+    } else if must.len() == 1
+        && filter.is_empty()
+        && should.len() == 1
+        && must_not.len() == 1
+        && msm == 0
+        && mode == Mode::TopScores
+        && must[0].0.is_leg()
+        && should[0].0.is_leg()
+        && must_not[0].is_leg()
+    {
+        // `+a ?b -c` for top scores: the tree `ReqOptSumScorer(
+        // ReqExclScorer(a, c), b)`, every call monomorphic.
+        let (opt, _) = should.pop().expect("one optional clause");
+        let (req, _) = must.pop().expect("one required clause");
+        let excl = must_not.pop().expect("one prohibited clause").into_leg();
+        let req = ReqExclScorer::new(
+            Box::new(TermScorer::new(req.into_leg(), true)),
+            Box::new(TermScorer::new(excl, false)),
+        );
+        let s = ReqTermExclOptTerm::new(
+            Box::new(req),
+            Box::new(TermScorer::new(opt.into_leg(), true)),
+            true,
+        )?;
+        return Ok(Some(Bulk::ReqTermExclOptTerm(Box::new(s), 0.0)));
+    } else if let Some((set, set_cost)) = (must.len() == 1
+        && filter.len() == 1
+        && should.len() == 1
+        && must_not.len() <= 1
+        && msm == 0
+        && mode == Mode::TopScores
+        && must[0].0.is_leg()
+        && should[0].0.is_leg()
+        && must_not.iter().all(|c| c.is_leg()))
+    .then(|| match &filter[0].0 {
+        // A filter's own score is never read: only its matches.
+        Child::Scorer(f) if f.doc_id() == -1 => f.constant_bits().map(|(set, _)| (set, f.cost())),
+        _ => None,
+    })
+    .flatten()
+    {
+        // `+a #bits ?b` and `+a #bits ?b -c` for top scores: the tree
+        // `ReqOptSumScorer(ReqExclScorer?(ConjunctionScorer(a, bits), c), b)`,
+        // every call monomorphic and the filter a bit test.
+        let (opt, _) = should.pop().expect("one optional clause");
+        let (req, _) = must.pop().expect("one required clause");
+        filter.clear();
+        let conj = TermBitsConjunction::new(TermScorer::new(req.into_leg(), true), set, set_cost);
+        let opt = Box::new(TermScorer::new(opt.into_leg(), true));
+        return Ok(Some(match must_not.pop() {
+            None => Bulk::ReqTermBitsOptTerm(
+                Box::new(ReqTermBitsOptTerm::new(Box::new(conj), opt, true)?),
+                0.0,
+            ),
+            Some(excl) => {
+                let req = ReqExclScorer::new(
+                    Box::new(conj),
+                    Box::new(TermScorer::new(excl.into_leg(), false)),
+                );
+                Bulk::ReqTermBitsExclOptTerm(
+                    Box::new(ReqTermBitsExclOptTerm::new(Box::new(req), opt, true)?),
+                    0.0,
+                )
+            }
+        }));
     } else if !must.is_empty()
         && must.len() + filter.len() > 1
         && should.len() == 1
@@ -2063,13 +2338,8 @@ pub(crate) fn bulk_boolean_own<'a>(
         if must_not.is_empty() {
             return Ok(Some(positive));
         }
-        // `booleanScorer()` declines a required side matching at most 0.3% of
-        // the documents: `ReqExclScorer` avoids bulk-loading the prohibited
-        // matches.
-        if let Some(max_doc) = ctx.max_doc {
-            if positive.cost() <= 3 * i64::from(max_doc) / 1000 {
-                return bulk_boolean_tree(ctx, q, boost, mode);
-            }
+        if sparse_limit.is_some_and(|limit| positive.cost() <= limit) {
+            return bulk_boolean_tree(ctx, q, boost, mode);
         }
         let mut excluded: Vec<BoxScorer<'a>> = must_not
             .into_iter()
@@ -2320,6 +2590,12 @@ impl crate::bulk_scorer::BulkLeg for BoxScorer<'_> {
         }
         super::Scorer::advance_exact_cheap(&mut **self, target)
     }
+    fn filter_set(&self) -> Option<std::sync::Arc<super::cache::CachedSet>> {
+        if self.two_phase() {
+            return None;
+        }
+        super::Scorer::constant_bits(&**self).map(|(set, _)| set)
+    }
 }
 
 /// Scores `bulk` over the whole segment, whose `maxDoc` is `max_doc` (the
@@ -2517,6 +2793,251 @@ pub(crate) mod test_only_req_scorer_opt {
 mod window_tests {
     use super::*;
     use crate::exec::leaf::DocList;
+
+    // Terms of one field share their norm: a conjunction scoring every match
+    // reads it once per match and scores exactly as each term reading its
+    // own. The field has no norm for some documents, so its norms are sparse.
+    #[test]
+    fn a_conjunction_of_one_field_reads_each_norm_once() -> Result<()> {
+        use crate::directory_reader::DirectoryReader;
+        use crate::query::TermQuery;
+        use lucene_index::document::{Document, Store, TextField};
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            for i in 0..6000 {
+                let mut d = Document::new();
+                if i % 5 != 0 {
+                    let mut body = String::from("red blue ");
+                    for _ in 0..i % 7 {
+                        body.push_str("pad ");
+                    }
+                    if i % 3 == 0 {
+                        body.push_str("red ");
+                    }
+                    d.add(TextField::new("body", body, Store::No));
+                } else {
+                    d.add(TextField::new("other", "red blue", Store::No));
+                }
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segs = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+        let ctx = crate::function::leaf_context(&segs[0], Some(&norms[0]), None, None);
+        let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+        let q = BooleanQuery {
+            must: vec![term("red"), term("blue")],
+            ..Default::default()
+        };
+        let mut reference = bulk_boolean_tree(&ctx, &q, 1.5, Mode::Complete)?.unwrap();
+        let mut expected = crate::TopDocsCollector::with_total_hits_threshold(25, u64::MAX);
+        reference.score(Mode::Complete, None, &mut expected, 0, 6000)?;
+        crate::bulk_scorer::shared_norm_reads::take();
+        let mut bulk = bulk_boolean_own(&ctx, &q, 1.5, Mode::TopScores)?.unwrap();
+        assert_eq!(bulk.kind(), "conjunction");
+        let mut actual = crate::TopDocsCollector::with_total_hits_threshold(25, u64::MAX);
+        bulk.score(Mode::TopScores, None, &mut actual, 0, 6000)?;
+        assert_eq!(actual.top_docs(), expected.top_docs());
+        assert_eq!(actual.total_hits(), expected.total_hits());
+        // Every match (4,800 documents have the field) was scored from one
+        // norm lookup, not one per term.
+        assert_eq!(crate::bulk_scorer::shared_norm_reads::take(), 4800);
+        Ok(())
+    }
+
+    #[test]
+    fn rewritten_term_filter_resumes_with_deletions_and_competitive_scores() -> Result<()> {
+        use crate::directory_reader::DirectoryReader;
+        use crate::query::TermQuery;
+        use lucene_index::document::{Document, Store, TextField};
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        let mut live = FixedBitSet::new(9000);
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            for i in 0..9000 {
+                let mut body = String::from("all ");
+                if i % 3 != 0 {
+                    body.push_str("red repeated repeated ");
+                }
+                if i % 4 == 0 {
+                    body.push_str("blue ");
+                }
+                if i % 101 == 0 {
+                    body.push_str("rare ");
+                }
+                if i % 2 == 0 {
+                    body.push_str("permit ");
+                }
+                if i % 7 != 0 {
+                    live.set(i);
+                }
+                let mut d = Document::new();
+                d.add(TextField::new("body", body, Store::No));
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segs = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+        let ctx = crate::function::leaf_context(&segs[0], Some(&norms[0]), None, None);
+        let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+        for (filter, other) in [
+            ("rare", "blue"),
+            ("rare", "repeated"),
+            ("permit", "repeated"),
+            ("permit", "blue"),
+            ("permit", "rare"),
+            ("permit", "missing"),
+        ] {
+            let inner = BooleanQuery {
+                should: vec![term("red"), term(other)],
+                minimum_should_match: 1,
+                ..Default::default()
+            };
+            let q = BooleanQuery {
+                must: vec![Clause::Boolean(Box::new(inner))],
+                filter: vec![term(filter)],
+                ..Default::default()
+            };
+            // The search runs the rewritten query: rule 13 inlines the lone
+            // MUST's SHOULDs beside the filter.
+            let searched = match Clause::Boolean(Box::new(q.clone())).rewrite() {
+                Clause::Boolean(b) => *b,
+                other => unreachable!("{other:?}"),
+            };
+            let mut reference = bulk_boolean_tree(&ctx, &q, 1.5, Mode::Complete)?.unwrap();
+            let mut expected = crate::TopDocsCollector::with_total_hits_threshold(19, u64::MAX);
+            reference.score(Mode::Complete, Some(&live), &mut expected, 0, 9000)?;
+            for threshold in [0, 100, 10000] {
+                let mut actual = crate::TopDocsCollector::with_total_hits_threshold(19, threshold);
+                let mut bulk = bulk_boolean_own(&ctx, &searched, 1.5, Mode::TopScores)?.unwrap();
+                for (min, max) in [(0, 103), (103, 4163), (4163, 9000)] {
+                    bulk.score(Mode::TopScores, Some(&live), &mut actual, min, max)?;
+                }
+                assert_eq!(actual.top_docs(), expected.top_docs());
+                if threshold == 10000 {
+                    assert_eq!(actual.total_hits(), expected.total_hits());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // `+(a b) #range`, the commonest OpenSearch search (`must: match`,
+    // `filter: range`), runs as the filtered `MaxScore` of `a b #range`
+    // (`BooleanQuery.rewrite`'s inlining): once the threshold is reached it
+    // skips documents that cannot compete, where the nested form scored every
+    // filtered match (0.17-0.48x of Lucene at the 10k hit threshold).
+    #[test]
+    fn a_lone_must_disjunction_beside_a_range_filter_prunes_like_lucene() -> Result<()> {
+        use crate::directory_reader::DirectoryReader;
+        use crate::query::{PointsRangeQuery, TermQuery};
+        use lucene_index::document::{Document, LongPoint, Store, TextField};
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        let mut live = FixedBitSet::new(9000);
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            for i in 0..9000 {
+                let mut body = String::from("all ");
+                if i % 3 != 0 {
+                    body.push_str("red ");
+                }
+                if i % 4 == 0 {
+                    body.push_str("blue blue ");
+                }
+                if i % 11 == 0 {
+                    body.push_str("green green green ");
+                }
+                if i % 7 != 0 {
+                    live.set(i);
+                }
+                let mut d = Document::new();
+                d.add(TextField::new("body", body, Store::No));
+                d.add(LongPoint::new("day", &[(i % 365) as i64]).unwrap());
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let mut opened = reader.open_segments().unwrap();
+        opened.open_points().unwrap();
+        let segs = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+        let ctx = crate::function::leaf_context(&segs[0], Some(&norms[0]), None, None);
+        let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+        for (terms, must_not) in [
+            (vec!["red", "blue"], None),
+            (vec!["red", "blue", "green"], None),
+            (vec!["red", "green"], Some("blue")),
+        ] {
+            let inner = BooleanQuery {
+                should: terms.iter().map(|t| term(t)).collect(),
+                ..Default::default()
+            };
+            let q = BooleanQuery {
+                must: vec![Clause::Boolean(Box::new(inner))],
+                filter: vec![Clause::PointsRange(PointsRangeQuery::new("day", 30, 300))],
+                must_not: must_not.map(term).into_iter().collect(),
+                ..Default::default()
+            };
+            let searched = match Clause::Boolean(Box::new(q.clone())).rewrite() {
+                Clause::Boolean(b) => *b,
+                other => unreachable!("{other:?}"),
+            };
+            let mut reference = bulk_boolean_tree(&ctx, &q, 1.5, Mode::Complete)?.unwrap();
+            let mut expected = crate::TopDocsCollector::with_total_hits_threshold(10, u64::MAX);
+            reference.score(Mode::Complete, Some(&live), &mut expected, 0, 9000)?;
+            let all = expected.total_hits().value;
+            assert!(all > 3000, "{all} filtered matches");
+            for threshold in [0, 100, 10000] {
+                let mut actual = crate::TopDocsCollector::with_total_hits_threshold(10, threshold);
+                // The search runs the rewritten query: rule 13 inlines the
+                // lone MUST's SHOULDs beside the filter.
+                let mut bulk = bulk_boolean_own(&ctx, &searched, 1.5, Mode::TopScores)?.unwrap();
+                let kind = bulk.kind();
+                let want = if must_not.is_some() {
+                    "req_excl"
+                } else {
+                    "filtered_disjunction"
+                };
+                assert_eq!(kind, want, "{terms:?}");
+                for (min, max) in [(0, 103), (103, 4163), (4163, 9000)] {
+                    bulk.score(Mode::TopScores, Some(&live), &mut actual, min, max)?;
+                }
+                assert_eq!(
+                    actual.top_docs(),
+                    expected.top_docs(),
+                    "{terms:?} {threshold}"
+                );
+                let counted = actual.total_hits().value;
+                if threshold < all {
+                    // Documents that cannot compete were never collected.
+                    assert!(
+                        counted < all - all / 4,
+                        "{terms:?} {threshold}: {counted} of {all}"
+                    );
+                } else {
+                    assert_eq!(actual.total_hits(), expected.total_hits());
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[derive(Default)]
     struct Hits(Vec<(i32, f32)>);

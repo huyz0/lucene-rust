@@ -72,7 +72,7 @@ fn reconstruction_is_close_and_adc_matches_the_decoded_distance() {
     scorer.set_centroid(&centroid);
     let pq = q.as_ref();
     let mut total_err = 0.0;
-    for v in data.chunks_exact(8) {
+    for v in data.as_chunks::<8>().0 {
         let mut code = vec![0u8; 4];
         pq.encode(v, &centroid, &mut code);
         let decoded = decode(&q.state(), 8, &code, &centroid);
@@ -104,7 +104,7 @@ fn inner_product_scores_follow_the_decoded_dot() {
         let (query, centroid) = (&data[8..16], [0.1f32; 8]);
         let mut scorer = q.query_scorer(query);
         scorer.set_centroid(&centroid);
-        for v in data.chunks_exact(8) {
+        for v in data.as_chunks::<8>().0 {
             let mut code = vec![0u8; 4];
             q.encode(v, &centroid, &mut code);
             let (mut qn, mut vn) = (query.to_vec(), v.to_vec());
@@ -157,7 +157,7 @@ fn block_scoring_matches_single_scoring() {
     let data = sample(10, 8);
     let c = [0.0f32; 8];
     let mut codes = Vec::new();
-    for v in data.chunks_exact(8) {
+    for v in data.as_chunks::<8>().0 {
         let mut code = vec![0u8; 4];
         q.encode(v, &c, &mut code);
         codes.extend(code);
@@ -274,7 +274,9 @@ fn kmeans_finds_the_blobs_and_splits_empty_clusters() {
     assert_eq!(c.len(), 8);
     assert!(c.iter().all(|v| v.is_finite()));
     let near = |p: [f32; 2]| {
-        c.chunks_exact(2)
+        c.as_chunks::<2>()
+            .0
+            .iter()
             .map(|cc| dist2(cc, &p))
             .fold(f32::INFINITY, f32::min)
     };

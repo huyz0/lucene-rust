@@ -34,12 +34,44 @@ def changes(staged, base):
             | paths(*diff) | paths("ls-files", "-z", "--others", "--exclude-standard"))
 
 
-def select(files):
+# Explicit test harnesses only. Shared build inputs and the coverage runner
+# must never qualify just because they live under scripts/.
+TOOLING = {
+    "scripts/gate", "scripts/test-smart-gate.py", "scripts/change-gate.py",
+    "scripts/change-gate.sh", "scripts/test-change-gate.py",
+    "scripts/bench-compare.sh", "scripts/bench-gate.py", "scripts/test-bench-gate.py",
+}
+
+
+def registration_only(base, staged):
+    """Allow the additional smart-gate test, preserving every existing byte."""
+    try:
+        ref = base or ("HEAD" if staged else git("merge-base", "HEAD", "origin/main").decode().strip())
+        old = git("show", ref + ":scripts/gate.sh")
+        anchor = b"python3 scripts/test-change-gate.py\n"
+        extra = b"python3 scripts/test-smart-gate.py\n"
+        new = Path("scripts/gate.sh").read_bytes()
+        return (old.count(anchor) == 1 and extra not in old
+                and new == old.replace(anchor, anchor + extra))
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
+def select(files, *, base=None, staged=False):
     if not files:
         return ["full"]
     gates = set()
     for path in files:
-        if path == "AGENTS.md" or re.fullmatch(r"\.agents/skills/[\w-]+/SKILL\.md", path):
+        if path in TOOLING or path in {"scripts/gate.sh", ".sdkmanrc"}:
+            source = Path(path)
+            if not source.is_file() or source.is_symlink():
+                return ["full"]
+            if path == "scripts/gate.sh" and not registration_only(base, staged):
+                return ["full"]
+            if path == ".sdkmanrc" and source.read_bytes() != b"java=21.0.13.1+2-tem\ngradle=8.14.3\n":
+                return ["full"]
+            gates.add("tooling")
+        elif path == "AGENTS.md" or re.fullmatch(r"\.agents/skills/[\w-]+/SKILL\.md", path):
             gates.add("skills")
         elif re.fullmatch(r"docs/inventory/lucene-([a-z0-9-]+)\.tsv", path):
             gates.add("inventory:" + Path(path).stem.removeprefix("lucene-"))
@@ -64,6 +96,8 @@ def select(files):
             gates.add("crate:" + name)
         else:
             return ["full"]
+    if "tooling" in gates and gates - {"docs", "skills", "tooling"}:
+        return ["full"]
     return sorted(gates)
 
 
@@ -172,7 +206,7 @@ def main():
     if args.skills:
         skills()
         return
-    print(" ".join(select(changes(args.staged, args.base))))
+    print(" ".join(select(changes(args.staged, args.base), base=args.base, staged=args.staged)))
 
 
 if __name__ == "__main__":

@@ -10,6 +10,28 @@ algorithm (`CompetitiveImpactAccumulator`), a query type, an analysis
 component. A milestone is several areas; each goes through all three stages
 before the next begins.
 
+## Before every optimisation
+
+Apply this check again when revisiting an existing port or a regression.
+
+1. Trace the exact workload through the repository's pinned Java Lucene source.
+   Record the classes and methods, the inputs that select the branch, and
+   the work it does. For a search, include rewrite, score mode, collector,
+   scorer selection, top K and hit-count threshold.
+2. Follow the same path in Rust. Identify where it diverges and check the
+   history for the reason. Establish a correctness-tested Rust equivalent
+   of the Java strategy before changing the optimisation. An existing
+   equivalent path can be selected in an isolated benchmark build.
+3. Compare Java, the equivalent Rust strategy and current Rust on identical
+   inputs. Check results first. Prefer retired instructions on a noisy host.
+   If no direct Java counterpart exists, record why and identify the closest
+   reference and its limits.
+4. Keep a shortcut only where measurements support it. Test both sides of
+   the decision, including changes to workload size and shape. Add a
+   deterministic work budget for avoidable work and record the evidence
+   and remaining gaps for review. Use the [manual replay](../benchmarks/on-demand/README.md)
+   for search comparisons.
+
 ## Stage 1 — port as close to Java as possible
 
 Goal: a correct baseline whose every line can be checked against the Java

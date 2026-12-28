@@ -26,7 +26,7 @@ def run_pair(request, counter, path, body, expected_direct):
     return actual, standard
 
 
-def cases():
+def cases(shards=1):
     for value in (False, 0, 1, 3, True):
         for query in ({"match_all": {}}, {"match_none": {}}):
             for size in (0, 2):
@@ -37,7 +37,9 @@ def cases():
     yield "", {"size": 1, "sort": ["n"], "search_after": [1]}, True
     yield "", {"from": 1, "size": 0, "track_total_hits": 0}, True
     yield "", {"size": 1, "query": {"term": {"n": 1}}, "track_total_hits": 1}, True
-    yield "&size=2", {"size": 0, "aggs": {"s": {"stats": {"field": "n"}}}}, "request"
+    # One shard runs its own query phase in process; the search-action route leaves aggregations to it.
+    yield "&size=2", {"size": 0, "aggs": {"s": {"stats": {"field": "n"}}}}, True if shards == 1 else "request"
+    yield "", {"size": 1, "aggs": {"h": {"histogram": {"field": "n", "interval": 2}}}}, True if shards == 1 else "request"
     yield "", {"from": 99, "size": 1}, True
     yield "", {"from": 100, "size": 1}, "window"
     # DirectSearch.plain rejects size alone before DirectWindow checks from + size.
@@ -91,7 +93,7 @@ def check(plugin, stock, shards, accelerated=True):
             return stats["direct_searches"]
 
         alias = name + "-filtered"
-        requests = [*cases(), ("", {"query": {"match_all": {}}}, "alias")] if accelerated else [
+        requests = [*cases(shards), ("", {"query": {"match_all": {}}}, "alias")] if accelerated else [
             ("", {"query": {"match_all": {}}}, "index"),
             ("", {"size": 0, "aggs": {"count": {"value_count": {"field": "n"}}}}, "index"),
         ]
@@ -105,7 +107,9 @@ def check(plugin, stock, shards, accelerated=True):
                 direct, action = run_pair(benchhttp.for_thread(plugin).json, counter, path, body, expected is True)
                 before, middle, after = fallbacks
                 check_reason(before, middle, expected)
-                check_reason(middle, after, expected if expected in ("request", "index") else "preference")
+                # The search-action route leaves aggregations to the search action before it reads the preference.
+                reference = "request" if "aggs" in body and expected != "index" else "preference"
+                check_reason(middle, after, expected if expected in ("request", "index") else reference)
                 if expected == "alias" and [h["_id"] for h in direct["hits"]["hits"]] != ["1"]:
                     raise AssertionError("filtered alias returned unexpected documents")
                 baseline = benchhttp.req(stock, "POST", path, body)

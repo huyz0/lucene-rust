@@ -74,7 +74,9 @@ fn every_java_branch_matches_files_stats_postings_and_seeks() {
                 let row: Vec<_> = line.split('\t').collect();
                 let term = row[1]
                     .as_bytes()
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|h| u8::from_str_radix(std::str::from_utf8(h).unwrap(), 16).unwrap())
                     .collect();
                 let mut term = TermPostings {

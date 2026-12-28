@@ -1611,7 +1611,7 @@ impl JavaMatcher {
         }
         self.groups.clear();
         self.groups
-            .extend(groups.chunks_exact(2).map(|g| (g[0], g[1])));
+            .extend(groups.as_chunks::<2>().0.iter().map(|g| (g[0], g[1])));
         self.bt_groups = groups;
         self.last = Some(self.groups[0]);
         self.old_last = Some(self.groups[0].1 as usize);

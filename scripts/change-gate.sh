@@ -20,6 +20,10 @@ plan=$("$python" scripts/change-gate.py "$@")
 [[ -n $plan ]] || exit 1
 echo "gate: $plan"
 if $preview; then exit 0; fi
+if [[ " $plan " == *" full "* && ${SMART_GATE_NO_FULL:-0} == 1 ]]; then
+  echo "gate: full gate required, refused by --no-full" >&2
+  exit 2
+fi
 
 run() {
   if [[ $runner == hook ]]; then
@@ -42,6 +46,13 @@ read -ra checks <<< "$plan"
 packages=()
 for check in "${checks[@]}"; do
   case "$check" in
+    tooling)
+      for script in scripts/{gate,change-gate,bench-compare}.sh; do bash -n "$script"; done
+      test -x scripts/gate && test -x scripts/bench-compare.sh || exit 1
+      "$python" scripts/gate --help >/dev/null
+      "$python" scripts/test-change-gate.py
+      "$python" scripts/test-smart-gate.py
+      "$python" scripts/test-bench-gate.py ;;
     skills) "$python" scripts/change-gate.py --skills ;;
     docs)
       "$python" scripts/change-gate.py --docs "$@"

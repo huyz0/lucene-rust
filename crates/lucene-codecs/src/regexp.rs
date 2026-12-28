@@ -104,8 +104,9 @@
 //!   by default with `TooComplexToDeterminizeException`.
 //!
 //! The backtracking matcher below ([`RegexpPattern::matches`]) remains the
-//! specification the automata are tested against, and the matcher of last
-//! resort for a pattern too large even as an NFA.
+//! specification the automata are tested against. A pattern too large even
+//! as an NFA is refused by the term-dictionary walk, as Lucene refuses one it
+//! cannot determinize.
 
 use std::cell::Cell;
 use std::fmt;
@@ -220,7 +221,7 @@ impl std::error::Error for RegexpError {}
 /// `REGEXP_REPEAT`/`REGEXP_REPEAT_MIN`/`REGEXP_REPEAT_MINMAX` folded into one
 /// [`Node::Repeat`] (they differ only in their `min`/`max` bounds) and
 /// `REGEXP_CHAR_RANGE` folded into [`Node::Class`] (a one-range class).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Node {
     /// `#` -- `REGEXP_EMPTY`, the empty language: matches nothing at all.
     Empty,
@@ -269,15 +270,26 @@ pub struct RegexpPattern {
 
 /// The pattern's compiled automaton, built on first use and shared by every
 /// segment's walk -- and, through a small process-wide cache keyed by the
-/// pattern text, by later queries for the same pattern (what Tantivy does
-/// for its `RegexQuery`). Determinizing once per segment was the fuzzy
+/// pattern text, syntax flags and case mode, by later queries for the same
+/// pattern. Determinizing once per segment was the fuzzy
 /// query's mistake before `cached_dfa`; a regexp repeated across queries
 /// need not pay even once. Invisible to equality: two patterns are equal
 /// when they parse to the same tree.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 struct CompileCache {
-    source: String,
+    key: CompileKey,
     cell: std::sync::OnceLock<Option<std::sync::Arc<crate::automaton::CompiledDfa>>>,
+}
+
+// No string prefix can distinguish an option from arbitrary literal text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CompileKey {
+    source: String,
+    flags: u32,
+    case_insensitive: bool,
+    // The dictionary walk has its own subset budget and range normalization.
+    // Cache warmth must not change whether a query fits those limits.
+    dictionary: bool,
 }
 
 impl PartialEq for CompileCache {
@@ -304,12 +316,13 @@ const COMPILED_CACHE_BYTES: usize = if cfg!(test) { 256 << 10 } else { 16 << 20 
 fn entry_bytes(entry: &CompiledEntry) -> usize {
     entry
         .0
+        .source
         .len()
         .saturating_add(entry.1.as_ref().map_or(0, |d| d.ram_bytes()))
 }
 
 type CompiledEntry = (
-    String,
+    CompileKey,
     Option<std::sync::Arc<crate::automaton::CompiledDfa>>,
 );
 
@@ -317,6 +330,22 @@ fn compiled_cache() -> &'static std::sync::Mutex<Vec<CompiledEntry>> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<Vec<CompiledEntry>>> =
         std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+/// A fallible dictionary predicate, reused for all terms in one walk.
+pub type TermMatcher = Box<dyn FnMut(&[u8]) -> crate::blocktree::Result<bool>>;
+
+/// `Operations.determinize` charges ten times the configured work limit
+/// against the sum of subset sizes. Bound the variable-width subsets before
+/// retaining them, including when building either side of an intersection.
+const DICTIONARY_SUBSET_LIMIT: usize =
+    lucene_util::automaton::DEFAULT_DETERMINIZE_WORK_LIMIT as usize * 10;
+
+enum DictionaryMatcher {
+    Eager(std::sync::Arc<crate::automaton::CompiledDfa>),
+    Lazy(Box<crate::automaton::LazyDfa>),
+    Tree,
+    Mixed(Vec<usize>, Box<crate::automaton::LazyDfa>),
 }
 
 impl RegexpPattern {
@@ -352,12 +381,20 @@ impl RegexpPattern {
     }
 
     fn parse_with_flags(pattern: &str, flags: u32) -> Result<Self, RegexpError> {
-        // `RegExp`'s constructor short-circuits the empty pattern to
-        // `makeString("")` rather than running the parser over it.
+        let compiled = CompileCache {
+            key: CompileKey {
+                source: pattern.to_owned(),
+                flags,
+                case_insensitive: false,
+                dictionary: false,
+            },
+            cell: std::sync::OnceLock::new(),
+        };
+        // `RegExp` short-circuits the empty pattern to `makeString("")`.
         if pattern.is_empty() {
             return Ok(Self {
                 root: Node::Str(String::new()),
-                compiled: CompileCache::default(),
+                compiled,
             });
         }
         let chars: Vec<char> = pattern.chars().collect();
@@ -371,17 +408,7 @@ impl RegexpPattern {
             // Only reachable via a stray, unmatched ')' at the top level.
             return Err(RegexpError::EndOfStringExpected { pos: p.pos });
         }
-        Ok(Self {
-            root,
-            compiled: CompileCache {
-                source: if flags == ALL {
-                    pattern.to_string()
-                } else {
-                    format!("\u{0}flags{flags}\u{0}{pattern}")
-                },
-                cell: std::sync::OnceLock::new(),
-            },
-        })
+        Ok(Self { root, compiled })
     }
 
     /// Tests whether `term` matches this pattern **in full** -- real
@@ -481,15 +508,19 @@ impl RegexpPattern {
     /// intersection is built eagerly even here, so such a pattern falls back
     /// to the backtracking matcher.
     pub(crate) fn to_nfa(&self) -> Option<(crate::automaton::Nfa, u32, u32)> {
+        self.nfa_with_limit(usize::MAX)
+    }
+
+    fn nfa_with_limit(&self, limit: usize) -> Option<(crate::automaton::Nfa, u32, u32)> {
         let mut nfa = crate::automaton::Nfa::new();
         let start = nfa.state()?;
-        let end = node_nfa(&mut nfa, &self.root, start)?;
+        let end = node_nfa(&mut nfa, &self.root, start, &mut Construction::new(limit))?;
         Some((nfa, start, end))
     }
 
     /// [`Self::to_dfa`], compiled for a term-dictionary walk
     /// ([`crate::automaton::CompiledDfa`]) and cached -- on this pattern for
-    /// every segment, and process-wide by pattern text for later queries.
+    /// every segment, and process-wide for the same text and options.
     /// `None` when the pattern is too large to determinize.
     /// Whether `term` matches, by the compiled automaton a term dictionary
     /// expands this pattern with ([`crate::blocktree::FieldTerms::regexp_intersect_states`]);
@@ -499,29 +530,81 @@ impl RegexpPattern {
         self.compiled().map(|c| c.dfa.run(term))
     }
 
+    /// A whole-term predicate for a doc-values dictionary. Only prepare the
+    /// automaton once the seek has found a candidate in the prefix range.
+    pub fn term_matcher(mut self) -> TermMatcher {
+        let mut matcher = None;
+        let mut scratch = RunScratch::default();
+        Box::new(move |term| {
+            let matcher = matcher.get_or_insert_with(|| self.dictionary_matcher());
+            matcher.accepts(&self.root, term, &mut scratch)
+        })
+    }
+
+    fn dictionary_matcher(&mut self) -> DictionaryMatcher {
+        self.compiled.key.dictionary = true;
+        self.compiled.cell = std::sync::OnceLock::new();
+        normalize_dictionary(&mut self.root);
+        if matches!(self.root, Node::Str(_))
+            || matches!(&self.root, Node::Concat(parts)
+                if parts.len() >= crate::automaton::MAX_NFA_STATES
+                    && parts.iter().all(|p| matches!(p, Node::Char(_))))
+        {
+            return DictionaryMatcher::Tree;
+        }
+        let mut fallback = None;
+        let eager = self.cached_dfa(false, || {
+            let nfa = self.nfa_with_limit(DICTIONARY_SUBSET_LIMIT);
+            let dfa = nfa.as_ref().and_then(|(nfa, start, end)| {
+                nfa.determinize_with_limit(*start, *end, DICTIONARY_SUBSET_LIMIT)
+            });
+            fallback = nfa;
+            dfa
+        });
+        if let Some(compiled) = eager {
+            return DictionaryMatcher::Eager(compiled);
+        }
+        match fallback {
+            Some((nfa, start, end)) => {
+                DictionaryMatcher::Lazy(Box::new(crate::automaton::LazyDfa::new(nfa, start, end)))
+            }
+            None => DictionaryMatcher::mixed(&self.root).unwrap_or(DictionaryMatcher::Tree),
+        }
+    }
+
     pub(crate) fn compiled(&self) -> Option<std::sync::Arc<crate::automaton::CompiledDfa>> {
+        self.cached_dfa(true, || self.to_dfa())
+    }
+
+    fn cached_dfa(
+        &self,
+        cache_failure: bool,
+        build: impl FnOnce() -> Option<crate::automaton::ByteDfa>,
+    ) -> Option<std::sync::Arc<crate::automaton::CompiledDfa>> {
         self.compiled
             .cell
             .get_or_init(|| {
-                let source = &self.compiled.source;
+                let key = &self.compiled.key;
                 if let Ok(mut cache) = compiled_cache().lock() {
-                    if let Some(i) = cache.iter().position(|(s, _)| s == source) {
+                    if let Some(i) = cache.iter().position(|(s, _)| s == key) {
                         let entry = cache.remove(i);
                         let hit = entry.1.clone();
                         cache.push(entry);
                         return hit;
                     }
                 }
-                let built = self
-                    .to_dfa()
-                    .map(|d| std::sync::Arc::new(crate::automaton::CompiledDfa::new(d)));
+                let built =
+                    build().map(|d| std::sync::Arc::new(crate::automaton::CompiledDfa::new(d)));
+                // A doc-values work limit must never poison indexed lookup.
+                if built.is_none() && !cache_failure {
+                    return None;
+                }
                 if let Ok(mut cache) = compiled_cache().lock() {
                     // Another thread may have compiled the same pattern since
                     // the lookup above; keep one entry per pattern.
-                    let entry = (source.clone(), built.clone());
+                    let entry = (key.clone(), built.clone());
                     let bytes = entry_bytes(&entry);
-                    if !cache.iter().any(|(s, _)| s == source) && bytes <= COMPILED_CACHE_BYTES / 4
-                    {
+                    if !cache.iter().any(|(s, _)| s == key) && bytes <= COMPILED_CACHE_BYTES / 4 {
                         let mut held: usize = cache.iter().map(entry_bytes).sum();
                         while !cache.is_empty()
                             && (cache.len() >= COMPILED_CACHE_ENTRIES
@@ -571,10 +654,16 @@ impl RegexpPattern {
     /// (`toCaseInsensitiveChar`, `CaseFolding.expand`); ranges stay as
     /// written.
     pub fn ascii_case_insensitive(&self) -> Self {
+        if self.compiled.key.case_insensitive {
+            return self.clone();
+        }
         Self {
             root: ascii_case_fold(&self.root),
             compiled: CompileCache {
-                source: format!("\u{0}ascii-ci\u{0}{}", self.compiled.source),
+                key: CompileKey {
+                    case_insensitive: true,
+                    ..self.compiled.key.clone()
+                },
                 cell: std::sync::OnceLock::new(),
             },
         }
@@ -602,6 +691,534 @@ impl RegexpPattern {
     }
 }
 
+// RegExp.makeConcatenation coalesces literals through nested groups.
+// Append only the written text. A Repeat is never expanded here.
+fn append_literal(node: &Node, out: &mut String) -> bool {
+    match node {
+        Node::Char(c) => out.push(*c),
+        Node::Str(s) => out.push_str(s),
+        Node::Concat(parts) => return parts.iter().all(|part| append_literal(part, out)),
+        _ => return false,
+    }
+    true
+}
+
+// Merge equivalent intervals once before expanding repeated classes.
+// Do this after case folding: singleton members and explicit ranges
+// have different folding rules.
+fn normalize_dictionary(node: &mut Node) {
+    match node {
+        Node::Class { ranges, .. } if ranges.len() > 1 => {
+            ranges.sort_unstable();
+            ranges.dedup_by(|next, prev| {
+                if next.0 <= prev.1.saturating_add(1) {
+                    prev.1 = prev.1.max(next.1);
+                    true
+                } else {
+                    false
+                }
+            });
+        }
+        Node::Concat(nodes) | Node::Alt(nodes) => nodes.iter_mut().for_each(normalize_dictionary),
+        Node::Intersect(a, b) => {
+            normalize_dictionary(a);
+            normalize_dictionary(b);
+        }
+        Node::Repeat { inner, .. } => {
+            normalize_dictionary(inner);
+            if matches!(inner.as_ref(), Node::Concat(_)) {
+                let mut literal = String::new();
+                if append_literal(inner, &mut literal) {
+                    **inner = Node::Str(literal);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+impl DictionaryMatcher {
+    // A large literal alternative must not force unrelated branches
+    // through recursive matching. Share one bounded NFA across the rest.
+    fn mixed(root: &Node) -> Option<Self> {
+        let Node::Alt(branches) = root else {
+            return None;
+        };
+        // Allocate shared states to small branches first. Source order
+        // must not decide which expressions get the bounded automaton.
+        // Structural ordering breaks ties without comparing formatted text.
+        let mut candidates = Vec::new();
+        let mut fallback = Vec::new();
+        for (index, branch) in branches.iter().enumerate() {
+            if flat_parts(branch).all(|(part, last)| flat_atom(part, last).is_some()) {
+                fallback.push(index);
+            } else {
+                let mut uncertain = false;
+                let minimum = minimum_states(branch, &mut uncertain);
+                candidates.push((uncertain, minimum, branch, index));
+            }
+        }
+        if candidates.is_empty() {
+            return None;
+        }
+        candidates.sort_unstable();
+        let mut nfa = crate::automaton::Nfa::new();
+        let start = nfa.state()?;
+        let accept = nfa.state()?;
+        // The minimum excludes UTF-8 intermediate states and intersection
+        // products. Bound speculative work even for repeated underestimates.
+        let mut failures = 0usize;
+        let mut build = Construction::new(DICTIONARY_SUBSET_LIMIT);
+        for (_, minimum, branch, index) in candidates {
+            if failures >= 2 || minimum >= nfa.remaining_states() {
+                fallback.push(index);
+                continue;
+            }
+            let entry = nfa.state()?;
+            if let Some(end) = node_nfa(&mut nfa, branch, entry, &mut build) {
+                nfa.epsilon(start, entry);
+                nfa.epsilon(end, accept);
+            } else {
+                nfa.discard_detached(entry);
+                failures = failures.saturating_add(1);
+                fallback.push(index);
+            }
+        }
+        Some(Self::Mixed(
+            fallback,
+            Box::new(crate::automaton::LazyDfa::new(nfa, start, accept)),
+        ))
+    }
+
+    fn accepts(
+        &mut self,
+        root: &Node,
+        term: &[u8],
+        scratch: &mut RunScratch,
+    ) -> crate::blocktree::Result<bool> {
+        use crate::automaton::{TermAutomaton, DEAD, MAX_LAZY_SET_ENTRIES};
+        use crate::blocktree::Error::TooComplexToDeterminize;
+
+        scratch.remaining = MATCH_STEP_BUDGET;
+        let budget = Cell::new(128);
+        let mut matches = |branch: &Node| {
+            flat_matches(branch, term, &budget, scratch)
+                .unwrap_or_else(|| node_match(branch, term, &budget, &|rest| rest.is_empty()))
+        };
+        let finish = |hit: bool| {
+            if !hit && budget.get() == 0 {
+                Err(TooComplexToDeterminize(crate::automaton::MAX_NFA_STATES))
+            } else {
+                Ok(hit)
+            }
+        };
+        if let (Self::Mixed(fallback, _), Node::Alt(branches)) = (&*self, root) {
+            if fallback.iter().any(|&i| matches(&branches[i])) {
+                return Ok(true);
+            }
+        }
+        match self {
+            Self::Eager(compiled) => Ok(compiled.dfa.run(term)),
+            Self::Lazy(dfa) | Self::Mixed(_, dfa) => {
+                let mut state = dfa.start();
+                for &byte in term {
+                    state = dfa
+                        .step(state, byte)
+                        .ok_or(TooComplexToDeterminize(MAX_LAZY_SET_ENTRIES))?;
+                    if state == DEAD {
+                        return finish(false);
+                    }
+                }
+                finish(dfa.is_accept(state))
+            }
+            Self::Tree => match root {
+                Node::Alt(nodes) => finish(nodes.iter().any(matches)),
+                _ => finish(matches(root)),
+            },
+        }
+    }
+}
+
+// Lower bound on fresh Thompson states, excluding the incoming state.
+// A repeat allocates one entry per copy and an exit or loop hub.
+// Saturate rather than expanding nested repetition counts.
+fn minimum_states(node: &Node, uncertain: &mut bool) -> usize {
+    match node {
+        Node::Str(s) => s.len(),
+        Node::Char(c) => c.len_utf8(),
+        Node::Class {
+            ranges,
+            negated: false,
+        } if ranges.len() == 1 && ranges[0].0 == ranges[0].1 => {
+            char::from_u32(ranges[0].0).map_or(1, char::len_utf8)
+        }
+        Node::Concat(parts) => parts
+            .iter()
+            .map(|part| minimum_states(part, uncertain))
+            .fold(0, usize::saturating_add),
+        Node::Alt(parts) => parts.iter().fold(1usize, |sum, part| {
+            sum.saturating_add(1)
+                .saturating_add(minimum_states(part, uncertain))
+        }),
+        Node::Repeat { inner, min, max } => {
+            let copies = max.map_or_else(|| (*min as usize).saturating_add(1), |n| n as usize);
+            minimum_states(inner, uncertain)
+                .saturating_add(1)
+                .saturating_mul(copies)
+                .saturating_add(1)
+        }
+        Node::Intersect(..) | Node::Interval { .. } => {
+            // Their products or digit paths may be large despite a small
+            // lower bound. Schedule them after predictable branches.
+            *uncertain = true;
+            0
+        }
+        _ => 1,
+    }
+}
+
+fn flat_parts(node: &Node) -> impl Iterator<Item = (&Node, bool)> {
+    let parts = match node {
+        Node::Concat(nodes) => nodes.as_slice(),
+        _ => std::slice::from_ref(node),
+    };
+    parts
+        .iter()
+        .enumerate()
+        .map(|(i, part)| (part, i.saturating_add(1) == parts.len()))
+}
+
+fn flat_atom(part: &Node, last: bool) -> Option<(&Node, usize, Option<usize>)> {
+    let (atom, min, max) = match part {
+        Node::Repeat { inner, min, max } if last || Some(*min) == *max => {
+            (inner.as_ref(), *min as usize, max.map(|n| n as usize))
+        }
+        _ => (part, 1, Some(1)),
+    };
+    matches!(
+        atom,
+        Node::Char(_) | Node::Str(_) | Node::Class { .. } | Node::AnyChar
+    )
+    .then_some((atom, min, max))
+}
+
+// Number of code points consumed by a deterministic suffix. A single
+// variable run before this suffix has exactly one possible end.
+fn fixed_suffix(parts: &[Node]) -> Option<usize> {
+    let mut width = 0usize;
+    for part in parts {
+        let (atom, count, _) = flat_atom(part, false)?;
+        let size = match atom {
+            Node::Str(s) => s.chars().count(),
+            _ => 1,
+        };
+        width = width.saturating_add(size.saturating_mul(count));
+    }
+    Some(width)
+}
+
+#[derive(Default)]
+struct RunScratch {
+    rows: Vec<u8>,
+    current: Vec<usize>,
+    next: Vec<usize>,
+    ends: Vec<usize>,
+    // Reset once per dictionary term, shared by all alternatives.
+    remaining: u64,
+}
+
+// For consecutive variable runs there is no unique split. Keep two
+// rows of reachable code-point offsets, reused across dictionary terms.
+// The latest reachable start satisfying the minimum count dominates
+// earlier starts: it consumes fewer characters and cannot cross a
+// mismatch that a longer run would avoid. A quoted string of k scalars
+// has k independent sets of starts, one per offset modulo k.
+fn run_matches(parts: &[Node], term: &[u8], scratch: &mut RunScratch) -> Option<bool> {
+    if scratch.remaining == 0 {
+        return None;
+    }
+    let Ok(text) = std::str::from_utf8(term) else {
+        return Some(false);
+    };
+    let len = text.chars().count();
+    let width = len.checked_add(1)?;
+    for part in parts {
+        let (atom, _, _) = flat_atom(part, true)?;
+        let cost = match atom {
+            Node::Class { ranges, .. } => ranges.len().max(1),
+            Node::Str(s) => s.len().max(1),
+            _ => 1,
+        };
+        let cost = width.saturating_mul(cost) as u64;
+        if cost > scratch.remaining {
+            scratch.remaining = 0;
+            return None;
+        }
+        scratch.remaining = scratch.remaining.saturating_sub(cost);
+    }
+    scratch.rows.resize(width.checked_mul(2)?, 0);
+    let (mut prev, mut next) = scratch.rows.split_at_mut(width);
+    prev.fill(0);
+    prev[0] = 1;
+    for part in parts {
+        let (atom, min, max) = flat_atom(part, true)?;
+        let step = match atom {
+            Node::Str(s) if s.is_empty() => continue,
+            Node::Str(s) => s.chars().count(),
+            _ => 1,
+        };
+        let required = min.saturating_mul(step);
+        let allowed = max.map_or(usize::MAX, |n| n.saturating_mul(step));
+        for offset in 0..step.min(width) {
+            let mut chars = text.chars().skip(offset);
+            let mut latest = (min == 0 && prev[offset] != 0).then_some(offset);
+            let mut floor = offset;
+            next[offset] = u8::from(latest.is_some());
+            for end in (offset..width).step_by(step).skip(1) {
+                let accepts = match atom {
+                    Node::Char(want) => chars.next()? == *want,
+                    Node::Class { ranges, negated } => {
+                        let cp = chars.next()? as u32;
+                        ranges.iter().any(|&(lo, hi)| (lo..=hi).contains(&cp)) != *negated
+                    }
+                    Node::Str(s) => {
+                        // Consume the full run even on a mismatch.
+                        let mut same = true;
+                        for want in s.chars() {
+                            same &= chars.next()? == want;
+                        }
+                        same
+                    }
+                    _ => chars.next().is_some(),
+                };
+                if !accepts {
+                    floor = end;
+                }
+                if let Some(start) = end.checked_sub(required) {
+                    if prev[start] != 0 {
+                        latest = Some(start);
+                    }
+                }
+                next[end] =
+                    u8::from(latest.is_some_and(|start| {
+                        start >= floor && start >= end.saturating_sub(allowed)
+                    }));
+            }
+        }
+        std::mem::swap(&mut prev, &mut next);
+    }
+    Some(prev[len] != 0)
+}
+
+// An oversized group may have several possible ends after each copy.
+// Advance one copy at a time, merging equal suffix lengths. Only the
+// group's own expression uses recursion, never the repetition count.
+fn group_matches(parts: &[Node], term: &[u8], scratch: &mut RunScratch) -> Option<bool> {
+    let RunScratch {
+        rows,
+        current,
+        next,
+        ends,
+        remaining,
+    } = scratch;
+    let width = term.len().checked_add(1)?;
+    *remaining = remaining.checked_sub(u64::try_from(width).ok()?)?;
+    rows.resize(width, 0);
+    rows.fill(0);
+    current.clear();
+    current.push(term.len());
+    for (i, part) in parts.iter().enumerate() {
+        let (inner, min, max) = match part {
+            Node::Repeat { inner, min, max } => (inner.as_ref(), *min, *max),
+            _ => (part, 1, Some(1)),
+        };
+        if max == Some(0) {
+            continue;
+        }
+        let last = i.saturating_add(1) == parts.len();
+        ends.clear();
+        let mut count = 0u32;
+        loop {
+            next.clear();
+            for &len in current.iter() {
+                let suffix = &term[term.len().checked_sub(len)?..];
+                // Bit 1 marks outputs of this copy. Bit 2 collects all
+                // legal ends for the next part across repetition counts.
+                if count >= min {
+                    if last && len == 0 {
+                        return Some(true);
+                    }
+                    // The earlier legal visit had at least as many
+                    // copies left and identical continuation choices.
+                    if rows[len] & 2 != 0 {
+                        continue;
+                    }
+                    rows[len] |= 2;
+                    if !last {
+                        ends.push(len);
+                    }
+                }
+                if max == Some(count) {
+                    continue;
+                }
+                let allowance = (*remaining).min(128);
+                let budget = Cell::new(allowance);
+                let output = std::cell::RefCell::new((&mut *rows, &mut *next));
+                node_match(inner, suffix, &budget, &|rest| {
+                    // Empty copies can satisfy a minimum, but once optional
+                    // they add no new suffix and must not perpetuate a loop.
+                    if rest.len() != len || count < min {
+                        let mut out = output.borrow_mut();
+                        if out.0[rest.len()] & 1 == 0 {
+                            out.0[rest.len()] |= 1;
+                            out.1.push(rest.len());
+                        }
+                    }
+                    false
+                });
+                *remaining = remaining.saturating_sub(allowance.saturating_sub(budget.get()));
+                if budget.get() == 0 {
+                    return None;
+                }
+            }
+            if next.is_empty() {
+                break;
+            }
+            for &len in next.iter() {
+                rows[len] &= !1;
+            }
+            count = if count < min && current == next {
+                min
+            } else {
+                count.checked_add(1)?
+            };
+            std::mem::swap(current, next);
+        }
+        if ends.is_empty() {
+            return Some(false);
+        }
+        for &len in ends.iter() {
+            rows[len] = 0;
+        }
+        std::mem::swap(current, ends);
+    }
+    Some(current.contains(&0))
+}
+
+/// Simple atoms and exact repetitions, with a variable final run whose
+/// count is determined by the remaining bytes. Compare each run
+/// in place. Empty atoms consume nothing even for a very large count.
+/// `None` leaves a non-literal suffix to the general matcher.
+fn flat_matches(
+    node: &Node,
+    mut term: &[u8],
+    budget: &Cell<u64>,
+    scratch: &mut RunScratch,
+) -> Option<bool> {
+    // Both sides of a whole-term intersection see the same complete
+    // input. No split-point search or recursive repeat expansion is needed.
+    if let Node::Intersect(left, right) = node {
+        budget.set(budget.get().checked_sub(1)?);
+        let a = flat_matches(left, term, budget, scratch)?;
+        return if a {
+            flat_matches(right, term, budget, scratch)
+        } else {
+            Some(false)
+        };
+    }
+    for (i, (part, last)) in flat_parts(node).enumerate() {
+        let Some((atom, min, max)) = flat_atom(part, last) else {
+            if !matches!(node, Node::Concat(_)) && matches!(part, Node::Repeat { .. }) {
+                return group_matches(std::slice::from_ref(part), term, scratch);
+            }
+            // A fixed prefix has only one possible end. Continue from
+            // there without replaying its repetitions on the stack.
+            if let Node::Concat(parts) = node {
+                if !last && flat_atom(part, true).is_some() {
+                    if let Some(width) = fixed_suffix(&parts[i.saturating_add(1)..]) {
+                        let Ok(text) = std::str::from_utf8(term) else {
+                            return Some(false);
+                        };
+                        let mut end = term.len();
+                        let mut chars = text.char_indices().rev();
+                        for _ in 0..width {
+                            let Some((index, _)) = chars.next() else {
+                                return Some(false);
+                            };
+                            end = index;
+                        }
+                        if !flat_matches(part, &term[..end], budget, scratch)? {
+                            return Some(false);
+                        }
+                        term = &term[end..];
+                        continue;
+                    }
+                    if let Some(answer) = run_matches(&parts[i..], term, scratch) {
+                        return Some(answer);
+                    }
+                }
+                if let Some(hit) = group_matches(&parts[i..], term, scratch) {
+                    return Some(hit);
+                }
+                return Some(concat_match(&parts[i..], term, budget, &|rest| {
+                    rest.is_empty()
+                }));
+            }
+            return None;
+        };
+        // Classes and wildcards consume code points, not bytes. Advance
+        // each scalar once, stopping at the count or the end of the term.
+        if matches!(atom, Node::Class { .. } | Node::AnyChar) {
+            let mut count = 0usize;
+            while !term.is_empty() && max.is_none_or(|n| count < n) {
+                let Some((cp, width)) = next_char(term) else {
+                    return Some(false);
+                };
+                if let Node::Class { ranges, negated } = atom {
+                    if ranges.iter().any(|&(lo, hi)| cp >= lo && cp <= hi) == *negated {
+                        return Some(false);
+                    }
+                }
+                term = &term[width..];
+                count = count.saturating_add(1);
+            }
+            if count < min {
+                return Some(false);
+            }
+            continue;
+        }
+        let mut buf = [0; 4];
+        let bytes = match atom {
+            Node::Char(c) => c.encode_utf8(&mut buf).as_bytes(),
+            Node::Str(s) => s.as_bytes(),
+            _ => return None,
+        };
+        if bytes.is_empty() {
+            continue;
+        }
+        let count = if last {
+            let count = term.len().checked_div(bytes.len())?;
+            if count < min
+                || max.is_some_and(|n| count > n)
+                || !term.len().is_multiple_of(bytes.len())
+            {
+                return Some(false);
+            }
+            count
+        } else {
+            min
+        };
+        let Some((run, rest)) = term.split_at_checked(bytes.len().saturating_mul(count)) else {
+            return Some(false);
+        };
+        if !run.chunks_exact(bytes.len()).all(|chunk| chunk == bytes) {
+            return Some(false);
+        }
+        term = rest;
+    }
+    Some(term.is_empty())
+}
+
 impl std::str::FromStr for RegexpPattern {
     type Err = RegexpError;
 
@@ -610,11 +1227,37 @@ impl std::str::FromStr for RegexpPattern {
     }
 }
 
+// Shared by both sides of nested intersections and all repeated copies.
+// The dictionary budget also bounds speculative work on detached branches.
+struct Construction {
+    limit: usize,
+    remaining: usize,
+    product_bytes: usize,
+    products: std::collections::HashMap<usize, crate::automaton::ByteDfa>,
+}
+
+impl Construction {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            remaining: limit,
+            product_bytes: 16 << 20,
+            products: std::collections::HashMap::new(),
+        }
+    }
+}
+
 /// Thompson construction of `node`'s language, entered at `from`; returns the
 /// state the language ends in. Code points become UTF-8 byte paths
 /// (`UTF32ToUTF8`), so an ill-formed term byte never reaches an end state --
 /// the same rule [`node_match`] applies by decoding.
-fn node_nfa(nfa: &mut crate::automaton::Nfa, node: &Node, from: u32) -> Option<u32> {
+fn node_nfa(
+    nfa: &mut crate::automaton::Nfa,
+    node: &Node,
+    from: u32,
+    build: &mut Construction,
+) -> Option<u32> {
+    build.remaining = build.remaining.checked_sub(1)?;
     match node {
         // No path reaches this end: the empty language.
         Node::Empty => nfa.state(),
@@ -637,6 +1280,7 @@ fn node_nfa(nfa: &mut crate::automaton::Nfa, node: &Node, from: u32) -> Option<u
             } else {
                 ranges
             };
+            build.remaining = build.remaining.checked_sub(ranges.len())?;
             for &(lo, hi) in ranges {
                 nfa.code_points(from, lo, hi, to)?;
             }
@@ -645,7 +1289,7 @@ fn node_nfa(nfa: &mut crate::automaton::Nfa, node: &Node, from: u32) -> Option<u
         Node::Concat(nodes) => {
             let mut s = from;
             for n in nodes {
-                s = node_nfa(nfa, n, s)?;
+                s = node_nfa(nfa, n, s, build)?;
             }
             Some(s)
         }
@@ -656,7 +1300,7 @@ fn node_nfa(nfa: &mut crate::automaton::Nfa, node: &Node, from: u32) -> Option<u
                 // loops can never be re-entered from another's.
                 let entry = nfa.state()?;
                 nfa.epsilon(from, entry);
-                let end = node_nfa(nfa, n, entry)?;
+                let end = node_nfa(nfa, n, entry, build)?;
                 nfa.epsilon(end, to);
             }
             Some(to)
@@ -665,15 +1309,33 @@ fn node_nfa(nfa: &mut crate::automaton::Nfa, node: &Node, from: u32) -> Option<u
         // product taken, and the result copied in. Exact, where approximating
         // by the left side made every accepted term need the backtracker.
         Node::Intersect(a, b) => {
-            let product = node_dfa(a)?.intersect(&node_dfa(b)?)?;
-            nfa.embed(from, &product)
+            // A repeat visits the same immutable subtree many times.
+            // Keep products local to this build, never across queries.
+            let id = std::ptr::from_ref(node).addr();
+            if let Some(product) = build.products.get(&id) {
+                return nfa.embed(from, product);
+            }
+            let product = node_dfa(a, build)?.intersect(&node_dfa(b, build)?)?;
+            let end = nfa.embed(from, &product)?;
+            if build.limit != usize::MAX {
+                build.product_bytes = build.product_bytes.checked_sub(product.ram_bytes())?;
+                build.products.insert(id, product);
+            }
+            Some(end)
         }
         Node::Repeat { inner, min, max } => {
+            // A repeated character needs at least an entry and an end
+            // state per copy, in addition to the existing start state.
+            if matches!(inner.as_ref(), Node::Char(_))
+                && *min as usize >= crate::automaton::MAX_NFA_STATES / 2
+            {
+                return None;
+            }
             let mut s = from;
             for _ in 0..*min {
                 let entry = nfa.state()?;
                 nfa.epsilon(s, entry);
-                s = node_nfa(nfa, inner, entry)?;
+                s = node_nfa(nfa, inner, entry, build)?;
             }
             match max {
                 None => {
@@ -681,7 +1343,7 @@ fn node_nfa(nfa: &mut crate::automaton::Nfa, node: &Node, from: u32) -> Option<u
                     nfa.epsilon(s, hub);
                     let entry = nfa.state()?;
                     nfa.epsilon(hub, entry);
-                    let end = node_nfa(nfa, inner, entry)?;
+                    let end = node_nfa(nfa, inner, entry, build)?;
                     nfa.epsilon(end, hub);
                     Some(hub)
                 }
@@ -691,7 +1353,7 @@ fn node_nfa(nfa: &mut crate::automaton::Nfa, node: &Node, from: u32) -> Option<u
                     for _ in *min..*max {
                         let entry = nfa.state()?;
                         nfa.epsilon(s, entry);
-                        s = node_nfa(nfa, inner, entry)?;
+                        s = node_nfa(nfa, inner, entry, build)?;
                         nfa.epsilon(s, to);
                     }
                     Some(to)
@@ -703,11 +1365,11 @@ fn node_nfa(nfa: &mut crate::automaton::Nfa, node: &Node, from: u32) -> Option<u
 }
 
 /// `node` alone, determinized: one side of an intersection.
-fn node_dfa(node: &Node) -> Option<crate::automaton::ByteDfa> {
+fn node_dfa(node: &Node, build: &mut Construction) -> Option<crate::automaton::ByteDfa> {
     let mut nfa = crate::automaton::Nfa::new();
     let start = nfa.state()?;
-    let end = node_nfa(&mut nfa, node, start)?;
-    nfa.determinize(start, end)
+    let end = node_nfa(&mut nfa, node, start, build)?;
+    nfa.determinize_with_limit(start, end, build.limit)
 }
 
 /// `Automata.makeDecimalInterval`'s language, exactly (see [`interval_match`]
@@ -1050,7 +1712,13 @@ fn node_prefix(node: &Node, out: &mut Vec<u8>) -> bool {
             if once.is_empty() {
                 return false;
             }
+            // A seek prefix can be shortened without losing matches.
+            // Never materialize a repetition beyond Lucene's maximum
+            // term length, even for a very large numeric bound.
             for _ in 0..*min {
+                if out.len().saturating_add(once.len()) > 32_766 {
+                    break;
+                }
                 out.extend_from_slice(&once);
                 if !exact {
                     break;
@@ -1221,13 +1889,18 @@ fn interval_match(
     budget: &Cell<u64>,
     cont: &dyn Fn(&[u8]) -> bool,
 ) -> bool {
-    let available = term.iter().take_while(|b| b.is_ascii_digit()).count();
     if digits > 0 {
-        return available >= digits
+        return term
+            .get(..digits)
+            .is_some_and(|bytes| bytes.iter().all(u8::is_ascii_digit))
             && decimal_value_in_range(&term[..digits], min, max)
             && cont(&term[digits..]);
     }
-    for len in 1..=available {
+    for (index, byte) in term.iter().enumerate() {
+        if !byte.is_ascii_digit() {
+            break;
+        }
+        let len = index.saturating_add(1);
         if budget.get() == 0 {
             return false;
         }

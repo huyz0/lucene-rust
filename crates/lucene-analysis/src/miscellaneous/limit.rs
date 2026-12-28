@@ -183,7 +183,7 @@ mod tests {
             let mut f = LimitTokenCountFilter::new(Canned::parse(IN), 2, all).unwrap();
             assert_eq!(render(&mut f), "a:0:1:1:1 b:2:3:1:1|9|1");
             let mut f = LimitTokenCountFilter::new(Canned::parse(IN), 9, all).unwrap();
-            assert_eq!(render(&mut f), format!("{}", IN));
+            assert_eq!(render(&mut f), IN);
             let mut f = LimitTokenOffsetFilter::new(Canned::parse(IN), 3, all).unwrap();
             assert_eq!(render(&mut f), "a:0:1:1:1 b:2:3:1:1|9|1");
             let mut f = LimitTokenPositionFilter::new(Canned::parse(IN), 3, all).unwrap();

@@ -240,8 +240,8 @@ pub(super) struct KeyOrds {
     /// The keys in `slots`.
     pub(super) hashed: usize,
     /// The most keys this table adds (`0`: no bound): a nested bucket
-    /// aggregation's, so that the keys of every owner together stay within
-    /// the request's bucket limit however many documents one window holds.
+    /// aggregation's under a key limit, so that the keys of every owner
+    /// together stay within it however many documents one window holds.
     pub(super) cap: usize,
     /// A key was refused for `cap`: the pass stops at its next check.
     pub(super) over: bool,

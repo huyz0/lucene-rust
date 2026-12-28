@@ -109,20 +109,12 @@ pub fn segment_match_read<'b>(
             u64::try_from(count).unwrap_or(u64::MAX),
         )));
     }
-    let Some(mut bulk) = exec::bulk_boolean(ctx, query, 1.0, Mode::NoScores)? else {
+    let Some(bulk) = exec::bulk_boolean(ctx, query, 1.0, Mode::NoScores)? else {
         return Ok(None);
     };
     words.clear();
     words.resize(max.div_ceil(64), 0);
-    if !copy_constant_bits(&bulk, live, words) {
-        exec::score_segment(
-            &mut bulk,
-            Mode::NoScores,
-            live,
-            &mut Marks(words),
-            ctx.max_doc,
-        )?;
-    }
+    mark_matches(bulk, live, ctx.max_doc, words)?;
     let count: u64 = words.iter().map(|w| u64::from(w.count_ones())).sum();
     // As `column_read`: seek when the matches are at most a quarter of the
     // segment.
@@ -202,22 +194,29 @@ pub fn segment_match_bits(
     if matches_everything(clause) {
         return Ok(Some(false));
     }
-    let Some(mut bulk) = exec::bulk_boolean(ctx, query, 1.0, Mode::NoScores)? else {
+    let Some(bulk) = exec::bulk_boolean(ctx, query, 1.0, Mode::NoScores)? else {
         return Ok(None);
     };
     let max = usize::try_from(max_doc).unwrap_or(0);
     words.clear();
     words.resize(max.div_ceil(64), 0);
-    if !copy_constant_bits(&bulk, live, words) {
-        exec::score_segment(
-            &mut bulk,
-            Mode::NoScores,
-            live,
-            &mut Marks(words),
-            ctx.max_doc,
-        )?;
-    }
+    mark_matches(bulk, live, ctx.max_doc, words)?;
     Ok(Some(true))
+}
+
+/// Marks the documents of `bulk`, of the live ones, in `words`: one bit per
+/// document, all clear before. A constant-scored bit set is taken a word at
+/// a time.
+pub(crate) fn mark_matches(
+    mut bulk: exec::Bulk<'_>,
+    live: Option<&FixedBitSet>,
+    max_doc: Option<i32>,
+    words: &mut [u64],
+) -> Result<()> {
+    if !copy_constant_bits(&bulk, live, words) {
+        exec::score_segment(&mut bulk, Mode::NoScores, live, &mut Marks(words), max_doc)?;
+    }
+    Ok(())
 }
 
 /// The marks of a bulk scorer over a constant-scored bit set (a points range

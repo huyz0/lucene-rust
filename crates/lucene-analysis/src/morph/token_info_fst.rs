@@ -595,6 +595,10 @@ fn count_bits_up_to(
         })
         .ok_or_else(|| out_of_bounds(lo))?;
     let mut count = 0u32;
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut chunks = slice.chunks_exact(8);
     for c in &mut chunks {
         let mut w = [0u8; 8];

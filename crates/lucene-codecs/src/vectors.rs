@@ -1453,7 +1453,7 @@ impl FloatVectorValues<'_> {
         if self.values.half {
             lucene_util::simd::f16_le_to_f32(bytes, out);
         } else {
-            for (slot, chunk) in out.iter_mut().zip(bytes.chunks_exact(4)) {
+            for (slot, chunk) in out.iter_mut().zip(bytes.as_chunks::<4>().0) {
                 *slot = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
             }
         }
@@ -1780,7 +1780,9 @@ impl FlatVectorsWriter {
                     // byte count (and the buffer grown by it) fits a usize.
                     #[allow(clippy::arithmetic_side_effects)]
                     self.data.resize(start + v.len() * 4, 0);
-                    for (out, component) in self.data[start..].chunks_exact_mut(4).zip(v) {
+                    for (out, component) in
+                        self.data[start..].as_chunks_mut::<4>().0.iter_mut().zip(v)
+                    {
                         out.copy_from_slice(&component.to_le_bytes());
                     }
                 }

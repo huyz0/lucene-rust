@@ -1116,6 +1116,9 @@ fn build_blocks(
                 *word |= 1u64 << (i & 63);
             }
         }
+        fn visit_many(&mut self, ids: &[i32]) {
+            lucene_util::fixed_bit_set::update_bits::<false>(self.0, ids);
+        }
         fn visit_with_value(&mut self, id: i32, _: &[u8]) {
             self.visit(id);
         }
@@ -1521,6 +1524,9 @@ struct BitsRangeVisitor<const INVERSE: bool> {
     len: usize,
 }
 
+#[cfg(test)]
+crate::work_budget::counter!(POINT_COMPARISONS);
+
 impl<const INVERSE: bool> BitsRangeVisitor<INVERSE> {
     // Whole-leaf writes bounds-check the word once. Mask padding once
     // at the end in case a corrupt ID landed in the last partial word.
@@ -1604,6 +1610,10 @@ impl<const INVERSE: bool> IntersectVisitor for BitsRangeVisitor<INVERSE> {
         self.apply(i >> 6, 1u64 << (i & 63));
     }
 
+    fn visit_many(&mut self, doc_ids: &[i32]) {
+        lucene_util::fixed_bit_set::update_bits::<INVERSE>(&mut self.words, doc_ids);
+    }
+
     fn visit_range(&mut self, start: i32, count: usize) -> bool {
         let from = usize::try_from(start).unwrap_or(usize::MAX).min(self.len);
         let to = from.saturating_add(count).min(self.len);
@@ -1664,7 +1674,18 @@ impl<const INVERSE: bool> IntersectVisitor for BitsRangeVisitor<INVERSE> {
         true
     }
 
+    // PointRangeQuery tests a shared packed value once per run.
+    fn visit_run(&mut self, docs: &[i32], value: &[u8]) {
+        #[cfg(test)]
+        POINT_COMPARISONS.add(1);
+        if self.matcher.matches(value) != INVERSE {
+            self.visit_many(docs);
+        }
+    }
+
     fn visit_with_value(&mut self, doc_id: i32, packed_value: &[u8]) {
+        #[cfg(test)]
+        POINT_COMPARISONS.add(1);
         if self.matcher.matches(packed_value) != INVERSE {
             self.doc(doc_id);
         }
@@ -1673,7 +1694,7 @@ impl<const INVERSE: bool> IntersectVisitor for BitsRangeVisitor<INVERSE> {
 
 /// The field's points and the segment's `maxDoc`, after
 /// `PointRangeQuery`/`PointInSetQuery`'s configuration checks.
-fn points_field<'a>(
+pub(super) fn points_field<'a>(
     ctx: &LeafContext<'a>,
     field: &str,
     num_dims: usize,
@@ -1850,6 +1871,8 @@ pub(crate) fn point_in_set<'a>(
         // sorted query points merged with the cells' ascending values.
         let mut visitor = MergePointVisitor {
             points: &q.points,
+            keys: fixed_width_keys(&q.points, q.bytes_per_dim),
+            width: q.bytes_per_dim,
             next: 0,
             docs: Vec::new(),
         };
@@ -1871,14 +1894,50 @@ pub(crate) fn point_in_set<'a>(
 /// order.
 struct MergePointVisitor<'q> {
     points: &'q [Vec<u8>],
+    /// The points as unsigned big-endian integers when they are 4 or 8 bytes
+    /// wide (`ArrayUtil.getUnsignedComparator`'s specialisation, which
+    /// orders exactly as the byte-wise compare): one integer compare per
+    /// value instead of a `memcmp` call.
+    keys: Option<Vec<u64>>,
+    /// `bytesPerDim`, the width [`Self::keys`] read a packed value at.
+    width: usize,
     /// `nextQueryPoint`: `points.len()` once exhausted.
     next: usize,
     docs: Vec<i32>,
 }
 
+/// `packed`'s first `width` (4 or 8) bytes as an unsigned big-endian
+/// integer; `None` for any other width or a shorter slice.
+#[inline]
+fn fixed_width_key(packed: &[u8], width: usize) -> Option<u64> {
+    match width {
+        8 => Some(u64::from_be_bytes(packed.get(..8)?.try_into().ok()?)),
+        4 => Some(u64::from(u32::from_be_bytes(
+            packed.get(..4)?.try_into().ok()?,
+        ))),
+        _ => None,
+    }
+}
+
+/// Every point of a set as [`fixed_width_key`], or `None` unless all of them
+/// convert.
+fn fixed_width_keys(points: &[Vec<u8>], width: usize) -> Option<Vec<u64>> {
+    points.iter().map(|p| fixed_width_key(p, width)).collect()
+}
+
 impl MergePointVisitor<'_> {
     /// `matches(packedValue)`.
     fn matches(&mut self, packed: &[u8]) -> bool {
+        if let (Some(keys), Some(v)) = (&self.keys, fixed_width_key(packed, self.width)) {
+            while let Some(&k) = keys.get(self.next) {
+                match k.cmp(&v) {
+                    std::cmp::Ordering::Equal => return true,
+                    std::cmp::Ordering::Less => self.next = self.next.saturating_add(1),
+                    std::cmp::Ordering::Greater => break,
+                }
+            }
+            return false;
+        }
         while let Some(p) = self.points.get(self.next) {
             match p.as_slice().cmp(packed) {
                 std::cmp::Ordering::Equal => return true,
@@ -1888,10 +1947,37 @@ impl MergePointVisitor<'_> {
         }
         false
     }
+
+    /// `compare` over the integer keys: the same walk as the byte-wise one.
+    fn compare_keys(keys: &[u64], next: &mut usize, min: u64, max: u64) -> Relation {
+        while let Some(&k) = keys.get(*next) {
+            if k < min {
+                // The query point is before the cell: try the next one.
+                *next = next.saturating_add(1);
+                continue;
+            }
+            if k > max {
+                return Relation::CellOutsideQuery;
+            }
+            if k == min && k == max {
+                // A cell of one value, the query point's.
+                return Relation::CellInsideQuery;
+            }
+            return Relation::CellCrossesQuery;
+        }
+        Relation::CellOutsideQuery
+    }
 }
 
 impl IntersectVisitor for MergePointVisitor<'_> {
     fn compare(&mut self, min_packed: &[u8], max_packed: &[u8]) -> Relation {
+        if let (Some(keys), Some(min), Some(max)) = (
+            &self.keys,
+            fixed_width_key(min_packed, self.width),
+            fixed_width_key(max_packed, self.width),
+        ) {
+            return Self::compare_keys(keys, &mut self.next, min, max);
+        }
         while let Some(p) = self.points.get(self.next) {
             let p = p.as_slice();
             let cmp_min = p.cmp(min_packed);
@@ -1925,6 +2011,58 @@ impl IntersectVisitor for MergePointVisitor<'_> {
         if self.matches(packed_value) {
             self.docs.push(doc_id);
         }
+    }
+
+    fn visit_run(&mut self, doc_ids: &[i32], packed_value: &[u8]) {
+        if self.matches(packed_value) {
+            self.docs.extend_from_slice(doc_ids);
+        }
+    }
+
+    /// A run of values `prefix` followed by one byte each: the query points
+    /// inside the run's 256 values become a byte mask, tested per document,
+    /// instead of a merge step and key decode per point.
+    fn visit_doc_byte_suffixes(&mut self, docs: &[i32], prefix: &[u8], suffixes: &[u8]) -> bool {
+        let Some(keys) = &self.keys else {
+            return false;
+        };
+        if prefix.len().checked_add(1) != Some(self.width) || docs.len() != suffixes.len() {
+            return false;
+        }
+        let Some(base) = prefix
+            .iter()
+            .try_fold(0u64, |acc, &b| {
+                acc.checked_mul(256).map(|v| v | u64::from(b))
+            })
+            .and_then(|p| p.checked_mul(256))
+        else {
+            return false;
+        };
+        let top = base | 255;
+        // Keys below the run precede every later value too.
+        while keys.get(self.next).is_some_and(|&k| k < base) {
+            self.next = self.next.saturating_add(1);
+        }
+        let mut mask = [0u64; 4];
+        let mut any = false;
+        for &k in keys.get(self.next..).unwrap_or_default() {
+            if k > top {
+                break;
+            }
+            // `base <= k <= base | 255`: the low byte.
+            let low = (k & 255) as usize;
+            mask[low >> 6] |= 1 << (low & 63);
+            any = true;
+        }
+        if any {
+            for (&doc, &b) in docs.iter().zip(suffixes) {
+                let b = usize::from(b);
+                if mask[b >> 6] >> (b & 63) & 1 != 0 {
+                    self.docs.push(doc);
+                }
+            }
+        }
+        true
     }
 
     fn grow(&mut self, count: usize) {
@@ -2163,12 +2301,11 @@ pub(crate) fn doc_values_rewrite<'a>(
     } else {
         return Ok(None);
     };
-    let accepts = term_matcher(&q.source)?;
     let store = |e| crate::Error::from(lucene_codecs::blocktree::Error::Store(e));
     // `query.getTermsEnum(values.termsEnum())`: the dictionary from the
     // first term the source can match (`seekCeil`), until it can match no
     // later one -- not every ordinal of the field.
-    let (from, within) = term_range(&q.source)?;
+    let (from, within, mut accepts) = term_matcher(&q.source)?;
     let mut dict = lucene_codecs::terms_dict::TermsDict::open(data, terms).map_err(store)?;
     let size = dict.size();
     // `TermsDict::seek_ceil`, spelled out: the doc-values dictionary's own,
@@ -2193,11 +2330,13 @@ pub(crate) fn doc_values_rewrite<'a>(
         if !within(term) {
             break;
         }
-        if accepts(term) {
+        if accepts(term)? {
             collected.push(ord);
         }
         ord = ord.saturating_add(1);
     }
+    // Release any lazy automaton states before allocating the ordinal set.
+    drop(accepts);
     let (Some(&min_ord), Some(&max_ord)) = (collected.first(), collected.last()) else {
         return Ok(None);
     };
@@ -2255,80 +2394,78 @@ pub(crate) fn doc_values_rewrite<'a>(
 /// A predicate over a term's bytes.
 type TermPredicate = Box<dyn Fn(&[u8]) -> bool>;
 
-/// Where in sorted term order `source` can match: the term to seek to
-/// (`None`: the first), and while a term is still in range -- the source's
-/// literal prefix, or a range's upper bound. A source without either reads
-/// to the end.
-fn term_range(source: &MultiTermSource) -> Result<(Option<Vec<u8>>, TermPredicate)> {
-    let prefix = |p: Vec<u8>| -> (Option<Vec<u8>>, TermPredicate) {
+/// The first possible term, the stopping condition and the acceptance
+/// test for a doc-values rewrite. Derive all three from the same pattern.
+type TermScan = (
+    Option<Vec<u8>>,
+    TermPredicate,
+    lucene_codecs::regexp::TermMatcher,
+);
+
+fn term_matcher(source: &MultiTermSource) -> Result<TermScan> {
+    let prefix = |p: Vec<u8>, accepts: lucene_codecs::regexp::TermMatcher| -> TermScan {
         if p.is_empty() {
-            (None, Box::new(|_: &[u8]| true))
+            (None, Box::new(|_| true), accepts)
         } else {
-            (Some(p.clone()), Box::new(move |t: &[u8]| t.starts_with(&p)))
+            (
+                Some(p.clone()),
+                Box::new(move |t| t.starts_with(&p)),
+                accepts,
+            )
         }
     };
     Ok(match source {
-        MultiTermSource::Prefix(p) => prefix(p.prefix.clone()),
+        MultiTermSource::Prefix(p) => prefix(p.prefix.clone(), Box::new(|_| Ok(true))),
         MultiTermSource::Wildcard(w) => {
-            prefix(lucene_codecs::wildcard::WildcardPattern::new(&w.pattern).literal_prefix())
+            let pattern = lucene_codecs::wildcard::WildcardPattern::new(&w.pattern);
+            prefix(
+                pattern.literal_prefix(),
+                Box::new(move |t| Ok(pattern.matches(t))),
+            )
         }
-        MultiTermSource::Regexp(r) => prefix(r.compile()?.literal_prefix()),
+        MultiTermSource::Regexp(r) => {
+            let pattern = r.compile()?;
+            prefix(pattern.literal_prefix(), pattern.term_matcher())
+        }
         MultiTermSource::TermRange(r) => {
             let upper = r.upper.clone();
             let include_upper = r.include_upper;
+            let r = r.clone();
             (
                 r.lower.clone(),
-                Box::new(move |t: &[u8]| match &upper {
+                Box::new(move |t| match &upper {
                     None => true,
                     Some(hi) if include_upper => t <= hi.as_slice(),
                     Some(hi) => t < hi.as_slice(),
                 }),
+                Box::new(move |t| Ok(r.accepts(t))),
             )
-        }
-        MultiTermSource::Automaton(_) => (None, Box::new(|_: &[u8]| true)),
-        MultiTermSource::TermSet(q) => {
-            let last = q.terms.last().cloned();
-            (
-                q.terms.first().cloned(),
-                Box::new(move |t: &[u8]| last.as_deref().is_some_and(|l| t <= l)),
-            )
-        }
-    })
-}
-
-/// Whether a term is one `source` enumerates.
-fn term_matcher(source: &MultiTermSource) -> Result<TermPredicate> {
-    Ok(match source {
-        MultiTermSource::Prefix(p) => {
-            let prefix = p.prefix.clone();
-            Box::new(move |t: &[u8]| t.starts_with(&prefix))
-        }
-        MultiTermSource::Wildcard(w) => {
-            let pattern = lucene_codecs::wildcard::WildcardPattern::new(&w.pattern);
-            Box::new(move |t: &[u8]| pattern.matches(t))
-        }
-        MultiTermSource::Regexp(r) => {
-            let pattern = lucene_codecs::regexp::RegexpPattern::new(r.pattern.as_bytes())?;
-            Box::new(move |t: &[u8]| pattern.matches(t))
-        }
-        MultiTermSource::TermRange(r) => {
-            let r = r.clone();
-            Box::new(move |t: &[u8]| r.accepts(t))
         }
         MultiTermSource::Automaton(a) => {
             use lucene_util::automaton::{AutomatonType, CompiledAutomaton};
             let compiled = CompiledAutomaton::with_options(&a.automaton, false, true, a.binary)
                 .map_err(|e| crate::Error::InvalidQuery(format!("automaton: {e:?}")))?;
-            Box::new(move |t: &[u8]| match compiled.automaton_type {
-                AutomatonType::NONE => false,
-                AutomatonType::ALL => true,
-                AutomatonType::SINGLE => compiled.term.as_deref() == Some(t),
-                AutomatonType::NORMAL => compiled.byte_runnable().is_some_and(|r| r.run(t)),
-            })
+            (
+                None,
+                Box::new(|_| true),
+                Box::new(move |t| {
+                    Ok(match compiled.automaton_type {
+                        AutomatonType::NONE => false,
+                        AutomatonType::ALL => true,
+                        AutomatonType::SINGLE => compiled.term.as_deref() == Some(t),
+                        AutomatonType::NORMAL => compiled.byte_runnable().is_some_and(|r| r.run(t)),
+                    })
+                }),
+            )
         }
         MultiTermSource::TermSet(q) => {
+            let last = q.terms.last().cloned();
             let q = q.clone();
-            Box::new(move |t: &[u8]| q.contains(t))
+            (
+                q.terms.first().cloned(),
+                Box::new(move |t| last.as_deref().is_some_and(|l| t <= l)),
+                Box::new(move |t| Ok(q.contains(t))),
+            )
         }
     })
 }
@@ -2337,14 +2474,70 @@ fn term_matcher(source: &MultiTermSource) -> Result<TermPredicate> {
 mod tests {
     use super::*;
 
+    /// A leaf run of one-byte suffixes tests each document against a mask
+    /// of the set's values inside the run: the documents a point-by-point
+    /// merge keeps, and the set position moved past the keys below the run.
+    #[test]
+    fn the_merge_visitor_masks_a_run_of_byte_suffixes() {
+        let key = |v: u64| v.to_be_bytes().to_vec();
+        let points: Vec<Vec<u8>> = [0x0100, 0x0203, 0x0207, 0x02ff, 0x0300]
+            .into_iter()
+            .map(key)
+            .collect();
+        let visitor = |points| MergePointVisitor {
+            points,
+            keys: fixed_width_keys(points, 8),
+            width: 8,
+            next: 0,
+            docs: Vec::new(),
+        };
+        let prefix = &key(0x0200)[..7];
+        let suffixes = [0x00u8, 0x03, 0x03, 0x05, 0x07, 0xfe, 0xff];
+        let docs: Vec<i32> = (10..17).collect();
+        let mut masked = visitor(&points);
+        assert!(masked.visit_doc_byte_suffixes(&docs, prefix, &suffixes));
+        assert_eq!(masked.next, 1, "past 0x0100, on the run's first key");
+        let mut merged = visitor(&points);
+        for (&doc, &b) in docs.iter().zip(&suffixes) {
+            let mut value = prefix.to_vec();
+            value.push(b);
+            merged.visit_with_value(doc, &value);
+        }
+        assert_eq!(masked.docs, [11, 12, 14, 16]);
+        assert_eq!(masked.docs, merged.docs);
+        // Values past the run still merge from where the mask left off.
+        masked.visit_with_value(20, &key(0x0300));
+        assert_eq!(masked.docs.last(), Some(&20));
+        // A prefix that is not one byte short of the width, or byte-wise
+        // points, take the point-by-point path.
+        assert!(!visitor(&points).visit_doc_byte_suffixes(&docs, &prefix[1..], &suffixes));
+        let bytes = vec![vec![1u8, 2]];
+        let mut wide = MergePointVisitor {
+            points: &bytes,
+            keys: None,
+            width: 2,
+            next: 0,
+            docs: Vec::new(),
+        };
+        assert!(!wide.visit_doc_byte_suffixes(&[1], &[1], &[2]));
+        // A run of one value is tested once.
+        let mut run = visitor(&points);
+        run.visit_run(&[1, 2, 3], &key(0x0207));
+        run.visit_run(&[4], &key(0x0208));
+        assert_eq!(run.docs, [1, 2, 3]);
+    }
+
     #[test]
     fn the_merge_visitor_walks_the_set_with_the_tree() {
         let points = vec![vec![2u8], vec![4], vec![9]];
         let mut v = MergePointVisitor {
             points: &points,
+            keys: fixed_width_keys(&points, 1),
+            width: 1,
             next: 0,
             docs: Vec::new(),
         };
+        assert!(v.keys.is_none(), "one-byte points compare as bytes");
         // Below every point, a single-valued cell of one point, a cell that
         // spans one: outside, inside, crossing.
         assert_eq!(v.compare(&[0], &[1]), Relation::CellOutsideQuery);
@@ -2360,6 +2553,54 @@ mod tests {
         assert_eq!(v.compare(&[10], &[11]), Relation::CellOutsideQuery);
         v.visit_with_value(11, &[12]);
         assert_eq!(v.docs, vec![5, 6, 7, 9]);
+    }
+
+    /// The integer keys of 4- and 8-byte points walk the set exactly as the
+    /// byte compare does, values with the high bit set included.
+    #[test]
+    fn fixed_width_keys_walk_the_set_as_the_bytes_do() {
+        for width in [4usize, 8] {
+            let enc = |v: u64| -> Vec<u8> { v.to_be_bytes()[8 - width..].to_vec() };
+            let points: Vec<Vec<u8>> = [2u64, 4, 9, 0x80, 0xff00]
+                .iter()
+                .map(|&v| v << (8 * width - 16))
+                .map(enc)
+                .collect();
+            let cells: Vec<(Vec<u8>, Vec<u8>)> = [
+                (0u64, 1u64),
+                (2, 2),
+                (3, 5),
+                (4, 9),
+                (10, 0x7f),
+                (0x80, 0xff00),
+                (0xff01, 0xffff),
+            ]
+            .iter()
+            .map(|&(a, b)| (enc(a << (8 * width - 16)), enc(b << (8 * width - 16))))
+            .collect();
+            let values: Vec<Vec<u8>> = [1u64, 2, 3, 4, 9, 0x80, 0xff00, 0xffff]
+                .iter()
+                .map(|&v| enc(v << (8 * width - 16)))
+                .collect();
+            let run = |keys: Option<Vec<u64>>| {
+                let mut v = MergePointVisitor {
+                    points: &points,
+                    keys,
+                    width,
+                    next: 0,
+                    docs: Vec::new(),
+                };
+                let rel: Vec<Relation> = cells.iter().map(|(a, b)| v.compare(a, b)).collect();
+                v.next = 0;
+                for (doc, value) in values.iter().enumerate() {
+                    v.visit_with_value(doc as i32, value);
+                }
+                (rel, v.docs)
+            };
+            let keys = fixed_width_keys(&points, width);
+            assert!(keys.is_some(), "{width}");
+            assert_eq!(run(keys), run(None), "{width}");
+        }
     }
 }
 
@@ -2483,6 +2724,10 @@ mod range_runs {
             },
             len: 131,
         };
+        POINT_COMPARISONS.check(2..=2, || {
+            visitor.visit_run(&[10, 11, 12], &crate::points_query::pack_i64(2));
+            visitor.visit_run(&[13, 14, 15], &crate::points_query::pack_i64(4));
+        });
         assert!(visitor.visit_range(1, 2));
         assert!(visitor.visit_range(60, 69));
         assert!(visitor.visit_range(131, 1));
@@ -2492,7 +2737,12 @@ mod range_runs {
         visitor.visit_many(&[-1, 1, 130, 131, 190, 192, i32::MAX]);
         let bits = FixedBitSet::from_words(visitor.finish(), 131);
         for doc in 0..131 {
-            let selected = matches!(doc, 1 | 2 | 5 | 7 | 60..=128 | 130);
+            let selected = matches!(doc, 1 | 2 | 5 | 7 | 60..=128 | 130)
+                || if INVERSE {
+                    (13..=15).contains(&doc)
+                } else {
+                    (10..=12).contains(&doc)
+                };
             assert_eq!(bits.get(doc), selected != INVERSE, "doc {doc}");
         }
         assert_eq!(bits.words()[2] & !7, 0);

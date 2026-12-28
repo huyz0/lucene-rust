@@ -6,6 +6,7 @@
 use super::{BoxScorer, Scorer, NO_MORE_DOCS};
 use crate::bulk_scorer::TermLeg;
 use crate::Result;
+use lucene_util::fixed_bit_set::FixedBitSet;
 
 /// `TermScorer`: a [`TermLeg`] iterated through `ImpactsDISI` once the tree,
 /// running in `TOP_SCORES`, hands it a minimum competitive score (so its
@@ -195,6 +196,17 @@ impl Scorer for ConstantScorer<'_> {
         Ok(self.doc)
     }
 
+    /// A hit only: a miss says nothing of where the next match is, which
+    /// an advance finds (a filter's set can end far ahead of `target`).
+    #[inline]
+    fn advance_exact_cheap(&mut self, target: i32) -> Option<bool> {
+        if self.emptied || self.inner.advance_exact_cheap(target) != Some(true) {
+            return None;
+        }
+        self.doc = target;
+        Some(true)
+    }
+
     fn cost(&self) -> i64 {
         self.inner.cost()
     }
@@ -254,6 +266,71 @@ impl Scorer for ConstantScorer<'_> {
         self.inner.constant_bits().map(|(set, _)| (set, self.score))
     }
 
+    #[allow(
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_possible_wrap
+    )]
+    /// `Scorer.nextDocsAndScores`' 64 live matches, read off a cached bit set
+    /// a word at a time rather than one `advance` per document.
+    fn next_docs_and_scores(
+        &mut self,
+        up_to: i32,
+        live_docs: Option<&FixedBitSet>,
+        out: &mut crate::bulk_scorer::DocScores,
+    ) -> Result<()> {
+        let Some((set, score)) = self.constant_bits() else {
+            return super::docs_and_scores_one_by_one(self, up_to, live_docs, out);
+        };
+        let super::cache::CachedSet::Bits { bits, .. } = &*set else {
+            return super::docs_and_scores_one_by_one(self, up_to, live_docs, out);
+        };
+        out.docs.clear();
+        out.scores.clear();
+        let words = bits.words();
+        let live = live_docs.map(FixedBitSet::words);
+        let mut doc = self.doc;
+        let end = up_to.min(bits.len() as i32);
+        let mut next = doc;
+        while doc < end && out.docs.len() < super::NEXT_DOCS_BATCH {
+            let wi = (doc >> 6) as usize;
+            let mut w = words[wi] & (u64::MAX << (doc & 63));
+            if let Some(l) = live {
+                // FBS: `l` is the live docs' word slice; `slice::get` bounds
+                // the index, and a word past it reads as no live document.
+                w &= l.get(wi).copied().unwrap_or(0);
+            }
+            let word_end = ((wi as i32) + 1) << 6;
+            next = word_end;
+            while w != 0 {
+                let d = ((wi as i32) << 6) + w.trailing_zeros() as i32;
+                if d >= end {
+                    next = d;
+                    break;
+                }
+                if out.docs.len() == super::NEXT_DOCS_BATCH {
+                    next = d;
+                    break;
+                }
+                out.docs.push(d);
+                out.scores.push(score);
+                w &= w - 1;
+                next = d + 1;
+            }
+            if w == 0 && next < word_end {
+                next = word_end;
+            }
+            doc = next;
+        }
+        drop(set);
+        // On the first match at or after where the batch stopped.
+        if next > self.doc {
+            self.doc = self.inner.advance(next)?;
+        }
+        Ok(())
+    }
+
     fn doc_id_run_end(&self) -> i32 {
         if self.emptied {
             return self.doc.saturating_add(1);
@@ -282,6 +359,11 @@ impl<S: Scorer + ?Sized> Scorer for ZeroScorer<S> {
     }
     fn advance(&mut self, target: i32) -> Result<i32> {
         self.0.advance(target)
+    }
+    /// A hit only, as [`ConstantScorer`]'s.
+    #[inline]
+    fn advance_exact_cheap(&mut self, target: i32) -> Option<bool> {
+        (self.0.advance_exact_cheap(target) == Some(true)).then_some(true)
     }
     fn fill_filter_bits(&mut self, min: i32, end: i32, words: &mut [u64]) -> Result<bool> {
         self.0.fill_filter_bits(min, end, words)
@@ -314,6 +396,11 @@ impl<S: Scorer + ?Sized> Scorer for ZeroScorer<S> {
 
     fn contains(&self, doc: i32) -> Option<bool> {
         self.0.contains(doc)
+    }
+
+    /// The inner set, scored zero instead of its constant.
+    fn constant_bits(&self) -> Option<(std::sync::Arc<super::cache::CachedSet>, f32)> {
+        self.0.constant_bits().map(|(set, _)| (set, 0.0))
     }
 }
 

@@ -245,6 +245,10 @@ fn reuse_keeps_hinted_vectors_and_places_the_rest() {
             continue;
         }
         assert_eq!(c.len(dim), 5, "{rounds}");
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for i in 0..200 {
             assert_eq!(c.assignments[i], (i / 40) as u32);
         }

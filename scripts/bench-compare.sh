@@ -47,8 +47,19 @@ OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 
 echo "bench-compare: building runners"
 if [[ -z "${BENCH_RUNNER:-}" ]]; then
-  ( cd benchmarks/rust-runner && cargo build --release --quiet --bin bench-runner )
-  BENCH_RUNNER="${CARGO_TARGET_DIR:-./benchmarks/rust-runner/target}/release/bench-runner"
+  # Use the executable Cargo actually built, even with a relative target dir.
+  BENCH_RUNNER=$(
+    cd benchmarks/rust-runner || exit 1
+    cargo build --release --quiet --bin bench-runner --message-format=json-render-diagnostics |
+      python3 -c '
+import json, sys
+paths = [row["executable"] for row in map(json.loads, sys.stdin)
+         if row["reason"] == "compiler-artifact" and row.get("executable")
+         and row["target"]["name"] == "bench-runner"]
+if len(paths) != 1:
+    sys.exit("bench-compare: expected one bench-runner executable")
+print(paths[0])'
+  )
 fi
 javac -nowarn -cp "$CP" -d "$OUT/classes" benchmarks/java-runner/src/BenchRunner.java
 
@@ -71,11 +82,33 @@ fi
 command -v taskset >/dev/null && PINCMD=(taskset -c "$PIN") || PINCMD=()
 
 echo "bench-compare: index=$INDEX warmup=${WARMUP}ms measure=${ITERS}ms pinned=${PIN:-none}"
+# Record each side separately, including retries. Counters span the whole
+# process (including JVM startup), never the build or the other runner.
+measure() {
+  local side=$1
+  shift
+  if [[ -z ${SMART_GATE_COUNTERS:-} ]]; then
+    "${PINCMD[@]}" "$@"
+    return
+  fi
+  local report
+  report=$(mktemp "$SMART_GATE_COUNTERS/$side.XXXXXX")
+  "${PINCMD[@]}" perf stat -x ';' -o "$report" \
+    -e cycles,instructions,branches,branch-misses,cache-misses -- "$@" || return $?
+  # Hybrid CPUs also emit rows for the unused core type.
+  awk -F';' '$1 ~ /^[0-9]+$/ {
+    for (i=1; i<=5; i++) if ($3 ~ ("(^|/)" events[i] "(/|$)")) seen[i]=1
+  } BEGIN {split("cycles instructions branches branch-misses cache-misses", events, " ")}
+  END {if (length(seen) != 5) exit 1}' "$report" || {
+    echo "bench-compare: missing hardware counters in $report" >&2
+    return 1
+  }
+}
 echo "bench-compare: running Rust"
-"${PINCMD[@]}" "$BENCH_RUNNER" \
+measure rust "$BENCH_RUNNER" \
     "$INDEX" "$QUERIES" "$WARMUP" "$ITERS" > "$OUT/rust.tsv"
 echo "bench-compare: running Java"
-"${PINCMD[@]}" java --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector \
+measure java java --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector \
     -Xmx4g -cp "$OUT/classes:$CP" BenchRunner \
     "$INDEX" "$QUERIES" "$WARMUP" "$ITERS" > "$OUT/java.tsv" 2>"$OUT/java.err" || {
       echo "bench-compare: java runner failed"; cat "$OUT/java.err"; exit 1; }

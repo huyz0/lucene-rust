@@ -98,8 +98,10 @@ struct NoisyQuantizer {
 }
 
 fn floats(code: &[u8]) -> Vec<f32> {
-    code.chunks_exact(4)
-        .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+    code.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
         .collect()
 }
 
@@ -120,7 +122,7 @@ impl Quantizer for NoisyQuantizer {
         false
     }
     fn encode(&self, vector: &[f32], _: &[f32], out: &mut [u8]) {
-        for (o, x) in out.chunks_exact_mut(4).zip(vector) {
+        for (o, x) in out.as_chunks_mut::<4>().0.iter_mut().zip(vector) {
             o.copy_from_slice(&x.to_le_bytes());
         }
     }

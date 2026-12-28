@@ -185,6 +185,28 @@ impl<S: DisiSub> DisiApprox<S> {
         self.doc
     }
 
+    /// The queue rebuilt from where its members stand, after a caller moved
+    /// them directly (every member past the old current document).
+    pub(crate) fn resync(&mut self) {
+        for (d, sub) in self.docs.iter_mut().zip(&self.subs) {
+            *d = sub.doc_id();
+        }
+        if self.two {
+            if self.lead.len() == 2 && self.docs[self.lead[1]] < self.docs[self.lead[0]] {
+                self.lead.swap(0, 1);
+            }
+        } else {
+            self.heapify();
+        }
+        self.min_other_doc = self
+            .others
+            .iter()
+            .map(|&w| self.docs[w])
+            .min()
+            .unwrap_or(i32::MAX);
+        self.doc = self.docs[self.top()].min(self.min_other_doc);
+    }
+
     pub(crate) fn cost(&self) -> i64 {
         self.cost
     }
@@ -225,6 +247,24 @@ impl<S: DisiSub> DisiApprox<S> {
         }
         self.doc = self.docs[top].min(self.min_other_doc);
         Ok(self.doc)
+    }
+
+    /// With two lead members and no others (a two-field `combined_fields`
+    /// term, a two-term synonym), the members on the current document as
+    /// [`Self::top_list`] orders them, without building the list: the
+    /// second is `usize::MAX` when only one member is on it. `None` for
+    /// any other shape.
+    #[inline]
+    pub(crate) fn pair_top_list(&self) -> Option<[usize; 2]> {
+        if !(self.two && self.lead.len() == 2 && self.others.is_empty()) {
+            return None;
+        }
+        let (top, second) = (self.lead[0], self.lead[1]);
+        Some(if self.docs[second] == self.docs[top] {
+            [second, top]
+        } else {
+            [top, usize::MAX]
+        })
     }
 
     /// `topList()`: the members on the current document, head first, in the

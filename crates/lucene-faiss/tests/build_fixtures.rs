@@ -13,8 +13,10 @@ fn dir() -> PathBuf {
 fn floats(name: &str) -> Vec<f32> {
     std::fs::read(dir().join(name))
         .unwrap()
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect()
 }
 
@@ -23,7 +25,7 @@ const D: usize = 24;
 fn recall(index: &Index, flat: &Index, queries: &[f32], params: &SearchParams) -> f64 {
     let mut hit = 0;
     let mut total = 0;
-    for q in queries.chunks_exact(D) {
+    for q in queries.as_chunks::<D>().0 {
         let want: Vec<i64> = flat
             .search(q, 10, &SearchParams::default(), None)
             .unwrap()
@@ -99,7 +101,7 @@ fn a_filter_never_returns_a_rejected_id() {
     )
     .unwrap();
     let even = |id: i64| id % 2 == 0;
-    for q in queries.chunks_exact(D) {
+    for q in queries.as_chunks::<D>().0 {
         let got = index
             .search(
                 q,

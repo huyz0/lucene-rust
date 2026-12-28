@@ -161,3 +161,137 @@ fn publish_hook_sees_only_files_still_listed() {
     assert_eq!(*seen.lock().unwrap(), vec![4]);
     assert_eq!(dir.remove_entry("kept"), Some(4));
 }
+
+#[test]
+fn a_sized_file_reads_back_with_its_checksum() {
+    let dir = ByteBuffersDirectory::new();
+    let mut out = dir.create_output_sized("_0.si", 11).unwrap();
+    // An open sized file is listed and unreadable, as any open output.
+    assert_eq!(dir.file_length("_0.si").unwrap(), 0);
+    assert!(dir.open("_0.si").is_err());
+    out.write_bytes(b"hello ");
+    out.write_byte(b'w');
+    out.write_bytes(b"orld");
+    assert_eq!(out.close().unwrap(), crc32fast::hash(b"hello world") as u64);
+    assert_eq!(&*dir.open("_0.si").unwrap(), b"hello world");
+    let empty = dir.create_output_sized("empty", 0).unwrap();
+    empty.close().unwrap();
+    assert_eq!(dir.file_length("empty").unwrap(), 0);
+    assert!(dir.open("empty").is_ok());
+}
+
+#[test]
+fn a_sized_file_written_short_or_long_publishes_nothing() {
+    let dir = ByteBuffersDirectory::new();
+    let mut short = dir.create_output_sized("short", 4).unwrap();
+    short.write_bytes(b"abc");
+    let err = short.close().unwrap_err().to_string();
+    assert!(
+        err.contains("short: 3 bytes written to a file sized 4 bytes"),
+        "{err}"
+    );
+    assert!(dir.open("short").is_err());
+
+    let mut long = dir.create_output_sized("long", 2).unwrap();
+    long.write_bytes(&[1u8; 9000]);
+    let err = long.close().unwrap_err().to_string();
+    assert!(
+        err.contains("long: 9000 bytes written to a file sized 2 bytes"),
+        "{err}"
+    );
+    assert!(dir.open("long").is_err());
+
+    // A long write buffered below the output's chunk fails at close too.
+    let mut buffered = dir.create_output_sized("buffered", 2).unwrap();
+    buffered.write_bytes(b"abc");
+    assert!(buffered.close().is_err());
+    assert!(dir.open("buffered").is_err());
+}
+
+#[test]
+fn a_sized_file_refuses_a_taken_name_and_reports_its_size() {
+    let published = Arc::new(AtomicU64::new(0));
+    let seen = Arc::clone(&published);
+    let dir = ByteBuffersDirectory::with_publish_hook(Arc::new(move |len| {
+        seen.fetch_add(len, Ordering::Relaxed);
+    }));
+    write(&dir, "a", b"xy");
+    assert!(dir.create_output_sized("a", 1).is_err());
+    let mut out = dir.create_output_sized("b", 3).unwrap();
+    out.write_bytes(b"abc");
+    out.close().unwrap();
+    assert_eq!(published.load(Ordering::Relaxed), 5);
+    // Deleted while open: published into nothing, and not reported.
+    let mut gone = dir.create_output_sized("c", 1).unwrap();
+    gone.write_byte(1);
+    dir.delete_file("c").unwrap();
+    gone.close().unwrap();
+    assert_eq!(published.load(Ordering::Relaxed), 5);
+}
+
+#[test]
+fn a_directory_without_sized_files_ignores_the_length() {
+    let tmp = lucene_util::test_support::TempDir::new("sized");
+    let dir = crate::FsDirectory::open(&*tmp);
+    let mut out = dir.create_output_sized("a", 99).unwrap();
+    out.write_bytes(b"ab");
+    out.close().unwrap();
+    assert_eq!(dir.file_length("a").unwrap(), 2);
+}
+
+#[test]
+fn a_sized_file_too_large_for_memory_is_refused() {
+    let dir = ByteBuffersDirectory::new();
+    let err = dir
+        .create_output_sized("huge", u64::MAX)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("huge: 18446744073709551615 bytes do not fit in memory"),
+        "{err}"
+    );
+    assert!(!dir.file_exists("huge"));
+}
+
+#[test]
+fn a_sized_file_filled_in_pieces_from_threads_reads_back_once_published() {
+    let dir = ByteBuffersDirectory::new();
+    let shared: &dyn Directory = &dir;
+    let mut file = shared.create_sized_file("_0.fdt", 10).unwrap().unwrap();
+    assert_eq!(file.name(), "_0.fdt");
+    assert_eq!(file.name_and_bytes_mut().0, "_0.fdt");
+    assert_eq!(format!("{file:?}"), "SizedFile(_0.fdt, 10 bytes)");
+    // Listed and unreadable until published.
+    assert!(dir.file_exists("_0.fdt"));
+    assert!(dir.open("_0.fdt").is_err());
+    std::thread::scope(|s| {
+        for (i, piece) in file.bytes_mut().chunks_mut(4).enumerate() {
+            s.spawn(move || piece.fill(i as u8 + 1));
+        }
+    });
+    assert_eq!(file.publish(), 10);
+    assert_eq!(
+        &*dir.open("_0.fdt").unwrap(),
+        [1, 1, 1, 1, 2, 2, 2, 2, 3, 3]
+    );
+}
+
+#[test]
+fn a_sized_file_refuses_what_a_sized_output_refuses() {
+    let dir = ByteBuffersDirectory::new();
+    write(&dir, "a", b"x");
+    assert!(dir.create_sized_file("a", 1).is_err());
+    assert!(dir.create_sized_file("huge", u64::MAX).is_err());
+    assert!(!dir.file_exists("huge"));
+    // Dropped unpublished: listed, unreadable, deletable.
+    drop(dir.create_sized_file("dropped", 3).unwrap());
+    assert!(dir.open("dropped").is_err());
+    dir.delete_file("dropped").unwrap();
+}
+
+#[test]
+fn a_directory_without_sized_files_has_none() {
+    let tmp = lucene_util::test_support::TempDir::new("sized-file");
+    let dir = crate::FsDirectory::open(&*tmp);
+    assert!(dir.create_sized_file("a", 3).unwrap().is_none());
+}

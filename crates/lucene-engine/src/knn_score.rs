@@ -470,7 +470,9 @@ impl DoubleValuesSource for KnnScoreSource {
                     (Target::Floats(q), DataType::HalfFloat) => {
                         scratch.clear();
                         scratch.extend(
-                            raw.chunks_exact(2)
+                            raw.as_chunks::<2>()
+                                .0
+                                .iter()
                                 .map(|h| f16_to_f32(u16::from_le_bytes([h[0], h[1]]))),
                         );
                         me.floats(q, &scratch)
@@ -478,7 +480,9 @@ impl DoubleValuesSource for KnnScoreSource {
                     (Target::Floats(q), _) => {
                         scratch.clear();
                         scratch.extend(
-                            raw.chunks_exact(4)
+                            raw.as_chunks::<4>()
+                                .0
+                                .iter()
                                 .map(|f| f32::from_be_bytes([f[0], f[1], f[2], f[3]])),
                         );
                         me.floats(q, &scratch)

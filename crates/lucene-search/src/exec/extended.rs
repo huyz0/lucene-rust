@@ -195,7 +195,7 @@ pub(crate) fn build<'a>(
     top_level: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
     match q {
-        ExtendedQuery::Synonym(s) => synonym(ctx, s, boost, mode),
+        ExtendedQuery::Synonym(s) => synonym(ctx, s, boost, mode, top_level),
         ExtendedQuery::CombinedField(c) => combined_field(ctx, c, boost, mode),
         ExtendedQuery::NGramPhrase(n) => {
             build::build(ctx, &Clause::Phrase(n.rewrite()), boost, mode, top_level)
@@ -1135,6 +1135,7 @@ fn synonym<'a>(
     q: &SynonymQuery,
     boost: f32,
     mode: Mode,
+    top_level: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
     // `SynonymQuery.rewrite`: nothing is an empty boolean, and one unboosted
     // term is that term.
@@ -1199,7 +1200,8 @@ fn synonym<'a>(
             Norms::One(norms_cursor(ctx, &q.field).map(Box::new)),
             false,
         )
-        .with_impacts(mode == Mode::TopScores),
+        .with_impacts(mode == Mode::TopScores)
+        .with_windows(top_level),
     )))
 }
 
@@ -1300,42 +1302,83 @@ impl<'a> DenseMemo<'a> {
         }))
     }
 
+    /// [`Self::norm`] for every one of `docs` (ascending) into `out`, or
+    /// `false` (with `out` unspecified) when some field's byte array does
+    /// not cover the last of them.
+    fn norm_batch(&mut self, docs: &[i32], batch: bool, out: &mut Vec<i64>) -> bool {
+        out.clear();
+        let Some(&last) = docs.last() else {
+            return true;
+        };
+        let last = last as usize;
+        if last >= self.bytes[0].len() || (self.two && last >= self.bytes[1].len()) {
+            return false;
+        }
+        let (first, second) = (self.bytes[0], self.bytes[1]);
+        if self.two {
+            for &doc in docs {
+                // In bounds: `doc <= last`, inside both arrays.
+                let (a, b) = (first[doc as usize], second[doc as usize]);
+                out.push(self.norm_of(a, b, batch));
+            }
+        } else {
+            for &doc in docs {
+                out.push(self.norm_of(first[doc as usize], 0, batch));
+            }
+        }
+        true
+    }
+
     /// The combined norm of `doc` under `batch`'s rule, or `None` when some
     /// field's byte array does not cover it (the general path answers).
     #[inline]
     fn norm(&mut self, doc: i32, batch: bool) -> Option<i64> {
         let a = *self.bytes[0].get(doc as usize)?;
-        let key = if self.two {
-            let b = *self.bytes[1].get(doc as usize)?;
-            usize::from(a) | usize::from(b) << 8
+        let b = if self.two {
+            *self.bytes[1].get(doc as usize)?
         } else {
-            usize::from(a)
+            0
         };
-        // `key < 1 << 16` (or `1 << 8` for one field): the memo's length.
-        let slot = &mut self.memo[key];
-        if *slot == Self::UNSET {
-            let table = length_table();
-            let mut acc = 0.0f32;
-            acc += self.weights[0] * table[usize::from(a)];
-            if self.two {
-                acc += self.weights[1] * table[key >> 8];
-            }
-            *slot = u16::from(encode_multi_norm(acc, false) as u8);
+        Some(self.norm_of(a, b, batch))
+    }
+
+    /// The combined norm of the field bytes `a` and `b` (`0` with one field).
+    #[inline(always)]
+    fn norm_of(&mut self, a: u8, b: u8, batch: bool) -> i64 {
+        let key = usize::from(a) | usize::from(b) << 8;
+        // `key < 1 << 16` (`1 << 8` for one field, where `b` is 0): the
+        // memo's length.
+        let mut slot = self.memo[key];
+        if slot == Self::UNSET {
+            slot = self.fill(key);
         }
-        let norm = i64::from(*slot as u8 as i8);
-        if batch && norm == 0 {
+        let norm = i64::from(slot as u8 as i8);
+        if batch && norm == 0 && self.sum(key) == 0.0 {
             // `longValues` reads 1 for a document whose weighted lengths sum to exactly zero, which
             // encodes as 0 here, as does any sum that rounds to zero: only the first reads 1.
-            let table = length_table();
-            let mut acc = self.weights[0] * table[usize::from(a)];
-            if self.two {
-                acc += self.weights[1] * table[key >> 8];
-            }
-            if acc == 0.0 {
-                return Some(1);
-            }
+            return 1;
         }
-        Some(norm)
+        norm
+    }
+
+    /// The weighted, decoded lengths of the bytes in `key`, summed.
+    fn sum(&self, key: usize) -> f32 {
+        let table = length_table();
+        let mut acc = 0.0f32;
+        acc += self.weights[0] * table[key & 0xff];
+        if self.two {
+            acc += self.weights[1] * table[key >> 8];
+        }
+        acc
+    }
+
+    /// Computes and remembers the memo slot for `key`.
+    #[cold]
+    #[inline(never)]
+    fn fill(&mut self, key: usize) -> u16 {
+        let slot = u16::from(encode_multi_norm(self.sum(key), false) as u8);
+        self.memo[key] = slot;
+        slot
     }
 }
 
@@ -1351,6 +1394,29 @@ impl Norms<'_> {
     /// The norm `score` reads for `doc`. `batch` is
     /// `MultiFieldNormValues.longValues`' rule (a document no field has a
     /// norm for reads `1`), `false` its `advanceExact` rule (`0`).
+    /// [`Self::norm`] for every one of `docs` (ascending) into `out`.
+    fn norm_batch(&mut self, docs: &[i32], batch: bool, out: &mut Vec<i64>) -> Result<()> {
+        match self {
+            Norms::Multi(_, Some(memo)) => {
+                if memo.norm_batch(docs, batch, out) {
+                    return Ok(());
+                }
+            }
+            // One field: its cursor reads a dense or constant field for the
+            // whole batch at once, a missing norm as `1` as `norm` does.
+            Norms::One(Some(n)) => {
+                n.norm_long_batch(docs, out)?;
+                return Ok(());
+            }
+            _ => {}
+        }
+        out.clear();
+        for &doc in docs {
+            out.push(self.norm(doc, batch)?);
+        }
+        Ok(())
+    }
+
     fn norm(&mut self, doc: i32, batch: bool) -> Result<i64> {
         match self {
             Norms::One(n) => Ok(match n {
@@ -1418,7 +1484,19 @@ struct FreqSumScorer<'a> {
     /// the members' level-0 block ends then: the same window over the same
     /// blocks has the same bound.
     bound_cache: Option<(i32, Vec<i32>, Option<f32>)>,
+    /// A BM25 score over one field's dense norm bytes: the norm byte and
+    /// `Bm25Scorer.score`'s two parts read directly, the same expression.
+    bm25_dense: Option<Bm25Dense<'a>>,
+    /// [`Scorer::next_docs_and_scores`]' frequencies and norms, reused.
+    batch_freqs: Vec<f32>,
+    batch_norms: Vec<i64>,
+    /// [`window`]'s buffers, for a synonym scored without a threshold.
+    window: Option<Box<window::Window>>,
 }
+
+/// [`FreqSumScorer::bm25_dense`]: the norm bytes, `Bm25Scorer`'s weight and
+/// its per-norm cache.
+type Bm25Dense<'a> = (&'a [u8], f32, Box<[f32; 256]>);
 
 impl<'a> FreqSumScorer<'a> {
     fn new(
@@ -1439,7 +1517,16 @@ impl<'a> FreqSumScorer<'a> {
         } else {
             crate::bulk_scorer::sim_global_max(scorer.as_ref(), f32::MAX)
         };
+        let bm25_dense = match (&norms, scorer.bm25_parts()) {
+            (Norms::One(Some(n)), Some((w, cache))) => {
+                n.dense_bytes().map(|b| (b, w, Box::new(*cache)))
+            }
+            _ => None,
+        };
         Self {
+            bm25_dense,
+            batch_freqs: Vec::with_capacity(super::NEXT_DOCS_BATCH),
+            batch_norms: Vec::with_capacity(super::NEXT_DOCS_BATCH),
             approx: DisiApprox::new(members, i64::MAX),
             weights,
             scorer,
@@ -1452,6 +1539,7 @@ impl<'a> FreqSumScorer<'a> {
             up_to: -1,
             impact_lists: Vec::new(),
             bound_cache: None,
+            window: None,
         }
     }
 
@@ -1460,6 +1548,37 @@ impl<'a> FreqSumScorer<'a> {
     fn with_impacts(mut self, on: bool) -> Self {
         self.impacts = on;
         self
+    }
+
+    /// Score in windows where [`window::eligible`], when the scorer is the
+    /// query's own (`top_level`): a clause of a larger query is stepped by
+    /// its parent, which a window would read ahead of.
+    fn with_windows(mut self, top_level: bool) -> Self {
+        if top_level && !self.combined && window::eligible(&self.weights) {
+            self.window = Some(Box::new(window::Window::new()));
+        }
+        self
+    }
+
+    /// The scores of `out.docs`, whose frequencies are in `batch_freqs`.
+    fn score_batch(&mut self, out: &mut crate::bulk_scorer::DocScores) -> Result<()> {
+        // A BM25 scorer's two parts, read once per batch: `Bm25Scorer.score`
+        // inline, the same expression.
+        let scorer = Arc::clone(&self.scorer);
+        let bm25 = scorer.bm25_parts();
+        // The norms in one pass once the batch is known, as `longValues`.
+        self.norms
+            .norm_batch(&out.docs, self.combined, &mut self.batch_norms)?;
+        out.scores.extend(
+            self.batch_freqs
+                .iter()
+                .zip(&self.batch_norms)
+                .map(|(&freq, &norm)| match bm25 {
+                    Some((w, cache)) => w - w / (1.0 + freq * cache[norm as u8 as usize]),
+                    None => scorer.score(freq, norm),
+                }),
+        );
+        Ok(())
     }
 
     /// `Impacts.getDocIdUpTo(0)` of `SynonymQuery.mergeImpacts`' lead: the
@@ -1594,6 +1713,31 @@ impl<'a> FreqSumScorer<'a> {
     }
 
     fn freq(&mut self) -> f32 {
+        if let Some([first, second]) = self.approx.pair_top_list() {
+            // [`Self::freq`]'s loop over a list of one or two, unrolled.
+            let term = |w: usize| self.approx.subs[w].freq() as f32 * self.weights[w];
+            let one = if self.combined {
+                term(first)
+            } else {
+                self.weights[first] * self.approx.subs[first].freq() as f32
+            };
+            if self.combined && one < 0.0 {
+                return i32::MAX as f32;
+            }
+            if second == usize::MAX {
+                return one;
+            }
+            let freq = one
+                + if self.combined {
+                    term(second)
+                } else {
+                    self.weights[second] * self.approx.subs[second].freq() as f32
+                };
+            if self.combined && freq < 0.0 {
+                return i32::MAX as f32;
+            }
+            return freq;
+        }
         self.approx.top_list(&mut self.list);
         let mut freq = 0.0f32;
         for (k, &w) in self.list.iter().enumerate() {
@@ -1646,6 +1790,11 @@ impl Scorer for FreqSumScorer<'_> {
     fn score(&mut self) -> Result<f32> {
         let doc = self.doc_id();
         let freq = self.freq();
+        if let Some((bytes, w, cache)) = &self.bm25_dense {
+            if let Some(&b) = bytes.get(doc as usize) {
+                return Ok(w - w / (1.0 + freq * cache[usize::from(b)]));
+            }
+        }
         let norm = self.norms.norm(doc, false)?;
         Ok(self.scorer.score(freq, norm))
     }
@@ -1665,26 +1814,27 @@ impl Scorer for FreqSumScorer<'_> {
         live_docs: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
         out: &mut crate::bulk_scorer::DocScores,
     ) -> Result<()> {
+        if let Some(mut window) = self.window.take() {
+            let r = window::next_docs_and_scores(self, &mut window, up_to, live_docs, out);
+            self.window = Some(window);
+            return r;
+        }
         out.docs.clear();
         out.scores.clear();
-        // A BM25 scorer's two parts, read once per batch: `Bm25Scorer.score`
-        // inline, the same expression.
-        let scorer = Arc::clone(&self.scorer);
-        let bm25 = scorer.bm25_parts();
         let mut doc = self.doc_id();
+        self.batch_freqs.clear();
         while doc < up_to && out.docs.len() < super::NEXT_DOCS_BATCH {
             if live_docs.is_none_or(|l| l.get_doc(doc)) {
                 let freq = self.freq();
-                let norm = self.norms.norm(doc, self.combined)?;
                 out.docs.push(doc);
-                out.scores.push(match bm25 {
-                    Some((w, cache)) => w - w / (1.0 + freq * cache[norm as u8 as usize]),
-                    None => scorer.score(freq, norm),
-                });
+                self.batch_freqs.push(freq);
             }
             doc = self.next_doc()?;
         }
-        Ok(())
+        self.score_batch(out)
+    }
+    fn prefers_batches(&self) -> bool {
+        self.window.is_some()
     }
 }
 
@@ -1927,8 +2077,14 @@ impl<'a> CombinedWindow<'a> {
             self.fill(base, end)?;
             self.gather(base, live_docs)?;
             self.compute_scores();
+            // `BatchScoreBulkScorer`: only a document scoring at least the
+            // current minimum competitive score is collected (and counted).
+            let mut min_competitive = crate::bulk_scorer::min_competitive_score(collector);
             for (&doc, &score) in self.docs.iter().zip(&self.scores) {
-                collector.collect(doc, score);
+                if score >= min_competitive {
+                    collector.collect(doc, score);
+                    min_competitive = crate::bulk_scorer::min_competitive_score(collector);
+                }
             }
         }
     }
@@ -1979,11 +2135,8 @@ impl<'a> CombinedWindow<'a> {
                 }
             }
         }
-        self.norm_values.clear();
-        for &doc in &self.docs {
-            self.norm_values.push(self.norms.norm(doc, false)?);
-        }
-        Ok(())
+        self.norms
+            .norm_batch(&self.docs, false, &mut self.norm_values)
     }
 
     /// `simScorer.score(freq, norm)` for the gathered batch.
@@ -2237,37 +2390,6 @@ pub(crate) fn fuzzy_children<'a>(
     }
 }
 
-/// Records the reader-wide statistics of every term a fuzzy clause expanded
-/// to, which a similarity other than BM25 reads (`totalTermFreq`, the
-/// field's sums) and the BM25 fast path does not.
-pub(crate) fn add_fuzzy_term_stats(
-    global: &mut crate::GlobalStats,
-    segments: &[crate::multi_segment::OpenSegment<'_>],
-) -> Result<()> {
-    let fuzzy: Vec<(String, Vec<Vec<u8>>)> = global
-        .fuzzy_entries()
-        .map(|(q, e)| {
-            (
-                q.field.clone(),
-                e.terms.iter().map(|(t, _)| t.clone()).collect(),
-            )
-        })
-        .collect();
-    for (field, terms) in fuzzy {
-        for term in terms {
-            if global.term(&field, &term).is_some() {
-                continue;
-            }
-            if let Some((stats, states)) =
-                crate::multi_segment::global_term_stats_states(segments, &field, &term)?
-            {
-                global.insert_term_states(field.clone(), term, stats, states);
-            }
-        }
-    }
-    Ok(())
-}
-
 // ---------------------------------------------------------------------------
 // MultiTermQuery rewrite methods
 // ---------------------------------------------------------------------------
@@ -2337,7 +2459,7 @@ pub(crate) fn visit_terms(
             let Some(ft) = fields.field(&r.field) else {
                 return Ok(());
             };
-            let pattern = lucene_codecs::regexp::RegexpPattern::new(r.pattern.as_bytes())?;
+            let pattern = r.compile()?;
             let mut it = ft.regexp_intersect_states(&pattern);
             take(&mut it)
         }
@@ -2595,6 +2717,7 @@ fn multi_term<'a>(
 }
 
 mod fusion;
+mod window;
 use fusion::{bayesian, indri_and, log_odds};
 #[cfg(test)]
 use fusion::{logit, rewrite_log_odds, sigmoid, softplus, Rewritten};
@@ -2717,22 +2840,6 @@ pub(crate) fn segment_match_bits(
             }
         }
     }
-    struct Bits(FixedBitSet);
-    impl crate::collector::ScoringCollector for Bits {
-        fn collect(&mut self, doc_id: i32, _score: f32) {
-            if let Ok(d) = usize::try_from(doc_id) {
-                // FBS: a scorer returns this segment's documents, below
-                // `maxDoc`, the set's length; the check keeps a corrupt one
-                // from panicking.
-                if d < self.0.len() {
-                    self.0.set(d);
-                }
-            }
-        }
-        fn score_mode(&self) -> crate::collector::ScoreMode {
-            crate::collector::ScoreMode::CompleteNoScores
-        }
-    }
     let ctx = LeafContext {
         fields: seg.fields,
         doc_in: seg.doc_in,
@@ -2747,13 +2854,36 @@ pub(crate) fn segment_match_bits(
         reader: seg.reader,
         similarity: seg.similarity,
     };
-    let mut bits = Bits(FixedBitSet::new(
-        usize::try_from(seg.max_doc.unwrap_or(0)).unwrap_or(0),
-    ));
-    if let Some(mut bulk) = super::bulk_clause(&ctx, clause, 1.0, Mode::NoScores)? {
-        super::score_segment(&mut bulk, Mode::NoScores, None, &mut bits, ctx.max_doc)?;
+    let len = usize::try_from(seg.max_doc.unwrap_or(0)).unwrap_or(0);
+    let mut words = vec![0; len.div_ceil(64)];
+    if let Some(bulk) = super::bulk_clause(&ctx, lone_filter(clause), 1.0, Mode::NoScores)? {
+        crate::segment_match::mark_matches(bulk, None, ctx.max_doc, &mut words)?;
     }
-    Ok(bits.0)
+    // A scorer returns this segment's documents, below `maxDoc`; a corrupt
+    // one's bits past it are not kept.
+    if let (Some(last), rest @ 1..) = (words.last_mut(), len & 63) {
+        *last &= u64::MAX >> (64usize.saturating_sub(rest));
+    }
+    Ok(FixedBitSet::from_words(words, len))
+}
+
+/// The clause that a boolean of nothing but one filter matches as, through
+/// any such nesting; any other clause as it is. Only for matching without
+/// scores: its scorer can then hand over a whole bit set.
+pub(crate) fn lone_filter(mut clause: &Clause) -> &Clause {
+    while let Clause::Boolean(b) = clause {
+        let ([only], true) = (
+            &b.filter[..],
+            b.must.is_empty()
+                && b.should.is_empty()
+                && b.must_not.is_empty()
+                && b.minimum_should_match == 0,
+        ) else {
+            break;
+        };
+        clause = only;
+    }
+    clause
 }
 
 #[cfg(test)]

@@ -1953,9 +1953,9 @@ fn sparse_numeric_pages_scan_in_doc_order_without_opening_point_leaves() {
 
 #[test]
 fn wide_term_or_plans_by_frequency_and_preserves_scores() {
-    let (fields, doc, id, suffix, _) = open_real_segment();
+    let (fields, doc, id, suffix, max_doc) = open_real_segment();
     let doc_in = lucene_codecs::postings::DocInput::open(&doc, &id, &suffix).unwrap();
-    let segments = [OpenSegment {
+    let mut segments = [OpenSegment {
         fields: &fields,
         doc_in: Some(&doc_in),
         pos_in: None,
@@ -1972,6 +1972,7 @@ fn wide_term_or_plans_by_frequency_and_preserves_scores() {
     }];
     let common = TQ::new("big", "everywhere");
     let missing = TQ::new("body", "never-present");
+    let live = lucene_util::fixed_bit_set::FixedBitSet::new(max_doc as usize);
     for present in [0usize, 1, 3, 4, 8] {
         let query = BooleanQuery::new().with_should((0..8).map(|i| {
             if i < present {
@@ -1996,11 +1997,1070 @@ fn wide_term_or_plans_by_frequency_and_preserves_scores() {
             crate::count_boolean_query_segment(&segments[0], &query).unwrap()
         );
         assert_eq!(total.relation, crate::collector::TotalHitsRelation::EqualTo);
+        segments[0].max_doc = Some(max_doc);
+        if present >= 4 {
+            // "everywhere" covers only documents with the field. Model
+            // full reader coverage separately for the planning decision.
+            assert_eq!(
+                split_exact_count(&segments, &query, 10, u64::MAX, 1, Some(&global)).unwrap(),
+                None
+            );
+            let mut full = global.clone();
+            full.insert_term(
+                "big",
+                b"everywhere".to_vec(),
+                crate::CollectionStats {
+                    doc_freq: i64::from(max_doc),
+                    doc_count: i64::from(max_doc),
+                    max_doc: i64::from(max_doc),
+                    ..Default::default()
+                },
+            );
+            let planned = |leaves: &[OpenSegment<'_>], k| {
+                split_exact_count(leaves, &query, k, u64::MAX, 1, Some(&full)).unwrap()
+            };
+            assert_eq!(planned(&segments, 10), Some(max_doc as u64));
+            assert_eq!(
+                planned(&segments, max_doc as usize / 32),
+                Some(max_doc as u64)
+            );
+            assert_eq!(planned(&segments, max_doc as usize / 32 + 1), None);
+            segments[0].live_docs = Some(&live);
+            assert_eq!(planned(&segments, 10), None);
+            segments[0].live_docs = None;
+        }
+        segments[0].max_doc = None;
         assert!(or_cost(&query.clone().with_minimum_should_match(2), &global).is_none());
         let mut carried = query.clone();
         carried.should[0] = Clause::Term(common.clone().with_doc_freq(1));
         assert!(or_cost(&carried, &global).is_none());
         carried.should[0] = Clause::Boolean(Box::new(query));
         assert!(or_cost(&carried, &global).is_none());
+    }
+}
+
+/// A phrase over several segments runs as concurrent slices, as stock's
+/// concurrent segment search does, with the sequential search's hits and,
+/// for an exact count, its total.
+#[test]
+fn a_phrase_over_several_segments_runs_as_slices_with_the_same_answer() {
+    use crate::query::{PhraseQuery, SpanQuery};
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for seg in 0..4 {
+            for i in 0..700 {
+                let n = seg * 700 + i;
+                let body = match n % 5 {
+                    0 => "quick brown fox jumps",
+                    1 => "the quick fox",
+                    2 => "fox quick brown",
+                    3 => "quick brown dog and a quick brown fox",
+                    _ => "lazy dog",
+                };
+                let mut d = Document::new();
+                d.add(TextField::new("body", body.repeat(1 + n % 3), Store::No));
+                w.add_fields_document(&d).unwrap();
+            }
+            w.commit().unwrap();
+        }
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 4);
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    let phrase = Clause::Phrase(PhraseQuery::new("body", vec!["quick", "brown"]));
+    let span = Clause::Span(SpanQuery::SpanNear {
+        clauses: vec![
+            SpanQuery::SpanTerm {
+                field: "body".into(),
+                term: b"quick".to_vec(),
+            },
+            SpanQuery::SpanTerm {
+                field: "body".into(),
+                term: b"fox".to_vec(),
+            },
+        ],
+        slop: 3,
+        in_order: true,
+    });
+    for clause in [phrase, span] {
+        let q = BooleanQuery {
+            must: vec![clause.clone()],
+            ..Default::default()
+        };
+        if rayon::current_num_threads() >= 2 {
+            assert!(positional_slices(&segments, &q).len() > 1, "{clause:?}");
+        }
+        let plain = BooleanQuery {
+            should: vec![Clause::Term(TermQuery::new("body", "lazy"))],
+            ..Default::default()
+        };
+        assert_eq!(positional_slices(&segments, &plain).len(), 1);
+        // Too few candidates to pay for the threads.
+        let rare = BooleanQuery {
+            must: vec![Clause::Phrase(PhraseQuery::new(
+                "body",
+                vec!["lazy", "absent"],
+            ))],
+            ..Default::default()
+        };
+        assert_eq!(positional_slices(&segments, &rare).len(), 1);
+        let global = global_boolean_stats(&segments, &q).unwrap();
+        let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
+        for (top, threshold) in [(10, u64::MAX), (10, 100), (3000, u64::MAX)] {
+            let (want, want_total) =
+                search_leaves_shared_counting(&doc_bases, top, threshold, |i, local| {
+                    crate::search_boolean_query_scored_segment(
+                        &segments[i],
+                        &q,
+                        norms[i],
+                        Some(&global),
+                        local,
+                    )
+                })
+                .unwrap();
+            let (got, total) = search_boolean_query_multi_segment_maxscore_counting(
+                &segments, &q, &norms, top, threshold,
+            )
+            .unwrap();
+            assert!(!want.is_empty());
+            assert_eq!(got, want, "{clause:?} {top} {threshold}");
+            if threshold == u64::MAX {
+                assert_eq!(total, want_total, "{clause:?}");
+            } else {
+                assert!(total.value >= threshold.min(want_total.value), "{total:?}");
+            }
+        }
+    }
+}
+
+/// An exact total for a synonym matching few documents is counted in the
+/// one ranked pass (no count pass walks the members' union first), and
+/// that pass scores in windows: the same hits, scores to the bit and totals
+/// as a ranking that collects every hit document at a time, across window
+/// edges, deleted documents, boosts and three members. A synonym matching
+/// most documents keeps the separate count.
+#[test]
+fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
+    use crate::extended_query::{ExtendedQuery, SynonymQuery};
+    use lucene_index::buffered_updates::Term;
+    use lucene_index::document::{Document, Store, StringField, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for (seg, docs) in [(0, 12_000), (1, 3_000)] {
+            for i in 0..docs {
+                let mut words = vec!["x"; 1 + i % 4];
+                for (every, word) in [(9, "alpha"), (11, "beta"), (45, "gamma")] {
+                    if i % every == 0 {
+                        // The heavy occurrences sit in the first documents only, so
+                        // later blocks cannot compete with the top hits.
+                        words.extend(std::iter::repeat_n(word, if i < 600 { 5 } else { 1 }));
+                    }
+                }
+                let mut d = Document::new();
+                d.add(StringField::new("id", format!("{seg}-{i}"), Store::No));
+                d.add(TextField::new("body", words.join(" "), Store::No));
+                w.add_fields_document(&d).unwrap();
+            }
+            w.commit().unwrap();
+        }
+        let gone: Vec<Term> = (0..12_000)
+            .filter(|i| i % 13 == 0)
+            .map(|i| Term::new("id", format!("0-{i}")))
+            .collect();
+        w.delete_documents_by_term(&gone).unwrap();
+        w.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    let synonym = |terms: &[(&str, f32)]| {
+        let q = SynonymQuery::new("body", terms.iter().copied()).unwrap();
+        (
+            q.clone(),
+            BooleanQuery {
+                must: vec![Clause::Extended(Box::new(ExtendedQuery::Synonym(q)))],
+                ..Default::default()
+            },
+        )
+    };
+    for terms in [
+        &[("alpha", 1.0), ("beta", 0.5)][..],
+        &[("alpha", 1.0), ("beta", 1.0), ("gamma", 1.0)],
+        &[("alpha", 0.3), ("beta", 0.7), ("gamma", 0.9)],
+    ] {
+        let (syn, q) = synonym(terms);
+        assert!(sparse_synonym(&segments, &syn), "{terms:?}");
+        assert!(uncached_lone_matcher(&segments, &q), "{terms:?}");
+        // Every hit, collected one at a time: no batches, so no windows.
+        crate::exec::tests::BATCHES_OFF.with(|off| off.set(true));
+        let all = search_boolean_query_multi_segment_maxscore_counting(
+            &segments,
+            &q,
+            &norms,
+            20_000,
+            u64::MAX,
+        );
+        crate::exec::tests::BATCHES_OFF.with(|off| off.set(false));
+        let (all, _) = all.unwrap();
+        let (every, total) = search_boolean_query_multi_segment_maxscore_counting(
+            &segments,
+            &q,
+            &norms,
+            20_000,
+            u64::MAX,
+        )
+        .unwrap();
+        assert!(all.len() > 1_000, "{}", all.len());
+        assert_eq!(total.value, all.len() as u64, "{terms:?}");
+        let bits = |h: &[ScoreDoc]| -> Vec<(i32, u32)> {
+            h.iter().map(|d| (d.doc_id, d.score.to_bits())).collect()
+        };
+        assert_eq!(bits(&every), bits(&all), "{terms:?}");
+        let (top, top_total) = search_boolean_query_multi_segment_maxscore_counting(
+            &segments,
+            &q,
+            &norms,
+            10,
+            u64::MAX,
+        )
+        .unwrap();
+        assert_eq!(bits(&top), bits(&all[..10]), "{terms:?}");
+        assert_eq!(top_total, total, "{terms:?}");
+        // Under a threshold the windows skip the blocks whose impacts cannot
+        // compete: the same top hits from fewer collected documents (with
+        // two members; a third, sparse one keeps a heavy document in every
+        // merged block, as the queue's own impacts find too).
+        let (pruned, counted) =
+            search_boolean_query_multi_segment_maxscore_counting(&segments, &q, &norms, 10, 1)
+                .unwrap();
+        assert_eq!(bits(&pruned), bits(&all[..10]), "{terms:?}");
+        let skips = if terms.len() == 2 { total.value / 4 } else { 0 };
+        assert!(
+            counted.value <= total.value - skips,
+            "{terms:?} {counted:?} of {total:?}"
+        );
+    }
+    let (dense, q) = synonym(&[("x", 1.0), ("alpha", 1.0)]);
+    assert!(!sparse_synonym(&segments, &dense));
+    assert!(!uncached_lone_matcher(&segments, &q) || segments.iter().all(|s| s.cache.is_none()));
+}
+
+/// An exact total splits into a pruned ranking plus a count only when the
+/// count saves scoring work. Terms expected (as independent) to meet in fewer
+/// documents than the split needs, a "two of three" of such terms, a lone
+/// dismax of terms (scored a whole window at a time, never skipped) and a
+/// lone point set (its tree walk repeats for the count) all rank and count in
+/// the one scored pass, with the same hits and total.
+#[test]
+fn rare_meetings_dismax_and_point_sets_rank_and_count_in_one_pass() {
+    use crate::query::{Clause, DisjunctionMaxQuery};
+    let (fields, doc, id, suffix, max_doc) = open_real_segment();
+    let doc_in = lucene_codecs::postings::DocInput::open(&doc, &id, &suffix).unwrap();
+    let segments = [OpenSegment {
+        fields: &fields,
+        doc_in: Some(&doc_in),
+        pos_in: None,
+        pay_in: None,
+        live_docs: None,
+        doc_base: 0,
+        max_doc: Some(max_doc),
+        cache: None,
+        reader: None,
+        index_sort_prefix: false,
+        termless: None,
+        similarity: None,
+        points: None,
+    }];
+    let p = |t: &str| {
+        let df = fields
+            .field("body")
+            .unwrap()
+            .try_seek_exact(t.as_bytes())
+            .unwrap()
+            .map_or(0, |s| s.doc_freq);
+        f64::from(df) / f64::from(max_doc)
+    };
+    let docs = f64::from(max_doc);
+    let (cat, dog, bird) = (p("cat"), p("dog"), p("bird"));
+    assert!(cat > 0.0 && dog > 0.0 && bird > 0.0 && cat.max(dog).max(bird) < 1.0);
+    let term = |t: &str| TQ::new("body", t);
+
+    let and = BooleanQuery::new().with_must([term("cat"), term("dog")]);
+    let not = BooleanQuery::new()
+        .with_must([term("cat")])
+        .with_must_not([term("dog")]);
+    let two_of_three = BooleanQuery::new()
+        .with_should([term("cat"), term("dog"), term("bird")])
+        .with_minimum_should_match(2);
+    let nested = BooleanQuery::new().with_must([Clause::Boolean(Box::new(two_of_three.clone()))]);
+    let at_least_two = cat * dog + cat * bird + dog * bird - 2.0 * cat * dog * bird;
+    for (query, expected) in [
+        (&and, docs * cat * dog),
+        (&not, docs * cat * (1.0 - dog)),
+        (&two_of_three, docs * at_least_two),
+        (&nested, docs * at_least_two),
+    ] {
+        let estimate = crate::slices::independent_term_matches(&segments, query).unwrap();
+        assert!(
+            (estimate as f64 - expected.ceil()).abs() <= 1.0,
+            "{estimate} vs {expected}"
+        );
+        let split = |min| split_exact_count(&segments, query, 10, u64::MAX, min, None).unwrap();
+        assert!(split(estimate.max(1)).is_some(), "common enough to split");
+        assert!(split(estimate + 1).is_none(), "rarer than the split needs");
+        let exhaustive = search_boolean_query_multi_segment(&segments, query, &[None], 10).unwrap();
+        let (hits, total) =
+            maxscore_counting_split_at(&segments, query, &[None], 10, u64::MAX, estimate + 1)
+                .unwrap();
+        assert_eq!(hits, exhaustive);
+        assert_eq!(
+            total.value,
+            crate::count_boolean_query_segment(&segments[0], query).unwrap()
+        );
+    }
+    // A plain disjunction, or one optional term needed, keeps its own rules.
+    assert!(crate::slices::independent_term_matches(
+        &segments,
+        &BooleanQuery::new().with_should([term("cat"), term("dog")])
+    )
+    .is_none());
+
+    let dismax = Clause::DisjunctionMax(Box::new(DisjunctionMaxQuery::new(
+        [Clause::Term(term("cat")), Clause::Term(term("dog"))],
+        0.1,
+    )));
+    let lone = BooleanQuery::new().with_must([dismax.clone()]);
+    assert!(lone_term_dismax(&lone));
+    assert!(split_exact_count(&segments, &lone, 10, u64::MAX, 1, None)
+        .unwrap()
+        .is_none());
+    assert!(!lone_term_dismax(
+        &BooleanQuery::new()
+            .with_must([dismax])
+            .with_filter([term("bird")])
+    ));
+
+    let set = Clause::Extended(Box::new(crate::extended_query::ExtendedQuery::PointInSet(
+        crate::extended_query::PointInSetQuery::new("n", 1, 4, [vec![0, 0, 0, 1]]).unwrap(),
+    )));
+    let wrapped = Clause::Boost(Box::new(crate::query::BoostQuery::new(
+        Clause::ConstantScore(Box::new(crate::query::ConstantScoreQuery::new(
+            set.clone(),
+            1.0,
+        ))),
+        0.0,
+    )));
+    assert!(lone_point_set(
+        &BooleanQuery::new().with_filter([set.clone()])
+    ));
+    assert!(lone_point_set(&BooleanQuery::new().with_must([wrapped])));
+    assert!(!lone_point_set(
+        &BooleanQuery::new()
+            .with_filter([set])
+            .with_must([term("cat")])
+    ));
+}
+
+/// Of filters that all match everything one stays, where no `MUST` does: with
+/// none the query would match nothing, or need one of its `SHOULD` clauses.
+#[test]
+fn filters_that_match_everything_leave_one() {
+    use crate::query::MatchAllDocsQuery;
+    let all = || Clause::MatchAllDocs(MatchAllDocsQuery::new(i32::MAX));
+    let term = || Clause::Term(TermQuery::new("body", "cat"));
+    let rewritten = |q: BooleanQuery| rewrite_points_ranges(&q, &[]).unwrap_or(q);
+    let filters = |f: Vec<Clause>| BooleanQuery::new().with_filter(f);
+    let one = filters(vec![all()]);
+    assert_eq!(rewritten(one.clone()), one);
+    let small = Clause::MatchAllDocs(MatchAllDocsQuery::new(100));
+    assert_eq!(rewritten(filters(vec![all(), small, all()])), one);
+    let not = |q: BooleanQuery| q.with_must_not([term()]);
+    assert_eq!(
+        rewritten(not(filters(vec![all(), all()]))),
+        not(one.clone())
+    );
+    assert_eq!(
+        rewritten(filters(vec![all(), all()]).with_should([term()])),
+        one.with_should([term()])
+    );
+    let only = filters(vec![term()]);
+    assert_eq!(rewritten(filters(vec![all(), term(), all()])), only);
+    let must = BooleanQuery::new().with_must([term()]);
+    assert_eq!(rewritten(must.clone().with_filter([all(), all()])), must);
+}
+
+/// A split search ranks first: when the ranking kept every match it met (no
+/// more than its queue holds, so it never pruned), its own total is exact and
+/// the separate count never runs. Past the queue it does run.
+#[test]
+fn a_ranking_that_saw_every_match_needs_no_separate_count() {
+    let (fields, doc, id, suffix, max_doc) = open_real_segment();
+    let doc_in = lucene_codecs::postings::DocInput::open(&doc, &id, &suffix).unwrap();
+    let segments = [OpenSegment {
+        fields: &fields,
+        doc_in: Some(&doc_in),
+        pos_in: None,
+        pay_in: None,
+        live_docs: None,
+        doc_base: 0,
+        max_doc: Some(max_doc),
+        cache: None,
+        reader: None,
+        index_sort_prefix: false,
+        termless: None,
+        similarity: None,
+        points: None,
+    }];
+    let or = BooleanQuery::new().with_should([
+        TQ::new("big", "everywhere"),
+        TQ::new("body", "cat"),
+        TQ::new("body", "dog"),
+    ]);
+    let counted = crate::count_boolean_query_segment(&segments[0], &or).unwrap();
+    assert!(counted > 3, "the fixture matches more than the small queue");
+    for (top_n, counts) in [(counted as usize, 0), (3, 1)] {
+        let exhaustive =
+            search_boolean_query_multi_segment(&segments, &or, &[None], top_n).unwrap();
+        let (hits, total) = SPLIT_COUNTS.check(counts..=counts, || {
+            maxscore_counting_split_at(&segments, &or, &[None], top_n, u64::MAX, 1).unwrap()
+        });
+        assert_eq!(hits, exhaustive, "top_{top_n}");
+        assert_eq!(total, exact_total(counted), "top_{top_n}");
+    }
+}
+
+#[test]
+fn sparse_mixed_term_or_counts_in_the_scoring_pass() {
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..1024 {
+            let mut doc = Document::new();
+            let head = if i % 4 == 0 { "other" } else { "common" };
+            doc.add(TextField::new("body", format!("{head} t{i}"), Store::No));
+            writer.add_fields_document(&doc).unwrap();
+            if i % 256 == 255 {
+                writer.commit().unwrap();
+            }
+        }
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    reader.disable_query_caching();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 4);
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    // Lower only the minimum match estimate so the small fixture reaches the planner.
+    for width in [2, 64, 256, 512, 1000] {
+        let q = BooleanQuery::new()
+            .with_should([TQ::new("body", "common")])
+            .with_should((1..width).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+        let expected = search_boolean_query_multi_segment(&segments, &q, &norms, 10).unwrap();
+        let passes = usize::from(width == 2);
+        let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
+            maxscore_counting_split_at(&segments, &q, &norms, 10, u64::MAX, 1).unwrap()
+        });
+        assert_eq!(hits, expected);
+        assert_eq!(total, exact_total(768 + (width - 1) / 4));
+    }
+}
+
+#[test]
+fn mixed_or_cost_uses_present_lists_and_respects_the_block_boundary() {
+    // Supply reader statistics directly to exercise production thresholds
+    // without materializing a large index. Pad the query with absent terms.
+    let q = BooleanQuery::new()
+        .with_should((0..1024).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+    for present in [32, 64, 256, 1000] {
+        let mut global = crate::GlobalStats::new();
+        let mut set = |i, doc_freq| {
+            global.insert_term(
+                "body",
+                format!("t{i}").into_bytes(),
+                crate::CollectionStats {
+                    doc_freq,
+                    ..Default::default()
+                },
+            );
+        };
+        for i in 1..present {
+            set(i, 1);
+        }
+        let block = i64::from(lucene_codecs::postings::BLOCK_SIZE);
+        let head = (block - 1) * present + 1;
+        set(0, head);
+        let plan = |stats: &crate::GlobalStats, threshold| {
+            plan_exact_count(
+                &[],
+                &q,
+                10,
+                threshold,
+                SPLIT_EXACT_COUNT_MIN_MATCHES,
+                Some(stats),
+            )
+            .unwrap()
+        };
+        assert_eq!(plan(&global, u64::MAX), None);
+        assert_eq!(
+            plan(&global, EXACT_COUNT_THRESHOLD),
+            Some(SplitCount::Count)
+        );
+        assert_eq!(plan(&global, 10), None);
+        global.insert_term(
+            "body",
+            b"t0".to_vec(),
+            crate::CollectionStats {
+                doc_freq: head + 1,
+                ..Default::default()
+            },
+        );
+        assert_eq!(plan(&global, u64::MAX), Some(SplitCount::Count));
+    }
+}
+
+#[test]
+fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..32000 {
+            let head = if i % 4 == 0 { "other" } else { "common" };
+            let mut doc = Document::new();
+            doc.add(TextField::new(
+                "body",
+                format!("all {head} t{}", i % 2048),
+                Store::No,
+            ));
+            writer.add_fields_document(&doc).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    reader.disable_query_caching();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    for (width, top, passes) in [
+        (31, 1, 1),
+        (65, 10, 1),
+        // The common term dominates the average. A small heap can still
+        // prune, but with a larger heap the extra count repeats the walk.
+        (29, 500, 0),
+        (37, 10, 1),
+        (37, 250, 0),
+        (31, 1000, 0),
+        (65, 100, 0),
+        (65, 1000, 0),
+    ] {
+        let q = BooleanQuery::new()
+            .with_should([TQ::new("body", "common")])
+            .with_should((1..width).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+        let expected = search_boolean_query_multi_segment(&segments, &q, &norms, top).unwrap();
+        let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &segments,
+                &q,
+                &norms,
+                top,
+                u64::MAX,
+            )
+            .unwrap()
+        });
+        assert_eq!(hits, expected);
+        // Each selected multiple of four adds 16 hits outside the common term.
+        assert_eq!(total, exact_total(24000 + 16 * ((width - 1) / 4)));
+    }
+    // A term covering every physical document does not establish the live
+    // total after deletions. Check both plans against the masked result.
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(32000);
+    live.set_range(0, 32000);
+    for doc in (0..32000).step_by(10) {
+        live.clear(doc);
+    }
+    let mut masked = opened.as_open_segments();
+    assert_eq!(masked.len(), 1);
+    masked[0].live_docs = Some(&live);
+    let q = BooleanQuery::new()
+        .with_should([TQ::new("body", "all")])
+        .with_should((1..53).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+    for (top, passes) in [(10, 1), (500, 0)] {
+        let expected = search_boolean_query_multi_segment(&masked, &q, &norms, top).unwrap();
+        let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &masked,
+                &q,
+                &norms,
+                top,
+                u64::MAX,
+            )
+            .unwrap()
+        });
+        assert_eq!(hits, expected);
+        assert_eq!(total, exact_total(28800));
+    }
+}
+
+#[test]
+fn mixed_or_split_boundaries_scale_with_the_number_of_present_terms() {
+    // The same average list length should give the same decision at each width.
+    for present in [32, 65, 256, 1024] {
+        let split = |sum, top| {
+            OrCost {
+                sum,
+                // Keep the other lists substantial to isolate the block rule.
+                largest: sum / 2,
+                present,
+            }
+            .split_worthwhile(top, None)
+        };
+        let block = lucene_codecs::postings::BLOCK_SIZE as u64;
+        let postings = block * present;
+        assert!(!split(postings, 1));
+        assert!(split(postings + 1, 1));
+        assert!(split(present * 500, 124));
+        assert!(!split(present * 500, 125));
+        assert!(split(present * 500 + 1, 125));
+        assert!(!split(2 * postings, 128));
+        assert!(split(2 * postings + 1, 128));
+        assert!(split(3 * postings, 767));
+        assert!(!split(3 * postings, 768));
+        assert!(!split(4 * postings, usize::MAX));
+        assert!(!split(4 * postings + 1, 1500));
+        assert!(split(8 * postings, 1500));
+    }
+}
+
+#[test]
+fn a_sparse_head_offers_less_work_to_skip_for_the_same_heap() {
+    let cost = OrCost {
+        sum: 30000,
+        largest: 28000,
+        present: 65,
+    };
+    assert!(cost.split_worthwhile(10, Some(1_000_000)));
+    assert!(!cost.split_worthwhile(100, Some(1_000_000)));
+    assert!(cost.split_worthwhile(100, Some(100_000)));
+    assert!(cost.split_worthwhile(100, None));
+    assert!(!cost.split_worthwhile(1000, Some(100_000)));
+    assert!(!cost.split_worthwhile(100, Some(16 * cost.largest)));
+    assert!(cost.split_worthwhile(100, Some(16 * cost.largest - 1)));
+}
+
+#[test]
+fn mixed_or_with_one_dominant_list_respects_tail_and_heap_boundaries() {
+    // Two groups of lists have the same mean. Only the share attributable
+    // to the dominant term changes. Exercise small and large readers.
+    for present in [8, 32, 128, 1024] {
+        let largest = 1024 * present;
+        let sum = largest + largest / 32;
+        let cost = OrCost {
+            sum,
+            largest,
+            present,
+        };
+        let longer_tail = OrCost {
+            largest: largest - 1,
+            ..cost
+        };
+        // Mean 1056. Missing sizes or deletes use the dense-head estimate.
+        for docs in [None, Some(largest * 2)] {
+            assert!(cost.split_worthwhile(263, docs));
+            assert!(!cost.split_worthwhile(264, docs));
+            assert!(longer_tail.split_worthwhile(264, docs));
+        }
+        let sparse = Some(largest * 32);
+        assert!(cost.split_worthwhile(131, sparse));
+        assert!(!cost.split_worthwhile(132, sparse));
+        assert!(longer_tail.split_worthwhile(132, sparse));
+    }
+}
+
+#[test]
+fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
+    use crate::query::{FuzzyQuery, PointsRangeQuery, PrefixQuery, WildcardQuery};
+    use lucene_index::document::{Document, LongPoint, Store, StringField, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..16384 {
+            let mut doc = Document::new();
+            let text = if i % 2 == 0 { "lake lake" } else { "lane" };
+            let mut body = format!("all {text} bucket{}", i % 512);
+            if i < 40 {
+                // Over 16 expansions, shared documents, both pulsed and
+                // multi-document postings. Still fewer than maxDoc / 128.
+                body.push_str(&format!(" rare{i:02} rare99"));
+            }
+            doc.add(TextField::new("body", body, Store::No));
+            if i == 0 {
+                doc.add(StringField::new("tag", "lake", Store::No));
+            }
+            doc.add(LongPoint::new("day", &[i % 16]).unwrap());
+            writer.add_fields_document(&doc).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    reader.disable_query_caching();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let segments = opened.as_open_segments();
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    let lone = |c| BooleanQuery {
+        must: vec![c],
+        ..Default::default()
+    };
+    let range = BooleanQuery {
+        minimum_should_match: 1,
+        filter: vec![Clause::PointsRange(PointsRangeQuery::new("day", 1, 3))],
+        ..BooleanQuery::new().with_should([
+            TermQuery::new("body", "lake"),
+            TermQuery::new("body", "lane"),
+        ])
+    };
+    let missing = BooleanQuery {
+        filter: range.filter.clone(),
+        minimum_should_match: 1,
+        ..BooleanQuery::new().with_should([TermQuery::new("body", "absent")])
+    };
+    let mut without_points = opened.as_open_segments();
+    without_points[0].points = None;
+    assert!(matches!(
+        search_boolean_query_multi_segment_maxscore_counting_split(
+            &without_points,
+            &missing,
+            &norms,
+            10,
+            u64::MAX,
+        ),
+        Err(crate::Error::MissingPointsInput(_))
+    ));
+    // Missing SHOULD terms cannot hide errors in other clause groups.
+    let phrase = Clause::Phrase(crate::query::PhraseQuery::new("tag", vec!["lake", "lake"]));
+    for (must, must_not) in [(vec![phrase.clone()], vec![]), (vec![], vec![phrase])] {
+        let mixed = BooleanQuery {
+            must,
+            must_not,
+            ..missing.clone()
+        };
+        assert!(matches!(
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &segments,
+                &mixed,
+                &norms,
+                10,
+                u64::MAX,
+            ),
+            Err(crate::Error::IllegalState(message)) if message.contains("without position data")
+        ));
+    }
+    // A point filter needs no traversal when the optional terms
+    // cannot meet the minimum on this leaf.
+    for (minimum, expected_walks, count) in [(1, 1, 1), (2, 0, 0)] {
+        let sparse = BooleanQuery {
+            filter: range.filter.clone(),
+            minimum_should_match: minimum,
+            ..BooleanQuery::new().with_should([
+                TermQuery::new("body", "rare01"),
+                TermQuery::new("body", "absent"),
+            ])
+        };
+        let walks = &crate::exec::ranges::RANGE_WALKS;
+        walks.set(0);
+        let (hits, total) = search_boolean_query_multi_segment_maxscore_counting_split(
+            &segments,
+            &sparse,
+            &norms,
+            10,
+            u64::MAX,
+        )
+        .unwrap();
+        assert_eq!(total, exact_total(count));
+        assert_eq!(hits.len(), count as usize);
+        assert_eq!(walks.get(), expected_walks);
+    }
+    // One short posting list per clause. No clause needs more than one
+    // batch per window, including when the filter rejects all its docs.
+    let wide = BooleanQuery {
+        filter: range.filter.clone(),
+        minimum_should_match: 1,
+        ..BooleanQuery::new()
+            .with_should((0..512).map(|i| TermQuery::new("body", format!("bucket{i}"))))
+    };
+    let windows = 16384 / crate::bulk_scorer::INNER_WINDOW_SIZE as usize;
+    for top in [1, 1000] {
+        let expected = search_boolean_query_multi_segment(&segments, &wide, &norms, top).unwrap();
+        let (hits, total) = crate::MASKED_BATCHES.check(512..=512 * windows, || {
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &segments,
+                &wide,
+                &norms,
+                top,
+                u64::MAX,
+            )
+            .unwrap()
+        });
+        assert_eq!(hits, expected);
+        assert_eq!(total, exact_total(3072));
+    }
+
+    for (query, count) in [
+        (range, 3072),
+        (
+            lone(Clause::Fuzzy(
+                FuzzyQuery::new("body", "lake").with_max_edits(1),
+            )),
+            16384,
+        ),
+        (lone(Clause::Prefix(PrefixQuery::new("body", "la"))), 16384),
+        (
+            lone(Clause::Wildcard(WildcardQuery::new("body", "la?e"))),
+            16384,
+        ),
+    ] {
+        for top in [1, 1000] {
+            let expected =
+                search_boolean_query_multi_segment(&segments, &query, &norms, top).unwrap();
+            let walks = &crate::exec::ranges::RANGE_WALKS;
+            walks.set(0);
+            let (hits, total) = SPLIT_COUNTS.check(0..=0, || {
+                search_boolean_query_multi_segment_maxscore_counting_split(
+                    &segments,
+                    &query,
+                    &norms,
+                    top,
+                    u64::MAX,
+                )
+                .unwrap()
+            });
+            assert_eq!(walks.get(), usize::from(!query.filter.is_empty()));
+            assert_eq!(hits, expected);
+            assert_eq!(total, exact_total(count));
+        }
+    }
+
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(16384);
+    live.set_range(0, 16384);
+    for doc in (0..16384).step_by(4) {
+        live.clear(doc);
+    }
+    let mut masked = opened.as_open_segments();
+    masked[0].live_docs = Some(&live);
+    // "lake" is on every even doc, exactly 8192 physical postings.
+    // Removing every fourth doc leaves 4096 live matches. Plan from the
+    // physical frequency, but never return it as the live count.
+    for (term, threshold, plans, count) in [
+        ("bucket1", u64::MAX, 0, 32),
+        ("lake", EXACT_COUNT_THRESHOLD - 1, 0, 4096),
+        ("lake", EXACT_COUNT_THRESHOLD, 1, 4096),
+        ("all", u64::MAX, 1, 12288),
+    ] {
+        let q = BooleanQuery::new().with_should([TermQuery::new("body", term)]);
+        let (hits, total) = COUNT_PLANS.check(plans..=plans, || {
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &masked, &q, &norms, 10, threshold,
+            )
+            .unwrap()
+        });
+        assert_eq!(total, exact_total(count));
+        assert_eq!(
+            hits,
+            search_boolean_query_multi_segment(&masked, &q, &norms, 10).unwrap()
+        );
+    }
+
+    for (clause, count) in [
+        (Clause::Prefix(PrefixQuery::new("body", "rare")), 30),
+        (Clause::Wildcard(WildcardQuery::new("body", "rare??")), 30),
+        (Clause::Prefix(PrefixQuery::new("body", "all")), 12288),
+        (Clause::Wildcard(WildcardQuery::new("body", "la?e")), 12288),
+    ] {
+        let query = lone(clause);
+        for top in [1, 1000] {
+            let (hits, total) = crate::TERM_EXPANSIONS.check(1..=1, || {
+                search_boolean_query_multi_segment_maxscore_counting_split(
+                    &masked,
+                    &query,
+                    &norms,
+                    top,
+                    u64::MAX,
+                )
+                .unwrap()
+            });
+            assert_eq!(total, exact_total(count));
+            let expected: Vec<_> = (0..16384)
+                .filter(|d| d % 4 != 0)
+                .take(top.min(count as usize))
+                .collect();
+            assert_eq!(hits.iter().map(|h| h.doc_id).collect::<Vec<_>>(), expected);
+        }
+    }
+}
+
+#[test]
+fn phrase_and_fuzzy_scorers_reuse_reader_term_states() {
+    use crate::query::{FuzzyQuery, PhraseQuery};
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for text in ["lake shore", "lane shore"] {
+            for _ in 0..8 {
+                let mut doc = Document::new();
+                doc.add(TextField::new("body", text, Store::No));
+                doc.add(TextField::new("short", "a", Store::No));
+                writer.add_fields_document(&doc).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 2);
+    // The first exact hit fills the queue. The selected term still
+    // scores on the second leaf after the edit budget tightens.
+    // For empty input check only state reuse, independent of which
+    // terms the rewrite selects.
+    for text in ["a", ""] {
+        let fuzzy = FuzzyQuery::new("short", text).with_max_expansions(1);
+        let query = BooleanQuery {
+            must: vec![Clause::Fuzzy(fuzzy.clone())],
+            ..Default::default()
+        };
+        let global = global_boolean_stats(&segments, &query).unwrap();
+        let terms = &global.fuzzy(&fuzzy).unwrap().terms;
+        if text == "a" {
+            assert_eq!(terms[0].0, b"a");
+        }
+        for (term, _) in terms {
+            for segment in &segments {
+                let field = segment.fields.field("short").unwrap();
+                let state = field.seek_term_state(term).unwrap();
+                assert_eq!(
+                    global.term_state("short", term, segment.fields),
+                    Some(state)
+                );
+            }
+        }
+    }
+    // The phrase stops at the missing first term on leaf two. Fuzzy
+    // resolves both terms on both leaves, including two recorded misses.
+    for (clause, count, reuses) in [
+        (
+            Clause::Phrase(PhraseQuery::new("body", vec!["lake", "shore"])),
+            8,
+            3,
+        ),
+        (
+            Clause::Fuzzy(FuzzyQuery::new("body", "lake").with_max_edits(1)),
+            16,
+            4,
+        ),
+    ] {
+        let q = BooleanQuery {
+            must: vec![clause],
+            ..Default::default()
+        };
+        let seeks = if matches!(q.must[0], Clause::Fuzzy(_)) {
+            0
+        } else {
+            4
+        };
+        let (_, total) = STATS_SEEKS.check(seeks..=seeks, || {
+            crate::SCORER_STATE_REUSES.check(reuses..=reuses, || {
+                crate::SCORER_TERM_SEEKS.check(0..=0, || {
+                    search_boolean_query_multi_segment_maxscore_counting_split(
+                        &segments,
+                        &q,
+                        &[None, None],
+                        10,
+                        u64::MAX,
+                    )
+                    .unwrap()
+                })
+            })
+        });
+        assert_eq!(total, exact_total(count));
+    }
+}
+
+#[test]
+fn fuzzy_leaf_states_match_exact_seeks_across_reader_views() {
+    let (fields, _, _, _, max_doc) = open_real_segment();
+    let hidden = fields.without_terms("body", [b"cat".to_vec()].into());
+    let mut leaves = vec![fields; 64];
+    leaves[3] = blocktree::BlockTreeFields::default();
+    leaves[17] = hidden;
+    let segments: Vec<_> = leaves
+        .iter()
+        .enumerate()
+        .map(|(i, fields)| OpenSegment {
+            fields,
+            doc_in: None,
+            pos_in: None,
+            pay_in: None,
+            live_docs: None,
+            doc_base: i as i32 * max_doc,
+            max_doc: Some(max_doc),
+            cache: None,
+            reader: None,
+            index_sort_prefix: false,
+            termless: None,
+            similarity: None,
+            points: None,
+        })
+        .collect();
+    for limit in [1, 50] {
+        let fuzzy = crate::FuzzyQuery::new("body", "cat").with_max_expansions(limit);
+        let query = BooleanQuery {
+            must: vec![Clause::Fuzzy(fuzzy.clone())],
+            ..Default::default()
+        };
+        let global = STATS_SEEKS.check(0..=0, || global_boolean_stats(&segments, &query).unwrap());
+        let terms = &global.fuzzy(&fuzzy).unwrap().terms;
+        assert_eq!(terms[0].0, b"cat");
+        for (term, _) in terms {
+            let (expected, states) = global_term_stats_states(&segments, "body", term)
+                .unwrap()
+                .unwrap();
+            assert_eq!(global.term("body", term), Some(&expected));
+            for leaf in &leaves {
+                let addr = std::ptr::from_ref(leaf).addr();
+                let state = states.iter().find(|(a, _)| *a == addr).map(|(_, s)| *s);
+                assert_eq!(global.term_state("body", term, leaf), state);
+            }
+        }
     }
 }

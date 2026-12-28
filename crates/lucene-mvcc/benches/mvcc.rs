@@ -10,7 +10,9 @@ use lucene_codecs::field_infos::{
     VectorSimilarityFunction,
 };
 use lucene_mvcc::{Change, Document, Schema, SortKey, VersionedIndex};
+use lucene_search::extended_query::{ExtendedQuery, PointRangeQuery};
 use lucene_search::knn_search::KnnTarget;
+use lucene_search::points_query::pack_i64;
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
 use lucene_store::directory::Directory;
@@ -265,6 +267,55 @@ fn nearest(c: &mut Criterion) {
     g.finish();
 }
 
+/// The rows whose number is below a share of all, as a filter that a point
+/// range answers: named in a buffer and in a segment.
+fn filters(c: &mut Criterion) {
+    let mut g = c.benchmark_group("filter_columns");
+    let field = FieldInfo::new("n", 0).with_points(1, 1, 8).with_doc_values(
+        DocValuesType::Numeric,
+        DocValuesSkipIndexType::None,
+        -1,
+    );
+    let index = VersionedIndex::new(Schema::new(vec![field]).unwrap()).unwrap();
+    for ts in 1..=DOCS / 100 {
+        let from = (ts - 1) * 100;
+        let batch = (from..from + 100)
+            .map(|k| {
+                let n = i64::try_from(k * 7_919 % 1_000).unwrap();
+                Change::upsert(
+                    k.to_be_bytes(),
+                    Document::default().with_long(0, n).with_number(0, n),
+                )
+            })
+            .collect();
+        index.apply(ts, batch).unwrap();
+    }
+    for part in ["buffered", "sealed"] {
+        let snapshot = index.snapshot(DOCS / 100).unwrap();
+        for (name, below) in [("half", 500), ("tenth", 100), ("hundredth", 10)] {
+            let range = PointRangeQuery {
+                field: "n".into(),
+                num_dims: 1,
+                bytes_per_dim: 8,
+                lower: pack_i64(0).to_vec(),
+                upper: pack_i64(below - 1).to_vec(),
+            };
+            let only = Clause::Extended(Box::new(ExtendedQuery::PointRange(range)));
+            let filter = Clause::from(BooleanQuery::new().with_filter([only]));
+            g.bench_function(format!("{part}/{name}"), |b| {
+                b.iter(|| snapshot.columns(&[], Some(black_box(&filter))).unwrap());
+            });
+        }
+        if part == "buffered" {
+            index
+                .seal(&ByteBuffersDirectory::new(), 0)
+                .unwrap()
+                .unwrap();
+        }
+    }
+    g.finish();
+}
+
 /// Four sealed segments of `DOCS / 4` rows, a quarter of each written again
 /// by the later ones, into one.
 fn merges(c: &mut Criterion) {
@@ -335,6 +386,7 @@ criterion_group!(
     opens,
     commit_then_snapshot,
     searches,
+    filters,
     sorts,
     nearest,
     merges

@@ -288,7 +288,7 @@ fn agg_arrays<'s>(
                     if !sum_is_exact(s) {
                         return None;
                     }
-                    v.push((s.count > 0).then(|| s.sum / s.count as f64));
+                    v.push((s.count > 0).then_some(s.sum / s.count as f64));
                 }
                 Arc::new(Float64Array::from(v))
             }

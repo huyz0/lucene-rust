@@ -2,6 +2,7 @@
 """Exercise the nightly join and retries without building or timing either runner."""
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import runpy
@@ -23,7 +24,11 @@ PASS = "a\t200\t100\t2\tok\n"
 
 class GateTests(unittest.TestCase):
     def setUp(self):
-        work = tempfile.TemporaryDirectory()
+        # Docker's /tmp is noexec. A skipped cargo stand-in launches a real
+        # release build under the bind mount instead of the target volume.
+        target = Path(os.environ.get("CARGO_TARGET_DIR", HERE.parent / "target")).resolve()
+        target.mkdir(parents=True, exist_ok=True)
+        work = tempfile.TemporaryDirectory(dir=target)
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
         self.query = self.root / "queries"
@@ -86,6 +91,63 @@ class GateTests(unittest.TestCase):
         runner_results(self.path, queries(self.query), java=True)
         with self.assertRaises(ValueError):
             runner_results(self.path, queries(self.query))
+
+    def test_compare_dispatch_and_missing_counters(self):
+        # Run the real shell and join against tiny stand-ins. No build, corpus,
+        # system perf permission or stable host load required.
+        def tool(name, body):
+            path = self.root / name
+            path.write_text("#!/bin/bash\nset -eu\n" + body + "\n")
+            path.chmod(0o755)
+            return path
+
+        (self.root / "lucene-core-10.6.1.jar").touch()
+        (self.root / "lucene-analysis-common-10.6.1.jar").touch()
+        tool("javac", "exit 0")
+        tool("taskset", 'shift 2; exec "$@"')
+        rows = "cat <<'ROWS'\n" + RUNNER + ROW + "ROWS"
+        runner = tool("fresh-runner", rows)
+        tool("java", rows)
+        artifact = dict(reason="compiler-artifact", target={"name": "bench-runner"},
+                        executable=str(runner))
+        tool("cargo", "cat <<'DATA'\n" + json.dumps(artifact) + "\nDATA")
+        env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}",
+                   LUCENE_VERSION="10.6.1", BENCH_MAX_LOAD="100000", CARGO_TARGET_DIR="relative",
+                   BENCH_RUNNER="", SMART_GATE_COUNTERS="")
+        cmd = ["bash", "scripts/bench-compare.sh", "--queries", self.query,
+               "--tsv", self.path, "--jars", self.root]
+
+        def compare():
+            return subprocess.run(cmd, cwd=HERE.parent, env=env, text=True, capture_output=True)
+
+        result = compare()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(GATE["read_pass"](self.path, self.query)["a"]["recall"], "ok")
+        tool("perf", "exit 0")
+        env["SMART_GATE_COUNTERS"] = str(self.root)
+        self.assertIn("missing hardware counters", compare().stderr)
+        tool("perf", """test "$1" = stat
+while [[ $1 != -o ]]; do shift; done
+for event in cycles instructions branches branch-misses cache-misses; do
+  echo "123;;$event"
+done > "$2"
+while [[ $1 != -- ]]; do shift; done
+shift
+exec "$@"
+""")
+        result = compare()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for side in ("rust", "java"):
+            self.assertTrue(any(p.stat().st_size for p in self.root.glob(side + ".*")))
+        env["SMART_GATE_COUNTERS"] = ""
+        tool("fresh-runner", "exit 17")
+        self.assertEqual(compare().returncode, 17)
+
+    def test_required_baseline(self):
+        with self.assertRaises(FileNotFoundError):
+            self.run_gate([], "--require-baseline")
+        self.baseline.write_text("id\tratio\na\t3.0\n")
+        self.assertEqual(self.run_gate([PASS], "--require-baseline", "--retries", "0"), 1)
 
     def test_invalid_join_and_baseline(self):
         for body in ("", PASS * 2, PASS.replace("a", "b"), PASS.replace("ok", "unknown"),

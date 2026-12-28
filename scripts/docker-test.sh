@@ -32,7 +32,7 @@ if [[ ${1:-} == gate && ${2:-} != --full ]]; then
   exec bash "$REPO/scripts/change-gate.sh" docker "$@"
 fi
 # Include the Gradle inputs so a pin change also refreshes the baked jars.
-DOCKERFILE_TAG="$(cd "$REPO" && sha256sum docker/Dockerfile deps/{gradlew,build.gradle,settings.gradle} \
+DOCKERFILE_TAG="$(cd "$REPO" && sha256sum docker/Dockerfile deps/{install-sccache.sh,gradlew,build.gradle,settings.gradle} \
   deps/gradle/verification-metadata.xml deps/gradle/wrapper/gradle-wrapper.{jar,properties} | sha256sum | cut -c1-12)"
 IMAGE="${IMAGE:-lucene-rust-test:$DOCKERFILE_TAG}"
 JAVA_SOURCE="${LUCENE_JAVA_SRC:-$HOME/work/lucene-10.6.1}"
@@ -85,6 +85,7 @@ fi
 # separate from the host's ./target so a container build and a host build never
 # fight over the same lock or mix incompatible artifacts.
 docker volume create lucene-rust-cargo >/dev/null
+docker volume create lucene-rust-sccache >/dev/null
 # Every checkout is mounted at /work. Sharing Cargo artifacts between those
 # checkouts lets an older source mtime reuse a different worktree's artifact:
 # a linked-worktree test actually resolved an obsolete lucene-codecs export.
@@ -92,7 +93,7 @@ docker volume create lucene-rust-cargo >/dev/null
 # a separate volume. The machine-wide lock below still bounds total build load.
 TARGET_ID="$(printf '%s' "$REPO" | sha256sum | cut -c1-12)"
 TARGET_VOLUME="lucene-rust-target-$TARGET_ID"
-docker volume create "$TARGET_VOLUME" >/dev/null
+docker volume create --label lucene-rust.cache=target "$TARGET_VOLUME" >/dev/null
 echo "docker-test: target cache $TARGET_VOLUME" >&2
 # The benchmark corpus lives on a volume too, not on the bind mount: on Docker
 # Desktop a bind-mounted host drive turns every mmap page fault into a
@@ -188,7 +189,8 @@ if [ -f "$REPO/.git" ]; then
     echo "docker-test: worktree metadata is outside the common Git directory" >&2
     exit 1
   fi
-  GIT_FILE="$(mktemp)"
+  # Docker Desktop shares the repository, but may refuse the host's /tmp.
+  GIT_FILE="$(mktemp "$GIT_META/.docker-git.XXXXXXXX")"
   if [ "${DOCKER_LOCK:-1}" != "0" ]; then
     trap 'rm -f "$GIT_FILE"; rm -rf "$LOCK"' EXIT
   else
@@ -203,6 +205,15 @@ if [ -f "$REPO/.git" ]; then
 fi
 
 # Not `exec`: the shell must stay to release the lock on exit.
+# Trim only project-managed targets while holding the shared checkout lock.
+trim_volumes() {
+  if [[ ${DOCKER_LOCK:-1} == 1 && ${DOCKER_AUTO_PRUNE:-1} == 1 && ${PREFLIGHT:-1} == 1 ]]; then
+    python3 "$REPO/scripts/docker-cache.py" "$TARGET_VOLUME" ||
+      echo "docker-test: unable to trim target caches" >&2
+  fi
+}
+trim_volumes
+status=0
 docker run --rm "${TTY_FLAGS[@]}" \
   --memory="$MEM" --memory-swap="$MEM" \
   --cpus="$CPUS" --pids-limit="$PIDS" \
@@ -211,6 +222,12 @@ docker run --rm "${TTY_FLAGS[@]}" \
   "${GIT_FLAGS[@]}" \
   "${JAVA_FLAGS[@]}" \
   -v lucene-rust-cargo:/usr/local/cargo/registry \
+  -v lucene-rust-sccache:/var/cache/sccache \
+  -e SCCACHE_DIR=/var/cache/sccache \
+  -e "SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-10G}" \
+  -e "RUSTC_WRAPPER=${RUSTC_WRAPPER-sccache}" \
+  -e "CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}" \
+  -e "TARGET_MAX_GB=${TARGET_MAX_GB:-160}" \
   -v "$TARGET_VOLUME:/work/target-docker" \
   -v lucene-rust-corpus:/work/benchmarks/.corpus \
   -e CARGO_TARGET_DIR=/work/target-docker \
@@ -219,4 +236,6 @@ docker run --rm "${TTY_FLAGS[@]}" \
   -e CARGO_BUILD_JOBS="$CPUS" \
   -w /work \
   "$IMAGE" \
-  "${CMD[@]}"
+  "${CMD[@]}" || status=$?
+trim_volumes
+exit "$status"

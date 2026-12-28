@@ -136,7 +136,9 @@ fn simpletext_term_legs_score_java_postings_in_scalar_and_bulk_modes() {
     fn unhex(value: &str) -> Vec<u8> {
         value
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect()
     }
@@ -1099,7 +1101,7 @@ fn streamed_terms_match_the_union_of_their_postings() {
     let mut streamed_some = false;
     for prefix in ["w", "w1", "w2", "w12"] {
         let clause = Clause::Prefix(PrefixQuery::new("body", prefix));
-        let terms = crate::expanded_terms(ctx.fields, &clause)
+        let terms = crate::expanded_terms(ctx.fields, &clause, true)
             .unwrap()
             .unwrap()
             .1;
@@ -1163,7 +1165,7 @@ fn streamed_terms_match_the_union_of_their_postings() {
     );
 
     let clause = Clause::Prefix(PrefixQuery::new("body", "w"));
-    let terms = crate::expanded_terms(ctx.fields, &clause)
+    let terms = crate::expanded_terms(ctx.fields, &clause, true)
         .unwrap()
         .unwrap()
         .1;
@@ -1257,7 +1259,7 @@ fn a_reused_postings_cursor_reads_each_term_like_a_fresh_one() {
     let doc_in = seg.doc_in.unwrap();
     let field = seg.fields.field("body").unwrap();
     let clause = Clause::Prefix(PrefixQuery::new("body", "w"));
-    let terms = crate::expanded_terms(seg.fields, &clause)
+    let terms = crate::expanded_terms(seg.fields, &clause, true)
         .unwrap()
         .unwrap()
         .1;
@@ -1497,30 +1499,75 @@ fn multi_term_edges_and_the_term_union() {
     let later = s.advance(first + 100).unwrap();
     assert!(later >= first + 100);
     assert_eq!(s.score().unwrap(), 1.0, "constant-scored");
-    let terms = crate::expanded_terms(ctx.fields, &prefix)
+    let terms = crate::expanded_terms(ctx.fields, &prefix, true)
         .unwrap()
         .unwrap()
         .1;
     let field = ctx.fields.field("body").unwrap();
-    let legs = terms
-        .iter()
-        .map(|(_, t)| {
-            let c = field
-                .lazy_postings_for(
-                    t,
-                    ctx.doc_in.unwrap(),
-                    lucene_codecs::postings::PostingsFlags::DocsOnly,
-                )
-                .unwrap();
-            crate::bulk_scorer::TermLeg::filter(c, t.stats.doc_freq as i64)
-        })
-        .collect();
+    let leg = |t: &lucene_codecs::blocktree::SeekedTerm| {
+        let c = field
+            .lazy_postings_for(
+                t,
+                ctx.doc_in.unwrap(),
+                lucene_codecs::postings::PostingsFlags::DocsOnly,
+            )
+            .unwrap();
+        crate::bulk_scorer::TermLeg::filter(c, t.stats.doc_freq as i64)
+    };
+    let legs = terms.iter().map(|(_, t)| leg(t)).collect();
     let mut u = super::multi_term::TermUnion::new(legs, None);
     assert_eq!(u.next_doc().unwrap(), first);
     assert_eq!(u.advance(first + 100).unwrap(), later);
     assert_eq!(u.score().unwrap(), 0.0);
     assert_eq!(u.max_score(NO_MORE_DOCS).unwrap(), 0.0);
     assert!(u.cost() > 0);
+
+    // All 16 legs of a blended union, with repeated postings and an
+    // overlapping bitset. Check every successor, including ties and EOF.
+    use super::cache::{CachedScorer, CachedSet};
+    use lucene_codecs::postings::PostingsFlags;
+    let mut bits = lucene_util::fixed_bit_set::FixedBitSet::new(seg.max_doc.unwrap() as usize);
+    let mut docs = Vec::new();
+    for doc in (0..seg.max_doc.unwrap()).step_by(7) {
+        // FBS: the loop ends at the bitset length.
+        bits.set(doc as usize);
+        docs.push(doc);
+    }
+    let set = CachedSet::Bits {
+        cardinality: docs.len() as i64,
+        bits,
+    };
+    let legs = terms
+        .iter()
+        .take(8)
+        .cycle()
+        .take(16)
+        .map(|(term, state)| {
+            docs.extend(
+                field
+                    .postings_with_flags(term, ctx.doc_in, PostingsFlags::DocsOnly)
+                    .unwrap()
+                    .unwrap()
+                    .docs,
+            );
+            leg(state)
+        })
+        .collect();
+    let extra = CachedScorer::new(std::sync::Arc::new(set));
+    let mut union = super::multi_term::TermUnion::new(legs, Some(Box::new(extra)));
+    docs.sort_unstable();
+    docs.dedup();
+    let mut previous = -1;
+    for (i, doc) in docs.into_iter().enumerate() {
+        let got = if i % 3 == 1 {
+            union.advance(previous + 1).unwrap()
+        } else {
+            union.next_doc().unwrap()
+        };
+        assert_eq!(got, doc);
+        previous = doc;
+    }
+    assert_eq!(union.next_doc().unwrap(), NO_MORE_DOCS);
 }
 
 /// A filter that stops answering by membership mid-way falls back to the
@@ -2009,6 +2056,184 @@ mod fixture {
         }
     }
 
+    /// `+a ?b -c`, `+a #bits ?b` and `+a #bits ?b -c` under `TOP_SCORES`
+    /// run the scorer tree's own `ReqOptSumScorer` monomorphically: the same
+    /// window resumes, cost, hits, scores and total as the boxed tree.
+    #[test]
+    fn term_exclusion_and_bit_filter_req_opt_match_the_scorer_tree() {
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let mut opened = reader.open_segments().unwrap();
+        opened.open_points().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let mut kinds = BTreeSet::new();
+        for text in [
+            "(b 0 (+ (t w0)) (? (t w2)) (- (t w3)))",
+            "(b 0 (+ (t w9)) (? (t w1)) (- (t w40)))",
+            "(b 0 (+ (t w0)) (# (r 1000 8000)) (? (t w2)))",
+            "(b 0 (+ (t w9)) (# (r 200 11700)) (? (t w0)))",
+            "(b 0 (+ (t w0)) (# (r 1000 8000)) (? (t w2)) (- (t w3)))",
+            "(b 0 (+ (t w1)) (# (r 0 11000)) (? (t w5)) (- (t w2)))",
+        ] {
+            let q = parse(text);
+            for (i, seg) in segments.iter().enumerate() {
+                let ctx = LeafContext {
+                    fields: seg.fields,
+                    doc_in: seg.doc_in,
+                    pos_in: seg.pos_in,
+                    pay_in: seg.pay_in,
+                    live_docs: seg.live_docs,
+                    points: seg.points,
+                    norms: Some(&norms[i]),
+                    global: None,
+                    max_doc: seg.max_doc,
+                    cache: seg.cache,
+                    reader: seg.reader,
+                    similarity: None,
+                };
+                for threshold in [0, 100, u64::MAX] {
+                    if crate::exec::bulk::bulk_boolean_own(&ctx, &q, 1.0, Mode::TopScores)
+                        .unwrap()
+                        .is_none()
+                    {
+                        // A sparse filter is no bit set: the scorer tree runs.
+                        continue;
+                    }
+                    let run = |tree: bool| {
+                        let mut bulk = if tree {
+                            let clause = Clause::Boolean(Box::new(q.clone()));
+                            crate::exec::Bulk::scorer(
+                                crate::exec::build::build(
+                                    &ctx,
+                                    &clause,
+                                    1.0,
+                                    Mode::TopScores,
+                                    true,
+                                )
+                                .unwrap()
+                                .unwrap(),
+                            )
+                        } else {
+                            crate::exec::bulk::bulk_boolean_own(&ctx, &q, 1.0, Mode::TopScores)
+                                .unwrap()
+                                .unwrap_or_else(|| panic!("{text}: no bulk scorer"))
+                        };
+                        let mut top =
+                            crate::TopDocsCollector::with_total_hits_threshold(10, threshold);
+                        let mut min = 0;
+                        let mut next = Vec::new();
+                        for max in [63, 127, 1023, 4097, 8193, crate::exec::NO_MORE_DOCS] {
+                            next.push(
+                                bulk.score(Mode::TopScores, seg.live_docs, &mut top, min, max)
+                                    .unwrap(),
+                            );
+                            min = max;
+                        }
+                        let hits = top
+                            .top_docs()
+                            .iter()
+                            .map(|d| (d.doc_id, d.score.to_bits()))
+                            .collect::<Vec<_>>();
+                        (bulk.kind(), (next, bulk.cost(), hits, top.total_hits()))
+                    };
+                    let (kind, actual) = run(false);
+                    kinds.insert(kind);
+                    assert_eq!(
+                        actual,
+                        run(true).1,
+                        "{text}, segment {i}, threshold {threshold}"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            kinds,
+            BTreeSet::from([
+                "req_term_excl_opt_term",
+                "req_term_bits_opt_term",
+                "req_term_bits_excl_opt_term"
+            ])
+        );
+    }
+
+    /// A lone `combined_fields` query is `BatchScoreBulkScorer` over
+    /// `CombinedFieldScorer`: a document is collected, and so counted, only
+    /// when its score reaches the minimum competitive score at that point.
+    /// The window scorer matches that rule, written out over the scorer
+    /// tree's `FreqSumScorer` one document at a time.
+    #[test]
+    fn lone_combined_field_collects_only_competitive_documents() {
+        use crate::collector::{ScoringCollector, TopDocsCollector};
+        use crate::exec::{Bulk, NO_MORE_DOCS};
+        use crate::extended_query::{CombinedFieldQuery, ExtendedQuery};
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let mut pruned = 0;
+        for (term, fields) in [
+            ("w0", vec![("body", 1.0f32)]),
+            ("w1", vec![("body", 1.0), ("body", 2.0)]),
+            ("w5", vec![("body", 1.5)]),
+        ] {
+            let q = CombinedFieldQuery::new(
+                term.as_bytes().to_vec(),
+                fields.iter().map(|&(f, w)| (f.to_string(), w)),
+            )
+            .unwrap();
+            let clause = Clause::Extended(Box::new(ExtendedQuery::CombinedField(q.clone())));
+            for (i, seg) in segments.iter().enumerate() {
+                let ctx = LeafContext {
+                    norms: Some(&norms[i]),
+                    ..LeafContext::for_spans(seg)
+                };
+                for threshold in [0, 100, u64::MAX] {
+                    let mut top = TopDocsCollector::with_total_hits_threshold(10, threshold);
+                    let window =
+                        crate::exec::extended::combined_field_bulk(&ctx, &q, 1.0, Mode::TopScores)
+                            .unwrap()
+                            .unwrap()
+                            .unwrap();
+                    let mut bulk = Bulk::Combined(window);
+                    assert_eq!(bulk.kind(), "combined");
+                    bulk.score(Mode::TopScores, seg.live_docs, &mut top, 0, NO_MORE_DOCS)
+                        .unwrap();
+                    let mut want = TopDocsCollector::with_total_hits_threshold(10, threshold);
+                    let mut scorer =
+                        crate::exec::build::build(&ctx, &clause, 1.0, Mode::TopScores, true)
+                            .unwrap()
+                            .unwrap();
+                    let mut doc = scorer.next_doc().unwrap();
+                    while doc != NO_MORE_DOCS {
+                        if seg.live_docs.is_none_or(|l| l.get_doc(doc)) {
+                            let score = scorer.score().unwrap();
+                            if score >= crate::bulk_scorer::min_competitive_score(&want) {
+                                want.collect(doc, score);
+                            }
+                        }
+                        doc = scorer.next_doc().unwrap();
+                    }
+                    let hits = |c: &TopDocsCollector| {
+                        c.top_docs()
+                            .iter()
+                            .map(|d| (d.doc_id, d.score.to_bits()))
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(hits(&top), hits(&want), "{term}, segment {i}, {threshold}");
+                    assert_eq!(
+                        top.total_hits(),
+                        want.total_hits(),
+                        "{term}, segment {i}, {threshold}"
+                    );
+                    if threshold == 100 && want.total_hits().value < scorer.cost() as u64 {
+                        pruned += 1;
+                    }
+                }
+            }
+        }
+        assert!(pruned > 0, "no run skipped a non-competitive document");
+    }
+
     #[test]
     fn sparse_leads_and_exclusions_do_not_admit_term_masks() {
         let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
@@ -2351,10 +2576,13 @@ mod fixture {
                         // whichever bulk scorer is picked, but for
                         // `filteredOptionalBulkScorer`'s `MaxScoreBulkScorer`,
                         // which sums its optional clauses and leaves its filter
-                        // out.
+                        // out (a lone `MUST` disjunction beside a filter
+                        // is inlined into one, as `BooleanQuery.rewrite`
+                        // does).
                         if matches!(
                             b,
                             crate::exec::Bulk::Disjunction(_, Some(_), _)
+                                | crate::exec::Bulk::TermFilteredDisjunction(..)
                                 | crate::exec::Bulk::ScorerDisjunction(_, Some(_), _)
                         ) {
                             continue;
@@ -4046,8 +4274,20 @@ fn index_or_doc_values_fills_the_cache_from_its_index_side() {
         )));
         q.filter.push(iodv());
         IODV_PLANS.with(|p| p.borrow_mut().clear());
-        let n = searcher.count(&q).unwrap();
-        (n, IODV_PLANS.with(|p| p.borrow().clone()))
+        // Through the search, which builds the clause; a count may answer
+        // without building it.
+        struct Count(u64);
+        impl crate::collector::ScoringCollector for Count {
+            fn collect(&mut self, _doc: i32, _score: f32) {
+                self.0 += 1;
+            }
+            fn score_mode(&self) -> crate::collector::ScoreMode {
+                crate::collector::ScoreMode::CompleteNoScores
+            }
+        }
+        let mut count = Count(0);
+        searcher.search_collector(&q, &mut count).unwrap();
+        (count.0, IODV_PLANS.with(|p| p.borrow().clone()))
     };
     // A lead of 10: 80,000 / 10 > 10, so the clause is never cached, and
     // each run builds the side the lead cost picks.
@@ -4094,7 +4334,12 @@ fn a_lone_scoring_clause_with_filters_builds_each_filter_once() {
             if i % 50 == 0 {
                 d.add(StringField::new("tenant", "t1", Store::No));
             }
-            let body = if i % 3 == 0 { "red fox" } else { "fox red" };
+            let body = match (i % 3 == 0, i % 500 == 0) {
+                (true, true) => "red fox rare",
+                (false, true) => "fox red rare",
+                (true, false) => "red fox",
+                (false, false) => "fox red",
+            };
             d.add(TextField::new("body", body, Store::No));
             w.add_fields_document(&d).unwrap();
         }
@@ -4110,6 +4355,68 @@ fn a_lone_scoring_clause_with_filters_builds_each_filter_once() {
     let owned = reader.field_norms_by_field(&["body".to_string()]).unwrap();
     let norms: Vec<_> = owned.iter().map(Some).collect();
     let searcher = IndexSearcher::new(&segs, &norms).unwrap();
+    // Complete scoring with a batch-capable filter. The term occurs in
+    // 0.2% of documents, so the exclusion uses the sparse scorer tree.
+    // It must reuse the prohibited range built during clause selection.
+    let q = BooleanQuery {
+        must: vec![Clause::Term(TermQuery::new("body", "rare"))],
+        filter: vec![crate::function::FunctionMatchQuery::new(
+            crate::values_source::constant(1.0),
+            std::sync::Arc::new(|v| v == 1.0),
+        )
+        .into()],
+        must_not: vec![Clause::PointsRange(PointsRangeQuery::new(
+            "ts",
+            0,
+            DOCS / 5,
+        ))],
+        ..Default::default()
+    };
+    let expected = (0..DOCS)
+        .step_by(500)
+        .filter(|i| (i * 7919) % DOCS > DOCS / 5)
+        .count();
+    let run = |s: &IndexSearcher<'_, '_>, q: &BooleanQuery| {
+        let mut top = TopDocsCollector::with_total_hits_threshold(10, u64::MAX);
+        RANGE_WALKS.with(|n| n.set(0));
+        s.search_collector(q, &mut top).unwrap();
+        assert_eq!(top.total_hits().value, expected as u64);
+        assert_eq!(RANGE_WALKS.with(std::cell::Cell::get), segs.len());
+    };
+    run(&searcher, &q);
+
+    // A costly range enters the cache on its second use. Recording the
+    // same search twice would admit it on the first pass.
+    let cached = opened.as_open_segments();
+    let cached_searcher = IndexSearcher::new(&cached, &norms).unwrap();
+    for entries in [0, 1] {
+        run(&cached_searcher, &q);
+        for seg in &cached {
+            assert_eq!(seg.cache.unwrap().stats().0, entries);
+        }
+    }
+
+    // Warm the function filter, then use a fresh exclusion that differs
+    // only on a document outside the required term's postings.
+    for _ in 0..4 {
+        let mut top = TopDocsCollector::with_total_hits_threshold(10, u64::MAX);
+        cached_searcher.search_collector(&q, &mut top).unwrap();
+    }
+    let warm = BooleanQuery {
+        must_not: vec![Clause::PointsRange(PointsRangeQuery::new(
+            "ts",
+            0,
+            DOCS / 5 + 1,
+        ))],
+        ..q
+    };
+    for entries in [2, 3] {
+        run(&cached_searcher, &warm);
+        for seg in &cached {
+            assert_eq!(seg.cache.unwrap().stats().0, entries);
+        }
+    }
+
     let scoring = [
         Clause::Term(TermQuery::new("body", b"fox".to_vec())),
         Clause::Phrase(PhraseQuery::new("body", ["red", "fox"].map(String::from))),
@@ -4530,4 +4837,86 @@ fn a_scored_prefix_disjunction_reuses_matches_without_changing_cost_or_totals() 
     }
     assert_eq!(run(1000), expected);
     assert_eq!(run(u64::MAX).0, expected.0);
+}
+
+/// A conjunction scoring every match (no threshold yet) tests a bit-set
+/// filter's bits itself: the same matches and scores as leapfrogging it, and
+/// the filter's scorer is never moved.
+#[test]
+fn a_doc_first_conjunction_tests_a_bit_set_filter_inline() {
+    use crate::bulk_scorer::ConjunctionBulk;
+    use crate::collector::ScoreMode;
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    /// The filter, counting its moves.
+    struct Filter(super::cache::CachedScorer, Rc<Cell<u64>>);
+    impl Scorer for Filter {
+        fn doc_id(&self) -> i32 {
+            self.0.doc_id()
+        }
+        fn next_doc(&mut self) -> Result<i32> {
+            self.1.set(self.1.get() + 1);
+            self.0.next_doc()
+        }
+        fn advance(&mut self, target: i32) -> Result<i32> {
+            self.1.set(self.1.get() + 1);
+            self.0.advance(target)
+        }
+        fn cost(&self) -> i64 {
+            self.0.cost()
+        }
+        fn score(&mut self) -> Result<f32> {
+            self.0.score()
+        }
+        fn max_score(&mut self, up_to: i32) -> Result<f32> {
+            self.0.max_score(up_to)
+        }
+        fn constant_bits(&self) -> Option<(Arc<super::cache::CachedSet>, f32)> {
+            self.0.constant_bits()
+        }
+    }
+    #[derive(Default)]
+    struct All(Vec<(i32, f32)>);
+    impl ScoringCollector for All {
+        fn collect(&mut self, doc: i32, score: f32) {
+            self.0.push((doc, score));
+        }
+        fn score_mode(&self) -> ScoreMode {
+            ScoreMode::Complete
+        }
+    }
+    let max_doc = 10_000;
+    // The filter holds 2000..6000 and every 7th document.
+    let in_filter = |d: i32| (2000..6000).contains(&d) || d % 7 == 0;
+    let mut bits = lucene_util::fixed_bit_set::FixedBitSet::new(max_doc as usize);
+    let mut cardinality = 0;
+    for d in (0..max_doc).filter(|&d| in_filter(d)) {
+        // FBS: `d < max_doc`, the set's length.
+        bits.set(d as usize);
+        cardinality += 1;
+    }
+    let set = Arc::new(super::cache::CachedSet::Bits { bits, cardinality });
+    let lead: Vec<i32> = (0..max_doc).step_by(3).collect();
+    let moves = Rc::new(Cell::new(0u64));
+    let mut legs: Vec<BoxScorer<'static>> = vec![
+        Box::new(DocList::new(lead.clone(), vec![1.0; lead.len()])),
+        Box::new(Filter(
+            super::cache::CachedScorer::constant(set, 2.0, false),
+            Rc::clone(&moves),
+        )),
+    ];
+    let mut collector = All::default();
+    let next = ConjunctionBulk::new(legs.len(), max_doc)
+        .score(&mut legs, None, &mut collector, 0, max_doc)
+        .unwrap();
+    assert!(next >= max_doc);
+    let expected: Vec<(i32, f32)> = lead
+        .iter()
+        .filter(|&&d| in_filter(d))
+        .map(|&d| (d, 3.0))
+        .collect();
+    assert_eq!(collector.0, expected);
+    assert_eq!(moves.get(), 0, "the filter's bits answered every candidate");
 }

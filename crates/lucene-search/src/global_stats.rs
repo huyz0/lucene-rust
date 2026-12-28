@@ -89,6 +89,24 @@ pub struct FuzzyCollectionStats {
     pub doc_count: i64,
 }
 
+/// One term's entry in [`GlobalStats`].
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct TermEntry {
+    pub(super) stats: CollectionStats,
+    pub(super) states: Vec<(usize, Option<lucene_codecs::blocktree::SeekedTerm>)>,
+}
+
+/// Terms of one field share their leaf order. Reader addresses are
+/// internal keys, unlike user-supplied term bytes.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct FieldEntries {
+    terms: HashMap<Vec<u8>, TermEntry>,
+    ordinals: lucene_util::fx_hash::FxHashMap<usize, usize>,
+}
+
+// Short vectors are cheaper to scan than to index.
+const INDEXED_LEAVES: usize = 16;
+
 /// Reader-wide statistics for the terms and fuzzy clauses a query mentions.
 /// Built once per search by the multi-segment layer.
 ///
@@ -97,18 +115,9 @@ pub struct FuzzyCollectionStats {
 /// same `(field, term)` can appear in one boolean query and mean different
 /// things), and it carries the whole expansion rather than a single
 /// `docFreq`/`docCount` pair.
-/// One term's entry in [`GlobalStats`].
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct TermEntry {
-    pub(super) stats: CollectionStats,
-    pub(super) states: Vec<(usize, Option<lucene_codecs::blocktree::SeekedTerm>)>,
-}
-
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GlobalStats {
-    /// By field, then term: the reader-wide statistics, and where gathering
-    /// them found the term in each segment.
-    pub(super) terms: HashMap<String, HashMap<Vec<u8>, TermEntry>>,
+    terms: HashMap<String, FieldEntries>,
     pub(super) fuzzy: HashMap<FuzzyQuery, FuzzyCollectionStats>,
     /// A multi-term query's reader-wide rewrite (`TermCollectingRewrite`),
     /// keyed by the query's `Debug` form; see
@@ -118,6 +127,9 @@ pub struct GlobalStats {
     /// `createWeight` context and each values source's rewrite.
     pub(super) functions: function::FunctionStats,
 }
+
+#[cfg(test)]
+crate::work_budget::counter!(STATE_PROBES);
 
 impl GlobalStats {
     /// An empty set of statistics -- every lookup falls back to the segment's
@@ -133,7 +145,7 @@ impl GlobalStats {
         term: impl Into<Vec<u8>>,
         stats: CollectionStats,
     ) {
-        self.terms.entry(field.into()).or_default().insert(
+        self.terms.entry(field.into()).or_default().terms.insert(
             term.into(),
             TermEntry {
                 stats,
@@ -154,10 +166,15 @@ impl GlobalStats {
         stats: CollectionStats,
         states: Vec<(usize, Option<lucene_codecs::blocktree::SeekedTerm>)>,
     ) {
-        self.terms
-            .entry(field)
-            .or_default()
-            .insert(term, TermEntry { stats, states });
+        let entries = self.terms.entry(field).or_default();
+        if states.len() >= INDEXED_LEAVES && entries.ordinals.is_empty() {
+            entries.ordinals = states
+                .iter()
+                .enumerate()
+                .map(|(ord, (addr, _))| (*addr, ord))
+                .collect();
+        }
+        entries.terms.insert(term, TermEntry { stats, states });
     }
 
     /// The term's state in the segment whose fields are `fields`, as the
@@ -169,14 +186,33 @@ impl GlobalStats {
         term: &[u8],
         fields: &BlockTreeFields,
     ) -> Option<Option<lucene_codecs::blocktree::SeekedTerm>> {
+        self.leaf_states(field, fields)(term)
+    }
+
+    /// Resolve the field and leaf once for all terms of a scorer.
+    pub(crate) fn leaf_states(
+        &self,
+        field: &str,
+        fields: &BlockTreeFields,
+    ) -> impl Fn(&[u8]) -> Option<Option<lucene_codecs::blocktree::SeekedTerm>> + '_ {
         let addr = std::ptr::from_ref(fields).addr();
-        self.terms
-            .get(field)?
-            .get(term)?
-            .states
-            .iter()
-            .find(|(a, _)| *a == addr)
-            .map(|(_, s)| *s)
+        let entries = self.terms.get(field);
+        let ord = entries.and_then(|e| e.ordinals.get(&addr)).copied();
+        move |term| {
+            let states = &entries?.terms.get(term)?.states;
+            let same_leaf = |a: usize| {
+                #[cfg(test)]
+                STATE_PROBES.add(1);
+                a == addr
+            };
+            if states.len() >= INDEXED_LEAVES {
+                return states
+                    .get(ord?)
+                    .filter(|(a, _)| same_leaf(*a))
+                    .map(|(_, s)| *s);
+            }
+            states.iter().find(|(a, _)| same_leaf(*a)).map(|(_, s)| *s)
+        }
     }
 
     /// Replaces every gathered term's statistics with what `source` says
@@ -191,7 +227,8 @@ impl GlobalStats {
         &mut self,
         source: &dyn index_searcher::StatisticsSource,
     ) -> Result<()> {
-        for (field, terms) in &mut self.terms {
+        for (field, entries) in &mut self.terms {
+            let terms = &mut entries.terms;
             let Some(local) = terms.values().map(|e| e.stats).find(|s| s.max_doc > 0) else {
                 continue;
             };
@@ -234,7 +271,10 @@ impl GlobalStats {
     /// Scores `term` from `doc_freq`, wherever it occurs: the frequency a
     /// term query brings along.
     pub(crate) fn carry_doc_freq(&mut self, field: &str, term: &[u8], doc_freq: i64) {
-        let entry = self.terms.get_mut(field).and_then(|t| t.get_mut(term));
+        let entry = self
+            .terms
+            .get_mut(field)
+            .and_then(|t| t.terms.get_mut(term));
         if let Some(entry) = entry {
             entry.stats.doc_freq = doc_freq;
         }
@@ -243,14 +283,7 @@ impl GlobalStats {
     /// One term's reader-wide statistics, or `None` when the caller did not
     /// gather them (in which case the segment's own are already right).
     pub fn term(&self, field: &str, term: &[u8]) -> Option<&CollectionStats> {
-        self.terms.get(field)?.get(term).map(|e| &e.stats)
-    }
-
-    /// Every fuzzy clause's recorded expansion.
-    pub(crate) fn fuzzy_entries(
-        &self,
-    ) -> impl Iterator<Item = (&FuzzyQuery, &FuzzyCollectionStats)> {
-        self.fuzzy.iter()
+        self.terms.get(field)?.terms.get(term).map(|e| &e.stats)
     }
 
     /// Records a multi-term query's reader-wide rewrite under `key`.
@@ -287,5 +320,34 @@ impl GlobalStats {
     /// Records the function queries' state.
     pub(crate) fn set_functions(&mut self, functions: function::FunctionStats) {
         self.functions = functions;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn reader_state_probes_are_linear_across_many_leaves() {
+    let fields = vec![BlockTreeFields::default(); 128];
+    for n in [15, 16, 128] {
+        let mut global = GlobalStats::new();
+        let states = fields[..n]
+            .iter()
+            .map(|f| (std::ptr::from_ref(f).addr(), None))
+            .collect();
+        global.insert_term_states(
+            "body".into(),
+            b"rare".to_vec(),
+            CollectionStats::default(),
+            states,
+        );
+        let probes = if n == 15 { 120 } else { n };
+        STATE_PROBES.check(probes..=probes, || {
+            for f in &fields[..n] {
+                assert_eq!(global.term_state("body", b"rare", f), Some(None));
+            }
+        });
+        assert_eq!(
+            global.term_state("body", b"rare", &BlockTreeFields::default()),
+            None
+        );
     }
 }

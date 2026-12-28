@@ -20,6 +20,9 @@ use crate::Result;
 /// rounds of reads (the clusters, the vectors to rerank), however many
 /// segments there are.
 ///
+/// `ivf_nprobes` clusters of an IVF index are scanned, those it was calibrated
+/// for with 0; [`knn_top_hits_by_segment_with`] knows more ways.
+///
 /// # Errors
 /// As [`knn_top_hits_with`].
 pub fn knn_top_hits_by_segment(
@@ -31,6 +34,33 @@ pub fn knn_top_hits_by_segment(
     filter: Option<&Clause>,
     ivf_nprobes: usize,
 ) -> Result<Vec<ScoreDoc>> {
+    let probes = match ivf_nprobes {
+        0 => Probes::Auto,
+        n => Probes::Fixed(n),
+    };
+    knn_top_hits_by_segment_with(segments, field, target, k, candidates, filter, probes)
+}
+
+/// [`knn_top_hits_by_segment`] with `probes` of an IVF index scanned in each
+/// segment. A search under a filter, and one that deleted documents were in
+/// the way of, does not grow: it scans the `most` of [`Probes::Growing`].
+///
+/// # Errors
+/// As [`knn_top_hits_with`].
+pub fn knn_top_hits_by_segment_with(
+    segments: &[OpenSegment<'_>],
+    field: &str,
+    target: &KnnTarget,
+    k: usize,
+    candidates: usize,
+    filter: Option<&Clause>,
+    probes: Probes,
+) -> Result<Vec<ScoreDoc>> {
+    let ivf_nprobes = match probes {
+        Probes::Auto => 0,
+        Probes::Fixed(n) => n,
+        Probes::Growing { most, .. } => most,
+    };
     let alone = |segment: &OpenSegment<'_>| {
         let one = std::slice::from_ref(segment);
         knn_top_hits_with(one, field, target, k, candidates, filter, ivf_nprobes)
@@ -46,7 +76,7 @@ pub fn knn_top_hits_by_segment(
     for segment in segments {
         let staged = match (target, filter) {
             (KnnTarget::Float(target), None) if k > 0 => {
-                Staged::of(segment, field, target, k.max(candidates), ivf_nprobes)?
+                Staged::of(segment, field, target, k.max(candidates), probes)?
                     .map(|staged| (staged, target))
             }
             _ => None,
@@ -82,6 +112,11 @@ pub fn knn_top_hits_by_segment(
     Ok(hits)
 }
 
+/// The hits that a field's depth is calibrated for.
+const CALIBRATED_HITS: usize = 10;
+/// The candidates reranked for each further hit.
+const DEEPER: usize = 8;
+
 /// A segment whose field has an IVF index, and how it is searched.
 struct Staged<'s, 'd> {
     segment: &'s OpenSegment<'d>,
@@ -99,7 +134,7 @@ impl<'s, 'd> Staged<'s, 'd> {
         name: &str,
         target: &[f32],
         candidates: usize,
-        ivf_nprobes: usize,
+        probes: Probes,
     ) -> Result<Option<Self>> {
         let Some(reader) = segment.reader else {
             return Ok(None);
@@ -119,20 +154,28 @@ impl<'s, 'd> Staged<'s, 'd> {
         };
         let docs = usize::try_from(reader.max_doc).unwrap_or(0).max(1);
         let k = candidates.min(docs);
-        let nprobe = match ivf_nprobes {
-            0 => Probes::Auto,
-            n => Probes::Fixed(n.min(field.clusters().max(1))),
+        let nprobe = match probes {
+            Probes::Fixed(n) => Probes::Fixed(n.min(field.clusters().max(1))),
+            other => other,
+        };
+        let rerank = match probes {
+            // The depth was calibrated for a few hits. For many the worst of
+            // them are what an estimate may miss, not each.
+            Probes::Growing { .. } => {
+                let few = field.auto_rerank(CALIBRATED_HITS);
+                let cap = few.saturating_add(k.saturating_mul(DEEPER));
+                Rerank::Bounded {
+                    cap: cap.min(field.auto_rerank(k)),
+                }
+            }
+            _ => Rerank::Auto,
         };
         let live = segment.live_docs;
         let live = live.map(|l| l.cardinality().min(field.count()));
         Ok(Some(Staged {
             segment,
             field: number,
-            params: SearchParams {
-                k,
-                nprobe,
-                rerank: Rerank::Auto,
-            },
+            params: SearchParams { k, nprobe, rerank },
             enough: live.map_or(0, |live| k.min(live)),
             ivf,
         }))
