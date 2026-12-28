@@ -8,6 +8,6 @@ Java 10.6.1 · Rust daf328d9e + local changes · static only
 - scan/files.tsv — zip expanded IDs with comma-separated line spans. Check file SHA-256 before using line numbers.
 - scan/groups.tsv — first reader, comparison, history and limits. Every listed ID is scan-only at method level.
 - review/confirmed.tsv — independent reviewers and explicit sweep citations. Confirmation applies only to the claim.
-- review/observations.tsv — pending, possible duplicates. Challenge independently after all scans. Record reviewer and decision before promotion.
+- review/observations.tsv — pending, possible duplicates. Challenge progressively as source traces become ready. See [challenge log](paired/challenges.tsv). Record reviewer and decision before promotion.
 
-Resume with [paired checkpoint](paired/checkpoint.md) and [reviewer instructions](paired/README.md). Method counts are scan-only. Paired inventory incomplete. Keep stable IDs. Local database and source patches excluded.
+Resume with [paired checkpoint](paired/checkpoint.md) and [reviewer instructions](paired/README.md). Method counts are scan-only. See [candidate inventory](paired/totals.tsv). Functional boundaries remain provisional. Keep stable IDs. Local database and source patches excluded.

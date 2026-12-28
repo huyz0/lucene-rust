@@ -1,0 +1,522 @@
+batch	reader	boundary
+base	primary	Scorer contracts, leaves, existence and sorting
+conjunction	conjunction	Conjunction and required, optional and excluded clauses
+disjunction	disjunction	Disjunction, WAND and dismax
+cache	cache	Query and segment caches
+bulk	conjunction	Bulk dispatch and Boolean windows
+profile	cache	Profiling and assertions
+maxscore	disjunction	Term legs and MaxScore
+build	primary	Weight construction, boosts and Boolean composition
+phrase	conjunction	Phrase scoring and direct phrase search
+function	cache	Function scoring and term weights
+positional	conjunction	Multi-phrase and sloppy matching
+ranges	disjunction	Point and sorted ranges
+attributes	primary	Fuzzy selection and term expansion attributes
+stream	primary	Multi-term unions, substring and SimpleText
+span	conjunction	Span and interval execution
+join	disjunction	Join execution
+extended	cache	Extended queries, fusion, synonyms and sort prefixes
+harness	disjunction	Cache and assertion fixtures
+execfirst	cache	Execution test contracts I
+execlast	conjunction	Execution test contracts II
+entry	primary	Searcher and direct query entry points
+bulkparts	disjunction	Bulk postings, windows and optional terms
+collect	cache	Collectors and searcher setup
+multientry	conjunction	Multi-segment preparation, ranking and merge
+collapse	cache	Field collapse and bounds
+sortadapters	disjunction	Field sort adapters and newest documents
+sortcore	conjunction	Field comparator setup and traversal
+sorttail	primary	Field ranking and count shortcuts
+jabstract	cache	Java search foundations, nearest neighbors and estimation
+jboolean	disjunction	Java query composition and vector similarity
+jcore	conjunction	Java collectors, combined fields and constant scoring
+jconstant	primary	Java constant scoring and refresh generations
+jnext	disjunction	Java disjunctions, matches and fixed scores
+jafter	conjunction	Java document values and numeric conversion
+jvalues	primary	Query-backed rescore, explanations and field comparators
+jlater	cache	Java field sorting, vectors and fuzzy queries
+jsearcher	cache	Java hit queues and searcher entry points
+jindri	conjunction	Java Indri scoring and vector queries
+jlive	disjunction	Java live values, fusion and scoring
+jmulti	primary	Java collector composition, norms and multi-term policies
+jpatience	primary	Java phrase rewrites, named matches and patience search
+jpoint	conjunction	Java phrase weights and point sets
+jreference	primary	Java query contracts, rescoring and reader management
+jmanager	cache	Java reader management and sort selectors
+jtop	conjunction	Java top hits and term queries
+jcomparators	disjunction	Java numeric, term and vector comparators
+jmodels	primary	Java similarities and scoring models
+qexplain	primary	Rust explanation fixtures and their reference contracts
+qfield	primary	Selection, binary fields and join frequency
+qextended	cache	Explanation dispatch, extended queries and typed values
+qfunctions	disjunction	Reader functions, value contexts and function queries
+qsources	conjunction	Value adapters, constants and field sources
+qmath	primary	Arithmetic, mapping and scale functions
+qidentity	primary	Leaf match dispatch, structural keys and query fixtures
+qrewrite	primary	Boolean rewrite fixtures and leaf constructors
+qterms	cache	Term, vector and interval construction
+qinterval	conjunction	Interval iterators
+qmatches	disjunction	Interval matches and match helpers
+qconstruct	primary	Query construction, rewrites and automatic stop words
+qwindow	primary	Span position windows, containment and disjunction
+qnode	primary	Span construction, rewrite and payload predicates
+qbridge	primary	Payload scoring, span fixtures and value source contracts
+qbuilder	cache	Query builder, cache and parser
+qmodels	conjunction	Query visitors, similarity models and fixtures
+qspan	disjunction	Similarity, phrase repetition and span leaves
+qnumeric	primary	Numeric and vector value sources and sorting
+odistance	primary	Long distance, document ranges and keyword queries
+ofeature	primary	Feature scoring, geo distance, geometry and 3D conversions
+ogeo	primary	Geo3D shapes and geographic query factories
+oreader	conjunction	Reader adapters and fixtures
+obayes	cache	Bayesian estimation, collectors and derived sources
+odocs	disjunction	Directory readers, doc values and sets
+onear	primary	Geographic factories, nearest neighbors and distance traversal
+opoints	primary	Point and indexed shape visitors
+oshapes	conjunction	Shape doc values and distance sorting
+ogeosort	disjunction	Sort adapters and document queries
+orange	primary	Document point and range queries, fixtures and drill scoring mode
+odrill	conjunction	Drill-sideways dispatch and scoring
+onorm	disjunction	Field norms, fuzzy expansion and ordinal maps
+ojoin	primary	Term, numeric and global ordinal join construction
+oords	cache	Ordinal maps, priority queues and block joins
+ojlate	primary	Ordinal joins, scoped maps and parent sorting
+oblock	cache	Block joins and vector collectors
+okcollect	conjunction	KNN collector logic
+oksearch	disjunction	KNN search
+omlive	primary	Live segments and in-memory terms
+omleaf	cache	Memory leaf access and ingestion
+omreader	conjunction	Memory readers and matching
+omlt	disjunction	More Like This and related search
+omulti	primary	Composite terms, near spans and NRT refresh
+oordtail	cache	Ordinal maps and related search helpers
+opointtail	conjunction	Point queries and related search helpers
+ordv	disjunction	Reader doc values and wrappers
+orexit	primary	Timeout checks and reader hooks
+orfilter	cache	Leaf and directory reader filters
+orfilter2	conjunction	Reader adapters
+ormod	disjunction	Reader contracts
+orcontext	primary	Reader identity, routing and fields
+omultiread	primary	Composite iterators and parallel routing
+opara	cache	Parallel and segment readers
+oseg	conjunction	Segment terms and values
+osegtail	disjunction	Segment, text and skip adapters
+oslow	primary	Skip cursor and codec adapters
+osort	primary	Composite points and reader sorting
+osorttail	cache	Mapped columns and term vectors
+oreadtest	conjunction	Reader behavior fixtures
+oreadtest2	disjunction	Reader boundary cases
+orefresh	cache	Refresh and lifetime managers
+orescore	primary	Rescoring and sandbox query execution
+oauto	primary	Automata, segment matches and SimpleText conversion
+otrans	cache	SimpleText writer and visibility
+osoft	conjunction	Soft deletes and sort support
+osupport	disjunction	Search fixtures
+pone	primary	Boolean, pruning and positional regression coverage
+ptwo	cache	Search execution regression coverage
+pthree	conjunction	Search fixtures, tree sets and grouped vectors
+pfour	disjunction	Vector query planning and leaf search
+pfive	primary	Vector selection, reentry, similarity, child grouping and weight counts
+psend	primary	Count fixtures, Word2Vec and work accounting
+pjoin1	cache	Join selectors and vector collectors
+pjoin2	conjunction	Join ordinals and target queries
+pjoin3	disjunction	Join construction and parent-child scoring
+pjoin4	primary	Parent alignment, scored joins and term sets
+pqueries2	primary	Function values and reader statistics
+pqueries3	primary	Reader functions and values adapters
+pjoin5	cache	Scored join collectors and block joins
+pjoin6	conjunction	Parent joins and sorting
+pqueries1	disjunction	Queries and function scoring
+pqueries7	primary	Constant, numeric, enum and vector fields
+pqueries8	primary	Function branches, joins and literal values
+pqueries4	cache	Value adapters, sort and document value access
+pqueries5	conjunction	Typed document values and byte vector fields
+pqueries6	disjunction	Comparison, vector constants and term statistics
+pqueries9	primary	Extrema, multi-source functions and numeric selectors
+pqueries13	primary	Interval containment and disjunction queues
+pqueries14	primary	Interval matches, expansion and filters
+pqueries10	cache	Query-backed functions, normalization and scaling
+pqueries11	conjunction	Sorted sets, frequencies and vectors
+pqueries12	disjunction	Vector functions and interval conjunctions
+pqueries18	primary	Ordered, overlapping and payload-filtered intervals
+pqueries19	primary	Repeating, term and unordered intervals
+pqueries15	cache	Interval query and score functions
+pqueries17	disjunction	Minimum matches and multi-term intervals
+pqueries20	primary	Unordered interval heap execution
+pqueries16	conjunction	Interval factories, scoring and minimum matches
+pqueries21	cache	MoreLikeThis
+pqueries22	conjunction	Payload functions
+pqueries23	disjunction	Payload checks and span positions
+pqueries24	primary	Span containment and expansion
+pqueries25	primary	Frequent terms and span proximity
+pqueries26	cache	Span disjunctions and position filters
+pqueries27	conjunction	Span weights, scoring and match inspection
+pqueries28	primary	Span containment and term cursors
+pcodecs1	disjunction	Adaptive numeric blocks and byte automata
+pcodecs2	primary	Automaton construction and legacy quantized vectors
+pcodecs3	primary	Legacy vectors, FST and postings
+pcodecs4	cache	Legacy HNSW and postings
+pcodecs5	conjunction	Legacy scalar vectors and skips
+pcodecs6	disjunction	Bit vectors and BKD spill
+pcodecs7	primary	BKD partition and leaf encoding
+pcodecs8	primary	Block packed values and fixed-gap writer
+pcodecs9	cache	Fixed-gap navigation and BlockTerms reader
+pcodecs10	conjunction	Variable-gap index, BlockTerms writer and term walks
+pcodecs11	tree	BlockTree fixture review
+pcodecs12	primary	Wildcard routing and BlockTree frames
+pcodecs13	primary	BlockTree enumeration and postings access
+pcodecs14	cache	BlockTree query paths, opening and trie construction
+pcodecs15	conjunction	BlockTree writing and ordinal intersection
+pcodecs16	tree	Ordinal outputs, reader and frames
+pcodecs17	primary	Ordinal navigation, writing and Bloom sizing
+pcodecs18	primary	Bloom filter routing and realtime vector fixtures
+pcodecs19	cache	Realtime IVF and HNSW buffers
+pcodecs20	conjunction	Flush graphs, codec registration and completion fixtures
+pcodecs21	tree	Completion, compound files and compression
+pcodecs22	primary	Preset dictionaries and raw DEFLATE
+pcodecs23	primary	Packed readers, monotonic offsets and numeric writes
+pcodecs24	cache	Doc values framing and skip interval fixtures
+pcodecs25	conjunction	Sparse and multivalue doc values fixtures
+pcodecs26	tree	Term dictionaries, metadata and skippers
+pcodecs27	primary	Numeric and binary readers, windows and skip streams
+pcodecs28	cache	Doc values encoding and update fixtures
+pcodecs29	conjunction	Doc values generations and field metadata fixtures
+pcodecs30	tree	Field metadata and packed posting fixtures
+pcodecs31	primary	FOR and patched FOR blocks and FST traversal fixtures
+pcodecs32	primary	FST lookup and suffix sharing fixtures
+pcodecs33	cache	FST decoding and navigation
+pcodecs34	conjunction	FST enumeration and compiler fixtures
+pcodecs35	tree	FST output types and compiler configuration
+pcodecs36	primary	FST node construction and typed enumeration
+pcodecs37	primary	Typed FST traversal, completion queues and edit distance fixtures
+pcodecs38	cache	Fuzzy matching and HNSW search fixtures
+pcodecs39	conjunction	HNSW merge fixtures and filtered search
+pcodecs40	tree	HNSW graph storage, collectors and traversal
+pcodecs41	primary	HNSW graph construction, merge and concurrent insertion
+pcodecs42	primary	Published HNSW views, graph diagnostics and vector fixtures
+pcodecs43	cache	HNSW vector codec and IDVersion reader
+pcodecs44	conjunction	IDVersion term traversal, version bounds and fixtures
+pcodecs45	index_review	IDVersion writer, index format and IndexedDISI read paths
+pcodecs46	primary	IndexedDISI seeking, live documents, lowercase packing and LZ4 decoding
+pcodecs47	primary	LZ4 encoding, merge lookahead and Direct postings loading
+pcodecs48	cache	Direct postings traversal and FST term outputs
+pcodecs49	conjunction	FST term dictionaries and memory codec adapters
+pcodecs50	index_review	Memory fixtures, monotonic packing and norms fixtures
+pcodecs51	primary	Norms reading and writing, offline sorting and packed streams
+pcodecs52	primary	Packed streams and per-field format routing
+pcodecs53	cache	Postings groups and point configuration and intersection fixtures
+pcodecs54	conjunction	Point metadata, packed IDs and traversal fixtures
+pcodecs55	index_review	Point reader and tree fixtures
+pcodecs56	primary	BKD traversal, estimation, range collection and leaf decoding
+pcodecs57	primary	Point writing, document IDs and postings batches
+pcodecs58	cache	Postings cursor and metadata fixtures
+pcodecs59	conjunction	Postings inputs, cursor reuse and decoder fixtures
+pcodecs60	index_review	Postings decoding, positions and highlighting
+pcodecs61	primary	Postings cursors, position skips, consumers and competitive impacts
+pcodecs62	cache	Postings writer fixtures and dictionary checks
+pcodecs63	conjunction	Payload ordering and streaming postings writers
+pcodecs64	index_review	Postings encoding, clustering and regexp cache fixtures
+pcodecs65	primary	Regular expression syntax, prefixes and compiled cache keys
+pcodecs66	primary	Regular expression execution and scalar vector files
+pcodecs67	cache	Scalar scoring, codec routing and SimpleText point readers
+pcodecs68	conjunction	SimpleText points, compound files and decimal formatting
+pcodecs69	index_review	SimpleText doc-values reading and fixtures
+pcodecs70	primary	SimpleText doc-values iterators, writers and field fixtures
+pcodecs71	cache	SimpleText field metadata and postings dictionaries
+pcodecs72	conjunction	SimpleText postings output, vector search and live documents
+pcodecs73	index_review	SimpleText norms, points, segment metadata, skips and stored fields
+pcodecs74	primary	SimpleText stored fields, term vectors and postings fixtures
+pcodecs75	primary	SimpleText utilities, stored-field header pooling and decoder fixtures
+pcodecs76	cache	Stored-field writer, merge and cursor fixtures
+pcodecs77	conjunction	Stored-field visitors, open and retrieval paths
+pcodecs79	primary	Stored-field wire encoding, writer lifecycle and substring indexing
+pcodecs78	index_review	Stored-field chunk decoding, writing and merge paths
+pcodecs82	primary	Term-vector chunk reads, cursor reuse, writing and merging
+pcodecs80	cache	Substring block search, suggestions and term grams
+pcodecs81	conjunction	Term gram construction and term-vector fixtures
+pcodecs84	primary	Doc-values dictionary seeks, format registration and UniformSplit block reading
+pcodecs83	index_review	Term-vector reconstruction, writer callbacks and dictionary fixtures
+pcodecs85	cache	UniformSplit dictionary browsing, field metadata and intersection
+pcodecs87	primary	UniformSplit shared-term writing, term state and fixtures
+pcodecs86	conjunction	UniformSplit readers and shared-term merging
+pindex91	primary	Adaptive doc values selection and buffered updates
+pcodecs88	index_review	UniformSplit block writing and vector kernels
+pcodecs89	cache	Vector scoring and storage
+pcodecs90	conjunction	Vector tail and wildcard codec
+pindex92	primary	Delete queue, CheckIndex postings and repair
+pindex93	cache	CheckIndex fixture coverage
+pindex94	primary	CheckIndex points, term vectors and commit fixtures
+pindex95	conjunction	CheckIndex prerequisites, outcomes and soft deletes
+pindex96	index_review	CheckIndex segment checks and term vectors
+pindex99	primary	Concurrent writer blocks, history and live columns
+pindex97	cache	CheckIndex postings and impacts
+pindex98	conjunction	CheckIndex points, compound readers and concurrent writer fixtures
+pindex101	primary	Live version ranges, vectors, norms and pending deletes
+pindex100	index_review	Buffered ID lookup and live search fixtures
+pindex102	cache	Live views, snapshots and writer fixtures
+pindex104	primary	Concurrent writer scheduling, delete log and slot acquisition
+pindex103	conjunction	Concurrent writer fixtures
+pindex107	primary	Persistent snapshots, disk HNSW and column APIs
+pindex106	cache	Live docs and deletion policy
+pindex105	index_review	Concurrent updates, flushes and rollback
+pindex111	primary	Document inversion, network addresses, late interaction and field types
+pindex108	conjunction	Column batches and dates
+pindex109	cache	Dates, doc values, features and geography
+pindex114	primary	Shape fields, coordinate encoding and binary value fixtures
+pindex110	index_review	Geographic fields, schemas and inversion
+pindex112	cache	Field APIs and numeric fixtures
+pindex113	conjunction	Numeric points, ranges and triangle packing
+pindex115	primary	Shape tree and document fixtures
+pindex119	primary	Commit lifecycle, file deletion and sorting fixtures
+pindex116	index_review	Document tests and field update persistence
+pindex117	cache	Field updates, flush policy and quantization
+pindex118	conjunction	Quantized vectors and hot tier
+pindex120	primary	Index sorting, upgrades, imports and block checks
+pindex124	primary	Serial merge admission, input readers and packed fields
+pindex121	index_review	Block fixtures, sealed buffers, deletes and explicit columns
+pindex122	cache	Explicit document storage and validation
+pindex123	conjunction	Explicit writer paths and lifecycle fixtures
+pindex128	primary	Writer opening, commit, rollback and merge fixtures
+pindex125	cache	Packed fields and live postings
+pindex126	index_review	Pending postings streams and fixtures
+pindex127	conjunction	Partition routing, merge policies and soft deletes
+pindex132	primary	Soft updates, vector validation, sorted flush and norms fixtures
+pindex129	cache	Writer flush, custom frequencies and vectors
+pindex130	index_review	Writer column and merge fixtures
+pindex133	primary	Sorted merges, points, compound fixtures and snapshot deletes
+pindex131	conjunction	Deletes, update sequences and flush fixtures
+pindex136	primary	Writer configuration, opening, reservation and document intake
+pindex134	cache	Direct changes, upgrades and vector flush
+pindex135	index_review	Writer schema, sort and format routing
+pindex139	primary	General and parallel field inversion
+pindex137	conjunction	Writer updates, flush triggers and column staging
+pindex141	primary	Merge schema, coverage, stored fields and DocValues fixtures
+pindex138	index_review	Writer merge planning, rollback and metadata
+pindex140	cache	IVF routing, live timing and merge column production
+pindex142	conjunction	Merge norms and term-vector fixtures
+pindex143	index_review	Merge round trips and interleaving fixtures
+pindex146	primary	Merge fixtures, vector groups and segment output
+pindex145	conjunction	Positions, points and stored fields
+pindex150	primary	Log, flush and temporal policies
+pindex144	cache	Sorted sets, doc order and postings fixtures
+pindex151	primary	Temporal extraction, Tiered fixtures and upgrade policy
+pindex147	index_review	Merge field reconciliation and document order
+pindex148	primary	Postings ranges, points and merge policy API
+pindex149	conjunction	Tiered and log merge selection
+pindex152	conjunction	Tiered planning, rate limits and scheduler fixtures
+pindex153	cache	Merge scheduling and throttling
+pindex155	primary	Installed writers, reader pool and segment metadata fixtures
+pindex154	index_review	NRT state and installed writer adapters
+pindex158	primary	Sorted flush, norms, stalls and term deletes
+pindex156	cache	Segment metadata and sort keys
+pindex157	conjunction	Commit manifests and file registration
+pstore160	primary	Page alignment, blob and sized memory directories
+pindex159	index_review	Term vector dispatch and standalone updates
+pstore161	cache	Memory directory and cached blob fixtures
+pstore162	conjunction	Cached blob metadata, prefetch and staging
+pstore163	primary	Cached directory operations and codec framing
+pstore164	index_review	Crash directory and input fixtures
+pstore165	cache	Data input primitives
+pstore166	conjunction	Data output and directory fixtures
+pstore167	primary	Directory defaults, input views and read advice
+pstore171	primary	Output, pager entry points and lock factories
+pstore168	index_review	Filesystem core and pending deletions
+pstore169	cache	Mmap, fetch budget and file switch
+pstore170	conjunction	File switching, filesystem locks and limiter
+pstore172	primary	Lock wrappers, near-real-time cache and open bundle
+pstore174	cache	Disk page retention, restart and eviction
+pstore173	primary	Page cache geometry, read-ahead and shared requests
+pstore175	conjunction	Disk eviction and paged filesystem open policy
+pstore179	primary	Staged ranges and store registry
+pstore176	cache	Paged file sharing and residency
+putil180	primary	Automaton construction and transitions
+pstore177	conjunction	Paged input grouping and lifecycle
+putil181	automata	Case folding, compiled automata and finite strings
+pstore178	cache	Pager eviction, rate limits, advice and staging
+putil182	automata	NFA transitions and automaton operations
+putil184	primary	State sets, string unions, UTF conversion and bits
+putil183	conjunction	Regular expressions and run automata
+putil186	automata	Byte hashes, CPU checks and bulk bit operations
+putil185	automata	Bitset factories and byte hash collections
+putil188	primary	Hash helpers, batched dot products and circle geometry
+putil187	conjunction	Fixed bitsets and slice operations
+putil189	automata	Component trees, edges and geo encoding
+putil192	primary	GeoJSON and WKT parsing, triangle access
+putil190	conjunction	Geo encoding, relations and lines
+putil191	automata	Point, polygon and rectangle geometry
+putil193	geometry	Polygon tessellation
+putil194	primary	XY primitives, grouped hits, half precision and score compaction
+putil196	automata	Live docs, LZ4, MaxSim and memory
+putil197	geometry	Memory, numeric and packed operations
+putil195	conjunction	Inflate, Java random and live docs
+putil198	primary	Packed decoders, growable writer and packed interfaces
+putil199	conjunction	Packed arrays and long values
+putil200	automata	Paged values, popcount and quantization
+putil201	geometry	Quantization and S2
+putil202	primary	S2 cells, shared text and SIMD
+putil203	conjunction	SIMD and geographic math
+putil204	automata	Math, sort and sparse bitsets
+putil205	geometry	Sparse sets, random and strict math
+pic01	primary	Paired Index and Codecs hard delete paths
+putil207	conjunction	Vector dispatch and scoring
+putil208	automata	Legacy scalar scoring, version and variable integers
+putil209	geometry	Java analysis factory and analyzer lifecycle
+pic04	conjunction	Fresh flush cleanup
+pic05	automata	Imported masks
+pic06	geometry	Soft delete accounting
+pic07	primary	Reader pool and retry
+pic08	conjunction	Tragedy and rollback
+pic09	automata	Import and deleter ownership
+pic10	geometry	NRT soft filters
+pic11	primary	Field update generations and reader pool
+pic12	primary	Ordered flush publication
+pic13	automata	Rollback generations and pinned files
+pic14	geometry	Ordered field updates
+pic15	primary	Merge reservation and update carryover
+pic16	automata	Merge cancellation and completion
+pic17	geometry	Merge policy and retention
+pic18	primary	Packet stream delivery
+pic19	primary	Full flush, stall and accounting
+pic20	automata	Delete queue
+pic21	geometry	Private updates
+pic22	reader_views	Reader reopen
+pic23	primary	Point-in-time merges and two-phase commits
+pic24	reader_views	Segment reader
+pic25	geometry	Segment doc values
+pic26	automata	Segment metadata
+pic27	primary	Singleton adapters, exact terms and fallback impacts
+pic28	reader_views	Reader and commit state
+pic29	geometry	Segment merge and state
+pic30	automata	Commit parsing
+pic31	primary	Manifest publication and segment membership
+pic32	reader_views	Slow codec adapter
+pic33	geometry	Composite codec construction
+pic34	automata	Composite codec traversal
+pic35	primary	Ordering, scheduling, warming and indexing scratch
+pic36	reader_views	Sorting reader construction
+pic37	geometry	Sorting reader remapping
+pic38	automata	Point value flush
+pic39	primary	Snapshot policies and point traversal
+pic40	reader_views	Sorted columns and terms
+pic41	geometry	Sorted set columns and terms
+pic42	automata	Sorted numeric columns and permutations
+pic43	primary	Sorted storage, vectors and visitors
+pic44	reader_views	Term state and dictionary
+pic45	geometry	Term vectors and hashing
+pic46	automata	Temporal and tiered policies
+pic47	primary	Term ordering, upgrade, commit and vectors
+pic48	reader_views	Block terms and gap indexes
+pic49	geometry	Ordinal block tree
+pic50	automata	Bloom postings
+pic51	primary	Packed bit vector scoring and HNSW
+pic52	primary	Core block term state
+pic53	reader_views	Direct in-memory postings
+pic54	geometry	Memory FST postings
+pic55	automata	SimpleText points, codec and compound
+pic56	primary	Vector buffers, codec dispatch, framing, impacts and compound
+pic57	reader_views	SimpleText doc values and norms
+pic58	geometry	SimpleText postings, field info and skips
+pic59	automata	SimpleText vectors, live docs, points and segment info
+pic60	primary	Doc values producer and merge routes
+pic61	reader_views	SimpleText stored fields and term vectors
+pic62	geometry	UniformSplit dictionary and blocks
+pic63	automata	Shared UniformSplit dictionaries and merging
+pic64	primary	Vector lifecycle, merge ordering and live docs
+pic65	reader_views	Skip lists and postings
+pic66	automata	Norms and points
+pic67	geometry	Storage, vectors and compression
+pic68	primary	Flat and scalar HNSW scoring
+pic69	automata	BlockTree intersection
+pic70	reader_views	BlockTree term iteration and stats
+pic71	geometry	BlockTree writer and trie
+pic72	primary	BlockTree reader and compression
+pic73	primary	Lucene104 packed postings
+pic74	reader_views	Lucene104 postings
+pic75	geometry	Lucene104 vector formats and writer
+pic76	automata	Lucene104 quantized reader and off-heap values
+pic77	primary	Lucene104 codec routing and scalar scoring
+pic78	reader_views	IndexedDISI and norms
+pic79	geometry	Lucene90 doc values writing
+pic80	automata	Lucene90 doc values producer, opening and values
+pic81	primary	Preset compression and compound files
+pic82	primary	Lucene90 dictionary access
+pic83	automata	Lucene90 multi-valued and sorted readers
+pic84	reader_views	Stored fields and packed integers
+pic85	geometry	Compressing term vectors
+pic86	primary	Points, chunk indexes and Lucene94 field metadata
+pic87	reader_views	Lucene95 off-heap vector views
+pic88	geometry	Lucene99 flat vector storage
+pic89	automata	Lucene99 HNSW graphs
+pic90	primary	Legacy scalar scoring and segment metadata
+pic91	automata	Per-field doc values
+pic92	geometry	Per-field vectors
+pic93	reader_views	Per-field postings
+pic94	primary	Merge isolation
+pic95	geometry	Shape and binary ranges
+pic96	automata	Binary fields and long set
+pic97	reader_views	Documents and stored visitor
+pic98	primary	Date tools and range callers
+pic99	reader_views	Double fields and points
+pic100	primary	Double ranges
+pic101	geometry	Feature functions
+pic102	automata	Feature query
+pic103	reader_views	Feature values and sorting
+pic104	primary	Feature indexing
+pic105	reader_views	Field
+pic106	automata	Field type
+pic107	geometry	Float and integer points
+pic108	primary	Float and integer ranges
+pic109	primary	IP addresses
+pic110	geometry	LatLon doc values
+pic111	reader_views	KNN and late interaction fields
+pic112	automata	LatLon points and sorting
+pic113	primary	Keywords
+pic114	automata	LatLon distance queries
+pic115	geometry	LatLon shape boxes
+pic116	reader_views	Shape values and queries
+pic117	primary	LatLon distance features
+pic118	geometry	Nearest neighbors and shape fields
+pic119	automata	Long fields and numeric DV
+pic120	reader_views	Long ranges and relation query
+pic121	primary	Long distance features
+pic122	automata	Shape doc values
+pic123	reader_views	Sorted numeric fields and queries
+pic124	geometry	Sorted set and skipper queries
+pic125	geometry	Spatial query
+pic126	reader_views	Stored fields and values
+pic127	automata	XY points and sorting
+pic128	primary	String and text fields
+pic129	reader_views	Column adapters
+pic130	geometry	XY shapes
+pic131	automata	Column cursors
+pic132	primary	Column validation
+pic133	geometry	Circle geometry
+pic134	reader_views	Component contracts
+pic135	automata	Edge tree
+pic136	primary	Component tree
+pic137	geometry	Geographic encoding
+pic138	reader_views	Line geometry
+pic139	automata	Polygon geometry
+pic140	primary	Geometry factories and points
+pic141	geometry	Rectangle geometry
+pic142	reader_views	GeoJSON and WKT parsing
+pic143	automata	Tessellator
+pic144	primary	XY geometry values and encoding
+pic145	automata	Automaton and base term enums
+pic146	reader_views	Composite readers and bit slices
+pic147	geometry	Binary doc values
+pic148	primary	Writer pool selection
+pic149	primary	Posting byte slices
+pic150	primary	Merge context caching
+pic151	reader_views	CheckIndex lifecycle and commands
+pic152	automata	CheckIndex postings points vectors
+pic153	geometry	CheckIndex stored fields DV term vectors
+pic154	primary	Byte vector values
+pic155	primary	Codec reader
+pic156	reader_views	Composite context and DV adapter
+pic157	automata	Concurrent merge scheduler
+pic158	geometry	Doc ID merging and DV helpers
+pic159	primary	Concurrent writer queue
+pic160	primary	Corruption reporting
+pic161	primary	DV overlay merger
+pic162	primary	DV skipper
