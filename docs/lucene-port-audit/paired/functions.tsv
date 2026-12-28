@@ -51,6 +51,120 @@ aux38-wildcard-check	57376,57381-57382,57389	19155,21880,24592	wildcard:56,184,3
 aux38-wildcard-grams	57379-57380	19155,21880	wildcard:151-179 extracts required grams from literal runs for blocktree/wildcard_walk:17. Java DFA path for orientation.
 aux38-wildcard-pattern	57377-57378,57386	19154-19155,21877-21880	wildcard:106-144,257 tokenizes escaped literals and wildcards or prefix, then determinizes byte graph vs Java code-point automaton.
 aux38-wildcard-shape	57384-57385,57387-57388	21880,24592	wildcard:238,286 literal prefix, tail and bounded shape shortcuts vs generic Java automaton construction.
+base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
+base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
+base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
+base41-analyzer-chain	43834-43837	9589-9590,9594-9595	Public forwarding into definition hooks.
+base41-analyzer-close	43844	9600	Close flag and calling thread pool removal vs closing shared thread-local storage.
+base41-analyzer-gap	43811-43812,43838-43839	9597-9598	Field-specific gaps with optional override.
+base41-analyzer-new	43828-43830,43832-43833	9587-9588,9599,9607	Construct definition and reuse strategy, dispatch analyzer kind.
+base41-analyzer-normal	43852	9593	Filter reader, use original UTF-16 length, require one token and copy bytes. Early error close open.
+base41-analyzer-reader	43848	9591,9769-9770	Delegate or acquire components and initialize stream from supplied reader.
+base41-analyzer-shared	43850	9592	SharedText input through common pool path.
+base41-analyzer-text	43849,43851	9592,9769-9770	Delegate or reuse string reader before component creation and input binding.
+base41-attr-api	43905-43907	23137-23138,23140	Custom clear, default end and typed reflection callbacks.
+base41-attr-binary	43968-43972	9929,9931-9932,9957,10080	Optional byte override and spare reuse vs term-to-bytes implementations.
+base41-attr-boost	43993-43994	19347-19348	Store boost as float bits vs Java float.
+base41-attr-cast	43924-43925,43933-43934,43936	23156-23157,23160	Any access and type identity vs implementation and interface registration.
+base41-attr-clear	43952	9933,9980,9988,10019,10032,10062,19349,23162	Reset built-ins, park binary capacity and dispatch custom clear.
+base41-attr-clone	43946-43947	23144,23172-23173	Reuse custom attributes if ordered type lists match, otherwise clone.
+base41-attr-copy	43948-43949	9934,9974,9983,9989,10024,10036,10065,19350,23173	Copy built-in fields separately from term. Byte and payload ownership open.
+base41-attr-custom	43954-43955	23156-23157,23159-23160	Linear type search and lazy create vs class maps.
+base41-attr-dyn	43917-43919,43921-43922,43926-43928,43930-43931	23137-23138,23140-23142	Type-erased lifecycle, cloning and copy dispatch via custom trait.
+base41-attr-end	43953	10020,23138,23163	Clear source then zero increment and invoke custom end vs per-implementation end.
+base41-attr-eq	43920,43929,43935	23168	Compare concrete custom type IDs and downcast values vs source equality.
+base41-attr-flags	43983-43984	9975-9976,9978-9979	Flag bits access.
+base41-attr-float	43910-43916	19351,23169-23170	Reflection float formatting including shortest digits and special values. Java value string conversion outside Lucene.
+base41-attr-format	43909,43962	23139,23169-23170	Class prefix, key and typed value rendering.
+base41-attr-frequency	43989-43990	10017-10018,10069-10070,10072-10073	Frequency access with lower bound.
+base41-attr-init	43950-43951	10007,23145,23147	Fixed initialized fields and empty custom list vs attribute factory.
+base41-attr-keyword	43985-43986	9985-9986,9992-9993	Keyword marker access.
+base41-attr-length	43978-43979	10010-10011,10049-10050,10052-10053	Position span access and validation.
+base41-attr-name	43908,43923,43932	23166	Implementation name used on restoration mismatch.
+base41-attr-offset	43973-43975	9995-9997,9999-10001,10012-10014	Validate ordered start and end.
+base41-attr-payload	43987-43988	10026-10027,10030-10031	Optional owned bytes vs nullable BytesRef.
+base41-attr-position	43976-43977	10008-10009,10038-10039,10041-10042	Increment access and validation.
+base41-attr-reflect	43960-43961	9973,9984,9994,10025,10037,10066,19351,23171	Fixed built-in order followed by custom reflection vs registered state order.
+base41-attr-restore	43957-43958	23166	Permissive restore adds missing custom entries and supports term substitution.
+base41-attr-sentence	43991-43992	10059-10060,10067-10068	Sentence index access.
+base41-attr-slot	43937-43943	23144,23165	Reusable live-state slot retains buffers on logical clear vs newly cloned state.
+base41-attr-snapshot	43956	23144,23165	Clone whole source vs optional linked state snapshot.
+base41-attr-spare	43944-43945		Ignore spare bytes in Debug and equality.
+base41-attr-strict	43959	23166	Checked restore signals missing implementation after core copy.
+base41-attr-term	43963-43967	9939-9940,9951-9952,9958,9972	UTF-8 text access, UTF-16 conversion and length vs Java char buffer.
+base41-attr-type	43980-43982	10015-10016,10081-10082,10085-10086	Borrowed or owned token labels vs String.
+base41-builtin-chain	43884	430,9885	Keyword and plain standard chains, optional boxed folding, stemming and synonyms beyond standard.
+base41-builtin-normal	43885	9590,9886	Keyword identity vs lowercasing for standard.
+base41-cache-fill	47233	9643	Capture successful tokens and final state.
+base41-cache-init	47231-47232	9639,9644	Lazy state cache setup and presence.
+base41-cache-input	47234-47235	9815	Caching filter input access.
+base41-cache-replay	47236-47238	9640-9642	Lazy fill and cursor replay with final restore.
+base41-cache-tests	47246		Caching replay and end state fixture.
+base41-chain-edit	43855-43860		Built-in folding, stem and synonym builders invalidate cached component identity.
+base41-components	43800-43801,43804-43806	9601-9603,9605-9606	Sink and optional source callback, decomposition and reassembly vs explicit source and sink.
+base41-consume	47239	9831-9834	Rust callback drain helper clones final attributes then closes on success.
+base41-delegate	43824-43825,43831	9621,9763,9768	Delegating wrapper and fallback reuse configuration.
+base41-filter-adapter	47226-47227	9815	Filtering wrapper input access.
+base41-filter-input	47206-47207,47213-47214	9811,9815	Input references and shared attributes via upstream access.
+base41-filter-life	47208-47211,47215-47218	9812-9814,9831	Increment hook, reset, end and close forwarding.
+base41-filter-reset	47229-47230	9774-9775	Reset predicate and skips, transfer trailing skips to final attributes.
+base41-filter-step	47228	9773	Accumulate skipped positions and transfer on acceptance. Saturation open.
+base41-filter-tests	47240-47245		Tokenizer fixture, skipped positions and stateful predicate reset.
+base41-fold-kernel	45706,45708-45709	1533,1535	ASCII shortcut and table search vs UTF-16 switch.
+base41-fold-vector	45707,45710	1528-1529,1531,1534	Vector folding with optional preserved original vs streaming state.
+base41-gap-builder	43840-43843	9597-9598	Empty-field shorthand and configurable overrides.
+base41-gram-edge	45725-45727	1994-1996,1998	Edge gram vector API and preservation options.
+base41-gram-emit	45717,45721	1996,2009	Materialize scalar slices, original terms and accumulated positions vs incremental gram emission.
+base41-gram-full	45722-45724	2007-2009,2011	Full gram vector API and preservation options.
+base41-gram-validate	45718	1994-1995,2007-2008	Check positive minimum and ordered bounds.
+base41-gram-vector	45719-45720	1996,1998,2009,2011	Shared vector and final-position adapters for regular and edge grams.
+base41-keyword	43854	429-430	Keyword built-in chain setup.
+base41-lease-life	43871-43873	9831-9833	Increment, reset and end forwarding.
+base41-lease-release	43874,43876	9591-9592,9609,9834	Explicit close records closed before forwarding. Drop attempts implicit close then returns components vs Java reuse recorded during setup.
+base41-lease-route	43867-43870,43875	9605,9815	Borrow sink, attributes and adapter routing via leased components.
+base41-lower-map	45687-45688	9750	ASCII, caseless range and Java casing table vs Character.toLowerCase.
+base41-lower-run	45689-45691	9750,9795	Locate first change and reuse scratch vs in-place UTF-16 codepoint walk.
+base41-lower-stream	45692,45694-45696	9794-9795,9815	Preserve shared input and lower term after increment.
+base41-lower-vector	45693	9795	Apply lowercasing to owned token vector.
+base41-normal-input	43877-43880	9616	One-token input source, attributes and no conditional root.
+base41-normal-life	43881-43883	9617-9619	Reset, emit once and set final offset.
+base41-pool-get	43846	9608,9610,9612,9614	Closed check then current thread lookup by owner and key.
+base41-pool-put	43847	9609,9611,9613,9615	Push returned chain in thread-local pool and prune dead owners on insertion.
+base41-pool-slots	43826-43827,43845	9612-9615	Global or per-field stack of idle components vs single reusable entry.
+base41-porter-entry	45752-45754	806-811	ASCII in-place or UTF-16 scratch with ordered steps vs Porter stem overloads.
+base41-porter-finish	45750-45751	804-805	Final removals and terminal e and l checks.
+base41-porter-measure	45737-45741	792-796	Consonants, measure, vowel, doubled consonant and cvc predicates.
+base41-porter-replace	45742-45744	797-799	Suffix test, replacement and measure gate.
+base41-porter-rules	45747-45749	802-803	First matching suffix replacement chains.
+base41-porter-start	45745-45746	800-801	Plurals, participles and final y.
+base41-porter-units	45728-45736	792,797-798,811	Byte and UTF-16 unit specialization, cursor and indexed access vs Java char buffer.
+base41-predicate	47221-47225	9771-9772	Accept trait and closure adapter with optional reset and predicate access.
+base41-reader-feed	43802-43803	9592,9604,9848	Bind via callback or tokenizer discovery, recover spare only on tokenizer route.
+base41-snowball	45755	2343-2345	Per-word English stemmer factory vs reusable filter.
+base41-standard	43853	9880-9881	Standard analyzer and optional stop set setup.
+base41-stem-vector	45711-45712	782,2345	Porter and English Snowball applied to simplified records. Keyword handling open.
+base41-stop-defaults	45702-45703	708,900	Materialize English and French stop sets. Resource provenance open.
+base41-stop-stream	45697-45701	9771-9773,9800,9805,9815	Stop membership predicate and filtering wrapper delegation.
+base41-stop-vector	45704-45705	9773,9775,9805	Filter owned tokens, carry skipped increments into output and final state.
+base41-stream-api	47180-47181	9827-9829	Borrow source vs inherit AttributeSource.
+base41-stream-box	47188-47193	9831-9834	Boxed stream attribute and lifecycle forwarding.
+base41-stream-conditional	47187,47195,47212,47220	1584-1588,1593	Conditional root access through filter wrappers. Java one-time wrapper context only.
+base41-stream-life	47182-47185	9831-9834	Token advancement contract, no-op reset and close, end attributes.
+base41-stream-route	47186,47194,47219	9604,9815	Traverse filter chain to tokenizer for reader injection vs Java explicit source.
+base41-stream-tests	47247-47252		Boxed forwarding, minimal custom stream and input protocol fixtures.
+base41-syn-multi	45715	2415-2416	First-word buckets and sequence expansion vs graph parser and output buffering.
+base41-syn-reverse	45714,45716	2434,2436-2437	Symmetric map construction vs explicit synonym rules and compiled map.
+base41-syn-single	45713	2413,2416	Single-token synonym expansion in owned vectors vs graph stream output.
+base41-tok-bind	47196,47198-47200	9844-9845,9848-9849	Pending reader and reset promotion with active-reader guard.
+base41-tok-input	47204-47205	9851	Direct whole text probe and guarded reader access vs illegal-state sentinel.
+base41-tok-offset	47203	9847	Delegate offset correction.
+base41-tok-spare	47197,47201-47202	9592,9846	Close reader and retain recyclable string reader vs analyzer component reuse.
+base41-tokenize	45684-45685	9889,9892-9895	Materialize standard tokenizer output from in-memory text.
+base41-utf16	45686	9958	Count UTF-16 units in UTF-8 text vs stored char length.
+base41-wrapper-chain	43818-43819	9626-9627	Build components and normalization chain then wrap.
+base41-wrapper-gaps	43822-43823	9628-9629	Delegate per-field gaps.
+base41-wrapper-hooks	43813-43817	9621-9625,9764-9767	Wrapped analyzer selection and postprocessing hooks including default passthrough.
+base41-wrapper-reader	43820-43821	9630-9631	Wrap delegated analysis and normalization readers.
 bf-account	51616-51617	8488-8489	391–407 estimates word bytes plus fixed overhead and prints statistics. JVM accounting separate.
 bf-allocate	51600-51602	8473-8474,8476	141–189 mask plus one backing bits, maximum-memory and quality constructors.
 bf-estimate	51599,51613	8483-8485	126–135,371–377 estimated unique count with collisions and number of probes.
@@ -1145,6 +1259,257 @@ ext37-synonym-bounds	74683-74686,74692,74696	19465,20704,20706-20710,21541-21545
 ext37-synonym-skip	74687,74693	20220-20224,21552-21555	extended:1697–1713,1783 compares current window bound against minimum before seeking. Java forwards threshold to ImpactsDISI. Level skipping differs by implementation.
 ext37-unions	74653-74658	20770,20777-20783,20787-20794	extended:915–1003 builds per-slot heap of lazy alternatives, collects tied docs, sums frequencies and records position split. Java UnionPostingsEnum sorts its gathered positions internally.
 ext37-wide	74649-74650	19974,20770,20777-20779	extended:614–618,708–865 exact branch evaluates one distinct disjoint alternative slot of width at least eight separately, sorting and regrouping hits. Java uses normal union postings, no separate wide branch established.
+fac41-arg-bool	44453,44456-44457	9562-9563	args:395 Java boolean parse and default.
+fac41-arg-char	44460-44462	9566-9567	args:438 UTF-16 unit arguments.
+fac41-arg-check	44441-44444	9552-9554,9557-9559	args:243 Missing and allowed-value diagnostics and case handling.
+fac41-arg-enum	44436-44438		args:199 Bucket order iteration, keys and formatting.
+fac41-arg-files	44467-44468	9573-9574	args:523 Escaped separator and trailing empty rules.
+fac41-arg-float	44452,44458-44459	9564-9565	args:371 Float parse and default.
+fac41-arg-get	44429-44430		args:129 String map lookup and membership.
+fac41-arg-hash	44420-44422		args:49 Java library string hash, spread and table sizing.
+fac41-arg-int	44450-44451,44454-44455	9560-9561	args:334 Integer parsing and numeric diagnostics.
+fac41-arg-map	44423-44428		args:80 JavaArgs capacity, pairs and bucket bookkeeping.
+fac41-arg-optional	44447-44449	9555-9559	args:310 Optional and defaulted options.
+fac41-arg-put	44431-44435		args:143 Insert, resize and consuming removal in JavaArgs.
+fac41-arg-regex	44465-44466	9569	args:493 Compile JavaPattern and translate unsupported syntax.
+fac41-arg-required	44445-44446	9552-9554	args:294 Required option and allowed values.
+fac41-arg-set	44463-44464	9568	args:472 Whitespace and set parsing.
+fac41-ascii-args	44609	1536	filters_misc:143 ASCII preserveOriginal defaults false.
+fac41-ascii-create	44610	1538	filters_misc:155 ascii stream assembly from configured options.
+fac41-ascii-normalize	44611	1539	filters_misc:162 ascii normalization hook forces preserveOriginal false.
+fac41-aware	44767-44768	24118	mod:352 Default non-aware stance and no-op inform.
+fac41-base	44756-44758	9549-9551	mod:278 Preserve original options and resolve version.
+fac41-base-trait	44765-44766,44775	9549,9745,9824,9861	mod:346 Common metadata access and construction from map.
+fac41-bigram-args	44605	174	filters_misc:59 CJK script flags and outputUnigrams false.
+fac41-bigram-create	44606	176	filters_misc:84 bigram stream assembly from configured options.
+fac41-boost-args	44603	59	filters_misc:30 Boost delimiter defaults pipe.
+fac41-boost-create	44604	61	filters_misc:42 boost stream assembly from configured options.
+fac41-capital-args	44612	1544	filters_misc:185 Keep set, prefix and length gates.
+fac41-capital-create	44613	1546	filters_misc:212 capital stream assembly from configured options.
+fac41-capture-args	44643	2089	filters_misc:890 Sequential numbered patterns and preserve_original default true.
+fac41-capture-create	44644	2091	filters_misc:915 capture stream assembly from configured options.
+fac41-cjk-char-args	44497	181	char_filters:219 CJK width reader options.
+fac41-cjk-char-create	44498	183	char_filters:227 cjk-char stream assembly from configured options.
+fac41-cjk-char-normalize	44499	184	char_filters:231 cjk-char normalization hook.
+fac41-class	44759-44761,44764	9575	mod:310 Class argument fallback and name splitting.
+fac41-classic-args	44817	232	tokenizers:74 Classic maxTokenLength.
+fac41-classic-create	44818	234	tokenizers:86 classic stream assembly from configured options.
+fac41-codepoint-args	44614	1549	filters_misc:236 Required min and max code point count.
+fac41-codepoint-create	44615	1551	filters_misc:246 codepoint stream assembly from configured options.
+fac41-compound-args	44665	294,306	filters_resource:236 Shared compound sizes and onlyLongestMatch default by caller.
+fac41-compound-check	44666	297,309	filters_resource:270 Subword bounds checked during stream setup.
+fac41-concat-args	44618	1574,1577	filters_misc:293 Token separator character, increments and expansion cap.
+fac41-concat-create	44619	1576	filters_misc:329 concat stream assembly from configured options.
+fac41-convert	44752-44754		mod:204 Analysis and automaton error conversion.
+fac41-custom-adapter	44559-44560,44564		custom_analyzer:128 Borrow or extract composed analyzer.
+fac41-custom-build	44588	500,536	custom_analyzer:396 Require tokenizer and finalize analyzer.
+fac41-custom-builder	44556-44558	497-499,511	custom_analyzer:99 Default, path and loader builder entry.
+fac41-custom-char-filters	44580-44583	524-527,539	custom_analyzer:323 Character filter by name or class and loader notification.
+fac41-custom-components	44550	503	custom_analyzer:43 Tokenizer and ordered token filter creation.
+fac41-custom-end	44592	545	custom_analyzer:454 Attach inner chain and resume parent.
+fac41-custom-gaps	44554-44555	505-506	custom_analyzer:82 Position and offset gaps.
+fac41-custom-inner	44589-44591	541-544	custom_analyzer:425 Inner filters by name and class.
+fac41-custom-introspect	44561-44563,44565	507-510	custom_analyzer:138 Factory access and display.
+fac41-custom-normalize	44551	504	custom_analyzer:52 Apply token normalization hooks.
+fac41-custom-options	44566,44568-44570	512-514	custom_analyzer:178 One-time version and gap setters.
+fac41-custom-params	44567,44571	537-538	custom_analyzer:183 Parameter pairs to map and version defaults.
+fac41-custom-reader	44552	501	custom_analyzer:61 Chain character filters.
+fac41-custom-reader-norm	44553	502	custom_analyzer:70 Chain character normalization hooks.
+fac41-custom-term	44587	533	custom_analyzer:388 Term predicate entry.
+fac41-custom-token-filters	44576-44579	519-523,539	custom_analyzer:288 Token filter by name or class and loader notification.
+fac41-custom-tokenizer	44572-44575	515-518,539	custom_analyzer:253 Tokenizer by name or class and loader notification.
+fac41-custom-when	44584-44586	528-529,532,540	custom_analyzer:358 Named and preconstructed conditional chain entry.
+fac41-date-args	44623	1605	filters_misc:485 Locale and date pattern options.
+fac41-date-create	44624	1607	filters_misc:510 date stream assembly from configured options.
+fac41-delimiter-args	44693-44695,44698	1795,1824	filters_resource:813 Legacy and graph flags, graph adjustment and shared metadata.
+fac41-delimiter-build	44699	1798,1827	filters_resource:913 Graph and legacy stream selection.
+fac41-delimiter-load	44696-44697	1797,1826	filters_resource:863 Protected words and custom character types.
+fac41-delimiter-rule	44691-44692	1799-1800,1828-1829	filters_resource:758 Named classes and type table rules.
+fac41-dict-args	44667	294	filters_resource:289 Required dictionary, longest match and ignore subwords.
+fac41-dict-create	44669	297	filters_resource:315 Passthrough if absent.
+fac41-dict-load	44668	296	filters_resource:308 Load compound dictionary.
+fac41-digit	44755	9549	mod:267 Decimal digit bridge during luceneMatchVersion parsing.
+fac41-downcast	44772	529	mod:381 Default conditional capability check.
+fac41-edge-tokenizer-args	44828	2001	tokenizers:236 Edge tokenizer min and max default 1.
+fac41-edge-tokenizer-create	44829	2003	tokenizers:251 edge-tokenizer stream assembly from configured options.
+fac41-elision-args	44709	2609	filters_resource:1155 Articles and case option.
+fac41-elision-build	44711-44712	2612	filters_resource:1179 Build from articles.
+fac41-elision-load	44710	2611	filters_resource:1171 Article set and fallback.
+fac41-elision-normalize	44713	2613	filters_resource:1193 Normalize via same builder.
+fac41-email-args	44819	667	tokenizers:103 UAX email maxTokenLength.
+fac41-email-create	44820	669	tokenizers:115 email stream assembly from configured options.
+fac41-errors	44746-44751		mod:124 Rust factory error constructors and Java exception names.
+fac41-escaped	44490-44492	154,1801,1830	char_filters:59 Mapping and delimiter escape decoding including hex.
+fac41-fingerprint-args	44629	1628	filters_misc:586 Output cap and separator.
+fac41-fingerprint-create	44630	1630	filters_misc:608 fingerprint stream assembly from configured options.
+fac41-fixed-args	44649	2284	filters_misc:1015 Fixed shingle size default 2, separator, filler and carry.
+fac41-fixed-create	44650	2286	filters_misc:1037 fixed stream assembly from configured options.
+fac41-flag-args	44627	1618	filters_misc:560 Drop flags default 2.
+fac41-flag-create	44628	1620	filters_misc:568 flag stream assembly from configured options.
+fac41-gram-tokenizer-args	44830	2024	tokenizers:268 Gram tokenizer size defaults from ngram module.
+fac41-gram-tokenizer-create	44831	2026	tokenizers:284 gram-tokenizer stream assembly from configured options.
+fac41-grams-args	44641	1991,2004	filters_misc:843 Edge and ordinary gram filters require both sizes.
+fac41-grams-create	44642	1993,2006	filters_misc:860 grams stream assembly from configured options.
+fac41-html-args	44488	141	char_filters:31 HTML escaped tags.
+fac41-html-create	44489	143	char_filters:40 html stream assembly from configured options.
+fac41-hunspell-args	44677	1223	filters_resource:505 Dictionary, affix and flags including dedup true.
+fac41-hunspell-create	44681	1226	filters_resource:578 Stem filter options.
+fac41-hunspell-load	44678,44680	1225	filters_resource:528 Dictionary construction and error translation.
+fac41-hyphen-args	44670	306	filters_resource:354 Optional dictionary and encoding, required hyphenator.
+fac41-hyphen-create	44672	309	filters_resource:404 Apply match restrictions to configured hyphenator.
+fac41-hyphen-load	44671	308	filters_resource:379 Read dictionary and hyphenation XML.
+fac41-indo-args	44593	1447	filters_lang:487 stemDerivational defaults true.
+fac41-indo-create	44594	1449	filters_lang:499 indo stream assembly from configured options.
+fac41-java-split	44654	1225,2125	filters_resource:45 Java trailing empty suppression for dictionaries and typing rules.
+fac41-keyword-args	44821-44822	437	tokenizers:133 Keyword maxTokenLen stored.
+fac41-keyword-build	44686	1659	filters_resource:664 Stack marker filters.
+fac41-keyword-create	44823	439	tokenizers:153 Keyword instantiation without explicit buffer size.
+fac41-keyword-get	44685	1658	filters_resource:658 Ignore case accessor.
+fac41-keyword-load	44683-44684	1657	filters_resource:632 Compile regex and load words.
+fac41-keyword-mark	44682	1655	filters_resource:612 Protected terms and regex configuration.
+fac41-length-args	44616	1668	filters_misc:262 Required min and max length.
+fac41-length-check	44814	437,444,494	tokenizers:28 Shared maxTokenLen validation.
+fac41-length-create	44617	1670	filters_misc:272 length stream assembly from configured options.
+fac41-letter-args	44824	444	tokenizers:167 Letter maxTokenLen.
+fac41-letter-create	44825	446	tokenizers:181 letter stream assembly from configured options.
+fac41-limit-args	44633	1680,1686,1693	filters_misc:670 Count, offset and position limits with consumeAllTokens false.
+fac41-limit-create	44634	1682,1688,1695	filters_misc:689 limit stream assembly from configured options.
+fac41-loader-api	44724	24115	loader:34 Whole resource bytes vs input stream.
+fac41-loader-cp	44726	23406	loader:105 Vendored classpath read.
+fac41-loader-decode	44735-44736	9570-9572	loader:236 UTF-8 errors and Java trim for loaded word files.
+fac41-loader-exact	44737		loader:258 Exact entry marker and escape decoding.
+fac41-loader-fs	44727-44729	2614-2616	loader:140 Filesystem base checks and explicit or classpath delegate.
+fac41-loader-fs-read	44730-44731	2617	loader:171 File read, fallback and error text.
+fac41-loader-lines	44738	9571	loader:277 Ordinary word list lines plus exact entry bypass.
+fac41-loader-map	44732-44734		loader:212 In-memory resource overrides with fallback.
+fac41-loader-snow	44740	9572	loader:306 Snowball format or exact entry bypass.
+fac41-loader-vendored	44725		loader:98 Enumerate vendored resource paths.
+fac41-loader-words	44739	9570	loader:287 Merge split word files with case option.
+fac41-locale	44620-44622	1605,1608-1609	filters_misc:386 Locale validation and recognizer date locale choice.
+fac41-mapping	44493	148	char_filters:150 Mapping file names.
+fac41-mapping-create	44495	151	char_filters:198 Passthrough without norm map.
+fac41-mapping-load	44494	150,153	char_filters:164 Rule loading and norm map creation.
+fac41-mapping-normalize	44496	152	char_filters:205 Mapping normalization.
+fac41-minhash-args	44607	1525	filters_misc:103 Hash family sizes and rotation default bucketCount > 1.
+fac41-minhash-create	44608	1527	filters_misc:121 minhash stream assembly from configured options.
+fac41-misc-base	44631-44632,44639-44640	9549	filters_misc:651 Generic limit and gram common factory metadata.
+fac41-no-light-args	44596	2043	filters_lang:532 Norwegian light variant.
+fac41-no-light-create	44597	2045	filters_lang:541 no-light stream assembly from configured options.
+fac41-no-min-args	44598	2051	filters_lang:560 Norwegian minimal variant.
+fac41-no-min-create	44599	2053	filters_lang:569 no-min stream assembly from configured options.
+fac41-numeric-args	44647	2170	filters_misc:975 Numeric payload and type match.
+fac41-numeric-create	44648	2172	filters_misc:989 numeric stream assembly from configured options.
+fac41-override-args	44687	1743	filters_resource:696 Dictionary and case flag.
+fac41-override-build	44690	1747	filters_resource:744 Optional override filter.
+fac41-override-get	44689	1746	filters_resource:738 Ignore case accessor.
+fac41-override-load	44688	1745	filters_resource:712 Build override map.
+fac41-path-args	44832	2073	tokenizers:302 Path separator and replacement, reverse and skip.
+fac41-path-create	44833	2075	tokenizers:320 path stream assembly from configured options.
+fac41-pattern-args	44834	2118	tokenizers:346 Regex and group default -1.
+fac41-pattern-char-args	44506	2102	char_filters:301 Pattern reader and empty replacement default.
+fac41-pattern-char-create	44507	2104	char_filters:315 pattern-char stream assembly from configured options.
+fac41-pattern-char-normalize	44508	2105	char_filters:323 pattern-char normalization hook.
+fac41-pattern-create	44835	2120	tokenizers:360 pattern stream assembly from configured options.
+fac41-payload-args	44703	2159	filters_resource:1026 Required encoder and delimiter.
+fac41-payload-build	44705	2161	filters_resource:1060 Delimited payload construction.
+fac41-payload-load	44704	2162	filters_resource:1042 Encoder resolution.
+fac41-persian-char-args	44500	863	char_filters:245 Persian reader options.
+fac41-persian-char-create	44501	865	char_filters:253 persian-char stream assembly from configured options.
+fac41-persian-char-normalize	44502	866	char_filters:257 persian-char normalization hook.
+fac41-predicate-base	44538-44540	533	conditional:307 Dynamic term predicate factory and metadata.
+fac41-predicate-inform	44541-44542	1599	conditional:325 Predicate factory informs inner filters.
+fac41-predicate-stream	44543	534	conditional:334 Conditional stream from term predicate.
+fac41-predicate-wire	44544-44545	545,1597	conditional:345 Wire inner chain for dynamic predicate.
+fac41-protected-base	44530-44531,44534	1595,1704	conditional:224 Parse protected and nested options.
+fac41-protected-data	44526-44527	1708-1709	conditional:168 Protected set and ignoreCase access.
+fac41-protected-load	44532-44533	1599,1711	conditional:230 Inform inner factories then load protected words.
+fac41-protected-nested	44528-44529	1706-1707	conditional:178 Split wrapped filter args and lowercase lookup.
+fac41-protected-stream	44535	1598,1710	conditional:267 Conditional protected chain.
+fac41-protected-wire	44536-44537	1597,1707	conditional:282 Attach nested filters via conditional interface.
+fac41-reader	44773	9746	mod:389 Reader filter contract.
+fac41-reader-normalize	44774	9747	mod:392 Default reader normalization identity.
+fac41-replace-args	44645	2108	filters_misc:939 Pattern replacement and all vs first.
+fac41-replace-create	44646	2110	filters_misc:955 replace stream assembly from configured options.
+fac41-serbian-args	44600	2358	filters_lang:589 Serbian haircut defaults bald.
+fac41-serbian-create	44601	2360	filters_lang:601 serbian stream assembly from configured options.
+fac41-serbian-normalize	44602	2361	filters_lang:609 serbian normalization hook.
+fac41-shingle-args	44651	2324	filters_misc:1068 Validate min/max and configure unigrams and fillers.
+fac41-shingle-create	44652	2326	filters_misc:1110 shingle stream assembly from configured options.
+fac41-simple-args	44837	2153	tokenizers:386 Simple pattern tokenizer options.
+fac41-simple-create	44838	2155	tokenizers:395 simple stream assembly from configured options.
+fac41-simple-dfa	44836	2139,2153	tokenizers:369 Pattern compilation and determinize work limit.
+fac41-snow-args	44706	2346	filters_resource:1093 English default, German2 alias, protected list.
+fac41-snow-build	44708	2349	filters_resource:1126 Instantiate selected stemmer.
+fac41-snow-load	44707	2348	filters_resource:1113 Resolve stemmer and words.
+fac41-spi-add	44784-44785	9580-9581	spi:108 Name validation and first registration.
+fac41-spi-analyzer	44806	2409,2428,24117	spi:439 Fixed analyzer classes vs reflective instantiation.
+fac41-spi-class	44802-44805	24116	spi:400 Registry class lookup and failure vs ResourceLoader.findClass.
+fac41-spi-constructor	44778-44780	9586	spi:51 Typed factory constructors vs reflection.
+fac41-spi-entry	44781-44783	9580,9585	spi:70 Registry entries from class and SPI constants.
+fac41-spi-list	44795-44797	9584,9741,9820,9857	spi:356 Enumerate registered services.
+fac41-spi-lock	44786-44787	9580,9583	spi:287 Registry lock access vs reload and lookups.
+fac41-spi-lookup	44788-44791	9583,9740,9819,9856	spi:295 Named lookup for three factory kinds.
+fac41-spi-name	44801	9585,9742,9821,9858	spi:387 Reverse lookup of SPI name.
+fac41-spi-new	44792-44794	9582,9739,9818,9855	spi:332 Instantiate by service name.
+fac41-spi-reg	44798-44800	9580,9743,9822,9859	spi:372 Explicit registration vs classloader reload.
+fac41-split-args	44839	2139	tokenizers:412 Simple pattern split options.
+fac41-split-create	44840	2141	tokenizers:421 split stream assembly from configured options.
+fac41-standard-args	44815	9896	tokenizers:46 Standard maxTokenLength.
+fac41-standard-create	44816	9898	tokenizers:58 standard stream assembly from configured options.
+fac41-syn-args	44715-44716,44719	2402,2421	filters_resource:1249 Synonym source, expand true and mutually exclusive analyzer or tokenizer options.
+fac41-syn-aware	44717-44718	2405,2424	filters_resource:1255 Resource-aware factory entry.
+fac41-syn-build	44723	2404,2423	filters_resource:1408 Graph and legacy streams or passthrough for empty map.
+fac41-syn-components	44714	2406,2425	filters_resource:1212 Optional tokenizer or whitespace then optional lowercase.
+fac41-syn-load	44722	2405,2407,2409,2424,2426,2428	filters_resource:1341 Resolve analyzer and parse files into optional map.
+fac41-syn-tokenizer	44720-44721	2408,2427	filters_resource:1311 Tokenizer resolution and error translation.
+fac41-test-base	44776-44777		mod:461 Base options and errors fixtures.
+fac41-test-char	44509-44511		char_filters:335 Reader and mapping fixtures.
+fac41-test-hunspell	44679		filters_resource:552 Fixture error wrapper.
+fac41-test-loader	44741-44745		loader:334 Resource fixtures and error expectations.
+fac41-test-spi	44807-44809		spi:582 Lookup, registration and analyzer fixtures.
+fac41-tf-args	44625	1613	filters_misc:529 Term frequency delimiter.
+fac41-tf-create	44626	1615	filters_misc:542 tf stream assembly from configured options.
+fac41-thai-args	44841	2547	tokenizers:440 jvmBreaker false by default vs Java dictionary and bufferSize.
+fac41-thai-char-args	44503	2512	char_filters:272 Thai reader options.
+fac41-thai-char-create	44504	2514	char_filters:280 thai-char stream assembly from configured options.
+fac41-thai-char-normalize	44505	2515	char_filters:284 thai-char normalization hook.
+fac41-thai-create	44842	2550	tokenizers:450 Host or local tokenizer vs Java configured dictionary. Java inform 2549 open.
+fac41-token-filter	44770	9825	mod:372 Filter stream factory interface.
+fac41-token-normalize	44771	9826	mod:376 Default token normalization identity.
+fac41-tokenizer	44769	9862-9863	mod:366 Tokenizer creation contract, attribute factory handling open.
+fac41-truncate-args	44635	1759-1760	filters_misc:721 Code point, char or legacy prefix mode.
+fac41-truncate-create	44636	1762	filters_misc:763 truncate stream assembly from configured options.
+fac41-type-args	44637	1768	filters_misc:785 Prefix, ignore set and synonym flag mask.
+fac41-type-args-list	44673	469	filters_resource:431 Types and whitelist option.
+fac41-type-build	44676	473	filters_resource:466 Type token filter with loaded set.
+fac41-type-create	44638	1770	filters_misc:801 type stream assembly from configured options.
+fac41-type-load	44674-44675	471-472	filters_resource:447 Load and expose stop types.
+fac41-typing-args	44700	2123	filters_resource:948 Pattern file parameter.
+fac41-typing-build	44702	2126	filters_resource:993 Apply loaded rules.
+fac41-typing-load	44701	2125	filters_resource:962 Rule parsing.
+fac41-uninformed	44653	473,1226	filters_resource:37 Missing resource guard for stream creation.
+fac41-unknown	44439-44440	1759,9896	args:229 Unknown option rejection shared across concrete constructors including truncate and standard.
+fac41-variant	44595	2043,2051	filters_lang:510 Norwegian nb default, nn and no.
+fac41-version	44762-44763	9576-9577	mod:327 Explicit match version flag.
+fac41-when-delegate	44513-44520	1598	conditional:49 Conditional chain adapter forwarding attributes, lifecycle and root lookup.
+fac41-when-predicate	44512	535,1710	conditional:35 Test current term with user predicate or protected exclusion.
+fac41-when-root	44521-44523	1598,1601	conditional:76 Build inner chain, recover wrapper, return input on empty.
+fac41-when-wire	44524-44525	1597,1599	conditional:134 Set and inform nested filters.
+fac41-whitespace-args	44826	494	tokenizers:201 Whitespace rule defaults java, optional unicode.
+fac41-whitespace-create	44827	496	tokenizers:217 whitespace stream assembly from configured options.
+fac41-wiki-args	44843	2692	tokenizers:469 Wikipedia tokens only default and untokenized types.
+fac41-wiki-create	44844	2694	tokenizers:486 wiki stream assembly from configured options.
+fac41-word-config	44659-44660,44663	271,280,461,701,1648	filters_resource:147 Shared words, format and ignoreCase false.
+fac41-word-create	44664	275,282,465,1651	filters_resource:194 Stop, keep and both common grams variants.
+fac41-word-default	44657	274,464,703,1650	filters_resource:106 Keep none, others English stop words.
+fac41-word-get	44655-44656	273,463,704,707	filters_resource:96 Word set and ignore-case getters.
+fac41-word-load	44658,44661-44662	702,24118	filters_resource:117 Wordset vs snowball and loader awareness.
+fac41-xml-auto	44867-44870	308	xml_source:368 Declaration, externally supplied encoding and BOM detection for hyphenator input.
+fac41-xml-buffer	44858-44860	308	xml_source:170 Decoded character sink vs XML parser internals.
+fac41-xml-errors	44853-44854	308	xml_source:43 Hyphenation XML decoding errors vs parser exceptions.
+fac41-xml-name	44855-44857	308	xml_source:116 Charset name validation and wide encoding choice delegated to Java XML stack.
+fac41-xml-reader	44863-44866	308	xml_source:299 UTF-16, replacement and JDK reader emulation for XML.
+fac41-xml-strict	44861-44862	308	xml_source:202 Strict UTF-8 and ASCII branches vs XML decoder.
 fi-builder	52599-52603,52605-52609	15063,15073,15088-15089,15091,15097	306–351,369–412 staged field schema and flags vs FieldInfo:78–126. Setters are related context only, check validation timing separately.
 fi-column	52604	15063,15080,15086	356–366 DV type, generation and skip index configured together vs FieldInfo construction and mutation.
 fi-dv-wire	52590-52592,52594	5593-5594,11915-11918	154–191,207–212 DV and skip tags. Skip tag belongs to newer generation only.
@@ -1521,6 +1886,179 @@ ix31-upgrade-merged	66953	16313	R:163 is_merged / MergePolicy:791 isMerged. Dele
 ix31-upgrader-init	64921-64922	15690-15693	R:58 new / IndexUpgrader:88 parseArgs. Prior-commit option and argument parser. No Java main or usage mapping.
 ix31-upgrader-run	64923	15694	R:86 upgrade / IndexUpgrader:166 upgrade. Check index and retained commits then force rewrite with upgrade policy.
 ix31-upgrader-tests	64924-64929		R:132 copy_fixture. Rust fixture helpers and upgrade tests.
+lang41-ar-norm	45337-45338	13	Arabic letters and tashkeel removal.
+lang41-ar-prefix	45339	20,22	Prefix matching and minimum length.
+lang41-ar-stem	45341	19	Sequence of both cuts.
+lang41-ar-suffix	45340	21,23	Suffix matching and minimum length.
+lang41-bg	45342-45345	35-37	Article, plural and terminal adjustments.
+lang41-bn-norm	45346	50	Bengali normalization.
+lang41-bn-stem	45347	56	Runtime matching of generated suffix groups.
+lang41-br-affix	45360-45361	86-87	Standard and verb suffix steps.
+lang41-br-ct	45357,45359	80,85	Lowercase, accent folding and punctuation trimming.
+lang41-br-driver	45358	74-76	Length and letter checks plus ordered processing.
+lang41-br-filter	45365-45366	68-69	Brazilian stemming stream.
+lang41-br-match	45348-45354	77,81-84	UTF16 suffix matching, vowel test, removal and replacement.
+lang41-br-region	45355-45356	78-79	R1 and RV boundaries.
+lang41-br-tail	45362-45364	88-90	Remaining vowel and final adjustments.
+lang41-ckb-norm	45367	204	Sorani normalization.
+lang41-ckb-stem	45368	210	Sorani ending sequence.
+lang41-cz	45369-45373	557-560	Czech case and possessive cuts then normalization.
+lang41-de-chain	45395-45396	571-572	Index chain and normalization.
+lang41-de-classic	45383-45385	600-602	Lowercase, letter eligibility and stripping.
+lang41-de-config	45392-45394	567-570	Default stopwords and exclusions.
+lang41-de-filter	45390-45391	594-595	Keyword gate and classic stemmer wrapper.
+lang41-de-light	45374-45378	578-581	UTF16 folding, st ending and two light steps.
+lang41-de-min	45379	587	Minimal plural endings.
+lang41-de-norm	45380-45382	588-589	German normalization and token writeback.
+lang41-de-post	45386-45387	603-604	Optimize and remove particle.
+lang41-de-sub	45388-45389	605-606	Substitution before stripping and restoration.
+lang41-de-test	45397-45399		Stem examples and helpers.
+lang41-el-chain	45409-45410	610-611	Analyzer components and normalization.
+lang41-el-config	45407-45408	607-609	Greek defaults and stopword input.
+lang41-el-driver	45406,45411	624	Runtime generated rule dispatch with extra non-Greek tail shortcut.
+lang41-el-lower	45400-45402	613-614	Greek case and accent mapping.
+lang41-el-membership	45403	9721-9723	UTF16 stem to stack UTF8 key with spill for exception set lookup.
+lang41-el-rule0	45412	625,648	Generated Greek rule 0 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule1	45413	626,648	Generated Greek rule 1 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule10	45422	635,648	Generated Greek rule 10 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule11	45423	636,648	Generated Greek rule 11 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule12	45424	637,648	Generated Greek rule 12 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule13	45425	638,648	Generated Greek rule 13 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule14	45426	639,648	Generated Greek rule 14 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule15	45427	640,648	Generated Greek rule 15 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule16	45428	641,648	Generated Greek rule 16 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule17	45429	642,648	Generated Greek rule 17 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule18	45430	643,648	Generated Greek rule 18 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule19	45431	644,648	Generated Greek rule 19 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule2	45414	627,648	Generated Greek rule 2 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule20	45432	645,648	Generated Greek rule 20 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule21	45433	646,648	Generated Greek rule 21 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule22	45434	647-648	Generated Greek rule 22 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule3	45415	628,648	Generated Greek rule 3 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule4	45416	629,648	Generated Greek rule 4 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule5	45417	630,648	Generated Greek rule 5 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule6	45418	631,648	Generated Greek rule 6 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule7	45419	632,648	Generated Greek rule 7 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule8	45420	633,648	Generated Greek rule 8 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-rule9	45421	634,648	Generated Greek rule 9 executed in stem_greek. Inline suffix tests vs endsWith (648).
+lang41-el-test	45435		Long exception key spill.
+lang41-el-vowels	45404-45405	649-650	Final vowels with or without upsilon.
+lang41-en-chain	44405-44406	712-713	Possessive, lowercase, stop, exclusions and Porter vs normalize.
+lang41-en-config	44403-44404	708-711	Stopwords and exclusions.
+lang41-en-min	44400-44402	714-715,719	Shared byte or UTF16 minimal algorithm and filter.
+lang41-en-porter	44396-44397	781-782	Porter filter and keyword bypass.
+lang41-en-poss	44398-44399	720-721	Possessive ending filter.
+lang41-en-test	44407-44410		Keyword, plural and analyzer examples.
+lang41-es-fold	45436-45437	823,829,839	Shared vowel folding.
+lang41-es-light	45438	823	Light ending selection.
+lang41-es-min	45439	829	Minimal plural ending.
+lang41-es-plural	45440-45441	835-838	Vowels, invariant and special cases in plural stemmer.
+lang41-fa-char	45442-45446	859-862	Reader, filtered read and offset correction.
+lang41-fa-norm	45447	873	Persian character normalization.
+lang41-fa-stem	45448	879-881	Suffix lengths and cuts.
+lang41-fi-driver	45449-45451,45457	893,899	Finnish vowel and suffix helpers plus orchestration.
+lang41-fi-norm	45455-45456	897-898	Two normalization passes.
+lang41-fi-step	45452-45454	894-896	Three removal stages.
+lang41-fr-light	45487-45490	911-912	Light endings, letter tests and normalization.
+lang41-fr-min	45491	918	Minimal French cuts.
+lang41-ga	45492-45493	926-927	Irish uppercase vowel and prefix handling.
+lang41-gl-full	45494-45495	949	Galician lazy RSLP step map and full sequence.
+lang41-gl-min	45496	943	Plural step only.
+lang41-hi-norm	45497	962	Hindi normalization.
+lang41-hi-stem	45498	968	Hindi suffix groups.
+lang41-hu-cut	45501-45504	981-984	Case, possessive, plural and normalization.
+lang41-hu-driver	45499-45500,45505	980,985	Hungarian vowels, ending groups and orchestration.
+lang41-id-affix	45510-45513	1455-1457	Prefix orders, stripping and suffix checks.
+lang41-id-driver	45506-45507,45514-45515	1450-1452	Vowel count, flags and optional derivational sequence.
+lang41-id-particle	45508-45509	1453-1454	Particle and possessive cuts.
+lang41-indic-block	45516	1464-1466	Script block selection and flag context.
+lang41-indic-compose	45517-45518	1466-1467	Runtime composition over generated script table.
+lang41-it	45519	1479	Italian light ending rules.
+lang41-k-access	44343-44347	2625,2629-2633,2635-2637	Indexed read and write, unchecked append and active slice.
+lang41-k-al	44382	770	KStem al ending branch called by stem_word.
+lang41-k-aspect	44367-44369	755-757	Doubling, vowel detection and aspect.
+lang41-k-ble	44377	765	KStem ble ending branch called by stem_word.
+lang41-k-buffer	44339-44342	2620-2621,2623,2638-2639	Byte-backed OpenStringBuilder capacity, resize and logical length.
+lang41-k-char	44348,44351-44354	739-741	Character helpers, penultimate and contextual vowel or consonant.
+lang41-k-dict	44337-44338	738,742,749,753	Lazy byte keyed dictionary lookup via UTF16 or ASCII path vs initialized Java map.
+lang41-k-driver	44384-44386	743,773,780	UTF16 and ASCII entry, lexical checks and ordered step dispatch.
+lang41-k-ending	44359-44361	744-748	Stem length and suffix matching overloads.
+lang41-k-er-or	44380	768	KStem er-or ending branch called by stem_word.
+lang41-k-filter	44389-44390	733-734	Token increment calls stem_ascii only on non-keyword ASCII terms. UTF16 stem is separate.
+lang41-k-ic	44378	766	KStem ic ending branch called by stem_word.
+lang41-k-init	44349-44350	772	KStem state initialization.
+lang41-k-ion	44379	767	KStem ion ending branch called by stem_word.
+lang41-k-ism	44373	761	KStem ism ending branch called by stem_word.
+lang41-k-ity	44370	758	KStem ity ending branch called by stem_word.
+lang41-k-ive	44383	771	KStem ive ending branch called by stem_word.
+lang41-k-ize	44375	763	KStem ize ending branch called by stem_word.
+lang41-k-lookup	44362-44363	749,753,779	Matched dictionary entry and lookup state.
+lang41-k-ly	44381	769	KStem ly ending branch called by stem_word.
+lang41-k-ment	44374	762	KStem ment ending branch called by stem_word.
+lang41-k-nce	44371	759	KStem nce ending branch called by stem_word.
+lang41-k-ncy	44376	764	KStem ncy ending branch called by stem_word.
+lang41-k-ness	44372	760	KStem ness ending branch called by stem_word.
+lang41-k-out	44387-44388	774-778	Owned UTF16 or borrowed ASCII result.
+lang41-k-past	44366	754	Past tense.
+lang41-k-plural	44365	750	Plural forms.
+lang41-k-replace	44364	751-752	Suffix rewrite.
+lang41-k-test	44391-44395		Dictionary, internal state, keyword and stale character checks.
+lang41-k-write	44355-44358	2623,2633,2635,2640-2645	Word length and ASCII mutation helpers.
+lang41-lv	45520-45522	1497-1500	Latvian affix, vowel tests and unpalatalization.
+lang41-nl-chain	45547-45548	2032-2033	Override before stemming and separate normalization.
+lang41-nl-dict	45543	2028-2030	Default override words used by analyzer constructors.
+lang41-nl-init	45544-45546	2027-2031	Stopwords, exclusions and optional built override dictionary.
+lang41-no-light	45550-45552	2046-2047	Light endings under dialect flags.
+lang41-no-min	45553-45555	2054-2055	Minimal endings under dialect flags.
+lang41-no-norm	45556-45557	2056-2057	Norwegian normalization stream.
+lang41-no-option	45549	2046,2054	Bokmaal and Nynorsk option validation.
+lang41-pt-apply	45561	2225-2226	Step guards and matching rule application.
+lang41-pt-full	45565-45566	2217	Named step lookup from lazy Portuguese rule map and full sequence.
+lang41-pt-light	45558,45568-45570	2203-2205	Light suffix and feminine normalization.
+lang41-pt-min	45567	2211	Plural step only.
+lang41-pt-parse	45562-45564	2227-2232	Runtime RSLP regex parser and UTF16 literals.
+lang41-pt-rule	45559-45560	2218-2224	Unified rule, set or suffix exceptions, replacement.
+lang41-ro	45571	2264	Romanian character normalization.
+lang41-ru	45572-45575	2276-2278	Light case cuts and normalization.
+lang41-shared-exclude	45529	1732-1733,2032	Optional set marker.
+lang41-shared-filter	45523-45527	8,15,574,583,875	Generic UTF16 driver with optional keyword gate, truncation and writeback. Representative normalization and stem filter callers.
+lang41-shared-lower	45535	80,600	JDK full string lowercase helper handling contextual sigma and unpaired units.
+lang41-shared-set-comment	45533	9869-9872	Comment-aware stop sets.
+lang41-shared-set-copy	45534	9730	Copy set retaining case policy.
+lang41-shared-set-plain	45532	9865-9868	Plain stop sets.
+lang41-shared-set-snow	45531	9873-9876	Snowball stop sets.
+lang41-shared-snow	45530	2343-2344	Snowball filter selection by name.
+lang41-shared-stop	45528	2032	Standard tokenizer lower and stop prefix used by Dutch.
+lang41-shared-tests	45537-45542		String casing and mock stemmer writeback checks.
+lang41-shared-upper	45536		JDK untailored full uppercase dependency helper. Lucene caller unresolved.
+lang41-sigma-class	45458-45473	80,600	JDK casing dependency for German and Brazilian term lowercasing. Word boundary and cased character classes.
+lang41-sigma-final	45481-45484	80,600	Construct boundaries and decide final sigma for String lowercase callers.
+lang41-sigma-rules	45474-45480	80,600	JDK dependency emulation, scanner over word, number, tail and ignored units.
+lang41-sigma-test	45485-45486		Sigma word boundary examples.
+lang41-sr-basic	45576-45577	2357	Transliterate to simplified Latin.
+lang41-sr-regular	45578	2363	Regular Latin transliteration.
+lang41-sv-light	45579-45580	2375	Light suffix groups.
+lang41-sv-min	45581	2381	Minimal Swedish cuts.
+lang41-te-norm	45582	2490	Telugu unit normalization.
+lang41-te-stem	45583	2496	Generated suffix groups interpreted at runtime.
+lang41-th-breaker	45618-45620	2545-2546	Word breaker interface for sentence text, current and next boundary vs BreakIterator.
+lang41-th-buffer	45649-45652	2504,2507-2508	Reader setup, refill and shift.
+lang41-th-chain	45636-45637	2500-2501	Version-gated digit, normalization and repeat handling.
+lang41-th-char-class	45647-45648	2509-2511	Diacritic and tone predicates. Above or below vowel shared with normalizer.
+lang41-th-config	45624,45632-45635	2497-2499	Versioned stop set, copies and chain selection. Java target 10.6.
+lang41-th-init	45638-45639	2502-2503	Thai char filter for analysis and normalization.
+lang41-th-install	45621-45622,45630		Host and JVM provider registration and JVM-specific constructor.
+lang41-th-label	45625		Segmenter debug offsets.
+lang41-th-marks	45640-45645	2523-2528	Mark classes, dangling detection and deduplication eligibility.
+lang41-th-new	45623,45629,45631	2537,2543	Installed breaker required vs DBBI probe. Custom dictionary and buffer paths open.
+lang41-th-norm	45646	2522	Zero-width stripping and mark rewrite sequence.
+lang41-th-read	45653-45659	2505-2506	Drop, queued output and corrected offsets during filtered read.
+lang41-th-repeat	45660-45663	2529-2533	Repeat state, capacity, Maiyamok recognition and reset.
+lang41-th-sentence	45626	2545	Set sentence range and breaker text.
+lang41-th-tests	45664-45666		Breaker availability, boundary and chain checks.
+lang41-th-word	45627-45628	2546	UTF16 boundary walk and letter or digit gate.
+lang41-tr-apostrophe	45667	2552	Truncate at apostrophe.
+lang41-tr-case	45668-45670	2563-2565	Code point and combining dot tests for Turkish lowercase.
 lazy33-config	65150-65154		lazy_doc_values:36–88 buffered column coverage, skip indexes and keyword access for concurrent_writer/live/version_buffer/columns:77.
 lazy33-encode	65155		lazy_doc_values:92–137 encode a single buffered field to DV group bytes on request.
 lc7-check	53889	25156	13–16 check compressible high bits.
@@ -1767,6 +2305,59 @@ mfst-empty	54094-54095	8621,8635	fst_term_outputs:33–51 no bytes and empty sta
 mfst-error	54166		memory/mod:110 Rust corruption helper.
 mfst-format	54167-54169	8617-8620	memory/mod:133–171 name, write via native posting callbacks and FST reader open. Java constructor and display context.
 mfst-wire	54099-54102	8632-8634	fst_term_outputs:86–end flags and inline or extended byte length with conditional frequency delta, read and skip.
+misc41-an-limit	46046-46049	1671-1674	Wrap each component with count limit.
+misc41-ascii	45946-45949	1528-1535	Fold and replay original when requested. Table coverage open.
+misc41-cap	45960-45965	1540-1543	Word casing, keep rules and limits.
+misc41-concat	46038-46045	1578-1583	Merge sources, shift positions and offsets, close.
+misc41-cond-link	45791-45802	1584-1588	One-time wrapper and Rust root access plumbing.
+misc41-cond-predicate	45789-45790,45811-45812	1589,1702-1703	Predicate and protected terms.
+misc41-cond-stream	45803-45810	1590-1594	Delegate transition, termination and reset.
+misc41-cond-tests	45813-45815		Stacking, additions and drops.
+misc41-count	45919-45921	1676-1679	Count cap and consume-all choice.
+misc41-date-config	45828-45833	1602-1603	Format and numeric field setup.
+misc41-date-fields	45843-45849	1604	Name, case, numeric and zone parsing behind Java library call.
+misc41-date-filter	45850-45855	1602-1604	Date predicate and forwarding.
+misc41-date-locale	45816-45827	1602-1603	Locale lookup, calendar and default patterns behind Java format dependency.
+misc41-date-match	45834-45842	1604	Date parsing and field consumption behind accept. Formatting utility scope open.
+misc41-date-tests	45856-45861		Zone, space, numeric and filter checks.
+misc41-dedup	45907-45909	1712-1714	Live vector of position terms vs Java duplicate set. Check wide stacks.
+misc41-empty	46033-46037	1621	Empty stream attribute surface.
+misc41-filter-tests	45895-45896		Boundary and membership checks.
+misc41-finger	45941-45945	1622-1627	Unique sort and emit single bounded fingerprint.
+misc41-fix	45936-45940	1631-1635	Clamp offsets including end state.
+misc41-flag	45893-45894	1616-1617	Exclude flagged terms.
+misc41-hyphen	45932-45935	1639-1642	Save and join hyphenated tokens.
+misc41-keep	45891-45892	1646-1647	Keep set membership.
+misc41-keyword	45897-45903	1652-1654,1696-1697,1732-1733	Set and pattern predicates and keyword assignment.
+misc41-keyword-tests	45916-45918		Marker, repeat, dedup and override probes.
+misc41-legacy-buffer	46022-46023,46028-46029	1775-1778,1783-1784	Buffer, position and part generation.
+misc41-legacy-init	46019-46021	1771-1772,1789	Legacy flags and table.
+misc41-legacy-join	46017-46018,46024-46027,46030	1779-1782,1790-1794	Concatenation and flush.
+misc41-legacy-stream	46031-46032	1773-1774	Legacy emission and reset.
+misc41-length	45886-45890	1547-1548,1666-1667	UTF16 length and code point bounds.
+misc41-limit-tests	45927-45928		Exhaustion and limits.
+misc41-offset	45922-45923	1683-1685	Start offset cap, distinct highlight class.
+misc41-override	45910-45913	1736-1742	Map lookup and builder vs FST reader.
+misc41-per-field	46050-46052	1698-1700	Delegate selection by field.
+misc41-position	45924-45926	1689-1692	Accumulated position cap.
+misc41-repeat	45904-45906	1660-1662	Capture and replay keyword state.
+misc41-scandi-fold	45966-45968	1718-1719	Scandinavian folding.
+misc41-scandi-normal	45969-45973	1724-1725,1730-1731	Normalizer flags and token transformation.
+misc41-state-tests	45950-45953		Stateful stream checks.
+misc41-stem	45914-45915	1734-1735	Apply override to unmarked terms.
+misc41-syn	45929-45931	1763-1767	Type synonym prefix, exclusion, flags and replay.
+misc41-term-tests	45978-45982		Term transforms and frequency checks.
+misc41-tf	45974-45977	1610-1612	Delimiter and integer frequency parsing.
+misc41-trim	45954-45955	1748-1749	Trim token boundaries.
+misc41-truncate	45956-45959	1754-1758	Code units vs code point limits.
+misc41-wd-buffer	46004-46005,46011	1804,1807-1811	Capture, buffer and order parts.
+misc41-wd-init	46001-46003	1802-1803,1816	Graph flags, protected words and table.
+misc41-wd-iter	45990-45991,45993-45999	1831,1833-1839	Bounds, possessives and word boundaries.
+misc41-wd-join	46000,46006-46010	1812-1815,1817-1821	Generate and concatenate by type and flush.
+misc41-wd-stream	46012-46013	1805-1806	Graph emission and reset.
+misc41-wd-tests	46014-46016		Type, flags and offset checks.
+misc41-wd-type	45983-45989,45992	1840-1845	Character table, type predicates and fallback.
+misc41-wrapper-tests	46053-46061		Lifecycle and delegation probes.
 moflush-cfs	66821-66822	15313-15316	144-150 underlying compound settings access versus FilterMergePolicy getters and setters.
 moflush-delegate	66810-66814	15306-15309,15320	58-94 unwrap and ordinary, forced, delete and reader merge calls inherited in Java.
 moflush-deletes	66819-66820	15318-15319	136-142 fully deleted segment retention and deletes to merge delegation.
@@ -2725,6 +3316,13 @@ rx32-values-tests	79526-79528		R:498 empty_values_have_no_documents. Rust emptie
 rx32-walk	80160-80163		R:979 for_each_word_in. Callback over dense or sparse ranks, word masks and borrowed slices.
 seg38-eligibility	80886-80887	14581,19343,21306	Generation check and recursive compound eligibility with Boolean width cutoff.
 seg38-test	80888		Wide compound admission regression.
+seg41-base	47636-47643	2656-2659	UTF16 buffer, offset correction and shared attribute access.
+seg41-build	47648-47649	2656-2659	Iterator setup. Fixed 1024 vs configurable capacity.
+seg41-hooks	47655-47657,47659-47663	2661-2662	Reader handoff, attributes, reset and final offsets.
+seg41-segment	47644-47646,47650	2661,2668-2669	Sentence and word callbacks plus reset.
+seg41-step	47653,47658	2660,2667	Sentence dispatch and word advance.
+seg41-stream-tests	47664-47669		Test segmenter, window and lifecycle checks.
+seg41-window	47647,47651-47652,47654	2663-2666	Read, retain tail and find safe cut. Compare Thai override separately.
 segopts-flags	55546-55548	15108-15110	38–56 derive prox and payload or offset options from whole segment vs FieldInfos:262–274 stored flags. No direct option composer.
 segopts-lookup	55545	15121	33–35 delegates numeric FieldInfos lookup. Java 341 checks negative. Segment state constructors distinct.
 segopts-probes	55549-55550		77–128 local segment flag probes.
@@ -3357,6 +3955,89 @@ tmpmerge-resolve	66862	17908,17918	293-306 overrides take precedence then resolv
 tmpmerge-thresholds	66844-66851	17889-17896	153-212 min and max thresholds, exponential switch and compaction ratio.
 tmpmerge-time-config	66840-66843	17885-17888	123-150 temporal field and base time validation and access.
 tmpmerge-units	66875	17909-17910	655-675 infer time units from max value and convert range to milliseconds.
+tok41-analyzer-tests	44246-44247		Tokenize and normalize probes.
+tok41-boost	44029-44030	57-58	Delimited boost extraction.
+tok41-boost-tests	44031		Boost probes.
+tok41-case-stream	44251-44252	9645-9646	Fold current term.
+tok41-case-table	44248-44250	24192	Binary search and scalar conversion.
+tok41-case-tests	44253-44260		Folding table and token checks.
+tok41-common	44165-44170	265-270	Neighbor state, common terms and stacked bigrams.
+tok41-common-query	44171-44177	276-279	Unstack grams and suppress covered tokens.
+tok41-common-tests	44178-44179		Index and query probes.
+tok41-concat-aut	45775-45777	1559-1563	Byte or Unicode automaton, escaping and separator replacement.
+tok41-concat-init	45772-45774	1552-1554	Separator and expansion settings.
+tok41-concat-stream	45778-45785	1555-1558,1564-1568	Attribute view, iteration and lifecycle. Bytes attribute operations open.
+tok41-concat-tests	45786-45788		Path and separator checks.
+tok41-core-tests	44277-44281		Character and type checks.
+tok41-digit	44267-44271	408-409	Decimal folding.
+tok41-edge-filter	46284-46287	1994-1998	Prefix grams and preserve-original lifecycle.
+tok41-entries	46960-46962	2434,2436-2437	Serialized entries adapter feeds builder.
+tok41-entries-tests	46963-46964		Serialized rule round trip.
+tok41-fixed-emit	46478-46480	2281-2283	Graph emission and reset.
+tok41-fixed-init	46472-46473,46476-46477	2279-2280	Fixed sizes and graph input.
+tok41-fixed-version	46474-46475	2281	Version-selected skipped increments. Verify factory settings.
+tok41-flat-nodes	44282-44287	414-418	Node reset, removal and rolling buffers.
+tok41-flat-release	44288-44292	419-420,422,425	Lookahead, release and hole recovery.
+tok41-flat-stream	44293-44297	421,423-424	Forward input and manage exhaustion.
+tok41-flat-tests	44298-44299		Flatten and early end checks.
+tok41-gram-filter	46280-46283	2007-2011	Sliding grams and final state.
+tok41-gram-state	46276-46279	1994-1996,2007-2009	Shared count, state and original retention.
+tok41-gram-tests	46288-46290		Tokenizer and filter checks.
+tok41-graph-build	44871,44878	25530,25539	Build and determinize with token snapshots.
+tok41-graph-cuts	44876-44877	25538,25540	Articulation point search and depth limits.
+tok41-graph-paths	44874-44875	25534-25537	Eager Vec and cloned attributes vs demand iterator. EX160 and EX175 callers.
+tok41-graph-sides	44872-44873	25531-25533	Outgoing transitions and terms by state.
+tok41-graph-stream	44879-44884	25528-25529	Path token access and replay.
+tok41-graph-tests	44885-44894		Synthetic stream, paths, holes and depth checks.
+tok41-legacy-match	46987-46988	2396-2397	Parse and stack replacements.
+tok41-legacy-pending	46977-46982	2387-2393	Pending inputs, output queue and offsets.
+tok41-legacy-ring	46983-46986	2394-2395,2398-2399	Ring initialization and capture.
+tok41-legacy-stream	46989-46990	2400-2401	Emit and reset.
+tok41-legacy-tests	46991-46993		Stacking and end flush probes.
+tok41-map-build	47026	2437	Build output structures and deduplicate per entry.
+tok41-map-builder	47020-47025	2430-2436	Join, word counts and rule insertion. Hole checks open.
+tok41-map-export	47018-47019		Recursive enumeration of trie entries.
+tok41-map-parse	47027-47029	2438-2440	Analyzer validation and line splitting.
+tok41-map-tests	47030-47035		Ordering, deduplication, trie walks and parsing.
+tok41-map-trie	47012-47017	2429,2437	Trie traversal and word ords vs FST and output storage.
+tok41-ngram-end	46271-46272	2022-2023	Offset termination and reset.
+tok41-ngram-hooks	46267-46269,46273-46275	2017,2023	Attributes and reader lifecycle around reset. Conditional hook separate.
+tok41-ngram-init	46259,46261-46264	1999-2000,2012-2017,2021	Edge mode and predicate share bounds.
+tok41-ngram-loop	46260,46265-46266,46270	2018-2020	Code point buffer, last non-token and consumption.
+tok41-payload-codec	46388-46391	2175-2181	Float and integer byte packing.
+tok41-payload-delim	46396-46397	2157-2158	Delimiter split and payload.
+tok41-payload-interface	46392,46395	2156,2164-2166,2173-2174	Slice trait and identity bytes vs char spans and charset.
+tok41-payload-number	46386-46387,46393-46394	2163,2167	UTF16 slices to numeric encoders. Check grammar and allocation.
+tok41-payload-numeric	46398-46399	2168-2169	Type-gated constant payload.
+tok41-payload-offset	46402-46403	2182-2183	Start and end offsets.
+tok41-payload-tests	46404-46406		Encoder and filter probes.
+tok41-payload-type	46400-46401	2187-2188	Token type encoding.
+tok41-sequence	46451-46454,46458	2317-2322	Shingle size and restart.
+tok41-shingle-emit	46469-46471	2312,2314,2316	Build terms and restore final state.
+tok41-shingle-init	46456,46459-46465	2301-2311	Sizes, unigram policy, type, separator and filler.
+tok41-shingle-tests	46486-46491		Gap, increment and wrapper checks.
+tok41-simple	44240-44241	452-454	Letter tokenizer, lowercasing and normalization.
+tok41-solr-parse	46965-46969	2382-2384,2437	Analyze rule sides, expansion and build.
+tok41-solr-split	46970-46972	2384-2386	Escapes, delimiters and trim.
+tok41-solr-tests	46973-46976		Escapes and malformed rule probes.
+tok41-stop	44242-44245	455-459	Stop set and chain. Resource overloads open.
+tok41-syn-buffer	46999,47001	2414,2416	Buffer and release graph alternatives.
+tok41-syn-look	46994,46996-46998,47003	2410-2412,2417,2419-2420	Capture state and lookahead counters.
+tok41-syn-match	46995,47000,47002	2415	Walk terms and recover text for longest match.
+tok41-syn-stream	47004-47005	2413,2418	Increment and reset.
+tok41-syn-tests	47006-47011		Multiword paths, replay, casing and originals.
+tok41-type	44272-44276	466-468	Type predicate and filtering lifecycle.
+tok41-unicode	44239	474-475	Unicode whitespace.
+tok41-upper	44261-44266	480-481	Term character mapping and uppercase stream.
+tok41-walk-init	44910,44914-44915	9776,9780,9783	Graph setup, trailing positions and cached token count.
+tok41-walk-path	44911-44913,44916-44917	9777-9779,9790-9791	Base, graph and path steps with state transfer.
+tok41-walk-pool	44918-44922	9784-9789,9792	Recycle cached tokens, follow position length and stack.
+tok41-walk-stream	44923-44927	9781-9782	Input forwarding and reset or end.
+tok41-window	46455,46457,46466-46468	2313,2315,2323	Attribute capture, spare pooling, fillers and sliding.
+tok41-wn-parse	47036-47040	2437,2441-2444	UTF16 slicing, synset accumulation and expansion.
+tok41-wn-tests	47041-47043		Synset and error checks.
+tok41-wrapper	46481-46485	2287-2292,2299-2300	Delegate reuse and wrapped components.
+tok41-ws	44236-44238	486-488	Length and whitespace components.
 try-delete	65813-65814	15745,15748-15749,16925	try_modify:70–141 resolve target, track hard deletes, drop full segment and assign sequence vs Java reader pool mutation.
 try-dv	65820-65821	15746,15748,15758,16920	try_modify:292–369 validate DV updates and stage by leaf doc vs IndexWriter:1734–1798.
 try-dv-write	65822	16973	try_modify:373–397 route pending updates to field update generation vs ReadersAndUpdates:883.

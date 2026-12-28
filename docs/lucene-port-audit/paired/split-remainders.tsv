@@ -1,4 +1,83 @@
 file	unresolved	prior_unresolved	functions
+R23e380f55f			base41-analyze-all,base41-analyze-each,base41-analyzer-api,base41-analyzer-chain,base41-analyzer-close,base41-analyzer-gap,base41-analyzer-new,base41-analyzer-normal,base41-analyzer-reader,base41-analyzer-shared,base41-analyzer-text,base41-builtin-chain,base41-builtin-normal,base41-chain-edit,base41-components,base41-delegate,base41-gap-builder,base41-keyword,base41-lease-life,base41-lease-release,base41-lease-route,base41-normal-input,base41-normal-life,base41-pool-get,base41-pool-put,base41-pool-slots,base41-reader-feed,base41-standard,base41-wrapper-chain,base41-wrapper-gaps,base41-wrapper-hooks,base41-wrapper-reader
+Rb741952030			base41-attr-api,base41-attr-binary,base41-attr-boost,base41-attr-cast,base41-attr-clear,base41-attr-clone,base41-attr-copy,base41-attr-custom,base41-attr-dyn,base41-attr-end,base41-attr-eq,base41-attr-flags,base41-attr-float,base41-attr-format,base41-attr-frequency,base41-attr-init,base41-attr-keyword,base41-attr-length,base41-attr-name,base41-attr-offset,base41-attr-payload,base41-attr-position,base41-attr-reflect,base41-attr-restore,base41-attr-sentence,base41-attr-slot,base41-attr-snapshot,base41-attr-spare,base41-attr-strict,base41-attr-term,base41-attr-type
+R850b967d5b			tok41-boost,tok41-boost-tests
+R5483913935			tok41-common,tok41-common-query,tok41-common-tests
+R895568d997			tok41-analyzer-tests,tok41-simple,tok41-stop,tok41-unicode,tok41-ws
+R815dcce0e6			tok41-case-stream,tok41-case-table,tok41-case-tests
+R254e12f7f5			tok41-core-tests,tok41-digit,tok41-type,tok41-upper
+R9167b2ff73			tok41-flat-nodes,tok41-flat-release,tok41-flat-stream,tok41-flat-tests
+R8b2543f232			lang41-k-access,lang41-k-al,lang41-k-aspect,lang41-k-ble,lang41-k-buffer,lang41-k-char,lang41-k-dict,lang41-k-driver,lang41-k-ending,lang41-k-er-or,lang41-k-filter,lang41-k-ic,lang41-k-init,lang41-k-ion,lang41-k-ism,lang41-k-ity,lang41-k-ive,lang41-k-ize,lang41-k-lookup,lang41-k-ly,lang41-k-ment,lang41-k-nce,lang41-k-ncy,lang41-k-ness,lang41-k-out,lang41-k-past,lang41-k-plural,lang41-k-replace,lang41-k-test,lang41-k-write
+R930ee6c3dc			lang41-en-chain,lang41-en-config,lang41-en-min,lang41-en-porter,lang41-en-poss,lang41-en-test
+Rd7f8c4c940			fac41-arg-bool,fac41-arg-char,fac41-arg-check,fac41-arg-enum,fac41-arg-files,fac41-arg-float,fac41-arg-get,fac41-arg-hash,fac41-arg-int,fac41-arg-map,fac41-arg-optional,fac41-arg-put,fac41-arg-regex,fac41-arg-required,fac41-arg-set,fac41-unknown
+R92a75ee85d			fac41-cjk-char-args,fac41-cjk-char-create,fac41-cjk-char-normalize,fac41-escaped,fac41-html-args,fac41-html-create,fac41-mapping,fac41-mapping-create,fac41-mapping-load,fac41-mapping-normalize,fac41-pattern-char-args,fac41-pattern-char-create,fac41-pattern-char-normalize,fac41-persian-char-args,fac41-persian-char-create,fac41-persian-char-normalize,fac41-test-char,fac41-thai-char-args,fac41-thai-char-create,fac41-thai-char-normalize
+R1cba695d54			fac41-predicate-base,fac41-predicate-inform,fac41-predicate-stream,fac41-predicate-wire,fac41-protected-base,fac41-protected-data,fac41-protected-load,fac41-protected-nested,fac41-protected-stream,fac41-protected-wire,fac41-when-delegate,fac41-when-predicate,fac41-when-root,fac41-when-wire
+R678b809fac			fac41-custom-adapter,fac41-custom-build,fac41-custom-builder,fac41-custom-char-filters,fac41-custom-components,fac41-custom-end,fac41-custom-gaps,fac41-custom-inner,fac41-custom-introspect,fac41-custom-normalize,fac41-custom-options,fac41-custom-params,fac41-custom-reader,fac41-custom-reader-norm,fac41-custom-term,fac41-custom-token-filters,fac41-custom-tokenizer,fac41-custom-when
+R2a83fa1e22			fac41-indo-args,fac41-indo-create,fac41-no-light-args,fac41-no-light-create,fac41-no-min-args,fac41-no-min-create,fac41-serbian-args,fac41-serbian-create,fac41-serbian-normalize,fac41-variant
+R8d079eaab1			fac41-ascii-args,fac41-ascii-create,fac41-ascii-normalize,fac41-bigram-args,fac41-bigram-create,fac41-boost-args,fac41-boost-create,fac41-capital-args,fac41-capital-create,fac41-capture-args,fac41-capture-create,fac41-codepoint-args,fac41-codepoint-create,fac41-concat-args,fac41-concat-create,fac41-date-args,fac41-date-create,fac41-fingerprint-args,fac41-fingerprint-create,fac41-fixed-args,fac41-fixed-create,fac41-flag-args,fac41-flag-create,fac41-grams-args,fac41-grams-create,fac41-length-args,fac41-length-create,fac41-limit-args,fac41-limit-create,fac41-locale,fac41-minhash-args,fac41-minhash-create,fac41-misc-base,fac41-numeric-args,fac41-numeric-create,fac41-replace-args,fac41-replace-create,fac41-shingle-args,fac41-shingle-create,fac41-tf-args,fac41-tf-create,fac41-truncate-args,fac41-truncate-create,fac41-type-args,fac41-type-create
+R649a342617			fac41-compound-args,fac41-compound-check,fac41-delimiter-args,fac41-delimiter-build,fac41-delimiter-load,fac41-delimiter-rule,fac41-dict-args,fac41-dict-create,fac41-dict-load,fac41-elision-args,fac41-elision-build,fac41-elision-load,fac41-elision-normalize,fac41-hunspell-args,fac41-hunspell-create,fac41-hunspell-load,fac41-hyphen-args,fac41-hyphen-create,fac41-hyphen-load,fac41-java-split,fac41-keyword-build,fac41-keyword-get,fac41-keyword-load,fac41-keyword-mark,fac41-override-args,fac41-override-build,fac41-override-get,fac41-override-load,fac41-payload-args,fac41-payload-build,fac41-payload-load,fac41-snow-args,fac41-snow-build,fac41-snow-load,fac41-syn-args,fac41-syn-aware,fac41-syn-build,fac41-syn-components,fac41-syn-load,fac41-syn-tokenizer,fac41-test-hunspell,fac41-type-args-list,fac41-type-build,fac41-type-load,fac41-typing-args,fac41-typing-build,fac41-typing-load,fac41-uninformed,fac41-word-config,fac41-word-create,fac41-word-default,fac41-word-get,fac41-word-load
+R35b046ee04			fac41-loader-api,fac41-loader-cp,fac41-loader-decode,fac41-loader-exact,fac41-loader-fs,fac41-loader-fs-read,fac41-loader-lines,fac41-loader-map,fac41-loader-snow,fac41-loader-vendored,fac41-loader-words,fac41-test-loader
+R0de0df91ed			fac41-aware,fac41-base,fac41-base-trait,fac41-class,fac41-convert,fac41-digit,fac41-downcast,fac41-errors,fac41-reader,fac41-reader-normalize,fac41-test-base,fac41-token-filter,fac41-token-normalize,fac41-tokenizer,fac41-version
+Rf539a02c9e			fac41-spi-add,fac41-spi-analyzer,fac41-spi-class,fac41-spi-constructor,fac41-spi-entry,fac41-spi-list,fac41-spi-lock,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg,fac41-test-spi
+Rdf97f2bfeb			fac41-classic-args,fac41-classic-create,fac41-edge-tokenizer-args,fac41-edge-tokenizer-create,fac41-email-args,fac41-email-create,fac41-gram-tokenizer-args,fac41-gram-tokenizer-create,fac41-keyword-args,fac41-keyword-create,fac41-length-check,fac41-letter-args,fac41-letter-create,fac41-path-args,fac41-path-create,fac41-pattern-args,fac41-pattern-create,fac41-simple-args,fac41-simple-create,fac41-simple-dfa,fac41-split-args,fac41-split-create,fac41-standard-args,fac41-standard-create,fac41-thai-args,fac41-thai-create,fac41-whitespace-args,fac41-whitespace-create,fac41-wiki-args,fac41-wiki-create
+R0f419093d1			fac41-xml-auto,fac41-xml-buffer,fac41-xml-errors,fac41-xml-name,fac41-xml-reader,fac41-xml-strict
+Rfc751afea5			tok41-graph-build,tok41-graph-cuts,tok41-graph-paths,tok41-graph-sides,tok41-graph-stream,tok41-graph-tests
+Red9187b426			tok41-walk-init,tok41-walk-path,tok41-walk-pool,tok41-walk-stream
+Raa570731c9			lang41-ar-norm,lang41-ar-prefix,lang41-ar-stem,lang41-ar-suffix
+R323786281d			lang41-bg
+R2d191c6b67			lang41-bn-norm,lang41-bn-stem
+Rf3139b0766			lang41-br-affix,lang41-br-ct,lang41-br-driver,lang41-br-filter,lang41-br-match,lang41-br-region,lang41-br-tail
+R33b7c315d4			lang41-ckb-norm,lang41-ckb-stem
+Rd27267e0b9			lang41-cz
+Rc5c8d3b5f6			lang41-de-chain,lang41-de-classic,lang41-de-config,lang41-de-filter,lang41-de-light,lang41-de-min,lang41-de-norm,lang41-de-post,lang41-de-sub,lang41-de-test
+Rb1e92c7bb9			lang41-el-chain,lang41-el-config,lang41-el-driver,lang41-el-lower,lang41-el-membership,lang41-el-rule0,lang41-el-rule1,lang41-el-rule10,lang41-el-rule11,lang41-el-rule12,lang41-el-rule13,lang41-el-rule14,lang41-el-rule15,lang41-el-rule16,lang41-el-rule17,lang41-el-rule18,lang41-el-rule19,lang41-el-rule2,lang41-el-rule20,lang41-el-rule21,lang41-el-rule22,lang41-el-rule3,lang41-el-rule4,lang41-el-rule5,lang41-el-rule6,lang41-el-rule7,lang41-el-rule8,lang41-el-rule9,lang41-el-test,lang41-el-vowels
+Rbb4309b470			lang41-es-fold,lang41-es-light,lang41-es-min,lang41-es-plural
+R5bfe0a6312			lang41-fa-char,lang41-fa-norm,lang41-fa-stem
+R90478a3fcc			lang41-fi-driver,lang41-fi-norm,lang41-fi-step
+Ra99c32a1e9			lang41-sigma-class,lang41-sigma-final,lang41-sigma-rules,lang41-sigma-test
+R0ad733b494			lang41-fr-light,lang41-fr-min
+Rb2f6a5009a			lang41-ga
+Rc6445d6280			lang41-gl-full,lang41-gl-min
+R1d489fda1d			lang41-hi-norm,lang41-hi-stem
+R71e36d9a35			lang41-hu-cut,lang41-hu-driver
+R6602bd1b03			lang41-id-affix,lang41-id-driver,lang41-id-particle
+R07885dd83b			lang41-indic-block,lang41-indic-compose
+R8d51c3fd6d			lang41-it
+R45e431f2c2			lang41-lv
+R27740f26d8			lang41-shared-exclude,lang41-shared-filter,lang41-shared-lower,lang41-shared-set-comment,lang41-shared-set-copy,lang41-shared-set-plain,lang41-shared-set-snow,lang41-shared-snow,lang41-shared-stop,lang41-shared-tests,lang41-shared-upper
+R7428ca7814			lang41-nl-chain,lang41-nl-dict,lang41-nl-init
+R9c803f49c3			lang41-no-light,lang41-no-min,lang41-no-norm,lang41-no-option
+Rc3bb828597			lang41-pt-apply,lang41-pt-full,lang41-pt-light,lang41-pt-min,lang41-pt-parse,lang41-pt-rule
+Refd1c4fe1f			lang41-ro
+Rfa8d8dc179			lang41-ru
+Ra373d3d030			lang41-sr-basic,lang41-sr-regular
+Re82b5e1554			lang41-sv-light,lang41-sv-min
+R9caaf0721e			lang41-te-norm,lang41-te-stem
+Rbe428e2911			lang41-th-breaker,lang41-th-buffer,lang41-th-chain,lang41-th-char-class,lang41-th-config,lang41-th-init,lang41-th-install,lang41-th-label,lang41-th-marks,lang41-th-new,lang41-th-norm,lang41-th-read,lang41-th-repeat,lang41-th-sentence,lang41-th-tests,lang41-th-word
+R14c5e9d46c			lang41-tr-apostrophe,lang41-tr-case
+R96dab0eaf8			base41-fold-kernel,base41-fold-vector,base41-gram-edge,base41-gram-emit,base41-gram-full,base41-gram-validate,base41-gram-vector,base41-lower-map,base41-lower-run,base41-lower-stream,base41-lower-vector,base41-porter-entry,base41-porter-finish,base41-porter-measure,base41-porter-replace,base41-porter-rules,base41-porter-start,base41-porter-units,base41-snowball,base41-stem-vector,base41-stop-defaults,base41-stop-stream,base41-stop-vector,base41-syn-multi,base41-syn-reverse,base41-syn-single,base41-tokenize,base41-utf16
+R0cb568c778			tok41-concat-aut,tok41-concat-init,tok41-concat-stream,tok41-concat-tests
+Ra422b11aa0			misc41-cond-link,misc41-cond-predicate,misc41-cond-stream,misc41-cond-tests
+R172671ca46			misc41-date-config,misc41-date-fields,misc41-date-filter,misc41-date-locale,misc41-date-match,misc41-date-tests
+R246791b39c			misc41-filter-tests,misc41-flag,misc41-keep,misc41-length
+R799a5a9992			misc41-dedup,misc41-keyword,misc41-keyword-tests,misc41-override,misc41-repeat,misc41-stem
+R0a5a4629d6			misc41-count,misc41-limit-tests,misc41-offset,misc41-position
+R8a0925bcc8			misc41-ascii,misc41-finger,misc41-fix,misc41-hyphen,misc41-state-tests,misc41-syn
+R1985f127fe			misc41-cap,misc41-scandi-fold,misc41-scandi-normal,misc41-term-tests,misc41-tf,misc41-trim,misc41-truncate
+R50561289eb			misc41-wd-buffer,misc41-wd-init,misc41-wd-iter,misc41-wd-join,misc41-wd-stream,misc41-wd-tests,misc41-wd-type
+R8ec90b3f22			misc41-legacy-buffer,misc41-legacy-init,misc41-legacy-join,misc41-legacy-stream
+R958915c319			misc41-an-limit,misc41-concat,misc41-empty,misc41-per-field,misc41-wrapper-tests
+Rbc20be48ef			tok41-edge-filter,tok41-gram-filter,tok41-gram-state,tok41-gram-tests,tok41-ngram-end,tok41-ngram-hooks,tok41-ngram-init,tok41-ngram-loop
+Rb7c0ade225			tok41-payload-codec,tok41-payload-delim,tok41-payload-interface,tok41-payload-number,tok41-payload-numeric,tok41-payload-offset,tok41-payload-tests,tok41-payload-type
+R8515c7b91d			tok41-fixed-emit,tok41-fixed-init,tok41-fixed-version,tok41-sequence,tok41-shingle-emit,tok41-shingle-init,tok41-shingle-tests,tok41-window,tok41-wrapper
+R416213d9dd			tok41-entries,tok41-entries-tests
+R6e784ca5fe			tok41-solr-parse,tok41-solr-split,tok41-solr-tests
+R6ded375691			tok41-legacy-match,tok41-legacy-pending,tok41-legacy-ring,tok41-legacy-stream,tok41-legacy-tests
+Rc8b188489f			tok41-syn-buffer,tok41-syn-look,tok41-syn-match,tok41-syn-stream,tok41-syn-tests
+Rb64ccc6ab0			tok41-map-build,tok41-map-builder,tok41-map-export,tok41-map-parse,tok41-map-tests,tok41-map-trie
+R59437d55b5			tok41-wn-parse,tok41-wn-tests
+R7bc7e2406c			base41-cache-fill,base41-cache-init,base41-cache-input,base41-cache-replay,base41-cache-tests,base41-consume,base41-filter-adapter,base41-filter-input,base41-filter-life,base41-filter-reset,base41-filter-step,base41-filter-tests,base41-predicate,base41-stream-api,base41-stream-box,base41-stream-conditional,base41-stream-life,base41-stream-route,base41-stream-tests,base41-tok-bind,base41-tok-input,base41-tok-offset,base41-tok-spare
+R2cf3e2c10e			seg41-base,seg41-build,seg41-hooks,seg41-segment,seg41-step,seg41-stream-tests,seg41-window
 R020ddb5f57			bitv-config,bitv-debug,bitv-open,bitv-ords,bitv-score,bitv-search,bitv-supply,bitv-target,bitv-write
 R35daee865c			gap-fixed-advance,gap-fixed-current,gap-fixed-field,gap-fixed-field-enum,gap-fixed-floor,gap-fixed-inspection,gap-fixed-monotonic,gap-fixed-open,gap-fixed-output,gap-fixed-prefix
 Re9c9b0e1ce			bterms-close,bterms-dir,bterms-errors,bterms-index,bterms-state,bterms-write
@@ -328,6 +407,352 @@ R15ba61c937			mem40-nrt-aligned,mem40-nrt-budget,mem40-nrt-close,mem40-nrt-creat
 R6cc827e795			lock40-limit-abort,lock40-limit-api,lock40-limit-bytes,lock40-limit-check,lock40-limit-meta,lock40-limit-numeric,lock40-limit-settings,lock40-limit-sleep,lock40-limit-start,lock40-limit-tests,lock40-limit-wrap
 R1777451f03			fs40-advice-auto,fs40-advice-config,fs40-advice-tests
 Ra3e685142b			fs40-fault-check,fs40-fault-log,fs40-fault-tests,fs40-fault-thread
+Jd71ba1969d	1-6		
+Jc3cdce9a9f	7		lang41-shared-filter
+Jfd8456e3c2	9-12		
+J15a9887c05			lang41-ar-norm
+Jebcd8a4801	14		lang41-shared-filter
+J1fadb8b728	16-18		
+Jd3ff6135fd			lang41-ar-prefix,lang41-ar-stem,lang41-ar-suffix
+Jbddce20d50	24-29		
+J7944341b17	30-31		
+Jc930a939e9	32-34		
+J66001c9a04			lang41-bg
+J952c5a84a8	38-43		
+J66461741f7	44-45		
+J4bf7debe86	46-49		
+Je1dc5fc582			lang41-bn-norm
+J93fb37b40c	51-52		
+J32f936f9fd	53-55		
+Jd77a66aeef			lang41-bn-stem
+J2894706a7f			tok41-boost
+J79dd16219d	60		fac41-boost-args,fac41-boost-create
+J3175240931	62-67		
+J89d5e84061			lang41-br-filter
+J66071546ca	70-72		
+J0d4c74be33	73,91		lang41-br-affix,lang41-br-ct,lang41-br-driver,lang41-br-match,lang41-br-region,lang41-br-tail,lang41-shared-lower,lang41-sigma-class,lang41-sigma-final,lang41-sigma-rules
+Jb4f294ace1	142		fac41-html-args,fac41-html-create
+Jd85d08d45a	149		fac41-escaped,fac41-mapping,fac41-mapping-create,fac41-mapping-load,fac41-mapping-normalize
+Jdd6a6edb2c	175		fac41-bigram-args,fac41-bigram-create
+J68d2f9d522	182		fac41-cjk-char-args,fac41-cjk-char-create,fac41-cjk-char-normalize
+J9d963886b8	188-191		
+Jc18e5a1167	192-197		
+J0ab01c5e32	198-199		
+J6aca6408af	200-203		
+J342cc6bf28			lang41-ckb-norm
+J3a5bea5578	205-206		
+Je9935cfd0e	207-209		
+Ja3fb99175f			lang41-ckb-stem
+J57486f5ef7	220-222		
+J83d487a174	233		fac41-classic-args,fac41-classic-create
+J1986a76ed9			tok41-common
+J549e4f75dc	272		fac41-word-config,fac41-word-create,fac41-word-default,fac41-word-get
+J487154bbcf			tok41-common-query
+Jdd01e27fb6	281		fac41-word-config,fac41-word-create
+J33ac6103ba	295		fac41-compound-args,fac41-compound-check,fac41-dict-args,fac41-dict-create,fac41-dict-load
+J1ed8687adb	307		fac41-compound-args,fac41-compound-check,fac41-hyphen-args,fac41-hyphen-create,fac41-hyphen-load,fac41-xml-auto,fac41-xml-buffer,fac41-xml-errors,fac41-xml-name,fac41-xml-reader,fac41-xml-strict
+J76c091938d	404-407		
+J67713cff60			tok41-digit
+J09d7b85c27	410-413		
+J2de85bc9e0			tok41-flat-nodes,tok41-flat-release,tok41-flat-stream
+Jac396572b1	426-428		
+J7d12b5e14d			base41-builtin-chain,base41-keyword
+Jff7d693517	438		fac41-keyword-args,fac41-keyword-create,fac41-length-check
+J0765901226	445		fac41-length-check,fac41-letter-args,fac41-letter-create
+J459dbfa5ca	447		
+Je38b6cf37b	448-451		
+Je580c4b04a			tok41-simple
+Je549484e01			tok41-stop
+J84165804f1	460		
+Jda51f82cf4	462		fac41-word-config,fac41-word-create,fac41-word-default,fac41-word-get
+J9ff3ceb24c			tok41-type
+J22b19bfd78	470		fac41-type-args-list,fac41-type-build,fac41-type-load,fac41-uninformed
+J67c492a8cb			tok41-unicode
+Jbac880ba13			tok41-upper
+J2d6bc7f8ca	482-485		
+J8aa2a86d2a			tok41-ws
+J4aae77a47d	495		fac41-length-check,fac41-whitespace-args,fac41-whitespace-create
+J4b6e20a334	530-531		fac41-custom-build,fac41-custom-builder,fac41-custom-char-filters,fac41-custom-components,fac41-custom-end,fac41-custom-gaps,fac41-custom-inner,fac41-custom-introspect,fac41-custom-normalize,fac41-custom-options,fac41-custom-params,fac41-custom-reader,fac41-custom-reader-norm,fac41-custom-term,fac41-custom-token-filters,fac41-custom-tokenizer,fac41-custom-when,fac41-downcast,fac41-predicate-base,fac41-predicate-stream,fac41-predicate-wire,fac41-when-predicate
+J46b9016d0c	546-551		
+J819373fb76	552-553		
+J78c0d9b27c	554-556		
+J6d6372808f			lang41-cz
+J49d1b0c40e			lang41-de-chain,lang41-de-config
+J3e1de5d313	573		lang41-shared-filter
+J34f50763a6	575-577		
+J2bfb399613			lang41-de-light
+J9cb8f76e59	582		lang41-shared-filter
+Jd478518d98	584-586		
+Jd31ac4aad6			lang41-de-min
+Jc6c487dbf9			lang41-de-norm
+Je062ec8d9e	590-593		
+Jc84c1b8d60	596		lang41-de-filter
+J098cfe9340	597-599		
+J7c1f1abf81			lang41-de-classic,lang41-de-post,lang41-de-sub,lang41-shared-lower,lang41-sigma-class,lang41-sigma-final,lang41-sigma-rules
+J51cb91acd4			lang41-el-chain,lang41-el-config
+J0b9a776054	612		lang41-el-lower
+J7026b9cd0a	615-618		
+Jd549797da4	619-620		
+J53aed9d3ef	621-623		
+J0c0bc22e15			lang41-el-driver,lang41-el-rule0,lang41-el-rule1,lang41-el-rule10,lang41-el-rule11,lang41-el-rule12,lang41-el-rule13,lang41-el-rule14,lang41-el-rule15,lang41-el-rule16,lang41-el-rule17,lang41-el-rule18,lang41-el-rule19,lang41-el-rule2,lang41-el-rule20,lang41-el-rule21,lang41-el-rule22,lang41-el-rule3,lang41-el-rule4,lang41-el-rule5,lang41-el-rule6,lang41-el-rule7,lang41-el-rule8,lang41-el-rule9,lang41-el-vowels
+Jfd2ebc1d89	668		fac41-email-args,fac41-email-create
+J665a4cb251	700,705-706		fac41-word-config,fac41-word-default,fac41-word-get,fac41-word-load
+J00c6c93e48			base41-stop-defaults,lang41-en-chain,lang41-en-config
+J79e8d9bf5a			lang41-en-min
+Jda95b5e80a	716-718		
+J5637a84851			lang41-en-min
+J3ffef94e87			lang41-en-poss
+J6e05ba7929	722-724		
+Jf070899408			lang41-k-filter
+J7d82db8c67	735-737		
+J57fcd175b5			lang41-k-al,lang41-k-aspect,lang41-k-ble,lang41-k-char,lang41-k-dict,lang41-k-driver,lang41-k-ending,lang41-k-er-or,lang41-k-ic,lang41-k-init,lang41-k-ion,lang41-k-ism,lang41-k-ity,lang41-k-ive,lang41-k-ize,lang41-k-lookup,lang41-k-ly,lang41-k-ment,lang41-k-nce,lang41-k-ncy,lang41-k-ness,lang41-k-out,lang41-k-past,lang41-k-plural,lang41-k-replace
+Ja97b288342			base41-stem-vector,lang41-en-porter
+J1ad9f74f0a	783-785		
+J668067a1d3	786-791		base41-porter-entry,base41-porter-finish,base41-porter-measure,base41-porter-replace,base41-porter-rules,base41-porter-start,base41-porter-units
+Je53ac9a7ba	812-817		
+J100848e7cb	818-819		
+Jd83d1617d7	820-822		
+Jd09d155f56			lang41-es-fold,lang41-es-light
+J77db3f02e9	824-825		
+J163f3d3937	826-828		
+J6199cd3d4b			lang41-es-fold,lang41-es-min
+J491ffff401	830-831		
+J663b4a9f27	832-834		
+J4073d4292b			lang41-es-fold,lang41-es-plural
+J167547076a	852-858		
+Jd3da6dc0f3			lang41-fa-char
+J9f8e8b91f4	864		fac41-persian-char-args,fac41-persian-char-create,fac41-persian-char-normalize
+Jd0db6a61b9	867-868		
+J97b993391f	869-872		
+J414fe2da7c			lang41-fa-norm
+Jcdf8d700a0	874		lang41-shared-filter
+J4eb6bc3a0e	876-878		
+Jdcc14c92eb			lang41-fa-stem
+J200e770656	882-887		
+Jc9134430b9	888-889		
+J8632171bb2	890-892		
+J02ac503bb3			lang41-fi-driver,lang41-fi-norm,lang41-fi-step
+J9e6f62ec7d	901-905		base41-stop-defaults
+J6bfb976035	906-907		
+Je7a7af0bb6	908-910		
+Jbf44cadce4			lang41-fr-light
+J1406db2f5e	913-914		
+J47710be212	915-917		
+Ja8a651c793			lang41-fr-min
+Je675290d97	919-924		
+Jbbc70fef4b	925		lang41-ga
+J2590612bc7	928-931		
+J969cfdf649	932-937		
+Jc1ec19e83e	938-939		
+J1cd94a358a	940-942		
+Je8a805581b			lang41-gl-min
+J06fd8d3f2f	944-945		
+Jab2b3837bf	946-948		
+J506619e5d1			lang41-gl-full
+J7422d388c5	950-955		
+J468ec34123	956-957		
+Jad0c9fa742	958-961		
+Jc7f12736b0			lang41-hi-norm
+Jaf2ef36174	963-964		
+Ja200c15cf8	965-967		
+J4a93dfd777			lang41-hi-stem
+J5c0f6b7261	969-974		
+J6d9a5124a9	975-976		
+Ja93961c72d	977-979		
+Jb934204569			lang41-hu-cut,lang41-hu-driver
+J6cd9ffad34	1224		fac41-hunspell-args,fac41-hunspell-create,fac41-hunspell-load,fac41-java-split,fac41-uninformed
+J190b5c8483	1438-1443		
+J7af2a4ce88	1444-1446		
+Jb7ff21976a	1448		fac41-indo-args,fac41-indo-create
+Jf600fdcae4			lang41-id-affix,lang41-id-driver,lang41-id-particle
+J0828981025	1458-1459		
+Jc3f47b30dc	1460-1463		
+Jf1e04540b8			lang41-indic-block,lang41-indic-compose
+Jf1997be0f9	1468-1473		
+Jcfd5f3048c	1474-1475		
+J2a05e1ef94	1476-1478		
+Jd68ad34581			lang41-it
+J859d7ae607	1486-1491		
+J19f15411c2	1492-1493		
+J375f3d2485	1494-1496		
+J4b2a1db642			lang41-lv
+J3e09a96029	1526		fac41-minhash-args,fac41-minhash-create
+J4d5c61ee2e			base41-fold-kernel,base41-fold-vector,misc41-ascii
+J740cd54779	1537		fac41-ascii-args,fac41-ascii-create,fac41-ascii-normalize
+J840538bab9			misc41-cap
+Jb4a29b56d3	1545		fac41-capital-args,fac41-capital-create
+J267f8e389c			misc41-length
+J96dbbcb101	1550		fac41-codepoint-args,fac41-codepoint-create
+J0f28cc0a02	1569-1573		tok41-concat-aut,tok41-concat-init,tok41-concat-stream
+J4f24324c7a	1575		fac41-concat-args,fac41-concat-create
+Jb3de10150e			misc41-concat
+Jac3adbd15d			base41-stream-conditional,misc41-cond-link,misc41-cond-predicate,misc41-cond-stream
+Jf7d1ee6fad	1596,1600		fac41-predicate-inform,fac41-predicate-wire,fac41-protected-base,fac41-protected-load,fac41-protected-stream,fac41-protected-wire,fac41-when-delegate,fac41-when-root,fac41-when-wire
+Jd5299e20ea			misc41-date-config,misc41-date-fields,misc41-date-filter,misc41-date-locale,misc41-date-match
+Ja2b544eab6	1606		fac41-date-args,fac41-date-create,fac41-locale
+Jc6c647cebb			misc41-tf
+J17318e69c8	1614		fac41-tf-args,fac41-tf-create
+J83e08f1099			misc41-flag
+J624a35da18	1619		fac41-flag-args,fac41-flag-create
+J697c9c57e7			misc41-empty
+J784ee037f0			misc41-finger
+Jfabdddc20e	1629		fac41-fingerprint-args,fac41-fingerprint-create
+J2601fe87ce			misc41-fix
+J63e1ba5e69	1636-1638		
+J0c612d5a2e			misc41-hyphen
+Jeae7f76227	1643-1645		
+J429da40083			misc41-keep
+Jc41c6d425a	1649		fac41-word-config,fac41-word-create,fac41-word-default
+J0c77eb18a2			misc41-keyword
+Jf777cbe1fc	1656		fac41-keyword-build,fac41-keyword-get,fac41-keyword-load,fac41-keyword-mark
+J6b72f1ff6c			misc41-repeat
+J08f55fe5a7	1663-1665		
+J37c80057b1			misc41-length
+J800827e73f	1669		fac41-length-args,fac41-length-create
+J966b9e796a	1675		misc41-an-limit
+Jb0d6901ada			misc41-count
+J9e3f1844f1	1681		fac41-limit-args,fac41-limit-create
+J19303ea423			misc41-offset
+Jcceef2b049	1687		fac41-limit-args,fac41-limit-create
+Jbf608dd501			misc41-position
+J66c7277893	1694		fac41-limit-args,fac41-limit-create
+Jd5c7472bd9			misc41-keyword
+J0343e9609c	1701		misc41-per-field
+J82ab7a54ff			misc41-cond-predicate
+Jae219eaa34	1705		fac41-protected-base,fac41-protected-data,fac41-protected-load,fac41-protected-nested,fac41-protected-stream,fac41-protected-wire,fac41-when-predicate
+J788054d2d4			misc41-dedup
+Jda1f77776c	1715-1717		
+J9a577b2f4b			misc41-scandi-fold
+Jea7df5916b	1720-1723		
+J19186ada6a			misc41-scandi-normal
+J79fff58bc6	1726-1729		
+Jb79198d35f			misc41-scandi-normal
+J111b983c8c			lang41-shared-exclude,misc41-keyword
+Jb94bf4911d			misc41-override,misc41-stem
+J0d3f4f1717	1744		fac41-override-args,fac41-override-build,fac41-override-get,fac41-override-load
+Jf75e53d32e			misc41-trim
+Jdccfb4f3a5	1750-1753		
+J095de08f1c			misc41-truncate
+J7ed8e71e75	1761		fac41-truncate-args,fac41-truncate-create,fac41-unknown
+J046700ee39			misc41-syn
+J79683bfa63	1769		fac41-type-args,fac41-type-create
+J6162b87159	1785-1788		misc41-legacy-buffer,misc41-legacy-init,misc41-legacy-join,misc41-legacy-stream
+J473160794c	1796		fac41-delimiter-args,fac41-delimiter-build,fac41-delimiter-load,fac41-delimiter-rule,fac41-escaped
+J770dd3437b	1822-1823		misc41-wd-buffer,misc41-wd-init,misc41-wd-join,misc41-wd-stream
+J22663afbd4	1825		fac41-delimiter-args,fac41-delimiter-build,fac41-delimiter-load,fac41-delimiter-rule,fac41-escaped
+J294b0c5a40	1832		misc41-wd-iter,misc41-wd-type
+J3c23047f8f	1992		fac41-grams-args,fac41-grams-create
+J86e2977d7f			base41-gram-edge,base41-gram-emit,base41-gram-validate,base41-gram-vector,tok41-edge-filter,tok41-gram-state
+J8c387148ba			tok41-ngram-init
+J3410a7e6ea	2002		fac41-edge-tokenizer-args,fac41-edge-tokenizer-create
+Jabbd13dc2c	2005		fac41-grams-args,fac41-grams-create
+Jef7cad107c			base41-gram-emit,base41-gram-full,base41-gram-validate,base41-gram-vector,tok41-gram-filter,tok41-gram-state
+J5949be7f24			tok41-ngram-end,tok41-ngram-hooks,tok41-ngram-init,tok41-ngram-loop
+J2abd424950	2025		fac41-gram-tokenizer-args,fac41-gram-tokenizer-create
+Jdc948cf158			lang41-nl-chain,lang41-nl-dict,lang41-nl-init,lang41-shared-exclude,lang41-shared-stop
+J138cb97eec	2034-2039		
+J7856e0b4b7	2040-2042		
+J835bc67123	2044		fac41-no-light-args,fac41-no-light-create,fac41-variant
+J9f47f2baf3			lang41-no-light,lang41-no-option
+J65b8d7ed38	2048-2050		
+J950e12a54e	2052		fac41-no-min-args,fac41-no-min-create,fac41-variant
+J9bab65e093			lang41-no-min,lang41-no-option
+J956ef50d01			lang41-no-norm
+J5a29f2e130	2058-2061		
+Jb80089234f	2074		fac41-path-args,fac41-path-create
+J0b350e4e67	2090		fac41-capture-args,fac41-capture-create
+J951cdcfba9	2103		fac41-pattern-char-args,fac41-pattern-char-create,fac41-pattern-char-normalize
+J532c92df23	2109		fac41-replace-args,fac41-replace-create
+Jbd306e5bc4	2119		fac41-pattern-args,fac41-pattern-create
+Je610172191	2124		fac41-java-split,fac41-typing-args,fac41-typing-build,fac41-typing-load
+Jd4e186d2b6	2140		fac41-simple-dfa,fac41-split-args,fac41-split-create
+Jd005af45e6	2154		fac41-simple-args,fac41-simple-create,fac41-simple-dfa
+J643bc52c9f			tok41-payload-interface
+J53f0a7ae07			tok41-payload-delim
+J5d9d17c3e5	2160		fac41-payload-args,fac41-payload-build,fac41-payload-load
+J95d0ac4bcc			tok41-payload-number
+J292ec03727			tok41-payload-interface
+J01f2c24508			tok41-payload-number
+J364fc8bea8			tok41-payload-numeric
+Ja15c50963c	2171		fac41-numeric-args,fac41-numeric-create
+J160182569b			tok41-payload-interface
+J6e0c0c7231			tok41-payload-codec
+J768f7caef8			tok41-payload-offset
+Jdac8ae3a4c	2184-2186		
+J7e324895ba			tok41-payload-type
+Jf9f08e69be	2189-2191		
+Jf4038c16ee	2192-2197		
+Jfbef9830ea	2198-2199		
+Jad59353d3d	2200-2202		
+J3ed19bf3ea			lang41-pt-light
+J26c1788e1f	2206-2207		
+Jd1bcf4e0e6	2208-2210		
+J59f6f82f1a			lang41-pt-min
+Jea487b50df	2212-2213		
+J0eda9c63eb	2214-2216		
+J66e9057ecf			lang41-pt-full
+J3b2218b26a			lang41-pt-apply,lang41-pt-parse,lang41-pt-rule
+Jf2c999f5ca	2249-2251		
+J1369e90ad9	2252-2257		
+J13d3833dad	2258-2259		
+J8489bc655c	2260-2263		
+Jcd3fc84ef7			lang41-ro
+J5b6eef0e09	2265-2270		
+J3057a79591	2271-2272		
+J1927559a90	2273-2275		
+J8da7085cb2			lang41-ru
+J46453892a3			tok41-fixed-emit,tok41-fixed-init,tok41-fixed-version
+J7720b93a6c	2285		fac41-fixed-args,fac41-fixed-create
+Ja99cb4ecc5	2293-2298		tok41-wrapper
+J37c3e05f3e			tok41-sequence,tok41-shingle-emit,tok41-shingle-init,tok41-window
+J16277f5b53	2325		fac41-shingle-args,fac41-shingle-create
+J7c84b5aae2			base41-snowball,base41-stem-vector,lang41-shared-snow
+J98a3049086	2347		fac41-snow-args,fac41-snow-build,fac41-snow-load
+J10a275a838	2350-2355		
+Jacecafafd9	2356		lang41-sr-basic
+J3bd6ea84ca	2359		fac41-serbian-args,fac41-serbian-create,fac41-serbian-normalize
+J95daf51c9c	2362		lang41-sr-regular
+Je658847947	2364-2369		
+J3eac4717a1	2370-2371		
+Ja6d48a46bf	2372-2374		
+Jcff4991e23			lang41-sv-light
+J0bbfdd5aa5	2376-2377		
+J0252af81c4	2378-2380		
+Jeb8078c568			lang41-sv-min
+Jaf00193d42			tok41-solr-parse,tok41-solr-split
+J0e7dfefc26			tok41-legacy-match,tok41-legacy-pending,tok41-legacy-ring,tok41-legacy-stream
+J3bdc8357a0	2403		fac41-spi-analyzer,fac41-syn-args,fac41-syn-aware,fac41-syn-build,fac41-syn-components,fac41-syn-load,fac41-syn-tokenizer
+Jfb0367c47f			base41-syn-multi,base41-syn-single,tok41-syn-buffer,tok41-syn-look,tok41-syn-match,tok41-syn-stream
+Jb853a05e51	2422		fac41-spi-analyzer,fac41-syn-args,fac41-syn-aware,fac41-syn-build,fac41-syn-components,fac41-syn-load,fac41-syn-tokenizer
+J468b8a913e			base41-syn-reverse,tok41-entries,tok41-map-build,tok41-map-builder,tok41-map-parse,tok41-map-trie,tok41-solr-parse,tok41-wn-parse
+J51940ee348			tok41-wn-parse
+J2d6ae9cee2	2478-2483		
+Jc25d7fe376	2484-2485		
+J5242a5ea49	2486-2489		
+J72df0b92d0			lang41-te-norm
+Jac1dca4685	2491-2492		
+Jadf1c8ed1e	2493-2495		
+J32fcd6f4ff			lang41-te-stem
+J25dbc905b7			lang41-th-chain,lang41-th-config,lang41-th-init
+J2e3e4cb898			lang41-th-buffer,lang41-th-char-class,lang41-th-read
+Jc30373c3ca	2513		fac41-thai-char-args,fac41-thai-char-create,fac41-thai-char-normalize
+J6d2d9ad9eb	2516-2517		
+J8292268c93	2518-2521		
+J9b1f3b5894			lang41-th-marks,lang41-th-norm
+J57a9ea79ea			lang41-th-repeat
+Jcc45c1b298	2534-2536		
+Jd4655ea87c	2538-2542,2544		lang41-th-breaker,lang41-th-new,lang41-th-sentence,lang41-th-word
+J677fa0822c	2548-2549		fac41-thai-args,fac41-thai-create
+Jcaac94d114	2551		lang41-tr-apostrophe
+Jf307e1ad17	2553-2555		
+Jf5de0378fc	2556-2561		
+Jaedb51fce6	2562		lang41-tr-case
+Jf624286f49	2566-2569		
+J76f64623b0	2610		fac41-elision-args,fac41-elision-build,fac41-elision-load,fac41-elision-normalize
+J022b6a9757	2618-2619		fac41-loader-fs,fac41-loader-fs-read
+J66f97faffe	2622,2624,2626-2628,2634,2646-2649		lang41-k-access,lang41-k-buffer,lang41-k-write
+Jb880bed2fa			seg41-base,seg41-build,seg41-hooks,seg41-segment,seg41-step,seg41-window
+J31a558ce38	2693		fac41-wiki-args,fac41-wiki-create
 Jf833f47560	4210-4229		
 J64f837b8f0	4279-4298		
 J216e7f2e82	4299-4301,4303-4306		post-format-routing
@@ -442,8 +867,53 @@ J6401b4bb6b			ust-extrema,ust-metadata,ust-reader-factories,ust-reader-open
 J10fe2b3568			ust-metadata,ust-reader-open,ust-union
 Jbc13c198fc	9524,9530,9532,9536-9537,9540-9543		usplit-st-end,usplit-st-format,usplit-st-group,usplit-st-merge-docs,usplit-st-merge-driver,usplit-st-merge-source,usplit-st-order,usplit-st-start
 Jd69b7fccda			ust-union
-Jbcec7cf6d0	9587-9590,9592-9596,9599,9601-9619	9591,9600	iw-analysis
-J7eaf5b682d	9644		query38-analysis-cache
+Jea7c2070ca	9547-9548		fac41-arg-bool,fac41-arg-char,fac41-arg-check,fac41-arg-files,fac41-arg-float,fac41-arg-int,fac41-arg-optional,fac41-arg-regex,fac41-arg-required,fac41-arg-set,fac41-base,fac41-base-trait,fac41-class,fac41-digit,fac41-loader-decode,fac41-loader-lines,fac41-loader-snow,fac41-loader-words,fac41-misc-base,fac41-version
+J16ebaad147	9578-9579		fac41-spi-add,fac41-spi-constructor,fac41-spi-entry,fac41-spi-list,fac41-spi-lock,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg
+Jbcec7cf6d0	9596		base41-analyze-all,base41-analyze-each,base41-analyzer-api,base41-analyzer-chain,base41-analyzer-close,base41-analyzer-gap,base41-analyzer-new,base41-analyzer-normal,base41-analyzer-reader,base41-analyzer-shared,base41-analyzer-text,base41-builtin-normal,base41-components,base41-gap-builder,base41-lease-release,base41-lease-route,base41-normal-input,base41-normal-life,base41-pool-get,base41-pool-put,base41-pool-slots,base41-reader-feed,base41-stream-route,base41-tok-spare,iw-analysis
+Jc118337e3a	9620,9632		base41-delegate,base41-wrapper-chain,base41-wrapper-gaps,base41-wrapper-hooks,base41-wrapper-reader
+J7eaf5b682d			base41-cache-fill,base41-cache-init,base41-cache-replay,query38-analysis-cache
+J1d36f0f587			tok41-case-stream
+J8d93cc97e1	9717-9720,9724-9729,9731-9732		lang41-el-membership,lang41-shared-set-copy
+Ja84b05db30	9737-9738,9744		fac41-base-trait,fac41-reader,fac41-reader-normalize,fac41-spi-list,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg
+J8ae7bf5e09	9748-9749,9751-9762		base41-lower-map,base41-lower-run
+J829e179276			base41-analyzer-reader,base41-analyzer-text,base41-delegate,base41-wrapper-hooks
+J5553209ce0			base41-filter-reset,base41-filter-step,base41-predicate,base41-stop-stream,base41-stop-vector
+J4c1887860d	9793		tok41-walk-init,tok41-walk-path,tok41-walk-pool,tok41-walk-stream
+J4090030768			base41-lower-run,base41-lower-stream,base41-lower-vector
+J5e369feb19	9801-9804		base41-stop-stream,base41-stop-vector
+Jf462e4f056			base41-cache-input,base41-filter-adapter,base41-filter-input,base41-filter-life,base41-lease-route,base41-lower-stream,base41-stop-stream,base41-stream-route
+J18e895668c	9816-9817,9823		fac41-base-trait,fac41-spi-list,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg,fac41-token-filter,fac41-token-normalize
+J0adafe3b69	9830		base41-analyze-all,base41-analyze-each,base41-consume,base41-filter-life,base41-lease-life,base41-lease-release,base41-stream-api,base41-stream-box,base41-stream-life
+J193ccc263a	9850,9852		base41-reader-feed,base41-tok-bind,base41-tok-input,base41-tok-offset,base41-tok-spare
+J387a055432	9853-9854,9860		fac41-base-trait,fac41-spi-list,fac41-spi-lookup,fac41-spi-name,fac41-spi-new,fac41-spi-reg,fac41-tokenizer
+J5301f5eeaa	9864,9877-9879		lang41-shared-set-comment,lang41-shared-set-plain,lang41-shared-set-snow
+Jc8db436256	9882-9884		base41-builtin-chain,base41-builtin-normal,base41-standard
+J13b355895f	9887-9888,9890-9891		base41-tokenize
+Jc4f7d87a90	9897		fac41-standard-args,fac41-standard-create,fac41-unknown
+Jf5d68f7c4c			base41-attr-binary
+J69524685ef	9930,9935-9938		base41-attr-binary,base41-attr-clear,base41-attr-copy
+J96691f9acc	9941-9949		base41-attr-term
+J47ffcbc16c	9950,9953-9956,9959-9971		base41-attr-binary,base41-attr-copy,base41-attr-reflect,base41-attr-term,base41-utf16
+J551567fa93			base41-attr-flags
+J53097b047f	9977,9981-9982		base41-attr-clear,base41-attr-copy,base41-attr-flags,base41-attr-reflect
+J0f1629ce16			base41-attr-keyword
+J22f34e9369	9987,9990-9991		base41-attr-clear,base41-attr-copy,base41-attr-keyword,base41-attr-reflect
+Ja9b57eff41			base41-attr-offset
+J6a25468fa5	9998,10002-10006		base41-attr-offset
+Jb6d81b19fd	10021-10023		base41-attr-clear,base41-attr-copy,base41-attr-end,base41-attr-frequency,base41-attr-init,base41-attr-length,base41-attr-offset,base41-attr-position,base41-attr-reflect,base41-attr-type
+Jdd2f9bcadc			base41-attr-payload
+Jf998b6e163	10028-10029,10033-10035		base41-attr-clear,base41-attr-copy,base41-attr-payload,base41-attr-reflect
+J24e9579d87			base41-attr-position
+Jee582e7b0d	10040,10043-10048		base41-attr-position
+J28bea5bde1			base41-attr-length
+Jef05e7ce7c	10051,10054-10058		base41-attr-length
+Jdc9010bb68			base41-attr-sentence
+J858d4158f8	10061,10063-10064		base41-attr-clear,base41-attr-copy,base41-attr-reflect,base41-attr-sentence
+Jf5b2b43312			base41-attr-frequency
+J1d3672ec5d	10071,10074-10079		base41-attr-frequency
+Je4be9c2500			base41-attr-binary
+Jd2c7dad6a7			base41-attr-type
+Jf2ecc0a45b	10083-10084,10087-10091		base41-attr-type
 J13319af48a	10094		bt-term-state,bterms-state,rm-term-state
 J445fd59154	10133-10134,10138,10141-10142,10145,10147,10149,10152-10153		codec-current,codec-register,codec-select,codec104-identity,codec104-named,codec104-other-writers,codec104-stored
 J18501ad54a	10154,10163-10164,10168,10170		cfsfmt-verify,crcverify-file,cu-crc,cu-footer-structure,cu-footer-verify,cu-footer-write,cu-header-read,cu-header-size,cu-header-write,cu-index-read,cu-whole-file,io39-be-in,io39-be-out
@@ -768,7 +1238,7 @@ Jb28783fb6c	19298-19302,19304		bulk37-union,dj37-window,dv37-bulk37-msm-window,e
 J740885f065	19311,19321-19325,19329-19330		build37-boolean,build37-clause-plan,build37-compose,build37-exclude,build37-optional,build37-required,build37-term-sum,bulk37-boolean,bulk37-clause,bulk37-cost,bulk37-fallback,bulk37-filter-compose,bulk37-lone,dv37-bulk37-bits-optional,dv37-bulk37-max-open,dv37-bulk37-msm-cost,dv37-bulk37-msm-window,dv37-bulk37-term-filter,leaf37-filter,leaf37-zero,ph38-raw-select,ph38-raw-sparsity
 Je520b3960c	19336		build37-boolean,build37-child-route,build37-clause-plan,build37-compose,build37-dispatch,bulk37-boolean,coll38-bool-search,coll38-function-plan,coll38-global-plan,coll38-ranked,coll38-split-count,coll38-split-or,entry38-bool-dispatch,entry38-bool-ids,entry38-bool-scores,entry38-clause-scores,entry38-count-segment,entry38-explain,entry38-resolve-ids,m38-boolean,m38-boolean-explain,m38-boost-explain,m38-leaf-dispatch,m38-weight-state,seg38-eligibility,util38-count-dense,util38-count-pairs,util38-count-plan,util38-count-planes
 J26c9b07ad7	19345-19346		
-J6578f4a76e	19348-19351		aux38-fuzzy-boost
+J6578f4a76e			aux38-fuzzy-boost,base41-attr-boost,base41-attr-clear,base41-attr-copy,base41-attr-float,base41-attr-reflect
 Jdbdccf6f27	19355-19357		build37-boost,m38-boost-explain,m38-query-description,m38-weight-state,query38-boost-sum,query38-render,query38-structural,query38-visit-tree,query38-wrappers
 Jc89966db3d			bulk37-cost,bulk37-cut,bulk37-route,bulk37-segment
 Jd2a225b07e	19384-19385		val38-byte
@@ -1043,6 +1513,9 @@ Jc32ca7d7a0			lock40-local-close,lock40-local-init,lock40-local-name,lock40-loca
 J99724d0101	23014		lock40-sleep-init,lock40-sleep-loop
 J5dd737fbb3	23022		cw-merge-exec,cwtrack-delegates,cwtrack-history,fu-rollback,outown-copy,outown-create,outown-rename,outown-state
 J6fa300740a			lock40-verify-close,lock40-verify-wire,lock40-verify-wrap
+J986a5f5952			
+Jff5c7de5da			base41-attr-api,base41-attr-dyn,base41-attr-end,base41-attr-format
+J6d1a76a66f	23146,23148-23155,23158,23161,23164,23167,23174		base41-attr-cast,base41-attr-clear,base41-attr-clone,base41-attr-copy,base41-attr-custom,base41-attr-end,base41-attr-eq,base41-attr-float,base41-attr-format,base41-attr-init,base41-attr-name,base41-attr-reflect,base41-attr-restore,base41-attr-slot,base41-attr-snapshot,base41-attr-strict
 J4f08443ba4	23180		util38-cached-access,util38-cached-density
 J7ebcd7fb88	23197-23198,23200-23201		cache37-bits,cache37-replay,rng37-bit-interval,rng37-document-set,util38-bit-scan
 J98efc4f8eb	23228-23237,23239-23245		pp32-pool
@@ -1050,6 +1523,7 @@ Jb934acc278	23250-23259,23261-23263		rm-bytes-display,stutil-hex
 J198d7b32ca	23293-23295,23301-23304,23309-23311,23313-23316		bt-term-buffer,bto-term-buffer
 Jd6925271b6	23337-23340,23344,23347,23350-23360		inv-arena,inv-grow,inv-hash,inv-memory,inv-probe,inv-sort,pp32-hash,pp32-term-order
 J65cc04672c			rm-term-position
+Jba90997d2f	23403-23405,23407		fac41-loader-cp
 J59a505f60b	23478-23493,23498,23507		entry38-union-bits,mt36-builder,mt36-finalize,mt36-growth,mt36-sparse,mt36-upgrade,mt36-words,rng37-doc-set,rng37-range-path
 J37a11dca43			delp-count-mutations,delp-delete-new,delp-delete-order,delp-open,delp-ref-query,delp-refresh,delp-unreferenced,filedel-conditional,filedel-count,filedel-open,filedel-order,filedel-pin,filedel-release,filedel-state
 Jd9d8cc2dbc	23538-23541,23543-23551,23553-23554,23557-23560,23563-23565,23567-23568,23570-23576,23578-23598		dv37-bulk37-live-word,util38-bit-scan,util38-count-dense,util38-match-columns,util38-match-mark
@@ -1060,7 +1534,10 @@ J83d3626897	23845,23847,23849-23851		dv-numeric-cost,dv37-bulk37-cap,dv37-bulk37
 J1b005770bd	23906-23907,23909,23913-23914,23928,23931-23932,23935		offline-config,offline-load,offline-merge,offline-names,offline-order,offline-part,offline-read,offline-sort,offline-write
 Jd7521ee62a	23975-23976,23985-23986,23990-23992		coll38-merge-heap,m38-disjoin-heap,m38-queue,query38-mlt-heap,sort38-heap,sort38-heaporder,sort38-overflow,sort38-pq
 Jebe237dd0e			query38-analysis-cache,query38-analysis-entry,query38-analysis-graph,query38-analysis-groups,query38-analysis-options,query38-analysis-phrase,query38-analysis-route
+Jc8f34c62ca			fac41-loader-api,fac41-spi-analyzer,fac41-spi-class
+J9e8cb29030			fac41-aware,fac41-word-load
 J9db7885c71	24122,24124-24125,24127,24130,24133,24138,24140-24142,24147,24149-24151,24153		util38-cached-access,util38-roaring-build,util38-roaring-membership,util38-roaring-size,util38-roaring-walk
+J32cebcedc3	24191		tok41-case-table
 J659d1e0071	24199-24206		aux38-bm25-scalar,aux38-norm-lookup,aux38-norm-tables
 Jb234b6ef3a	24322-24332,24334-24335		dv-term-prefix,iw-names,sgw-id,tv-writer-prefix
 Jf298cabd35	24354,24356-24357,24359,24362-24366		coll38-hit-layout,coll38-insert
@@ -1072,6 +1549,7 @@ J5adf4fe329	24625-24628,24630-24636		aux38-fuzzy-compile
 J96965f8d18	24871-24877,24879-24919,24927-24931		rx32-point-meta,rx32-points
 J89def134fd	25157		bt-block-load,lc7-check,lc7-write
 J678a93a5bb	25209-25211,25213-25248,25250-25266,25268-25276		bt-index-adapter
+Jbbc65c0012			tok41-graph-build,tok41-graph-cuts,tok41-graph-paths,tok41-graph-sides,tok41-graph-stream
 J7e1c3c7154	25651-25652,25654-25662,25665-25667,25669-25698		bufflush-add,bufflush-graph,bufflush-open
 J905e46c2ee	25819-25825		bufflush-score,bufgraph-scoring
 J3071f39ae0	25838,25840-25842		bufflush-score,bufgraph-scoring
@@ -1089,6 +1567,7 @@ J2dcaa87e97	27988		mrg-facet-remap
 Jad84bbb57d	28258,28265-28267		coll38-collapse,sort38-collapse,sort38-collapsedhits,sort38-ends,sort38-groupcollect,sort38-grouporder,sort38-treeset
 J97e7f165ea	28297,28301		sort38-groupcache,sort38-groupcollect,sort38-selector,sort38-selector-api
 J2c5588bcee	28394,28400		sort38-selector
+J9202c4baca	28465-28466		
 J7b88b0d75e	28535-28563		ph38-tv-offsets
 Jacfd201c38	28994-28995		ph38-tv-offsets
 J2c02751502	29300,29303		sort38-childwalk,sort38-nested

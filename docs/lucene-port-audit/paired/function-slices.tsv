@@ -51,6 +51,120 @@ aux38-wildcard-check	6	1			s6c4a693bdec1,s6e1b751fe77d,se0e88e614cee
 aux38-wildcard-grams	4	0			s6c4a693bdec1,s6e1b751fe77d	
 aux38-wildcard-pattern	9	0			s6c4a693bdec1,s6e1b751fe77d	
 aux38-wildcard-shape	5	1			s6c4a693bdec1,s6e1b751fe77d,se0e88e614cee	
+base41-analyze-all	1	8			s74e18b541daa,sffd975bb63fd	
+base41-analyze-each	1	6			s74e18b541daa,sffd975bb63fd	
+base41-analyzer-api	4	4		s95cab29eb7a1,sffd975bb63fd		
+base41-analyzer-chain	4	4		sffd975bb63fd	s95cab29eb7a1	
+base41-analyzer-close	0	0	s5428270bbbf8			
+base41-analyzer-gap	2	4		s1c9fa19b9c68		sffd975bb63fd
+base41-analyzer-new	4	5		sffd975bb63fd	s5428270bbbf8	
+base41-analyzer-normal	1	1	s95cab29eb7a1			
+base41-analyzer-reader	0	3				
+base41-analyzer-shared	1	1	sffd975bb63fd			s6972583b2452,seb7b5cd3290f
+base41-analyzer-text	1	4		sffd975bb63fd		s6972583b2452,seb7b5cd3290f
+base41-attr-api	0	6		s74e18b541daa		
+base41-attr-binary	0	10				s95cab29eb7a1
+base41-attr-boost	2	2				
+base41-attr-cast	0	8			s74e18b541daa	
+base41-attr-clear	1	8		s74e18b541daa		
+base41-attr-clone	0	4				
+base41-attr-copy	1	10				
+base41-attr-custom	0	6		s74e18b541daa		
+base41-attr-dyn	0	15		s74e18b541daa		
+base41-attr-end	0	4		s74e18b541daa		
+base41-attr-eq	0	4				
+base41-attr-flags	0	6				
+base41-attr-float	1	9				
+base41-attr-format	0	5				
+base41-attr-frequency	0	8				
+base41-attr-init	0	5				
+base41-attr-keyword	0	6				
+base41-attr-length	0	8				
+base41-attr-name	0	4				
+base41-attr-offset	0	12				
+base41-attr-payload	0	6				
+base41-attr-position	0	8				
+base41-attr-reflect	1	9				
+base41-attr-restore	0	3				
+base41-attr-sentence	0	6				
+base41-attr-slot	0	9				
+base41-attr-snapshot	0	3				
+base41-attr-spare	0	2				
+base41-attr-strict	0	2				
+base41-attr-term	0	11				
+base41-attr-type	0	9				
+base41-builtin-chain	0	3				
+base41-builtin-normal	1	2			s95cab29eb7a1,sffd975bb63fd	
+base41-cache-fill	0	2	s74e18b541daa			
+base41-cache-init	0	4				
+base41-cache-input	0	3				
+base41-cache-replay	0	6		s74e18b541daa		
+base41-cache-tests	0	1				
+base41-chain-edit	0	6				
+base41-components	5	5	sffd975bb63fd			
+base41-consume	0	5		s74e18b541daa		
+base41-delegate	1	5			s1c9fa19b9c68	sffd975bb63fd
+base41-filter-adapter	0	3				
+base41-filter-input	0	6				
+base41-filter-life	0	12				
+base41-filter-reset	0	4				
+base41-filter-step	0	2				
+base41-filter-tests	0	6				
+base41-fold-kernel	0	5				
+base41-fold-vector	0	6				
+base41-gap-builder	2	4		s1c9fa19b9c68		
+base41-gram-edge	0	7				
+base41-gram-emit	0	4				
+base41-gram-full	0	7				
+base41-gram-validate	0	5				
+base41-gram-vector	0	6				
+base41-keyword	0	3				
+base41-lease-life	0	6			s74e18b541daa	
+base41-lease-release	2	2		s5428270bbbf8	sffd975bb63fd	
+base41-lease-route	1	6			sffd975bb63fd	s5428270bbbf8
+base41-lower-map	0	3				
+base41-lower-run	0	5				
+base41-lower-stream	0	7				
+base41-lower-vector	0	2				
+base41-normal-input	1	4	s95cab29eb7a1			
+base41-normal-life	3	3	s95cab29eb7a1			
+base41-pool-get	4	0	s5428270bbbf8			
+base41-pool-put	4	0	s5428270bbbf8			
+base41-pool-slots	4	3	s5428270bbbf8			
+base41-porter-entry	0	9				
+base41-porter-finish	0	4				
+base41-porter-measure	0	10				
+base41-porter-replace	0	6				
+base41-porter-rules	0	5				
+base41-porter-start	0	4				
+base41-porter-units	0	13				
+base41-predicate	0	7				
+base41-reader-feed	2	3		sffd975bb63fd		
+base41-snowball	0	4				
+base41-standard	0	3				
+base41-stem-vector	0	4				
+base41-stop-defaults	0	4				
+base41-stop-stream	0	11				
+base41-stop-vector	0	5				
+base41-stream-api	0	5				
+base41-stream-box	0	10			s74e18b541daa	
+base41-stream-conditional	0	10				
+base41-stream-life	0	8		s74e18b541daa		
+base41-stream-route	1	4			sffd975bb63fd	
+base41-stream-tests	0	6				
+base41-syn-multi	0	3				
+base41-syn-reverse	0	5				
+base41-syn-single	0	3				
+base41-tok-bind	0	8				sffd975bb63fd
+base41-tok-input	0	3				
+base41-tok-offset	0	2				
+base41-tok-spare	1	4		sffd975bb63fd		
+base41-tokenize	0	7				
+base41-utf16	0	2				s95cab29eb7a1
+base41-wrapper-chain	2	2	s1c9fa19b9c68			
+base41-wrapper-gaps	1	3	s1c9fa19b9c68			
+base41-wrapper-hooks	5	9		s1c9fa19b9c68		
+base41-wrapper-reader	0	4		s1c9fa19b9c68		
 bf-account	4	0	s3ad925352435			
 bf-allocate	6	0	s3ad925352435			
 bf-estimate	5	0	s3ad925352435			
@@ -1145,6 +1259,257 @@ ext37-synonym-bounds	21	0
 ext37-synonym-skip	11	0			sb1548788f6eb	
 ext37-unions	22	0				
 ext37-wide	6	0				
+fac41-arg-bool	2	3	s2dac30513ad3			
+fac41-arg-char	2	3	s2dac30513ad3			
+fac41-arg-check	6	4	s2dac30513ad3			
+fac41-arg-enum	0	3				s2dac30513ad3
+fac41-arg-files	2	2	s36445f6ca982			
+fac41-arg-float	2	3	s2dac30513ad3			
+fac41-arg-get	0	2				s2dac30513ad3
+fac41-arg-hash	0	3				s2dac30513ad3
+fac41-arg-int	2	4	s2dac30513ad3			
+fac41-arg-map	0	6				s2dac30513ad3
+fac41-arg-optional	5	3	s2dac30513ad3			
+fac41-arg-put	0	5				s2dac30513ad3
+fac41-arg-regex	1	2	s2dac30513ad3			
+fac41-arg-required	3	2	s2dac30513ad3			
+fac41-arg-set	1	2	s2dac30513ad3			
+fac41-ascii-args	0	2				
+fac41-ascii-create	0	2				
+fac41-ascii-normalize	0	2				
+fac41-aware	0	3				
+fac41-base	3	3	s7c814a7dbb3d	s602623ea11ee		
+fac41-base-trait	1	6		s7c814a7dbb3d	s602623ea11ee	
+fac41-bigram-args	0	2				
+fac41-bigram-create	0	2				
+fac41-boost-args	0	2				
+fac41-boost-create	0	2				
+fac41-capital-args	0	2				
+fac41-capital-create	0	2				
+fac41-capture-args	0	2				
+fac41-capture-create	0	2				
+fac41-cjk-char-args	0	2				
+fac41-cjk-char-create	0	2				
+fac41-cjk-char-normalize	0	2				
+fac41-class	1	4		s7c814a7dbb3d		
+fac41-classic-args	0	2				
+fac41-classic-create	0	2				
+fac41-codepoint-args	0	2				
+fac41-codepoint-create	0	2				
+fac41-compound-args	0	3				
+fac41-compound-check	0	3				
+fac41-concat-args	0	3				
+fac41-concat-create	0	2				
+fac41-convert	0	3				
+fac41-custom-adapter	0	3				
+fac41-custom-build	0	3				
+fac41-custom-builder	0	7				
+fac41-custom-char-filters	0	9		se2f815ed31d4	sb686d942bd9e	
+fac41-custom-components	0	2				s1c9fa19b9c68
+fac41-custom-end	0	2				
+fac41-custom-gaps	0	4				s1c9fa19b9c68
+fac41-custom-inner	0	7				
+fac41-custom-introspect	0	8				
+fac41-custom-normalize	0	2				s1c9fa19b9c68
+fac41-custom-options	0	7				
+fac41-custom-params	0	4				s7c814a7dbb3d
+fac41-custom-reader	0	2				s1c9fa19b9c68
+fac41-custom-reader-norm	0	2				s1c9fa19b9c68
+fac41-custom-term	0	2				
+fac41-custom-token-filters	0	10		se2f815ed31d4	sb686d942bd9e	
+fac41-custom-tokenizer	0	9		s7c814a7dbb3d,sb686d942bd9e,se2f815ed31d4		
+fac41-custom-when	0	7		se2f815ed31d4		
+fac41-date-args	0	2				
+fac41-date-create	0	2				
+fac41-delimiter-args	0	6				
+fac41-delimiter-build	0	3				
+fac41-delimiter-load	0	4				
+fac41-delimiter-rule	0	6				
+fac41-dict-args	0	2				
+fac41-dict-create	0	2				
+fac41-dict-load	0	2				
+fac41-digit	1	1	s602623ea11ee,s7c814a7dbb3d			
+fac41-downcast	0	2			se2f815ed31d4	
+fac41-edge-tokenizer-args	0	2				
+fac41-edge-tokenizer-create	0	2				
+fac41-elision-args	0	2				
+fac41-elision-build	0	3				
+fac41-elision-load	0	2				
+fac41-elision-normalize	0	2				
+fac41-email-args	0	2				
+fac41-email-create	0	2				
+fac41-errors	0	6				
+fac41-escaped	0	6				
+fac41-fingerprint-args	0	2				
+fac41-fingerprint-create	0	2				
+fac41-fixed-args	0	2				
+fac41-fixed-create	0	2				
+fac41-flag-args	0	2				
+fac41-flag-create	0	2				
+fac41-gram-tokenizer-args	0	2				
+fac41-gram-tokenizer-create	0	2				
+fac41-grams-args	0	3				
+fac41-grams-create	0	3				
+fac41-html-args	0	2				
+fac41-html-create	0	2				
+fac41-hunspell-args	0	2				
+fac41-hunspell-create	0	2				
+fac41-hunspell-load	0	3				
+fac41-hyphen-args	0	2				
+fac41-hyphen-create	0	2				
+fac41-hyphen-load	0	2				
+fac41-indo-args	0	2				
+fac41-indo-create	0	2				
+fac41-java-split	0	3				
+fac41-keyword-args	0	3				
+fac41-keyword-build	0	2				
+fac41-keyword-create	0	2				
+fac41-keyword-get	0	2				
+fac41-keyword-load	0	3				
+fac41-keyword-mark	0	2				
+fac41-length-args	0	2				
+fac41-length-check	0	4				
+fac41-length-create	0	2				
+fac41-letter-args	0	2				
+fac41-letter-create	0	2				
+fac41-limit-args	0	4				
+fac41-limit-create	0	4				
+fac41-loader-api	0	2				
+fac41-loader-cp	0	2				
+fac41-loader-decode	3	2	s36445f6ca982		s4524d003f859,sb686d942bd9e	
+fac41-loader-exact	0	1				s36445f6ca982,s4524d003f859
+fac41-loader-fs	0	6				
+fac41-loader-fs-read	0	3				
+fac41-loader-lines	1	1	s36445f6ca982,s4524d003f859			
+fac41-loader-map	0	3				
+fac41-loader-snow	1	1	s36445f6ca982,s4524d003f859			
+fac41-loader-vendored	0	1				
+fac41-loader-words	1	1	s36445f6ca982		s4524d003f859,sb686d942bd9e	
+fac41-locale	0	6				
+fac41-mapping	0	2				
+fac41-mapping-create	0	2				
+fac41-mapping-load	0	3				
+fac41-mapping-normalize	0	2				
+fac41-minhash-args	0	2				
+fac41-minhash-create	0	2				
+fac41-misc-base	1	4			s602623ea11ee,s7c814a7dbb3d	
+fac41-no-light-args	0	2				
+fac41-no-light-create	0	2				
+fac41-no-min-args	0	2				
+fac41-no-min-create	0	2				
+fac41-numeric-args	0	2	s2dac30513ad3			
+fac41-numeric-create	0	2				
+fac41-override-args	0	2				
+fac41-override-build	0	2				
+fac41-override-get	0	2				
+fac41-override-load	0	2				
+fac41-path-args	0	2				
+fac41-path-create	0	2				
+fac41-pattern-args	0	2				
+fac41-pattern-char-args	0	2				
+fac41-pattern-char-create	0	2				
+fac41-pattern-char-normalize	0	2				
+fac41-pattern-create	0	2				
+fac41-payload-args	0	2				
+fac41-payload-build	0	2				
+fac41-payload-load	0	2				
+fac41-persian-char-args	0	2				
+fac41-persian-char-create	0	2				
+fac41-persian-char-normalize	0	2				
+fac41-predicate-base	0	4				
+fac41-predicate-inform	0	3				
+fac41-predicate-stream	0	2				
+fac41-predicate-wire	0	4				
+fac41-protected-base	0	5				
+fac41-protected-data	0	4				
+fac41-protected-load	0	4				
+fac41-protected-nested	0	4				
+fac41-protected-stream	0	3				
+fac41-protected-wire	0	4				
+fac41-reader	0	2				
+fac41-reader-normalize	0	2				
+fac41-replace-args	0	2				
+fac41-replace-create	0	2				
+fac41-serbian-args	0	2				
+fac41-serbian-create	0	2				
+fac41-serbian-normalize	0	2				
+fac41-shingle-args	0	2				
+fac41-shingle-create	0	2				
+fac41-simple-args	0	2				
+fac41-simple-create	0	2				
+fac41-simple-dfa	0	3				
+fac41-snow-args	0	2				
+fac41-snow-build	0	2				
+fac41-snow-load	0	2				
+fac41-spi-add	2	2	se2f815ed31d4			
+fac41-spi-analyzer	0	4				
+fac41-spi-class	0	5				se2f815ed31d4
+fac41-spi-constructor	1	3	se2f815ed31d4			sb686d942bd9e
+fac41-spi-entry	2	3	se2f815ed31d4			
+fac41-spi-list	1	6		se2f815ed31d4		
+fac41-spi-lock	2	2	se2f815ed31d4			
+fac41-spi-lookup	1	7		se2f815ed31d4		
+fac41-spi-name	1	4		se2f815ed31d4		
+fac41-spi-new	1	6		se2f815ed31d4		sb686d942bd9e
+fac41-spi-reg	1	6		se2f815ed31d4		
+fac41-split-args	0	2				
+fac41-split-create	0	2				
+fac41-standard-args	0	2				
+fac41-standard-create	0	2				
+fac41-syn-args	0	5				
+fac41-syn-aware	0	4				
+fac41-syn-build	0	3				
+fac41-syn-components	0	3				
+fac41-syn-load	0	7				
+fac41-syn-tokenizer	0	4				
+fac41-test-base	0	2				
+fac41-test-char	0	3				
+fac41-test-hunspell	0	1				
+fac41-test-loader	0	5				
+fac41-test-spi	0	3				
+fac41-tf-args	0	2				
+fac41-tf-create	0	2				
+fac41-thai-args	0	2	sb686d942bd9e			
+fac41-thai-char-args	0	2				
+fac41-thai-char-create	0	2				
+fac41-thai-char-normalize	0	2				
+fac41-thai-create	0	2	sb686d942bd9e			
+fac41-token-filter	0	2				
+fac41-token-normalize	0	2				
+fac41-tokenizer	0	3				
+fac41-truncate-args	0	3				
+fac41-truncate-create	0	2				
+fac41-type-args	0	2				
+fac41-type-args-list	0	2				
+fac41-type-build	0	2				
+fac41-type-create	0	2				
+fac41-type-load	0	4				
+fac41-typing-args	0	2				
+fac41-typing-build	0	2				
+fac41-typing-load	0	2				
+fac41-uninformed	0	3				
+fac41-unknown	0	4				sb686d942bd9e
+fac41-variant	0	3				
+fac41-version	2	2	s7c814a7dbb3d			
+fac41-when-delegate	0	9				
+fac41-when-predicate	0	3				
+fac41-when-root	0	5				
+fac41-when-wire	0	4				
+fac41-whitespace-args	0	2				
+fac41-whitespace-create	0	2				
+fac41-wiki-args	0	2				
+fac41-wiki-create	0	2				
+fac41-word-config	0	8				
+fac41-word-create	0	5				
+fac41-word-default	0	5				
+fac41-word-get	0	6				
+fac41-word-load	0	5				
+fac41-xml-auto	0	5				
+fac41-xml-buffer	0	4				
+fac41-xml-errors	0	3				
+fac41-xml-name	0	4				
+fac41-xml-reader	0	5				
+fac41-xml-strict	0	3				
 fi-builder	10	6				
 fi-column	1	3				
 fi-dv-wire	8	2		s47147d1bb5fc		s5cb8827daa25
@@ -1521,6 +1886,179 @@ ix31-upgrade-merged	1	1			s61a240908c1e
 ix31-upgrader-init	2	4				
 ix31-upgrader-run	1	1				s838ae03ba3ee
 ix31-upgrader-tests	6	0				
+lang41-ar-norm	0	3				
+lang41-ar-prefix	0	3				
+lang41-ar-stem	0	2				
+lang41-ar-suffix	0	3				
+lang41-bg	0	7				
+lang41-bn-norm	0	2				
+lang41-bn-stem	0	2				
+lang41-br-affix	0	4				
+lang41-br-ct	0	4				
+lang41-br-driver	0	4				
+lang41-br-filter	0	4				
+lang41-br-match	0	12				
+lang41-br-region	0	4				
+lang41-br-tail	0	6				
+lang41-ckb-norm	0	2				
+lang41-ckb-stem	0	2				
+lang41-cz	0	9				
+lang41-de-chain	0	4				
+lang41-de-classic	0	6				
+lang41-de-config	0	7				
+lang41-de-filter	0	4				
+lang41-de-light	0	9				
+lang41-de-min	0	2				
+lang41-de-norm	0	5				
+lang41-de-post	0	4				
+lang41-de-sub	0	4				
+lang41-de-test	0	3				
+lang41-el-chain	0	4				
+lang41-el-config	0	5				
+lang41-el-driver	0	3				
+lang41-el-lower	0	5				
+lang41-el-membership	0	4				
+lang41-el-rule0	0	3				
+lang41-el-rule1	0	3				
+lang41-el-rule10	0	3				
+lang41-el-rule11	0	3				
+lang41-el-rule12	0	3				
+lang41-el-rule13	0	3				
+lang41-el-rule14	0	3				
+lang41-el-rule15	0	3				
+lang41-el-rule16	0	3				
+lang41-el-rule17	0	3				
+lang41-el-rule18	0	3				
+lang41-el-rule19	0	3				
+lang41-el-rule2	0	3				
+lang41-el-rule20	0	3				
+lang41-el-rule21	0	3				
+lang41-el-rule22	0	3				
+lang41-el-rule3	0	3				
+lang41-el-rule4	0	3				
+lang41-el-rule5	0	3				
+lang41-el-rule6	0	3				
+lang41-el-rule7	0	3				
+lang41-el-rule8	0	3				
+lang41-el-rule9	0	3				
+lang41-el-test	0	1				
+lang41-el-vowels	0	4				
+lang41-en-chain	0	4				
+lang41-en-config	0	6				
+lang41-en-min	0	6				
+lang41-en-porter	0	4				
+lang41-en-poss	0	4				
+lang41-en-test	0	4				
+lang41-es-fold	0	5				
+lang41-es-light	0	2				
+lang41-es-min	0	2				
+lang41-es-plural	0	6				
+lang41-fa-char	0	9				
+lang41-fa-norm	0	2				
+lang41-fa-stem	0	4				
+lang41-fi-driver	0	6				
+lang41-fi-norm	0	4				
+lang41-fi-step	0	6				
+lang41-fr-light	0	6				
+lang41-fr-min	0	2				
+lang41-ga	0	4				
+lang41-gl-full	0	3				
+lang41-gl-min	0	2				
+lang41-hi-norm	0	2				
+lang41-hi-stem	0	2				
+lang41-hu-cut	0	8				
+lang41-hu-driver	0	5				
+lang41-id-affix	0	7				
+lang41-id-driver	0	7				
+lang41-id-particle	0	4				
+lang41-indic-block	0	4				
+lang41-indic-compose	0	4				
+lang41-it	0	2				
+lang41-k-access	0	14				
+lang41-k-al	0	2				
+lang41-k-aspect	0	6				
+lang41-k-ble	0	2				
+lang41-k-buffer	0	9				
+lang41-k-char	0	8				
+lang41-k-dict	0	6				
+lang41-k-driver	0	6				
+lang41-k-ending	0	8				
+lang41-k-er-or	0	2				
+lang41-k-filter	0	4				
+lang41-k-ic	0	2				
+lang41-k-init	0	3				
+lang41-k-ion	0	2				
+lang41-k-ism	0	2				
+lang41-k-ity	0	2				
+lang41-k-ive	0	2				
+lang41-k-ize	0	2				
+lang41-k-lookup	0	5				
+lang41-k-ly	0	2				
+lang41-k-ment	0	2				
+lang41-k-nce	0	2				
+lang41-k-ncy	0	2				
+lang41-k-ness	0	2				
+lang41-k-out	0	7				
+lang41-k-past	0	2				
+lang41-k-plural	0	2				
+lang41-k-replace	0	3				
+lang41-k-test	0	5				
+lang41-k-write	0	13				
+lang41-lv	0	7				
+lang41-nl-chain	0	4				
+lang41-nl-dict	0	4				
+lang41-nl-init	0	8				
+lang41-no-light	0	5				
+lang41-no-min	0	5				
+lang41-no-norm	0	4				
+lang41-no-option	0	3				
+lang41-pt-apply	0	3				
+lang41-pt-full	0	3				
+lang41-pt-light	0	7				
+lang41-pt-min	0	2				
+lang41-pt-parse	0	9				
+lang41-pt-rule	0	9				
+lang41-ro	0	2				
+lang41-ru	0	7				
+lang41-shared-exclude	0	4				
+lang41-shared-filter	0	10				
+lang41-shared-lower	0	3				
+lang41-shared-set-comment	0	5				
+lang41-shared-set-copy	0	2				
+lang41-shared-set-plain	0	5				
+lang41-shared-set-snow	0	5			s36445f6ca982	
+lang41-shared-snow	0	3				
+lang41-shared-stop	0	2				
+lang41-shared-tests	0	6				
+lang41-shared-upper	0	1				
+lang41-sigma-class	0	18				
+lang41-sigma-final	0	6				
+lang41-sigma-rules	0	9				
+lang41-sigma-test	0	2				
+lang41-sr-basic	0	3				
+lang41-sr-regular	0	2				
+lang41-sv-light	0	3				
+lang41-sv-min	0	2				
+lang41-te-norm	0	2				
+lang41-te-stem	0	2				
+lang41-th-breaker	0	5			sb686d942bd9e	
+lang41-th-buffer	0	7				
+lang41-th-chain	0	4			s70a9d3f9f405	
+lang41-th-char-class	0	5				
+lang41-th-config	0	8				
+lang41-th-init	0	4				
+lang41-th-install	0	3				s70a9d3f9f405,sb686d942bd9e
+lang41-th-label	0	1				
+lang41-th-marks	0	12				
+lang41-th-new	0	5		s70a9d3f9f405,sb686d942bd9e		
+lang41-th-norm	0	2				
+lang41-th-read	0	9				
+lang41-th-repeat	0	9				
+lang41-th-sentence	0	2				s70a9d3f9f405,sb686d942bd9e
+lang41-th-tests	0	3				
+lang41-th-word	0	3		sb686d942bd9e		s70a9d3f9f405
+lang41-tr-apostrophe	0	2				
+lang41-tr-case	0	6				
 lazy33-config	5	0				
 lazy33-encode	1	0				
 lc7-check	1	1				
@@ -1767,6 +2305,59 @@ mfst-empty	4	0	saab4e549dfaa
 mfst-error	1	0				s0c33875ab0f4
 mfst-format	7	0	s0c33875ab0f4			sfe9b0bb20c07
 mfst-wire	7	0	saab4e549dfaa			
+misc41-an-limit	0	8		s1c9fa19b9c68		
+misc41-ascii	0	12				
+misc41-cap	0	10				
+misc41-concat	0	14				
+misc41-cond-link	0	17				
+misc41-cond-predicate	0	7				
+misc41-cond-stream	0	13				
+misc41-cond-tests	0	3				
+misc41-count	0	7				
+misc41-date-config	0	8				
+misc41-date-fields	0	8				
+misc41-date-filter	0	9				
+misc41-date-locale	0	14				
+misc41-date-match	0	10				sf5666c58e88c
+misc41-date-tests	0	6				
+misc41-dedup	0	6				
+misc41-empty	0	6				
+misc41-filter-tests	0	2				
+misc41-finger	0	11				
+misc41-fix	0	10				
+misc41-flag	0	4				
+misc41-hyphen	0	8				
+misc41-keep	0	4				
+misc41-keyword	0	14				
+misc41-keyword-tests	0	3				
+misc41-legacy-buffer	0	10				
+misc41-legacy-init	0	6				
+misc41-legacy-join	0	16				
+misc41-legacy-stream	0	4				
+misc41-length	0	9				
+misc41-limit-tests	0	2				
+misc41-offset	0	5				
+misc41-override	0	11				
+misc41-per-field	0	6				s1c9fa19b9c68
+misc41-position	0	7				
+misc41-repeat	0	6				
+misc41-scandi-fold	0	5				
+misc41-scandi-normal	0	9				
+misc41-state-tests	0	4				
+misc41-stem	0	4				
+misc41-syn	0	8				
+misc41-term-tests	0	5				
+misc41-tf	0	7				
+misc41-trim	0	4				
+misc41-truncate	0	9				
+misc41-wd-buffer	0	9				
+misc41-wd-init	0	6				
+misc41-wd-iter	0	17				
+misc41-wd-join	0	15				
+misc41-wd-stream	0	4				
+misc41-wd-tests	0	3				
+misc41-wd-type	0	14				
+misc41-wrapper-tests	0	9				
 moflush-cfs	6	0			s61a240908c1e	s0659ef6f2979
 moflush-delegate	10	0			s61a240908c1e	s0659ef6f2979
 moflush-deletes	4	0			s61a240908c1e	s0659ef6f2979
@@ -2344,7 +2935,7 @@ quant-sample	1	1
 quant-source	3	3				
 quant-step	1	1				
 query38-all-none	6	0				
-query38-analysis-cache	7	8				
+query38-analysis-cache	7	8			s74e18b541daa	
 query38-analysis-entry	5	6				
 query38-analysis-error	1	0				
 query38-analysis-graph	3	5				
@@ -2725,6 +3316,13 @@ rx32-values-tests	3	0
 rx32-walk	4	0				
 seg38-eligibility	4	0			s0832f538a200,s789c97d481f5	sb276264b53af,sc366eb8e6a4b,sde078ceb59c5
 seg38-test	1	0				
+seg41-base	0	12			sb686d942bd9e	s70a9d3f9f405
+seg41-build	0	6			sb686d942bd9e	
+seg41-hooks	0	10				
+seg41-segment	0	7				
+seg41-step	0	4				
+seg41-stream-tests	0	6				
+seg41-window	0	8		s70a9d3f9f405		
 segopts-flags	3	3				sd4078f87512c
 segopts-lookup	1	1			sd096d44a5dfb	s76da56515af5,sd4078f87512c
 segopts-probes	2	0				
@@ -3357,6 +3955,89 @@ tmpmerge-resolve	3	0	s6dab57e4d299
 tmpmerge-thresholds	16	0	s6dab57e4d299			
 tmpmerge-time-config	8	0	s6dab57e4d299			
 tmpmerge-units	3	0	s6dab57e4d299			
+tok41-analyzer-tests	0	2				
+tok41-boost	0	4				
+tok41-boost-tests	0	1				
+tok41-case-stream	0	4				
+tok41-case-table	0	4				
+tok41-case-tests	0	8				
+tok41-common	0	12				
+tok41-common-query	0	11				
+tok41-common-tests	0	2				
+tok41-concat-aut	0	8				
+tok41-concat-init	0	6				
+tok41-concat-stream	0	17				
+tok41-concat-tests	0	3				
+tok41-core-tests	0	5				
+tok41-digit	0	7				
+tok41-edge-filter	0	9				
+tok41-entries	0	6				
+tok41-entries-tests	0	2				
+tok41-fixed-emit	0	6				
+tok41-fixed-init	0	6				
+tok41-fixed-version	0	3				
+tok41-flat-nodes	0	11				
+tok41-flat-release	0	9				
+tok41-flat-stream	0	8				
+tok41-flat-tests	0	2				
+tok41-gram-filter	0	9				
+tok41-gram-state	0	10				
+tok41-gram-tests	0	3				
+tok41-graph-build	0	4				
+tok41-graph-cuts	0	4				
+tok41-graph-paths	0	6				
+tok41-graph-sides	0	5				
+tok41-graph-stream	0	8				
+tok41-graph-tests	0	10				
+tok41-legacy-match	0	4				
+tok41-legacy-pending	0	13				
+tok41-legacy-ring	0	8				
+tok41-legacy-stream	0	4				
+tok41-legacy-tests	0	3				
+tok41-map-build	0	2				
+tok41-map-builder	0	13				
+tok41-map-export	0	2				
+tok41-map-parse	0	6				
+tok41-map-tests	0	6				
+tok41-map-trie	0	8				
+tok41-ngram-end	0	4				
+tok41-ngram-hooks	0	8				
+tok41-ngram-init	0	14				
+tok41-ngram-loop	0	7				
+tok41-payload-codec	0	11				
+tok41-payload-delim	0	4				
+tok41-payload-interface	0	8				
+tok41-payload-number	0	6				s2dac30513ad3
+tok41-payload-numeric	0	4				
+tok41-payload-offset	0	4				
+tok41-payload-tests	0	3				
+tok41-payload-type	0	4				
+tok41-sequence	0	11				
+tok41-shingle-emit	0	6				
+tok41-shingle-init	0	19				
+tok41-shingle-tests	0	6				
+tok41-simple	0	5				
+tok41-solr-parse	0	9				
+tok41-solr-split	0	6				
+tok41-solr-tests	0	4				
+tok41-stop	0	9				
+tok41-syn-buffer	0	4				
+tok41-syn-look	0	11				
+tok41-syn-match	0	4				
+tok41-syn-stream	0	4				
+tok41-syn-tests	0	6				
+tok41-type	0	8				
+tok41-unicode	0	3				
+tok41-upper	0	8				
+tok41-walk-init	0	6				
+tok41-walk-path	0	10				
+tok41-walk-pool	0	12				
+tok41-walk-stream	0	7				
+tok41-window	0	8				
+tok41-wn-parse	0	10				
+tok41-wn-tests	0	3				
+tok41-wrapper	0	13				
+tok41-ws	0	6				
 try-delete	3	3		s00d0c72058d8,s5bb5d32701f3,s6e6d1a09a8d9	sdd864a948880,sf55991fe13f9	s86579c92c1ae
 try-dv	3	3		s7aed5c0da4ac	s6257186cb5cf,sca65bf40b2ff	s32bb3543f3bc,s5bb5d32701f3
 try-dv-write	2	0			s68d182c34050,sb513d061bb44,sc3f4c0706873,sf93cb759fd8e	s32bb3543f3bc,s5bb5d32701f3,s7aed5c0da4ac,sfd4fed5d9dfc

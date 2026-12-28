@@ -501,6 +501,78 @@ j-40b-stress	22887-22889		unresolved	Stress driver and reflective lock factory s
 j-40b-switch-close	22771		unresolved	Conditional ownership and closing both delegates.
 j-40b-tracking	23022		unresolved	Clear created-name tracking.
 j-40b-verify	22897-22899		unresolved	Verification server protocol and command entry.
+j-41macro-1460	1460-1463		unresolved	analysis/factory/filters_lang:19–66,309–314 IndicNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-1476	1476-1478		unresolved	analysis/factory/filters_lang:19–66,315–320 ItalianLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-1494	1494-1496		unresolved	analysis/factory/filters_lang:19–66,321–326 LatvianStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-16	16-18		unresolved	analysis/factory/filters_lang:19–66,74–79 ArabicStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-1636	1636-1638		unresolved	analysis/factory/filters_lang:19–66,363–370 FixBrokenOffsetsFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws. Extra keys ignored.
+j-41macro-1643	1643-1645		unresolved	analysis/factory/filters_lang:19–66,327–332 HyphenatedWordsFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-1663	1663-1665		unresolved	analysis/factory/filters_lang:19–66,333–338 KeywordRepeatFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-1715	1715-1717		unresolved	analysis/factory/filters_lang:19–66,339–344 RemoveDuplicatesTokenFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-1720	1720-1723		unresolved	analysis/factory/filters_lang:19–66,345–350 ScandinavianFoldingFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-1726	1726-1729		unresolved	analysis/factory/filters_lang:19–66,351–356 ScandinavianNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-1750	1750-1753		unresolved	analysis/factory/filters_lang:19–66,357–362 TrimFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-188	188-191		unresolved	analysis/factory/filters_lang:19–66,104–109 CJKWidthFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-200	200-203		unresolved	analysis/factory/filters_lang:19–66,110–115 SoraniNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2058	2058-2061		unresolved	analysis/factory/filters_lang:19–66,371–376 NorwegianNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-207	207-209		unresolved	analysis/factory/filters_lang:19–66,116–121 SoraniStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2184	2184-2186		unresolved	analysis/factory/filters_lang:19–66,377–382 TokenOffsetPayloadTokenFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2189	2189-2191		unresolved	analysis/factory/filters_lang:19–66,383–388 TypeAsPayloadTokenFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-220	220-222		unresolved	analysis/factory/filters_lang:19–66,122–127 ClassicFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2200	2200-2202		unresolved	analysis/factory/filters_lang:19–66,389–394 PortugueseLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2208	2208-2210		unresolved	analysis/factory/filters_lang:19–66,395–400 PortugueseMinimalStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2214	2214-2216		unresolved	analysis/factory/filters_lang:19–66,401–406 PortugueseStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2249	2249-2251		unresolved	analysis/factory/filters_lang:19–66,407–412 ReverseStringFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2260	2260-2263		unresolved	analysis/factory/filters_lang:19–66,413–418 RomanianNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2273	2273-2275		unresolved	analysis/factory/filters_lang:19–66,419–424 RussianLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2372	2372-2374		unresolved	analysis/factory/filters_lang:19–66,425–430 SwedishLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2378	2378-2380		unresolved	analysis/factory/filters_lang:19–66,431–436 SwedishMinimalStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2486	2486-2489		unresolved	analysis/factory/filters_lang:19–66,437–442 TeluguNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2493	2493-2495		unresolved	analysis/factory/filters_lang:19–66,443–448 TeluguStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2518	2518-2521		unresolved	analysis/factory/filters_lang:19–66,449–455 ThaiNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2534	2534-2536		unresolved	analysis/factory/filters_lang:19–66,456–462 ThaiRepeatFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-2553	2553-2555		unresolved	analysis/factory/filters_lang:19–66,463–469 ApostropheFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws. Distinct unknown-key prefix.
+j-41macro-2566	2566-2569		unresolved	analysis/factory/filters_lang:19–66,470–475 TurkishLowerCaseFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-32	32-34		unresolved	analysis/factory/filters_lang:19–66,80–85 BulgarianStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-404	404-407		unresolved	analysis/factory/filters_lang:19–66,128–134 CaseFoldingFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-410	410-413		unresolved	analysis/factory/filters_lang:19–66,135–140 DecimalDigitFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-426	426-428		unresolved	analysis/factory/filters_lang:19–66,141–146 FlattenGraphFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-448	448-451		unresolved	analysis/factory/filters_lang:19–66,147–152 LowerCaseFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-46	46-49		unresolved	analysis/factory/filters_lang:19–66,86–91 BengaliNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-482	482-485		unresolved	analysis/factory/filters_lang:19–66,153–158 UpperCaseFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-53	53-55		unresolved	analysis/factory/filters_lang:19–66,92–97 BengaliStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-554	554-556		unresolved	analysis/factory/filters_lang:19–66,159–164 CzechStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-575	575-577		unresolved	analysis/factory/filters_lang:19–66,165–170 GermanLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-584	584-586		unresolved	analysis/factory/filters_lang:19–66,171–176 GermanMinimalStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-590	590-593		unresolved	analysis/factory/filters_lang:19–66,177–182 GermanNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-597	597-599		unresolved	analysis/factory/filters_lang:19–66,183–188 GermanStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-615	615-618		unresolved	analysis/factory/filters_lang:19–66,189–194 GreekLowerCaseFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-621	621-623		unresolved	analysis/factory/filters_lang:19–66,195–200 GreekStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-70	70-72		unresolved	analysis/factory/filters_lang:19–66,98–103 BrazilianStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-716	716-718		unresolved	analysis/factory/filters_lang:19–66,201–206 EnglishMinimalStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-722	722-724		unresolved	analysis/factory/filters_lang:19–66,207–212 EnglishPossessiveFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-735	735-737		unresolved	analysis/factory/filters_lang:19–66,213–218 KStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-783	783-785		unresolved	analysis/factory/filters_lang:19–66,219–224 PorterStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-820	820-822		unresolved	analysis/factory/filters_lang:19–66,225–230 SpanishLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-826	826-828		unresolved	analysis/factory/filters_lang:19–66,231–236 SpanishMinimalStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-832	832-834		unresolved	analysis/factory/filters_lang:19–66,237–242 SpanishPluralStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-869	869-872		unresolved	analysis/factory/filters_lang:19–66,243–248 PersianNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-876	876-878		unresolved	analysis/factory/filters_lang:19–66,249–254 PersianStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-890	890-892		unresolved	analysis/factory/filters_lang:19–66,255–260 FinnishLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-9	9-12		unresolved	analysis/factory/filters_lang:19–66,68–73 ArabicNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-908	908-910		unresolved	analysis/factory/filters_lang:19–66,261–266 FrenchLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-915	915-917		unresolved	analysis/factory/filters_lang:19–66,267–272 FrenchMinimalStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-928	928-931		unresolved	analysis/factory/filters_lang:19–66,273–278 IrishLowerCaseFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-940	940-942		unresolved	analysis/factory/filters_lang:19–66,279–284 GalicianMinimalStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-946	946-948		unresolved	analysis/factory/filters_lang:19–66,285–290 GalicianStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-958	958-961		unresolved	analysis/factory/filters_lang:19–66,291–296 HindiNormalizationFilter constructor and create, normalize=true. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-965	965-967		unresolved	analysis/factory/filters_lang:19–66,297–302 HindiStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41macro-977	977-979		unresolved	analysis/factory/filters_lang:19–66,303–308 HungarianLightStemFilter constructor and create, normalize=false. No expanded method IDs. Java SPI no-arg throws.
+j-41thai-default	2541-2542	45629-45631	partial	Default and attribute factory constructor delegation vs installed breaker slots.
+j-41thai-end	2544	47647,47651-47652	partial	Thai whitespace override vs inherited line endings. See Analysis Thai safe refill.
+j-41thai-resource	2549	44841-44842	partial	Loader populates dictionary vs option rejected before breaker selection. See Analysis Thai factory options.
+j-41thai-size	2538-2540	45631,47648	partial	Dictionary and buffer overloads vs provider construction and fixed window.
+j-41thai-spi	2548		unresolved	Java no-arg SPI constructor throws. Check macro-specific creation contract.
 j-90points-factory	11680-11683	54648,54761	partial	Versioned factories vs open and writing.
 j-90points-version	11684	54650,54752	partial	BKD version map vs bounds and write constants.
 j-automaton-visited	14146-14147	56973-56974,79790	partial	AutomatonTermsEnum:94-106 generation marks mirrored in specialized uniformsplit/intersect:413-426. Generic filtered_terms_enum:195 separate.
