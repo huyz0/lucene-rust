@@ -2765,7 +2765,7 @@ a78-65711	5	0			s069ef4302ca4,s1345582bacaa,s281a5c378aa2,s29fb5ca6e771,s435d143
 a78-65714	3	1			s1345582bacaa,s29fb5ca6e771,sbc3b502dbad4,scaabde390f76,sd4078f87512c	
 a78-65716	6	3			s6257186cb5cf,sca65bf40b2ff	
 a78-65722	5	1			s2e417f4e9369,s617ad85d0e6d,sa68292341a9a	
-a78-65725	4	1			s08468348eb73	
+a78-65725	5	0			s08468348eb73	
 a78-65728	5	0			s0551638f0a86	
 a78-65733	3	0				
 a78-65736	5	1			sb40a05a480b9,sbbdb29e8e6fa	
@@ -5483,7 +5483,7 @@ b78-64647	5	0			s68d182c34050,sb513d061bb44,sc3f4c0706873,sf93cb759fd8e
 b78-64651	8	0			s63cdc7ca6061,s93efd53e6d1f	
 b78-64656	2	0				
 b78-64709	6	0			s6cba765dab14	
-b78-64714	4	1			sbf57cd60c19f	
+b78-64714	5	0			sbf57cd60c19f	
 b78-64735	5	0				
 b78-64740	4	0				
 b78-64744	3	0				
@@ -10019,8 +10019,8 @@ cu-header-size	4	0	saa9d01b8da70
 cu-header-write	8	0		saa9d01b8da70	s61458d81bd97	
 cu-index-read	6	0	saa9d01b8da70			sba32b7662320,sfb741fd7dc75
 cu-whole-file	4	0		sebf9f231627e	saa9d01b8da70	
-cw-abandon	6	2		s5dd6ec0a1c27	sa42fe92101d0,sac38dfae6c0b,sd7ba215986cb	s920d2985daf5,s94e9265411db
-cw-acquire	1	3		s2177e95bd430,s8774994c2a2c,sad2110616b93,sb7d2544cfcd0		sd7ba215986cb
+cw-abandon	8	0		s5dd6ec0a1c27	sa42fe92101d0,sac38dfae6c0b,sd7ba215986cb	s920d2985daf5,s94e9265411db
+cw-acquire	4	0		s2177e95bd430,s8774994c2a2c,sad2110616b93,sb7d2544cfcd0		sd7ba215986cb
 cw-add	10	5			s575b88ce26d0,sa42fe92101d0,sd7ba215986cb	
 cw-assist	8	0		sd7ba215986cb	sbf57cd60c19f	
 cw-assist-setting	2	3				
@@ -10031,27 +10031,27 @@ cw-capacity	4	3		s6c7f993e9ff0,sa42fe92101d0	sba4f9c4a0884
 cw-clear	7	1	s9ee73d61d6e9		s617ad85d0e6d	s4c7f7e81a1e5,s6e6d1a09a8d9,sb40a05a480b9
 cw-commit	6	0			s2ad5fe587c29,s4ef504307dab,sac38dfae6c0b,sc6278cfd0f80	s617ad85d0e6d,s9319fc48ca37,sbaa287c4111e
 cw-config	1	1				
-cw-cut	3	1		s00d0c72058d8,s5dd6ec0a1c27,s617ad85d0e6d	s5df59a6d5a0c,sa42fe92101d0,sac38dfae6c0b	s920d2985daf5,sbaa287c4111e
+cw-cut	4	0		s00d0c72058d8,s5dd6ec0a1c27,s617ad85d0e6d	s5df59a6d5a0c,sa42fe92101d0,sac38dfae6c0b	s920d2985daf5,sbaa287c4111e
 cw-delete-trigger	4	0		sbaa287c4111e,sf14b9e7defaf	sb4711dd95ff6,sd7ba215986cb	s5dd6ec0a1c27
 cw-deletes	6	2		sf14b9e7defaf	s25ca26efa9b6	
 cw-dirty	4	0		s65d64ff1b4c3	s2ad5fe587c29	
 cw-dv	4	3		sf14b9e7defaf	s25ca26efa9b6,s6257186cb5cf,sca65bf40b2ff	sbf2f0e2e9c76
 cw-eviction	1	0				sd7ba215986cb
 cw-exclusive	2	0				s6cba765dab14
-cw-full-flush	7	3		s617ad85d0e6d,sbaa287c4111e,sf14b9e7defaf	sb513d061bb44	s00d0c72058d8,sa42fe92101d0,sb4711dd95ff6
+cw-full-flush	10	0		s617ad85d0e6d,sbaa287c4111e,sf14b9e7defaf	sb513d061bb44	s00d0c72058d8,sa42fe92101d0,sb4711dd95ff6
 cw-ingest	11	1		s25ca26efa9b6,sa42fe92101d0,sbf57cd60c19f,sd7ba215986cb	s575b88ce26d0,s781da66a3470,s95b3cb73a882	s051f36f8cbdf,s2177e95bd430,s321f9000ddd7,s6cba765dab14,s920d2985daf5,sad2110616b93,sb40a05a480b9,sb4711dd95ff6,sb7d2544cfcd0,sd1b6b6adba83
-cw-init	2	2		s6c7f993e9ff0,sac3218b6cdce,sd7ba215986cb	s50e3f63855b4,sa3bec21531b0,sf2afaff68983	s6cba765dab14,s8774994c2a2c,sd66da96b9cdf
+cw-init	3	1		s6c7f993e9ff0,sac3218b6cdce,sd7ba215986cb	s50e3f63855b4,sa3bec21531b0,sf2afaff68983	s6cba765dab14,s8774994c2a2c,sd66da96b9cdf
 cw-live	3	0			s2e417f4e9369,s617ad85d0e6d,sa68292341a9a	sa42fe92101d0
 cw-locks	4	0				
 cw-log-sequence	13	0		s25ca26efa9b6,sb4711dd95ff6,sf14b9e7defaf	s781da66a3470,sbaa287c4111e,sd7ba215986cb	s00d0c72058d8,s65d64ff1b4c3
-cw-merge-exec	5	3		s4c7f7e81a1e5,s6c7f993e9ff0,s6e6d1a09a8d9,sd6faad0bf9a0,sf04d52e04c1b,sf55991fe13f9,sfd4fed5d9dfc	s7e2ceaac752b,sac38dfae6c0b,sc2b02cbdf956,sc7889edf35f5	s34819ceb2483,s50bd78c63d53,s7aed5c0da4ac,sa3bec21531b0
+cw-merge-exec	6	2		s4c7f7e81a1e5,s6c7f993e9ff0,s6e6d1a09a8d9,sd6faad0bf9a0,sf04d52e04c1b,sf55991fe13f9,sfd4fed5d9dfc	s7e2ceaac752b,sac38dfae6c0b,sc2b02cbdf956,sc7889edf35f5	s34819ceb2483,s50bd78c63d53,s7aed5c0da4ac,sa3bec21531b0
 cw-merge-pause	5	2		s4c7f7e81a1e5	sac3218b6cdce,sb5973f0b4cd4	
 cw-merge-stop	4	2		s2c5a8bd49782	s4c7f7e81a1e5,sac3218b6cdce,sb5973f0b4cd4	
 cw-metrics	8	1		s65d64ff1b4c3		
 cw-next	4	0		sd7ba215986cb	sbf57cd60c19f	
 cw-partition	5	0				sad2110616b93,sb7d2544cfcd0,se406300b0bc7
 cw-plan	9	5		s34819ceb2483,s6e6d1a09a8d9,sac3218b6cdce,sd6faad0bf9a0	s13b918101a4c,s1bfc8b55c3b1,s6dab57e4d299,se90204a045e1	s4c7f7e81a1e5,s6c7f993e9ff0,s6eb8655ac9a3,s7aed5c0da4ac,sfd4fed5d9dfc
-cw-publication	13	2		s5dd6ec0a1c27,s920d2985daf5,sa42fe92101d0	s00d0c72058d8,s0551638f0a86,scc9ee8f3581a,sf2afaff68983	s5df59a6d5a0c,s617ad85d0e6d,s65d64ff1b4c3,s94e9265411db,sbaa287c4111e,sbf57cd60c19f,sc2b02cbdf956,sd7ba215986cb
+cw-publication	15	0		s5dd6ec0a1c27,s920d2985daf5,sa42fe92101d0	s00d0c72058d8,s0551638f0a86,scc9ee8f3581a,sf2afaff68983	s5df59a6d5a0c,s617ad85d0e6d,s65d64ff1b4c3,s94e9265411db,sbaa287c4111e,sbf57cd60c19f,sc2b02cbdf956,sd7ba215986cb
 cw-ram	7	0		sbf57cd60c19f		
 cw-reader	5	1		s617ad85d0e6d,s65d64ff1b4c3,sa68292341a9a	s2e417f4e9369,sba4f9c4a0884	s661345df24f1
 cw-rollback	4	0		s9ee73d61d6e9	s08468348eb73,s50e3f63855b4,s86634f4e8bd2,s94e9265411db,sba4f9c4a0884,sdbf31c26e884,se5cb6c4bde8c	s4c7f7e81a1e5,sac38dfae6c0b
@@ -12268,33 +12268,33 @@ del33-apply	7	0		s0551638f0a86,s32bb3543f3bc,s86579c92c1ae,s8954b8f473f3,sb513d0
 del33-dv	2	0	sf93cb759fd8e		s68d182c34050,sb513d061bb44,sc3f4c0706873	s0551638f0a86,s5bb5d32701f3,s8954b8f473f3
 del33-open	6	0		sca65bf40b2ff	s56de1ec06996,s5df59a6d5a0c	s0551638f0a86,s5bb5d32701f3,s8954b8f473f3,sbb44f2a53f5c,scc9ee8f3581a
 del33-retry	2	0				s5bb5d32701f3,s5df59a6d5a0c,s86579c92c1ae,s8954b8f473f3,sb513d061bb44,sf93cb759fd8e
-del33-select	5	1	s0551638f0a86	s920d2985daf5,scc9ee8f3581a	s00d0c72058d8,s5df59a6d5a0c,sf2afaff68983	s5bb5d32701f3,s8954b8f473f3
+del33-select	6	0	s0551638f0a86	s920d2985daf5,scc9ee8f3581a	s00d0c72058d8,s5df59a6d5a0c,sf2afaff68983	s5bb5d32701f3,s8954b8f473f3
 delp-cache	4	0		s74ac1e622249		s2a62e3f0b843,s47d33bb4dfc5
 delp-cache-benchmark	1	0				s74ac1e622249
 delp-checkpoint	5	0		s083d2520c46e,s47d33bb4dfc5	sda6d1354801b	s2a62e3f0b843,sb513d061bb44,se54354f9bc44
 delp-commit-views	10	0		s083d2520c46e		s75fd061ab1c3
-delp-count-mutations	6	7		s47d33bb4dfc5,sda6d1354801b		s1893870c38a9,s2a62e3f0b843,sfd4fed5d9dfc
-delp-delete-new	2	2	sda6d1354801b			s94e9265411db
-delp-delete-order	1	3	sda6d1354801b			s1893870c38a9,s2a62e3f0b843,s94e9265411db,sff222ed1a67e
+delp-count-mutations	13	0		s47d33bb4dfc5,sda6d1354801b		s1893870c38a9,s2a62e3f0b843,sfd4fed5d9dfc
+delp-delete-new	4	0	sda6d1354801b			s94e9265411db
+delp-delete-order	4	0	sda6d1354801b			s1893870c38a9,s2a62e3f0b843,s94e9265411db,sff222ed1a67e
 delp-drop-by-generation	3	0			s083d2520c46e,s1893870c38a9	
 delp-files	7	0		s0f6f90e1f91e,s47d33bb4dfc5,s74ac1e622249	sf93cb759fd8e	s083d2520c46e,s2a62e3f0b843,sb3e3589e248f,sb513d061bb44,sff222ed1a67e
 delp-generation	3	0		s60be9c01da27,sf93cb759fd8e	sba4f9c4a0884,sca1b792d2963	s0f6f90e1f91e
-delp-holds	7	2		s47d33bb4dfc5,sda6d1354801b		s2a62e3f0b843,sf93cb759fd8e,sfd4fed5d9dfc
+delp-holds	9	0		s47d33bb4dfc5,sda6d1354801b		s2a62e3f0b843,sf93cb759fd8e,sfd4fed5d9dfc
 delp-list-commits	9	0		s5d10349b3636	s0c82c2021d72,s0f6f90e1f91e,s47d33bb4dfc5,sca1b792d2963	
 delp-name-filter	4	0		s60be9c01da27,sdbf31c26e884	sba4f9c4a0884,se5cb6c4bde8c	
-delp-open	9	1		s60be9c01da27,se54354f9bc44	s0c82c2021d72,sba4f9c4a0884	s28c4a32369e1
+delp-open	10	0		s60be9c01da27,se54354f9bc44	s0c82c2021d72,sba4f9c4a0884	s28c4a32369e1
 delp-parse-generation	3	2		s60be9c01da27	sba4f9c4a0884,sf93cb759fd8e	
 delp-parse-probe	1	0				
 delp-policy	9	1		s1893870c38a9,se54354f9bc44	s083d2520c46e,s47d33bb4dfc5,se5cb6c4bde8c	s28c4a32369e1,s75fd061ab1c3,sdbf31c26e884,seeb62b8d8515
 delp-policy-choice	4	0			s1893870c38a9,se54354f9bc44	
 delp-ref-probes	2	0				
-delp-ref-query	3	2		sda6d1354801b		
-delp-refresh	3	2		sdbf31c26e884,se5cb6c4bde8c	sda6d1354801b	sb513d061bb44
+delp-ref-query	5	0		sda6d1354801b		
+delp-refresh	5	0		sdbf31c26e884,se5cb6c4bde8c	sda6d1354801b	sb513d061bb44
 delp-segment-name	1	2				
 delp-self-list	2	0	s74ac1e622249		sb5bd46d7b46d,sb6fe0d49e206	s47d33bb4dfc5
 delp-sync	3	0		s0f6f90e1f91e,sff222ed1a67e	s08468348eb73,s47d33bb4dfc5	
 delp-sync-query	1	0				
-delp-unreferenced	2	1			s60be9c01da27,sba4f9c4a0884	s2a62e3f0b843
+delp-unreferenced	3	0			s60be9c01da27,sba4f9c4a0884	s2a62e3f0b843
 dir40-aligned	1	1				
 dir40-base	3	2		s1aab778ec238		
 dir40-close	1	1				
@@ -12370,7 +12370,7 @@ dj37-score	5	0
 dj37-ties	5	0				
 dj37-window	10	0			sb723593ccf63	
 dj37-wrap	5	0				
-doc33-estimate	1	2			s321f9000ddd7	
+doc33-estimate	2	1			s321f9000ddd7	
 docidx-add	2	2				
 docidx-add-term	2	2		s1c48ab3d1438,s594d31f6e312	s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s6776d9ca0d9b,scadb8369c9fc,seb7b5cd3290f	s95b3cb73a882
 docidx-add-vector	7	0	s95b3cb73a882	s1c48ab3d1438	s88bf9d559baa,sbca376b87790	
@@ -12742,7 +12742,7 @@ exp-error	1	0
 exp-flush	7	5		sb6fe0d49e206,sbbdb29e8e6fa	s03956c9aecaa,s0551638f0a86,s069ef4302ca4,s31a592b250ac,s3a91d9c7aa47,s4adb80f673d7,s575b88ce26d0,s58803e53232f,s599691150b98,s617ab54e9dae,s69f144cd5e40,s710400657f4f,s75ea7c3a1887,s89501bd334cb,s89594674a0b0,sac38dfae6c0b,sb40a05a480b9,sba16a83437ad,sbb44f2a53f5c,sbf12545d9607,sc2b02cbdf956,sc59937f16126,scc9ee8f3581a,sd7ffb66931d3,se8414c1a729c,sf7e4aff98879	s244899ef163c,s2ac02a6743b0,s5e8e2a881d87,s8c6a90301b15,s95b3cb73a882,sbcc6e1f997ef,sc7833243a8b6
 exp-lean	2	3			s03956c9aecaa,s58803e53232f,s89594674a0b0,sb40a05a480b9,sbbdb29e8e6fa,sd7ffb66931d3	
 exp-membership	4	0				
-exp-memory	3	2		s321f9000ddd7		s2ac02a6743b0,sa76236dcc03d
+exp-memory	4	1		s321f9000ddd7		s2ac02a6743b0,sa76236dcc03d
 exp-numbers	3	4			sbc3b502dbad4	
 exp-parent-check	2	2			s95b3cb73a882	
 exp-parent-config	2	4			s99e52245bb82	
@@ -13106,13 +13106,13 @@ fi-skip-type	4	0	s5cb8827daa25			s47147d1bb5fc
 fi-special	2	2				
 fi-vector-wire	9	1		s47147d1bb5fc	s606acc8aa0e8,sf58013bffe79	sf168894419c3
 fi-write	3	0	s606acc8aa0e8	sf58013bffe79		
-filedel-conditional	3	3			sda6d1354801b	
-filedel-count	2	3				
-filedel-open	2	3			sda6d1354801b	
-filedel-order	2	2			sda6d1354801b	
-filedel-pin	2	3				
-filedel-release	2	2			sda6d1354801b	
-filedel-state	5	5				
+filedel-conditional	6	0			sda6d1354801b	
+filedel-count	5	0				
+filedel-open	5	0			sda6d1354801b	
+filedel-order	4	0			sda6d1354801b	
+filedel-pin	5	0				
+filedel-release	4	0			sda6d1354801b	
+filedel-state	10	0				
 filedel-tests	6	0				
 for-byte-exact	8	0	s1634f19b4532			
 for-byte-tail	8	0	s1634f19b4532			
@@ -13143,8 +13143,8 @@ fp-account	6	0	sbf57cd60c19f
 fp-delete-ram	3	0			s65d64ff1b4c3	sbf57cd60c19f
 fp-delete-request	4	0				sbf57cd60c19f
 fp-init	4	0	sbf57cd60c19f			
-fp-interface	1	1				
-fp-largest	4	1		sbf57cd60c19f	s6cba765dab14,sd7ba215986cb	
+fp-interface	2	0				
+fp-largest	5	0		sbf57cd60c19f	s6cba765dab14,sd7ba215986cb	
 fp-notify	1	0				sbf57cd60c19f
 fp-pending	5	0		sbf57cd60c19f		
 fp-threshold	6	0	s6cba765dab14			s65d64ff1b4c3
@@ -13508,7 +13508,7 @@ it32-test	1	0
 iw-adaptive-dv	6	0				s2752db129876,sc6278cfd0f80
 iw-adds	9	5		s25ca26efa9b6	s575b88ce26d0,s781da66a3470,sa42fe92101d0,sd7ba215986cb	sba4f9c4a0884
 iw-analysis	7	4			s1c9fa19b9c68	
-iw-apply-updates	15	3		s0551638f0a86,s5df59a6d5a0c,sac38dfae6c0b,sb4711dd95ff6,sb513d061bb44,sbaa287c4111e,sdd864a948880	s00d0c72058d8,sc5de9b50cb2d,sf14b9e7defaf	s56de1ec06996,s5bb5d32701f3,s781da66a3470,s86579c92c1ae,s86634f4e8bd2,s8954b8f473f3,sbb44f2a53f5c
+iw-apply-updates	17	1		s0551638f0a86,s5df59a6d5a0c,sac38dfae6c0b,sb4711dd95ff6,sb513d061bb44,sbaa287c4111e,sdd864a948880	s00d0c72058d8,sc5de9b50cb2d,sf14b9e7defaf	s56de1ec06996,s5bb5d32701f3,s781da66a3470,s86579c92c1ae,s86634f4e8bd2,s8954b8f473f3,sbb44f2a53f5c
 iw-capacity	8	5		s6c7f993e9ff0,sba4f9c4a0884	sa42fe92101d0	
 iw-codec-config	9	2			s218f527cd1a7,s6233678d892e,s8c6a90301b15	s4701bac1497a,s6b269400049b,sb179acc84b23
 iw-codec-dv	19	0		sc59937f16126,sf7e4aff98879		s069ef4302ca4,s3a91d9c7aa47,sbbdb29e8e6fa
@@ -13518,13 +13518,13 @@ iw-codec-postings	13	0			s4adb80f673d7,s599691150b98,s69f144cd5e40,s75ea7c3a1887
 iw-codec-vectors	10	0		s6233678d892e,sbbdb29e8e6fa	s3280d5834305,sbdc41dd90b18	sf0beceb78980
 iw-column-input	5	5		s55d7c39b40fe	s036ec0da641c,s2ac02a6743b0,s3a7207642c95,s4fa1dcfa4eaf,s56b0ba81d06a,sadd65cb32178,sb08d27ce0eb9,sb3704690dacd,se4178bcd5c76	s49e6e3993074,sec51d95ee94f,sf7e4aff98879
 iw-commit	14	0		s08468348eb73,s2ad5fe587c29,s4ef504307dab,sc6278cfd0f80,se8fae4e2bce2	s0f6f90e1f91e,s617ad85d0e6d,s661345df24f1,sac38dfae6c0b,sf408c22dd99e,sff222ed1a67e	s2752db129876,s2a62e3f0b843,s50e3f63855b4,s7fb3233fa63a,s86579c92c1ae,sc0b36f780549
-iw-commit-data	9	1		s2752db129876,sc6278cfd0f80		
+iw-commit-data	10	0		s2752db129876,sc6278cfd0f80		
 iw-compression	3	0				
 iw-concurrent-eligibility	1	0				
 iw-delete-all	1	1			s9ee73d61d6e9	s0551638f0a86,sba4f9c4a0884
 iw-delete-api	4	2			s25ca26efa9b6	sb513d061bb44
 iw-delete-nodes	23	1		s0551638f0a86,s25ca26efa9b6	sb4711dd95ff6,sbf2f0e2e9c76,scc9ee8f3581a,se406300b0bc7	s781da66a3470,sb513d061bb44,sbaa287c4111e,sbb44f2a53f5c
-iw-delete-tickets	13	1		s00d0c72058d8,s5df59a6d5a0c,sbaa287c4111e	s5dd6ec0a1c27,sa42fe92101d0,sac38dfae6c0b,sb4711dd95ff6	
+iw-delete-tickets	14	0		s00d0c72058d8,s5df59a6d5a0c,sbaa287c4111e	s5dd6ec0a1c27,sa42fe92101d0,sac38dfae6c0b,sb4711dd95ff6	
 iw-deletion-policy	9	3		s1893870c38a9,se5cb6c4bde8c	se54354f9bc44	sb513d061bb44,sdbf31c26e884,seeb62b8d8515
 iw-dv-binary	6	0	s55d7c39b40fe		s23374f8be9d4,s7eeba5d9f109	sec51d95ee94f
 iw-dv-dispatch	4	2		s069ef4302ca4,sf7e4aff98879		s036ec0da641c,s49e6e3993074,s55d7c39b40fe,sb08d27ce0eb9
@@ -13535,10 +13535,10 @@ iw-dv-sorted-numeric	9	0	s036ec0da641c			s55d7c39b40fe
 iw-dv-sorted-set	10	0		s5428d2e07790,sb08d27ce0eb9	s3a7207642c95,s49e6e3993074	
 iw-fast-inversion	3	2			s1a26631c4244,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,s69f18ad786bb,s6edd9ed9c8ff,seb7b5cd3290f	s920d2985daf5,sbb44f2a53f5c,scadb8369c9fc,scc9ee8f3581a
 iw-field-lookup	11	9			sd096d44a5dfb	s7e5114bc7620
-iw-flush	6	3		sb513d061bb44,sbaa287c4111e	s5dd6ec0a1c27,s617ad85d0e6d,sa42fe92101d0,sd7ba215986cb,sf14b9e7defaf	s0551638f0a86,s2ad5fe587c29,s321f9000ddd7,s49e6e3993074,s4ef504307dab,s5428d2e07790,s781da66a3470,sa76236dcc03d,sb4711dd95ff6,sbbdb29e8e6fa,sc7833243a8b6,sde9252893f5b,sffbc70d2a17e
+iw-flush	9	0		sb513d061bb44,sbaa287c4111e	s5dd6ec0a1c27,s617ad85d0e6d,sa42fe92101d0,sd7ba215986cb,sf14b9e7defaf	s0551638f0a86,s2ad5fe587c29,s321f9000ddd7,s49e6e3993074,s4ef504307dab,s5428d2e07790,s781da66a3470,sa76236dcc03d,sb4711dd95ff6,sbbdb29e8e6fa,sc7833243a8b6,sde9252893f5b,sffbc70d2a17e
 iw-force-expunge	2	3			s1bfc8b55c3b1,sac3218b6cdce,se90204a045e1	
 iw-force-merge	5	4			se90204a045e1	
-iw-fully-deleted	2	3		sc5de9b50cb2d,sdd864a948880	s61a240908c1e,s6e6d1a09a8d9,sf55991fe13f9	s86579c92c1ae
+iw-fully-deleted	3	2		sc5de9b50cb2d,sdd864a948880	s61a240908c1e,s6e6d1a09a8d9,sf55991fe13f9	s86579c92c1ae
 iw-graph-cache	8	0				sacd803c5a696
 iw-ivf	5	0				sacd803c5a696
 iw-lookup-fixture	1	0				
@@ -13550,23 +13550,23 @@ iw-merge-publish	6	0		s6c7f993e9ff0,s7e2ceaac752b,sc7889edf35f5,sf55991fe13f9	s4
 iw-merge-run	11	1		s4c7f7e81a1e5,sa106e3bbda49,sa3bec21531b0,sca8422cf820b	s1345582bacaa,s2a19f0811dd6,s44bb22469f82,s575b88ce26d0,s5b5f7979dd1c,s6a5e60c44a55,s8e886a48475f,s99e52245bb82,sac3218b6cdce,sac38dfae6c0b,sbcd375058024,scaabde390f76,sd6faad0bf9a0,sdbf31c26e884,sf04d52e04c1b,sf13068c2c776,sf55991fe13f9,sfb741fd7dc75,sfd4fed5d9dfc	sb5973f0b4cd4,sd4078f87512c
 iw-merge-selection	4	4			s1bfc8b55c3b1,s34819ceb2483,s6dab57e4d299,sac3218b6cdce,se90204a045e1	
 iw-merge-shuffle	3	0				
-iw-merge-sizing	6	3			s61a240908c1e,sc5de9b50cb2d,sde9d13ff4a79,sf93cb759fd8e	s5bb5d32701f3
+iw-merge-sizing	7	2			s61a240908c1e,sc5de9b50cb2d,sde9d13ff4a79,sf93cb759fd8e	s5bb5d32701f3
 iw-names	4	4				
 iw-norms	12	9		s95b3cb73a882	s89594674a0b0,s8c6a90301b15	s64f37dcb7c4f
 iw-open	13	6		s50e3f63855b4,sca1b792d2963	s0c82c2021d72,s6c7f993e9ff0,sa3bec21531b0,sac3218b6cdce,sac38dfae6c0b,sf2afaff68983	s60be9c01da27,s710400657f4f,seeb62b8d8515
-iw-pins	13	4			s47d33bb4dfc5,sda6d1354801b	s0551638f0a86,sdbf31c26e884
+iw-pins	17	0			s47d33bb4dfc5,sda6d1354801b	s0551638f0a86,sdbf31c26e884
 iw-point-flush	14	1		s2ac02a6743b0,s58803e53232f,s8c6a90301b15,sadd65cb32178	s03956c9aecaa,s4fa1dcfa4eaf,sd7ffb66931d3,se4178bcd5c76	sc7833243a8b6
 iw-point-pack	5	1		s2ac02a6743b0	se4178bcd5c76	sadd65cb32178
 iw-postings	6	5		scadb8369c9fc	s16d5f5464532,s1a26631c4244,s1ad6e83adcfd,s1c48ab3d1438,s1c9fa19b9c68,s45be7f3f7a70,s594d31f6e312,s6776d9ca0d9b,s69f18ad786bb,s6edd9ed9c8ff,s9391de81cace,seb7b5cd3290f	
 iw-postings-schema	8	10			s036ec0da641c,s1331344fa318,s16d5f5464532,s1a26631c4244,s1ad6e83adcfd,s1c9fa19b9c68,s2054ac6b119c,s2ac02a6743b0,s45be7f3f7a70,s4c170a1fb0ac,s55d7c39b40fe,s594d31f6e312,s5e8e2a881d87,s6776d9ca0d9b,s69f18ad786bb,s6edd9ed9c8ff,s9391de81cace,s9fe3ff61851e,sbbdb29e8e6fa,sc2bb8113a94b,seb7b5cd3290f,sec51d95ee94f,sed7d5d6be588	
-iw-ram	11	5			s65d64ff1b4c3,sbf57cd60c19f	s6cba765dab14
-iw-reader-state	12	5		s2ad5fe587c29,s65d64ff1b4c3	sff222ed1a67e	s50e3f63855b4,s6c19b25c40b6,s7fb3233fa63a
+iw-ram	12	4			s65d64ff1b4c3,sbf57cd60c19f	s6cba765dab14
+iw-reader-state	13	4		s2ad5fe587c29,s65d64ff1b4c3	sff222ed1a67e	s50e3f63855b4,s6c19b25c40b6,s7fb3233fa63a
 iw-recovery-pruning	3	0				s42875f5090e7,s6a5e60c44a55
-iw-retention	11	2		s42875f5090e7,s6a5e60c44a55,sc5de9b50cb2d,sde9d13ff4a79	s61a240908c1e	s1bfc8b55c3b1,s56de1ec06996,sc7889edf35f5
+iw-retention	12	1		s42875f5090e7,s6a5e60c44a55,sc5de9b50cb2d,sde9d13ff4a79	s61a240908c1e	s1bfc8b55c3b1,s56de1ec06996,sc7889edf35f5
 iw-rollback	8	0		s08468348eb73,s50e3f63855b4,s86634f4e8bd2,sba4f9c4a0884,sdbf31c26e884,se8fae4e2bce2	s0f6f90e1f91e,s94e9265411db,s9ee73d61d6e9,se5cb6c4bde8c	s0551638f0a86,s56de1ec06996,sac38dfae6c0b
 iw-row-layout	11	11			s036ec0da641c,s03eb3b84438d,s0a0382cf7403,s0e6ce889d171,s34d7f9b90f41,s56b0ba81d06a,s5e8e2a881d87,s828a208c5def,s95b3cb73a882,sdb07bfd53846	
 iw-segment-build	4	2		sb6fe0d49e206,sbbdb29e8e6fa,scc9ee8f3581a	s0551638f0a86,s575b88ce26d0,s617ab54e9dae,s710400657f4f,sac38dfae6c0b,sb40a05a480b9,sc2b02cbdf956	s920d2985daf5,sbcc6e1f997ef,scadb8369c9fc,sffbc70d2a17e
-iw-segment-publication	9	3		s00d0c72058d8,s0551638f0a86,sa42fe92101d0	s5dd6ec0a1c27,s920d2985daf5,scc9ee8f3581a,sf2afaff68983	s5df59a6d5a0c,s617ab54e9dae,s65d64ff1b4c3,s94e9265411db,sbaa287c4111e
+iw-segment-publication	12	0		s00d0c72058d8,s0551638f0a86,sa42fe92101d0	s5dd6ec0a1c27,s920d2985daf5,scc9ee8f3581a,sf2afaff68983	s5df59a6d5a0c,s617ab54e9dae,s65d64ff1b4c3,s94e9265411db,sbaa287c4111e
 iw-segment-versions	5	0		sc0b36f780549	s0f6f90e1f91e,s2752db129876	s5bb5d32701f3
 iw-sequence	6	0		sbaa287c4111e	sd7ba215986cb,sf14b9e7defaf	
 iw-soft-count	4	0			s6a5e60c44a55,sc7889edf35f5	s5880c15ff739,s5bb5d32701f3,s710400657f4f,sba4f9c4a0884
@@ -13608,7 +13608,7 @@ ix31-plug-config	2	3				s61a240908c1e
 ix31-plug-context	4	5		s13b918101a4c,s3da04f41e402		s1bfc8b55c3b1,s34819ceb2483,s61a240908c1e,s6c1bbcb9c5b1,s6dab57e4d299,s72c3e31bdc94,sc5de9b50cb2d
 ix31-plug-error	1	0				s61a240908c1e
 ix31-plug-flush-override	1	0				s61a240908c1e
-ix31-plug-fold	1	1			s00d0c72058d8,s0551638f0a86,s920d2985daf5,scc9ee8f3581a,sf2afaff68983	s34819ceb2483,s61a240908c1e
+ix31-plug-fold	2	0			s00d0c72058d8,s0551638f0a86,s920d2985daf5,scc9ee8f3581a,sf2afaff68983	s34819ceb2483,s61a240908c1e
 ix31-plug-force	2	4				s61a240908c1e,se90204a045e1
 ix31-plug-full	5	1		s34819ceb2483,s61a240908c1e,s661345df24f1	s2ad5fe587c29,s2e417f4e9369,s617ad85d0e6d,s7e2ceaac752b,sa68292341a9a	s13b918101a4c,s9319fc48ca37
 ix31-plug-schedule	4	2		s1bfc8b55c3b1,s34819ceb2483,s6dab57e4d299	sac3218b6cdce,se90204a045e1	s13b918101a4c,s61a240908c1e,s6c1bbcb9c5b1
@@ -15318,8 +15318,8 @@ normsink-op	2	1	s89594674a0b0			s2541774bd591
 normsink-tests	8	0				
 nrtpin-current	3	0		s6c19b25c40b6,sa68292341a9a,sba4f9c4a0884	s65d64ff1b4c3,sca1b792d2963	s86634f4e8bd2
 nrtpin-flush	2	0	s2e417f4e9369,sa68292341a9a		s617ad85d0e6d	s5bb5d32701f3,s6c19b25c40b6,s86634f4e8bd2,sba4f9c4a0884
-nrtpin-hold	7	1		sa9a68216e9a2	sda6d1354801b	s86579c92c1ae,s86634f4e8bd2,sba4f9c4a0884
-nrtpin-live	4	1		s2e417f4e9369,s6c19b25c40b6	s47d33bb4dfc5,sc5de9b50cb2d	s5bb5d32701f3,s86579c92c1ae,s86634f4e8bd2,sa68292341a9a,sba4f9c4a0884
+nrtpin-hold	8	0		sa9a68216e9a2	sda6d1354801b	s86579c92c1ae,s86634f4e8bd2,sba4f9c4a0884
+nrtpin-live	5	0		s2e417f4e9369,s6c19b25c40b6	s47d33bb4dfc5,sc5de9b50cb2d	s5bb5d32701f3,s86579c92c1ae,s86634f4e8bd2,sa68292341a9a,sba4f9c4a0884
 nrtpin-source	10	0		s2e417f4e9369	s617ad85d0e6d,s65d64ff1b4c3,s6c19b25c40b6,sa68292341a9a,sba4f9c4a0884,sca1b792d2963	
 nrtpin-state	3	0		sa68292341a9a,sba4f9c4a0884	s65d64ff1b4c3	s86634f4e8bd2
 nrtpin-version	3	1			s2752db129876	
