@@ -920,6 +920,9 @@ fn fixed_suffix(parts: &[Node]) -> Option<usize> {
 #[derive(Default)]
 struct RunScratch {
     rows: Vec<u8>,
+    current: Vec<usize>,
+    next: Vec<usize>,
+    ends: Vec<usize>,
     // Reset once per dictionary term, shared by all alternatives.
     remaining: u64,
 }
@@ -1007,6 +1010,101 @@ fn run_matches(parts: &[Node], term: &[u8], scratch: &mut RunScratch) -> Option<
     Some(prev[len] != 0)
 }
 
+// An oversized group may have several possible ends after each copy.
+// Advance one copy at a time, merging equal suffix lengths. Only the
+// group's own expression uses recursion, never the repetition count.
+fn group_matches(parts: &[Node], term: &[u8], scratch: &mut RunScratch) -> Option<bool> {
+    let RunScratch {
+        rows,
+        current,
+        next,
+        ends,
+        remaining,
+    } = scratch;
+    let width = term.len().checked_add(1)?;
+    *remaining = remaining.checked_sub(u64::try_from(width).ok()?)?;
+    rows.resize(width, 0);
+    rows.fill(0);
+    current.clear();
+    current.push(term.len());
+    for (i, part) in parts.iter().enumerate() {
+        let (inner, min, max) = match part {
+            Node::Repeat { inner, min, max } => (inner.as_ref(), *min, *max),
+            _ => (part, 1, Some(1)),
+        };
+        if max == Some(0) {
+            continue;
+        }
+        let last = i.saturating_add(1) == parts.len();
+        ends.clear();
+        let mut count = 0u32;
+        loop {
+            next.clear();
+            for &len in current.iter() {
+                let suffix = &term[term.len().checked_sub(len)?..];
+                // Bit 1 marks outputs of this copy. Bit 2 collects all
+                // legal ends for the next part across repetition counts.
+                if count >= min {
+                    if last && len == 0 {
+                        return Some(true);
+                    }
+                    // The earlier legal visit had at least as many
+                    // copies left and identical continuation choices.
+                    if rows[len] & 2 != 0 {
+                        continue;
+                    }
+                    rows[len] |= 2;
+                    if !last {
+                        ends.push(len);
+                    }
+                }
+                if max == Some(count) {
+                    continue;
+                }
+                let allowance = (*remaining).min(128);
+                let budget = Cell::new(allowance);
+                let output = std::cell::RefCell::new((&mut *rows, &mut *next));
+                node_match(inner, suffix, &budget, &|rest| {
+                    // Empty copies can satisfy a minimum, but once optional
+                    // they add no new suffix and must not perpetuate a loop.
+                    if rest.len() != len || count < min {
+                        let mut out = output.borrow_mut();
+                        if out.0[rest.len()] & 1 == 0 {
+                            out.0[rest.len()] |= 1;
+                            out.1.push(rest.len());
+                        }
+                    }
+                    false
+                });
+                *remaining = remaining.saturating_sub(allowance.saturating_sub(budget.get()));
+                if budget.get() == 0 {
+                    return None;
+                }
+            }
+            if next.is_empty() {
+                break;
+            }
+            for &len in next.iter() {
+                rows[len] &= !1;
+            }
+            count = if count < min && current == next {
+                min
+            } else {
+                count.checked_add(1)?
+            };
+            std::mem::swap(current, next);
+        }
+        if ends.is_empty() {
+            return Some(false);
+        }
+        for &len in ends.iter() {
+            rows[len] = 0;
+        }
+        std::mem::swap(current, ends);
+    }
+    Some(current.contains(&0))
+}
+
 /// Simple atoms and exact repetitions, with a variable final run whose
 /// count is determined by the remaining bytes. Compare each run
 /// in place. Empty atoms consume nothing even for a very large count.
@@ -1030,6 +1128,9 @@ fn flat_matches(
     }
     for (i, (part, last)) in flat_parts(node).enumerate() {
         let Some((atom, min, max)) = flat_atom(part, last) else {
+            if !matches!(node, Node::Concat(_)) && matches!(part, Node::Repeat { .. }) {
+                return group_matches(std::slice::from_ref(part), term, scratch);
+            }
             // A fixed prefix has only one possible end. Continue from
             // there without replaying its repetitions on the stack.
             if let Node::Concat(parts) = node {
@@ -1055,6 +1156,9 @@ fn flat_matches(
                     if let Some(answer) = run_matches(&parts[i..], term, scratch) {
                         return Some(answer);
                     }
+                }
+                if let Some(hit) = group_matches(&parts[i..], term, scratch) {
+                    return Some(hit);
                 }
                 return Some(concat_match(&parts[i..], term, budget, &|rest| {
                     rest.is_empty()
@@ -1785,13 +1889,18 @@ fn interval_match(
     budget: &Cell<u64>,
     cont: &dyn Fn(&[u8]) -> bool,
 ) -> bool {
-    let available = term.iter().take_while(|b| b.is_ascii_digit()).count();
     if digits > 0 {
-        return available >= digits
+        return term
+            .get(..digits)
+            .is_some_and(|bytes| bytes.iter().all(u8::is_ascii_digit))
             && decimal_value_in_range(&term[..digits], min, max)
             && cont(&term[digits..]);
     }
-    for len in 1..=available {
+    for (index, byte) in term.iter().enumerate() {
+        if !byte.is_ascii_digit() {
+            break;
+        }
+        let len = index.saturating_add(1);
         if budget.get() == 0 {
             return false;
         }

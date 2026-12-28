@@ -904,7 +904,7 @@ fn dictionary_predicate_uses_lazy_states_or_reports_complexity() {
     assert!(accepts(&[b'a'; 17]).unwrap());
     assert!(!accepts(b"c").unwrap());
     assert!(!accepts(&[b'b'; 17]).unwrap());
-    let mut too_large = RegexpPattern::parse("z(ab|z){30000}")
+    let mut too_large = RegexpPattern::parse("z((a|z){30000}|q){1,40000}")
         .unwrap()
         .term_matcher();
     assert!(!too_large(b"z").unwrap());
@@ -1233,8 +1233,8 @@ fn quoted_runs_share_one_work_allowance_across_alternatives() {
         panic!()
     };
     let mut scratch = RunScratch {
-        rows: Vec::new(),
         remaining: 8,
+        ..RunScratch::default()
     };
     assert_eq!(run_matches(parts, b"abb", &mut scratch), Some(true));
     assert_eq!(run_matches(parts, b"abb", &mut scratch), None);
@@ -1260,4 +1260,83 @@ fn grouped_and_quoted_literal_runs_have_identical_dictionary_semantics() {
         }
         assert!(!accepts(b"bcb").unwrap());
     }
+}
+
+#[test]
+fn repeated_groups_advance_all_distinct_suffixes_without_recursive_copies() {
+    let terms = [
+        "bc".repeat(64),
+        "bd".repeat(7000),
+        "bc".repeat(7001),
+        "ad".repeat(128),
+        "bc".repeat(127) + "ba",
+    ];
+    for (pattern, expected) in [
+        ("(b[cd]){1,7000}", vec![0, 1]),
+        ("(bc|bd){1,7000}", vec![0, 1]),
+        ("(bc|a){1,7000}", vec![0]),
+    ] {
+        let mut accepts = RegexpPattern::parse(pattern).unwrap().term_matcher();
+        let hits: Vec<_> = terms
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| accepts(t.as_bytes()).unwrap().then_some(i))
+            .collect();
+        assert_eq!(hits, expected);
+    }
+    let mut accepts = RegexpPattern::parse("(a|aa){100,10000}b")
+        .unwrap()
+        .term_matcher();
+    assert!(accepts(("a".repeat(155) + "b").as_bytes()).unwrap());
+    assert!(!accepts(("a".repeat(99) + "b").as_bytes()).unwrap());
+    let mut empty = RegexpPattern::parse("(a|()){10000,20000}")
+        .unwrap()
+        .term_matcher();
+    assert!(empty(b"").unwrap());
+    assert!(empty(b"aaa").unwrap());
+    assert!(!empty(b"Z").unwrap());
+}
+
+#[test]
+fn oversized_groups_compose_with_variable_runs_on_either_side() {
+    for (pattern, term) in [
+        ("(b[cd]){1,7000}a*", "bc".to_owned() + &"a".repeat(128)),
+        ("a*(b[cd]){1,7000}", "bc".repeat(64)),
+        (
+            "a*(b[cd]){1,7000}é*",
+            "aaaa".to_owned() + &"bd".repeat(64) + "éé",
+        ),
+        ("<1-2>{30000}", "1".repeat(30000)),
+    ] {
+        let mut accepts = RegexpPattern::parse(pattern).unwrap().term_matcher();
+        assert!(accepts(term.as_bytes()).unwrap(), "{pattern}");
+        assert!(!accepts((term + "x").as_bytes()).unwrap(), "{pattern}");
+    }
+}
+
+#[test]
+fn overlapping_runs_expand_each_optional_suffix_once() {
+    let mut scratch = RunScratch {
+        remaining: 50000,
+        ..RunScratch::default()
+    };
+    let pattern = RegexpPattern::parse("(a|b){0,30000}a*b").unwrap();
+    let Node::Concat(parts) = &pattern.root else {
+        panic!()
+    };
+    let term = "a".repeat(3000) + "b";
+    assert_eq!(
+        group_matches(parts, term.as_bytes(), &mut scratch),
+        Some(true)
+    );
+    let pattern =
+        RegexpPattern::parse(&("(a|b){0,30000}".to_owned() + &"x{0}".repeat(100))).unwrap();
+    let Node::Concat(parts) = &pattern.root else {
+        panic!()
+    };
+    scratch.remaining = 50000;
+    assert_eq!(
+        group_matches(parts, term.as_bytes(), &mut scratch),
+        Some(true)
+    );
 }
