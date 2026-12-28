@@ -1483,7 +1483,7 @@ j-grp51-28428	J70fb0c5cc7	28428		R8ceeb47530,Rb0b4f5f80c
 j-header-data	Jd1447ee466	9230,9232-9238		R0e886fcb1d
 j-header-ram	Jd1447ee466	9239		
 j-high52b-28430	J5a04d93b7d	28430		Rf0782b2b8c
-j-high52b-28446	J3c8d29ce45	28446,28448		R21c02370e4
+j-high52b-28446	J3c8d29ce45	28446	28448	R21c02370e4
 j-high52b-28455	J3c8d29ce45	28455,28457,28459		R21c02370e4
 j-high52b-28461	J3c8d29ce45	28461		
 j-high52b-28465	J9202c4baca	28465-28466		R0a5a4629d6,R43608b639c
@@ -1911,7 +1911,7 @@ j-intersect-impact	J18eb3b9c22	10771
 j-intersect-saved	J18eb3b9c22	10762		
 j-intersect-unsupported	J18eb3b9c22	10780-10783		
 j-ir35-identity	J790b8fe241	15625-15626		Rdb79d20f64
-j-ir35-life	J790b8fe241	15612,15620,15622,15633-15634		
+j-ir35-life	J790b8fe241	15612,15620,15622,15634	15633	
 j-ir35-parents	J790b8fe241	15617,15619,15624		
 j-iw-add-source	Jf039e117d5	15795-15801		Rab4cb6b612
 j-iw-checkpoint-no-sis	Jf039e117d5	15785		R52ae5a5344,Rac763d1f3c
@@ -3279,7 +3279,7 @@ j-r35-pending-label	Jbc95538d4a	16737
 j-r35-pending-mask	Jbc95538d4a	16731-16732		R18079d0ebc
 j-r35-pending-merge	Jbc95538d4a	16741		R52ae5a5344,R86f9701b9d
 j-r35-pending-refresh	Jbc95538d4a	16742		
-j-r35-points-aggregate	J1b3361871b	16774-16777		R18079d0ebc,Rf6693936f7
+j-r35-points-aggregate	J1b3361871b	16774-16775	16776-16777	R18079d0ebc,Rf6693936f7
 j-r35-points-base	J1b3361871b	16778		
 j-r35-points-bound	J1b3361871b		16799	Rd09d7b79a8
 j-r35-points-clone	J1b3361871b	16780-16783		Rd09d7b79a8
@@ -4193,7 +4193,7 @@ j-stored-format-debug	J560cee14b8	11768
 j-stored-hints	J560cee14b8	11755-11756		R4175642831
 j-stored-input-length	Jb0e95fc94d	17859-17861		
 j-stored-lifecycle	J560cee14b8	11732-11733		
-j-stored-selected-fields	J6cbd228a9b	17871,17875		R18079d0ebc,R5e6dd4e63f,Rabc58784c4
+j-stored-selected-fields	J6cbd228a9b	17871	17875	R18079d0ebc,R5e6dd4e63f,Rabc58784c4
 j-stored-version	J560cee14b8	11757		R4175642831
 j-sttv-close	J2f25e2b123	9157,9205		
 j-sttv-fields	J2f25e2b123	9162-9164		Rd41a11e412

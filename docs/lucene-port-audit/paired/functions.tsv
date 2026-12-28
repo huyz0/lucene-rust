@@ -1771,6 +1771,75 @@ a71-57353	57353		Page-backed storage detection.
 a71-57354	57354	10652,10662-10663,10690,25826	Float ordinal scorer factory.
 a71-57355	57355	10654,10692-10693,12032	Byte query scorer factory and dimensions.
 a71-57356	57356	10652,10656-10657,10690,25826	Byte ordinal scorer factory.
+a72-68212	68212-68213		Extractive QA ONNX and TorchScript model setup for ML Commons.
+a72-68214	68214-68216		Extract answer by spans from paired logits.
+a72-68217	68217-68218		Span tie and paired output fixtures.
+a72-68219	68219-68220		Hugging Face untruncated token stream with vocabulary IDs and IDF weights.
+a72-68221	68221-68222		Hugging Face analysis and IDF fixtures.
+a72-68223	68223-68225		ONNX session errors loading and named input metadata.
+a72-68226	68226-68228		ONNX inference named feeds and output batch removal.
+a72-68229	68229-68230		ONNX output dimensions and input ordering.
+a72-68250	68250-68252		Sentence highlighting translator settings model setup and prediction.
+a72-68253	68253-68254		Token and word sentence attribution.
+a72-68255	68255-68258		UTF16 split lengths and character predicates.
+a72-68259	68259-68262		Sentence segmentation trimming and offset recovery.
+a72-68263	68263-68266		Quote and abbreviation boundaries in sentence splitting.
+a72-68300	68300-68304		Remote connector configuration serialization and decoding.
+a72-68305	68305-68307		Action resolution and request partitioning.
+a72-68308	68308-68309		Request preparation and completion.
+a72-68310	68310-68312		Input preprocessing and payload and request assembly.
+a72-68313	68313-68314		Response parsing into tensors.
+a72-68315	68315-68319		Processor flags template expansion and escaped inputs.
+a72-68320	68320-68323		ML input and script parameter conversion.
+a72-68324	68324-68325		Builtin pre and post translators.
+a72-68326	68326-68328		Nullable defaults string parameters and structured output.
+a72-68329	68329-68330		Payload and header validation.
+a72-68331	68331-68333		Default escape function injection and detection.
+a72-68334	68334-68339		AWS SDK message field decoding.
+a72-68340	68340-68341		AWS SDK context representation.
+a72-68342	68342-68348		AWS SDK framed format support.
+a72-68349	68349-68353		ML Commons credential storage adapter.
+a72-68354	68354-68355		Base64 conversion.
+a72-68356	68356-68358		SDK interoperability round trip and encoding fixtures.
+a72-68359	68359-68362		Google connector argument and format handling.
+a72-68363	68363-68365		Google token and refresh requests.
+a72-68366	68366-68368		Google connector test decoder and request fixtures.
+a72-68369	68369-68371		Strict and lenient JSON entry points.
+a72-68372	68372-68375		JSON node lookup and numeric accessors.
+a72-68376	68376-68378		Compact and Gson number serialization.
+a72-68379	68379-68381		Gson and Commons Text string escaping.
+a72-68382	68382-68383		JSON and newline-delimited payload detection.
+a72-68384	68384-68389		JSON parser tokens and value dispatch.
+a72-68390	68390-68391		JSON string and Unicode escape reading.
+a72-68392	68392-68394		JSON order number escaping and detection fixtures.
+a72-68395	68395-68397		Jayway-style path errors compilation and definiteness.
+a72-68398	68398-68402		JSON path evaluation including recursive descent.
+a72-68403	68403-68404		Property and bracket syntax.
+a72-68405	68405-68409		Path evaluation helper and positive and error fixtures.
+a72-68410	68410-68411		AWS connector and failure record request handling.
+a72-68412	68412-68419		AWS SDK signing and canonicalization adapter helpers.
+a72-68420	68420-68421		URL and host parsing.
+a72-68422	68422-68428		Header helper and AWS SDK request and URL fixtures.
+a72-68429	68429-68432		Connector placeholder lookup implementations.
+a72-68433	68433-68435		Commons Text compatible substitution and recursive expansion.
+a72-68436	68436-68438		Test helper and substitution and cycle fixtures.
+a72-68439	68439-68442		ONNX shared runtime and process environment lifecycle.
+a72-68443	68443-68444		Shared runtime loader failures.
+a72-68445	68445-68446		Sparse encoding ONNX and TorchScript setup.
+a72-68447	68447-68448		Sparse inference and nonzero weight extraction.
+a72-68449	68449-68450		Sparse token IDs and optional IDF lookup.
+a72-68451	68451-68452		Sparse token IDF and special token fixtures.
+a72-68463	68463-68467		ONNX text embedding configuration and per-input inference, separate from Lucene demo word-vector aggregation.
+a72-68468	68468-68470		TorchScript sentence transformer and Hugging Face translators.
+a72-68471	68471-68473		Tensor batch removal pooling and normalization.
+a72-68474	68474-68476		Paired cross-encoder ONNX and TorchScript relevance logits.
+a72-68477	68477-68479		Hugging Face tokenizer setup and single and paired encoding.
+a72-68480	68480-68481		Tokenizer result conversion.
+a72-68482	68482-68488		Tokenizer construction helper and configuration fixtures.
+a72-68489	68489-68491		Torch tensor length and type information.
+a72-68492	68492-68493		TorchScript native interface and forward execution.
+a72-68494	68494-68497		TorchScript unbatching and float conversion.
+a72-68498	68498-68503		Fake model outputs and TorchScript tensor fixtures.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -3351,6 +3420,103 @@ b71-82740	82740	29314,29322,29328-29331	Exact best matching sibling for each par
 b71-82741	82741-82744	29314,29322	Worst-first sibling score and child tie order.
 b71-82745	82745-82746	29316,29324,29352-29355	Diversified approximate collector and leaf fallback.
 b71-82747	82747-82748	29315,29323,29352-29355	Multi-leaf child query dispatch over parent masks.
+b72-85518	85518-85521		Derive scalar output budget and identify guarded functions.
+b72-85522	85522-85526		Measure integer arguments, encoded value sizes and batch bytes.
+b72-85527	85527-85528,85536		Check predicted expansion and actual outputs around scalar invocation.
+b72-85529	85529-85535,85537-85544		Forward DataFusion type, config, evaluation and ordering contracts.
+b72-85545	85545		Install bounded scalar wrappers.
+b72-85546	85546-85551		Scalar guard fixtures, expansion, nulls and configuration tests.
+b72-85552	85552-85556		Configure projections and lazily open segment column readers.
+b72-85557	85557-85558		Read column windows and zone metadata.
+b72-85559	85559	16911	Assemble matched rows by locating each global doc in a leaf.
+b72-85560	85560-85561		Build Arrow windows and reject unreadable columns.
+b72-85562	85562-85563		Multi-value column snapshot and first-value projection test.
+b72-85564	85564-85568		Engine defaults, streaming batch adapter and stack setup.
+b72-85569	85569-85572		Read-only runtime and session construction.
+b72-85573	85573-85576		Snapshot, router and optimized or plain session access.
+b72-85577	85577-85582		Routed, cached or plain query execution and cache stats.
+b72-85583	85583-85587		Blocking, traced and streaming entry points.
+b72-85588	85588		Bounded batch collection and fallback.
+b72-85589	85589		Inexact aggregate retry before first emission.
+b72-85590	85590-85593		SQL error conversion and cancellation recovery.
+b72-85594	85594		Request failure propagation test.
+b72-85595	85595-85598		Arrow export planning, schema and partition sizing.
+b72-85599	85599-85604		Open segment workers and manage stream errors, iteration and shutdown.
+b72-85605	85605		Resolve projected columns and export predicates.
+b72-85606	85606-85612		Interval conversion, zone overlap and mask coalescing for pruning.
+b72-85613	85613-85615		Initialize export state and global dictionary keys.
+b72-85616	85616-85618		Dispatch scan windows or search-backed export.
+b72-85619	85619-85621		Bind per-segment filters, read columns and assemble batches.
+b72-85622	85622-85627		Apply row masks, clear tail, count and intersect document positions.
+b72-85628	85628-85631		Gather selected Arrow values and validity bits.
+b72-85632	85632-85639		Export predicate fixtures, boundaries, limits and worker errors.
+b72-85640	85640-85642		Translate keyword GROUP BY and numeric metrics to aggregation kernels.
+b72-85643	85643		Convert aggregation outputs to Arrow arrays.
+b72-85644	85644-85645		Bound metric extremes and partial sum exactness for fallback.
+b72-85646	85646-85651		Recognize eligible DataFusion aggregates and rewrite logical plans.
+b72-85652	85652-85655		Group table schema and scan construction.
+b72-85656	85656-85663		Physical group plan metadata, inputs and execution.
+b72-85664	85664		Detect inexact kernel error for retry.
+b72-85665	85665-85667	21627	Translate SQL equality, disjunction and conjunction into search clauses.
+b72-85668	85668,85671-85672,85674		Lower WHERE predicates to non-scoring filters and combine clauses.
+b72-85669	85669-85670	20045	Exists and negated missing-field queries.
+b72-85673	85673	13100,20225	Select point plus doc-values range or doc-values only.
+b72-85675	85675-85676	20272,20275-20276	Select all-hit, score or sorted search for row pages.
+b72-85677	85677	20265	Delegate SQL count to searcher.
+b72-85678	85678-85679,85688	20272,21627	Resolve key column and run top-one term lookup.
+b72-85680	85680-85682,85689	20272,21627	Analyze text and run optional filtered top-k search.
+b72-85683	85683-85685,85687,85690	19060,20413	Check dimensions and call native filtered float KNN.
+b72-85686	85686		Materialize projected hit columns.
+b72-85691	85691-85692		Collect all matched document IDs for export.
+b72-85693	85693-85695		Map Arrow types and columns to SQL result metadata.
+b72-85696	85696-85701		Escape and encode JSON scalars and arrays.
+b72-85702	85702-85703		Serialize batches and result schema.
+b72-85704	85704-85709		JSON fixture and output type, schema, vector and null tests.
+b72-85710	85710-85712		Physical plan cache markers, statistics and execution.
+b72-85713	85713-85716		Bind literals and validate template markers occur only in scans.
+b72-85717	85717-85719		Predicate literal rebinding and scoring classification.
+b72-85720	85720-85723		Parse vectors and scalar literals and resolve columns.
+b72-85724	85724-85726		Recognize ranges and pushed scalar or scoring predicates.
+b72-85727	85727-85732		Register search-only UDF signatures and reject direct evaluation.
+b72-85733	85733-85737		Predicate and vector fixtures, parsing and evaluation tests.
+b72-85738	85738-85744		DataFusion table configuration, schema and predicate checks.
+b72-85745	85745-85746		Advertise pushdown and construct scan plan.
+b72-85747	85747-85751		Scan creation, cached predicate binding and display.
+b72-85752	85752-85754		Resolve scored search hits or collect matching documents.
+b72-85755	85755-85760		Physical scan properties, expressions, children and execution.
+b72-85761	85761-85762		Run partitions and emit batches.
+b72-85763	85763-85765		Router marker generation and slot indexing.
+b72-85766	85766-85770		Bind templated conditions and predicates.
+b72-85771	85771-85778		Restrict SQL syntax and resolve identifiers, table and function arguments.
+b72-85779	85779-85784		Identify slots, projection, count and search expressions.
+b72-85785	85785-85791		Normalize comparisons, conjunctions, disjunctions, nulls and negation.
+b72-85792	85792-85794		Parse limits and ordering including score top-k.
+b72-85795	85795-85799		Recognize aggregate, grouping and count shapes.
+b72-85800	85800-85803		Match row, scored and point lookup statement shapes.
+b72-85804	85804-85807		Scan SQL literals and construct reusable templates.
+b72-85808	85808-85811		Router state, shape dispatch and native execution.
+b72-85812	85812-85816		Logical rule for score ordering and limit pushdown.
+b72-85817	85817-85819		Carry request scope through task context and cancellation.
+b72-85820	85820		Task scope isolation test.
+b72-85821	85821-85825		Pin table snapshot, aggregation identities and group limits.
+b72-85826	85826-85828		Expose doc-values availability, schema and reader.
+b72-85829	85829-85831	15628-15629,15636	Forward index segment and document counts.
+b72-85832	85832-85833		Expose keyword density and point availability.
+b72-85834	85834-85836	15629,15636	Resolve leaf metadata and field numbers.
+b72-85837	85837,85841		Build and expose segment keyword dictionary.
+b72-85838	85838		Bind snapshot segments to searcher during callback.
+b72-85839	85839	16910-16911	Reverse linear leaf lookup against ReaderUtil binary subIndex context.
+b72-85840	85840	17874-17875	Visit selected stored fields and project first strings.
+b72-85842	85842		Derive dense keyword capability from segment metadata.
+b72-85843	85843-85845		Column readability, index capability and Arrow types.
+b72-85846	85846,85848-85849		Analyzer callback construction, invocation and debug display.
+b72-85847	85847	488,9795	Whitespace split plus string lowercasing. Analyzer chain context only.
+b72-85850	85850-85858		Declare SQL keys and typed scalar, vector and analyzed columns.
+b72-85859	85859-85862		Inspect and validate table name, columns and analyzers.
+b72-85863	85863-85866		Resolve projection, score index and Arrow schema.
+b72-85867	85867-85871		Table fixture, schema validation and analyzer tests.
+b72-85872	85872-85876		Single-table SQL validation, operator limit and query traversal.
+b72-85877	85877-85879		Table discovery and statement rejection tests.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -5631,6 +5797,138 @@ c71-84851	84851-84855		Spatial4j line vertices buffer and build.
 c71-84856	84856-84857		Spatial4j multi-builder creation and collection assembly.
 c71-84858	84858-84863		Spatial4j point and shape accumulation and finish.
 c71-84864	84864-84869		Spatial4j multiline and multipolygon accumulation and finish.
+c72-60602	60602-60603		ABI and host version negotiation.
+c72-60604	60604-60605		Version contract tests.
+c72-60606	60606		Analysis data pack path registration.
+c72-60607	60607		Data pack directory validation and deduplication test.
+c72-60608	60608-60609		JNI string and exception handling.
+c72-60610	60610-60613		JNI Arrow table lifecycle and scan.
+c72-60614	60614-60616		Arrow table registry and status conversion.
+c72-60617	60617-60621		Table specification, predicate and scan request parsing.
+c72-60622	60622-60625		Arrow table lifecycle and scan setup.
+c72-60626	60626-60631		Exported Arrow table and SQL entry points.
+c72-60632	60632-60638		Arrow test index helpers, scan and SQL fixtures.
+c72-60855	60855-60856		Writer and merge handle access.
+c72-60857	60857-60858	15718,15946	Open engine writer with codec options.
+c72-60859	60859-60860		Host field registration and yield hook.
+c72-60861	60861	15735,15750,15752	Decode and apply document operations.
+c72-60862	60862-60865		Prepared or ingested operation handles and release.
+c72-60866	60866,60875-60877	15817-15820	Host commit data callback and generation output.
+c72-60867	60867-60870,60874	15843	Merge events and host state reporting.
+c72-60871	60871-60873	15869,15965	Register merged segment warmer and bridge callbacks.
+c72-60878	60878	15944	Set merge scheduling options.
+c72-60879	60879-60880	14515,15544,15550	Enumerate and remove commit generations.
+c72-60881	60881,60883	17456,17459	Hold and release generation pins.
+c72-60882	60882	15709	Unsynced near-real-time snapshot handle.
+c72-60884	60884		Host retention parameters.
+c72-60885	60885-60886		Adaptive doc values extension controls.
+c72-60887	60887-60888	15963	Policy configuration and type selection.
+c72-60889	60889	15967,15973,16315,16317	Compound file and pending flush configuration plus shuffle option.
+c72-60890	60890	15969	Merge-on-flush controls.
+c72-60891	60891-60895		Hot tier, IVF partition, format, compression and reorder controls.
+c72-60896	60896	15766-15767,15769-15770	Force merge or expunge deletions.
+c72-60897	60897	15694	Segment upgrade request.
+c72-60898	60898		Host writer statistics serialization.
+c72-60899	60899	15778	Close handle discarding uncommitted operations.
+c72-60900	60900-60902		Shard failures, panic hook and guarded ABI.
+c72-60903	60903-60909		Guard status and panic tests.
+c72-60930	60930-60934		Foreign memory buffers and last error.
+c72-60935	60935	15638	Term document frequency bridge.
+c72-60936	60936		Parent cache statistics.
+c72-60937	60937	20275-20276	Sorted top hits to owned bytes.
+c72-60938	60938-60940		Metric and tree aggregation calls including cached route.
+c72-60941	60941-60943		Hybrid, profile and collapsed result allocation.
+c72-60944	60944,60948	17873-17875	Stored document and field fetch wrappers.
+c72-60945	60945	14576-14580	Doc values result allocation.
+c72-60946	60946-60947		Derived and stored source access.
+c72-60949	60949-60954		Analysis registration and ingest plan preparation and verification.
+c72-60955	60955		Script capability check.
+c72-60956	60956	9591-9592	Host token analysis endpoint.
+c72-60980	60980-60983		Host aggregation tree handles and execution.
+c72-60984	60984-60985		Segment aggregation cache budget and stats.
+c72-61002	61002-61003,61006,61008	17873-17875	Fetch stored documents and individual stored fields.
+c72-61004	61004	14576-14580	Doc values fetch delegate.
+c72-61005	61005,61013		Source extraction and prefilter.
+c72-61007	61007,61009	17872	Stored field prefetch.
+c72-61010	61010-61012	17873-17875	Encode multiple filtered documents into host output.
+c72-61039	61039-61040,61043-61045		Clause decoding and per-thread prepared request cache.
+c72-61041	61041-61042	9621-9622	Analyzer delegation and component wrapping.
+c72-61046	61046-61048		Encode highlight exceptions and snippets.
+c72-61049	61049-61051	29062-29067	Custom unified highlighting over one hit with no-match policy.
+c72-61052	61052-61053		Thai boundary callback for highlights.
+c72-61073	61073-61079		Vector highlighter request decoding and preparation.
+c72-61080	61080-61083	29161-29165	Assemble vector highlighter fragments and host output.
+c72-61099	61099-61101		Plain highlighter request cache and failure serialization.
+c72-61102	61102-61104	28448-28450	Plain highlighter per-hit dispatch with UTF16 adapter.
+c72-61105	61105,61107		Vector training and recall statistics endpoints.
+c72-61106	61106,61110		Training ownership and bounded hits tests.
+c72-61108	61108-61109	20385,20413	Reader KNN dispatch and hit serialization.
+c72-61224	61224	14497	Open registered reader.
+c72-61225	61225-61231		Value masking callback, view handles and field visibility decoding.
+c72-61232	61232,61238	15633	Registered reader lookup and release.
+c72-61233	61233	20272	Query decoding and top hit search.
+c72-61234	61234,61239	20275-20276	Sorted search ABI and blob adapter.
+c72-61235	61235,61241	21096	Host rescore and hit conversion.
+c72-61236	61236,61242,61244		Aggregation and counted metric blobs.
+c72-61237	61237,61246	20265	Host early-termination count.
+c72-61240	61240,61247-61248		Collapse, hybrid and profile blob delegates.
+c72-61243	61243		Test-only counting adapter.
+c72-61245	61245	15638	Reader handle term statistics.
+c72-61249	61249-61251		Arrow IPC fragment sink.
+c72-61252	61252-61254		SQL stream registry, snapshot and pull.
+c72-61255	61255-61257		Export stream open, advance and close.
+c72-61258	61258		IPC fragment bound test.
+c72-61285	61285-61289		SQL configuration, runtime and engine registry.
+c72-61290	61290-61292		SQL snapshots and JSON query results.
+c72-61293	61293-61296		Host SQL configuration, table, query and statistics calls.
+c72-61297	61297-61300		Native allocator interface.
+c72-61301	61301		Register sparse codec once.
+c72-61302	61302-61304	14507,15709	Live refresh, staleness and shared generation control.
+c72-61305	61305-61310	15633	Live handle acquisition, access and release.
+c72-61311	61311	16776-16777	Live point bounds.
+c72-61312	61312	17873-17875	Live stored document.
+c72-61313	61313	14576-14580	Live doc values.
+c72-61314	61314	20272	Live reader search.
+c72-61315	61315-61321		Memory scopes, callback, cancellation and deadlines.
+c72-61322	61322-61324		Process limit, counters and cache budget.
+c72-61325	61325-61330		Memory scope and budget tests including grant callback.
+c72-61342	61342-61346,61348		Local model handles, runtime, errors and release.
+c72-61347	61347,61349		Text embedding load and result allocation.
+c72-61350	61350-61353		Sparse tokenizer and model analyzer endpoints.
+c72-61354	61354-61358		ONNX model setup and sparse or similarity outputs.
+c72-61359	61359-61365		Torch, QA and highlighter model calls.
+c72-61366	61366-61372		Tensor, text and sparse output wire formats.
+c72-61381	61381-61385		Remote model errors and host credential service calls.
+c72-61386	61386-61390		Remote connection, call and request conversion.
+c72-61391	61391-61394		Parameter, input and script encoding.
+c72-61398	61398-61403		Torch library initialization and shim status.
+c72-61404	61404-61406		Torch module and result ownership.
+c72-61407	61407-61409		Model forward call and output slices.
+c72-61410	61410-61416		Allocator purge delay adjusts to active writes with feature-disabled fallback.
+c72-61421	61421-61422		Convert raw bytes and UTF8.
+c72-61423	61423-61429		Raw pointer and string boundary tests.
+c72-61430	61430	15783	Stop and join merges before dropping borrowed directory.
+c72-61431	61431-61434		Thread traits and registry lock tests.
+c72-61442	61442-61447		Sparse cluster handles and field attribute decoder.
+c72-61448	61448-61451		Sparse clustering and custom postings output endpoints.
+c72-61452	61452-61455		JVM source table and cached directory routing.
+c72-61456	61456-61460	22722,22724	Read-only directory file lookup, names and lengths.
+c72-61461	61461-61463	22730,22857	JVM-backed whole file and bounded reads.
+c72-61464	61464-61466	22723,22725	Refuse writes and deletion on JVM sources.
+c72-61467	61467-61469		Range callback registration, binding and file list decoding.
+c72-61470	61470-61475		JVM file source stubs, reads and binding tests.
+c72-61488	61488-61490		Paged and encrypted directory selection.
+c72-61491	61491-61496		Host key provider bridge and encrypted directory binding.
+c72-61497	61497-61501		Page cache and directory bindings and budget.
+c72-61502	61502-61506		Read hints, memory counters and mode reporting.
+c72-61507	61507-61511	2545-2546	Thai tokenizer word boundaries from host iterator.
+c72-61512	61512-61513		Thai callback and multi-buffer test.
+c72-61514	61514-61517		Stored field dictionary and page decompression.
+c72-61518	61518		Stored field frame round trip.
+c72-61519	61519-61523		Shared dictionary handles and decoder.
+c72-61524	61524-61525		Dictionary input validation fixtures.
+c72-61526	61526-61529		Term block dictionary handle and decompression.
+c72-61530	61530		Term dictionary round trip.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -7009,6 +7307,72 @@ d71-84908	84908-84911		WKT reader entry points and type dispatch.
 d71-84912	84912-84915		Buffer, point, multipoint and envelope productions.
 d71-84916	84916-84920		Line, polygon and collection productions.
 d71-84921	84921-84926		Shape builders and coordinate lists.
+d72-57519	57519-57521		Partition match all columns for shard collection.
+d72-57522	57522-57523		Validate dense values and fold shard partitions.
+d72-57524	57524-57525		Verify partition order partial results and cancellation.
+d72-57597	57597-57598		Fallible engine buffer allocation and copy.
+d72-57599	57599-57601		Allocation and size refusal checks.
+d72-57622	57622		Register available analysis modules.
+d72-57623	57623		Enabled module registration check.
+d72-57624	57624		Search error translation.
+d72-57625	57625,57628	19277-19279	Clause count and append checks during decoding.
+d72-57626	57626-57627,57629		Boolean container and wrapper decoding.
+d72-57630	57630-57634		Collect norm minimum score and clause field dependencies.
+d72-57762	57762-57765		Prepared batch sizing IDs and finalization.
+d72-57766	57766-57770		Extract numeric points and terms during document preparation.
+d72-57771	57771		Numeric point fixture access.
+d72-57827	57827-57831		Ingest verification by comparing entries and document lists.
+d72-57917	57917-57921		Parent child resolution and Boolean reconstruction.
+d72-57935	57935-57937		Whole segment selection and KNN request validation.
+d72-57938	57938-57941		Recall tuner registry and stats serialization.
+d72-57942	57942-57944		Tuned execution and deferred checks.
+d72-57945	57945-57946		Segment ownership and effort-specific search.
+d72-58108	58108		Multi-vector MaxSim wire decoding.
+d72-58109	58109		Memory accounting refusal status.
+d72-58110	58110		Distinguish cancellation from memory refusal.
+d72-58133	58133-58134		Typed numeric conversion from script aggregation results.
+d72-58135	58135		Integer truncation fixture.
+d72-58136	58136-58138,58141		Shared bounded compilation cache with locking.
+d72-58139	58139-58140,58142-58145		Cache inspection hits rejection and budget fixtures.
+d72-58191	58191-58193		Scripted metric state locking and final encoding.
+d72-58194	58194-58197		Open leaf map values and release state.
+d72-58198	58198-58200		Map key and encoded size checks.
+d72-58254	58254-58255		Painless source refusal conversion.
+d72-58256	58256-58260		Script specification decoding field collection and compilation.
+d72-58261	58261-58265		Script payload fixtures dependency errors and segment limits.
+d72-58403	58403-58406		Pattern phrase decoding tokenizer and general phrase selection.
+d72-58407	58407		Query profiling and serialized timer results.
+d72-58408	58408		Profiled collector match and timer assertions.
+d72-58428	58428-58431		Wire query nodes and target decoding.
+d72-58432	58432-58433	20561-20562	First sorted numeric value exposed through long cursor.
+d72-58434	58434-58437	20563-20564,20567	Minimum field adapter with leaf values score and cache metadata.
+d72-58438	58438		Query record traversal.
+d72-58495	58495-58499		Reader handle creation aggregation identity and live mask views.
+d72-58555	58555-58556		Recover poisoned handle locks.
+d72-58557	58557-58560		Reader lookup close and writer registry.
+d72-58622	58622-58626		Checked SQL mapping byte cursor.
+d72-58627	58627-58628		Decode table and field analyzers.
+d72-58629	58629-58632		SQL wire format and analysis fixtures.
+d72-58633	58633-58634		Engine status codes and default messages.
+d72-58635	58635-58638		Thread local error storage and call lifecycle.
+d72-58639	58639-58640		Recorded error and default coverage.
+d72-58641	58641-58643		Shard tracking for active request.
+d72-58711	58711		Writer error translation.
+d72-96145	96145-96147		Bare zstd encoder setup and compression.
+d72-96148	96148-96150		Bare decoder context lifecycle.
+d72-96151	96151-96153		Bare frame decoding with length and dictionary checks.
+d72-96154	96154		Thread local bare decoder.
+d72-96155	96155-96158		Bare frame size dictionary length and recovery fixtures.
+d72-96159	96159-96161		libzstd level limits errors and output bound.
+d72-96162	96162-96165		Prepared encoder and decoder dictionary ownership.
+d72-96166	96166-96167		Compression level guard and destination append.
+d72-96168	96168-96170		Standard encoder state.
+d72-96171	96171-96172		Standard and raw dictionary frame encoding.
+d72-96173	96173-96174		Prepared dictionary reuse and attachment.
+d72-96175	96175-96177		Standard decompressor state.
+d72-96178	96178-96180		Vector and slice output with exact length validation.
+d72-96181	96181		Thread local decoder loan.
+d72-96182	96182-96183		Dictionary training from samples or joined bytes.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
@@ -7564,6 +7928,36 @@ ext37-synonym-bounds	74683-74686,74692,74696	19465,20704,20706-20710,21541-21545
 ext37-synonym-skip	74687,74693	20220-20224,21552-21555	extended:1697–1713,1783 compares current window bound against minimum before seeking. Java forwards threshold to ImpactsDISI. Level skipping differs by implementation.
 ext37-unions	74653-74658	20770,20777-20783,20787-20794	extended:915–1003 builds per-slot heap of lazy alternatives, collects tied docs, sums frequencies and records position split. Java UnionPostingsEnum sorts its gathered positions internally.
 ext37-wide	74649-74650	19974,20770,20777-20779	extended:614–618,708–865 exact branch evaluates one distinct disjoint alternative slot of width at least eight separately, sorting and regrouping hits. Java uses normal union postings, no separate wide branch established.
+f72-57500	57500-57502		Single leaf aggregation columns and nested data.
+f72-57503	57503-57504		Collect ordered point pages.
+f72-57505	57505-57507	16789,16792,16794	Lead bucket point visitor.
+f72-57508	57508-57509		Aggregation page and block traversal.
+f72-57510	57510-57511		Significant text analysis and term budget.
+f72-57512	57512-57518		Bucket page and significant text fixtures.
+f72-57602	57602	24115	Resolve analyzer resources via engine data packs.
+f72-57603	57603-57606		Parse analyzer component spec and build chain.
+f72-57607	57607-57609		Analyzer registry and pair lookup.
+f72-57610	57610-57612		Serialize analysis tokens and offsets.
+f72-57613	57613-57621		Analysis spec fixtures registry behavior and token validation.
+f72-57956	57956-57962		Painless KNN decoding arithmetic and dimensions.
+f72-57963	57963-57967		Typed script vector input dispatch and scoring.
+f72-57968	57968-57969		Script description and missing vector behavior.
+f72-57984	57984-57987		Script score decoding target types and missing data.
+f72-57988	57988-57990		KNN script float byte and Hamming scoring.
+f72-57991	57991-57992		First binary value and variable integer parsing.
+f72-57993	57993-57994	19846-19847	KNN score value cursor.
+f72-57995	57995-57996	19853-19854	Segment score source and score dependency.
+f72-57997	57997-57999		Cache eligibility description and identity.
+f72-58000	58000-58001		Ordinal lookup construction and access.
+f72-58561	58561-58563		Decode distributed term and collection statistics.
+f72-58564	58564-58569		Similarity table decoding normalization and length parameters.
+f72-58570	58570-58576		Distributed statistics and similarity wire fixtures.
+f72-58644	58644-58647		Writer access merge state and yield callback.
+f72-58648	58648-58650		Install merge policy and construct writer.
+f72-58651	58651-58657		Writer merge accessors live warming and generation.
+f72-58658	58658-58659		Look up writer handle and execute operation.
+f72-58660	58660-58661		Stored field codec selection and operation dispatch.
+f72-58662	58662		Invalid paged zstd level diagnostic.
 fac41-arg-bool	44453,44456-44457	9562-9563	args:395 Java boolean parse and default.
 fac41-arg-char	44460-44462	9566-9567	args:438 UTF-16 unit arguments.
 fac41-arg-check	44441-44444	9552-9554,9557-9559	args:243 Missing and allowed-value diagnostics and case handling.

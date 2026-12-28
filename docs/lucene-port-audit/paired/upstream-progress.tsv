@@ -20,8 +20,8 @@ facet	port	935	821	0	48	66	0	0
 fst	port	368	267	0	58	43	0	0
 geo	port	427	399	0	0	28	0	0
 grouping	port	265	233	0	17	15	0	0
-highlighter	port	860	734	3	63	60	0	0
-index	port	3996	2319	128	933	616	0	87
+highlighter	port	860	735	3	62	60	0	1
+index	port	3996	2323	128	930	615	0	91
 join	port	470	365	6	39	60	0	147
 memory	port	202	160	0	31	11	0	0
 misc	port	364	262	9	40	53	0	0
