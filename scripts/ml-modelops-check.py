@@ -321,7 +321,13 @@ def modelops(c, ours, stock, zips, register, run):
                 diffs[side][key] = (b.get(k), a.get(k))
     # Stock's auto-redeployer can start a second deploy of a model while the first is loading, which counts
     # as one more deploy request; that timing is not part of the API, so the deploy counts are not compared
-    # (nor is the total request count) but for the meta model, which is deployed with nothing else going on.
+    # (nor is the total request count). The meta model is asked to deploy once: ours counts that one request,
+    # stock at least it.
+    requests = "models.<meta>.deploy.ml_action_request_count"
+    deploys = {side: diffs[side].pop(requests, None) for side in diffs}
+    c.same("deploy requests of the meta model", deploys["ours"], (None, 1))
+    c.true("stock deploy requests of the meta model",
+           deploys["stock"] and deploys["stock"][0] is None and deploys["stock"][1] >= 1, f"{deploys['stock']}")
     for side in diffs:
         diffs[side] = {k: v for k, v in diffs[side].items()
                        if (".deploy." not in k or "<meta>" in k) and k != "ml_request_count"}

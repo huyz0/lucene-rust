@@ -7,8 +7,8 @@ search/join/BlockJoinSelector	ported	crates/lucene-search/src/join/sort.rs::Bloc
 search/join/CheckJoinIndex	ported	crates/lucene-search/src/join/mod.rs::check_join_index
 search/join/DiversifyingChildrenByteKnnVectorQuery	ported	crates/lucene-search/src/join/knn.rs::DiversifyingChildrenByteKnnVectorQuery
 search/join/DiversifyingChildrenFloatKnnVectorQuery	ported	crates/lucene-search/src/join/knn.rs::DiversifyingChildrenFloatKnnVectorQuery
-search/join/DiversifyingNearestChildrenKnnCollector	ported	crates/lucene-search/src/vector_query.rs::DiversifyingCollector
-search/join/DiversifyingNearestChildrenKnnCollectorManager	ported	crates/lucene-search/src/vector_query.rs::diversified_leaf_results
+search/join/DiversifyingNearestChildrenKnnCollector	ported	crates/lucene-search/src/vector_query/diversify.rs::DiversifyingCollector
+search/join/DiversifyingNearestChildrenKnnCollectorManager	ported	crates/lucene-search/src/vector_query/diversify.rs::diversified_leaf_results
 search/join/DocValuesTermsCollector	ported	crates/lucene-search/src/join/query_time.rs::TermsCollector
 search/join/GenericTermsCollector	ported	crates/lucene-search/src/join/query_time.rs::TermsWithScoreCollector
 search/join/GlobalOrdinalsCollectorManager	ported	crates/lucene-search/src/join/query_time.rs::GlobalOrdinalsCollectorManager

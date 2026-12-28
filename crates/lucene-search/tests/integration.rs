@@ -135,6 +135,8 @@ mod multi_valued_phrase;
 mod open_bundle;
 #[path = "opensearch_zstd_stored_fields.rs"]
 mod opensearch_zstd_stored_fields;
+#[path = "paging_sort_and_join_searches.rs"]
+mod paging_sort_and_join_searches;
 #[path = "per_field_formats_fixtures.rs"]
 mod per_field_formats_fixtures;
 #[path = "per_field_knn_vectors_reader_fixtures.rs"]

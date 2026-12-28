@@ -34,7 +34,7 @@ use crate::multi_segment::{
     rewrite_points_ranges, search_boolean_query_multi_segment_maxscore_counting, OpenSegment,
 };
 use crate::query::{BooleanQuery, Clause};
-use crate::reader::exitable::QueryTimeout;
+use crate::reader::exitable::{QueryTimeout, TimeLimit};
 use crate::similarities::{CollectionStatistics, Similarity, TermStatistics};
 use crate::top_docs::{ShardScoreDoc, TopDocs};
 use crate::{Error, Result};
@@ -415,6 +415,7 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
             n,
             TOTAL_HITS_THRESHOLD,
             source,
+            self.time_limit(),
         )?;
         Ok(TopDocs {
             total_hits,
@@ -468,27 +469,7 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
     ) -> Result<crate::top_field::TopFieldDocs> {
         // Only a hint: a page it could not fetch is retried by the read.
         let _ = crate::prefetch::prefetch_query(self.segments, query);
-        let norms: Vec<SegmentNorms<'s, 'a>> =
-            (0..self.segments.len()).map(|i| self.norms(i)).collect();
-        let rewritten = rewrite_structure(query.clone());
-        let query = &rewritten;
-        crate::top_field::search_sorted_leaves_with_statistics(
-            self.segments,
-            readers,
-            query,
-            &norms,
-            sort,
-            n,
-            TOTAL_HITS_THRESHOLD,
-            after,
-            false,
-            None,
-            None,
-            None,
-            self.similarity.filter(|s| !s.is_default_bm25()),
-            self.statistics,
-            self.scorer_only_enabled(),
-        )
+        self.sorted(readers, query, n, sort, TOTAL_HITS_THRESHOLD, after)
     }
 
     /// [`Self::search_sorted`] counting every hit
@@ -502,18 +483,34 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
         sort: &[crate::top_field::SortField],
         after: Option<&crate::top_field::FieldDoc>,
     ) -> Result<crate::top_field::TopFieldDocs> {
+        self.sorted(readers, query, n, sort, u64::MAX, after)
+    }
+
+    /// The sorted searches: the query and the sort rewritten against the
+    /// reader, then collected under the searcher's timeout.
+    fn sorted(
+        &self,
+        readers: &[crate::directory_reader::SegmentReader],
+        query: &BooleanQuery,
+        n: usize,
+        sort: &[crate::top_field::SortField],
+        total_hits_threshold: u64,
+        after: Option<&crate::top_field::FieldDoc>,
+    ) -> Result<crate::top_field::TopFieldDocs> {
         let norms: Vec<SegmentNorms<'s, 'a>> =
             (0..self.segments.len()).map(|i| self.norms(i)).collect();
-        let rewritten = rewrite_structure(query.clone());
-        let query = &rewritten;
-        crate::top_field::search_sorted_leaves_with_statistics(
+        let rescored = self.rewrite_rescore(query)?;
+        let query = rewrite_structure(rescored.unwrap_or_else(|| query.clone()));
+        let sort =
+            crate::top_field::rewrite_sort(sort, &crate::values_source::ValuesContext::new(self))?;
+        let mut top = crate::top_field::search_sorted_leaves_with_statistics(
             self.segments,
             readers,
-            query,
+            &query,
             &norms,
-            sort,
+            &sort,
             n,
-            u64::MAX,
+            total_hits_threshold,
             after,
             false,
             None,
@@ -522,7 +519,17 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
             self.similarity.filter(|s| !s.is_default_bm25()),
             self.statistics,
             self.scorer_only_enabled(),
-        )
+            self.time_limit(),
+        )?;
+        crate::top_field::report_hit_values(&sort, top.hits.iter_mut())?;
+        Ok(top)
+    }
+
+    fn time_limit(&self) -> Option<TimeLimit<'_>> {
+        self.timeout.as_deref().map(|timeout| TimeLimit {
+            timeout,
+            partial: &self.partial_result,
+        })
     }
 
     /// `search(query, collector)`: every segment, in doc-base order, into

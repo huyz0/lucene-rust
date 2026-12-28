@@ -181,14 +181,14 @@ impl IndexingConfig {
             opened.push(self.open_merge_source(dir, plan, name, sci.clone())?);
         }
 
-        // `IndexWriter.validateIndexSort`: every source must agree, and a
-        // merge of segments that disagree is refused rather than silently
-        // producing an unsorted segment (or one whose `.si` lies).
-        let merge_sort = opened.first().and_then(|o| o.index_sort.clone());
+        // The writer's, as `mergeInit` gives the merged segment
+        // `config.getIndexSort()`: a writer without one takes updates of a
+        // field its sources are sorted by, so it cannot keep their sort.
+        let merge_sort = self.index_sort.clone();
 
         let (reorder, hook_diagnostics) =
             self.apply_merge_hooks(dir, plan, &mut opened, merge_sort.as_deref())?;
-        check_index_sorts_agree(&opened, merge_sort.as_deref())?;
+        check_index_sorts_congruent(&opened, merge_sort.as_deref())?;
 
         let readers: Vec<_> = opened
             .iter()
@@ -783,15 +783,18 @@ fn merge_sort_keys(
     Ok(per_tier_keys)
 }
 
-/// `IndexWriter.validateIndexSort`: a merge of sources that disagree on the
-/// index sort is refused.
-fn check_index_sorts_agree(
+/// `MergeState`'s check of a sorted merge: every source is sorted by
+/// `merge_sort` or by it and further keys (`isCongruentSort`).
+fn check_index_sorts_congruent(
     opened: &[OpenedSegment],
     merge_sort: Option<&[segment_info::IndexSortField]>,
 ) -> Result<()> {
+    let Some(sort) = merge_sort else {
+        return Ok(());
+    };
     if let Some(bad) = opened
         .iter()
-        .find(|o| o.index_sort.as_deref() != merge_sort)
+        .find(|o| !o.index_sort.as_ref().is_some_and(|s| s.starts_with(sort)))
     {
         return Err(Error::MergeSortDisagreement {
             expected: segment_info::describe_index_sort(merge_sort),

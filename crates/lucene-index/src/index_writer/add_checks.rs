@@ -5,7 +5,6 @@
 use super::{Document, Error, FieldValue, IndexingConfig, Result};
 use crate::buffered_updates::DocValuesUpdate;
 use crate::document::check_dictionary_value;
-use crate::segment_info;
 use lucene_codecs::field_infos::DocValuesType;
 
 impl IndexingConfig {
@@ -147,26 +146,6 @@ impl IndexingConfig {
             });
         }
         self.verify_not_index_sort_field(update.field())
-    }
-
-    /// `IndexWriter.updateNumericDocValue`/`updateBinaryDocValue`/
-    /// `buildDocValuesUpdate`: `if (config.getIndexSortFields().contains(field))
-    /// throw new IllegalArgumentException("cannot update docvalues field
-    /// involved in the index sort, ...")`. The segment's *physical* order is
-    /// defined by this column, and a doc-values update rewrites the column
-    /// without moving any document, so the segment would keep claiming a sort
-    /// it no longer satisfies -- silently, since nothing re-checks the order
-    /// after an update.
-    pub(crate) fn verify_not_index_sort_field(&self, field: &str) -> Result<()> {
-        if let Some(sort) = &self.index_sort {
-            if sort.iter().any(|sf| sf.field == field) {
-                return Err(Error::DocValuesUpdateOnIndexSortField {
-                    field: field.to_string(),
-                    sort: segment_info::describe_index_sort(Some(sort)),
-                });
-            }
-        }
-        Ok(())
     }
 }
 
