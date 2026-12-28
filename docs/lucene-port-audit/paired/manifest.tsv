@@ -521,3 +521,5 @@ pic160	primary	Corruption reporting
 pic161	primary	DV overlay merger
 pic162	primary	DV skipper
 live82	primary	Index and codecs live mask wrappers and traversal
+pending83	primary	Pending hard delete lifecycle and last-live error
+pool83	graph69	Reader pool ownership memory pressure and merge handoff

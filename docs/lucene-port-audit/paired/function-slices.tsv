@@ -13613,10 +13613,10 @@ ix31-plug-force	2	4				s61a240908c1e,se90204a045e1
 ix31-plug-full	5	1		s34819ceb2483,s61a240908c1e,s661345df24f1	s2ad5fe587c29,s2e417f4e9369,s617ad85d0e6d,s7e2ceaac752b,sa68292341a9a	s13b918101a4c,s9319fc48ca37
 ix31-plug-schedule	4	2		s1bfc8b55c3b1,s34819ceb2483,s6dab57e4d299	sac3218b6cdce,se90204a045e1	s13b918101a4c,s61a240908c1e,s6c1bbcb9c5b1
 ix31-plug-wait	4	0	s9319fc48ca37			s61a240908c1e
-ix31-pool-acquire	4	1		s56de1ec06996		
+ix31-pool-acquire	5	0		s56de1ec06996		
 ix31-pool-debug	5	0				s56de1ec06996
 ix31-pool-enable	4	0		s56de1ec06996		
-ix31-pool-evict	4	1				s56de1ec06996
+ix31-pool-evict	5	0				s56de1ec06996
 ix31-pool-internal	3	0				s56de1ec06996,s74ac1e622249
 ix31-retained-check	8	0			s0c82c2021d72,s5d10349b3636,s6c7f993e9ff0,sca1b792d2963	s0edfe6bc3e41,s62bccf92ac6f,s6a29e47009e8
 ix31-retained-errors	1	0				s62bccf92ac6f,s6a29e47009e8
@@ -17000,7 +17000,7 @@ try-dv	3	3		s7aed5c0da4ac	s6257186cb5cf,sca65bf40b2ff	s32bb3543f3bc,s5bb5d32701f
 try-dv-write	2	0			s68d182c34050,sb513d061bb44,sc3f4c0706873,sf93cb759fd8e	s32bb3543f3bc,s5bb5d32701f3,s7aed5c0da4ac,sfd4fed5d9dfc
 try-live-write	3	1		s6e6d1a09a8d9,s86579c92c1ae,sdd864a948880	sb513d061bb44,sf55991fe13f9	s00d0c72058d8,s5bb5d32701f3,s6ee064a262a1,se7617f392b08
 try-location	2	1				
-try-pending	4	2		s86579c92c1ae		s00d0c72058d8,s5bb5d32701f3,sfd4fed5d9dfc
+try-pending	6	0		s86579c92c1ae		s00d0c72058d8,s5bb5d32701f3,sfd4fed5d9dfc
 tv-bulk-copy	6	0		saa4568cbc808,scb0fc36b21ff	s06520b8aec8a,sd8e4085dc70b,sff1c2f581918	s88bf9d559baa,sbca376b87790,sf487f364bec0
 tv-bulk-eligibility	5	0	saa4568cbc808	scb0fc36b21ff,sd89f71292ba1		s88bf9d559baa,sbca376b87790,sf487f364bec0
 tv-chunk-cursor	9	0		sb1cc5c604b39,sbca376b87790,sf487f364bec0	s768c47c643ae	s88bf9d559baa,saa4568cbc808,sf4f7125b2b0e
