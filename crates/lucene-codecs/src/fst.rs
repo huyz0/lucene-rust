@@ -1046,8 +1046,7 @@ impl<'a> Fst<'a> {
         let limit = match self.metadata.input_type {
             InputType::Byte1 => 256,
             InputType::Byte2 => 65_536,
-            // An exclusive end: `i32::MAX` is itself a label.
-            InputType::Byte4 => 1 << 31,
+            InputType::Byte4 => 1 << 31, // exclusive: `i32::MAX` is a label
         };
         if end > limit {
             return Err(Error::Corrupt(format!(

@@ -4,7 +4,7 @@
 //! depends on the others -- in a filter, a sorted search, a count, a join's
 //! parent filter, a KNN filter and `Matches` as much as in a scored clause.
 //!
-//! Each index holds one document per segment.
+//! Each index holds one document per segment unless a test says otherwise.
 
 // Test fixtures' own arithmetic -- see `docs/arithmetic-gate.md`'s "Test code".
 #![allow(clippy::arithmetic_side_effects)]
@@ -14,7 +14,9 @@ use std::sync::Arc;
 use lucene_analysis::core_analysis::WhitespaceAnalyzer;
 use lucene_analysis::Analyzer;
 use lucene_codecs::field_infos::VectorSimilarityFunction;
-use lucene_index::document::{Document, KnnFloatVectorField, Store, StringField, TextField};
+use lucene_index::document::{
+    Document, KnnFloatVectorField, NumericDocValuesField, Store, StringField, TextField,
+};
 use lucene_index::index_writer::IndexWriter;
 use lucene_index::segment_info::LuceneVersion;
 use lucene_search::directory_reader::DirectoryReader;
@@ -28,7 +30,7 @@ use lucene_search::query::{
 };
 use lucene_search::spans::SpanNode;
 use lucene_search::terminate::search_sorted_until;
-use lucene_search::top_field::SortField;
+use lucene_search::top_field::{search_sorted, ChildConvert, NestedSort, SortField, SortType};
 use lucene_store::ByteBuffersDirectory;
 
 const VERSION: LuceneVersion = LuceneVersion {
@@ -210,5 +212,97 @@ fn matches_report_only_what_the_reader_matches() {
             let found = matches(&searcher, &clause, d).unwrap().is_some();
             assert_eq!(found, d == doc, "{values:?} doc {d} {clause:?}");
         }
+    }
+}
+
+/// A segment outlives its reader and its query cache with it: once a refresh
+/// adds a better term, what the cache kept for the old one is not an answer.
+#[test]
+fn a_refresh_that_changes_the_kept_term_is_not_answered_from_the_cache() {
+    for (old, new, clause) in [("lane", "lake", lake()), ("ab", "aa", a_star())] {
+        // With a second small segment the first reader already spells its
+        // terms out in the cache key.
+        for alone in [true, false] {
+            let dir = ByteBuffersDirectory::new();
+            let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+            let doc = |v: &str| {
+                let mut doc = Document::new();
+                doc.add(StringField::new("f", v, Store::No));
+                doc.add(StringField::new("g", "t", Store::No));
+                doc
+            };
+            // The cache takes no segment under 10,000 documents.
+            for i in 0..12_000 {
+                w.add_fields_document(&doc(if i % 3 == 0 { old } else { "zz" }))
+                    .unwrap();
+            }
+            w.commit().unwrap();
+            if !alone {
+                w.add_fields_document(&doc("zz")).unwrap();
+                w.commit().unwrap();
+            }
+            let q = BooleanQuery::new()
+                .with_must([Clause::Term(TermQuery::new("g", "t"))])
+                .with_filter([clause.clone()]);
+            let ask = |reader: &DirectoryReader, expected: u64| {
+                let opened = reader.open_segments().unwrap();
+                let segments = opened.as_open_segments();
+                let norms = vec![None; segments.len()];
+                let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+                for _ in 0..8 {
+                    assert_eq!(searcher.count(&q).unwrap(), expected, "{clause:?}");
+                    let top = searcher.search(&q, 1).unwrap();
+                    assert_eq!(top.total_hits.value.min(2), expected.min(2), "{clause:?}");
+                }
+            };
+            let reader = DirectoryReader::open(&dir).unwrap();
+            ask(&reader, 4_000);
+            w.add_fields_document(&doc(new)).unwrap();
+            w.commit().unwrap();
+            let reader = reader.open_if_changed(&dir).unwrap().unwrap();
+            ask(&reader, 1);
+        }
+    }
+}
+
+/// A nested sort picks among the children its filter matches, which the
+/// searcher rewrites: a child only its own segment would keep has no say.
+#[test]
+fn a_nested_sort_filter_admits_the_readers_terms() {
+    for (values, clause, doc) in cases() {
+        let dir = ByteBuffersDirectory::new();
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+        for v in values {
+            let mut child = Document::new();
+            child.add(StringField::new("f", v, Store::No));
+            child.add(NumericDocValuesField::new("n", 5));
+            let mut root = Document::new();
+            root.add(StringField::new("g", "root", Store::No));
+            w.add_fields_document(&child).unwrap();
+            w.add_fields_document(&root).unwrap();
+            w.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let roots = must(Clause::Term(TermQuery::new("g", "root")));
+        let nested = NestedSort {
+            convert: ChildConvert::None,
+            parents: roots.clone(),
+            children: must(clause),
+            max_children: i32::MAX,
+        };
+        let key = SortField {
+            nested: Some(Arc::new(nested)),
+            missing: 9,
+            ..SortField::numeric("n", SortType::Long, false)
+        };
+        let norms = [None, None];
+        let readers = reader.segment_readers();
+        let top = search_sorted(&segments, readers, &roots, &norms, &[key], 2, 10, None).unwrap();
+        let docs: Vec<i32> = top.hits.iter().map(|h| h.doc).collect();
+        let first = doc * 2 + 1;
+        assert_eq!(docs, [first, 4 - first], "{values:?}");
+        assert_ne!(top.hits[0].values, top.hits[1].values, "{values:?}");
     }
 }

@@ -2422,13 +2422,14 @@ fn count_unboosted(query: &BooleanQuery) -> BooleanQuery {
     out
 }
 
-/// The reader-wide preparation of `query`'s function queries over every
-/// segment of the reader (Java creates each weight over the whole
-/// searcher), for [`count_boolean_query_segment_with`]; `None` when it holds
-/// none.
+/// What `query` needs of every segment of the reader when nothing scores --
+/// its function queries' preparation and the terms its fuzzy and top-terms
+/// clauses keep (Java rewrites and creates each weight over the whole
+/// searcher) -- for [`count_boolean_query_segment_with`]; `None` when it
+/// needs nothing.
 ///
 /// # Errors
-/// A function source's preparation failing.
+/// A function source's preparation or a term expansion failing.
 pub fn count_preparation(
     segments: &[multi_segment::OpenSegment<'_>],
     query: &BooleanQuery,

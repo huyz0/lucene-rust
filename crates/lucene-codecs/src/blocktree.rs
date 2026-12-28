@@ -3356,32 +3356,6 @@ impl FieldTerms {
             .transpose()
     }
 
-    /// [`Self::postings_with_flags`] for a term this field's dictionary
-    /// already found: no second seek.
-    pub fn postings_for_with_flags(
-        &self,
-        term: &SeekedTerm,
-        doc_in: Option<&DocInput<'_>>,
-        flags: postings::PostingsFlags,
-    ) -> Result<Postings> {
-        if term.stats.doc_freq == 1 {
-            return Ok(postings::singleton_postings(
-                term.meta,
-                term.stats.total_term_freq,
-            )?);
-        }
-        let doc_in = doc_in.ok_or(Error::Unsupported(
-            "postings() needs an opened .doc file for docFreq > 1 terms",
-        ))?;
-        Ok(doc_in.read_postings_with_flags(
-            term.meta,
-            term.stats.doc_freq,
-            self.index_options,
-            self.has_payloads,
-            flags,
-        )?)
-    }
-
     /// `seekExact(term)` followed by opening a [`postings::LazyDocsCursor`]:
     /// the decode-on-demand sibling of [`Self::postings`] (see that method
     /// and `crate::postings`'s module doc for the shared scope/validation).

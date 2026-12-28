@@ -1028,7 +1028,8 @@ pub struct BooleanQuery {
     pub minimum_should_match: usize,
 }
 
-/// Java's `Query.equals` between two clauses of a boolean query. A term is its
+/// Java's `Query.equals` between two clauses of a boolean query, for a term
+/// and a boosted one ([`PartialEq`] for any other). A term is its
 /// field and bytes: the `TermStates` it may carry are not compared, so a fuzzy
 /// or blended query's term and the same term written out are one clause, and
 /// the first one's statistics score it.

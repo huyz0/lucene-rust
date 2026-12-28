@@ -608,3 +608,31 @@ fn a_synonym_window_reads_blocks_and_scores_as_the_queue_does() {
         }
     }
 }
+
+/// A segment's cache keys a clause by its rewrite: the kept term without the
+/// statistics it carries, which a refresh changes. A rewrite inside a
+/// function's own query has no place in the key, so the clause is not whole.
+#[test]
+fn a_cache_key_spells_out_the_rewrite_or_says_it_cannot() {
+    use crate::query::{BoostQuery, PrefixQuery};
+    let top = MultiTermQuery::new(
+        MultiTermSource::Prefix(PrefixQuery::new("f", "a")),
+        RewriteMethod::TopTermsScoringBoolean(1),
+    );
+    let mut global = crate::GlobalStats::default();
+    let kept = BooleanQuery::new().with_should([TermQuery::new("f", "aa").with_doc_freq(7)]);
+    global
+        .extended
+        .insert(format!("{top:?}"), Clause::Boolean(Box::new(kept)));
+    let boosted = Clause::from(BoostQuery::new(Clause::from(top.clone()), 2.0));
+    let (key, whole) = reader_rewritten(&boosted, Some(&global)).unwrap();
+    let plain = BooleanQuery::new().with_should([TermQuery::new("f", "aa")]);
+    assert_eq!(*key, Clause::from(BoostQuery::new(plain, 2.0)));
+    assert!(whole);
+
+    let source = crate::values_source::from_clause(top.into());
+    let function = crate::function::FunctionMatchQuery::new(source, Arc::new(|v| v > 0.0));
+    let function = Clause::from(function);
+    let (_, whole) = reader_rewritten(&function, Some(&global)).unwrap();
+    assert!(!whole);
+}

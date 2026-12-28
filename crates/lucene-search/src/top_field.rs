@@ -100,6 +100,7 @@ mod leaf_bound;
 mod newest_n;
 mod opensearch;
 mod skip_iter;
+mod stats;
 mod walk;
 pub(crate) use collapse::GroupColumn;
 pub use collapse::{
@@ -112,6 +113,7 @@ pub use leaf_bound::numeric_bounds;
 use opensearch::decode_id;
 pub use opensearch::{HalfFloatSort, ScaledFloatSort, ShardDocSort, UnsignedLongSort};
 use skip_iter::{AdaptiveSkip, SkipIter, SkipState};
+use stats::{global_stats, reader_sort};
 #[cfg(test)]
 use walk::count_rest;
 use walk::{score_competitive, ScoreAt};
@@ -4980,6 +4982,7 @@ pub(crate) fn search_sorted_leaves_with_statistics(
     let query = rewritten.as_ref().unwrap_or(query);
     // The score leading the sort gives the max score itself (the first hit).
     let track = track_max_score && sort[0].ty != SortType::Score;
+    let sort = &*reader_sort(segments, sort)?;
     let mut global = global_stats(
         segments,
         query,
@@ -5104,6 +5107,7 @@ pub fn search_sorted_min_score(
     search_sorted(segments, readers, query, norms, sort, 0, 0, after)?;
     let rewritten = crate::multi_segment::rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
+    let sort = &*reader_sort(segments, sort)?;
     let global = global_stats(segments, query, sort, min_score.is_some(), None)?;
     let run = Run {
         segments,
@@ -5218,32 +5222,6 @@ impl<'s> KeyOrder<'s> {
         }
         Ordering::Equal
     }
-}
-
-/// The statistics a sorted search hands its leaves, index-wide: every
-/// scored term's when the sort scores, else only what the query needs of
-/// the whole reader in any score mode
-/// ([`crate::multi_segment::unscored_preparation`]).
-fn global_stats(
-    segments: &[OpenSegment<'_>],
-    query: &BooleanQuery,
-    sort: &[SortField],
-    track: bool,
-    similarity: Option<&dyn crate::similarities::Similarity>,
-) -> Result<Option<crate::GlobalStats>> {
-    for key in sort {
-        if let SortType::Custom(id) = key.ty {
-            if let Some(source) = key_source(key, id) {
-                source.prepare(segments)?;
-            }
-        }
-    }
-    crate::multi_segment::leaf_stats(
-        segments,
-        query,
-        track || sort.iter().any(key_needs_scores),
-        similarity,
-    )
 }
 
 /// What one sorted search over a list of segments needs.

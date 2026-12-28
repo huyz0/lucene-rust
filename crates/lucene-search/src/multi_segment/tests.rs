@@ -2341,6 +2341,11 @@ fn rare_meetings_dismax_and_point_sets_rank_and_count_in_one_pass() {
         crate::slices::independent_term_matches(&segments, &impossible),
         Some(0)
     );
+    let impossible = impossible.with_must([term("cat")]);
+    assert_eq!(
+        crate::slices::independent_term_matches(&segments, &impossible),
+        Some(0)
+    );
     // A plain disjunction, or one optional term needed, keeps its own rules.
     assert!(crate::slices::independent_term_matches(
         &segments,

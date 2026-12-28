@@ -824,9 +824,7 @@ pub(crate) fn unscored_preparation(
 ) -> crate::Result<Option<crate::GlobalStats>> {
     let mut functions = Vec::new();
     crate::function::collect_functions(query, &mut functions);
-    let unscored = functions.iter().flat_map(|f| f.queries());
-    let expands = segments.len() > 1
-        && (has_reader_rewrite(query) || unscored.into_iter().any(clause_has_reader_rewrite));
+    let expands = segments.len() > 1 && has_reader_rewrite(query);
     if functions.is_empty() && !expands {
         return Ok(None);
     }
@@ -917,12 +915,22 @@ pub(crate) fn visit_reader_rewrites<'q>(
     }
 }
 
-/// Whether what `c` matches in a segment depends on the reader's others.
+/// Whether what `c` matches in a segment depends on the reader's others: a
+/// [`ReaderRewrite`] under it, or in a query one of its functions reads (a
+/// function score's filter, which a `min_score` turns into matches).
 pub(crate) fn clause_has_reader_rewrite(c: &Clause) -> bool {
-    !visit_reader_rewrites(c, &mut |r| match r {
+    let own = !visit_reader_rewrites(c, &mut |r| match r {
         ReaderRewrite::Parents(p) => !p.reads_whole_reader(),
         _ => false,
-    })
+    });
+    own || {
+        let mut functions = Vec::new();
+        crate::function::collect_clause(c, &mut functions);
+        functions
+            .iter()
+            .flat_map(|f| f.queries())
+            .any(clause_has_reader_rewrite)
+    }
 }
 
 /// [`clause_has_reader_rewrite`] over a boolean's clauses.

@@ -2661,6 +2661,8 @@ pub(crate) fn rewrite_multi_term(
 /// the clause's matches in a segment are a function of, so what the
 /// segment's query cache keys them by (Lucene caches the rewritten query).
 /// The segment outlives the reader, and another reader may keep other terms.
+/// The statistics a kept term carries are left out, as `TermQuery.equals`
+/// does: they change with every refresh and the matches do not.
 /// The flag is `false` when a rewrite sits where it cannot be spelled out (in
 /// a query wrapping another), and the matches must not be cached.
 pub(crate) fn reader_rewritten<'c>(
@@ -2671,9 +2673,7 @@ pub(crate) fn reader_rewritten<'c>(
     let Some(global) = global else {
         return Ok((Cow::Borrowed(clause), true));
     };
-    if (global.fuzzy.is_empty() && global.extended.is_empty())
-        || !crate::multi_segment::clause_has_reader_rewrite(clause)
-    {
+    if !crate::multi_segment::clause_has_reader_rewrite(clause) {
         return Ok((Cow::Borrowed(clause), true));
     }
     fn all(clauses: &mut [Clause], global: &crate::GlobalStats) -> Result<()> {
@@ -2698,9 +2698,11 @@ pub(crate) fn reader_rewritten<'c>(
                 if let ExtendedQuery::MultiTerm(m) = &**e {
                     if let Some(r) = global.extended_rewrite(&format!("{m:?}")) {
                         *c = r.clone();
+                        one(c, global)?;
                     }
                 }
             }
+            Clause::Term(t) => (t.doc_freq, t.total_term_freq) = (None, None),
             _ => {}
         }
         Ok(())
@@ -2709,6 +2711,25 @@ pub(crate) fn reader_rewritten<'c>(
     one(&mut out, global)?;
     let whole = !crate::multi_segment::clause_has_reader_rewrite(&out);
     Ok((Cow::Owned(out), whole))
+}
+
+/// `query` with its reader-wide rewrites spelled out ([`reader_rewritten`]),
+/// so that each segment answers it alone; `None` when it has none, or one
+/// segment is the reader.
+pub(crate) fn rewrite_over_reader(
+    segments: &[crate::multi_segment::OpenSegment<'_>],
+    query: &BooleanQuery,
+) -> Result<Option<BooleanQuery>> {
+    if segments.len() < 2 || !crate::multi_segment::has_reader_rewrite(query) {
+        return Ok(None);
+    }
+    let global = crate::multi_segment::unscored_preparation(segments, query, None)?;
+    let clause = Clause::Boolean(Box::new(query.clone()));
+    let (rewritten, _) = reader_rewritten(&clause, global.as_ref())?;
+    Ok(match rewritten.into_owned() {
+        Clause::Boolean(q) => Some(*q),
+        _ => None,
+    })
 }
 
 /// The reader-wide rewrite the statistics pass made for `q`, or this

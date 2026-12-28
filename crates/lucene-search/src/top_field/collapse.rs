@@ -163,6 +163,7 @@ fn search_collapsed_in(
     // The score leading the sort gives the max score itself (the first hit).
     let by_score = sort[0] == SortField::score();
     let track = track_max_score && !by_score;
+    let sort = &*super::reader_sort(segments, sort)?;
     let global = global_stats(segments, query, sort, track || min_score.is_some(), None)?;
     let run = Run {
         segments,

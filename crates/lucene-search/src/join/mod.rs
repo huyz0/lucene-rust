@@ -138,7 +138,9 @@ fn segment_key(leaf: &OpenSegment<'_>) -> Option<(String, [u8; 16])> {
 
 impl BitSetProducer for QueryBitSetProducer {
     /// A segment opened without its reader has no cache key, so its set is
-    /// computed by [`Self::bit_set`] from that segment alone.
+    /// computed by [`Self::bit_set`] from that segment alone. Sets are kept
+    /// by segment, as Java's are by its core: a producer kept for another
+    /// reader answers for the segments it knows with the first one's terms.
     fn prepare(&self, segments: &[OpenSegment<'_>]) -> Result<()> {
         if segments.len() < 2 || !self.reads_whole_reader() {
             return Ok(());

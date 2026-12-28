@@ -534,7 +534,7 @@ and `terminate_after` entry points ran that pass only when they scored. A
 `IndexReaderFunctions` source then read one segment's statistics: wrong hits
 on any multi-segment index, with nothing to say so. Every entry point now
 prepares the query's function queries over all its segments
-(`multi_segment::global_function_stats`, or the full statistics when it
+(`multi_segment::unscored_preparation`, or the full statistics when it
 scores), and a leaf reached unprepared is an `IllegalState` error. The rule:
 outside tests, no `TopLevel::single(` anywhere, and no `TopLevel { .. }`
 literal outside `function/mod.rs` (where `prepare_functions` and

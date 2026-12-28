@@ -112,10 +112,10 @@ pub fn decode_parents(
     let key = crate::query_blob::hex(c.since(start));
     Ok(Arc::new(SharedParents {
         key,
-        query: BooleanQuery {
+        own: QueryBitSetProducer::new(BooleanQuery {
             must: vec![parents],
             ..Default::default()
-        },
+        }),
     }))
 }
 
@@ -707,18 +707,24 @@ pub fn parent_cache_stats() -> (usize, usize) {
 pub struct SharedParents {
     /// The filter node's bytes, hex: equal filters share their sets.
     pub key: String,
-    pub query: BooleanQuery,
+    /// The filter, and the sets of one whose matches in a segment depend on
+    /// the reader's others: those are this request's own, since the shared
+    /// cache knows a set by its segment alone.
+    pub own: QueryBitSetProducer,
 }
 
 impl BitSetProducer for SharedParents {
     fn bit_set(&self, leaf: &OpenSegment<'_>) -> lucene_search::Result<Option<Arc<FixedBitSet>>> {
+        if self.reads_whole_reader() {
+            return self.own.bit_set(leaf);
+        }
         let segment = leaf.reader.map(|r| r.segment_id());
         if let Some(segment) = &segment {
             if let Some(hit) = lock(parents_cache()).get(segment, &self.key) {
                 return Ok(hit);
             }
         }
-        let bits = QueryBitSetProducer::new(self.query.clone()).bit_set(leaf)?;
+        let bits = lucene_search::join::query_bit_set(leaf, self.own.query(), None)?.map(Arc::new);
         if let Some(segment) = segment {
             lock(parents_cache()).insert(segment, self.key.clone(), bits.clone());
         }
@@ -726,25 +732,11 @@ impl BitSetProducer for SharedParents {
     }
 
     fn prepare(&self, segments: &[OpenSegment<'_>]) -> lucene_search::Result<()> {
-        if segments.len() < 2 || !self.reads_whole_reader() {
-            return Ok(());
-        }
-        let producer = QueryBitSetProducer::new(self.query.clone());
-        producer.prepare(segments)?;
-        for leaf in segments {
-            let Some(segment) = leaf.reader.map(|r| r.segment_id()) else {
-                continue;
-            };
-            if lock(parents_cache()).get(&segment, &self.key).is_none() {
-                let bits = producer.bit_set(leaf)?;
-                lock(parents_cache()).insert(segment, self.key.clone(), bits);
-            }
-        }
-        Ok(())
+        self.own.prepare(segments)
     }
 
     fn reads_whole_reader(&self) -> bool {
-        lucene_search::multi_segment::has_reader_rewrite(&self.query)
+        self.own.reads_whole_reader()
     }
 
     fn key(&self) -> String {
