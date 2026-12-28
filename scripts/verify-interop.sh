@@ -59,8 +59,8 @@ trap cleanup EXIT
 echo "verify-interop: compiling InteropIndex and building the interop example"
 javac -nowarn -cp "$CP" -d "$CLASSES" "$FIXTURES/src/InteropIndex.java" "$FIXTURES/src/VerifyDocValuesOverlays.java" "$FIXTURES/src/VerifyQueryDeletes.java"
 echo "verify-interop: Java overlays -> Rust updates and merges -> Java reads"
-LUCENE_VERIFY_OVERLAYS_CP="$CLASSES:$CP" cargo test --locked -p lucene-search --test doc_values_overlay_fixtures
-LUCENE_DELETE_INTEROP_DIR="$WORK" cargo test --quiet -p lucene-search --test delete_queries
+LUCENE_VERIFY_OVERLAYS_CP="$CLASSES:$CP" cargo test --locked -p lucene-search --test integration -- doc_values_overlay_fixtures::
+LUCENE_DELETE_INTEROP_DIR="$WORK" cargo test --quiet -p lucene-search --test integration -- delete_queries::
 java --enable-native-access=ALL-UNNAMED -cp "$CLASSES:$CP" VerifyQueryDeletes "$WORK"
 cargo build --quiet -p lucene-search --example interop
 RUST="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/debug/examples/interop"

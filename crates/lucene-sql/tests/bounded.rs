@@ -1,7 +1,7 @@
 //! A scalar function cannot turn a few bytes into an unbounded result: the
 //! statement fails with a clear error, and ordinary calls are untouched.
 
-mod common;
+use crate::common;
 
 use common::*;
 use lucene_sql::SqlConfig;

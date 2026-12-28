@@ -1,7 +1,7 @@
 //! The Arrow export returns what the table holds, for every filter shape,
 //! with and without deletions, in one reader or in partitions.
 
-mod common;
+use crate::common;
 
 use arrow::array::RecordBatch;
 use arrow::util::display::array_value_to_string;

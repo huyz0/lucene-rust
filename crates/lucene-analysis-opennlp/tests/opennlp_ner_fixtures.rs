@@ -12,9 +12,8 @@
 
 #[path = "../../lucene-analysis/tests/support/escaped_units.rs"]
 mod escaped_units;
+use crate::support;
 use escaped_units::unesc_units;
-#[path = "../../lucene-analysis/tests/support/mod.rs"]
-mod support;
 
 use std::collections::HashMap;
 use std::sync::Arc;

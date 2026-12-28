@@ -2,7 +2,7 @@
 //! OpenSearch writes every number and date: one value per document reads as
 //! the plain numeric column does; several values are refused by name.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

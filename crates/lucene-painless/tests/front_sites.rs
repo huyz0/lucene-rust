@@ -13,7 +13,7 @@ use lucene_painless::jmap::{JMap, Order};
 use lucene_painless::specialize::{specialize, Facts};
 use lucene_painless::value::{MapKind, Value};
 
-mod common;
+use crate::common;
 use common::{corpus, executions};
 
 /// The scripts whose site tables matched when this floor was last raised;

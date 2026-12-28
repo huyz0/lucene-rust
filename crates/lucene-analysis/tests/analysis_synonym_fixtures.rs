@@ -9,7 +9,7 @@
 //!   `FlattenGraphFilter`, stop-word holes, ignoreCase) over
 //!   `fixtures/corpus/analysis-synonym.txt`, row for row.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 

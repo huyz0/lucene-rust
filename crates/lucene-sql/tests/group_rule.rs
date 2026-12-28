@@ -1,7 +1,7 @@
 //! The group-by rule sends DataFusion's aggregates to the kernels when they
 //! answer exactly, and the statement runs the standard way when they do not.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

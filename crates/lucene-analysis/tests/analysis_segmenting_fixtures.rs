@@ -1,7 +1,7 @@
 //! The JDK's sentence `BreakIterator` and
 //! `SegmentingTokenizerBase` against `fixtures/src/GenAnalysisSegmenting.java`.
 
-mod support;
+use crate::support;
 
 use lucene_analysis::util::sentence_break::{class_of, following_boundary, Class};
 use lucene_analysis::util::{Segmenter, SegmentingBase, SegmentingTokenizer};

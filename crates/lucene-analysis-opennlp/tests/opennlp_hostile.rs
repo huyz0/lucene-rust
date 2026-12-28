@@ -5,8 +5,7 @@
 //! order, and every truncation of the fixture models.
 #![allow(clippy::arithmetic_side_effects)] // test code: values built here
 
-#[path = "../../lucene-analysis/tests/support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 

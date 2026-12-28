@@ -1,5 +1,6 @@
 [package]
 name = "lucene-sql"
+autotests = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -35,3 +36,9 @@ sql = ["arrow/ipc", "dep:datafusion", "dep:async-trait", "dep:futures", "dep:tok
 [dev-dependencies]
 serde_json = "1"
 lucene-util = { path = "../lucene-util", features = ["test-support"] }
+
+# Every file under tests/ is a module of one `integration` binary (tests/integration.rs),
+# so the crate links one test executable instead of one per file.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

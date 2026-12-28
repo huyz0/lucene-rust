@@ -4,8 +4,7 @@
 //! panic), and the edges of the generators the fixtures do not reach.
 #![allow(clippy::arithmetic_side_effects)] // test code: values built here
 
-#[path = "../../lucene-analysis/tests/support/mod.rs"]
-mod support;
+use crate::support;
 
 use std::collections::HashMap;
 use std::sync::Arc;

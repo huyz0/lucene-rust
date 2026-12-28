@@ -3,7 +3,7 @@
 //! `DocumentDictionary` and `DocumentValueSourceDictionary` answer as Lucene's
 //! do, and the two lookups write and read Lucene's bytes.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::fs;

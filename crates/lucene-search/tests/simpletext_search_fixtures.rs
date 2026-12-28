@@ -13,9 +13,9 @@
 // Test fixtures' own arithmetic -- see `docs/arithmetic-gate.md`'s "Test code".
 #![allow(clippy::arithmetic_side_effects)]
 
-mod extended_grammar;
+use crate::extended_grammar;
 
-mod sorted_support;
+use crate::sorted_support;
 use std::collections::HashMap;
 
 use extended_grammar::{knn_clause_from, query, sim, Ctx, KnnSource, QVEC};

@@ -10,7 +10,7 @@
 // `docs/arithmetic-gate.md`.
 #![allow(clippy::arithmetic_side_effects)]
 
-mod support;
+use crate::support;
 
 use lucene_codecs::doc_values::{self, DocValuesSkipperMeta, SkipIndexLevelInterval};
 use lucene_codecs::field_infos;

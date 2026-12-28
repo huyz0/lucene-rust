@@ -1,6 +1,6 @@
 //! The router, the DataFusion path and the native API must agree.
 
-mod common;
+use crate::common;
 
 use common::*;
 use lucene_sql::router::Shape;
