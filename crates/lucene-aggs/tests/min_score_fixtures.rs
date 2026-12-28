@@ -15,7 +15,7 @@
 //! its relation, the `size: 0` count, and the aggregations' view: a
 //! `value_count` and a `sum` of `v` over the passing documents.
 
-mod common;
+use crate::common;
 
 use std::collections::HashMap;
 

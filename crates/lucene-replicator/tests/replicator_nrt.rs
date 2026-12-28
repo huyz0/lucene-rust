@@ -6,7 +6,7 @@
 //! files' headers and footers, `segments_N` bytes from `SegmentInfos.write`);
 //! `replicator_nrt_fixtures.rs` checks those against Lucene's.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 use std::sync::{mpsc, Arc, Mutex};

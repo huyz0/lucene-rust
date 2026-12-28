@@ -13,7 +13,7 @@
 //!   beside numeric, score and document keys), two page sizes, two thresholds,
 //!   and the next page after the last hit and after its values alone.
 
-mod sorted_support;
+use crate::sorted_support;
 use std::collections::HashMap;
 
 use lucene_codecs::doc_values::SortedSetKind;

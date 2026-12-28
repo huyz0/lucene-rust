@@ -13,9 +13,9 @@
 //! hit is compared by document and sort values, with the total and its
 //! relation.
 
-mod extended_support;
+use crate::extended_support;
 
-mod sorted_support;
+use crate::sorted_support;
 use std::collections::HashMap;
 
 use extended_support::{fixture, Grammar, Manifest};

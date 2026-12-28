@@ -3,7 +3,7 @@
 //! return what DataFusion returns, over indexes with and without point
 //! trees, with deletions, and with documents that have no `cat` or `price`.
 
-mod common;
+use crate::common;
 
 use common::*;
 use lucene_sql::router::Shape;

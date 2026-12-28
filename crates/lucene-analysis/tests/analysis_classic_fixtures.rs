@@ -3,7 +3,7 @@
 //! chains over `fixtures/corpus/analysis-classic.txt`, and four of them over
 //! 2,000 seeded fragment joins (`fragments.txt`), row for row.
 
-mod support;
+use crate::support;
 
 use std::collections::{BTreeSet, HashSet};
 

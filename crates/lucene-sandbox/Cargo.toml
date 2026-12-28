@@ -1,5 +1,6 @@
 [package]
 name = "lucene-sandbox"
+autotests = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,3 +16,9 @@ lucene-analysis = { path = "../lucene-analysis" }
 
 [dev-dependencies]
 lucene-util = { path = "../lucene-util", features = ["test-support"] }
+
+# Every file under tests/ is a module of one `integration` binary (tests/integration.rs),
+# so the crate links one test executable instead of one per file.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

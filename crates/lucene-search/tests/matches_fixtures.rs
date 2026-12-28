@@ -14,9 +14,9 @@
 //! score, boost, match-all, points ranges, fields without offsets and without
 //! positions. Named clauses are checked through `findNamedMatches`.
 
-mod extended_support;
+use crate::extended_support;
 
-mod fixture_checks;
+use crate::fixture_checks;
 
 use extended_support::{fixture, Grammar, Manifest};
 use lucene_search::directory_reader::DirectoryReader;

@@ -1,6 +1,6 @@
 //! The kernels answer a group-by only when the answer is what SQL gives.
 
-mod common;
+use crate::common;
 
 use common::*;
 use lucene_sql::SqlConfig;

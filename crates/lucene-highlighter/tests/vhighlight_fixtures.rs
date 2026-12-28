@@ -21,7 +21,7 @@ use lucene_search::query::{
     PhraseQuery, TermInSetQuery, TermQuery,
 };
 
-mod common;
+use crate::common;
 use common::unesc;
 
 fn dir() -> PathBuf {

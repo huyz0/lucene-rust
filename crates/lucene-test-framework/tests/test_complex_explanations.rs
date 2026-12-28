@@ -2,7 +2,7 @@
 //! under `ClassicSimilarity`, each through `qtest` or `bqtest`, and the
 //! explanation of a boolean query's failing optional clauses.
 
-mod explanation_dsl;
+use crate::explanation_dsl;
 
 use explanation_dsl::*;
 use lucene_search::query::Clause;

@@ -5,7 +5,7 @@
 //! The span-free part of the Java suite, test for test. Each test draws
 //! from its own `LuceneTestCase` stream (`TESTS_SEED` reproduces it).
 
-mod explanation_dsl;
+use crate::explanation_dsl;
 
 use explanation_dsl::*;
 use lucene_search::explain::Explanation;
