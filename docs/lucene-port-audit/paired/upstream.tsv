@@ -3,6 +3,399 @@ j-104post-cost	11028		unresolved	Doc frequency cost. Search ownership open.
 j-104post-integrity	11038	54951,86202	partial	Full doc, pos and pay check vs footer framing at open. Separate callers open.
 j-104post-life	10990,11039		unresolved	Close and file presence display.
 j-104post-prefetch	11036		unresolved	Doc start pointer prefetch.
+j-39a-blend-meta	19232-19233,19237-19240,19242		unresolved	Blended rewrite and query identity, display and visitation.
+j-39a-blend-plan	19227-19228	74708-74709,75932	partial	Rewrite choice and child construction vs abstract extension point.
+j-39a-blend-sort	19235-19236	75933	partial	Term and boost tuple ordering vs parallel array sorter.
+j-39a-boolean-cost	19304	72505-72506	partial	Minimum-match estimated cost vs scorer accessor.
+j-39a-boolean-head	19298-19302	72507-72511	partial	Head and tail selection in minimum-match windows. Exact queue layout and accessor open.
+j-39a-boost	19355-19357	79089	partial	Clause boost structural hash. Inner equality open.
+j-39a-bulk-iterator	19755-19756		unresolved	Doc set iterator extension accepting collector, acceptDocs and interval.
+j-39a-conj-plan	19467,19471	72502,74265	partial	Specialized term and filter bulk path. Generic constructor and cost open.
+j-39a-conj-score	19468-19469		unresolved	Bulk scorable child sum and child reporting.
+j-39a-dfi	22249	81073-81077	partial	Independence measure held by DFI vs getter.
+j-39a-dict	21471-21473,21483-21485,21495-21497	82292-82293,82304	partial	Projected dictionary access delegated by Java, separate term comparator state in Rust.
+j-39a-disjunction	19702,19709		unresolved	Disjunction confirmation assertion and child reporting.
+j-39a-docdelegate	20078-20082		unresolved	Transparent FilterDocIdSetIterator base and movement delegation.
+j-39a-exists	20047	79058	partial	Field stored at construction.
+j-39a-exists-cache	20056		unresolved	Field-specific weight cache decision.
+j-39a-exists-meta	20048,20050-20051,20057		unresolved	Exists query formatting, hash, equality and validation diagnostic.
+j-39a-filtered	20112-20117	75036-75038	partial	Predicate filtering movement vs two-phase exact loop. Generic delegate access and cost open.
+j-39a-fixed-count	19726	74719	partial	Leaf slice selection vs count by segment start difference.
+j-39a-fixed-explain	19721,19725		unresolved	Fixed score match lookup and top-N explanation callback.
+j-39a-fixed-meta	19737-19740		unresolved	Fixed scores cacheability, visits count, string and query visitor.
+j-39a-h2	22374-22375	81054-81056	partial	H2 normalization parameter consumption. Getter and rendering open.
+j-39a-impacts	20218-20219	72469,72471-72475	partial	Shallow bound and level cache. Generic impacts iterator constructor and cache exposure open.
+j-39a-indri-build	20367	74572,74582	partial	Create weighted child disjunction vs direct scorer assembly.
+j-39a-indri-identity	20368-20369,20371-20372		unresolved	Indri display, equality and hash.
+j-39a-indri-list	20373-20374	75934	partial	Clause collection exposed via stored vector vs iterable and getter.
+j-39a-lambda	22338,22341		unresolved	Lambda abstract constructor and display.
+j-39a-leaf-prune	20515-20517	82228,82321-82322	partial	Threshold, pruning configuration and competitive cursor vs default methods.
+j-39a-ll	22265,22267		unresolved	Log logistic distribution constructor and name.
+j-39a-max	21463-21470	82196,82290-82291	partial	Maximum from buffered multi column vs projected iterator. Movement API open.
+j-39a-maxscore	20702	72514-72516	partial	MaxScore setup context. Standalone cost exposure open.
+j-39a-midhi	21487-21494	82196,82290-82291	partial	Upper midpoint when even. Random lookup vs cursor.
+j-39a-midlo	21475-21482	82196,82290-82291	partial	Lower midpoint when even. Random lookup vs cursor.
+j-39a-min	21451-21458	82196,82290-82291	partial	Minimum selector and ordinal read by doc. Cursor cost and run-end delegation open.
+j-39a-ngram-fields	20858-20860	75921-75922	partial	N and underlying phrase terms and positions held by rewrite.
+j-39a-ngram-meta	20854-20857,20861		unresolved	NGram visit, equality, hash and display.
+j-39a-num-active	21969-21971,21977-21978,21980,21985,21997	82273-82276,82312,82321-82322	partial	Leaf cost, competitive updates and threshold. Max visited document lifecycle open.
+j-39a-num-bound	21961,21972-21973	82270-82272	partial	Missing competitiveness and numeric bounds encoding.
+j-39a-num-init	21957-21960,21963-21964	82228,82312	partial	Page boundary and pruning policy chosen on collector and leaf construction.
+j-39a-num-slot	21967-21968	82319-82320	partial	Slot copy and queue bottom update shared by leaf keys.
+j-39a-ord-active	22012,22017,22019-22021	82312,82321-82322	partial	Threshold and competitive iterator. Dynamic disable and scorer binding open.
+j-39a-ord-adapt	22035-22036,22038-22040	82110-82111,82260-82261	partial	Skip iterator movement and cost. Adaptive intoBitSet and run contract open.
+j-39a-ord-bulk	19810-19813	75347	partial	Sorted and set maybe-block materialization vs document predicate and ordinal buffer.
+j-39a-ord-open	22000-22002,22005-22007,22010	82228,82231,82311-82312	partial	Sort pruning, page top, slot value and leaf setup in collector.
+j-39a-ord-range	19788-19789	75347	partial	Single or multi ordinal acceptance in DV rewrite. Skipper disjoint shortcut open.
+j-39a-ord-state	22022-22025	82303,82305	partial	Competitive updates with optional state vs explicit empty implementation.
+j-39a-phase	21781,21783-21784	74991-74993,75036-75038	partial	Optional confirmation and exact movement vs wrapper and unwrap API.
+j-39a-phrase	20924		unresolved	Phrase position diagnostic.
+j-39a-prefix-fields	21078	79048	partial	Stored prefix bytes vs getter.
+j-39a-prefix-meta	21079-21081		unresolved	Prefix formatting, hash and equality.
+j-39a-query-identity	21087-21090	79088-79089	partial	Structural hash and discriminant for clause grouping. General query equality open.
+j-39a-query-weight	21084	74199	partial	Clause scorer dispatch vs virtual weight creation.
+j-39a-queue-entry	20059-20060	82231	partial	Slot to field hit vs queue entry. Display open.
+j-39a-queue-init	20061,20063,20065,20067-20069,20072	82228,82312	partial	Comparator vector and direction with leaf setup vs specialized queue constructors and accessors.
+j-39a-range-empty	19817-19820		unresolved	Empty range sentinel and base iterator construction.
+j-39a-range-meta	21645-21647		unresolved	Range formatting, hash and equality.
+j-39a-range-string	21639-21640	75923	partial	Byte endpoint constructor vs string conversion and rewrite choice.
+j-39a-reqopt	21183		unresolved	Required and optional child relationship reporting.
+j-39a-saturated	22286,22288		unresolved	Saturated independence constructor and name.
+j-39a-scorable	21314-21316		unresolved	Mutable simple score carrier and accessor.
+j-39a-score-doc	21210		unresolved	ScoreDoc formatting.
+j-39a-scoring-array	21245-21248	74714-74715	partial	Expansion collection vs resettable parallel arrays of boost and term states.
+j-39a-set-dual	21584	74645,79066	partial	Index or DV branch selection and term-set construction. Shared packing open.
+j-39a-set-identity	21594-21597		unresolved	TermInSet equality, hash and display.
+j-39a-set-pack	21585-21586,21588-21591	79066	partial	Sort and deduplicate terms into owned collection. Packed iterator and count API open.
+j-39a-set-ram	21598-21599		unresolved	TermInSet accounting and children.
+j-39a-shardref	21673		unresolved	Merge shard reference diagnostic.
+j-39a-simple-comparator	21311-21313	82172,82312	partial	Custom comparator leaf opening. Stateful reuse and scorer injection open.
+j-39a-smoothing	21654	75007	partial	Generic smoothing hook vs term norm lookup. Concrete override open.
+j-39a-sort-config	21383-21390	82204-82205,82207,82210-82211	partial	Typed sort construction vs field validation, mutable missing value and sentinels.
+j-39a-sort-hash	21394		unresolved	SortField hash contract.
+j-39a-sort-opt	21399-21402	82228	partial	Optimization switches consumed as pruning policy. Separate point toggle open.
+j-39a-sort-provider	21378		unresolved	Sort field format provider registration.
+j-39a-supplier	19311	74222,74226-74228	partial	Boolean child groups and mode vs supplier constructor checks.
+j-39a-supplier-bulk	19321-19325	74279	partial	Filter bulk composition. Zero scorable adapter and stream forwarding open.
+j-39a-supplier-zero	19329-19330	74963,74965	parallel	Zero score and ceiling on filter scorer.
+j-39a-syn-bounds	21561-21563	74692-74693,74696	partial	Composite impacts bounds vs member delegation.
+j-39a-syn-cache	21537		unresolved	Synonym cache eligibility.
+j-39a-syn-explain	21532		unresolved	Synonym frequency explanation routing.
+j-39a-syn-fields	21522-21523	75917	partial	Stored weighted terms and field vs getters.
+j-39a-syn-identity	21525-21526		unresolved	Synonym structural equality and hash.
+j-39a-syn-matches	21531		unresolved	Weight positional matches delegation.
+j-39a-syn-weight	21559-21560	74667,74688,74695	partial	Boosted member frequency and norm scoring. Singleton branch open.
+j-39a-topdocs	21671	72663-72664	partial	TopDocs materialization vs result constructor.
+j-39a-total	21779		unresolved	TotalHits count and relation validation.
+j-39a-ttf	22346,22349		unresolved	TTF lambda constructor and display.
+j-39a-values-identity	20138-20139		unresolved	Float vector similarity value source equality and hash.
+j-39a-vec-config	20118-20121,20123-20126,20131	82711-82712	parallel	Generic explicit and adaptive construction for float targets.
+j-39a-vec-identity	20122,20128-20130,20134-20135		unresolved	Float similarity variant formatting and query identity.
+j-39a-vec-run	20127,20132-20133	82713,82715,82719-82721	partial	Float leaf graph and exact scoring. Manager abstraction folded into traversal.
+j-39a-vector-bulk	21805-21809		unresolved	Dense and sparse random scorer to batched document adapter. Graph node batches alone insufficient.
+j-39a-vector-score	21803-21804	82721	partial	Scalar ordinal walk over random scorer vs doc iterator pair.
+j-39a-weighted	19336	74222	partial	Clause planning vs paired weight record.
+j-39a-wrap	19084,19089-19090	75927,75930-75931	partial	MultiTermSource and rewrite field ownership.
+j-39a-wrap-cache	19107		unresolved	Rewriting weight cache eligibility.
+j-39a-wrap-cost	19104-19106		unresolved	Pre-build estimate from query term count, supplier cost and callback.
+j-39a-wrap-meta	19085-19088,19091		unresolved	Wrapper accounting, identity, rendering and visitor delegation.
+j-39a-wrap-plan	19092-19096	74716-74718,75040-75041	partial	Rewrite decisions and stream state vs term snapshots and Weight or iterator result.
+j-39b-accept-build	19139-19140,19145-19148	82637,82653-82656,82688	partial	Supplier-backed lazy bits and cardinality vs explicit fixed bitsets and ordinal filtering. Allocation timing open.
+j-39b-accept-filter	19149-19151	82653-82655	partial	Live intersection while mapping accepted ordinals vs iterator match wrapper. Other consumers open.
+j-39b-accept-live	19138,19141-19144	82653-82654	partial	Borrow live bits or build ordinal mask in vector path. Live iterator cost open.
+j-39b-accept-view	19135-19137	82652-82653,82688	partial	Bits and cost for vector filtering. Generic iterator interface unresolved.
+j-39b-bits-window	19216-19217	74255,74262-74263	partial	Stream offset and window extent vs word masking and bit traversal. Remaining check open.
+j-39b-blend-init	20832	75041,75043	partial	Wrapper constructor vs direct stream initialization with blend flag.
+j-39b-blockmax-cost	19249		unresolved	Block-max bulk lead cost accessor open.
+j-39b-bool-view	19282-19283,19288	79102,79105-79106	partial	Boolean clause and minimum access in rewrite. Standalone iteration API unresolved.
+j-39b-boost	19345-19346		unresolved	Mutable boost attribute access open.
+j-39b-buffer-grow	19717-19719		unresolved	Doc and score accumulator growth with or without preservation open.
+j-39b-byte-adapt	19364-19367	82712,82714	partial	Adaptive constructors vs generic setup then byte dispatch.
+j-39b-byte-create	19377	82711-82712	partial	Target and field capture in typed generic constructor.
+j-39b-byte-eq	19375-19376,19380-19381		unresolved	Query identity including byte array and traversal threshold open.
+j-39b-byte-exp	19369-19372	82711,82714	partial	Explicit traversal and result thresholds on shared byte path.
+j-39b-byte-label	19368,19374		unresolved	Display of adaptive and explicit parameter sets open.
+j-39b-byte-manager	19373	77825,82720	partial	Explicit collector chosen in generic leaf run.
+j-39b-byte-run	19378-19379	82714,82716,82719-82720	partial	Byte encoding scorer and graph search via generic dispatch.
+j-39b-cache-debug	20441-20442		unresolved	Consistency and key enumeration access unresolved.
+j-39b-cache-events	20425-20426,20431		unresolved	Hit, miss and clear override hooks open.
+j-39b-cache-match	20472		unresolved	Weight matches delegation unresolved.
+j-39b-cache-populate	20447	74406,74409,74414,74417	partial	Compute and publish from scorer on miss. Compare race handling separately.
+j-39b-cache-size	20444-20445,20470	74367-74368,74376	partial	Per-leaf and overall charges vs set, key and node accounting. Child resources exposure open.
+j-39b-cache-total	20458		unresolved	Sum of hits and misses accessor open.
+j-39b-cache-wrap	20471,20479	74404-74406	partial	Wrapper cacheability delegation vs supplied flag at scorer construction.
+j-39b-chi	22283,22285	81072	partial	Chi-squared enum computation context. Construction and display open.
+j-39b-conj-children	19499		unresolved	Scorable child traversal open.
+j-39b-conj-cost	19500	74435	partial	Cost-aware required iterator setup vs DocsAndFreqs holder. Batch layout open.
+j-39b-conj-iter	19493	74436-74439	partial	Required cursor traversal via scorer itself.
+j-39b-cs-bulk	19561	74255-74257	partial	Constant supplier dense dispatch vs bulk paths chosen at execution. Threshold parity open.
+j-39b-cs-cursor	19549	74934-74936	partial	Wrapped iterator vs scalar scorer cursor.
+j-39b-cs-supplier	19555-19560	74933,74938-74940	partial	Wrap iterator, expose cost and choose two-phase path vs constructed constant wrapper over scorer.
+j-39b-cs-weight	19562-19563	74933,74942	partial	Constant score stored by wrapper instead of weight.
+j-39b-doc-compare	21889-21892	82263,82313,82316-82320	partial	Global doc via base offset, update bottom and slots, compare paging key.
+j-39b-doc-leaf	21885,21888	82262,82312	partial	Build doc key and competitive state when opening leaf.
+j-39b-doc-scorer	21893		unresolved	Doc comparator scorer hook unresolved.
+j-39b-doc-slot	21883,21886	82203,82228	partial	Doc sort and paging top key via shared comparator.
+j-39b-docset-all	19749-19752		unresolved	All-doc iterator and MatchAllBits with explicit size accounting open.
+j-39b-docset-empty	19746-19748		unresolved	Empty set iterator, deprecated bits and zero memory accounting open.
+j-39b-docset-iterator	19753	73384-73385	partial	Cached set traversal, generic DocIdSet contract open.
+j-39b-dv-adapt	19939-19942	82545	partial	Unsupported iteration methods on exact-only adapter vs direct value lookup.
+j-39b-dv-conv-id	19869-19870,19880-19881		unresolved	Sortable and numeric conversion wrapper hash and equality unresolved.
+j-39b-dv-default	19848-19850	82545	partial	Always-present default wrapper. Rust sort consumer handles missing value directly, reusable wrapper open.
+j-39b-dv-id	19895-19896,19908-19909,19915,19917,19959-19960	82401	partial	Compare score, constant, field and weight identity with description-based default key. Overrides open.
+j-39b-dv-missing	19926,19931	82545-82546	partial	Missing replacement configured at factory and applied during leaf read vs mutable source setters.
+j-39b-dv-rewrite	19898,19924	82402	partial	Score and field no-op rewrites vs default None.
+j-39b-dv-vector-id	20151-20152	82401	partial	Full precision identity vs double source default key. Specific override unresolved.
+j-39b-effect-b	22083,22086	81052-81053	partial	AfterEffect B enum execution context. Construction and display open.
+j-39b-ev-collect	20005-20006	77833-77834	partial	Accumulate qualifying hits and derive minimum from best similarity and traversal cap.
+j-39b-ev-finish	20007-20008	77826-77827	partial	Return hits and early flag vs TopDocs, report collected count.
+j-39b-ev-init	20004	77825	partial	Collector limits and threshold validation, strategy placement separate.
+j-39b-filter-unwrap	20104		unresolved	Recursive scorer unwrapping open.
+j-39b-fuzzy-edits	20177		unresolved	Fractional similarity to integer edit count conversion open.
+j-39b-fuzzy-id	20175-20176		unresolved	Fuzzy parameters equality and hash open.
+j-39b-fuzzy-term	20173	79049-79054	partial	Term input in fuzzy setup. Accessor open.
+j-39b-fuzzy-text	20174		unresolved	Fuzzy term and edit distance rendering open.
+j-39b-h1-param	22368-22369	81054-81056	partial	H1 enum parameter validation and use. Getter and text open.
+j-39b-hit-init	20210	72653	partial	Sentinel-prefilled queue option vs initially empty heap or sorted vector.
+j-39b-indri-move	20375-20376,20380	74574-74577,74582	partial	Indri scorer abstraction vs concrete disjunction construction and traversal.
+j-39b-indri-score	20377-20378	74578-74579	partial	Score and ceiling through concrete Indri execution.
+j-39b-ine	22218	81049-81051	partial	Basic model Ine enum dispatch vs empty constructor.
+j-39b-int-bounds	21931,21940-21941	82270-82272	partial	Comparable long bounds and missing competitiveness through shared numeric state.
+j-39b-int-compare	21936-21939	82313,82316-82320	partial	Shared numeric extraction, bottom and top comparisons, slot updates.
+j-39b-int-leaf	21933-21934	82312	partial	Open numeric leaf key vs specialized integer leaf comparator.
+j-39b-int-slot	21927-21930	82204,82216,82228,82231	partial	Integer slots and after value via shared numeric comparator, queue and hit materialization.
+j-39b-lm-model	22322-22324,22335	81079-81080,81088	partial	Collection model and overlap option on concrete language model constructors vs base defaults.
+j-39b-lm-name	22328-22329,22334,22337		unresolved	Language and collection model names and rendering open.
+j-39b-long-bounds	21946-21947,21955-21956	82213,82270-82272	partial	Decode point keys and derive competitive long bounds including missing checks.
+j-39b-long-compare	21953-21954	82313,82318-82319	partial	Compare paging boundary and copy numeric slot.
+j-39b-long-leaf	21948-21949	82312	partial	Long leaf through shared numeric key initialization.
+j-39b-long-slot	21942,21944-21945	82204,82228,82231	partial	Long key setup, after value and slot extraction.
+j-39b-matches-init	20655		unresolved	Utility class private constructor. Module-level equivalent unresolved.
+j-39b-multinorm-cursor	20750-20753		unresolved	Synthetic norms docID and unsupported iterator operations open.
+j-39b-multinorm-score	20742,20746	74676-74678	partial	Norm acquisition for scoring. Combined norm explanation and scorer access unresolved.
+j-39b-numeric-bounds	20879-20880	75944	partial	Numeric range bounds stored via constructor. Accessors open.
+j-39b-phrase-cap	20927		unresolved	Configurable builder term count limit open.
+j-39b-phrase-id	20956-20958		unresolved	Phrase equality on terms, slop and positions open.
+j-39b-phrase-input	20933-20934,20940-20941	79112-79116	partial	Implicit term conversion and field storage via Rust phrase construction. Accessors open.
+j-39b-phrase-postings-id	20948-20949		unresolved	Positional posting object equality and hash open.
+j-39b-point-access	21056-21060	75957-75960	partial	Bounds and dimensional metadata stored during construction. Dedicated getters open.
+j-39b-point-cache	21055		unresolved	Per-weight point cacheability gate open.
+j-39b-point-id	21061-21063		unresolved	Field and packed point identity open.
+j-39b-point-text	21064-21065		unresolved	Per-dimension and full range formatting open.
+j-39b-point-weight	21029	74203,75312-75313	partial	Constant point range execution and cost split across builder and range helpers.
+j-39b-rx-term	21142	79055-79057	partial	Pattern input during construction. Term accessor open.
+j-39b-rx-text	21143		unresolved	Regexp rendering open.
+j-39b-scorer-special	21226-21228		unresolved	JVM hot-class specializations for impacts, term scorer and live docs. Rust analog open.
+j-39b-search-default	20244-20247		unresolved	Static default cache and policy mutation open.
+j-39b-search-display	20302		unresolved	Searcher diagnostic text open.
+j-39b-search-limit	20252-20253,20306-20308	77052-77056	partial	Mutable clause limit and exception payload vs rewrite enforcement. Runtime configurability open.
+j-39b-search-part	20298-20301	77017-77018,81233-81239	partial	Slice size and whole or sub-leaf partition constructors vs slice planning. Sub-leaf support open.
+j-39b-search-policy	20256-20257		unresolved	Per-searcher caching policy accessors open.
+j-39b-search-reader	20294	77019	partial	Top-level reader context vs searcher segment exposure.
+j-39b-search-stored	20262		unresolved	Stored fields access via searcher open.
+j-39b-skip-bits	21327	75221	partial	Proven run end in DV skipper. Range-to-bitset bulk export open.
+j-39b-sort-id	21369-21370		unresolved	Sort object hash and equality open.
+j-39b-sort-make	21364-21365	82202,82233,82239	partial	Default score field and nonempty key validation in collector constructors.
+j-39b-sort-primary	21372		unresolved	Index metadata primary sort lookup helper open.
+j-39b-sort-read	21366		unresolved	Sort field array getter open.
+j-39b-term-access	21629,21633	79045-79046	partial	Term and TermStates access vs stored bytes and optional blended df. Full state exposure open.
+j-39b-term-assert	21624		unresolved	Absent-term assertion against doc frequency open.
+j-39b-term-cache	21622		unresolved	Term weight cacheability open.
+j-39b-term-id	21634-21635		unresolved	Term query equality and hash open.
+j-39b-term-string	21615		unresolved	Field-qualified term rendering open.
+j-39b-terms-build	21574-21577	74716	partial	Builder creation, clause insertion and build callbacks vs inline rewrite into clauses. Per-term boost handling open.
+j-39b-top-add	21717	82223,82335	partial	Heap add and queue fill in any-hit collection.
+j-39b-top-early	21722	82232	partial	Hit relation in results vs getter for early termination.
+j-39b-top-init	21706,21709	82228	partial	Collector and paging initialization share after-aware constructor.
+j-39b-top-list	21728		unresolved	Deprecated collector enumeration open.
+j-39b-top-manager	21723-21725	77027-77028,82228	partial	Sorted page dispatch and threshold state. Manager concurrency semantics open.
+j-39b-top-min	21701,21714	82337	partial	Scorer binding and global threshold vs local min competitive update. Global handoff unresolved.
+j-39b-topterms-cap	21754-21756	74716	partial	Rewrite enum carries size capped by clause limit vs abstract bound and getter.
+j-39b-topterms-id	21761-21762		unresolved	Rewrite type and size identity open.
+j-39b-v-cache	19117		unresolved	Weight cacheability vs precomputed vector result lifecycle unresolved.
+j-39b-v-eq	19119-19120		unresolved	Similarity thresholds and filter identity unresolved.
+j-39b-v-exact	19127-19128	82720-82721	partial	AcceptDocs two-phase threshold test vs eager exact ordinal walk.
+j-39b-v-explain	19115		unresolved	Per-doc similarity explanation for filtered search open.
+j-39b-v-init	19108-19109	82711-82712	partial	Threshold and decay configuration shared across vector types. Check strategy and filter ownership separately.
+j-39b-v-manager	19110	77815,82720	partial	Adaptive collector constructed inside leaf run vs manager factory.
+j-39b-v-results	19121-19126	75939,75943,82718	partial	Sorted score-doc cursor vs segment slicing over prebuilt hit clause.
+j-39b-v-score	19129-19134	74719,82718	partial	Supplier score and cost exposure vs local DocList built from materialized matches.
+j-39b-v-search	19112-19113	82719-82720	partial	Resolves typed scorer and graph dispatch for both encodings.
+j-39b-v-strategy	19111		unresolved	Search strategy accessor, direct equivalent open.
+j-39b-v-visit	19118		unresolved	Query visitor across embedded filter open.
+j-39b-v-weight	19114,19116	82717-82720	partial	Per-leaf supplier with filter fallback vs hits materialized before clause creation.
+j-39b-wand-check	21828		unresolved	WAND internal consistency assertion open.
+j-39b-wand-children	21830		unresolved	WAND scorable child traversal open.
+j-39b-z-param	22386-22387	81054-81056	partial	Z enum parameter validation and use. Getter and text open.
+j-39c-after	22079,22082	81052-81053	partial	After-effect variants vs abstract constructor and names.
+j-39c-all-cache	20629		unresolved	Match-all weight eligibility.
+j-39c-all-id	20627,20631-20633	79063-79065	partial	Match-all representation only. Text and equality open.
+j-39c-basic-g	22206	81049-81051	partial	Basic model G variant vs concrete constructor.
+j-39c-bayes-fields	19175-19178	75915	partial	Child traversal vs query and calibration accessors.
+j-39c-bayes-key	19183-19186		unresolved	Query text, equality and hash.
+j-39c-bayes-matches	19188-19189	74598-74599	partial	Wrapper context only. Weight matches and score explanation open.
+j-39c-bayes-policy	19194-19195		unresolved	Count and leaf cache delegation.
+j-39c-bayes-rewrite	19181		unresolved	Child rewrite and match-none propagation.
+j-39c-binary-field	19201-19204	82210	partial	Binary key construction through string value field. Provider open.
+j-39c-binary-index	19210		unresolved	Index sorter provider and sort key hookup.
+j-39c-binary-key	19213-19214		unresolved	Equality and hash.
+j-39c-binary-leaf	19211	82214,82285-82286	partial	Byte comparisons with missing handling and leaf binary access.
+j-39c-block-children	19266		unresolved	Block max conjunction child reporting.
+j-39c-boost	19348-19351		unresolved	Mutable boost state, reset, transfer and reflection.
+j-39c-combined-cache	19459		unresolved	Unconditional cache veto.
+j-39c-combined-id	19442-19445		unresolved	Query identity, rendering and memory estimate.
+j-39c-combined-match	19453-19454	74699-74700	partial	Scorer context. Boolean rewrite for matches and explanation tree open.
+j-39c-combined-visit	19447	74640	partial	Collect requested terms vs visitor callbacks.
+j-39c-count-manager	21773-21775	78616-78618,78622	partial	Count planning vs partition-sensitive collector selection.
+j-39c-count-shared	21777-21778		unresolved	Per-leaf shared futures coordinate early termination across partitions.
+j-39c-dfr	22258-22260	81057-81061	partial	DFR composition vs component getters.
+j-39c-disjoin-top	19645-19650	78207-78212	parallel	Current head position, offset, submatch and query forwarding.
+j-39c-distribution	22261,22264	81062-81064	partial	Distribution enum vs abstract constructor and labels.
+j-39c-double-bounds	21901,21910-21911	82270-82272	partial	Comparable long missing, bottom and top vs encoded numeric bounds.
+j-39c-double-leaf	21903-21904,21906-21909	82256-82257,82311-82313,82316-82320	partial	Numeric lookup, copy and bottom/top comparisons via shared leaf comparator.
+j-39c-double-slots	21897-21900	82216,82311-82313	partial	Generic leaf and slot keys vs double slots and paging.
+j-39c-estimator-init	19167		unresolved	Static utility constructor.
+j-39c-feature	19714-19715		unresolved	Paired doc and float array no-copy growth.
+j-39c-filter-detail	20108-20109		unresolved	Explanation and match forwarding.
+j-39c-filter-leaf	20083-20087		unresolved	Generic scorer, collect and finish forwarding and rendering.
+j-39c-filter-weight	20105-20107,20110-20111		unresolved	Generic wrapped weight constructor, cache, supplier and count delegation.
+j-39c-fuzzy-attr	20201-20203,20208-20209	53243-53245,53249-53251	partial	Automata and term length attribute lifecycle vs shared DFA cache and lazy builds. Reflection open.
+j-39c-fuzzy-error	20200		unresolved	Complexity exception with term and cause.
+j-39c-fuzzy-max	20181	53261-53262	partial	Competitive boost setter vs candidate boost computation. Feedback channel unresolved.
+j-39c-fuzzy-seek	20191-20199		unresolved	Delegated seek, prepared seek, ordinal, term state and attributes.
+j-39c-fuzzy-stats	20187-20190	51297	partial	Fuzzy intersection supplies candidate state. Postings and impact forwarding open.
+j-39c-h3	22380-22381	81054-81056	partial	H3 parameter and label vs normalization enum.
+j-39c-heap-clear	19622		unresolved	Generic queue reset.
+j-39c-heap-index	19608-19609	74536,74540	parallel	Parent and right child arithmetic in push and sift.
+j-39c-indri-cache	20354		unresolved	Child-cacheability conjunction.
+j-39c-indri-detail	20355	74573,74578	partial	Indri scoring context. Child explanation logic unresolved.
+j-39c-late-id	20493-20494		unresolved	Late interaction vector source identity.
+j-39c-long-cursor	20621-20624		unresolved	Unsupported navigation on random access numeric adapter.
+j-39c-long-id	20565-20566,20580-20581,20591-20592,20597,20599		unresolved	Equality and hashing for long source variants.
+j-39c-long-missing	20605,20610	82538,82547	partial	Missing key propagated through comparator vs sort field argument and rewritten source.
+j-39c-manager-ref	21271		unresolved	Underlying reader reference count accessor.
+j-39c-mtq-blend	20812-20816	74716	partial	Clause cap and blended statistics via reader-wide term map.
+j-39c-mtq-boost	20817-20821	74716	partial	Boost-only Boolean assembly under shared clause cap.
+j-39c-mtq-constant	20805-20806	74718	partial	Blended and plain wrapper creation vs leaf mode branch.
+j-39c-mtq-count	20826		unresolved	Unknown term count default.
+j-39c-mtq-dispatch	20803-20804,20827	74715-74718	partial	RewriteMethod dispatch and term enumeration vs source visitor and leaf rewrite.
+j-39c-mtq-id	20829-20831	74717	partial	Rewrite identity vs debug key for global lookup. Equality contract open.
+j-39c-mtq-scoring	20807-20811	74716	partial	Clause-limited Boolean scoring via sorted term map.
+j-39c-mtq-wrapper	20837	74718	partial	Plain constant score wrapper vs leaf dispatch.
+j-39c-multi-setup	20717-20718,20720-20721	72723-72724	partial	Combined score mode and collector list. Weight and leaf lifecycle open.
+j-39c-multi-stop	20725-20727	72724-72729	partial	Fanout context only. Completion, child termination and competitive wrapper unresolved.
+j-39c-multiphrase-full	20795-20802	78234	partial	Full position heap, frequency and metadata vs multi-phrase matches. Payload handling open.
+j-39c-multiphrase-id	20772-20776		unresolved	Ordered array equality and hashes.
+j-39c-multiphrase-init	20756		unresolved	Builder initialization.
+j-39c-multiphrase-limits	20784-20786		unresolved	Unsupported offsets and payload on simple union postings.
+j-39c-named	20869,20872-20876	78176-78182,78243	partial	Name and clause pairs on matches side. Query wrapper rewrite, identity and visitor open.
+j-39c-norm	22356,22359,22362-22363	81054-81056	partial	Normalization enum and none branch vs constructors and labels.
+j-39c-odds-cache	20541		unresolved	Child threshold and leaf eligibility.
+j-39c-odds-explain	20542	74586-74587	partial	Gate math only. Child explanations unresolved.
+j-39c-odds-fields	20531-20534,20550	75915	partial	Child list traversal. Weight conversion and alpha access open.
+j-39c-odds-key	20546-20549		unresolved	Weighted clause identity and rendering.
+j-39c-odds-match	20536	78174	partial	Combined child matches. Fusion-specific wiring open.
+j-39c-phrase-approx	20909-20911	78824	partial	Candidate cursor and impacts vs lazy lead.
+j-39c-phrase-frequency	20912-20915	78825,81300,81304-81305	partial	Reset, advance and weight vs buffered sloppy frequency. Bound contract open.
+j-39c-phrase-spans	20916-20919	78232-78234	partial	Positions and offsets via separately materialized spans.
+j-39c-query-cache	21091	74405	partial	Cache policy at weight wrapping vs conditional scorer lookup.
+j-39c-rescore-visit	21189		unresolved	Delegate visitor to original query.
+j-39c-scorable	21198		unresolved	Empty child list default.
+j-39c-score-cache	21199-21203	82313-82314	partial	Per-document reuse in field sort vs wrapping leaf scorer with competitive iterator.
+j-39c-score-children	21207		unresolved	Wrapped scorer child exposure.
+j-39c-set-compare	21511-21512,21514	82196,82294-82299	partial	Missing ord, selector and page comparisons. Factory interface open.
+j-39c-set-field	21499-21502,21507	82196	partial	Selector options only. Provider registration unresolved.
+j-39c-set-key	21508-21509		unresolved	Sort field identity.
+j-39c-sim-init	22397-22398,22401	80968-80969	partial	Scorer trait context only. Similarity initialization and overlap defaults open.
+j-39c-sort-range-cache	20319		unresolved	Leaf eligibility.
+j-39c-sort-range-count	20320	75239	partial	Block exclusion and sorted bounds context. Count shortcut unresolved.
+j-39c-sort-range-extrema	20330-20331	75239	partial	Global point extrema shortcuts vs value bounds context.
+j-39c-sort-range-find	20321-20329	75239	partial	Point-tree boundary visitors vs singleton sorted numeric searches.
+j-39c-sort-range-key	20312-20313,20315		unresolved	Structural identity and text.
+j-39c-sort-range-outcome	20338-20339	75239	partial	Empty or universal result factories vs range construction.
+j-39c-spl	22268,22270	81062-81064	partial	SPL variant vs construction and label.
+j-39c-stream-buffer	19779-19781		unresolved	Array drain and continuation hint.
+j-39c-stream-count	19777-19778		unresolved	Count remaining docs up to exclusive bound.
+j-39c-stream-visit	19774-19776		unresolved	Bounded and unbounded callback stream.
+j-39c-terminated	19429-19430		unresolved	Termination signal with suppressed stack trace.
+j-39c-tfl-bulk	22429-22430	80945,80949,80968-80969	partial	Cache gather and bulk arithmetic vs scalar scorer and default bulk interface.
+j-39c-timeout	21660-21661,21664	74315-74316	partial	Windowed timeout context. Exception suppression and cost forwarding open.
+j-39c-top-results	21738,21748	72663-72665	partial	Result extraction and pruning vs sorted queue consumption.
+j-39c-top-scorer	21741	72669-72672,72674-72675	partial	Competitive score update at scorer installation vs collector local and shared thresholds.
+j-39c-two-clear	19606		unresolved	Two-entry reset.
+j-39c-two-top	19600	72526	partial	Second doc lookup in general heap. Dedicated pair API open.
+j-39c-weight-default	21867-21869		unresolved	Existing scorer returned by supplier with delegated cost.
+j-39c-weight-init	21859,21862		unresolved	Parent query reference.
+j-39c-wild-term	21881-21882		unresolved	Original term accessor and wildcard rendering.
+j-39d-abstract-iter	19045-19046	74987	partial	Scorer doc ID contract. Shared cursor initialization open.
+j-39d-after-l	22087,22090	81052-81053	partial	L enum factor and explanation vs class construction and label.
+j-39d-automaton	19152-19153,19158,19160,19162-19163	75925-75926	partial	Binary flag and shared automaton. Constructor defaults, display and RAM accounting open.
+j-39d-base-init	22408-22409	81048	partial	BasicStats construction context. Trace overlap policy from model initialization.
+j-39d-basic	22202,22205	81049-81051	partial	Model variants vs abstract construction and string contract.
+j-39d-basic-if	22210	81049	partial	IF variant vs stateless class constructor.
+j-39d-basic-in	22214	81049	partial	In variant vs stateless class constructor.
+j-39d-boost-attr	20673-20679		unresolved	Competitive term and boost publication, reset and copy. Check fuzzy expansion loop.
+j-39d-byte-value-key	19384-19385	82512	partial	Field and query vector captured. Structural hash and equality unresolved.
+j-39d-cache-docs	19388-19390,19392,19398-19399,19405-19406	72739-72742,72746-72747	partial	Shared capped vectors vs per-leaf buffering and wrapper lifecycle.
+j-39d-cache-score	19387,19394-19395,19407-19409	72741,72745,72747	partial	Score passed directly to collection and replay vs scorer and score array growth.
+j-39d-competitive	20508	82322	partial	Concrete sort iterator hook. General optional collector contract open.
+j-39d-conj-add	19472-19474	74435	partial	Required and scoring vectors vs recursive two-phase extraction.
+j-39d-conj-check	19476,19481,19487		unresolved	Document alignment exceptions and assertions.
+j-39d-conj-utils	19502-19505	74435-74436	partial	Intersection loop and child setup. Generic iterator flattening open.
+j-39d-constant-bulk	19517-19524	74256,74258-74260,75004	partial	Constant score signal and runs vs delegating bulk and collector wrapper. Child bulk preservation open.
+j-39d-constant-key	19514,19534-19535	79075,79089	partial	Clause wrapping and hashing. Inner query equality still open.
+j-39d-constant-supplier	19529,19531		unresolved	Inner cost forwarding and cache eligibility.
+j-39d-consumer	19427		unresolved	Checked integer callback and exception propagation.
+j-39d-cs-bulk	19506-19508,19510	74256-74257,74990,75004	partial	Shared default bulk and scorer cost vs explicit two-phase adapter constructors.
+j-39d-dense-leg	19573-19576,19585	74246-74247	partial	Dense term window kernel vs wrapper run and lead cost access. Generic iterator eligibility open.
+j-39d-disi-front	19587-19590	74531,74534,74541	partial	Queue length, minimum and tied cohort. Second minimum contract open.
+j-39d-disi-update	19591-19596	74536-74540	partial	Heap insertion, pop and root update. Bulk add and clear open.
+j-39d-dismax-plan	19672,19677-19679,19681	74269,74560	partial	Bulk eligibility and iterator cost vs supplier plan. Check child top-level propagation and cache limit separately.
+j-39d-dismax-state	19669-19671		unresolved	Query iteration, multiplicity and tie factor access.
+j-39d-dv-cache	19843		unresolved	Verify field update invalidation for DV rewrite.
+j-39d-dv-matches	19829	75347,78236	partial	Compare occurrence expansion to ordinal matching. DV reachability open.
+j-39d-dv-terms	19832-19839		unresolved	Synthetic Terms statistics and feature flags for ordinal enumeration.
+j-39d-dv-wrapper	19822-19827,19844-19845	75347	partial	Rewrite scorer consumes MultiTermQuery directly. Wrapper identity, visitor and rewrite equality open.
+j-39d-empty-iter	19757		unresolved	Empty range factory vs absent scorer convention.
+j-39d-executor	21564,21567-21568	81241	partial	Task execution context only. Constructor, display and completion assertion open.
+j-39d-explanation	19995,19997,20002-20003	75862,75868,75870	partial	Match state and description at construction/display. Value equality open.
+j-39d-field-hooks	20014-20015		unresolved	Single-sort and disable-skipping hooks. Check concrete plan configuration.
+j-39d-filter-collector	20073-20077	72628-72637	partial	Base offset forwarding example. Generic wrapper and weight hook unresolved.
+j-39d-filter-score	20096-20098		unresolved	Delegated scalar score and child introspection.
+j-39d-float-key	21912-21916	82204,82213,82312	partial	Numeric key and sortable byte conversion. Missing and top float representations open.
+j-39d-float-leaf	21918-21919,21921-21926	82270-82271,82316-82320	partial	Combined slot operations and competitive bounds vs typed leaf. Check signed zero.
+j-39d-ib-access	22277-22279	81067-81071	partial	Model configuration consumed by scorer. Public accessor parity unknown.
+j-39d-independence	22280,22282	81072	partial	Independence enum vs base class and display.
+j-39d-indri-name	22303	81093-81098	partial	Java null name vs Indri model metadata. Check actual display callers.
+j-39d-iodv-key	20228-20231	75965	partial	Two boxed children. Rewrite and value identity open.
+j-39d-iodv-weight	20234-20235,20241		unresolved	Match and explanation branch choice plus joint cacheability.
+j-39d-lambda-df	22342,22345	81065-81066	partial	DF variant calculation and explanation. Display open.
+j-39d-matches-filter	20088		unresolved	Generic MatchesIterator forwarding adapter construction.
+j-39d-multi-leaf	20733,20738	82312,82314,82319	partial	Shared leaf slots and on-demand score retrieval vs scorer injection per comparator.
+j-39d-multiset	20841-20851		unresolved	Multiplicity, iteration, removal and equality. Locate individual Boolean and dismax uses.
+j-39d-none-key	20643-20645	79065	partial	Reason stored. Check identity vs display.
+j-39d-none-weight	20637-20641	75868,79064-79065	partial	Empty query reason and no-match explanation. Null leaf, count and cache dispatch open.
+j-39d-occurrence	19267-19274	79107-79111	partial	Occurrence buckets at build time vs clause flags. Rendering unresolved.
+j-39d-phrase-weight	20973-20974,20985	75084-75088,75098	partial	Similarity and exact/sloppy phrase execution. Statistics preparation and cache gate open.
+j-39d-point-input	20986,21012-21019	75961	partial	Packed input and dimension fields vs prefix-coded stream and exposed collection. Iterator lifetime open.
+j-39d-point-object	21020-21025		unresolved	Point set identity, printable values and RAM accounting.
+j-39d-point-weight	20989,20995	75314	partial	Leaf construction vs weight and cacheability.
+j-39d-range-stream	21108-21109,21112	72637,74258	partial	Range collection and runs vs stream cursor. Array export unresolved.
+j-39d-relevance	20016,20018-20026	82202,82312,82314,82316-82320	partial	Score key and leaf slot comparisons replace per-leaf scorer setup. Top state ownership open.
+j-39d-req-excl	21161		unresolved	Required and excluded child introspection.
+j-39d-selector-max	21416-21417,21419-21422	73298,73301,82197	partial	Last-value selection. Check full consumption on exact and forward advance.
+j-39d-selector-min	21409-21414	73298,73301,82197	partial	Selection at value read, navigation and cost delegation open.
+j-39d-slow-advance	19769	74988-74989	partial	Scorer navigation contract. Linear fallback open.
+j-39d-sorted-leaf	21439-21448	82197,82257,82312	partial	Shared leaf creation and column selection vs typed overrides. Inspect float conversion order.
+j-39d-sorted-num	21424-21427,21433-21436,21438	82197,82204	partial	Numeric key plus selector. Equality and missing configuration unresolved.
+j-39d-sorted-provider	21428		unresolved	SPI construction and lookup separate from segment metadata.
+j-39d-standardized	22289,22291	81072	partial	Standardized branch vs instance and label.
+j-39d-term-val	20027,20029-20031,20033-20036,20038-20039	82207,82214-82215,82285-82286,82312,82316-82320	partial	StringVal binary access and slot comparison. Missing-value order and top state need tracing.
+j-39d-top-queue	21687-21689,21691,21695	72653-72656,72663-72665	partial	Sorted decode or ownership transfer vs destructive queue pruning. Paging semantics open.
+j-39d-updateable	22045-22046	82259-82261	partial	Competitive cursor context. Bit filling and run forwarding open.
+j-39d-vector-collect	21812-21815	77816-77817,77823-77824	partial	Threshold updates, accumulated hits and early termination flag vs TopDocs.
+j-39d-vector-init	21810-21811	77815	partial	Decay and visit limit. Strategy-bearing overload open.
+j-39d-weight-hook	19433		unresolved	Collector weight setter lifecycle and downstream consumers.
 j-90points-factory	11680-11683	54648,54761	partial	Versioned factories vs open and writing.
 j-90points-version	11684	54650,54752	partial	BKD version map vs bounds and write constants.
 j-automaton-visited	14146-14147	56973-56974,79790	partial	AutomatonTermsEnum:94-106 generation marks mirrored in specialized uniformsplit/intersect:413-426. Generic filtered_terms_enum:195 separate.

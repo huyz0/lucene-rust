@@ -3,6 +3,399 @@ j-104post-cost	J48afbad1ab	11028
 j-104post-integrity	J48afbad1ab	11038		Rd77842dd92,Rfca6ae9a26
 j-104post-life	J48afbad1ab	10990,11039		
 j-104post-prefetch	J48afbad1ab	11036		
+j-39a-blend-meta	Jff518ceb01	19232-19233,19237-19240,19242		
+j-39a-blend-plan	Jff518ceb01	19227-19228		R7f88048371,Re2fa132e2b
+j-39a-blend-sort	Jff518ceb01	19235-19236		Re2fa132e2b
+j-39a-boolean-cost	Jb28783fb6c	19304		Rf9d8136be2
+j-39a-boolean-head	Jb28783fb6c	19298-19302		Rf9d8136be2
+j-39a-boost	Jdbdccf6f27	19355-19357		R14d4212e7f
+j-39a-bulk-iterator	J964a139657	19755-19756		
+j-39a-conj-plan	Jafbf4d05b3	19467,19471		R82c9bc6a25,Rf9d8136be2
+j-39a-conj-score	Jafbf4d05b3	19468-19469		
+j-39a-dfi	J2a74b1ff3c	22249		R8380f26260
+j-39a-dict	J253c84fa47	21471-21473,21483-21485,21495-21497		Rab44cfe470
+j-39a-disjunction	J44870c3138	19702,19709		
+j-39a-docdelegate	J8d156c830e	20078-20082		
+j-39a-exists	Jf04ee6a5fc	20047		R14d4212e7f
+j-39a-exists-cache	Jf04ee6a5fc	20056		
+j-39a-exists-meta	Jf04ee6a5fc	20048,20050-20051,20057		
+j-39a-filtered	J62bddf5c50	20112-20117		Rb441120301
+j-39a-fixed-count	J9cec51dc0a	19726		R7f88048371
+j-39a-fixed-explain	J9cec51dc0a	19721,19725		
+j-39a-fixed-meta	J9cec51dc0a	19737-19740		
+j-39a-h2	Je40583478f	22374-22375		R8380f26260
+j-39a-impacts	Jef0693815a	20218-20219		Rf9d8136be2
+j-39a-indri-build	J9d198a2fa9	20367		R873ea23a3e
+j-39a-indri-identity	J9d198a2fa9	20368-20369,20371-20372		
+j-39a-indri-list	J9d198a2fa9	20373-20374		Re2fa132e2b
+j-39a-lambda	Jf45837148a	22338,22341		
+j-39a-leaf-prune	J958259abbb	20515-20517		Rab44cfe470
+j-39a-ll	Jfc2a2cd409	22265,22267		
+j-39a-max	J253c84fa47	21463-21470		Rab44cfe470
+j-39a-maxscore	J6ae9fae25d	20702		Rf9d8136be2
+j-39a-midhi	J253c84fa47	21487-21494		Rab44cfe470
+j-39a-midlo	J253c84fa47	21475-21482		Rab44cfe470
+j-39a-min	J253c84fa47	21451-21458		Rab44cfe470
+j-39a-ngram-fields	J4261d3052d	20858-20860		Re2fa132e2b
+j-39a-ngram-meta	J4261d3052d	20854-20857,20861		
+j-39a-num-active	J9ec1efc12f	21969-21971,21977-21978,21980,21985,21997		Rab44cfe470
+j-39a-num-bound	J9ec1efc12f	21961,21972-21973		Rab44cfe470
+j-39a-num-init	J9ec1efc12f	21957-21960,21963-21964		Rab44cfe470
+j-39a-num-slot	J9ec1efc12f	21967-21968		Rab44cfe470
+j-39a-ord-active	J952c5e7671	22012,22017,22019-22021		Rab44cfe470
+j-39a-ord-adapt	J952c5e7671	22035-22036,22038-22040		R24a12362c2,Rab44cfe470
+j-39a-ord-bulk	J00ac6b2ede	19810-19813		R3a74025627
+j-39a-ord-open	J952c5e7671	22000-22002,22005-22007,22010		Rab44cfe470
+j-39a-ord-range	J00ac6b2ede	19788-19789		R3a74025627
+j-39a-ord-state	J952c5e7671	22022-22025		Rab44cfe470
+j-39a-phase	Jcf93cbd9e8	21781,21783-21784		Rb441120301
+j-39a-phrase	J56890959ff	20924		
+j-39a-prefix-fields	J058c58bf1d	21078		R14d4212e7f
+j-39a-prefix-meta	J058c58bf1d	21079-21081		
+j-39a-query-identity	J25de1dd4bf	21087-21090		R14d4212e7f
+j-39a-query-weight	J25de1dd4bf	21084		R785d583372
+j-39a-queue-entry	Jf185ab8e7a	20059-20060		Rab44cfe470
+j-39a-queue-init	Jf185ab8e7a	20061,20063,20065,20067-20069,20072		Rab44cfe470
+j-39a-range-empty	J00ac6b2ede	19817-19820		
+j-39a-range-meta	J42a2c9553e	21645-21647		
+j-39a-range-string	J42a2c9553e	21639-21640		Re2fa132e2b
+j-39a-reqopt	J11ad7812c1	21183		
+j-39a-saturated	Ja0e3639083	22286,22288		
+j-39a-scorable	J3c4fd163c4	21314-21316		
+j-39a-score-doc	Jec8f5c72c7	21210		
+j-39a-scoring-array	Jec2b61c82c	21245-21248		R7f88048371
+j-39a-set-dual	J59cc5391c1	21584		R14d4212e7f,R7f88048371
+j-39a-set-identity	J59cc5391c1	21594-21597		
+j-39a-set-pack	J59cc5391c1	21585-21586,21588-21591		R14d4212e7f
+j-39a-set-ram	J59cc5391c1	21598-21599		
+j-39a-shardref	J3d01e2a0bd	21673		
+j-39a-simple-comparator	J2d6618f69b	21311-21313		Rab44cfe470
+j-39a-smoothing	Jb8735fb37b	21654		Rb441120301
+j-39a-sort-config	J291e2e3527	21383-21390		Rab44cfe470
+j-39a-sort-hash	J291e2e3527	21394		
+j-39a-sort-opt	J291e2e3527	21399-21402		Rab44cfe470
+j-39a-sort-provider	J291e2e3527	21378		
+j-39a-supplier	J740885f065	19311		R785d583372
+j-39a-supplier-bulk	J740885f065	19321-19325		R82c9bc6a25
+j-39a-supplier-zero	J740885f065	19329-19330		Re0ea76cec3
+j-39a-syn-bounds	Jb2fd454b85	21561-21563		R7f88048371
+j-39a-syn-cache	Jb2fd454b85	21537		
+j-39a-syn-explain	Jb2fd454b85	21532		
+j-39a-syn-fields	Jb2fd454b85	21522-21523		Re2fa132e2b
+j-39a-syn-identity	Jb2fd454b85	21525-21526		
+j-39a-syn-matches	Jb2fd454b85	21531		
+j-39a-syn-weight	Jb2fd454b85	21559-21560		R7f88048371
+j-39a-topdocs	J3d01e2a0bd	21671		Re75d6d75d2
+j-39a-total	J5c15c78f7f	21779		
+j-39a-ttf	J7670add390	22346,22349		
+j-39a-values-identity	J7b96ea3984	20138-20139		
+j-39a-vec-config	J913ea4a812	20118-20121,20123-20126,20131		Re1733b9d9f
+j-39a-vec-identity	J913ea4a812	20122,20128-20130,20134-20135		
+j-39a-vec-run	J913ea4a812	20127,20132-20133		Re1733b9d9f
+j-39a-vector-bulk	J1104e4a3b3	21805-21809		
+j-39a-vector-score	J1104e4a3b3	21803-21804		Re1733b9d9f
+j-39a-weighted	Je520b3960c	19336		R785d583372
+j-39a-wrap	Jfaf1b1d3c3	19084,19089-19090		Re2fa132e2b
+j-39a-wrap-cache	Jfaf1b1d3c3	19107		
+j-39a-wrap-cost	Jfaf1b1d3c3	19104-19106		
+j-39a-wrap-meta	Jfaf1b1d3c3	19085-19088,19091		
+j-39a-wrap-plan	Jfaf1b1d3c3	19092-19096		R7f88048371,R9eb4ae5f0c
+j-39b-accept-build	J756e099330	19139-19140,19145-19148		Re1733b9d9f
+j-39b-accept-filter	J756e099330	19149-19151		Re1733b9d9f
+j-39b-accept-live	J756e099330	19138,19141-19144		Re1733b9d9f
+j-39b-accept-view	J756e099330	19135-19137		Re1733b9d9f
+j-39b-bits-window	J7a37339801	19216-19217		R82c9bc6a25
+j-39b-blend-init	Ja45f906a04	20832		R9eb4ae5f0c
+j-39b-blockmax-cost	J680f7d8604	19249		
+j-39b-bool-view	Jf29f946b2f	19282-19283,19288		R14d4212e7f
+j-39b-boost	J26c9b07ad7	19345-19346		
+j-39b-buffer-grow	Ja0aa2f530a	19717-19719		
+j-39b-byte-adapt	J6a26ca49d3	19364-19367		Re1733b9d9f
+j-39b-byte-create	J6a26ca49d3	19377		Re1733b9d9f
+j-39b-byte-eq	J6a26ca49d3	19375-19376,19380-19381		
+j-39b-byte-exp	J6a26ca49d3	19369-19372		Re1733b9d9f
+j-39b-byte-label	J6a26ca49d3	19368,19374		
+j-39b-byte-manager	J6a26ca49d3	19373		R2e40722a36,Re1733b9d9f
+j-39b-byte-run	J6a26ca49d3	19378-19379		Re1733b9d9f
+j-39b-cache-debug	J74f08545d2	20441-20442		
+j-39b-cache-events	J74f08545d2	20425-20426,20431		
+j-39b-cache-match	J74f08545d2	20472		
+j-39b-cache-populate	J74f08545d2	20447		R542bb490f0
+j-39b-cache-size	J74f08545d2	20444-20445,20470		R542bb490f0
+j-39b-cache-total	J74f08545d2	20458		
+j-39b-cache-wrap	J74f08545d2	20471,20479		R542bb490f0
+j-39b-chi	J83a84a754c	22283,22285		R8380f26260
+j-39b-conj-children	J371de8ce5a	19499		
+j-39b-conj-cost	J371de8ce5a	19500		R86f55a0387
+j-39b-conj-iter	J371de8ce5a	19493		R86f55a0387
+j-39b-cs-bulk	J031c295eca	19561		R82c9bc6a25
+j-39b-cs-cursor	J197bc00072	19549		Re0ea76cec3
+j-39b-cs-supplier	J031c295eca	19555-19560		Re0ea76cec3
+j-39b-cs-weight	Jdbe3a7f3fe	19562-19563		Re0ea76cec3
+j-39b-doc-compare	J308068e227	21889-21892		Rab44cfe470
+j-39b-doc-leaf	J308068e227	21885,21888		Rab44cfe470
+j-39b-doc-scorer	J308068e227	21893		
+j-39b-doc-slot	J308068e227	21883,21886		Rab44cfe470
+j-39b-docset-all	Je56df82018	19749-19752		
+j-39b-docset-empty	Je56df82018	19746-19748		
+j-39b-docset-iterator	Je56df82018	19753		R22647b677e
+j-39b-dv-adapt	Jc90497f4c9	19939-19942		R8f7ce62540
+j-39b-dv-conv-id	Jc90497f4c9	19869-19870,19880-19881		
+j-39b-dv-default	Jac2cb864d2	19848-19850		R8f7ce62540
+j-39b-dv-id	Jc90497f4c9	19895-19896,19908-19909,19915,19917,19959-19960		R8f7ce62540
+j-39b-dv-missing	Jc90497f4c9	19926,19931		R8f7ce62540
+j-39b-dv-rewrite	Jc90497f4c9	19898,19924		R8f7ce62540
+j-39b-dv-vector-id	Jf11ce47395	20151-20152		R8f7ce62540
+j-39b-effect-b	Jec37d18651	22083,22086		R8380f26260
+j-39b-ev-collect	J6085d7d9a6	20005-20006		R2e40722a36
+j-39b-ev-finish	J6085d7d9a6	20007-20008		R2e40722a36
+j-39b-ev-init	J6085d7d9a6	20004		R2e40722a36
+j-39b-filter-unwrap	Jd20203338f	20104		
+j-39b-fuzzy-edits	Jba0d5c4aee	20177		
+j-39b-fuzzy-id	Jba0d5c4aee	20175-20176		
+j-39b-fuzzy-term	Jba0d5c4aee	20173		R14d4212e7f
+j-39b-fuzzy-text	Jba0d5c4aee	20174		
+j-39b-h1-param	J2f08500e45	22368-22369		R8380f26260
+j-39b-hit-init	J4d7bb00d81	20210		Re75d6d75d2
+j-39b-indri-move	J8484a0fdf5	20375-20376,20380		R873ea23a3e
+j-39b-indri-score	J8484a0fdf5	20377-20378		R873ea23a3e
+j-39b-ine	J35e05911b1	22218		R8380f26260
+j-39b-int-bounds	Je9c4dfc34c	21931,21940-21941		Rab44cfe470
+j-39b-int-compare	Je9c4dfc34c	21936-21939		Rab44cfe470
+j-39b-int-leaf	Je9c4dfc34c	21933-21934		Rab44cfe470
+j-39b-int-slot	Je9c4dfc34c	21927-21930		Rab44cfe470
+j-39b-lm-model	J45b30866ac	22322-22324,22335		R8380f26260
+j-39b-lm-name	J45b30866ac	22328-22329,22334,22337		
+j-39b-long-bounds	J6f9914d0bf	21946-21947,21955-21956		Rab44cfe470
+j-39b-long-compare	J6f9914d0bf	21953-21954		Rab44cfe470
+j-39b-long-leaf	J6f9914d0bf	21948-21949		Rab44cfe470
+j-39b-long-slot	J6f9914d0bf	21942,21944-21945		Rab44cfe470
+j-39b-matches-init	J8be3d76262	20655		
+j-39b-multinorm-cursor	J047b49c176	20750-20753		
+j-39b-multinorm-score	J047b49c176	20742,20746		R7f88048371
+j-39b-numeric-bounds	J63f9111989	20879-20880		Re2fa132e2b
+j-39b-phrase-cap	J9521de7000	20927		
+j-39b-phrase-id	J9521de7000	20956-20958		
+j-39b-phrase-input	J9521de7000	20933-20934,20940-20941		R14d4212e7f
+j-39b-phrase-postings-id	J9521de7000	20948-20949		
+j-39b-point-access	J4ff3a13dfd	21056-21060		Re2fa132e2b
+j-39b-point-cache	J4ff3a13dfd	21055		
+j-39b-point-id	J4ff3a13dfd	21061-21063		
+j-39b-point-text	J4ff3a13dfd	21064-21065		
+j-39b-point-weight	J4ff3a13dfd	21029		R3a74025627,R785d583372
+j-39b-rx-term	Jb35a3e21ba	21142		R14d4212e7f
+j-39b-rx-text	Jb35a3e21ba	21143		
+j-39b-scorer-special	J67bb8775bf	21226-21228		
+j-39b-search-default	Jb77d61e915	20244-20247		
+j-39b-search-display	Jb77d61e915	20302		
+j-39b-search-limit	Jb77d61e915	20252-20253,20306-20308		R2e6a720f1a
+j-39b-search-part	Jb77d61e915	20298-20301		R2e6a720f1a,Rb89cee300f
+j-39b-search-policy	Jb77d61e915	20256-20257		
+j-39b-search-reader	Jb77d61e915	20294		R2e6a720f1a
+j-39b-search-stored	Jb77d61e915	20262		
+j-39b-skip-bits	Je5da421096	21327		R3a74025627
+j-39b-sort-id	Jc30424777b	21369-21370		
+j-39b-sort-make	Jc30424777b	21364-21365		Rab44cfe470
+j-39b-sort-primary	Jc30424777b	21372		
+j-39b-sort-read	Jc30424777b	21366		
+j-39b-term-access	Jb3e8d4c781	21629,21633		R14d4212e7f
+j-39b-term-assert	Jb3e8d4c781	21624		
+j-39b-term-cache	Jb3e8d4c781	21622		
+j-39b-term-id	Jb3e8d4c781	21634-21635		
+j-39b-term-string	Jb3e8d4c781	21615		
+j-39b-terms-build	Jf58d88b8a7	21574-21577		R7f88048371
+j-39b-top-add	J608d4edf35	21717		Rab44cfe470
+j-39b-top-early	J608d4edf35	21722		Rab44cfe470
+j-39b-top-init	J608d4edf35	21706,21709		Rab44cfe470
+j-39b-top-list	J026e29a0bb	21728		
+j-39b-top-manager	J026e29a0bb	21723-21725		R2e6a720f1a,Rab44cfe470
+j-39b-top-min	J608d4edf35	21701,21714		Rab44cfe470
+j-39b-topterms-cap	Jd6d0645365	21754-21756		R7f88048371
+j-39b-topterms-id	Jd6d0645365	21761-21762		
+j-39b-v-cache	Jd913ffef4b	19117		
+j-39b-v-eq	Jd913ffef4b	19119-19120		
+j-39b-v-exact	Jd913ffef4b	19127-19128		Re1733b9d9f
+j-39b-v-explain	Jd913ffef4b	19115		
+j-39b-v-init	Jd913ffef4b	19108-19109		Re1733b9d9f
+j-39b-v-manager	Jd913ffef4b	19110		R2e40722a36,Re1733b9d9f
+j-39b-v-results	Jd913ffef4b	19121-19126		Re1733b9d9f,Re2fa132e2b
+j-39b-v-score	Jd913ffef4b	19129-19134		R7f88048371,Re1733b9d9f
+j-39b-v-search	Jd913ffef4b	19112-19113		Re1733b9d9f
+j-39b-v-strategy	Jd913ffef4b	19111		
+j-39b-v-visit	Jd913ffef4b	19118		
+j-39b-v-weight	Jd913ffef4b	19114,19116		Re1733b9d9f
+j-39b-wand-check	J7e0f3d5e79	21828		
+j-39b-wand-children	J7e0f3d5e79	21830		
+j-39b-z-param	Jfd2bd9f28b	22386-22387		R8380f26260
+j-39c-after	Jb8fa087ef2	22079,22082		R8380f26260
+j-39c-all-cache	Jee9a435839	20629		
+j-39c-all-id	Jee9a435839	20627,20631-20633		R14d4212e7f
+j-39c-basic-g	J0ffea2e189	22206		R8380f26260
+j-39c-bayes-fields	J3de8f2abb1	19175-19178		Re2fa132e2b
+j-39c-bayes-key	J3de8f2abb1	19183-19186		
+j-39c-bayes-matches	J3de8f2abb1	19188-19189		R873ea23a3e
+j-39c-bayes-policy	J3de8f2abb1	19194-19195		
+j-39c-bayes-rewrite	J3de8f2abb1	19181		
+j-39c-binary-field	Je6203a5a0e	19201-19204		Rab44cfe470
+j-39c-binary-index	Je6203a5a0e	19210		
+j-39c-binary-key	Je6203a5a0e	19213-19214		
+j-39c-binary-leaf	Je6203a5a0e	19211		Rab44cfe470
+j-39c-block-children	J1da1d5f1fb	19266		
+j-39c-boost	J6578f4a76e	19348-19351		
+j-39c-combined-cache	J952d24df9d	19459		
+j-39c-combined-id	J952d24df9d	19442-19445		
+j-39c-combined-match	J952d24df9d	19453-19454		R7f88048371
+j-39c-combined-visit	J952d24df9d	19447		R7f88048371
+j-39c-count-manager	Jaeb1f5d2e6	21773-21775		R97c2a90c83
+j-39c-count-shared	Jaeb1f5d2e6	21777-21778		
+j-39c-dfr	Jdf9917580c	22258-22260		R8380f26260
+j-39c-disjoin-top	J164fa3cfd5	19645-19650		R7cb7a2a9a0
+j-39c-distribution	J0b9f9c6571	22261,22264		R8380f26260
+j-39c-double-bounds	J9ac944c6fa	21901,21910-21911		Rab44cfe470
+j-39c-double-leaf	J9ac944c6fa	21903-21904,21906-21909		Rab44cfe470
+j-39c-double-slots	J9ac944c6fa	21897-21900		Rab44cfe470
+j-39c-estimator-init	Jc3666ab826	19167		
+j-39c-feature	J51fd6330a2	19714-19715		
+j-39c-filter-detail	Je1942abfa3	20108-20109		
+j-39c-filter-leaf	J1da9235a60	20083-20087		
+j-39c-filter-weight	Je1942abfa3	20105-20107,20110-20111		
+j-39c-fuzzy-attr	J3725043512	20201-20203,20208-20209		Ra3f0074541
+j-39c-fuzzy-error	J3725043512	20200		
+j-39c-fuzzy-max	J3725043512	20181		Ra3f0074541
+j-39c-fuzzy-seek	J3725043512	20191-20199		
+j-39c-fuzzy-stats	J3725043512	20187-20190		R4eb937710a
+j-39c-h3	Jf06a1da5d6	22380-22381		R8380f26260
+j-39c-heap-clear	J600adacc67	19622		
+j-39c-heap-index	J600adacc67	19608-19609		R11d06c3b18
+j-39c-indri-cache	J15587a7770	20354		
+j-39c-indri-detail	J15587a7770	20355		R873ea23a3e
+j-39c-late-id	Jd10ee15823	20493-20494		
+j-39c-long-cursor	J1893006d98	20621-20624		
+j-39c-long-id	J1893006d98	20565-20566,20580-20581,20591-20592,20597,20599		
+j-39c-long-missing	J1893006d98	20605,20610		R8f7ce62540
+j-39c-manager-ref	J9fa08c6002	21271		
+j-39c-mtq-blend	Jd7683bd73c	20812-20816		R7f88048371
+j-39c-mtq-boost	Jd7683bd73c	20817-20821		R7f88048371
+j-39c-mtq-constant	Jd7683bd73c	20805-20806		R7f88048371
+j-39c-mtq-count	Jd7683bd73c	20826		
+j-39c-mtq-dispatch	Jd7683bd73c	20803-20804,20827		R7f88048371
+j-39c-mtq-id	Jd7683bd73c	20829-20831		R7f88048371
+j-39c-mtq-scoring	Jd7683bd73c	20807-20811		R7f88048371
+j-39c-mtq-wrapper	J7038660c4e	20837		R7f88048371
+j-39c-multi-setup	J1ba0e3a5bd	20717-20718,20720-20721		R41e5da9806
+j-39c-multi-stop	J1ba0e3a5bd	20725-20727		R41e5da9806
+j-39c-multiphrase-full	Je6167386b6	20795-20802		R7cb7a2a9a0
+j-39c-multiphrase-id	Je6167386b6	20772-20776		
+j-39c-multiphrase-init	Je6167386b6	20756		
+j-39c-multiphrase-limits	Je6167386b6	20784-20786		
+j-39c-named	J9f497bca8c	20869,20872-20876		R7cb7a2a9a0
+j-39c-norm	J13135d3476	22356,22359,22362-22363		R8380f26260
+j-39c-odds-cache	J42f8fec361	20541		
+j-39c-odds-explain	J42f8fec361	20542		R873ea23a3e
+j-39c-odds-fields	J42f8fec361	20531-20534,20550		Re2fa132e2b
+j-39c-odds-key	J42f8fec361	20546-20549		
+j-39c-odds-match	J42f8fec361	20536		R7cb7a2a9a0
+j-39c-phrase-approx	Jbfa12558c2	20909-20911		R79b0f6f35e
+j-39c-phrase-frequency	Jbfa12558c2	20912-20915		R1cc66762f9,R79b0f6f35e
+j-39c-phrase-spans	Jbfa12558c2	20916-20919		R7cb7a2a9a0
+j-39c-query-cache	Jbb9b0da4bd	21091		R542bb490f0
+j-39c-rescore-visit	J9783b05367	21189		
+j-39c-scorable	J749fe77501	21198		
+j-39c-score-cache	J4f603658a2	21199-21203		Rab44cfe470
+j-39c-score-children	J4f603658a2	21207		
+j-39c-set-compare	J6f68a23e89	21511-21512,21514		Rab44cfe470
+j-39c-set-field	J6f68a23e89	21499-21502,21507		Rab44cfe470
+j-39c-set-key	J6f68a23e89	21508-21509		
+j-39c-sim-init	J28117ba871	22397-22398,22401		R8380f26260
+j-39c-sort-range-cache	J5230e1b6fd	20319		
+j-39c-sort-range-count	J5230e1b6fd	20320		R3a74025627
+j-39c-sort-range-extrema	J5230e1b6fd	20330-20331		R3a74025627
+j-39c-sort-range-find	J5230e1b6fd	20321-20329		R3a74025627
+j-39c-sort-range-key	J5230e1b6fd	20312-20313,20315		
+j-39c-sort-range-outcome	J5230e1b6fd	20338-20339		R3a74025627
+j-39c-spl	Jc9aae3752c	22268,22270		R8380f26260
+j-39c-stream-buffer	J60f99191b9	19779-19781		
+j-39c-stream-count	J60f99191b9	19777-19778		
+j-39c-stream-visit	J60f99191b9	19774-19776		
+j-39c-terminated	J2354bba77d	19429-19430		
+j-39c-tfl-bulk	Jd3cc529ca5	22429-22430		R45f887e41e,R8380f26260
+j-39c-timeout	J040ef9e252	21660-21661,21664		R82c9bc6a25
+j-39c-top-results	J5a112b9829	21738,21748		Re75d6d75d2
+j-39c-top-scorer	J5a112b9829	21741		Re75d6d75d2
+j-39c-two-clear	J378819c5df	19606		
+j-39c-two-top	J378819c5df	19600		Rf9d8136be2
+j-39c-weight-default	J9e1a77d7fa	21867-21869		
+j-39c-weight-init	J9e1a77d7fa	21859,21862		
+j-39c-wild-term	J1d7e90b6b9	21881-21882		
+j-39d-abstract-iter	J10a3559d7a	19045-19046		Rb441120301
+j-39d-after-l	Jf4b3be9b8f	22087,22090		R8380f26260
+j-39d-automaton	J13de5a9f73	19152-19153,19158,19160,19162-19163		Re2fa132e2b
+j-39d-base-init	J48d2dedffe	22408-22409		R8380f26260
+j-39d-basic	Jad93145326	22202,22205		R8380f26260
+j-39d-basic-if	J64910bd35b	22210		R8380f26260
+j-39d-basic-in	J0ed961caee	22214		R8380f26260
+j-39d-boost-attr	J4b1fb7b73e	20673-20679		
+j-39d-byte-value-key	Jd2a225b07e	19384-19385		R8f7ce62540
+j-39d-cache-docs	J64e775a311	19388-19390,19392,19398-19399,19405-19406		R41e5da9806
+j-39d-cache-score	J64e775a311	19387,19394-19395,19407-19409		R41e5da9806
+j-39d-competitive	J919375ae78	20508		Rab44cfe470
+j-39d-conj-add	J6d089a6939	19472-19474		R86f55a0387
+j-39d-conj-check	J6d089a6939	19476,19481,19487		
+j-39d-conj-utils	J0aeb88e3eb	19502-19505		R86f55a0387
+j-39d-constant-bulk	Jfac6d9eed8	19517-19524		R82c9bc6a25,Rb441120301
+j-39d-constant-key	Jfac6d9eed8	19514,19534-19535		R14d4212e7f
+j-39d-constant-supplier	Jfac6d9eed8	19529,19531		
+j-39d-consumer	J4afb4ea566	19427		
+j-39d-cs-bulk	J15d98d0882	19506-19508,19510		R82c9bc6a25,Rb441120301
+j-39d-dense-leg	Jc0f5452908	19573-19576,19585		R82c9bc6a25
+j-39d-disi-front	Jddc289558e	19587-19590		R11d06c3b18
+j-39d-disi-update	Jddc289558e	19591-19596		R11d06c3b18
+j-39d-dismax-plan	J5382e52125	19672,19677-19679,19681		R11d06c3b18,R82c9bc6a25
+j-39d-dismax-state	J5382e52125	19669-19671		
+j-39d-dv-cache	Jea48b972c9	19843		
+j-39d-dv-matches	Jea48b972c9	19829		R3a74025627,R7cb7a2a9a0
+j-39d-dv-terms	Jea48b972c9	19832-19839		
+j-39d-dv-wrapper	Jea48b972c9	19822-19827,19844-19845		R3a74025627
+j-39d-empty-iter	Ja3feac8054	19757		
+j-39d-executor	Jf453ff217b	21564,21567-21568		Rb89cee300f
+j-39d-explanation	J9c5423cbe1	19995,19997,20002-20003		Rd0d38f73ef
+j-39d-field-hooks	J46d68abd29	20014-20015		
+j-39d-filter-collector	Jbf2ce1e595	20073-20077		Re75d6d75d2
+j-39d-filter-score	J684ec80b53	20096-20098		
+j-39d-float-key	J5a8e376dd5	21912-21916		Rab44cfe470
+j-39d-float-leaf	J5a8e376dd5	21918-21919,21921-21926		Rab44cfe470
+j-39d-ib-access	J5e51cd4bcc	22277-22279		R8380f26260
+j-39d-independence	Jc3c8369d35	22280,22282		R8380f26260
+j-39d-indri-name	Jbb044f068f	22303		R8380f26260
+j-39d-iodv-key	J94ae7f0dd5	20228-20231		Re2fa132e2b
+j-39d-iodv-weight	J94ae7f0dd5	20234-20235,20241		
+j-39d-lambda-df	J03f79fbba7	22342,22345		R8380f26260
+j-39d-matches-filter	J28554e2b40	20088		
+j-39d-multi-leaf	J185e821845	20733,20738		Rab44cfe470
+j-39d-multiset	Jc40cdada16	20841-20851		
+j-39d-none-key	Jf53fba4729	20643-20645		R14d4212e7f
+j-39d-none-weight	Jf53fba4729	20637-20641		R14d4212e7f,Rd0d38f73ef
+j-39d-occurrence	J3aaf9b814d	19267-19274		R14d4212e7f
+j-39d-phrase-weight	J9acb1a7f00	20973-20974,20985		Ra055ee153b
+j-39d-point-input	J305c616cf9	20986,21012-21019		Re2fa132e2b
+j-39d-point-object	J305c616cf9	21020-21025		
+j-39d-point-weight	J305c616cf9	20989,20995		R3a74025627
+j-39d-range-stream	J7cd37039de	21108-21109,21112		R82c9bc6a25,Re75d6d75d2
+j-39d-relevance	J46d68abd29	20016,20018-20026		Rab44cfe470
+j-39d-req-excl	Ja372aab684	21161		
+j-39d-selector-max	Je6debfbb48	21416-21417,21419-21422		R50d1791885,Rab44cfe470
+j-39d-selector-min	Je6debfbb48	21409-21414		R50d1791885,Rab44cfe470
+j-39d-slow-advance	Ja3feac8054	19769		Rb441120301
+j-39d-sorted-leaf	J823677c81f	21439-21448		Rab44cfe470
+j-39d-sorted-num	J823677c81f	21424-21427,21433-21436,21438		Rab44cfe470
+j-39d-sorted-provider	J823677c81f	21428		
+j-39d-standardized	J0bb692d13d	22289,22291		R8380f26260
+j-39d-term-val	J46d68abd29	20027,20029-20031,20033-20036,20038-20039		Rab44cfe470
+j-39d-top-queue	Ja79cb396c1	21687-21689,21691,21695		Re75d6d75d2
+j-39d-updateable	Jef9741e379	22045-22046		Rab44cfe470
+j-39d-vector-collect	Jc1e5469f2a	21812-21815		R2e40722a36
+j-39d-vector-init	Jc1e5469f2a	21810-21811		R2e40722a36
+j-39d-weight-hook	J58850a7426	19433		
 j-90points-factory	Jb0ab324b6d	11680-11683		Rd09d7b79a8
 j-90points-version	Jb0ab324b6d	11684		Rd09d7b79a8
 j-automaton-visited	Je9fab3c16d	14146-14147		R27a85a7490,Rc1acb6f6e3

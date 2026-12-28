@@ -1268,6 +1268,41 @@ inv-test-parallel	3	0
 inv-test-reference	3	0				
 inv-test-state	3	0				
 inv-truncate	1	0				
+io39-be-in	5	0		s61458d81bd97		
+io39-be-out	4	0	s61458d81bd97			
+io39-bounce	4	2				
+io39-buffer	7	6				
+io39-close	1	2				
+io39-crc	1	4				
+io39-dir-sync	1	1				
+io39-fault	4	0				
+io39-file-contract	8	7				
+io39-file-var	2	2			se43cacb37031	
+io39-group-in	3	10				
+io39-group-write	1	6				
+io39-le-in	7	5				
+io39-limit	3	4				s8a89c361b3a6
+io39-memory	1	3				
+io39-open	6	2				
+io39-reader	4	4				
+io39-rename	1	1				
+io39-slice-bulk	2	4				
+io39-slice-group	4	9				
+io39-slice-le	6	5				
+io39-slice-pos	8	12			sd65f0fa5fb41	
+io39-slice-text	1	2				
+io39-slice-var	5	5				se43cacb37031
+io39-slice-view	4	5				
+io39-spread	2	2		se43cacb37031		
+io39-sync	1	2				
+io39-text-in	4	3				
+io39-text-out	3	3				
+io39-var-read	10	4		safbd5a76c4c2,se43cacb37031		
+io39-var-write	6	5		safbd5a76c4c2,se43cacb37031		
+io39-vec-out	8	10				
+io39-vec-var	5	3	se43cacb37031			
+io39-whole	1	3				
+io39-write	5	6				
 it32-builder	8	0				
 it32-conversion	4	0				
 it32-iterator	8	0				

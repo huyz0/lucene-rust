@@ -310,6 +310,9 @@ R8f7ce62540			val38-batch,val38-byte,val38-cell,val38-column,val38-constant,val3
 R040bf38093			util38-count-all,util38-count-dense,util38-count-exists,util38-count-multiterm,util38-count-pairs,util38-count-plan,util38-count-planes,util38-count-term
 R5c19986178			sort38-work
 Rd77842dd92			cu-crc,cu-footer-structure,cu-footer-verify,cu-footer-write,cu-header-peek,cu-header-read,cu-header-size,cu-header-write,cu-index-read,cu-whole-file
+Rc3930f784d			io39-be-in,io39-group-in,io39-le-in,io39-reader,io39-slice-bulk,io39-slice-group,io39-slice-le,io39-slice-pos,io39-slice-text,io39-slice-var,io39-slice-view,io39-text-in,io39-var-read
+R36c32419d5			io39-be-out,io39-group-write,io39-spread,io39-text-out,io39-var-write,io39-vec-out,io39-vec-var,io39-write
+R93bb91e957			io39-bounce,io39-buffer,io39-close,io39-crc,io39-dir-sync,io39-fault,io39-file-contract,io39-file-var,io39-limit,io39-memory,io39-open,io39-rename,io39-sync,io39-whole
 Jf833f47560	4210-4229		
 J64f837b8f0	4279-4298		
 J216e7f2e82	4299-4301,4303-4306		post-format-routing
@@ -428,7 +431,7 @@ Jbcec7cf6d0	9587-9590,9592-9596,9599,9601-9619	9591,9600	iw-analysis
 J7eaf5b682d	9644		query38-analysis-cache
 J13319af48a	10094		bt-term-state,bterms-state,rm-term-state
 J445fd59154	10133-10134,10138,10141-10142,10145,10147,10149,10152-10153		codec-current,codec-register,codec-select,codec104-identity,codec104-named,codec104-other-writers,codec104-stored
-J18501ad54a	10154,10163-10164,10168,10170		cfsfmt-verify,crcverify-file,cu-crc,cu-footer-structure,cu-footer-verify,cu-footer-write,cu-header-read,cu-header-size,cu-header-write,cu-index-read,cu-whole-file
+J18501ad54a	10154,10163-10164,10168,10170		cfsfmt-verify,crcverify-file,cu-crc,cu-footer-structure,cu-footer-verify,cu-footer-write,cu-header-read,cu-header-size,cu-header-write,cu-index-read,cu-whole-file,io39-be-in,io39-be-out
 J5bf8fccd25	10185,10188-10189		pimpact-add,pimpact-frontier,pimpact-start,pw-impact-frontier,pw-impact-wire,pw-level-one,pw-level-zero
 Je2df5ed348	10190,10196		cfsread-integrity,cfsread-readonly
 Jfddf5c3a32	10199		cfsfmt-pack,cfsread-open
@@ -981,13 +984,24 @@ J28117ba871	22397-22398,22401		iw-norms,ix31-norm-value,sim38-axiomatic-factory,
 J48d2dedffe	22408-22409		sim38-axiomatic-factory,sim38-base-api,sim38-base-build,sim38-base-score,sim38-lengths
 Jd3cc529ca5	22429-22430		sim38-tfl-explain,sim38-tfl-length,sim38-tfl-options,sim38-tfl-score
 J6bfb691647			m38-aggregate-idf,m38-tfidf,sim38-bm25-idf,sim38-classic-explain,sim38-classic-options,sim38-classic-score,sim38-tfidf-api,sim38-tfidf-dispatch
+Jb46441e883	22457-22464,22466		io39-crc
 Jaf0b97c901	22469-22474,22476-22480		cu-crc
+J539341e260	22519-22520,22523		io39-slice-le,io39-slice-pos,io39-slice-var
+J1e44ece93c	22537-22538,22542-22544		io39-vec-out
+J22422e91f2	22545-22559,22561-22565,22567-22574		io39-slice-bulk,io39-slice-view
+J32aa71fefc	22575-22580,22583-22585,22587-22588,22590-22591,22593-22607	22586	io39-vec-out
+J75fb421755	22628-22639,22641-22642,22646-22654,22656-22657		io39-slice-bulk,io39-slice-text,io39-slice-var
+Jeab86742d0	22661,22663-22674		io39-close,io39-crc,io39-memory
 Jdec21c4754	22675-22678		
-Jd43e0d1d23	22681-22684,22687-22690,22692-22696		bt-slice-input,pp32-varints,sf-read-numeric,sf-slice-input
-J7e6a1bea6c	22698-22703,22705-22714		sf-write-numeric
+Jd43e0d1d23	22690,22694		bt-slice-input,io39-group-in,io39-le-in,io39-reader,io39-slice-bulk,io39-slice-text,io39-text-in,io39-var-read,pp32-varints,sf-read-numeric,sf-slice-input
+J7e6a1bea6c	22710		io39-file-var,io39-group-write,io39-spread,io39-text-out,io39-var-write,io39-vec-var,io39-write,sf-write-numeric
+J4574b4f87f	22739-22740,22742-22745,22747-22748,22752-22754,22756-22763	22741	io39-dir-sync,io39-open,io39-rename,io39-sync,io39-whole
 Jfd9191e87d	22784,22797,22801		cwtrack-delegates,cwtrack-reads,mrate-delegate,mrate-extra-writes,mrate-reads,mrate-wrap,mrate-write,outown-delegate,outown-reads,ph38-text-commit-hooks,ph38-text-copy,ph38-text-delegate,ph38-text-published,ph38-text-store-errors
-J38a887f175	22843-22862,22864-22866		sort38-prefetch
-J7901e5ed84	22985-22990		mrate-wrap
+J38a887f175	22843-22844,22849-22850,22853,22855-22862,22864-22866		io39-slice-pos,io39-slice-view,sort38-prefetch
+J33f9a85b7c	22873-22874		io39-file-contract
+J3d1c6aa7d5	22963-22965,22971-22973		io39-bounce,io39-buffer,io39-close,io39-crc,io39-file-contract,io39-open,io39-whole
+J1988ad4b1b	22976-22983		
+J7901e5ed84	22987-22989		io39-limit,mrate-wrap
 J5dd737fbb3	23022		cw-merge-exec,cwtrack-delegates,cwtrack-history,fu-rollback,outown-copy,outown-create,outown-rename,outown-state
 J4f08443ba4	23180		util38-cached-access,util38-cached-density
 J7ebcd7fb88	23197-23198,23200-23201		cache37-bits,cache37-replay,rng37-bit-interval,rng37-document-set,util38-bit-scan
@@ -1000,6 +1014,7 @@ J59a505f60b	23478-23493,23498,23507		entry38-union-bits,mt36-builder,mt36-finali
 J37a11dca43			delp-count-mutations,delp-delete-new,delp-delete-order,delp-open,delp-ref-query,delp-refresh,delp-unreferenced,filedel-conditional,filedel-count,filedel-open,filedel-order,filedel-pin,filedel-release,filedel-state
 Jd9d8cc2dbc	23538-23541,23543-23551,23553-23554,23557-23560,23563-23565,23567-23568,23570-23576,23578-23598		dv37-bulk37-live-word,util38-bit-scan,util38-count-dense,util38-match-columns,util38-match-mark
 J072e7c78d8	23615,23618-23620,23624-23626		qc37-history
+Ja9bd586674			io39-group-in,io39-group-write,io39-slice-group
 J778afe72ad	23684-23688		cache37-bits,cache37-replay
 J83d3626897	23845,23847,23849-23851		dv-numeric-cost,dv37-bulk37-cap,dv37-bulk37-rounding,stsk-levels
 J1b005770bd	23906-23907,23909,23913-23914,23928,23931-23932,23935		offline-config,offline-load,offline-merge,offline-names,offline-order,offline-part,offline-read,offline-sort,offline-write

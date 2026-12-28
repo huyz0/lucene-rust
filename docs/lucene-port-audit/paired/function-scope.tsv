@@ -437,3 +437,4 @@ ph38-text-store-errors	integration-context
 ph38-text-published	integration-context
 ph38-native-helpers	integration-context
 ph38-native-checks	harness
+io39-fault	harness

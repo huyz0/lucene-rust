@@ -1268,6 +1268,41 @@ inv-test-parallel	66237-66239		226–324 four-thread split, appended runs, seria
 inv-test-reference	66234-66236		106–222 general Rust inversion oracle across options and analyzers.
 inv-test-state	66230-66232		inverter/tests:12–70 stats, offsets, RAM and clamp. Add rejection separate.
 inv-truncate	66251		133–141 retain ID prefix and rebuild. Java clear and growth are different operations.
+io39-be-in	86317-86319	10179-10180	Codec big-endian accessors.
+io39-be-out	86382-86383	10177-10178	Big-endian codec fields.
+io39-bounce	86786-86789	22962,22975	File retry and bounded 64 KiB EFAULT bounce vs stream write context.
+io39-buffer	86775-86778,86781,86783-86784	22961-22962,22969-22970,22974-22975	Fast room check, counted writes and deferred failure. Check memory separately.
+io39-close	86772	22660,22966	Pending error and sink finish vs flush and close.
+io39-crc	86792	22465,22467,22662,22968	Cloned checksum includes pending tail vs stream flush.
+io39-dir-sync	86795	22751	Directory open and sync failures discarded. Trace Java platform exceptions before judgment.
+io39-fault	86762-86764,86771		Test-util before, after and close injection.
+io39-file-contract	86756-86760,86785,86790-86791	22867-22872,22967	Output identity, position, checksum and sink lifecycle.
+io39-file-var	86779-86780	22703,22707	Buffered varint override.
+io39-group-in	86314-86315,86357	22684,23627-23633,23637-23638	Default grouped decode with peek, widths and tail.
+io39-group-write	86381	22713-22714,23634-23636,23639	Four-value widths and residual VInts.
+io39-le-in	86308-86309,86322-86326	22682-22683,22687-22689	Little-endian scalar and default bulk loops.
+io39-limit	86761,86773,86782	22984-22986,22990	Optional rate state in file output vs wrapper, chunking and pause refresh.
+io39-memory	86770	22658-22660	Buffered publication callback on close.
+io39-open	86765-86769,86774	22746,22960	File and sink factories, path and exclusive create.
+io39-reader	86305-86307,86316	22679-22681,22697	Byte input, remaining guard and skipping.
+io39-rename	86794	22750	Native rename primitive. Check directory checks and atomicity assumptions.
+io39-slice-bulk	86352-86353	22560,22655,22688-22689	Contiguous bounds and endian conversion vs multi-buffer or scalar bulk.
+io39-slice-group	86331-86332,86354,86356	23627-23633,23637-23638	Wide peek grouped i32 and u64 paths with tail fallback.
+io39-slice-le	86341,86345-86346,86348-86350	22527-22529,22532-22533	Fixed reads and byte spans.
+io39-slice-pos	86329-86330,86333-86335,86340,86351,86355	22516-22518,22521-22522,22524-22526,22845-22848	Borrowed cursor, boundaries and seek.
+io39-slice-text	86347	22645,22693	Consume bytes before UTF-8 validation vs delegated read.
+io39-slice-var	86342-86344,86358-86359	22530-22531,22640,22643-22644	Lookahead and offset wrappers. Cursor on failure open.
+io39-slice-view	86336-86339	22566,22851-22852,22854,22863	Borrowed views and SIMD prefetch vs slice and range hints.
+io39-spread	86400-86401	22703,22707	Target BMI2 deposit or portable spread vs byte loop.
+io39-sync	86793	22749,22755	Per-file sync loop and platform access modes.
+io39-text-in	86320-86321,86327-86328	22693,22695-22696	Length guards, UTF-8 and collections. Check invalid strings and duplicate keys.
+io39-text-out	86387-86389	22709,22711-22712	UTF-8 and collection framing.
+io39-var-read	86299-86304,86310-86313	22685-22686,22691-22692	Loop decoders and zigzag framing. Check terminal bytes.
+io39-var-write	86376-86380,86390	22703-22704,22706-22708	Raw unsigned loop and zigzag encoding.
+io39-vec-out	86391-86396,86402-86403	22534-22536,22539-22541,22581-22582,22589,22592	Growable contiguous owner and Vec writes vs fixed array or blocks.
+io39-vec-var	86397-86399,86404-86405	22703,22706-22707	Vec append specializations. Check spare capacity and maximum width.
+io39-whole	86796	22746,22962,22966	Write and close convenience over file factory.
+io39-write	86374-86375,86384-86386	22698-22702,22705	Output primitive contract.
 it32-builder	65129-65131,65142-65146		inverted_terms:200–242,355–393 append occurrences and finalize column ends on Drop. Java IndexingChain:1932 onward feeds term hash directly.
 it32-conversion	65139-65140,65147-65148		inverted_terms:311–332,396–412 owned list conversion, edit and rebuild.
 it32-iterator	65117-65118,65132-65133,65135-65138		inverted_terms:42–53,244–248,268–308 flat term iteration, slices and optional stored hashes.

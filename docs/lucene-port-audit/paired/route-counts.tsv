@@ -88,14 +88,14 @@ spatial4j	unresolved	0	0	0	0	448	0	0	0	0	0
 sql	integration	0	0	0	0	362	0	0	0	0	0
 store	extension	0	0	0	471	114	0	0	0	471	3
 store	harness	0	1	0	466	23	0	1	0	466	10
-store	port	33	64	0	733	380	0	52	0	482	5
+store	port	262	34	0	557	357	134	29	0	371	5
 suggest	harness	0	0	0	30	54	0	0	0	30	0
 suggest	port	14	1	0	56	1221	0	1	0	31	0
 test-framework	harness	60	34	0	125	8107	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
-util	port	201	146	0	795	1927	0	80	0	511	152
+util	port	214	146	0	788	1921	0	80	0	511	152
 vector-search	extension	0	0	0	2	1035	0	0	0	2	0
 vector-search	harness	0	0	0	283	181	0	0	0	283	4
 vector-search	port	88	743	0	609	136	79	721	0	387	12
