@@ -79,6 +79,16 @@ codec-current	51841	10151,10951-10952	277–279 fixed 104 lookup vs Codec:141–
 codec-fixtures	51842-51845		286–339 registry, delegate and generation tests only. No plugin audit.
 codec-register	51838	10150	241–255 builtin guard, replacement and static lifetime. Codec:136–138 SPI reload is contextual only.
 codec-select	51840	10148	265–274 tables then custom registry vs Codec:118–120 loader. Generation constants have no method IDs. Historical format accessors remain open.
+cu-crc	86196	10174,22468,22475	282–319 crc32fast below 8 MiB, cached parallelism and combined pieces above subject to worker count vs Java:606–621 checksummed clone. Context only for incremental checksums.
+cu-footer-structure	86202-86203	10171-10173,10175	430–483 structural retrieval with optional expected length vs Java:525–598,629–635. No recomputation.
+cu-footer-verify	86199	10169,10173-10175,10180	351–400 cursor position, structural checks, full-slice CRC and high bits vs Java:432–445,560–635. Prior exception overload outside link.
+cu-footer-write	86197-86198	10167,10176,10178	329–344 magic and algorithm included before checksum. Whole buffer and FsIndexOutput running state vs Java:409–413,643–650.
+cu-header-peek	86185		110–116 partial magic/name inspection, not full header validation.
+cu-header-read	86181-86184	10159-10160,10179,15596,15604	38–97 magic, borrowed name bytes and version bounds vs CodecUtil:182–218. Exception constructor context only.
+cu-header-size	86189-86190	10157-10158	176–187 ASCII length convention vs Java:144–157. Invalid text separate.
+cu-header-write	86191-86195	10155-10156,10177	197–269 ASCII checks, magic, name and staged index header with scratch cursor vs Java:77–86,121–135. Review release assertions separately.
+cu-index-read	86186-86188	10161,10165-10166	119–163 fixed ID and byte-length suffix checks vs CodecUtil:246–258,363–389.
+cu-whole-file	86200-86201	10159,10169	405–422 minimum length, checked header and seek to supplied payload end. Wrapper only.
 dr-append-live	73185	14154,15709,16463,17820	R:3097 with_readers_appended / BaseCompositeReader:74 BaseCompositeReader. Engine appends buffered segments outside committed metadata. Java MultiReader and NRT context only.
 dr-attachment	73088-73089	17029-17035	R:788 codec_file / SegmentCoreReaders:74 SegmentCoreReaders. Extra codec file lookup and core-bound typed cache. Core lifetime only contextual.
 dr-average-length	73191	14166-14167,20304,22187	R:3235 avg_field_length / BaseCompositeReader:235 getDocCount. Aggregate term frequencies and document count before computing mean.
@@ -198,6 +208,28 @@ fi-skip-type	52593	14668-14670	194–205 allow range for four column types vs Do
 fi-special	52617-52618	15116-15117	563–576 soft delete and parent selection vs FieldInfos:302–309.
 fi-vector-wire	52595-52598	5595,11919-11922,11925	222–264 encoding and similarity IDs vs 94:321–361,410–460. Legacy similarity read separately.
 fi-write	52622	10319,11925	809–879 current format only. Flags then distinct skip byte:856–863 vs 94:434–446. Legacy Java writer separate.
+for-byte-exact	52662-52663,52665,52669	10931-10932,10934,10938	348–356,393–396,499–501 widths 1,2,4,8 divide byte lanes. Width 8 reads directly.
+for-byte-tail	52664,52666-52668	10933,10935-10937	371–391,411–497 widths 3,5,6,7 residual splice vs 332–342,348–386.
+for-dispatch	52680,52687	10930,11260-11261	914–1004,1166–1172 decode switch and expansion vs ForUtil:252–322 through PostingIndexInput:37–45.
+for-freq	52681	11258	1011–1026 token zero plus one-byte value fills final i32 output, else scratch decode and copy. c2a6f29c5 scopes fast path to no patches. Java PForUtil:108–121.
+for-half-direct	52677	10946	875–877 direct width 16 vs 532–534.
+for-half-tail	52670-52676	10939-10945	516–873 width-specific residual paths 9–15 vs 392–530. Arithmetic comparison per width required.
+for-lanes	52658-52659,52689-52690	10922-10925	136–159,1197–1212 in-place 8/16 lane transforms for 256 values vs 57–85.
+for-masks	52653-52657,52691	10917-10921	86–123,1214–1220 replicated lane masks vs ForUtil:37–55. Treat width 32 separately.
+for-pack	52683-52684,52692-52693	10926-10928	1096–1131,1251–1338 choose primitive, collapse and emit little-endian batches vs ForUtil:90–166.
+for-patched-read	52682,52686	11258	1040–1070,1160–1162 low five bits select constant or packed body, upper three count index/value patches.
+for-patched-skip	52685	11259	1144–1155 consume vint or packed length then two bytes per patch vs PForUtil:124–134.
+for-patched-write	52694-52697	11255,11257	1354–1504 width histogram, equal-value base and patch token vs Java PForUtil:31–38,51–105. Separate out-of-contract and fixture checks.
+for-scratch	52678-52679,52688	11256,11260	898–909,1185–1190 TLS scratch with nested borrow fallback vs retained ForUtil passed into Java wrappers. Ownership context only.
+for-slow	52661	10929	280–335 high bits plus residual concatenation vs 168–192. Java mask array bound matters at 32.
+for-split	52660	19010,26625-26626	192–246 shift-and-mask loops vs PostingDecodingUtil:44–64 and Java21 MemorySegment override:50–85. Check runtime provider before attributing SIMD.
+for-test-constant	52626,52629,52646		55–64,129–149,455–476 VInt and patched constants. 3→19 tests decoding only.
+for-test-frequencies	52652		548–576 frequency shortcut vs generic decode. No skip comparison.
+for-test-invalid	52637,52641-52643		288–300,361–408 invalid widths and token sweep. No release encoder guard.
+for-test-patches	52632-52636,52638-52640		182–285,303–357 width helper, zero, 31-bit, outliers and packed comparisons.
+for-test-reuse	52647-52651		479–545 scratch reuse and timing helper. No results inferred.
+for-test-skip	52627-52628		67–126 sentinel alignment and EOF. EX653 values 775 and 263 select packed width 3.
+for-test-widths	52623-52625,52630-52631,52644-52645		for_util/tests:10–52,152–167,411–452 mask, packed widths, byte count and slow boundaries including 32.
 format-disi	53800	11346	index_format:68–70 selects separate DISI file for 10.6. Lucene90DocValuesConsumer:118–127 always opens separate current output. Older output capability is additional.
 format-fixtures	53801-53802		index_format:78–123 selection and round-trip tests.
 format-host	53796-53799		index_format:27–64 host major/minor and setting conversion for older output compatibility. Host negotiation outside core Java.
@@ -214,6 +246,10 @@ inv-probe	66252,66257-66259	18065,23341-23343	145–147,183–235 lookup, insert
 inv-record	66268	15501-15505,16067,18065	375–453 token positions, offsets, counts and term runs vs IndexingChain:1906–2061 then TermsHashPerField and FreqProxTermsWriterPerField. Byte slices and attribute checks outside mapping.
 inv-sort	66262-66264	18059-18060,23328-23336	261–295 prefix key sort and full comparison within ties vs BytesRefHash:198–271 compact and radix sort. Filtered subset is Rust-specific.
 inv-state	66269-66272,66277-66279,66281	15140-15142,15144-15145,15147,15149-15151,16065,18079	456–480,635–653,662–686 field statistics, lengths and reconstructed norm inputs vs FieldInvertState and IndexingChain.finish. Document and term counts distinct.
+inv-test-hash	66233,66240-66241		78–102,327–378 similar terms, ID stability and sorting beyond prefixes.
+inv-test-parallel	66237-66239		226–324 four-thread split, appended runs, serial parity and small path.
+inv-test-reference	66234-66236		106–222 general Rust inversion oracle across options and analyzers.
+inv-test-state	66230-66232		inverter/tests:12–70 stats, offsets, RAM and clamp. Add rejection separate.
 inv-truncate	66251		133–141 retain ID prefix and rebuild. Java clear and growth are different operations.
 iw-adaptive-dv	65905-65906,65977-65978,66167,66190		R:2492 observe_adaptive_auto_docs. Observed columns, choice and commit marker. No corresponding default selector in Lucene104Codec.
 iw-adds	66028,66034,66041-66043,66067	14739,14890,14892,15735-15736,15738-15739,15752	R:6494 add_document / DocumentsWriter:410 updateDocuments. Add buffered singles and blocks with optional replacement.
@@ -292,6 +328,50 @@ iw-vector-flush	66122	10381-10382,12217,18146-18148	R:10051 write_vector_files /
 iw-vector-input	65934-65939,66019-66020,66035-66037,66040	10345-10346,12791,12793-12797,12799-12800,12802-12805,16045,18147	R:4472 encoding / KnnFieldVectorsWriter:37 addValue. Dimension, encoding, copy/accounting and field shape. Java typed fields versus writer pairs.
 iw-writer-config	65953,65956-65960,65996	15723,15949-15950,15967	R:4787 config_snapshot / IndexWriter:1293 getConfig. Config snapshots, pooling and compound flag.
 live-write-contract	53888	10429,11625	live_docs_writer:13–37 fixed bits plus packed state and new count vs LiveDocsFormat:44–46 Bits, directory, commit and IO context. Lucene90 implementation contextual. Caller publishes generation.
+mrg-concat	66575	14536-14538,16358-16359	1503-1511 source-order live IDs. Java deletion maps and sequential merger are streaming counterparts.
+mrg-diagnostics	66607	15802,15849-15851	2691-2716 merge factor, forced bound or addIndexes source. Shuffle flag separate from ordinary diagnostics.
+mrg-doc-map	66615,66617	14530,16358-16359,16362-16363,16468	3089-3108,3124-3132 full maxDoc maps, negative or missing entries drop. Java DocMap get and deletion compaction.
+mrg-dv-route	66609	12190-12192,12209,17156	2754-2775 explicit, codec or default field format with DISI version. Java per-field instance selection and restriction.
+mrg-entry	66594-66595	15856,17151-17154,17168	2125-2184 forward to merge_segments_mapped_inner, return maps and attempt deletion of created files on failure. IndexWriter:5848-5894 cleanup context, no equivalent lifetime implied.
+mrg-facet-remap	66608	27904,27907,27989	2734-2749 replace sorted numeric ordinals via table then sort. Java facet OrdinalMappingLeafReader:113 and TaxonomyMergeUtils:65, cross-module.
+mrg-field-reconcile	66570-66571	15124,15135-15136,15139,17160	1243-1337 union by name, preferred numbers, displaced assignments, per-input number maps. SegmentMerger:232-238 uses FieldInfos.Builder and shared FieldNumbers.
+mrg-field-schema	66572-66573	15065-15072,15127,15611	1344-1443 position capability and per-field agreement. Compare IndexOptions.subsumes and FieldInfo checks, not error parity.
+mrg-file-output	66600		2312-2317 directory output helper. No merge-specific Java declaration isolated.
+mrg-format-coverage	66565-66569		988-1071,1128-1183 extension inventory versus opened source components including empty routed postings. Local omission guard, no direct Java file-list test identified.
+mrg-ivf-partitions	66597		2251-2269 first-tier key change boundaries. merge/write_merged:68-80 consumes only when ivf_partition_clusters enabled.
+mrg-matching	66576	10651	1531-1542 test unchanged field numbering for fast copying. Java MatchingReaders:56 resolves merged field by number.
+mrg-options	66606,66612		2680-2685,2812-2834 Rust merge defaults across formats including optional IVF. No single Java options constructor identified.
+mrg-point-merge	66652-66653	10503,10515,10527,11697,17157	4136-4275 candidate fields include point-free readers, validate dimensions and stage per-input streams. Native BKD dispatch and final write outside file.
+mrg-point-order	66616	11697	3112-3119 strictly ascending nonnegative destinations enable fast merge at merge/write_merged:836. Java Lucene90PointsWriter merge eligibility contextual.
+mrg-point-visitor	66649-66651	10515-10518	4067-4085 always cross cells, validate packed stride, collect only mapped points. Java generic remapping visitor.
+mrg-postings-plan	66644-66645	10322,16233-16236,16472,16486-16489,17159	3602-3772 identify routed fields and per-source shapes, optionally materialize runs. Java FieldsConsumer:92 constructs MappedMultiFields.
+mrg-postings-route	66610-66611	12271-12272,12285,17159	2778-2809 explicit or codec format selection and fallback. Java buildFieldsGroupMapping:216 consults field callback.
+mrg-prune	66563		861-863 keep mask and field-number predicate for recovery-source pruning. Used by stored visitor 1779,1895 and merged_doc_values:206.
+mrg-range-merge	66648	14530,14538,14543,16241,16244-16249,16252-16256,16499-16501,16504,16508-16510	3915-4040 merge equal terms across cursors, map live docs and record docsSeen. Java MultiTermsEnum queue and mapped postings iterator.
+mrg-range-schedule	66646-66647	10322,16496,16501	3782-3828,3861-3910 split by term boundaries, merge ranges in parallel and drain in order. Java seek and merge APIs contextual for Rust scheduling only.
+mrg-reorder	66574	15856,16272,17728-17729	1458-1501 validate merged-view permutation and omit deleted docs. IndexWriter:5685-5703 reorders via SortingCodecReader.
+mrg-reverse-fields	66619	15136,17160	3150-3155 invert source-to-merged number maps. Java name-based field reconciliation is context only.
+mrg-run-append	66626-66630	16244,16249,16252-16256,16501-16504	3302-3377 delimit terms, append docs and occurrences, discard empty terms and reject oversize runs. Java streaming enums provide data, no matching flat builder implied.
+mrg-run-buffers	66624-66625,66631		3261-3299,3381-3390 reserve estimated share and release excess storage for flat postings run. Local staging.
+mrg-run-order	66632	14539-14543,16252	3395-3462 reorder open term docs with associated streams. Compare sorted DocIDMerger serving MappingMultiPostingsEnum.
+mrg-run-views	66633-66643	16244,16249-16250,16253-16256,16493	3465-3547 borrow term and doc ranges, positions, offsets, payload bytes and lengths. Java enum methods expose corresponding data incrementally.
+mrg-sentinel	66562		838-843 replacement numeric values on selected documents, application-specific sequence and primary-term sentinel policy.
+mrg-sort	66596,66598-66599	16359,16468-16471	2199-2247,2281-2310 compare sort tiers and choose next live head by linear scan. Java MultiSorter priority queue and DocMap emission.
+mrg-source-results	66618		3137-3142 collect parallel outcomes and surface errors in source order. Used at 1643,1966,2364,2443. Local Rayon plumbing.
+mrg-stored-facades	66592-66593	16359,16468,17154,17161	1998-2016,2043-2062 convenience calls with or without sort over stored-only sources. Java full pipeline context only.
+mrg-stored-installed	66591	10584-10586,17161	1951-1996 factory writer receives every live document through visitor. Java DocIDMerger supplies order.
+mrg-stored-native	66578-66579	11787-11790,11793-11794,17161	1607-1764 native output, per-source integrity and chunk cursors, consecutive-run copying and streamed finish. Includes optional paged Zstd training at 1650-1659.
+mrg-stored-remap	66580	10586-10587,10596	1768-1791 rewrite field numbers when re-adding parsed document, also applies optional pruning. Java MergeVisitor remaps by name.
+mrg-stored-scatter	66581-66582	11788-11790	1796-1875 detect frequent backwards visits and stage bounded windows. Java copy and merge paths contextual only for this scheduling optimization.
+mrg-stored-source	66564	16357	890-915 minimal MergeSource for stored-only inputs. Java MergeState reader array setup is context, no dedicated source factory.
+mrg-stored-strategy	66577	11791-11792	1568-1589 visitor, doc or bulk by number alignment, live docs and copy eligibility. Pruning and LZ4-HC gates are local additions.
+mrg-stored-visitor	66583-66590	10576-10582,10587-10596	1888-1945 mapped typed callbacks, needsField and prune check. Java binary overloads contextual for byte callback.
+mrg-term-cursors	66620-66623	16234,16236,16481,16494,16496,16501	3174-3217 open source term iterator at optional lower bound and advance to exhaustion. Java MultiTermsEnum reset, seek and next.
+mrg-tv-installed	66602	10615-10618,17162	2353-2393 installed writer visits owned term-vector documents in mapped order. Compare generic writer merge and addAllDocVectors.
+mrg-tv-native	66603	11894,11896-11897,11900-11901,17162	2417-2514 copy consecutive chunks or emit individual vectors, finish and integrity boundary.
+mrg-tv-strategy	66601	11898-11899	2336-2350 matching, live-doc and reader eligibility for term-vector bulk copy.
+mrg-vector-plan	66613-66614	10384-10385,10394,10396-10400,10411,10424,12214,12218,17163	2886-3051 discover live vector fields, collect float or byte ord-to-doc maps and merge direct or routed groups. IVF models and partition arguments custom. Group writer elsewhere.
+mrg-vector-source	66604-66605	10397-10398,12218	2552-2575 single source or choose flat and graph group by original field number, first group fallback. Java per-field dispatch context only.
 norm-lookup	54274-54278	11642,11648,11651-11652,11664-11666,11668-11672,11674-11676	norms:273–452 dense and sparse scalar access vs producer:169,204,246–356,377–498. Iterator movement, merge buffering and longValues unresolved here.
 norm-open	54269-54273	11636,11650	norms:149–181,225–266 field metadata and structural checks vs producer:50–113,215–244. Full checksum at 505–508 outside this link.
 norm-sentinels	54266-54268	11630,11664	norms:96–118 dense/empty and constant constructors vs consumer:110–115 and producer:383–390.
@@ -341,6 +421,39 @@ pp-streaming	54434	12269	575–663 flags, grouping and 104-only gate:602–606. 
 pp-suffix	54418,54430-54431,54435-54437	12266-12267	170–172,383–395,667–696 direct or named group vs Java:113–130 suffix composition.
 pp-transcode	54453-54454		1228–1311 dictionary conversion or full postings reencoding. Compare native dispatch separately.
 pp-zstd	54426		314–322 Rust zstd option.
+pw-batch-entry	55233-55236,55239-55240,55256	10321,10805,10980	571–642,716–745,1171–1202 convenience wrappers including no fields, norms and combined dictionary/postings output vs BlockTree writer:366 and format factory. Rust returns buffers.
+pw-borrowed-input	55211-55218,55232		296–320 references forward to TermSource and 537 shallow field-input clone. Rust ownership plumbing.
+pw-dictionary-field	55259-55260	10817,10821,10823	1322–1420 dispatch term blocks then serialize field record and bounds vs BlockTree writeBlock and finish. Block construction delegated to blocktree_writer, optional Zstd training and dictionary bytes outside standard format.
+pw-dictionary-finish	55261	10822	1427–1444 dictionary lengths and footers vs BlockTree close:1127–1144. Postings output closed separately.
+pw-dictionary-open	55258,55263	10548,10802-10803,11043	1279–1318 dictionary headers and 1540–1553 postings terms header vs BlockTree:299–326 and Lucene104 writer:225. Zstd header names are mixed extension branch.
+pw-dictionary-training	55257		1249–1275 dry run samples train Zstd dictionary via train_dictionary_joined. Rust extension outside standard BlockTree.
+pw-doc-block	55292	11051	2674–2786 consecutive token, packed deltas or bitset and frequency stream vs flushDocBlock:432 onward. Packed primitives separate.
+pw-field-encode	55274,55277-55278	10551,10557-10558,10818-10819,11044	1762–1767 and 1866–1913 reset state columns, encode validated field and pass states to dictionary vs setField and per-term writeTerm. Reusable columns internal.
+pw-field-statistics	55284-55286	10558,10819,11054	2399–2448 singleton or vector-backed statistics gathered by validation at 2232 vs Java writeTerm and BlockTree:991–1000 per-term statistics. Representation internal.
+pw-foreign-rewrite	55262	12275,12277	1479–1535 called by per_field_postings:1221–1254 to rewrite foreign dictionary with existing states. Rust adaptation, Java PerFieldPostingsFormat:313–342 retains native producer. Context only, no counterpart rewrite.
+pw-impact-fixture	55230		478–481 cfg(test) exposes competitive pairs from production accumulator. Harness only.
+pw-impact-frontier	55229,55231	10181,10183,11046	460–475,485–491 norm fallback and pair accumulation vs Lucene104 writer:282–299. Accumulator implementation in postings_writer/impacts.rs.
+pw-impact-wire	55228,55289-55290	10186,11051-11053,11056	416–446 delta-coded freq and norm pairs plus 2491–2499 maxima from both levels vs Lucene104 writer:401,504,543,700. Accumulator extraction is context.
+pw-level-one	55293	10184,10186,11051-11052	2818–2901 buffer span and prepend level-one skip, bounds and impact data vs Lucene104 writer:485–541. Uses block frontiers, not raw document rewalk.
+pw-level-zero	55291	10184,10186,11051	2566–2663 full block impact frontier, fold to span, positional skips, deltas and length prefix vs flushDocBlock:392–498. Position skip encoding in sibling module.
+pw-options	55237-55238	10804,10977-10979	672–709 block sizes and validation vs BlockTree:346 and format constructors. Proximity flags can override inference, optional Zstd validation at 705 is mixed extension logic.
+pw-payload-reorder	55227	15486-15487	367–404 permute flat runs via old occurrence counts, called at indexing_chain:196 and merge:3451. FreqProxTermsWriter:396–456 reorders doc offsets into serialized positions, indexing context only.
+pw-positions	55295	10560,11046-11047,11054	2986–3173 per-doc delta resets, full position and payload blocks, VInt tail and last position pointer vs Lucene104 writer:279–355,598–633. Skip tables separate.
+pw-postings-entry	55272-55273	10549,10805,10819,11041	1680–1747 validate all columns and select doc/pos/pay streams for dictionary callback vs BlockTree:991 handing terms to postings writer and Lucene104 constructor. Rust callback direction differs.
+pw-postings-finish	55282	10552,11056	2131–2202 finalize streamed or buffered data, lengths and impact maxima in psm vs Lucene104 close:700–727. Rust returns output handles or bytes.
+pw-postings-open	55276	11040-11041	1825–1863 headers for doc and optional pos/pay vs Lucene104 writer:140–197. Rust defers psm assembly until finish.
+pw-skip-integers	55287-55288	11049-11050	2455–2474 compact 15-bit prefixes with variable-length continuation vs Lucene104 writer:374–391.
+pw-state-access	55264-55269	10807,10982,11042,11054,18015-18016	1592–1643 FieldTermStates indexed bytes, df, ttf and pointers vs pending terms with IntBlockTermState populated at finishTerm. TermsEnum statistics contextual, no seek mapping.
+pw-state-encoding	55270-55271,55296	10550,10817,11055	1646–1666 and 3198–3280 single or grouped metadata, singleton zigzag and doc/pos/pay deltas vs Lucene104 writer:659 and BlockTree:799,844. Window adapter separate.
+pw-stream-field	55250,55252-55254	10803,10805,10818-10821,11044	932–948,967–1146 start field, append validated batches and finish trie vs BlockTree:977–1071. Zstd buffers field at 989,1128 instead of incremental push.
+pw-stream-finish	55255	10323,10822,11056	1152–1167 reject open field then finalize both outputs vs BlockTree:1127 and postings close:700. Order errors specific to Rust API.
+pw-stream-output	55251,55275,55280-55281	11041,11056	953–960,1808–1819,2095–2125 bind filesystem outputs and drain at batch threshold, used by per_field_postings:617–629. Java IndexOutput lifecycle context only, threshold policy Rust-local.
+pw-tail-docs	55294	11051,11054,11263	2910–2936 group-varint remaining docs and optional frequencies vs Lucene104 writer:397 and PostingsUtil:56. Singletons handled by caller.
+pw-term-encode	55279	10555-10556,10558-10561,11045-11048,11054	1918–2087 absolute stream bases, positions first, singleton pulse and span/block/tail dispatch vs Lucene104 writer:239–371,562–657. Java consumes interleaved document callbacks.
+pw-term-input	55203-55210,55219-55226	10558,16852-16856,18017-18018	275–293 and 323–347 TermSource and owned terms expose docs, position lists, offsets and flat payloads vs PushPostingsWriterBase:125–149 pulling PostingsEnum. Input contract, no iterator lifecycle.
+pw-term-window	55241-55247,55249	10807,10815,10819-10820	787–873,897–902 pending term bytes and state columns drained by threshold vs BlockTree pending terms at 998–1000 and sublist clear:688. Layout and release policy differ.
+pw-validation	55283	10558,11046-11047	2208–2378 input shape, document ordering, frequencies and occurrence checks vs startDoc and addPosition. Includes Rust batch invariants with no direct assertion counterpart.
+pw-window-metadata	55248	10550,10817,11055	877–893 converts window indices for term metadata vs BlockTree:799,844 encodeTerm with absolute flag. Wire helper separately mapped.
 rf-directory-cache	79710,79720	15235-15237,15637	408-410,499-505 share inner helper on opt-in or supply local cache. Java DelegatingCacheHelper fresh key and delegate close listener contextual only.
 rf-directory-counts	79717-79718	14158-14159	486-495 cached max and OnceLock sum of wrapped live counts with saturating addition. Java BaseCompositeReader aggregate context.
 rf-directory-delegate	79712-79713	15217,15234	453-460 delegate and unwrap both return inner concrete directory. Java unwrap loops across nested filters.
@@ -371,6 +484,71 @@ rf-term-position	79735-79738,79743-79746	15256-15261,15266,15268	578-589,602-613
 rf-term-postings	79739-79742	15262-15265	590-601 frequencies, postings and impacts pass through. Java reuse argument distinct.
 rf-terms-defaults	79724,79733-79734	17984,17994-17995	533-539,564-569 delegate intersect and extrema. Java FilterTerms inherits Terms defaults deriving them through iterator, seek and AutomatonTermsEnum.
 rf-terms-properties	79723,79725-79732	15244-15252	530-532,540-563 direct iterator, size, aggregate statistics and feature delegation. Java getStats separate.
+rm-binary	79885	14179	R:600 binary_value / BinaryDocValues:37 binaryValue. Borrowed binary scalar accessor only.
+rm-borrowed-multi	79892,79895	17565-17566,17599-17600	R:639 take_values / SortedNumericDocValues:32 nextValue. Optional borrowed value and ordinal slices default absent. Java scalar contracts contextual, no matching bulk API assumed.
+rm-byte-values	79912-79915	14283,16092-16094	R:718 dimension / ByteVectorValues:41 vectorValue. Dimension, size, ordinal document and byte row.
+rm-bytes-display	79851	23260	R:389 bytes_ref_string / BytesRef:144 toString. Diagnostic hex formatting for missing seek terms.
+rm-cache-identity	79923-79925,79932-79933	15613,15615	R:765 id / IndexReader:122 getKey. Arc pointer identity for key equality, hash and numeric ID. Java key object contextual.
+rm-cache-lifetime	79927-79929,79931,79934	15613-15616,15618,15623	R:799 drop / IndexReader:122 getKey. Shared state and callbacks run on final drop. Java explicit close and reference release contextual.
+rm-children	79980-79981	14424,14430-14431	R:1275 sequential_sub_readers / CompositeReader:90 getSequentialSubReaders. Ordered subreaders and owned leaf handles for longer-lived views.
+rm-core-key	79969	16125,17212	R:1115 core_cache_helper / LeafReader:78 getCoreCacheHelper. Core key independent of reader identity.
+rm-debug	79926,79930		R:785 fmt. Rust Debug implementations for key and helper.
+rm-dictionary	79870-79871	17983-17984	R:519 iterator / Terms:49 iterator. Iterator and automaton intersection with optional lower key.
+rm-dictionary-extrema	79880-79881	17994-17995	R:553 min / Terms:143 getMin. First term and linear maximum fallback. Java can seek by ordinal or prefix.
+rm-dictionary-stats	79872-79879	17986-17993	R:537 size / Terms:103 size. Size, aggregate counts and posting capabilities.
+rm-doc-cursor	79813-79817	19766-19768,19770-19771	R:86 doc_id / DocIdSetIterator:124 docID. Document position, advance, cost and scalar offset bit fill. Specialized cursors separate.
+rm-doc-offsets	79864	16853-16855,18018,19768	R:466 doc_offsets / PostingsEnum:88 nextPosition. Convenience advance plus occurrence offset projection. Java constituent operations only, segment override separate.
+rm-dv-cursor	79882	14640	R:573 advance_exact / DocValuesIterator:33 advanceExact. Exact position contract over document cursor.
+rm-flatten	79982-79983	14425-14426,14433-14435,16154	R:1284 composite_leaves / CompositeReader:92 getContext. Depth-first ordinal and cumulative base. No retained parent tree.
+rm-float-values	79908-79911	15382,16092-16094	R:706 dimension / FloatVectorValues:41 vectorValue. Dimension, size, ordinal document and float row.
+rm-handles	79976-79979	15621,15628-15629	R:1234 max_doc / IndexReader:206 incRef. Borrowed or Arc-owned child handles forward counts. Explicit reference increment only contextual.
+rm-impacts-interface	79825-79826	15539-15540	R:194 advance_shallow / ImpactsSource:39 advanceShallow. Shallow advance and levels as owned tuples.
+rm-integrity	79973	14421,16152	R:1145 check_integrity / CodecReader:301 checkIntegrity. No-op default for leaves without files. Codec checks elsewhere.
+rm-knn	79952-79953	14418-14419,16144-16147	R:1052 search_nearest_vectors / CodecReader:268 searchNearestVectors. Unified float and byte targets, optional mask, unlimited or visit-limited execution. Collector contract differs.
+rm-leaf-count	79975	15628,16149,17193	R:1180 num_docs_of / IndexReader:330 numDocs. Cardinality or maximum for macro-generated readers. Macro definitions have no additional owner keys.
+rm-leaf-dv	79957-79961	14406-14410,16134-16138	R:1083 numeric_doc_values / CodecReader:149 getNumericDocValues. Five optional DV readers. CodecReader implementations contextual.
+rm-leaf-fields	79954-79956	14404,16131,16148-16149	R:1077 field_infos / CodecReader:117 terms. Metadata, live bits and terms interfaces.
+rm-leaf-lookup	79948	14168,16911	R:968 leaf_for_doc / BaseCompositeReader:262 readerIndex. Partition flattened bases then bounds-check local document.
+rm-leaf-norms	79962	14412,16139	R:1099 norm_values / CodecReader:210 getNormValues. Optional numeric norms accessor.
+rm-leaf-payloads	79966-79967	14400,14402-14403,17874,17953	R:1108 document / CodecReader:87 storedFields. Stored visitor and term vector access on one leaf.
+rm-leaf-points	79963	14413,16151	R:1101 point_values / CodecReader:222 getPointValues. Optional point accessor.
+rm-leaf-postings	79974	16132-16133	R:1151 postings / LeafReader:145 postings. Exact seek then request postings with supplied flags.
+rm-leaf-vectors	79964-79965	14414-14415,14417,16141-16143	R:1103 float_vector_values / CodecReader:234 getFloatVectorValues. Optional float and byte vector readers.
+rm-materialized	79827-79829	16851,18018	R:218 new / PostingsEnum:72 PostingsEnum. Parallel vector length guard, consuming decomposition and position access. Java posting producer context only. Segment, sorting and SimpleText callers.
+rm-materialized-docs	79830-79833	19766-19768,19770	R:254 doc_id / DocIdSetIterator:124 docID. In-memory document cursor and partition seek. Java iterator contract only.
+rm-materialized-positions	79834-79838	16852-16856	R:285 freq / PostingsEnum:82 freq. Read per-document frequencies and position arrays, no Java layout claim.
+rm-merged-fields	79984-79986	15103,15124,15135-15136,15139	R:1309 merged_field_infos / FieldInfos:196 getMergedFieldInfos. First name wins, prefer unused field number then sort. Java schema merge semantics not assumed.
+rm-metadata	79951,79968	16122,16153,17085,17213	R:1041 metadata / LeafMetaData:49 LeafMetaData. Segment-derived leaf metadata and sort. Generic defaults for views.
+rm-numeric	79883-79884	16553-16555	R:579 long_value / NumericDocValues:37 longValue. Numeric scalar and bulk defaults via exact positioning and absent fallback. Offset variant not explicit.
+rm-parallel-metadata	79949-79950	16122,16685,16720	R:991 combine_metadata / LeafMetaData:49 LeafMetaData. Combine version, sort and block flags, reject differing known creation majors.
+rm-point-runs	79919-79920	16790	R:741 visit_range / PointValues:297 visit. Range and bitmap dispatch return handled flags. Java iterator visit only contextual.
+rm-point-tree	79899-79907	16796,16798,16802-16808	R:683 intersect / PointValues:348 intersect. Intersection, estimate, packed bounds, dimensions and counts. No tree navigation exposed here.
+rm-point-visitor	79916-79918,79921-79922	16789,16791-16792,16794-16795	R:732 compare / PointValues:289 visit. Dynamic adapter forwards cell relation, single and many docs, packed value and growth.
+rm-postings	79819-79823	16852-16856	R:146 freq / PostingsEnum:82 freq. Frequency, positions, offsets and borrowed payload.
+rm-postings-batch	79824	16857	R:165 next_postings / PostingsEnum:134 nextPostings. Clear parallel buffers and consume bounded frequencies as floats.
+rm-postings-flags	79818	16850	R:138 wants_positions / PostingsEnum:67 featureRequested. Ordered flag comparison vs feature bits for positions.
+rm-reader-context	79937-79938	14430,15635-15637,16154-16156	R:891 leaves / CompositeReaderContext:69 leaves. Flat borrowed leaf vector and cache helper contract. Context hierarchy differs.
+rm-reader-counts	79935-79936,79939-79940	15628-15630,15632	R:887 max_doc / IndexReader:330 numDocs. Abstract live and maximum counts, derived deletions.
+rm-reader-field-stats	79943-79945	14165-14167,15640-15642,16128-16130	R:930 sum_doc_freq / BaseCompositeReader:222 getSumDocFreq. Fold field counts across leaves. Concrete overrides separate.
+rm-reader-terms	79941-79942	14163-14164,15638-15639,16126-16127	R:904 doc_freq / BaseCompositeReader:196 docFreq. Aggregate leaf exact seeks with missing-field fallback.
+rm-seek-state	79868-79869	14172,14176,18012,18020	R:498 term_state / BaseTermsEnum:47 termState. Empty fallback and exact bytes retry. Saved-state fast paths elsewhere.
+rm-segment-access	79972	15238,15304	R:1138 segment_reader / FilterLeafReader:50 unwrap. Anchor. Optional direct segment handle, absent for wrappers by default. Java unwrap is context only.
+rm-singleton	79971	14572,14574	R:1131 sorted_numeric_is_singleton / DocValues:189 unwrapSingleton. Conservative sorted numeric singleton probe. Java inspects wrapped values.
+rm-skipper	79970	14411,16140	R:1120 doc_values_skipper / CodecReader:200 getDocValuesSkipper. DV skip accessor defaults absent.
+rm-slow-bounds	79849-79850,79865	17448-17452,18019	R:374 advance_shallow / SlowImpactsEnum:81 advanceShallow. Fallback impacts wrap postings with unbounded single level.
+rm-slow-postings	79839-79848	17438-17447	R:335 new / SlowImpactsEnum:32 SlowImpactsEnum. Wrap ordinary postings and forward cursor and occurrence reads.
+rm-sorted	79886-79889	17511-17514	R:606 ord_value / SortedDocValues:44 ordValue. Ordinals and dictionary binary search returning negative insertion point.
+rm-sorted-numeric	79890-79891	17565-17566	R:631 doc_value_count / SortedNumericDocValues:32 nextValue. Count and sequential numeric extraction.
+rm-sorted-set	79893-79894,79896-79898	17599-17603	R:647 doc_value_count / SortedSetDocValues:43 nextOrd. Count and next ordinal plus wide dictionary search.
+rm-stored-remap	79987-79994	15120-15121,16699,17864-17870	R:1378 map / FieldInfos:330 fieldInfo. Translate number through name before typed callbacks. Parallel stored dispatch contextual.
+rm-stored-route	79946	14160,14162,15631,17873	R:952 stored_document / BaseCompositeReader:170 storedFields. Materialized document via leaf-local ID.
+rm-term-ord	79866-79867	18011,18014	R:485 ord / TermsEnum:95 seekExact. Defaults unsupported for dictionaries without ordinals.
+rm-term-position	79857-79860	18008,18010,18013,23361	R:446 next / TermsEnum:64 seekExact. Iterator advance, current bytes, ceiling and exact seek. Prepared seeks outside.
+rm-term-postings	79863	18017-18018	R:460 postings / TermsEnum:154 postings. Boxed postings for flags, no explicit reuse parameter.
+rm-term-state	79852-79856	10092-10093,16627-16628,17933-17935	R:414 empty / BlockTermState:43 BlockTermState. Tagged empty, ordinal and BlockTree payloads. Copy and clone are contextual.
+rm-term-stats	79861-79862	18015-18016	R:456 doc_freq / TermsEnum:131 docFreq. Positioned term frequencies.
+rm-term-vector-remap	79995	15120-15121,16704	R:1420 remap_term_vectors / FieldInfos:330 fieldInfo. Translate materialized term vector numbers by name. Java parallel fields contextual.
+rm-vector-route	79947	14155,14157,15627,17953	R:957 document_term_vectors / BaseCompositeReader:115 termVectors. Per-document term vectors via leaf-local ID.
 sf-add-document	56449,56464-56466	10574-10581,11771-11772,11777-11781,11783	2564,3160-3233 size estimate and serialize typed fields into document buffer. Java StoredFieldDataInput overload not assumed.
 sf-captured-view	56419-56420,56425-56426		1748-1808,2136-2148 capture and read written chunks after output, retained capacity. Writer-side view outside stock reader.
 sf-chunk-cache	56377-56378,56411-56418	10571,11740-11744,11750-11751,11754	1169-1205,1657-1729 whole or bounded chunk decode, cursor reuse and release. Compare Java merge BlockState, no exact small-chunk API inferred.
@@ -415,6 +593,26 @@ sf-writer-init	56424,56427,56433,56436	11704,11728,11769,11775	2058-2129,2149,22
 sf-writer-memory	56429	11795	2199-2211 capacities including pending index columns. Compare accounting boundaries only.
 sf-zstd-dictionary	56356,56375,56422,56428		594,1116,1945,2163 paged dictionary read, presence, training and installation before writes.
 sf-zstd-mode	56344,56346-56348		76,237-254 paged alignment and custom Zstd mode names. Outside stock Lucene90.
+si-binary-read	67307,67337-67338	5789,12178,17059	779–843,1417–1433 parse generation-specific header, versions, flags and descriptor vs 99:110–168 and legacy 90. Descriptor context only.
+si-binary-write	67334-67336	10564,12179-12180	1352–1411 current header, versions, flags, metadata, sort and footer vs 99:170–235. Does not imply legacy output.
+si-compare	67294-67295	15654,15664,15668,15672,15676,15680	515–555 typed comparison then reversal vs IndexSorter per-type doc comparators. Ordinal comparison presupposes comparable ranks.
+si-diagnostics	67285-67288	15850-15851,17056	167–233 source/version/timestamp and OS mapping vs IndexWriter:5474–5492 runtime constants. Rust vendor and kernel release fallback separate.
+si-dispatch	67300,67304-67306	5788,10563,12177	640–642,738–774 explicit codec lookup distinguishes format generations. Java read factories and codec registration separate.
+si-files	67303	17077-17081	725–735 rebases names for destination segment vs SegmentInfo:309–352. Validation separate.
+si-float-total	67296-67299	15672,15676	565–602 NaN canonicalization and signed zero vs IndexSorter:385,449 JDK compare calls. JDK internals outside ledger.
+si-key-types	67289-67293	15662,15666,15670,15674,15678,21398,21406-21408,21449,21515	266–322,432–480 missing defaults and ordinal keys. Sorted float and double use sortable bits vs SortedNumericSelector:76–88 converting before IndexSorter.
+si-simple-read	67301	9095,17502,17508	651–683 typed sort provider decoding after raw SimpleText read. Trailing provider bytes checked at 662.
+si-simple-write	67302	9097,17079,17505	690–718 encode provider bytes and description, relay file list vs SimpleTextSegmentInfoFormat:233–347.
+si-sort-dispatch	67319-67322	12178,17502,17508	1053–1103 count and four fixed providers vs Lucene99:143 SPI lookup. Custom SPI coverage unresolved.
+si-sort-display	67328-67333	19215,21368,21392,21437,21510	1230–1341 selector, missing and numeric text for diagnostics and SimpleText. Float conversion delegates to util.
+si-sort-header	67308-67310	21379,21381,21429	845–888 reverse, type and unsupported handling vs SortField:215–265 and sorted numeric reader.
+si-sort-number	67311-67312	21379,21429	894–964 plain sort and typed numeric missing payload shared with multi-valued route.
+si-sort-numeric-selector	67313,67315	21429,21431	968–977,996–1007 numeric selector and missing key vs SortedNumericSortField:127–173.
+si-sort-term-selector	67314,67316-67318	19205,21503,21505	980–991,1014–1045 set selector and string missing marker also used by binary provider.
+si-sort-write	67323-67327	12180,17505,17509,19206-19207,21380,21382,21430,21432,21504,21506	1110–1219 provider names and missing key encodings vs SortFieldProvider:70–77 dispatch and serialize. f1e0db0fa moved sortable conversions to numeric_utils.
+st-si-name	56017,56020-56021	9095,9097,17079-17080	SimpleText:99,157–188 file names and pattern checks vs SegmentInfo:323–344.
+st-si-read	56018-56019,56022	9095-9096	SimpleText:143–150,199–290 count, version, raw sort payload and footer. Typed decoding at si-simple-read.
+st-si-write	56023	9097-9099	SimpleText:298–358 file admission and raw metadata output. Typed preparation at si-simple-write.
 tv-bulk-copy	56764-56765	10617-10618,11896-11897	1716–1863 cursor re-encodes partial boundaries and rewrites bases for raw inner chunks vs writer:811–950. Merge ordering and prior integrity checks outside helper.
 tv-bulk-eligibility	56756-56757	11897-11899	1486–1501 dirty doc and chunk thresholds and codec geometry vs writer:900,951–971. Field numbering and deletions delegated to Rust caller.
 tv-chunk-cursor	56739-56741,56745-56748	11818,11820	1091–1109,1227–1264 retains decoded chunk by doc range until reset vs reader:343,372–388 caches pointer and bounds then seeks again. Cursor ownership differs.

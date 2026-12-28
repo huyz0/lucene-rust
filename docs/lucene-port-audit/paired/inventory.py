@@ -108,6 +108,13 @@ def main():
             if p in ('','-'):continue
             assert p in files,p
             slices[primary[p]].add(r['slice'])
+    checks={r["area"]:r["verification"] for r in areas}
+    verification={r["slice"]:checks[r["area"]] for r in legacy}
+    challenges=list(read(P/'challenges.tsv'))
+    for r in challenges:
+        v=verification[r["slice"]]
+        assert r["claim"] in v and r["reviewer"] in v, r["claim"]
+    print("Independent claim checks",len(challenges),"across",len({r["slice"] for r in challenges}),"slices. No area closure.")
     subject=Counter()
     for r in legacy:
         name=r['area']
