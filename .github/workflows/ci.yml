@@ -170,6 +170,8 @@ jobs:
         with:
           shared-key: gate
           save-if: false
+      - uses: ./.github/actions/setup-sccache
+        if: needs.changes.outputs.crates == 'true'
       - run: bash scripts/change-gate.sh native --base HEAD^1
 
   # ---------------------------------------------------------------------------
@@ -321,6 +323,7 @@ jobs:
             . -> target
             benchmarks/rust-runner -> target
           save-if: false
+      - uses: ./.github/actions/setup-sccache
       - uses: ./.github/actions/rust-static
 
   # ---------------------------------------------------------------------------
@@ -376,6 +379,7 @@ jobs:
             . -> target
             benchmarks/rust-runner -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
 
       - uses: taiki-e/install-action@v2
         with:
@@ -493,6 +497,7 @@ jobs:
         with:
           shared-key: gate
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
@@ -550,6 +555,7 @@ jobs:
         with:
           shared-key: release
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
@@ -577,6 +583,7 @@ jobs:
         with:
           shared-key: fips
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - name: Build and test with the FIPS module only
         run: scripts/build-fips.sh --test
       - name: The plugin's library with the FIPS module only
@@ -598,6 +605,7 @@ jobs:
         with:
           shared-key: js
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - name: The crate
         run: |
           export CARGO_TARGET_DIR=$PWD/target
@@ -689,6 +697,7 @@ jobs:
         with:
           shared-key: release
           save-if: false
+      - uses: ./.github/actions/setup-sccache
       - name: Every stemmer reproduces snowball-data's output.txt
         run: ./scripts/check-snowball-vocabulary.sh
       # The generated stemmers are exactly gen_snowball.sh's output over the
@@ -719,6 +728,7 @@ jobs:
         with:
           shared-key: write-path
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
       - uses: actions/cache@v4
         with:
           path: fixtures/.jars
@@ -749,6 +759,7 @@ jobs:
         with:
           shared-key: release
           save-if: false
+      - uses: ./.github/actions/setup-sccache
       # Only a subset of the fixture jars is needed here.
       - uses: actions/cache/restore@v4
         with:
@@ -804,6 +815,8 @@ jobs:
           cache-workspace-crates: false
           lookup-only: ${{ github.event_name == 'push' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
+        if: needs.changes.outputs.heavy == 'true' || steps.ffi-cache.outputs.cache-hit != 'true'
       # What opensearch-plugin/build.gradle's cargoBuild runs.
       - name: Build liblucene_ffi
         if: needs.changes.outputs.heavy == 'true' || steps.ffi-cache.outputs.cache-hit != 'true'
@@ -848,10 +861,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+          # Heavy plugin jobs rarely run on main. Warm one cache for PR reruns.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && matrix.arch != 'x64' }}
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release
           save-if: false
+      - uses: ./.github/actions/setup-sccache
+        if: matrix.arch != 'x64'
       # The library the ffi-lib job built, instead of compiling it again here
       # (docs/ci.md). Gradle's cargoBuild is skipped when nativeLib is set.
       - uses: actions/download-artifact@v4
@@ -991,6 +1008,7 @@ jobs:
         with:
           shared-key: fips
           save-if: false
+      - uses: ./.github/actions/setup-sccache
       - name: The FIPS plugin's encrypted store, and its zip
         run: |
           scripts/opensearch-dist.sh
