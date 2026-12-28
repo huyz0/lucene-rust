@@ -2664,6 +2664,273 @@ j-q61d-32257	32257-32258	76388-76396,82401	partial	Double adapter equality vs so
 j-q61d-32268	32268	76414-76422	partial	Direct sort forwarding vs general comparator.
 j-q61d-32269	32269-32270	76307,76413	partial	Reverse adapter vs shared comparison.
 j-q61d-32313	32313	76170	partial	Abstract term conversion vs sorted bounds.
+j-q62a-34316	34316-34319		unresolved	QueryNodeError throwable and message object API unlocated.
+j-q62a-34323	34323-34327	71061-71062	partial	Parser error class and text translation, no localized Message accessor located.
+j-q62a-34332	34332-34339		unresolved	Structured query, offending token and line or column exception accessors unlocated.
+j-q62a-34340	34340	71032-71035,71060	partial	Fixed parser composition with analyzer and precedence options.
+j-q62a-34341	34341-34348		unresolved	No replaceable syntax parser, processor, builder or configuration handler API located.
+j-q62a-34350	34350	70939	partial	Direct recursive build instead of generic builder interface.
+j-q62a-34351	34351-34353		unresolved	No dynamic builder registration by field or node class located.
+j-q62a-34359	34359-34363	71032,71036-71041,71044-71049,71051-71059	partial	Typed configuration fields replace generic key map, no general unset.
+j-q62a-34364	34364-34365		unresolved	Configuration key identity factory unlocated.
+j-q62a-34367	34367-34368		unresolved	No standalone FieldConfig field getter or debug rendering.
+j-q62a-34369	34369	71046,71049,71197	partial	Direct date, point and boost lookups instead of field listener callback.
+j-q62a-34371	34371		unresolved	Custom field listener registration unlocated.
+j-q62a-34372	34372		unresolved	Message catalog constructor unlocated.
+j-q62a-34373	34373	71077,71115	partial	Build AND kind with children.
+j-q62a-34374	34374		unresolved	AND diagnostic rendering unlocated.
+j-q62a-34376	34376-34383		unresolved	No AnyQueryNode with field propagation and minimum-match operations located.
+j-q62a-34385	34385		unresolved	Boolean node diagnostic rendering unlocated.
+j-q62a-34387	34387		unresolved	Node derives Clone at nodes.rs:169, no dedicated cloneTree or confirmed multi-field clone path for this variant.
+j-q62a-34388	34388-34390	70939,71133	partial	Boost payload and wrapped child constructed and consumed directly.
+j-q62a-34392	34392		unresolved	Boost node diagnostic rendering unlocated.
+j-q62a-34394	34394		unresolved	Node derives Clone at nodes.rs:169, no dedicated cloneTree or confirmed multi-field clone path for this variant.
+j-q62a-34397	34397		unresolved	Deleted diagnostic distinct from query string, unlocated.
+j-q62a-34398	34398		unresolved	Node derives Clone at nodes.rs:169, no dedicated cloneTree or confirmed multi-field clone path for this variant.
+j-q62a-34400	34400-34401	70949,71092	partial	Normal and quoted field escaping in unified renderer.
+j-q62a-34403	34403		unresolved	Field diagnostic rendering unlocated.
+j-q62a-34404	34404	71070,71086	partial	Text converted from UTF-16 storage.
+j-q62a-34406	34406-34409		unresolved	FieldData at nodes.rs:65 lacks source begin and end positions.
+j-q62a-34412	34412-34413	70941-70942,71183	partial	Direct token position assignment and phrase extraction.
+j-q62a-34415	34415,34417-34418	71086-71087,71183	partial	Text and value through borrowed field data and token replacement.
+j-q62a-34416	34416	71170	partial	Derived field payload cloning during expansion.
+j-q62a-34421	34421-34423,34426,34428	70939,71134,71172	partial	Fuzzy payload created, normalized and read directly in builder.
+j-q62a-34425	34425		unresolved	Fuzzy diagnostic rendering unlocated.
+j-q62a-34427	34427	71170	partial	Derived clone includes fuzzy settings.
+j-q62a-34429	34429-34430	70939,71119	partial	Group node with direct child access.
+j-q62a-34431	34431		unresolved	Group node diagnostic rendering unlocated.
+j-q62a-34433	34433		unresolved	Node derives Clone at nodes.rs:169, no dedicated cloneTree or confirmed multi-field clone path for this variant.
+j-q62a-34434	34434		unresolved	Dedicated group child mutation API unlocated.
+j-q62a-34435	34435	71076,71174	partial	Match-all recognition emits leaf variant.
+j-q62a-34436	34436		unresolved	Match-all diagnostic rendering unlocated.
+j-q62a-34438	34438		unresolved	Node derives Clone at nodes.rs:169, no dedicated cloneTree or confirmed multi-field clone path for this variant.
+j-q62a-34439	34439	71076,71164	partial	Deleted or empty root becomes match-none.
+j-q62a-34440	34440		unresolved	Match-none diagnostic rendering unlocated.
+j-q62a-34441	34441		unresolved	Modifier enum name display unlocated.
+j-q62a-34442	34442-34443	71092	partial	Modifier prefix selected from child kind.
+j-q62a-34445	34445,34450	70939,71187	partial	Read modifier child directly or replace wrapper with owned child.
+j-q62a-34447	34447		unresolved	Modifier diagnostic rendering unlocated.
+j-q62a-34449	34449		unresolved	Node derives Clone at nodes.rs:169, no dedicated cloneTree or confirmed multi-field clone path for this variant.
+j-q62a-34453	34453		unresolved	No-token diagnostic rendering unlocated.
+j-q62a-34454	34454		unresolved	Node derives Clone at nodes.rs:169, no dedicated cloneTree or confirmed multi-field clone path for this variant.
+j-q62a-34455	34455-34460		unresolved	No opaque schema and value node or rendering located.
+j-q62a-34461	34461	71077,71114	partial	Build OR kind with children.
+j-q62a-34462	34462		unresolved	OR diagnostic rendering unlocated.
+j-q62a-34464	34464-34469		unresolved	Path text and source position component unlocated.
+j-q62a-34470	34470-34479		unresolved	No path node, slicing or rendering located.
+j-q62a-34480	34480-34483,34485,34487-34488	71088-71089,71092-71093,71137	partial	Related Slop variant only, separate PhraseSlop class unresolved.
+j-q62a-34484	34484,34486		unresolved	Dedicated PhraseSlop diagnostics and clone unlocated.
+j-q62a-34489	34489-34494		unresolved	No proximity node type or unit rendering located.
+j-q62a-34495	34495-34506		unresolved	No proximity AST with ordered distance and field clearing located.
+j-q62a-34508	34508		unresolved	General debug derived, Java node diagnostic toString unlocated.
+j-q62a-34509	34509,34515-34517	71077,71159	partial	Owned child vector and ordered traversal replace collection methods.
+j-q62a-34511	34511-34512,34518-34520	71185-71186	partial	Fixed modifier tags replace generic key lookup and mutation, no public map.
+j-q62a-34513	34513	71078,71159	partial	Parent kind carried by traversal and retained on root unwrap.
+j-q62a-34514	34514	71170	partial	Derived Node clone and expansion-specific tag reset.
+j-q62a-34521	34521-34522		unresolved	Generic detach and identity-based child removal unlocated.
+j-q62a-34528	34528-34529	71170	partial	Owned recursive Clone, root copy tag reset in multi-field expansion differs from Java recursive reset.
+j-q62a-34532	34532-34535,34541	71185-71186	partial	Concrete boolean tags in nodes.rs:162, no open string-key map.
+j-q62a-34538	34538	71078,71092,71159	partial	Parent option and stale-root context instead of root predicate.
+j-q62a-34540	34540		unresolved	Generic node diagnostic rendering unlocated.
+j-q62a-34542	34542-34543		unresolved	Mutable parent links and identity-based removal unlocated.
+j-q62a-34544	34544	71075-71076,71137	partial	Quoted field leaf and escape-aware term.
+j-q62a-34546	34546		unresolved	Quoted node diagnostic rendering unlocated.
+j-q62a-34547	34547	71170	partial	Derived Clone covers quoted field payload.
+j-q62a-34548	34548-34551	70939,71135,71139,71179	partial	Range children and inclusive flags consumed directly.
+j-q62a-34552	34552-34554	70939,71137,71196	partial	Slop child and integer supplied inline or by default processor.
+j-q62a-34555	34555	71092-71093	partial	Convert slop integer via float formatting.
+j-q62a-34556	34556		unresolved	Slop diagnostic rendering unlocated.
+j-q62a-34558	34558	71170	partial	Derived Clone covers slop and children.
+j-q62a-34561	34561-34562	71086-71087	partial	Field text via payload access, no general Textable interface.
+j-q62a-34563	34563	71077,71183	partial	Analyzer emits phrase with positioned term children.
+j-q62a-34564	34564		unresolved	Tokenized phrase diagnostic rendering unlocated.
+j-q62a-34566	34566		unresolved	Node derives Clone at nodes.rs:169, no dedicated cloneTree or confirmed multi-field clone path for this variant.
+j-q62a-34569	34569-34570	71086-71087,71176-71177	partial	Direct field and point payload access replaces generic value contract.
+j-q62a-34572	34572	71060,71111	partial	Syntax parser entry in fixed pipeline.
+j-q62a-34573	34573,34575-34576	71155,71157,71189	partial	No-child optimization with inherited identity pre and order defaults.
+j-q62a-34577	34577	71159,71163	partial	Per-pass traversal.
+j-q62a-34578	34578-34579		unresolved	No general processor configuration setter or getter.
+j-q62a-34580	34580-34581,34586-34587	71164	partial	Pass-specific processor structs borrow config directly.
+j-q62a-34585	34585	71159	partial	Per-descent Vec allocation in place of reusable children list pool.
+j-q62a-34591	34591-34593,34595	71164	partial	Fixed pipeline with parser config passed by reference.
+j-q62a-34596	34596-34618		unresolved	Dynamic list operations for configurable processor pipeline unlocated.
+j-q62a-34619	34619,34623	71155,71190-71191	partial	Remove-deleted pass uses identity pre-hook.
+j-q62a-34624	34624-34625		unresolved	Standalone logicalAnd null handling and cloning utility unlocated.
+j-q62a-34626	34626		unresolved	Generic nullable Object to string helper unlocated.
+j-q62a-34627	34627	71097	partial	Escape flags and character units assembled directly when unescaping.
+j-q62a-34631	34631		unresolved	General subsequence API preserving escape flags unlocated.
+j-q62a-34633	34633	70949	partial	Wildcard-specific escape reconstruction only, unfiltered overload unresolved.
+j-q62b-34098	34098,34100	71278,71293	partial	Line numbers supplied inline in parse and lexical messages, no stream accessor.
+j-q62b-34104	34104		unresolved	Character stream suffix extraction contract.
+j-q62b-34105	34105	71253	partial	Owned UTF16 input with no backing Reader to close.
+j-q62b-34112	34112		unresolved	Copy final token suffix, distinct from full image.
+j-q62b-34113	34113	71253	partial	Owned buffer lifetime vs explicit reader close.
+j-q62b-34115	34115,34117	71278,71293	parallel	Constant line one embedded in runtime diagnostics.
+j-q62b-34134	34134	71277-71278	partial	Build message from token and expected sequences without exception fields.
+j-q62b-34135	34135		unresolved	No-argument parse exception constructor.
+j-q62b-34155	34155,34160	70751	partial	Empty lookahead helper and repeated TERM scan folded into grammar routine.
+j-q62b-34162	34162-34163	70753,71263,71277	parallel	Static lookahead mask arrays consumed during error generation.
+j-q62b-34167	34167	70753,71263	partial	New runtime and token manager instead of in-place parser reset.
+j-q62b-34169	34169		unresolved	Java lookahead throwable stack-trace suppression.
+j-q62b-34171	34171	71264,71267	partial	Lazy next token linkage and checked consumption, public unconditional advance open.
+j-q62b-34176	34176-34178		unresolved	Generated tracing flag and empty tracing switches.
+j-q62b-34184	34184	70766	parallel	Top-level parser production implements abstract entry.
+j-q62b-34237	34237-34238	70857-70859	partial	Default DFA and NFA transitions, standalone negative-state fallback open.
+j-q62b-34256	34256-34258	71298	partial	Shared lexer loop, skip, more and token action hooks open.
+j-q62b-34265	34265,34267	70856,71279-71280	partial	Fresh lexer and NFA initialization vs stream and lexical state reset.
+j-q62b-34269	34269		unresolved	Optional token value hook returning null.
+j-q62b-34270	34270	71263	parallel	Initial default token in parser runtime.
+j-q62b-34271	34271-34272,34274-34275	71292	partial	Direct token construction from kind and image, optional null-image overloads open.
+j-q62b-34273	34273	71257,71292	partial	Token image materialized, standalone string conversion open.
+j-q62b-34278	34278,34280-34281	70742,71251,71261,71293	partial	Error message assembly and propagation via tuple value, Java reason code open.
+j-q62b-34279	34279		unresolved	Default token manager exception constructor.
+j-q62b-34294	34294		unresolved	Complex phrase leaf visitor before rewrite.
+j-q62b-34299	34299	70878	partial	Complex phrase equality located, corresponding structural hash open.
+j-q62b-34304	34304	70929	partial	Registry exposes delimiter, forwarding accessor on parser open.
+j-q62c-35263	35263-35265	71277-71278,71344	partial	Expected-token message and parser failure conversion rather than exception constructor overloads.
+j-q62c-35298	35298	71347	partial	JJ_LA1_0 static masks attached to grammar during parser construction.
+j-q62c-35300	35300,35302	71263,71347	parallel	Fresh runtime per parse instead of reinitializing either input type.
+j-q62c-35304	35304		unresolved	Java stack trace override.
+j-q62c-35306	35306	71264,71349	partial	Internal token link and typed consume vs public token advance.
+j-q62c-35311	35311-35313		unresolved	JavaCC tracing controls.
+j-q62c-35316	35316-35317	71413-71414	partial	Generated default stop and restart helpers vs direct DFA to NFA transition.
+j-q62c-35326	35326-35328	71420	partial	Generated lexical action stubs vs shared token loop.
+j-q62c-35335	35335,35337-35338	71412,71417	unresolved	New manager and automatic transitions only, no public reinitialization or explicit switch.
+j-q62c-35339	35339		unresolved	Nullable token value hook.
+j-q62c-35340	35340-35342,35345	71292	partial	Shared token construction vs Java constructors and factory overload.
+j-q62c-35348	35348-35350	71251-71252,71345	partial	Lexical error wrappers and message conversion.
+j-q62c-35363	35363-35364	71372	unresolved	Factory equality and hash by at-limit status vs limit check only.
+j-q62c-35366	35366	71384-71387	partial	Build composed variants directly vs recompose subquery list.
+j-q62c-35381	35381-35382	71387,71402	partial	Distance and ordering held in enum and used by near rewrite.
+j-q62c-35387	35387	71399,71402	parallel	Eager distance rewrite instead of deferred wrapper.
+j-q62c-35389	35389	71402	unresolved	No deferred distance query leaf visitor.
+j-q62c-35397	35397-35398	71388,71394	partial	Fields and operator stored on variant and rendered inline.
+j-q62c-35407	35407-35408	71399-71400,71402	parallel	Inline simple term and distance expansion without RewriteQuery base.
+j-q62c-35409	35409-35412		unresolved	Deferred query display, hash and identity over field, factory and query.
+j-q62c-35414	35414-35418	71381-71383,71394	partial	Quoting, field delimiter, unquoted text and suffix assembled in variant renderer.
+j-q62c-35429	35429	71400	unresolved	Matching term traversal does not expose deferred simple query visitor.
+j-q62c-35431	35431-35433	71376,71401	partial	Reader and field members, basic factory supplied separately to span expansion.
+j-q62c-35434	35434-35435	71378,71402	partial	Clause vector size and consumption within span construction.
+j-q62c-35443	35443-35444	71382,71394	partial	Prefix and suffix operator in variant renderer.
+j-q62c-35459	35459	71380	partial	SrndQuery derived Clone over Rust variant tree.
+j-q62c-35460	35460-35461	71380,71394	partial	Derived structural PartialEq vs class and text equality with Java hash.
+j-q62c-35463	35463-35464	71381,71400	partial	Term text and reader lookup via term variant.
+j-q62c-35468	35468	71383,71400	partial	Truncated pattern stored in variant and used for matching.
+j-q62c-35476	35476	71450,71490	partial	Internal span builder available but no separate XML span parse entry.
+j-q62c-35477	35477-35479	71449-71450	unresolved	Fixed query and span dispatch lacks custom builder registration.
+j-q62c-35481	35481	71479	unresolved	No overridable XML parser error handler.
+j-q62c-35491	35491		unresolved	Non-instantiable DOM utility class.
+j-q62c-35494	35494	71435,71475	unresolved	Direct required attribute utility distinct from inherited validation.
+j-q62c-35499	35499	71440,71477	partial	Named child and text operations separate, no optional child text helper.
+j-q62c-35500	35500	71485	unresolved	Internal parse tree attachment only, no public insertChild.
+j-q62c-35508	35508,35510-35511	71431,71490	partial	Message conversion vs default and cause-bearing ParserException constructors.
+j-q62c-35514	35514-35515	71449	unresolved	Static dispatch without query builder registration and lookup API.
+j-q62c-35546	35546	71450	unresolved	No mutable span builder registry.
+j-q62d-34638	34638-34641		unresolved	Message key and localization interface absent.
+j-q62d-34642	34642-34648		unresolved	No localized message object located.
+j-q62d-34649	34649-34658		unresolved	No NLS resource bundle discovery and validation located.
+j-q62d-34659	34659		unresolved	No message-object exception interface located.
+j-q62d-34662	34662,34666-34667	71155-71158,71165	partial	BooleanModifiersQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-34671	34671,34680-34684	71033,71051,71053-71055,71057-71058	partial	Shared config fields and setters vs public readers.
+j-q62d-34693	34693		unresolved	Parser diagnostic rendering unresolved.
+j-q62d-34695	34695,34699,34703,34713-34717,34720,34723	71033,71045-71046,71051-71059	partial	Crate fields, setters and date lookup vs option getters.
+j-q62d-34725	34725-34726	70939	partial	Any builder vs minimum should match branch, registration unresolved.
+j-q62d-34727	34727	70939	partial	BooleanQueryNodeBuilder vs central kind dispatch.
+j-q62d-34730	34730	70939	partial	BoostQueryNodeBuilder vs central kind dispatch.
+j-q62d-34732	34732	70939	partial	DummyQueryNodeBuilder vs central kind dispatch.
+j-q62d-34734	34734	70939	partial	FieldQueryNodeBuilder vs central kind dispatch.
+j-q62d-34736	34736	70939	partial	FuzzyQueryNodeBuilder vs central kind dispatch.
+j-q62d-34738	34738	70939	partial	GroupQueryNodeBuilder vs central kind dispatch.
+j-q62d-34741	34741	70939	partial	MatchAllDocsQueryNodeBuilder vs central kind dispatch.
+j-q62d-34743	34743	70939	partial	MatchNoDocsQueryNodeBuilder vs central kind dispatch.
+j-q62d-34746	34746	70939	partial	ModifierQueryNodeBuilder vs central kind dispatch.
+j-q62d-34748	34748	70939	partial	MultiPhraseQueryNodeBuilder vs central kind dispatch.
+j-q62d-34750	34750	70939	partial	PhraseQueryNodeBuilder vs central kind dispatch.
+j-q62d-34752	34752	70939	partial	PointRangeQueryNodeBuilder vs central kind dispatch.
+j-q62d-34754	34754	70939	partial	PrefixWildcardQueryNodeBuilder vs central kind dispatch.
+j-q62d-34756	34756	70939	partial	RegexpQueryNodeBuilder vs central kind dispatch.
+j-q62d-34758	34758	70939	partial	SlopQueryNodeBuilder vs central kind dispatch.
+j-q62d-34760	34760	70939	partial	StandardQueryBuilder vs central kind dispatch.
+j-q62d-34763	34763	70939	partial	SynonymQueryNodeBuilder vs central kind dispatch.
+j-q62d-34765	34765	70939	partial	TermRangeQueryNodeBuilder vs central kind dispatch.
+j-q62d-34767	34767	70939	partial	WildcardQueryNodeBuilder vs central kind dispatch.
+j-q62d-34769	34769	71197-71198	partial	Boost map applied during processing vs listener construction.
+j-q62d-34771	34771	71046	partial	Resolve date by field vs listener construction.
+j-q62d-34773	34773-34777	71033,71057-71058	partial	Inline fuzzy options vs separate config.
+j-q62d-34788	34788-34789		unresolved	PointsConfig identity methods unresolved.
+j-q62d-34790	34790	71049	partial	Direct point option lookup vs config listener.
+j-q62d-34793	34793,34796-34800	71135,71139	partial	Inline term bounds and flags vs mutable range base.
+j-q62d-34802	34802		unresolved	Range debug output unresolved.
+j-q62d-34804	34804,34811	71120,71199	partial	Interval construction and analyzer processing.
+j-q62d-34807	34807,34810		unresolved	Interval diagnostics and clone hook unresolved.
+j-q62d-34812	34812	71119	partial	Group minimum stored inline.
+j-q62d-34814	34814	71182-71183	partial	Analyzed multi-phrase creation.
+j-q62d-34815	34815,34817		unresolved	Multi-phrase debug and clone hook unresolved.
+j-q62d-34825	34825-34828	71146-71148,71176-71178	partial	Parsed point and format handling vs mutable node accessors.
+j-q62d-34831	34831-34832	71179	partial	Point range and configuration binding.
+j-q62d-34833	34833		unresolved	Point range debug format unresolved.
+j-q62d-34834	34834-34835	71166-71169	partial	Wildcard to prefix node.
+j-q62d-34836	34836-34837		unresolved	Prefix debug and clone hook unresolved.
+j-q62d-34838	34838-34840,34843-34844,34846	70939,71085,71136,71173	partial	Inline regexp field and text through normalization and build.
+j-q62d-34841	34841-34842		unresolved	Regexp diagnostics and clone hook unresolved.
+j-q62d-34849	34849	71182-71183	partial	Synonym creation during analysis.
+j-q62d-34850	34850	71139	partial	Inline term range constructor.
+j-q62d-34852	34852	71166-71169	partial	Wildcard construction.
+j-q62d-34854	34854-34855		unresolved	Wildcard diagnostics and clone hook unresolved.
+j-q62d-34856	34856	71120-71132	partial	After constructor vs inline interval variant in parser.
+j-q62d-34859	34859	71120-71132	partial	AnalyzedText constructor vs inline interval variant in parser.
+j-q62d-34863	34863	71120-71132	partial	AtLeast constructor vs inline interval variant in parser.
+j-q62d-34866	34866	71120-71132	partial	Before constructor vs inline interval variant in parser.
+j-q62d-34869	34869	71120-71132	partial	ContainedBy constructor vs inline interval variant in parser.
+j-q62d-34872	34872	71120-71132	partial	Containing constructor vs inline interval variant in parser.
+j-q62d-34875	34875	71120-71132	partial	Extend constructor vs inline interval variant in parser.
+j-q62d-34878	34878	71120-71132	partial	FuzzyTerm constructor vs inline interval variant in parser.
+j-q62d-34883	34883	71120-71132	partial	MaxGaps constructor vs inline interval variant in parser.
+j-q62d-34886	34886	71120-71132	partial	MaxWidth constructor vs inline interval variant in parser.
+j-q62d-34889	34889	71120-71132	partial	NonOverlapping constructor vs inline interval variant in parser.
+j-q62d-34892	34892	71120-71132	partial	NotContainedBy constructor vs inline interval variant in parser.
+j-q62d-34895	34895	71120-71132	partial	NotContaining constructor vs inline interval variant in parser.
+j-q62d-34898	34898	71120-71132	partial	NotWithin constructor vs inline interval variant in parser.
+j-q62d-34901	34901	71120-71132	partial	Or constructor vs inline interval variant in parser.
+j-q62d-34904	34904	71120-71132	partial	Ordered constructor vs inline interval variant in parser.
+j-q62d-34907	34907	71120-71132	partial	Overlapping constructor vs inline interval variant in parser.
+j-q62d-34910	34910	71120-71132	partial	Phrase constructor vs inline interval variant in parser.
+j-q62d-34913	34913	71120-71132	partial	Unordered constructor vs inline interval variant in parser.
+j-q62d-34916	34916	71120-71132	partial	UnorderedNoOverlaps constructor vs inline interval variant in parser.
+j-q62d-34919	34919	71120-71132	partial	Wildcard constructor vs inline interval variant in parser.
+j-q62d-34922	34922	71120-71132	partial	Within constructor vs inline interval variant in parser.
+j-q62d-35075	35075-35076	71277	partial	Expected token masks consumed vs runtime mask initialization.
+j-q62d-35078	35078,35080	71102	partial	New parser per input vs reinitialization.
+j-q62d-35082	35082		unresolved	Stackless lookahead exception marker.
+j-q62d-35084	35084	71264,71267	partial	Linked token access vs public advance.
+j-q62d-35089	35089-35091		unresolved	No generated tracing controls located.
+j-q62d-35127	35127-35129		unresolved	Generated action hooks with length bookkeeping and default switch arms.
+j-q62d-35136	35136,35138	71218	partial	Fresh lexer vs reinitialization.
+j-q62d-35140	35140		unresolved	Token value extension hook absent.
+j-q62d-35141	35141-35146	71292	partial	Token population vs constructors, factory and string conversion.
+j-q62d-35149	35149-35152	71261	partial	Error string creation vs exception API.
+j-q62d-35153	35153,35156-35157	71155-71158,71181	partial	AllowLeadingWildcardProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35158	35158,35161-35162	71155-71158,71182	partial	AnalyzerQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35163	35163,35173-35174	71155-71158,71185	partial	BooleanQuery2ModifierNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35175	35175,35177-35178	71155-71158,71193	partial	BooleanSingleChildOptimizationQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35180	35180-35181	71155-71158,71197	partial	BoostQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35182	35182,35187	71155-71158,71194	partial	DefaultPhraseSlopQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35188	35188,35190	71155-71158,71172	partial	FuzzyQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35191	35191,35193-35194	71155-71158,71199	partial	IntervalQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35195	35195,35197-35198	71155-71158,71174	partial	MatchAllDocsQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35199	35199-35200,35203	71155-71158,71170	partial	MultiFieldQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35205	35205-35206	70939,71155-71158	partial	MultiTermRewriteMethodProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35207	35207,35209-35210	71155-71158,71175	partial	OpenRangeQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35211	35211,35213-35214	71155-71158,71184	partial	PhraseSlopQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35215	35215,35217-35218	71155-71158,71178	partial	PointQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35219	35219,35221-35222	71155-71158,71179	partial	PointRangeQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35223	35223,35225	71155-71158,71173	partial	RegexpQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35226	35226-35229	71155-71158,71192	partial	RemoveEmptyNonLeafQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35232	35232,35234-35235	71155-71158,71180	partial	TermRangeQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q62d-35237	35237,35241-35242	71155-71158,71166	partial	WildcardQueryNodeProcessor lifecycle or walk hooks folded into stage and shared traversal.
+j-q63d-35583	35583	71684,71715	parallel	Primary and replica implementations of abstract commit.
+j-q63d-35588	35588	71688,71710	parallel	Primary and replica closed state checks.
+j-q63d-35643	35643	71748-71749	partial	Arc ownership via reference manager vs explicit reader count hook.
 j-r34-composite-byte	17423-17425	80385	parallel	SlowCompositeCodecReaderWrapper:983 / slow_codec:342. Byte getter instantiates same macro, reached via merge_readers:103 composite.
 j-r34-composite-clone	17332,17346	80386-80387	partial	SlowCompositeCodecReaderWrapper:140 / slow_codec:352. Locate source for stored fields and term vectors. Separate Java cloned readers not identified.
 j-r34-composite-close	17331,17345,17352,17365,17375,17383,17409		unresolved	SlowCompositeCodecReaderWrapper:135. Java closes sub-producers, Rust composite holds Arc handles. Explicit corresponding close callbacks not identified.

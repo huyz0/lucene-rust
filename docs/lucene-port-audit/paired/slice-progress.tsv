@@ -10,6 +10,7 @@ geo	0	39	0	0	0	0
 index	0	243	1	0	0	0
 misc	0	1	0	0	0	0
 queries	0	1	0	0	0	0
+queryparser	0	1	0	0	0	0
 sandbox	0	1	0	0	0	0
 search	0	0	0	3	0	0
 store	0	1	0	0	0	0

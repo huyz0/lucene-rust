@@ -681,6 +681,38 @@ R9594d09042			b56-clear,b56-commit,b56-count,b56-document,b56-error,b56-load,b56
 R47828fec55			c56-accept,c56-all,c56-debug68729,c56-display,c56-fields,c56-filter,c56-index,c56-init,c56-multi-init,c56-pass,c56-pre-tests,c56-query
 R19afb5caa5			b56-deserialize,b56-display,b56-parser,b56-serialize,b56-serializer-tests
 Rdbae274967			c56-any,c56-byte,c56-collect,c56-debug68754,c56-field,c56-freq,c56-length,c56-order,c56-phase,c56-render,c56-term,c56-tree-tests,c56-tree-weight,c56-weight
+Raefe2a51d6			b62-classic,b62-clock,b62-complex-config,b62-context,b62-errors,b62-escape,b62-exception,b62-fuzzy-setting,b62-graph,b62-limits,b62-locale,b62-multi,b62-operator,b62-override-bool,b62-override-field,b62-override-parse,b62-override-term,b62-parse,b62-registry-config,b62-resolution,b62-resolve,b62-rewrite-setting,b62-slop,b62-static,b62-whitespace,b62-wildcard-setting
+R1cf50aaede			b62-add,b62-bare,b62-boolean,b62-boost-field,b62-clause,b62-consume,b62-continue,b62-distance,b62-extension-query,b62-fail,b62-field-query,b62-fuzzy,b62-fuzzy-route,b62-grammar,b62-hook,b62-init,b62-lookahead,b62-multi-term,b62-normalize,b62-operators,b62-pass,b62-prefix,b62-prefix-route,b62-provider,b62-quoted,b62-range-route,b62-regex-route,b62-regexp,b62-rewrite,b62-scan,b62-single-field,b62-single-range,b62-sloppy,b62-syntax,b62-term,b62-unescape,b62-utf,b62-wild-route,b62-wildcard
+R1167d93ae3			b62-lexer-boost,b62-lexer-core,b62-lexer-default,b62-lexer-new,b62-lexer-range,b62-lexer-token,b62-lexer-unicode
+R1ef6439995			b62-phrase-clause,b62-phrase-entry,b62-phrase-error,b62-phrase-expand,b62-phrase-field,b62-phrase-fuzzy,b62-phrase-id,b62-phrase-placeholder,b62-phrase-rewrite,b62-phrase-score,b62-phrase-span,b62-phrase-synonym,b62-phrase-walk
+Rf52905ba47			d62-70910,d62-70913,d62-70917
+Rb9dde10382			b62-extendable,b62-extension,b62-extension-field,b62-lookup,b62-registry
+Rf89caed21f			a62-build,a62-builder-errors,a62-interval-format,a62-interval-source,a62-interval-string,a62-phrase,a62-point-build
+R6cd75e80b6			a62-case-locale,a62-escape,a62-escape-tests,a62-ignore-case,a62-lowercase
+Re0cfcf84ad			d62-70964,d62-70965,d62-70966,d62-70967,d62-70968,d62-70969,d62-70970,d62-70971,d62-70972,d62-70973,d62-70974,d62-70975,d62-70976,d62-70977,d62-70978,d62-70979,d62-70980,d62-70981,d62-70982,d62-70983,d62-70984,d62-70985,d62-70986,d62-70987,d62-70988,d62-70989,d62-70990,d62-70991,d62-70992,d62-70993,d62-70994,d62-70995,d62-70996,d62-70997,d62-70998,d62-70999,d62-71000,d62-71001,d62-71002,d62-71003,d62-71004,d62-71005,d62-71006,d62-71007,d62-71008,d62-71009,d62-71010,d62-71011,d62-71012,d62-71013,d62-71014,d62-71015,d62-71016,d62-71017,d62-71018,d62-71019,d62-71020,d62-71021,d62-71022,d62-71023,d62-71024,d62-71025,d62-71026,d62-71027,d62-71028,d62-71029,d62-71030,d62-71031
+Re85c7a96bb			a62-combine,a62-environment,a62-errors,a62-escape-util,a62-fields,a62-fuzzy-settings,a62-init,a62-locale,a62-options,a62-parse,a62-points-map,a62-resolution,a62-rewrite
+Rafcc7fd329			a62-boost-string,a62-class,a62-field,a62-field-data,a62-kinds,a62-modifier,a62-node,a62-render,a62-text,a62-unwrap
+Rdc524719ae			d62-71094,d62-71097,d62-71099,d62-71101,d62-71102,d62-71103,d62-71107,d62-71111,d62-71114,d62-71117,d62-71120,d62-71123,d62-71124,d62-71125,d62-71126,d62-71127,d62-71129,d62-71133,d62-71135,d62-71140
+Rd94241f549			a62-convert,a62-date-clock,a62-date-instance,a62-number-format,a62-point-tests,a62-points-config
+Ref5a5c3f9d			a62-all,a62-analysis,a62-bool-flatten,a62-boost,a62-default-slop,a62-deleted,a62-empty,a62-field-check,a62-fuzzy,a62-interval,a62-leading,a62-multifield,a62-no-child,a62-normalization,a62-open,a62-pipeline,a62-point,a62-point-common,a62-point-range,a62-precedence,a62-processor-api,a62-regexp,a62-single,a62-slop,a62-term-range,a62-walk,a62-wildcard
+R4a24086048			d62-71213,d62-71216,d62-71219,d62-71234,d62-71240,d62-71246
+R4a64f97712			d62-71251,d62-71253,d62-71255,d62-71260,d62-71261,d62-71262,d62-71263,d62-71264,d62-71267,d62-71271,d62-71273,d62-71275,d62-71278,d62-71279,d62-71282,d62-71287,d62-71292,d62-71293
+R8731eb90b6			d62-71299,d62-71300,d62-71302,d62-71303,d62-71306,d62-71307,d62-71309,d62-71311
+R4cc0f9ffa4			b62-integer-test,b62-simple-builder,b62-simple-config,b62-simple-consume,b62-simple-default,b62-simple-end,b62-simple-expansion,b62-simple-fold,b62-simple-fuzzy,b62-simple-parse,b62-simple-state,b62-simple-tests,b62-simple-tree,b62-simple-units
+R63033daf15			c62-and,c62-args,c62-distance,c62-error,c62-fields,c62-images,c62-infix,c62-look,c62-n,c62-not,c62-operator,c62-or,c62-parse,c62-primary,c62-simple,c62-token,c62-top,c62-w,c62-weights
+R1d779377f2			c62-base,c62-basic,c62-basic-limit,c62-basic-term,c62-boolean,c62-booleans,c62-clause-add,c62-clause-end,c62-clause-init,c62-composed,c62-distance-node,c62-distance-ok,c62-expand,c62-field-node,c62-fields-ok,c62-leaves,c62-render,c62-rewrite,c62-span-add,c62-span-near,c62-subs,c62-surround-tests,c62-visit,c62-weight
+Rc2cc8c092e			c62-boost,c62-char,c62-default,c62-dfa,c62-dispatch,c62-lexer,c62-literal,c62-nfa-core,c62-transition
+R453e7bb89a			c62-analyze,c62-attrs,c62-children,c62-descend,c62-inherit,c62-required-text,c62-split,c62-trim,c62-xml-boolean,c62-xml-boost,c62-xml-constant,c62-xml-convert,c62-xml-dismax,c62-xml-error,c62-xml-first,c62-xml-fuzzy,c62-xml-like,c62-xml-minimum,c62-xml-near,c62-xml-not,c62-xml-payload,c62-xml-point,c62-xml-position,c62-xml-query,c62-xml-range,c62-xml-span,c62-xml-span-or,c62-xml-span-term,c62-xml-span-terms,c62-xml-term,c62-xml-terms,c62-xml-user
+R3215a3e502			c62-dom-attr,c62-dom-char,c62-dom-elements,c62-dom-error,c62-dom-parse,c62-dom-text,c62-dom-tree
+R3800c5e8cb			c62-core,c62-core-parse,c62-exception,c62-extension,c62-plus,c62-plus-parse,c62-seed
+Rb503176f7f			b63-cancel,b63-conflicts,b63-dispatch,b63-file,b63-glue,b63-job,b63-node,b63-priority,b63-registry,b63-replica,b63-run,b63-selection,b63-state,b63-status,b63-stream,b63-temp,b63-transfer
+Rdd3763ca2d			b63-connection,b63-describe,b63-factory,b63-hooks,b63-launch,b63-local-cancel,b63-local-finish,b63-local-glue,b63-local-run,b63-local-stream,b63-open,b63-primary,b63-push,b63-queue,b63-queue-conflict,b63-source,b63-warm,b63-worker
+R80c43723c3			d63-71642,d63-71643,d63-71650,d63-71651,d63-71656,d63-71657,d63-71659,d63-71663,d63-71664
+R6f982a64cc			c63-copy-state,c63-flush,c63-index-error,c63-precopy,c63-primary-close,c63-primary-commit,c63-primary-core,c63-primary-gen,c63-primary-init,c63-primary-lock,c63-primary-open,c63-primary-version,c63-publish,c63-reader,c63-search-version,c63-size,c63-stream,c63-timeout,c63-wait,c63-warmer
+Rc67192bd99			c63-acquire,c63-communication,c63-copy-guard,c63-files,c63-finish,c63-job,c63-launch,c63-logging,c63-merge,c63-notify,c63-point,c63-ref-access,c63-replica-close,c63-replica-commit,c63-replica-core,c63-replica-flags,c63-replica-init,c63-replica-lock,c63-segments-access,c63-start,c63-status,c63-switch,c63-temp
+Rdf0617c405			c63-cleanup,c63-cleanup-tests,c63-delete,c63-deleter,c63-deleter-lock,c63-refs
+Rde893c6821			d63-71741,d63-71742,d63-71743,d63-71744,d63-71746,d63-71748,d63-71750,d63-71751
+Ra444ada117			d63-71753,d63-71755,d63-71757
 R25ef07ffba			sim38-bayes-checks,sim38-bayes-estimate,sim38-bayes-random,sim38-bayes-reservoir
 Ra7ef4a1d39			sort38-bitpool,sort38-bitprobes
 Rf9d8136be2			dv37-bulk37-acc,dv37-bulk37-bits-optional,dv37-bulk37-cache,dv37-bulk37-cache-hooks,dv37-bulk37-cap,dv37-bulk37-clause,dv37-bulk37-compact-checks,dv37-bulk37-confirm-run,dv37-bulk37-constant,dv37-bulk37-dismax,dv37-bulk37-essential,dv37-bulk37-exact-default,dv37-bulk37-fused-copy,dv37-bulk37-heap,dv37-bulk37-hit-probe,dv37-bulk37-leg-state,dv37-bulk37-live-word,dv37-bulk37-masked,dv37-bulk37-max-drive,dv37-bulk37-max-filter,dv37-bulk37-max-filter-window,dv37-bulk37-max-open,dv37-bulk37-max-partition,dv37-bulk37-minimum,dv37-bulk37-msm-cost,dv37-bulk37-msm-window,dv37-bulk37-norm-sharing,dv37-bulk37-prune,dv37-bulk37-range-mask,dv37-bulk37-residual,dv37-bulk37-rounding,dv37-bulk37-sim-bound,dv37-bulk37-skip,dv37-bulk37-term-batches,dv37-bulk37-term-create,dv37-bulk37-term-cursor,dv37-bulk37-term-filter,dv37-bulk37-term-forward,dv37-bulk37-term-score,dv37-bulk37-term-window,dv37-bulk37-trait
@@ -803,6 +835,7 @@ R874d9e40a9			sort38-buckets,sort38-fingerprint
 Rdb3002cce3			own42-auto-frequency,own42-auto-stop
 R8d5f5641a6			query38-analysis-cache,query38-analysis-entry,query38-analysis-error,query38-analysis-graph,query38-analysis-groups,query38-analysis-options,query38-analysis-phrase,query38-analysis-route,query38-builder-tests,query38-render
 R1ab18c3bbc			qc37-admit,qc37-clear,qc37-counters,qc37-history,qc37-leaf,qc37-lookup,qc37-put,qc37-sizes,qc37-term,qc37-traits
+Rfe4c8869f5			d62-79372,d62-79376,d62-79379,d62-79382,d62-79391,d62-79399,d62-79403,d62-79407
 Rc58edc8249			query38-matcher-fuzzy,query38-matcher-ownership,query38-matcher-set,query38-matchers,query38-visit-automata,query38-visit-interface,query38-visit-patterns,query38-visit-record,query38-visit-shortcut,query38-visit-spans,query38-visit-term,query38-visit-tree
 Rdad210d3ac			rx32-check,rx32-direct,rx32-empty,rx32-empty-values,rx32-get-ord,rx32-get-values,rx32-single-numeric,rx32-single-set,rx32-sorted-ords,rx32-values-tests
 R7efc6cb851			rx32-enum-errors,rx32-enum-intersect,rx32-enum-next,rx32-enum-open,rx32-enum-seek,rx32-enum-source,rx32-enum-state,rx32-enum-tests
@@ -2244,7 +2277,7 @@ Jff518ceb01	19227-19228,19232-19233,19235-19240,19242		aux38-stats-fuzzy,aux38-s
 J680f7d8604	19249		conj36-bounds,conj36-docfirst,dv37-bulk37-cap
 J1da1d5f1fb	19266		cj37-block,cj37-blockscore,cj37-blockwalk
 J3aaf9b814d	19267-19274		
-Jf29f946b2f	19282-19283,19288		coll38-global-plan,coll38-point-rewrite,coll38-split-exceptions,coll38-split-or,entry38-count-rewrite,entry38-rewrite,m38-query-description,query38-boolean,query38-boost-sum,query38-builder,query38-keys,query38-membership,query38-render,query38-structural,query38-unscored,query38-visit-tree,sort38-booleq,sort38-buckets,sort38-fingerprint,util38-count-pairs,util38-match-context,util38-rescore-walk
+Jf29f946b2f	19282-19283,19288		coll38-global-plan,coll38-point-rewrite,coll38-split-exceptions,coll38-split-or,d62-71309,entry38-count-rewrite,entry38-rewrite,m38-query-description,query38-boolean,query38-boost-sum,query38-builder,query38-keys,query38-membership,query38-render,query38-structural,query38-unscored,query38-visit-tree,sort38-booleq,sort38-buckets,sort38-fingerprint,util38-count-pairs,util38-match-context,util38-rescore-walk
 Jb28783fb6c	19298-19302,19304		bulk37-union,dj37-window,dv37-bulk37-msm-window,expand36-bulk,mt36-bulk,mt36-short,ph38-raw-select,ph38-raw-window,sort38-smallunion,syn36-buffers,tdm37-batch,util38-count-planes,util38-union-windows
 J740885f065	19311,19321-19325,19329-19330		build37-boolean,build37-clause-plan,build37-compose,build37-exclude,build37-optional,build37-required,build37-term-sum,bulk37-boolean,bulk37-clause,bulk37-cost,bulk37-fallback,bulk37-filter-compose,bulk37-lone,dv37-bulk37-bits-optional,dv37-bulk37-max-open,dv37-bulk37-msm-cost,dv37-bulk37-msm-window,dv37-bulk37-term-filter,leaf37-filter,leaf37-zero,ph38-raw-select,ph38-raw-sparsity
 Je520b3960c	19336		build37-boolean,build37-child-route,build37-clause-plan,build37-compose,build37-dispatch,bulk37-boolean,coll38-bool-search,coll38-function-plan,coll38-global-plan,coll38-ranked,coll38-split-count,coll38-split-or,entry38-bool-dispatch,entry38-bool-ids,entry38-bool-scores,entry38-clause-scores,entry38-count-segment,entry38-explain,entry38-resolve-ids,m38-boolean,m38-boolean-explain,m38-boost-explain,m38-leaf-dispatch,m38-weight-state,seg38-eligibility,util38-count-dense,util38-count-pairs,util38-count-plan,util38-count-planes
@@ -2307,7 +2340,7 @@ Jd20203338f	20104		exec37-cut,fuse37-bayes-wrap,leaf37-filter
 J7b96ea3984	20138-20139		val38-float
 Jf11ce47395	20151-20152		val38-full
 Jdd6e39b2ca			aux38-fuzzy-chars,aux38-fuzzy-compile,aux38-fuzzy-setup
-Jba0d5c4aee	20173-20177		aux38-fuzzy-check,aux38-fuzzy-compile,aux38-fuzzy-setup,aux38-stats-fuzzy,c54-expand,coll38-fuzzy,expand36-cap,expand36-docs,expand36-leaf,ext37-bulk-rewrite,ext37-fuzzy,m38-leaf-expansion,query38-fuzzy,query38-matcher-fuzzy,query38-visit-tree
+Jba0d5c4aee	20173-20176		aux38-fuzzy-check,aux38-fuzzy-compile,aux38-fuzzy-setup,aux38-stats-fuzzy,b62-fuzzy,c54-expand,coll38-fuzzy,expand36-cap,expand36-docs,expand36-leaf,ext37-bulk-rewrite,ext37-fuzzy,m38-leaf-expansion,query38-fuzzy,query38-matcher-fuzzy,query38-visit-tree
 J3725043512	20181,20187-20203,20208-20209		aux38-fuzzy-boost,aux38-fuzzy-chars,aux38-fuzzy-check,aux38-fuzzy-compile,aux38-fuzzy-distance,aux38-fuzzy-shared,bt-fuzzy,btfuzzy-iter,coll38-fuzzy,expand36-edits,expand36-enum,expand36-leaf,expand36-memory,m38-leaf-expansion
 J4d7bb00d81	20210		coll38-order
 Jef0693815a	20218-20219		dv37-bulk37-skip,entry38-term-max,ext37-synonym-skip,ph38-shallow,ph38-skip-policy,phr37-align,phr37-exhaust,phr37-skip
@@ -2344,7 +2377,7 @@ J8906d25140			coll38-erasure,coll38-managed
 J185e821845	20733,20738		sort38-compare,sort38-threshold
 J047b49c176	20742,20746,20750-20753		ext37-combined-fill,ext37-combined-weight,ext37-frequency-batch,ext37-frequency-score,ext37-norm-memo,ext37-norms
 Je6167386b6	20756,20772-20776,20784-20786,20795-20802		ext37-align,ext37-eager,ext37-global-terms,ext37-multi-weight,ext37-phrase-freq,ext37-stats,ext37-unions,ext37-wide,m38-degenerate,m38-phrase,ph38-alternative-docs,ph38-alternative-freq,ph38-alternative-score,ph38-alternative-slot,ph38-position-guard,query38-multi-phrase,query38-phrase-prefix,query38-render,query38-visit-tree
-Jd7683bd73c	20803-20821,20826-20827,20829-20831		c54-expand,entry38-expand,query38-source
+Jd7683bd73c	20803-20821,20826,20829-20831		b62-phrase-expand,c54-expand,d62-71299,d62-71303,entry38-expand,query38-source
 Ja45f906a04	20832		build37-constant,entry38-stream-union,ext37-multiterm-build,mt36-bulk,mt36-dense,mt36-finish,mt36-inner,mt36-kept,mt36-route,mt36-stream,sort38-overflow
 J7038660c4e	20837		build37-constant,entry38-cutoff-union,entry38-stream-union,expand36-prefix,expand36-regexp,expand36-wildcard,ext37-multiterm-build,mt36-dense,mt36-finish,mt36-stream,mt36-words
 J99de19f66d			val38-latecompare
@@ -2358,11 +2391,11 @@ J59665a967c			m38-queue
 J65f3a9ceb5			ext37-eager,m38-lazy-tail,m38-pair,m38-sloppy-frequency,m38-sloppy-match,ph38-alternative-docs,ph38-alternative-freq,ph38-alternative-score,ph38-exact-array,ph38-lazy-exact,ph38-lazy-pair,ph38-lazy-phrase,ph38-materialized,ph38-plain,ph38-score-inverse,ph38-scored,ph38-skip-policy,ph38-sloppy-buffer,phr37-align,phr37-confirm,phr37-construct,phr37-exact,phr37-exhaust,phr37-level-score,phr37-score,phr37-sim,phr37-skip,phr37-sloppy
 J9acb1a7f00	20973-20974,20985		build37-materialize,build37-phrase,m38-dummy,m38-leaf-dispatch,m38-leaf-interface,m38-leaf-postings,m38-phrase,m38-phrase-explain,m38-position,m38-similarity,m38-sloppy-spans,ph38-scored,ph38-simple-phrase,phr37-construct,phr37-sim
 J305c616cf9	20986,20995,21012-21025		d47-73973,query38-point-set,query38-visit-tree,rng37-bounds,rng37-point-emit,rng37-point-key,rng37-point-schema,rng37-point-set,sort38-pointset
-J4ff3a13dfd	21055-21061,21064-21065		a58-count,a58-inside-count,a58-range,a58-range-callback,a58-range-test,build37-points,c58-compare,c58-count,c58-suffix,coll38-point-rewrite,d47-73967,d47-73970,d47-73978,entry38-count-fast,entry38-range-ids,entry38-rewrite,ext37-index-dv,point33-resolve,query38-long-range,query38-point-range,query38-visit-tree,rng37-bit-ops,rng37-bit-visit,rng37-bounds,rng37-cell,rng37-doc-set,rng37-document-set,rng37-live-count,rng37-materialize,rng37-point-count,rng37-point-schema,rng37-point-weight,rng37-probe,rng37-range-path,sort38-pointfield,sort38-pointtop
+J4ff3a13dfd	21055-21061		a58-count,a58-inside-count,a58-range,a58-range-callback,a58-range-test,build37-points,c58-compare,c58-count,c58-suffix,coll38-point-rewrite,d47-73967,d47-73970,d47-73978,d62-71306,entry38-count-fast,entry38-range-ids,entry38-rewrite,ext37-index-dv,point33-resolve,query38-long-range,query38-point-range,query38-visit-tree,rng37-bit-ops,rng37-bit-visit,rng37-bounds,rng37-cell,rng37-doc-set,rng37-document-set,rng37-live-count,rng37-materialize,rng37-point-count,rng37-point-schema,rng37-point-weight,rng37-probe,rng37-range-path,sort38-pointfield,sort38-pointtop
 J4d78e2eeb5			coll38-minimum,coll38-minimum-search,coll38-positive
 J058c58bf1d	21078-21081		entry38-expand,expand36-prefix,query38-pattern,query38-phrase-prefix,query38-visit-patterns
 J696df8ef6b			
-J25de1dd4bf	21088,21090		d47-73929,d47-73934,d47-73938,m38-query-description,query38-child-links,query38-render,query38-structural,query38-visit-record,query38-visit-tree
+J25de1dd4bf	21088,21090		d47-73929,d47-73934,d47-73938,d62-71302,d62-71303,d62-71311,m38-query-description,query38-child-links,query38-render,query38-structural,query38-visit-record,query38-visit-tree
 Jbb9b0da4bd	21091		
 Ja369172960			qc37-traits
 J61a3ee7001			entry38-rescore-docs,entry38-rescore-rewrite,util38-rescore-order,util38-rescore-query,util38-rescore-window
@@ -2370,7 +2403,7 @@ J440c47937e			b52-multi,b52-retriever,query38-matcher-ownership,query38-matchers
 J7cd37039de	21108-21109,21112		bulk37-runs
 Jcc9d5d4272			a48-pair-ref,a48-pair-refresh,entry38-ref-hooks,entry38-ref-life,entry38-ref-refresh,entry38-ref-register,entry38-search-manager-forward
 J461c796a1e			entry38-refresh-commit
-Jb35a3e21ba	21142-21143		expand36-regexp,query38-regexp
+Jb35a3e21ba	21142-21143		b62-provider,b62-regexp,expand36-regexp,query38-regexp
 Jc9d527980b			bulk37-req-excl,bulk37-route
 Ja372aab684	21161		req37-bound,req37-exbatch,req37-exclude,util38-subtract
 J11ad7812c1	21183		bulk37-req-opt,dv37-bulk37-bits-optional,req37-optinit,req37-optscore,req37-optwalk,reqopt36-bulk
@@ -2383,7 +2416,7 @@ J932450d85e			coll38-modes,exec37-mode
 J0b3f750b33			bulk37-batch,bulk37-leg-cursor,bulk37-leg-probes,dv37-bulk37-exact-default,dv37-bulk37-trait,exec37-buffer,exec37-move,exec37-phase,exec37-preference,exec37-score
 Je890955374			build37-child,build37-child-route,bulk37-clause,bulk37-fallback
 J67bb8775bf	21226-21228		build37-optional,bulk37-batch,bulk37-bit-term,bulk37-filter,dv37-bulk37-cache-hooks,dv37-bulk37-clause,dv37-bulk37-fused-copy,dv37-bulk37-msm-cost,dv37-bulk37-prune,dv37-bulk37-residual,dv37-bulk37-rounding,dv37-post37-bit-exact,exec37-probes,ph38-raw-sparsity,wand37-cost
-Jec2b61c82c	21245-21248		ext37-bulk-rewrite,ext37-enumeration,ext37-multiterm-plan
+Jec2b61c82c	21245-21248		b62-phrase-score,b62-phrase-walk,ext37-bulk-rewrite,ext37-enumeration,ext37-multiterm-plan
 Jcff3522463			entry38-search-factory
 Jb60d4b7888			entry38-lifetime-prune,entry38-lifetime-record,entry38-lifetime-size,entry38-lifetime-use
 J9fa08c6002	21271		entry38-refresh-commit,entry38-refresh-writer,entry38-search-current,entry38-search-factory,entry38-search-manager-forward,entry38-search-manager-open
@@ -2416,7 +2449,7 @@ J026e29a0bb	21723-21725,21728		coll38-field-merge,entry38-sort-page,sort38-escal
 J25a7891e36			sort38-results
 J5a112b9829	21738,21741,21748		bulk37-runs,bulk37-threshold,coll38-accumulator,coll38-after,coll38-base,coll38-hit-layout,coll38-init,coll38-insert,coll38-pruning,coll38-ranked,coll38-results,coll38-run,coll38-scored,coll38-shared,entry38-cutoff-union
 J74901b3722			coll38-after,coll38-bool-search,coll38-init,coll38-local-merge,coll38-parallel,coll38-slice-count,coll38-split-api,coll38-term-page,coll38-term-search,entry38-score-page
-Jd6d0645365	21754-21756,21761-21762		aux38-fuzzy-boost,aux38-stats-fuzzy,aux38-stats-rewrites,coll38-fuzzy,expand36-bulk,expand36-cap,expand36-docs,expand36-enum,expand36-memory,expand36-offer,expand36-reader,expand36-score,ext37-bulk-rewrite,ext37-enumeration,ext37-fuzzy,ext37-multiterm-plan,m38-expanded,m38-leaf-expansion
+Jd6d0645365	21754-21756,21761-21762		aux38-fuzzy-boost,aux38-stats-fuzzy,aux38-stats-rewrites,b62-phrase-fuzzy,coll38-fuzzy,expand36-bulk,expand36-cap,expand36-docs,expand36-enum,expand36-memory,expand36-offer,expand36-reader,expand36-score,ext37-bulk-rewrite,ext37-enumeration,ext37-fuzzy,ext37-multiterm-plan,m38-expanded,m38-leaf-expansion
 Jc5499a4632			coll38-capabilities,coll38-counter,coll38-split-count,entry38-count,entry38-count-segment,util38-count-dense,util38-count-multiterm,util38-count-pairs,util38-count-term,util38-terminate-count
 Jaeb1f5d2e6	21773-21775,21777-21778		coll38-split-count
 J5c15c78f7f	21779		coll38-hits
@@ -2548,7 +2581,7 @@ J83d3626897	23845		c46-math,dv-numeric-cost,dv37-bulk37-cap,dv37-bulk37-rounding
 Ja585690ac3	23890-23898,23903-23904		a47-sortable,b47-geo-pack,b47-shape-int,b47-shape-layout
 J1b005770bd	23906-23907,23909,23913-23914,23928,23931-23932,23935		offline-config,offline-load,offline-merge,offline-names,offline-order,offline-part,offline-read,offline-sort,offline-write
 Jd7521ee62a	23975-23976,23986,23991-23992		a59-heap-add,a59-heap-adjust,a59-heap-state,b51-block-heap,b52-heap,coll38-merge-heap,d48-60394,d48-60396,d48-60400,d48-60404,d48-60411,d48-60415,m38-disjoin-heap,m38-queue,query38-mlt-heap,sort38-heap,sort38-heaporder,sort38-overflow,sort38-pq
-Jebe237dd0e			query38-analysis-cache,query38-analysis-entry,query38-analysis-graph,query38-analysis-groups,query38-analysis-options,query38-analysis-phrase,query38-analysis-route
+Jebe237dd0e			b62-context,b62-graph,b62-simple-builder,b62-simple-default,b62-simple-expansion,query38-analysis-cache,query38-analysis-entry,query38-analysis-graph,query38-analysis-groups,query38-analysis-options,query38-analysis-phrase,query38-analysis-route
 Jc8f34c62ca			fac41-loader-api,fac41-spi-analyzer,fac41-spi-class
 J9e8cb29030			fac41-aware,fac41-word-load
 J9db7885c71	24122,24124-24125,24127,24130,24133,24138,24140-24142,24147,24149-24151,24153		util38-cached-access,util38-roaring-build,util38-roaring-membership,util38-roaring-size,util38-roaring-walk
@@ -3163,23 +3196,235 @@ J0785c4fc79			a60-or-init
 J4f96efa5b5			a60-or-doc,a60-or-init,c60-approx
 Je6d4e2c0ca			a60-display,a60-position-test,a60-range
 J97757c1a02	33844-33845,33848,33852-33853,33860,33867-33868,33879		a60-display,a60-field,a60-multi,a60-multi-display,a60-multi-retain,a60-multi-rewrite,a60-rewrite,a60-rewrite-check,a60-root,d59-config,d59-heap,d59-identity,d59-order,query38-visit-spans
-Jcf88cecb78	33881-33887,33890-33891,33894-33895,33898,33902-33904,33909-33911,33913-33916		a60-children,a60-display,a60-field,a60-field-check,a60-gap,a60-gap-doc,a60-gap-query,a60-inner,a60-near,a60-near-subs,a60-near-terms,a60-rewrite,a60-root,a60-weight-terms,c60-compact,c60-compile,c60-field,c60-node,c60-pair-score,m38-span-description,query38-span,query38-visit-spans
-Jc2f7e2971b	33936-33937,33941,33944-33946		a60-all-terms,a60-children,a60-display,a60-field,a60-not,a60-not-test,a60-rewrite,a60-root,a60-weight-terms,query38-visit-spans
-J00bd57c805	33954-33958,33976		a60-all-terms,a60-children,a60-display,a60-field,a60-field-check,a60-or,a60-or-confirm,a60-or-doc,a60-or-init,a60-or-next,a60-or-position-queue,a60-rewrite,a60-root,a60-weight-terms,c60-approx,c60-compile,c60-counts,c60-emit,c60-field,c60-pair-leaves,m38-span-description,query38-span,query38-visit-spans
+Jcf88cecb78	33881-33887,33890-33891,33894-33895,33898,33902-33904,33909-33911,33913-33916		a60-children,a60-display,a60-field,a60-field-check,a60-gap,a60-gap-doc,a60-gap-query,a60-inner,a60-near,a60-near-subs,a60-near-terms,a60-rewrite,a60-root,a60-weight-terms,b62-phrase-field,b62-phrase-span,c60-compact,c60-compile,c60-field,c60-node,c60-pair-score,d62-71307,m38-span-description,query38-span,query38-visit-spans
+Jc2f7e2971b	33936-33937,33941,33944-33946		a60-all-terms,a60-children,a60-display,a60-field,a60-not,a60-not-test,a60-rewrite,a60-root,a60-weight-terms,b62-phrase-span,query38-visit-spans
+J00bd57c805	33954-33958,33976		a60-all-terms,a60-children,a60-display,a60-field,a60-field-check,a60-or,a60-or-confirm,a60-or-doc,a60-or-init,a60-or-next,a60-or-position-queue,a60-rewrite,a60-root,a60-weight-terms,b62-phrase-field,b62-phrase-span,c60-approx,c60-compile,c60-counts,c60-emit,c60-field,c60-pair-leaves,m38-span-description,query38-span,query38-visit-spans
 J0e778fafff	33978,33982-33984,33990-33991		a60-children,a60-field,a60-position-test,a60-range-sink,a60-rewrite,a60-root,a60-weight-terms,query38-visit-spans
 Jf349055da9			a60-or-init,a60-or-position-queue
 J8443c338bb	33996-33997,33999-34000		a60-display,a60-position-test,a60-range
-Ja2977bf5c2	34002		a60-field,c60-field,c60-score,c60-stats,query38-visit-spans
+Ja2977bf5c2	34002		a60-field,b62-phrase-field,c60-field,c60-score,c60-stats,query38-visit-spans
 J17dab131ee	34006		a60-frequency,c60-build,c60-counts,c60-freq,c60-node,c60-ordered,c60-score,c60-scorer-doc,c60-scorer-freq,c60-scorer-match,c60-scorer-norm,c60-scorer-score,c60-unordered
 J04beb8a9f0	34017-34019,34021,34023-34024,34029-34030		a60-all-terms,a60-display,a60-field,a60-inner,a60-near-terms,a60-term,a60-term-build,a60-term-display,a60-weight-terms,c60-compile,c60-field,c60-leaf-payload,c60-open,d59-positions,d59-postings,d59-terms,m38-span-description,query38-span,query38-visit-spans
 Jac8ce6f36c	34031-34035,34044,34061		a60-boxing,a60-leaf,a60-weight-terms,c60-bm25,c60-build,c60-explain,c60-inner,c60-match,c60-matches,c60-materialize,c60-node,c60-occurrences,c60-pair-score,c60-resolve,c60-score,c60-stats,c60-submatches,c60-term-match,d59-docs,d59-near,d59-search,d59-terms,m38-codec,m38-interval-input,m38-similarity,m38-span-explain
 Je87147f2e5	34067-34068,34072		a60-contain,a60-contain-align,a60-contain-confirm,a60-contain-init,a60-display,a60-root
 J47f251efe8	34080		a60-filter-hooks,a60-hooks,a60-phase,a60-positions,a60-term-phase,c60-scorer-match
 J46c2285b41	34094	34089	a60-term-build,a60-term-collect,a60-term-doc,a60-term-occurrence,a60-term-phase,a60-term-position,c60-approx,c60-doc,c60-emit,c60-leaf-payload,c60-occurrences,c60-open,c60-pair-leaves,c60-pos
-J209f0b0f22	34785-34786,34788-34789		util42-number-config
-J4a6f476544	34820-34822,34824-34828		util42-number-display
-Ja26667999d	35215,35217-35218		util42-number-cast,util42-number-parse
-Ja887fad916	35219,35221-35222		util42-number-cast,util42-number-parse
+Jeb813bc601	34098,34100,34104-34105		d62-71253,d62-71255
+J7521f407ff	34112-34113,34115,34117		d62-71253,d62-71255,d62-71279
+J56ebc40088			b62-boost-field,b62-field-query,b62-fuzzy-route,b62-multi,b62-prefix-route,b62-range-route,b62-regex-route,b62-sloppy,b62-static,b62-wild-route,d62-79376
+J77272bc1c5	34134-34135		b62-exception,d62-71260,d62-71278
+J3a808bd697	34155,34160,34162-34163,34167,34169,34171,34176-34178		b62-classic,b62-clause,b62-consume,b62-continue,b62-fail,b62-grammar,b62-init,b62-lookahead,b62-multi-term,b62-operators,b62-parse,b62-scan,b62-syntax,b62-term,b62-utf,b62-whitespace,d62-71263,d62-71264,d62-71267,d62-71271,d62-71273,d62-71275,d62-79382,d62-79391,d62-79399
+Je54ed48b1b	34184		b62-add,b62-bare,b62-boolean,b62-classic,b62-clock,b62-context,b62-distance,b62-errors,b62-escape,b62-fail,b62-field-query,b62-fuzzy,b62-fuzzy-route,b62-fuzzy-setting,b62-hook,b62-init,b62-limits,b62-locale,b62-normalize,b62-operator,b62-override-bool,b62-override-field,b62-override-parse,b62-override-term,b62-parse,b62-prefix,b62-prefix-route,b62-provider,b62-quoted,b62-range-route,b62-regex-route,b62-regexp,b62-resolution,b62-rewrite,b62-rewrite-setting,b62-single-field,b62-single-range,b62-slop,b62-sloppy,b62-unescape,b62-whitespace,b62-wild-route,b62-wildcard,b62-wildcard-setting,d62-70910,d62-70913,d62-70917,d62-71299,d62-79372,d62-79379,d62-79382,d62-79391,d62-79399,d62-79403,d62-79407
+J9e6e09d9af	34237-34238,34256-34258,34265,34267		b62-lexer-boost,b62-lexer-core,b62-lexer-default,b62-lexer-new,b62-lexer-range,b62-lexer-token,b62-lexer-unicode,d62-71262,d62-71279,d62-71282,d62-71287,d62-71292,d62-71293
+J3f6265fc09	34269-34275		
+Ja21c1d7e7c	34278-34281		d62-71251,d62-71260,d62-71261
+Jc4f8c4beff	34294,34299		b62-complex-config,b62-fuzzy-route,b62-parse,b62-pass,b62-phrase-clause,b62-phrase-entry,b62-phrase-error,b62-phrase-expand,b62-phrase-fuzzy,b62-phrase-id,b62-phrase-placeholder,b62-phrase-rewrite,b62-phrase-score,b62-phrase-span,b62-phrase-synonym,b62-phrase-walk,b62-range-route,b62-resolve,b62-rewrite,b62-single-field,b62-single-range,b62-sloppy,b62-wild-route
+J430afa9208	34304		b62-extendable,b62-extension-query,b62-registry-config
+J1d2575cdcb			
+Jd0937c5137			b62-extension-field,b62-lookup,b62-registry
+J823d3a8e11			b62-extension
+Jf0093db553	34323-34327		a62-errors
+Jb1561c1cdb	34332-34339		a62-errors
+Jbec56964cf	34340-34348		a62-parse
+J359252fd4f	34350		
+Jbdd63fbcb0	34351-34353		a62-build,a62-builder-errors,a62-class
+Jd697531486	34359-34363		
+Jc731042277	34364-34365		
+J1a85a5b876	34367-34368		a62-field-check
+Jc769221a7b	34369		
+J1a189c57c9	34371		a62-field-check
+Jf75bca1f89	34372		
+Jdaa51d675a	34373-34374		a62-render
+Jc8d4dabcef	34385,34387		a62-kinds,a62-render
+Ja9b722a89c	34388-34390,34392,34394		a62-boost-string,a62-render
+Jffd8cc9ab5	34397-34398		a62-kinds,a62-render
+Ja9159a09db	34400-34401,34403-34404,34406-34409,34412-34413,34415-34418		a62-field,a62-field-data,a62-kinds,a62-normalization,a62-render
+Jcfc61c760c			
+J52a2c57bf0			a62-field
+J2c0e013273	34421-34423,34425-34428		a62-render
+J84ad14a8f4	34429-34431,34433-34434		a62-render
+J9bc98a6d81	34435-34436,34438		a62-render
+J937bb80962	34439-34440		
+J792e1d9be4	34441-34443,34445,34447,34449-34450		a62-kinds,a62-modifier,a62-render
+J164b5c997a	34453-34454		a62-kinds,a62-render
+J8770649e91	34461-34462		a62-render
+J3412684709	34508-34509,34511-34522		a62-node,a62-render
+J72fbca685a	34528-34529,34532-34535,34538,34540-34543		a62-node,a62-render,a62-unwrap
+J47996572ca	34544,34546-34547		a62-render
+Jdbb24ae8e0	34548-34551		
+J0996f88680	34552-34556,34558		a62-field,a62-render
+J0200ef4476	34561-34562		
+Je4c6bfcccd	34563-34564,34566		a62-field,a62-render
+J1629bb04af	34569-34570		
+Jdbf9f6f4c9			a62-escape
+Jd01da190b4	34572		
+Jf4fbe27859	34573,34575-34576		a62-no-child
+J8787009003	34577-34579		
+J2c565baef1	34580-34581,34585-34587		a62-processor-api,a62-walk
+Jc3c73a695b	34591-34593,34595-34618		a62-pipeline
+J81ea20dafd	34619,34623		a62-deleted
+J76ffaf8daf	34627,34631,34633		a62-escape,a62-lowercase,a62-text
+Jee47b82156			a62-init
+J8fa1a5fb7a	34662,34666-34667		a62-precedence
+Jee7fd0ae56			a62-pipeline
+Jafff089e27	34671,34680-34684		a62-fuzzy-settings,a62-locale,a62-options,a62-resolution,a62-rewrite
+Ja76b72e68a			a62-combine,a62-escape-util
+J8807cc2047	34693,34695,34699,34703,34713-34717,34720,34723		a62-fields,a62-fuzzy-settings,a62-init,a62-locale,a62-options,a62-parse,a62-points-map,a62-resolution,a62-rewrite
+Jda35717e3d	34727		a62-build,a62-builder-errors
+J175506ba5b	34730		a62-build
+J9027328cc6	34732		a62-build
+Jfdcb44e2f4	34734		a62-build
+Jf7abdc9436	34736		a62-build
+Jddab25be5a	34738		a62-build
+Je6a38a9454			a62-build,a62-interval-source
+J37e2c9511a	34741		a62-build
+J8e17702026	34743		a62-build
+J028d3a6d06			a62-build,a62-builder-errors
+Jbeeb7c4d4d	34746		a62-build
+Jc4088f06fb	34748		a62-phrase
+Ja1b7ce065c	34750		a62-phrase
+J0399cc2313	34752		a62-point-build
+J9b982e7ecb	34754		a62-build
+Ja072839eae	34756		a62-build
+J04fd47f9b1	34758		a62-build
+J3b74fe4131	34760		
+J9ecb0e62c1			a62-build
+J6d6b00091b	34763		a62-build
+J0a50eba97c	34765		a62-build
+J1640eefb8e	34767		a62-build
+Jf91419e26e	34769		a62-boost
+J06631e6522	34771		a62-resolution
+J5d264b75f2	34773-34777		
+J9bd9b87da7			a62-date-instance,a62-number-format
+J209f0b0f22	34788-34789		a62-points-config,util42-number-config
+J19de061c22	34790		a62-points-map
+J50eb3ce1b7			a62-init
+J7a125a3f4a	34793,34796-34800,34802		a62-field,a62-render
+J8371c5dca9			a62-modifier
+Jf39d55ace8	34804,34807,34810-34811		a62-field,a62-interval-source,a62-interval-string,a62-render
+Je990cc93f4	34812		a62-render
+Jc1b6f31150	34814-34815,34817		a62-field,a62-render
+J4a6f476544	34825-34828		a62-field,a62-number-format,a62-point-common,a62-render,util42-number-display
+J37b5d8dcf0	34831-34833		a62-point-common
+J577714481a	34834-34837		
+J3b0719acf4	34838-34844,34846		a62-field,a62-render
+J2c3f1dd060	34849		
+Jc2427d7bc0	34850		
+Ja7878dc745	34852,34854-34855		a62-kinds,a62-render
+J3d070d151a	34856		a62-interval-format,a62-interval-source
+J7b410bddf8	34859		a62-interval-format,a62-interval-source,a62-interval-string
+Jcc2c719da3	34863		a62-interval-format,a62-interval-source
+J8c0a173223	34866		a62-interval-format,a62-interval-source
+J0d2e2b5127	34869		a62-interval-format,a62-interval-source
+J99357b3388	34872		a62-interval-format,a62-interval-source
+Ja2d0e9c25c	34875		a62-interval-format,a62-interval-source
+J518442528e	34878		a62-interval-format,a62-interval-source,a62-interval-string
+J917009eabb			a62-interval-format,a62-interval-source
+J410d34bdb7	34883		a62-interval-format,a62-interval-source
+Jddf0661581	34886		a62-interval-format,a62-interval-source
+Jb89e6d2984	34889		a62-interval-format,a62-interval-source
+Je6997a2f08	34892		a62-interval-format,a62-interval-source
+Jc8ed4d87ed	34895		a62-interval-format,a62-interval-source
+J1ae1866bc0	34898		a62-interval-format,a62-interval-source
+J0198451fa6	34901		a62-interval-format,a62-interval-source
+Jccfd2dedfb	34904		a62-interval-format,a62-interval-source
+J4b8fed0722	34907		a62-interval-format,a62-interval-source
+J6d028d7d73	34910		a62-interval-format,a62-interval-source
+J1a8363032e	34913		a62-interval-format,a62-interval-source
+J5253f33416	34916		a62-interval-format,a62-interval-source
+J21cade8dcc	34919		a62-interval-format,a62-interval-source,a62-interval-string
+Jd72f7e38c6	34922		a62-interval-format,a62-interval-source
+Jf3b763e433			a62-case-locale,a62-escape,a62-ignore-case,a62-lowercase,d62-71097
+J34a61514b8			a62-errors,d62-71094,d62-71260,d62-71278
+J4b5897b463	35075-35076,35078,35080,35082,35084,35089-35091		d62-70964,d62-70965,d62-70966,d62-70967,d62-70968,d62-70969,d62-70970,d62-70971,d62-70972,d62-70973,d62-70974,d62-70975,d62-70976,d62-70977,d62-70978,d62-70979,d62-70980,d62-70981,d62-70982,d62-70983,d62-70984,d62-70985,d62-70986,d62-70987,d62-70988,d62-70989,d62-70990,d62-70991,d62-70992,d62-70993,d62-70994,d62-70995,d62-70996,d62-70997,d62-70998,d62-70999,d62-71000,d62-71001,d62-71002,d62-71003,d62-71004,d62-71005,d62-71006,d62-71007,d62-71008,d62-71009,d62-71010,d62-71011,d62-71012,d62-71013,d62-71014,d62-71015,d62-71016,d62-71017,d62-71018,d62-71019,d62-71020,d62-71021,d62-71022,d62-71023,d62-71024,d62-71025,d62-71026,d62-71027,d62-71028,d62-71029,d62-71030,d62-71031,d62-71094,d62-71099,d62-71101,d62-71102,d62-71103,d62-71107,d62-71111,d62-71114,d62-71117,d62-71120,d62-71123,d62-71124,d62-71125,d62-71126,d62-71127,d62-71129,d62-71133,d62-71135,d62-71263,d62-71264,d62-71267,d62-71271,d62-71273,d62-71275
+J845554aa81	35127-35129,35136,35138		d62-71213,d62-71216,d62-71219,d62-71234,d62-71240,d62-71246,d62-71262,d62-71279,d62-71282,d62-71287,d62-71292,d62-71293
+J95a60e1e4a	35140-35146		
+Jb60560c413	35149-35152		d62-71251,d62-71260,d62-71261
+Jcbdf5df141	35153,35156-35157		a62-leading
+Jeb605ff9a7	35158,35161-35162		a62-analysis
+J2eafd99a6f	35163,35173-35174		a62-bool-flatten
+J54dfb85b04	35175,35177-35178		a62-single,a62-unwrap
+J25b2c063fd	35180-35181		a62-boost
+J80db1cc859	35182,35187		a62-default-slop,a62-processor-api
+J43c5937bf1	35188,35190		a62-fuzzy,a62-normalization
+Jdb0cf62dc2	35191,35193-35194		a62-interval
+J2afdf3f757	35195,35197-35198		a62-all
+Jb6a3ef6f5e	35199-35200,35203		a62-multifield,a62-processor-api
+Jfbfe6f7b31	35205-35206		a62-build
+Jc43f6e3cce	35207,35209-35210		a62-open
+Jca7610015c	35211,35213-35214		a62-slop
+Ja26667999d	35215,35217-35218		a62-convert,a62-number-format,a62-point,a62-point-common,util42-number-cast,util42-number-parse
+Ja887fad916	35219,35221-35222		a62-convert,a62-number-format,a62-point-common,a62-point-range,util42-number-cast,util42-number-parse
+J4c41b38bf6	35223,35225		a62-normalization,a62-regexp
+Je7c6774e2d	35226-35229		a62-empty
+J74bafe2394			a62-pipeline
+Jd18e230eeb	35232,35234-35235		a62-normalization,a62-term-range,d62-70913,d62-70917
+J0da6d95766	35237,35241-35242		a62-wildcard
+Jf8b5ce1309			b62-integer-test,b62-simple-builder,b62-simple-config,b62-simple-consume,b62-simple-default,b62-simple-end,b62-simple-expansion,b62-simple-fold,b62-simple-fuzzy,b62-simple-parse,b62-simple-state,b62-simple-tests,b62-simple-tree,b62-simple-units
+J2b618d296d	35263-35265		d62-71260,d62-71278
+J64f4a7b00d	35298,35300,35302,35304,35306,35311-35313		c62-and,c62-args,c62-distance,c62-error,c62-fields,c62-infix,c62-look,c62-n,c62-not,c62-operator,c62-or,c62-parse,c62-primary,c62-simple,c62-token,c62-top,c62-w,c62-weights,d62-71263,d62-71264,d62-71267,d62-71271,d62-71273,d62-71275
+J90da618cdf	35316-35317,35326-35328,35335,35337-35338		c62-boost,c62-char,c62-default,c62-dfa,c62-dispatch,c62-lexer,c62-literal,c62-transition,d62-71262,d62-71279,d62-71282,d62-71287,d62-71292,d62-71293
+Jbfd096d701	35339-35342,35345		c62-images
+Jab87bc0c02	35348-35350		c62-error,d62-71251,d62-71260,d62-71261
+J9bafba4917			c62-booleans,c62-expand
+J3c836e10c9	35363-35364		c62-basic,c62-basic-limit,c62-basic-term
+J36e8447979	35366		c62-booleans,c62-composed,c62-distance-node,c62-fields-ok,c62-render,c62-subs
+J84e7370dd0	35381-35382		c62-distance-node,c62-distance-ok,c62-expand,c62-span-add,c62-span-near
+J5a362e7dbf	35387,35389		c62-span-near
+J19f985be5b			c62-distance-ok,c62-span-add
+J2a00483b7a	35397-35398		c62-expand,c62-field-node,c62-fields-ok,c62-render
+J5be0ae6b14			c62-booleans,c62-expand
+Jb79fe9d117			c62-booleans,c62-distance-ok,c62-expand,c62-span-add
+Jb9eadb9491	35407-35412		
+Jd06d8dcbe3	35414-35418		c62-distance-ok,c62-expand,c62-leaves,c62-render,c62-span-add,c62-visit
+J3e29a5e184	35429		c62-expand
+Jbdeb155ed7	35431-35435		c62-clause-add,c62-clause-end,c62-clause-init,c62-span-add
+J07fafed1cd			c62-boolean
+J55f8538fef	35443-35444		c62-leaves,c62-render,c62-visit
+J491b336a89	35459-35461		c62-base,c62-expand,c62-fields-ok,c62-render,c62-rewrite,c62-weight
+J4b45b0ca53	35463-35464		c62-leaves,c62-render,c62-visit
+J57d4c74356	35468		c62-leaves,c62-render,c62-visit
+J5fe1cef6da			c62-basic-limit
+J0e7f0a68fb	35476-35479,35481		c62-core,c62-core-parse,c62-dom-char,c62-dom-error,c62-dom-parse,c62-dom-tree,c62-plus-parse,c62-xml-query,c62-xml-span
+Jb6084ff3d0			c62-extension
+Jc5f84b9255			c62-plus
+J8ab38f236b	35491,35494,35499-35500		c62-attrs,c62-children,c62-dom-attr,c62-dom-elements,c62-dom-text,c62-inherit,c62-required-text,c62-trim,c62-xml-convert
+J32cb2e5a5e	35508,35510-35511		c62-xml-error
+J0522c91a96			c62-xml-query
+J28a2e1045d	35514-35515		c62-xml-query
+J65263c7e15			c62-xml-boolean,c62-xml-minimum
+Jaea8a6f962			c62-xml-payload
+J69c866004b			c62-xml-constant
+J281ac3e4fb			c62-xml-dismax
+J5c6f52855e			c62-descend,c62-xml-fuzzy
+Jccfdacec02			c62-analyze,c62-split,c62-trim,c62-xml-like
+Jb9a8bc5efb			c62-xml-query
+Jae0eac18ea			c62-xml-convert,c62-xml-point
+J973bd7b319			c62-xml-range
+Jda96ee2c48			c62-xml-boost,c62-xml-query
+Jde690c8ff6			c62-xml-first
+Jc70ceba79f			c62-xml-near
+Jb6edb9a4b7			c62-xml-not
+Je1fb99e535			c62-xml-span-or
+J2af60c27da			c62-analyze,c62-xml-span-terms
+J517e7d764e			c62-xml-position
+J70620139ba			c62-xml-span
+J1e59ff9c35	35546		c62-xml-span
+J696b050e22			c62-xml-span-term
+J48886b2f35			c62-xml-boost,c62-xml-term
+Jcae67aa251			c62-analyze,c62-xml-boost,c62-xml-minimum,c62-xml-terms
+J5bb2b7e0bf			c62-xml-boost,c62-xml-user
+Je8818d433d			b63-cancel,b63-conflicts,b63-connection,b63-dispatch,b63-job,b63-local-cancel,b63-local-finish,b63-local-run,b63-priority,b63-queue-conflict,b63-run,b63-state,b63-status,b63-transfer,b63-worker
+J008848158a			b63-file,b63-local-run,b63-local-stream,b63-open,b63-stream,b63-transfer
+J092cc7fd96			c63-publish,d63-71755
+J07ab83517a			d63-71753
+J36604157ba	35583,35588		b63-node,c63-acquire,c63-logging,c63-reader,c63-search-version,c63-size,d63-71643,d63-71650,d63-71651,d63-71656,d63-71657,d63-71659
+Jc6b9ea20f4			c63-communication
+Jbf5826c435			c63-warmer
+J70569176b3			b63-connection,b63-factory,b63-source,b63-warm,c63-copy-state,c63-flush,c63-precopy,c63-primary-close,c63-primary-commit,c63-primary-gen,c63-primary-init,c63-primary-open,c63-primary-version,c63-publish,c63-reader,c63-timeout,c63-wait
+J07619cc194			c63-cleanup,c63-delete,c63-deleter,c63-ref-access,c63-refs
+Jbd4f1b59ec			b63-factory,b63-hooks,b63-launch,b63-push,b63-queue,b63-registry,b63-replica,b63-selection,b63-temp,b63-warm,b63-worker,c63-copy-guard,c63-files,c63-finish,c63-job,c63-launch,c63-merge,c63-notify,c63-point,c63-replica-close,c63-replica-commit,c63-replica-flags,c63-replica-init,c63-start,c63-switch,c63-temp,d63-71746
+J81ac2fca0d	35643		c63-segments-access,d63-71742,d63-71743,d63-71744,d63-71746,d63-71748,d63-71750,d63-71751
 J8415cea824			quant-context,quant-default,quant-forgy,quant-missing,quant-plus,quant-reservoir,quant-restarts,quant-sample,quant-step
 Jd688c57e3c	36050-36051,36053-36055		qsample-array,qsample-create,qsample-draw,qsample-read
 J7a9aef07ab	36476		moflush-settings,moflush-window

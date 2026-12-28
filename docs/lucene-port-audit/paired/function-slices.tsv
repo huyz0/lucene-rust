@@ -895,6 +895,74 @@ a61-sum-batch	2	0
 a61-vector-doc	10	0				
 a61-vector-open	4	0				
 a61-vector-values	8	0				
+a62-all	0	2				
+a62-analysis	0	4				
+a62-bool-flatten	0	13				
+a62-boost	0	4				
+a62-boost-string	0	2				
+a62-build	0	27				
+a62-builder-errors	0	6				
+a62-case-locale	0	2				
+a62-class	0	3				
+a62-combine	0	7				
+a62-convert	0	3				
+a62-date-clock	0	1				
+a62-date-instance	0	2				
+a62-default-slop	0	7				
+a62-deleted	0	5				
+a62-empty	0	2				
+a62-environment	0	3				
+a62-errors	0	14				
+a62-escape	0	8				
+a62-escape-tests	0	4				
+a62-escape-util	0	2				
+a62-field	0	21				
+a62-field-check	0	4				
+a62-field-data	0	7				
+a62-fields	0	4				
+a62-fuzzy	0	2				
+a62-fuzzy-settings	0	6				
+a62-ignore-case	0	7				
+a62-init	0	9				
+a62-interval	0	2				
+a62-interval-format	0	24				
+a62-interval-source	0	26				
+a62-interval-string	0	8				
+a62-kinds	0	11				
+a62-leading	0	3				
+a62-locale	0	12				
+a62-lowercase	0	7				
+a62-modifier	0	3				
+a62-multifield	0	4				
+a62-no-child	0	2				
+a62-node	0	11				
+a62-normalization	0	6			sf5666c58e88c	
+a62-number-format	0	10				
+a62-open	0	2				
+a62-options	0	13				
+a62-parse	0	3				
+a62-phrase	0	4				
+a62-pipeline	0	4				
+a62-point	0	2				
+a62-point-build	0	2				
+a62-point-common	0	6				
+a62-point-range	0	2				
+a62-point-tests	0	2				
+a62-points-config	0	8				
+a62-points-map	0	6				
+a62-precedence	0	4				
+a62-processor-api	0	9				
+a62-regexp	0	2				
+a62-render	0	24				
+a62-resolution	0	8		sf5666c58e88c		
+a62-rewrite	0	6				
+a62-single	0	2				
+a62-slop	0	2				
+a62-term-range	0	2	sf5666c58e88c			
+a62-text	0	12				
+a62-unwrap	0	4				
+a62-walk	0	5				
+a62-wildcard	0	8				
 attr33-fixed	2	0				
 attr33-record	3	0				
 attr33-union	3	0				
@@ -1847,6 +1915,145 @@ b61-tfidf	6	0
 b61-total	11	0				
 b61-weighted-long	7	0				
 b61-window	8	0				
+b62-add	0	1		s3701e580d2a2		
+b62-bare	0	2				
+b62-boolean	0	0	s3701e580d2a2			
+b62-boost-field	0	10				
+b62-classic	0	5				
+b62-clause	0	1	s3701e580d2a2			
+b62-clock	0	3			sf5666c58e88c	
+b62-complex-config	0	4				
+b62-consume	0	4				
+b62-context	0	4				
+b62-continue	0	6			s3701e580d2a2	
+b62-distance	0	6				
+b62-errors	0	9			s3701e580d2a2	
+b62-escape	0	2				
+b62-exception	0	3				
+b62-extendable	0	4				
+b62-extension	0	2				
+b62-extension-field	0	8				
+b62-extension-query	0	2				
+b62-fail	0	6			s3701e580d2a2	
+b62-field-query	0	5			s3701e580d2a2	
+b62-fuzzy	1	4		s95cab29eb7a1		
+b62-fuzzy-route	0	4			s95cab29eb7a1	
+b62-fuzzy-setting	0	8				
+b62-grammar	0	3		s3701e580d2a2		
+b62-graph	0	6				
+b62-hook	0	3			s3701e580d2a2	
+b62-init	0	4				
+b62-integer-test	0	3				
+b62-lexer-boost	0	3				
+b62-lexer-core	0	3				
+b62-lexer-default	0	6				
+b62-lexer-new	0	3				
+b62-lexer-range	0	11				
+b62-lexer-token	0	8				
+b62-lexer-unicode	0	6				
+b62-limits	0	4			s3701e580d2a2	
+b62-locale	0	8				
+b62-lookahead	0	4				
+b62-lookup	0	6				
+b62-multi	0	4				
+b62-multi-term	0	2	s3701e580d2a2			
+b62-normalize	0	6	s95cab29eb7a1			
+b62-operator	0	4				
+b62-operators	0	4				
+b62-override-bool	0	1			s3701e580d2a2	
+b62-override-field	0	4			s3701e580d2a2	
+b62-override-parse	0	2			s3701e580d2a2	
+b62-override-term	0	12			s95cab29eb7a1,sf5666c58e88c	
+b62-parse	0	5		s3701e580d2a2		
+b62-pass	0	6				
+b62-phrase-clause	0	4				
+b62-phrase-entry	0	2				
+b62-phrase-error	0	4				
+b62-phrase-expand	1	3				
+b62-phrase-field	3	3				
+b62-phrase-fuzzy	2	2				
+b62-phrase-id	0	5				
+b62-phrase-placeholder	0	2				
+b62-phrase-rewrite	0	2				
+b62-phrase-score	2	3				
+b62-phrase-span	4	5				
+b62-phrase-synonym	0	2				
+b62-phrase-walk	3	3			s5a251710094e	
+b62-prefix	0	3		s95cab29eb7a1		
+b62-prefix-route	0	3			s95cab29eb7a1	
+b62-provider	1	2				
+b62-quoted	0	4				s3701e580d2a2
+b62-range-route	0	4			sf5666c58e88c	
+b62-regex-route	0	3			s95cab29eb7a1	
+b62-regexp	1	6		s95cab29eb7a1		
+b62-registry	0	5				
+b62-registry-config	0	2				
+b62-resolution	0	6		sf5666c58e88c		
+b62-resolve	0	3				s3701e580d2a2
+b62-rewrite	0	7			s95cab29eb7a1	
+b62-rewrite-setting	0	8				
+b62-scan	0	9				
+b62-simple-builder	0	7				
+b62-simple-config	0	9				
+b62-simple-consume	0	4				
+b62-simple-default	0	3				
+b62-simple-end	0	2				
+b62-simple-expansion	0	7				
+b62-simple-fold	0	2				
+b62-simple-fuzzy	0	3				
+b62-simple-parse	0	4				
+b62-simple-state	0	2				
+b62-simple-tests	0	5				
+b62-simple-tree	0	2				
+b62-simple-units	0	6				
+b62-single-field	0	5		s3701e580d2a2		
+b62-single-range	0	4		sf5666c58e88c	s95cab29eb7a1	
+b62-slop	0	4				
+b62-sloppy	0	8				
+b62-static	0	7				
+b62-syntax	0	3				
+b62-term	0	4				
+b62-unescape	0	4				
+b62-utf	0	2				
+b62-whitespace	0	9				
+b62-wild-route	0	4				
+b62-wildcard	0	7		s95cab29eb7a1		
+b62-wildcard-setting	0	4				
+b63-cancel	0	3				
+b63-conflicts	0	2				
+b63-connection	0	7				
+b63-describe	0	1				
+b63-dispatch	0	4				
+b63-factory	0	3				
+b63-file	0	5				
+b63-glue	0	2				
+b63-hooks	0	4				
+b63-job	0	2				
+b63-launch	0	4				
+b63-local-cancel	0	5				
+b63-local-finish	0	4				
+b63-local-glue	0	2				
+b63-local-run	0	5				
+b63-local-stream	0	3				
+b63-node	0	6				
+b63-open	0	2				
+b63-primary	0	3				
+b63-priority	0	2				
+b63-push	0	2				
+b63-queue	0	6				
+b63-queue-conflict	0	3				
+b63-registry	0	4				
+b63-replica	0	2				
+b63-run	0	6				
+b63-selection	0	4				
+b63-source	0	6				
+b63-state	0	3				
+b63-status	0	10				
+b63-stream	0	4				
+b63-temp	0	2				
+b63-transfer	0	7				
+b63-warm	0	3				
+b63-worker	0	4				
 base41-analyze-all	1	8			s74e18b541daa,sffd975bb63fd	
 base41-analyze-each	1	6			s74e18b541daa,sffd975bb63fd	
 base41-analyzer-api	4	4		s95cab29eb7a1,sffd975bb63fd		
@@ -3375,6 +3582,153 @@ c61-values	2	0
 c61-vector-text	6	0				
 c61-visitor	1	0				
 c61-weight	2	0				
+c62-analyze	0	4				
+c62-and	0	3				
+c62-args	0	2				
+c62-attrs	0	6				
+c62-base	0	2				
+c62-basic	0	10				
+c62-basic-limit	0	5				
+c62-basic-term	0	4				
+c62-boolean	0	3				
+c62-booleans	0	7				
+c62-boost	0	2				
+c62-char	0	2				
+c62-children	0	6				
+c62-clause-add	0	4				
+c62-clause-end	0	2				
+c62-clause-init	0	2				
+c62-composed	0	6				
+c62-core	0	5				
+c62-core-parse	0	4				
+c62-default	0	2				
+c62-descend	0	2				
+c62-dfa	0	2				
+c62-dispatch	0	3				
+c62-distance	0	4				
+c62-distance-node	0	3				
+c62-distance-ok	0	6				
+c62-dom-attr	0	2				
+c62-dom-char	0	5				
+c62-dom-elements	0	3				
+c62-dom-error	0	2				
+c62-dom-parse	0	3				
+c62-dom-text	0	4				
+c62-dom-tree	0	4				
+c62-error	0	5				
+c62-exception	0	1				
+c62-expand	0	12				
+c62-extension	0	5				
+c62-field-node	0	3				
+c62-fields	0	5				
+c62-fields-ok	0	4				
+c62-images	0	4				
+c62-infix	0	3				
+c62-inherit	0	5				
+c62-leaves	0	7				
+c62-lexer	0	2				
+c62-literal	0	2				
+c62-look	0	4				
+c62-n	0	2				
+c62-nfa-core	0	2				
+c62-not	0	3				
+c62-operator	0	2				
+c62-or	0	3				
+c62-parse	0	5				
+c62-plus	0	5				
+c62-plus-parse	0	3				
+c62-primary	0	3				
+c62-render	0	16				
+c62-required-text	0	2				
+c62-rewrite	0	2				
+c62-seed	0	1				
+c62-simple	0	7				
+c62-span-add	0	7				
+c62-span-near	0	3				
+c62-split	0	2				
+c62-subs	0	2				
+c62-surround-tests	0	4				
+c62-token	0	4				
+c62-top	0	2				
+c62-transition	0	4				
+c62-trim	0	3				
+c62-visit	0	6				
+c62-w	0	2				
+c62-weight	0	10				
+c62-weights	0	2				
+c62-xml-boolean	0	5				
+c62-xml-boost	0	6				
+c62-xml-constant	0	3				
+c62-xml-convert	0	6				
+c62-xml-dismax	0	3				
+c62-xml-error	0	2				
+c62-xml-first	0	3				
+c62-xml-fuzzy	0	3				
+c62-xml-like	0	3				
+c62-xml-minimum	0	3				
+c62-xml-near	0	4				
+c62-xml-not	0	3				
+c62-xml-payload	0	2				
+c62-xml-point	0	3				
+c62-xml-position	0	3				
+c62-xml-query	0	6				
+c62-xml-range	0	2				
+c62-xml-span	0	6				
+c62-xml-span-or	0	3				
+c62-xml-span-term	0	2				
+c62-xml-span-terms	0	3				
+c62-xml-term	0	2				
+c62-xml-terms	0	3				
+c62-xml-user	0	5				
+c63-acquire	0	5				
+c63-cleanup	0	2				
+c63-cleanup-tests	0	2				
+c63-communication	0	2				
+c63-copy-guard	0	4				
+c63-copy-state	0	6				
+c63-delete	0	4				
+c63-deleter	0	2				
+c63-deleter-lock	0	1				
+c63-files	0	2				
+c63-finish	0	4				
+c63-flush	0	2				
+c63-index-error	0	1				
+c63-job	0	2				
+c63-launch	0	2				
+c63-logging	0	4				
+c63-merge	0	4				
+c63-notify	0	2				
+c63-point	0	3				
+c63-precopy	0	2				
+c63-primary-close	0	2				
+c63-primary-commit	0	2				
+c63-primary-core	0	2				
+c63-primary-gen	0	2				
+c63-primary-init	0	3				
+c63-primary-lock	0	2				
+c63-primary-open	0	6				
+c63-primary-version	0	4				
+c63-publish	0	3				
+c63-reader	0	3				
+c63-ref-access	0	2				
+c63-refs	0	6				
+c63-replica-close	0	2				
+c63-replica-commit	0	2				
+c63-replica-core	0	1				
+c63-replica-flags	0	4				
+c63-replica-init	0	2				
+c63-replica-lock	0	2				
+c63-search-version	0	2				
+c63-segments-access	0	2				
+c63-size	0	2				
+c63-start	0	6				
+c63-status	0	1				
+c63-stream	0	1				
+c63-switch	0	2				
+c63-temp	0	2				
+c63-timeout	0	4				
+c63-wait	0	2				
+c63-warmer	0	3				
 cache37-bits	5	4				
 cache37-charge	10	0				
 cache37-collect	10	0				
@@ -4189,6 +4543,157 @@ d61-sort	10	0
 d61-tests	4	0				
 d61-values	19	0		s7f1be02ee454		
 d61-wrapper	13	0				
+d62-70910	0	7				
+d62-70913	0	9		sf5666c58e88c		
+d62-70917	0	5	sf5666c58e88c			sbdfcd47cc8c7
+d62-70964	0	29				
+d62-70965	0	2				
+d62-70966	0	2				
+d62-70967	0	2				
+d62-70968	0	2				
+d62-70969	0	2				
+d62-70970	0	2				
+d62-70971	0	2				
+d62-70972	0	2				
+d62-70973	0	2				
+d62-70974	0	2				
+d62-70975	0	2				
+d62-70976	0	2				
+d62-70977	0	2				
+d62-70978	0	2				
+d62-70979	0	2				
+d62-70980	0	2				
+d62-70981	0	2				
+d62-70982	0	2				
+d62-70983	0	2				
+d62-70984	0	2				
+d62-70985	0	2				
+d62-70986	0	2				
+d62-70987	0	2				
+d62-70988	0	2				
+d62-70989	0	2				
+d62-70990	0	2				
+d62-70991	0	2				
+d62-70992	0	2				
+d62-70993	0	2				
+d62-70994	0	2				
+d62-70995	0	2				
+d62-70996	0	2				
+d62-70997	0	2				
+d62-70998	0	2				
+d62-70999	0	2				
+d62-71000	0	2				
+d62-71001	0	2				
+d62-71002	0	2				
+d62-71003	0	2				
+d62-71004	0	2				
+d62-71005	0	2				
+d62-71006	0	2				
+d62-71007	0	2				
+d62-71008	0	2				
+d62-71009	0	2				
+d62-71010	0	2				
+d62-71011	0	2				
+d62-71012	0	2				
+d62-71013	0	2				
+d62-71014	0	2				
+d62-71015	0	2				
+d62-71016	0	2				
+d62-71017	0	2				
+d62-71018	0	2				
+d62-71019	0	2				
+d62-71020	0	2				
+d62-71021	0	2				
+d62-71022	0	2				
+d62-71023	0	2				
+d62-71024	0	2				
+d62-71025	0	2				
+d62-71026	0	2				
+d62-71027	0	2				
+d62-71028	0	2				
+d62-71029	0	2				
+d62-71030	0	2				
+d62-71031	0	2				
+d62-71094	0	7				
+d62-71097	0	4				
+d62-71099	0	4				
+d62-71101	0	5				
+d62-71102	0	5				
+d62-71103	0	11				
+d62-71107	0	29				
+d62-71111	0	5				
+d62-71114	0	6				
+d62-71117	0	6				
+d62-71120	0	5				
+d62-71123	0	2				
+d62-71124	0	3				
+d62-71125	0	5				
+d62-71126	0	10				
+d62-71127	0	5				
+d62-71129	0	7				
+d62-71133	0	4				
+d62-71135	0	9				
+d62-71140	0	3				
+d62-71213	0	6				
+d62-71216	0	5				
+d62-71219	0	30				
+d62-71234	0	12				
+d62-71240	0	12				
+d62-71246	0	7				
+d62-71251	0	5				
+d62-71253	0	6				
+d62-71255	0	15				
+d62-71260	0	7				
+d62-71261	0	4				
+d62-71262	0	4				
+d62-71263	0	7				
+d62-71264	0	10				
+d62-71267	0	10				
+d62-71271	0	4				
+d62-71273	0	37				
+d62-71275	0	12				
+d62-71278	0	4				
+d62-71279	0	13				
+d62-71282	0	17				
+d62-71287	0	11				
+d62-71292	0	4				
+d62-71293	0	9				
+d62-71299	1	3				
+d62-71300	0	2				
+d62-71302	2	1				
+d62-71303	2	3				
+d62-71306	2	1				
+d62-71307	1	2				
+d62-71309	1	2				
+d62-71311	1	2				
+d62-79372	4	1			s3701e580d2a2	
+d62-79376	4	4				
+d62-79379	3	2			s3701e580d2a2	
+d62-79382	9	3			s3701e580d2a2	
+d62-79391	7	3			s3701e580d2a2	
+d62-79399	4	3			s3701e580d2a2,sf5666c58e88c	
+d62-79403	4	3			s95cab29eb7a1	
+d62-79407	4	2				
+d63-71642	0	1				
+d63-71643	0	10				
+d63-71650	0	2				
+d63-71651	0	9				
+d63-71656	0	2				
+d63-71657	0	4				
+d63-71659	0	5				
+d63-71663	0	1				
+d63-71664	0	4				
+d63-71741	0	1				
+d63-71742	0	2				
+d63-71743	0	2				
+d63-71744	0	4				
+d63-71746	0	4				
+d63-71748	0	4				
+d63-71750	0	4				
+d63-71751	0	4				
+d63-71753	0	3				
+d63-71755	0	3				
+d63-71757	0	1				
 da37-heap	10	0				
 da37-layout	1	0			sd18814a0f628	
 da37-sub	10	0				

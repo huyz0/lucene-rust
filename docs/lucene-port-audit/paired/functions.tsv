@@ -895,6 +895,74 @@ a61-sum-batch	76714	32841	Batched sum.
 a61-vector-doc	76892-76895	32405,32407,32585,32587,32887,32889	Ordered document availability by ordinal cursor.
 a61-vector-open	76899	32403,32583,32886	Open typed vector field or empty source.
 a61-vector-values	76896-76898	32404,32406,32584,32586,32888	Retrieve vector or missing and render per document.
+a62-all	71174	35196	Recognize match all.
+a62-analysis	71182-71183	35159-35160	Tokens, increments, synonyms and phrase construction.
+a62-bool-flatten	71185-71188	35164-35172	Flatten boolean groups and apply default modifiers.
+a62-boost	71197-71198	34770,35179	Field boost injection with parent-kind guard.
+a62-boost-string	71093	34391	Integral or float boost text.
+a62-build	70939	34354-34358,34728-34729,34731,34733,34735,34737,34739-34740,34742,34744-34745,34747,34755,34757,34759,34761-34762,34764,34766,34768,35204	Recursive node dispatch and direct rewrite configuration in place of tagged builders.
+a62-builder-errors	70936-70938	34356,34728,34745	Java runtime and boolean cast error translation.
+a62-case-locale	70948	34928	Select case behavior from language tag.
+a62-class	71091	34355-34356	Java class names for builder diagnostics.
+a62-combine	71064-71067	34687-34689	Parse and combine parallel query, field and occurrence arrays.
+a62-convert	71143	35216,35220	Java Number to configured point type.
+a62-date-clock	71145		Explicit date parse clock injection.
+a62-date-instance	71144	34778	Short date formatter setup.
+a62-default-slop	71194-71196	35183-35186	Default phrase slop without descending through explicit slop.
+a62-deleted	71190-71191	34620-34622	Remove deleted children and mark depleted nodes.
+a62-empty	71192	35230	Discard empty non-leaf children.
+a62-environment	71042-71043,71050		Explicit defaults and clock injection for runtime emulation.
+a62-errors	71061-71063	34320-34322,34328-34331,34933-34936	Syntax and exception translation.
+a62-escape	70949	34571,34634,34925-34927,34929-34930	Escape special characters, quoted strings and reserved words.
+a62-escape-tests	70960-70963		Case and escaping test helpers and tests.
+a62-escape-util	71068	34690	Escape utility.
+a62-field	71085,71088-71089	34410-34411,34419-34420,34559-34560,34567-34568,34794-34795,34808-34809,34818-34819,34821-34822,34845,34847	Field access and propagation through wrappers.
+a62-field-check	71154,71160	34366,34370	Reject absent field in config lookup.
+a62-field-data	71075,71086-71087	34399,34410-34411,34414	Borrowed and mutable field payload access.
+a62-fields	71056,71059	34702,34719	Multi-field and boost maps.
+a62-fuzzy	71172	35189	Fuzzy normalization and default parameters.
+a62-fuzzy-settings	71057-71058	34674,34685,34704,34718	Fuzzy thresholds and prefix.
+a62-ignore-case	70950-70954	34927-34928	Case-insensitive matching and escaped substring assembly.
+a62-init	71032-71035	34660-34661,34691-34692,34792	Standard defaults, precedence parser and analyzer setup.
+a62-interval	71199	35192	Prepare interval node with configured analyzer.
+a62-interval-format	70947	34858,34861,34865,34868,34871,34874,34877,34880,34882,34885,34888,34891,34894,34897,34900,34903,34906,34909,34912,34915,34918,34921,34924	Interval expression display.
+a62-interval-source	70943	34740,34805,34857,34860,34864,34867,34870,34873,34876,34879,34881,34884,34887,34890,34893,34896,34899,34902,34905,34908,34911,34914,34917,34920,34923	Recursive interval function conversion.
+a62-interval-string	70944-70946	34806,34861-34862,34880,34921	Fielded interval syntax and argument quoting.
+a62-kinds	71080-71084	34384,34395,34399,34444,34451,34851	Enum tests for Boolean, field, wildcard, modifier and deleted nodes.
+a62-leading	71181	35154-35155	Leading wildcard policy.
+a62-locale	71038-71041	34675-34678,34707-34710	Locale and zone settings.
+a62-lowercase	70955-70959	34637,34928	Locale-sensitive lowering and combining mark context.
+a62-modifier	71090	34446,34803	Modifier retrieval including generated boolean modifier.
+a62-multifield	71170-71171	35201-35202	Expand configured fields and skip cloned children.
+a62-no-child	71189	34574	Optimize empty groups.
+a62-node	71076-71077,71079	34510,34523-34527,34530-34531	Kind-derived leaf state and owned children.
+a62-normalization	71161-71162	34405,35189,35224,35233	Analyzer normalization and field text.
+a62-number-format	71146-71148	34779-34782,34824,35216,35220	Numeric and date parsing, formatting and error type names.
+a62-open	71175	35208	Unescaped open range endpoints.
+a62-options	71051-71055	34669-34670,34679,34696-34698,34711-34712	Analyzer, operator, leading wildcard, slop and positions.
+a62-parse	71060	34349,34694	Syntax, processing and building.
+a62-phrase	70941-70942	34749,34751	Build phrase and multi-phrase positions.
+a62-pipeline	71164	34594,34668,35231	Standard and precedence pass order.
+a62-point	71178	35216	Convert configured numeric term to equality range.
+a62-point-build	70940	34753	Adjust inclusive bounds for typed point queries.
+a62-point-common	71176-71177	34820,34830,35216,35220	Shared point conversion and bound assembly.
+a62-point-range	71179	35220	Parse numeric interval endpoints.
+a62-point-tests	71152-71153		Point formatting tests.
+a62-points-config	71149-71151	34783-34787	Typed configuration and format access.
+a62-points-map	71047-71049	34705-34706,34791	Map and lookup point configurations.
+a62-precedence	71165	34663-34665	Apply modifiers preserving boolean precedence.
+a62-processor-api	71155-71158	34588-34590,35186,35201	Processor hooks including conditional descent.
+a62-regexp	71173	35224	Normalize regexp text.
+a62-render	71092	34375,34386,34393,34396,34402,34424,34432,34437,34448,34452,34463,34507,34539,34545,34557,34565,34801,34806,34813,34816,34824,34848,34853	Unified query string rendering by node kind.
+a62-resolution	71044-71046	34686,34721-34722,34724,34772	Default and per-field date resolution.
+a62-rewrite	71036-71037	34672-34673,34700-34701	Multi-term rewrite settings.
+a62-single	71193	35176	Collapse singleton boolean groups.
+a62-slop	71184	35212	Validate slop node child.
+a62-term-range	71180	35233	Date resolution and normalized term range.
+a62-text	71069-71074	34628-34630,34632,34635-34636	UTF-16 units, escape marks and string view.
+a62-unwrap	71078	34536-34537,35176	Preserve former parent kind when simplifying.
+a62-walk	71159,71163	34582-34584	Traverse with explicit parent kind and child ordering.
+a62-wildcard	71166-71169	35236,35238-35240	Classify prefix or general wildcard and normalize literal spans.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -1847,6 +1915,145 @@ b61-tfidf	76816-76817	32595-32596,32750,32852	Resolve field TFIDF similarity or 
 b61-total	76863-76867	32878-32883	Term total frequency summed over leaves.
 b61-weighted-long	76860-76862	32845,32847,32881,32883	Prepared context lookup and constant long result.
 b61-window	76545,76550	32577-32578,32620,32622,32657-32658	Dense-window heuristic and batched numeric retrieval vs scalar reads.
+b62-add	70774	34210,34216	Apply conjunction and modifier to Boolean clauses.
+b62-bare	70797	34229	Classify bare term syntax.
+b62-boolean	70778	34223	Assemble Boolean query or empty result.
+b62-boost-field	70785-70787	34122,34125-34130	Expand each configured field, apply boosts and assemble alternatives.
+b62-classic	70693,70696	34139,34181-34182	Classic parser construction and initial field and analyzer.
+b62-clause	70769	34148	Optional field, grouped query or term and boost.
+b62-clock	70727-70728	34215	Explicit host default offset and clock injection for date ranges.
+b62-complex-config	70698-70699	34282-34283	Complex phrase parser and ordering option.
+b62-consume	70758-70759	34168,34173	Next kind and consume token delegation.
+b62-context	70700-70701	24001,34186	Default field and inherited analyzer access.
+b62-continue	70748-70749,70763	34143,34150,34154	Semantic continuation for whitespace-joined terms.
+b62-distance	70798-70799,70806	34230-34232	Fuzzy distance default, validation and Java narrowing shared with slop.
+b62-errors	70674-70677,70680-70683	34185	Map analysis, search, runtime and I/O errors to named Java exception classes.
+b62-escape	70740	34236	Escape query syntax characters.
+b62-exception	70672-70673	34136	Parse exception with message.
+b62-extendable	70934-70935	34302-34303	Extendable parser construction with optional registry.
+b62-extension	70923	34315	Extension callback taking parsed field and raw query text.
+b62-extension-field	70930-70933	34311-34314	Split fields, substitute default field and escape reconstructed extension names.
+b62-extension-query	70790	34305	Split extension key and call registered parser.
+b62-fail	70742-70745	34175,34185	Convert token manager and parser failures to parse or runtime errors.
+b62-field-query	70788-70789	34123-34124,34211	Analyze each field then group results by term position.
+b62-fuzzy	70784,70807	20177,34219,34228	Normalize fuzzy term and convert similarity to edits.
+b62-fuzzy-route	70796	34125,34228,34291	Fuzzy field expansion and complex phrase checks.
+b62-fuzzy-setting	70708-70711	34189-34192	Fuzzy similarity and prefix length.
+b62-grammar	70766-70768	34146-34147	Top-level EOF, clause starts and query loop.
+b62-graph	70716-70718	24004,24006,24008	Inherited position increment, graph and synonym phrase options.
+b62-hook	70741,70754	34185	Activate subclass hooks and convert callback failures.
+b62-init	70753	34164-34165,34183	Initialize grammar runtime and lexer per parse.
+b62-integer-test	71338-71339	35253	Java signed integer parsing fixture.
+b62-lexer-boost	70860	34243-34244	Boost number NFA.
+b62-lexer-core	70854-70855	34263	Shared NFA runtime dereference adapters.
+b62-lexer-default	70857-70859	34240-34242	Default state literal transitions and NFA.
+b62-lexer-new	70856	34263-34264	Construct token manager and lexical state.
+b62-lexer-range	70861-70865	34245-34250	Range literal and NFA transitions.
+b62-lexer-token	70866-70870	34251,34255,34268	State dispatch, token acceptance, literal image and shared token loop.
+b62-lexer-unicode	70851-70853	34252-34254	Character bitset membership for non-ASCII lexer input.
+b62-limits	70678-70679	34185,34218	Clause count and automaton complexity errors.
+b62-locale	70723-70726	34201-34204	Locale and time zone.
+b62-lookahead	70762	34151-34153	Shared lookahead entry indexed by production.
+b62-lookup	70927-70929	34308-34310	Register and lookup extensions, expose delimiter.
+b62-multi	70694-70695	34118-34119	Multi-field construction with optional boosts.
+b62-multi-term	70773	34150	Whitespace multi-term production.
+b62-normalize	70779	34220,34225-34228	Shared field analyzer normalization for multi-term text.
+b62-operator	70702-70703	34197-34198	Default Boolean operator control.
+b62-operators	70764-70765	34144-34145	Conjunction and modifier productions.
+b62-override-bool	70692	34223	Boolean subclass callback.
+b62-override-field	70684-70685	34211,34213	Parser subclass callbacks for field text or slop.
+b62-override-parse	70732	34185	Explicit override entry replacing subclass dispatch.
+b62-override-term	70686-70691	34215,34224,34226-34228,34231	Range and multi-term subclass callback signatures.
+b62-parse	70733,70735	34146,34185,34285	Parse entry, exception conversion and optional complex mode.
+b62-pass	70755-70757	34285,34287,34293	Phrase context, nested detection and same-field validation.
+b62-phrase-clause	70882-70883	34295,34297	Recursive Boolean and negative clause span assembly.
+b62-phrase-entry	70898	34295	Explicit reader-dependent rewrite traversal over parsed tree.
+b62-phrase-error	70876-70877,70880	34295	Search errors and Java class names for unsupported phrase components.
+b62-phrase-expand	70891-70892	20827,34295	Expand nested multi-term queries and invoke structural rewrite.
+b62-phrase-field	70884-70886	33888,33948,34001	Resolve and validate same-field span children.
+b62-phrase-fuzzy	70897	21757,21760,34295	Fuzzy candidate scoring, full sort then cap vs competitive term queue.
+b62-phrase-id	70878-70879	34298,34300-34301	Complex phrase equality and rendering.
+b62-phrase-placeholder	70899	34295	Unrewritten match-none placeholder requiring explicit rewrite.
+b62-phrase-rewrite	70881	34295	Resolve contents into direct or positional query.
+b62-phrase-score	70895-70896	21242,21244,34295	Collect scoring Boolean expansions subject to clause budget.
+b62-phrase-span	70887-70889	33888,33929,33947-33948,34295,34297	Build near, alternative and exclusion spans.
+b62-phrase-synonym	70890	34296	Convert synonym terms to Boolean clauses.
+b62-phrase-walk	70893-70894	21242-21244,34295	Walk field dictionary from seek bound with optional literal prefix.
+b62-prefix	70783	34217,34227	Single-field prefix validation and creation.
+b62-prefix-route	70795	34126,34227	Prefix field expansion or override.
+b62-provider	70747	21140,34218	Default automaton provider adapter.
+b62-quoted	70800-70801	34232-34233	Handle quoted term and optional boost.
+b62-range-route	70792	34128,34215,34289	Range dispatch with field and phrase rules.
+b62-regex-route	70794	34129,34226	Regexp field expansion or override.
+b62-regexp	70782,70809-70811	21140,34218,34226	Normalize and validate regexp and map automaton failures.
+b62-registry	70924-70926	34306-34307	Default and custom extension delimiters.
+b62-registry-config	70697	34303	Bind extension registry to parser.
+b62-resolution	70729-70731	34205-34207	Global and per-field date resolution.
+b62-resolve	70734	34285,34293	Resolve queued complex phrase contents in second pass.
+b62-rewrite	70777	34199,34217-34218,34220,34222,34285	Apply configured rewrite outside phrase pass.
+b62-rewrite-setting	70719-70722	34199-34200,34208-34209	Multi-term rewrite and determinization limits.
+b62-scan	70750-70752	34154,34156-34159,34161	Predict multi-term and field-prefixed productions.
+b62-simple-builder	71330-71331	23994,35255-35258	QueryBuilder setup and weighted field traversal.
+b62-simple-config	71315-71318	35243-35245,35260-35261	Field weights, feature flags and default operator.
+b62-simple-consume	71323-71325	35248-35250	Consume nested expression, quoted phrase and token.
+b62-simple-default	71332	23996,35255	Default analyzed query.
+b62-simple-end	71329	35254	Token boundary decision.
+b62-simple-expansion	71333-71335	23998,35256-35258	Fuzzy, phrase and prefix factories.
+b62-simple-fold	71336	35259	Simplify single-clause result.
+b62-simple-fuzzy	71328,71337	35253	Fuzziness suffix and signed Java integer parsing.
+b62-simple-parse	71319,71322	35246-35247	Parse entry and operator scanner.
+b62-simple-state	71313	35262	Subquery state bounds and default operators.
+b62-simple-tests	71340-71342	35246,35251,35255	Clause limit and match-all or empty input fixtures.
+b62-simple-tree	71326-71327	35251-35252	Add Boolean clauses and fold query branches.
+b62-simple-units	71314,71320-71321	35247-35250	Flag and UTF16 unit access throughout scanner.
+b62-single-field	70775,70804	34211-34212,34286	QueryBuilder field analysis and complex phrase term-field checks.
+b62-single-range	70776	34215,34220,34290	Parse dates and normalize lexical range bounds.
+b62-slop	70706-70707	34193-34194	Phrase slop defaults.
+b62-sloppy	70791,70803	34120-34121,34213-34214,34284,34292	Explicit phrase slop and deferred complex phrase construction.
+b62-static	70736-70739	34131-34133	Multi-field query arrays, occurrence flags and assembly.
+b62-syntax	70760-70761	34175	Record unexpected token and construct syntax failure.
+b62-term	70770-70772	34149	Term, boost and slop parsing and range endpoints.
+b62-unescape	70802,70805	34234-34235	Decode escapes and hexadecimal digits.
+b62-utf	70746	34149	Decode Java token code units into Rust strings.
+b62-whitespace	70712-70715	34140-34142,34187-34188	Auto-phrase and split-on-whitespace interaction.
+b62-wild-route	70793	34127,34224,34288	Wildcard dispatch with field and phrase rules.
+b62-wildcard	70780-70781,70808	34221-34222,34224-34225	Match all detection, leading wildcard guard and escaped runs.
+b62-wildcard-setting	70704-70705	34195-34196	Leading wildcard policy.
+b63-cancel	71555,71567	35563	Record failure and clean up unfinished files.
+b63-conflicts	71565	35564	Implement abstract job overlap test with name sets.
+b63-connection	71609-71613	35556,35606	Local job connection ownership, file count and drop cleanup.
+b63-describe	71622		Format local job diagnostics.
+b63-dispatch	71561-71563	35562	Rust incremental visit, connection close and diagnostic hooks.
+b63-factory	71634	35605,35626	Local job construction from explicit files or acquired state.
+b63-file	71549-71552	35571,35573-35575	Open temporary file, visit bounded chunks, verify checksum and expose progress and close.
+b63-glue	71534-71535		Mutex poison recovery and store error conversion.
+b63-hooks	71631-71633	35627	Manage replica worker ownership and lookup.
+b63-job	71553	35556	Initialize shared copy plan and priority.
+b63-launch	71635-71636	35627-35628	Wire local scheduler and replica registration callback.
+b63-local-cancel	71619-71621	35558,35563	Local cancellation and transfer close connections.
+b63-local-finish	71617-71618	35565,35569	Local completion rename and state retrieval.
+b63-local-glue	71598-71599		Local mutex and IO adapters.
+b63-local-run	71614-71616	35561-35562,35574	Drive file visits from local stream or run to completion.
+b63-local-stream	71600-71602	35574	In-process directory-backed framed stream serving file visits.
+b63-node	71541-71543	35581,35586,35592	Destination delegates directory, messages and verbosity to node.
+b63-open	71605,71608	35574	Open primary file stream for local transport.
+b63-primary	71637-71639		Local primary hook and weak replica registry.
+b63-priority	71573	35556	Explicit priority then ordinal comparator using job fields.
+b63-push	71640	35629	Fan out NRT notifications to registered replicas.
+b63-queue	71623-71624,71626-71628	35627	Local worker startup, queue selection and shutdown.
+b63-queue-conflict	71625	35563-35564	Cancel overlapping queued jobs.
+b63-registry	71547-71548	35640-35641	Guard concurrent file copies by name.
+b63-replica	71540	35621	Shared replica destination and copying registry initialization.
+b63-run	71559-71560,71564	35561-35562,35565	Start, blocking run and completion contracts.
+b63-selection	71545-71546	35638-35639	Local metadata identity and required files.
+b63-source	71603-71604,71606-71607	35605-35606	CopySource delegates state acquisition and release to primary.
+b63-state	71554,71558	35556	Access shared core and lock its mutable fields.
+b63-status	71566,71569-71572	35566-35570	Copy state, failure, byte counters and file sets.
+b63-stream	71536-71539	35574	CopyStream frames transport length and decodes payload and checksum for file visits.
+b63-temp	71544	35637	Temporary replica output creation.
+b63-transfer	71556-71557,71568	35558-35560,35572	Transfer retained file outputs and current progress, supplying replacement input at visit.
+b63-warm	71641	35613,35635	Local merge pre-copy transport to replicas.
+b63-worker	71629-71630	35557,35627	Local visit loop and completion callback.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -3375,6 +3582,153 @@ c61-values	76299	32227	Value source leaf lookup.
 c61-vector-text	76224-76225	32440,32444,32448,32452	Vector array display.
 c61-visitor	76300	32801	Visit existing floats for scale scan.
 c61-weight	76302	32232,32806	Child weight preparation.
+c62-analyze	71444	35527,35541,35551	Analyze stop words, terms and span terms.
+c62-and	71356	35273,35287	AND production.
+c62-args	71363	35293	Comma-separated field query list.
+c62-attrs	71436-71438	35502-35504	Typed numeric and boolean defaults.
+c62-base	71380	35448	Initialize query kind and weight.
+c62-basic	71368-71371,71375	35354-35358	Factory defaults, counters and display.
+c62-basic-limit	71367,71372	35359-35360,35471	Query expansion cap and failure.
+c62-basic-term	71373-71374	35361-35362	Counted term and span-term creation.
+c62-boolean	71404	35440-35441	Boolean clause assembly.
+c62-booleans	71384-71386	35352,35365,35401,35403	Composed OR, AND and NOT constructors.
+c62-boost	71415	35322	Boost lexical state NFA.
+c62-char	71409	35324	Non-ASCII character classes.
+c62-children	71440-71441	35492-35493,35497,35506	Required tagged or first child.
+c62-clause-add	71377	35436-35438	Deduplicate spans in insertion order vs weighted Java map.
+c62-clause-end	71378	35439	Single span or span disjunction using collected order.
+c62-clause-init	71376	35430	Reader and field binding for distance clauses.
+c62-composed	71392	35367-35371	Access common composed query data.
+c62-core	71488-71489	35472-35474	Default field or provided user parser with core builders.
+c62-core-parse	71490	35475,35482-35483	Parse XML string then dispatch root.
+c62-default	71414	35320	Default lexical state NFA.
+c62-descend	71447	35525	Fuzzy query descendant fields.
+c62-dfa	71413	35319	Default lexical state literal dispatch.
+c62-dispatch	71416	35321,35325	Lexical state dispatch.
+c62-distance	71366	35275-35277	Distance parsing and operand checks.
+c62-distance-node	71387	35365,35380	Ordered or unordered distance query.
+c62-distance-ok	71396-71397	35383,35390,35405,35422	Distance operand eligibility and invalid child reporting.
+c62-dom-attr	71475	35501	Missing attribute as empty string before defaults.
+c62-dom-char	71480-71483	35482	XML character validation and attribute normalization.
+c62-dom-elements	71476	35497,35506	Iterate child elements.
+c62-dom-error	71487	35482	Syntax failure from XML backend.
+c62-dom-parse	71479	35480,35482	quick-xml event loop and document type refusal vs Java DOM parser.
+c62-dom-text	71477-71478	35505,35507	Recursive element text collection.
+c62-dom-tree	71484-71486	35482	Build element and text tree in Rust.
+c62-error	71344-71345	35270,35310,35351	Convert parser and lexical failures.
+c62-exception	71498		Rust error class normalization for Java exception names.
+c62-expand	71399	35353,35386,35395-35396,35402,35404,35425-35428,35456	Eager no-boost conversion including field dispatch and simple term rewrite.
+c62-extension	71494-71495	35485-35487	Additional fuzzy builder configuration.
+c62-field-node	71388	35392-35393	Field list and subquery.
+c62-fields	71352-71353	35271,35284-35285	Parse optional field prefixes and wrap.
+c62-fields-ok	71395	35379,35394,35458	Fields wrapper eligibility.
+c62-images	71346,71350	35343-35344	Token image access and UTF16 conversion.
+c62-infix	71354	35286-35287	Shared infix operand loop.
+c62-inherit	71434-71435,71451	35495,35498	Inherited attributes via ancestor list.
+c62-leaves	71381-71383	35413,35442,35462,35467	Quoted term, prefix and truncation variants.
+c62-lexer	71412	35333	New token manager.
+c62-literal	71419	35323	Token image table.
+c62-look	71343	35296-35297,35305	Field prefix lookahead.
+c62-n	71358	35289	Unordered distance operators.
+c62-nfa-core	71410-71411		Shared JavaCC NFA state access traits.
+c62-not	71357	35274,35288	NOT production.
+c62-operator	71362	35292	Prefix operator dispatch.
+c62-or	71355	35272,35286	OR production.
+c62-parse	71347	35268-35270,35299	Initialize Surround parser and parse text.
+c62-plus	71491-71492	35488-35490	Additional MLT builder configuration.
+c62-plus-parse	71493,71497	35475	Plus parsers delegate to core.
+c62-primary	71360-71361	35291	Primary production and grouped operands.
+c62-render	71379,71394	35373-35378,35399-35400,35419,35445-35446,35457,35465,35469	Render tree, field names and simple terms.
+c62-required-text	71439	35496	Require nonblank text.
+c62-rewrite	71398	35455	Apply boost to rewritten query.
+c62-seed	71496		Configurable JVM hash seed for fuzzy query order.
+c62-simple	71364	35278-35282,35294	Term, prefix and truncation parsing and restrictions.
+c62-span-add	71401	35384,35391,35406,35423-35424,35437	Expand distance operands into span clauses.
+c62-span-near	71402	35385,35388	Eager distance near rewrite.
+c62-split	71446	35527	Comma-delimited MLT fields.
+c62-subs	71403	35372	Build child Lucene queries.
+c62-surround-tests	71405-71408		Expansion limit, rendering, distance and truncation fixtures.
+c62-token	71348-71349	35303,35308	Next kind and consume via shared runtime.
+c62-top	71351	35283	Top-level production.
+c62-transition	71417-71418,71420	35325	Recognize emitted tokens, skip and change lexical state.
+c62-trim	71445	35496,35527	Java whitespace trimming.
+c62-visit	71400	35420-35421,35447,35466,35470	Seek matching terms for literal, prefix and truncated queries.
+c62-w	71359	35290	Ordered distance operators.
+c62-weight	71389-71391,71393	35449-35454	Set, read and print weight.
+c62-weights	71365	35295	Repeated boosts and numeric validation.
+c62-xml-boolean	71454,71473	35516-35518	Boolean child queries and occurrence names.
+c62-xml-boost	71442-71443	35531,35549,35551,35554	Build boosts always or only when non-unit.
+c62-xml-constant	71460	35520-35521	Constant score wrapper.
+c62-xml-convert	71432-71433,71448	35502-35503,35529	Number parse and argument failure conversion.
+c62-xml-dismax	71458	35522-35523	Disjunction max children and tie breaker.
+c62-xml-error	71431	35509	Parser exception message.
+c62-xml-first	71468	35532-35533	Span first.
+c62-xml-fuzzy	71462	35524-35525	FuzzyLikeThis field parameters.
+c62-xml-like	71461	35526-35527	MoreLikeThis text, thresholds and stop words.
+c62-xml-minimum	71472	35517,35551	Minimum should match conversion.
+c62-xml-near	71463,71471	35534-35535	Span near and required slop.
+c62-xml-not	71470	35536-35537	Span inclusion and exclusion.
+c62-xml-payload	71464	35519	Boosting payload term.
+c62-xml-point	71456-71457	35529	Point ranges and typed bounds.
+c62-xml-position	71469	35542-35543	Span position range.
+c62-xml-query	71449	35483,35512-35513,35528,35531	Static query dispatch including match all and span wrapping.
+c62-xml-range	71455	35530	Lexical range.
+c62-xml-span	71450,71474	35484,35544-35545,35547	Recognize and dispatch built-in spans.
+c62-xml-span-or	71466	35538-35539	Span disjunction.
+c62-xml-span-term	71465	35548	Span term.
+c62-xml-span-terms	71467	35540-35541	Analyzed span alternatives.
+c62-xml-term	71452	35549	Exact term query.
+c62-xml-terms	71453	35550-35551	Analyzed term disjunction.
+c62-xml-user	71459	35552-35555	Shared or freshly initialized classic parser.
+c63-acquire	71707-71709	35580,35589	Replica manager, reader acquisition and search version.
+c63-cleanup	71738	35620	Remove unknown files while retaining lock and startup commit.
+c63-cleanup-tests	71739-71740		Unknown file cleanup fixture.
+c63-communication	71724	35594	Communication failure wrapper.
+c63-copy-guard	71725-71726	35640-35641	Begin and finish single file copy tracking.
+c63-copy-state	71672-71673,71686-71687	35605-35606	Acquire and release point references through shared primary.
+c63-delete	71736-71737	35618-35619	Conditional and forced file deletion.
+c63-deleter	71731	35614	Construct replica file deleter.
+c63-deleter-lock	71732		Mutex access to underlying file deleter.
+c63-files	71722	35638	Delegate copy list selection to shared replica core.
+c63-finish	71716	35624-35625,35630	Finish current copy, parse infos and publish reader.
+c63-flush	71679	35599	Flush and publish NRT refresh.
+c63-index-error	71696		Index error conversion.
+c63-job	71700	35626	Copy job creation hook.
+c63-launch	71701	35627	Job dispatch hook.
+c63-logging	71705-71706	35586-35587	Delegate node name and logging.
+c63-merge	71719-71720	35635-35636	Pre-copy launch, completion and merge job removal.
+c63-notify	71702	35628	Notify primary of new replica.
+c63-point	71717	35629-35630	Announced NRT point, job replacement and completion callback.
+c63-precopy	71669	35613	Transport hook for merged segment pre-copy.
+c63-primary-close	71693	35612	Drain primary and release resources.
+c63-primary-commit	71684	35604	Commit primary generation and point version.
+c63-primary-core	71677,71685		Expose node core and shared primary source.
+c63-primary-gen	71678	35598	Current generation accessor.
+c63-primary-init	71676,71697	35597	Open primary and update commit generation metadata.
+c63-primary-lock	71668,71695		Shared state and writer mutex access.
+c63-primary-open	71670-71671,71688	35607-35609	Closing state and open guard.
+c63-primary-version	71680-71681	35600-35601	Published copy and commit versions.
+c63-publish	71691	35576,35610	Publish current infos, file metadata and serialized copy state.
+c63-reader	71689	35580,35610	Open reader over current point instead of searcher manager access.
+c63-ref-access	71727	35617	Expose replica deleter reference count on node.
+c63-refs	71733-71735	35615-35617	File reference increments, decrements and lookup.
+c63-replica-close	71723	35633	Cancel outstanding jobs and release reader, files and lock.
+c63-replica-commit	71715	35623	Persist replica commit under file references.
+c63-replica-core	71704		Expose shared replica state.
+c63-replica-flags	71710-71711	35631-35632	Closed and in-flight NRT indicators.
+c63-replica-init	71703	35621	Replica state, pending deletions and write lock.
+c63-replica-lock	71698-71699		Mutex and state error helpers.
+c63-search-version	71690	35589	Current infos version vs searcher acquisition.
+c63-segments-access	71728	35646	Expose current segments name through manager infos.
+c63-size	71694	35590	Sum published lengths and render size.
+c63-start	71713-71714,71729-71730	35622,35625	Start, recover user data or initialize empty infos, synchronize point and parse copied bytes.
+c63-status	71712		Direct state string access.
+c63-stream	71674		In-process file stream over requested ranges.
+c63-switch	71718	35634	Primary generation changes and cleanup.
+c63-temp	71721	35637	Temporary replica output.
+c63-timeout	71682-71683	35602-35603	Remote close timeout access and validation.
+c63-wait	71692	35611	Wait for outstanding remote copy states.
+c63-warmer	71675	35595-35596	Collect merged metadata and dispatch warming hook.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -4189,6 +4543,157 @@ d61-sort	76414-76418	32272-32276	Sort field construction, unprepared comparator 
 d61-tests	74801-74804		Minimum-score fixtures and regressions.
 d61-values	76332-76336	32162-32169,32286-32289,32293,32295	Range and all-doc predicates, costs and score.
 d61-wrapper	74769-74778	32105-32107	Wrapped cursor, two-phase movement, combine score and max bound.
+d62-70910	70910-70912	34201-34204	Locale and zone configuration.
+d62-70913	70913-70916,70920-70922	34215,35233	Date format selection, calendar resolution and century pivot.
+d62-70917	70917-70919	34215,35233	Time zone and inclusive end of day conversion.
+d62-70964	70964	34980-35007	Dispatch generated syntactic probes.
+d62-70965	70965	35031	Generated lookahead jj_3_1.
+d62-70966	70966	35027	Generated lookahead jj_3_2.
+d62-70967	70967	35032	Generated lookahead jj_3_3.
+d62-70968	70968	35066	Generated lookahead jj_3_4.
+d62-70969	70969	35065	Generated lookahead jj_3_5.
+d62-70970	70970	35064	Generated lookahead jj_3_6.
+d62-70971	70971	35063	Generated lookahead jj_3_7.
+d62-70972	70972	35062	Generated lookahead jj_3_8.
+d62-70973	70973	35060	Generated lookahead jj_3_9.
+d62-70974	70974	35059	Generated lookahead jj_3_10.
+d62-70975	70975	35058	Generated lookahead jj_3_11.
+d62-70976	70976	35057	Generated lookahead jj_3_12.
+d62-70977	70977	35056	Generated lookahead jj_3_13.
+d62-70978	70978	35055	Generated lookahead jj_3_14.
+d62-70979	70979	35054	Generated lookahead jj_3_15.
+d62-70980	70980	35053	Generated lookahead jj_3_16.
+d62-70981	70981	35050	Generated lookahead jj_3_17.
+d62-70982	70982	35048	Generated lookahead jj_3_18.
+d62-70983	70983	35047	Generated lookahead jj_3_19.
+d62-70984	70984	35045	Generated lookahead jj_3_20.
+d62-70985	70985	35043	Generated lookahead jj_3_21.
+d62-70986	70986	35042	Generated lookahead jj_3_22.
+d62-70987	70987	35041	Generated lookahead jj_3_23.
+d62-70988	70988	35040	Generated lookahead jj_3_24.
+d62-70989	70989	35039	Generated lookahead jj_3_25.
+d62-70990	70990	35069	Generated lookahead jj_3_26.
+d62-70991	70991	35067	Generated lookahead jj_3_27.
+d62-70992	70992	35018	Generated lookahead jj_3_28.
+d62-70993	70993	35038	Generated lookahead jj_3R_Boost_700_3_44.
+d62-70994	70994	35020	Generated lookahead jj_3R_FieldName_344_3_9.
+d62-70995	70995	35010	Generated lookahead jj_3R_FieldRangeExpr_744_3_11.
+d62-70996	70996	35024	Generated lookahead jj_3R_FuzzyOp_717_3_45.
+d62-70997	70997	35030	Generated lookahead jj_3R_IntervalAfter_524_3_20.
+d62-70998	70998	35037	Generated lookahead jj_3R_IntervalAtLeast_418_3_12.
+d62-70999	70999	35035	Generated lookahead jj_3R_IntervalBefore_513_3_21.
+d62-71000	71000	35009	Generated lookahead jj_3R_IntervalContainedBy_557_3_25.
+d62-71001	71001	35019	Generated lookahead jj_3R_IntervalContaining_535_3_23.
+d62-71002	71002	35046	Generated lookahead jj_3R_IntervalExtend_595_3_31.
+d62-71003	71003	35072	Generated lookahead jj_3R_IntervalFuzzyTerm_666_3_32.
+d62-71004	71004	35017	Generated lookahead jj_3R_IntervalMaxGaps_442_3_14.
+d62-71005	71005	35028	Generated lookahead jj_3R_IntervalMaxWidth_430_3_13.
+d62-71006	71006	35016	Generated lookahead jj_3R_IntervalNonOverlapping_636_3_30.
+d62-71007	71007	35074	Generated lookahead jj_3R_IntervalNotContainedBy_568_3_26.
+d62-71008	71008	35014	Generated lookahead jj_3R_IntervalNotContaining_546_3_24.
+d62-71009	71009	35034	Generated lookahead jj_3R_IntervalNotWithin_611_3_28.
+d62-71010	71010	35061	Generated lookahead jj_3R_IntervalOr_489_3_18.
+d62-71011	71011	35071	Generated lookahead jj_3R_IntervalOrdered_477_3_15.
+d62-71012	71012	35021	Generated lookahead jj_3R_IntervalOverlapping_626_3_29.
+d62-71013	71013	35044	Generated lookahead jj_3R_IntervalPhrase_501_3_22.
+d62-71014	71014	35052	Generated lookahead jj_3R_IntervalText_685_5_33.
+d62-71015	71015	35051	Generated lookahead jj_3R_IntervalText_685_5_39.
+d62-71016	71016	35049	Generated lookahead jj_3R_IntervalText_686_5_40.
+d62-71017	71017	35008	Generated lookahead jj_3R_IntervalUnorderedNoOverlaps_465_3_17.
+d62-71018	71018	35013	Generated lookahead jj_3R_IntervalUnordered_454_3_16.
+d62-71019	71019	35011	Generated lookahead jj_3R_IntervalWildcard_647_3_19.
+d62-71020	71020	35068	Generated lookahead jj_3R_IntervalWithin_579_3_27.
+d62-71021	71021	35015	Generated lookahead jj_3R_QuotedTerm_829_3_43.
+d62-71022	71022	35012	Generated lookahead jj_3R_QuotedTerm_834_5_47.
+d62-71023	71023	35073	Generated lookahead jj_3R_TermRangeExpr_855_3_42.
+d62-71024	71024	35070	Generated lookahead jj_3R_TermRangeExpr_856_6_46.
+d62-71025	71025	35036	Generated lookahead jj_3R_Term_798_3_10.
+d62-71026	71026	35033	Generated lookahead jj_3R_Term_799_8_34.
+d62-71027	71027	35029	Generated lookahead jj_3R_Term_804_8_35.
+d62-71028	71028	35022	Generated lookahead jj_3R_Term_806_10_41.
+d62-71029	71029	35026	Generated lookahead jj_3R_Term_807_8_36.
+d62-71030	71030	35023	Generated lookahead jj_3R_Term_808_8_37.
+d62-71031	71031	35025	Generated lookahead jj_3R_Term_810_5_38.
+d62-71094	71094-71096	34933-34935,34939	Convert lexical, syntax and action errors.
+d62-71097	71097-71098	34931-34932	Unicode escapes and hexadecimal decoding.
+d62-71099	71099-71100	34940-34941	Numeric token conversion.
+d62-71101	71101	34971-34973,34978	Quoted image slicing.
+d62-71102	71102	34938-34939,35077,35079	Parser construction.
+d62-71103	71103-71106,71108-71110	35081,35085-35086,35088	Token access, consumption and mismatch.
+d62-71107	71107	34980-35007	Lookahead dispatch.
+d62-71111	71111-71113	34942-34943	Entry and clause starters.
+d62-71114	71114-71116	34944-34946	Disjunction, conjunction and modifiers.
+d62-71117	71117-71119	34947-34949	Fielded clauses and grouping.
+d62-71120	71120-71122	34950-34951	Interval entry and alternatives.
+d62-71123	71123	34952	Minimum occurrence list.
+d62-71124	71124	34953-34954	Width and gap limits.
+d62-71125	71125	34955,34957-34959	List operators and phrase.
+d62-71126	71126	34956,34960-34965,34969-34970	Binary interval predicates.
+d62-71127	71127-71128	34966-34968	Distance and extension.
+d62-71129	71129-71132	34971-34973	Word arguments, wildcard, fuzzy and text.
+d62-71133	71133-71134	34974-34975	Boost and fuzzy suffix.
+d62-71135	71135-71139	34976-34979	Comparison, terms and bounded ranges.
+d62-71140	71140-71142		Lookahead probes.
+d62-71213	71213-71215	35123-35125	Character class vectors.
+d62-71216	71216-71218	35134-35135	Lexer state access and initialization.
+d62-71219	71219-71233	35101-35115	Function state literal and nondeterministic transitions.
+d62-71234	71234-71239	35116-35121	Range state transitions.
+d62-71240	71240-71245	35094-35095,35097-35100	Default state transitions.
+d62-71246	71246-71250	35126,35139	Lexical state dispatch, images and token iteration.
+d62-71251	71251-71252	34277,35148,35347	Lexical failure wrappers.
+d62-71253	71253-71254	34096,34106-34108	UTF16 stream construction and reads vs refill.
+d62-71255	71255-71259	34097,34099,34101-34103,34109-34111,34114,34116	Token mark, backup, image and columns.
+d62-71260	71260	34138,34276,34937,35147,35267,35346	Error character escapes.
+d62-71261	71261	34277,35148,35347	Lexical error text.
+d62-71262	71262	34255,35126,35325	Token manager interface.
+d62-71263	71263	34164,34166,35077,35079,35299,35301	Parser runtime initialization.
+d62-71264	71264-71266,71272	34172-34173,35085-35086,35307-35308	Lazy token links and indexed peek.
+d62-71267	71267-71270	34168,34175,35081,35088,35303,35310	Consume and record mismatch positions.
+d62-71271	71271	34170,35083,35305	Scan token and stop condition.
+d62-71273	71273-71274	34151-34153,34180,34980-35007,35093,35296,35315	Speculative lookahead and saved calls.
+d62-71275	71275-71277	34174-34175,34179,35087-35088,35092,35309-35310,35314	Error sequences and rescan.
+d62-71278	71278	34137,34936,35266	Expected tokens formatting.
+d62-71279	71279-71281	34107,34263-34264,34266,35134-35135,35137,35333-35334,35336	Scanner setup, rounds and input.
+d62-71282	71282-71286	34259-34262,35130-35133,35329-35332	NFA state insertion and duplicate suppression.
+d62-71287	71287-71291	34239,34242,35096,35115,35318,35320	Accept positions, state cursor and rounds.
+d62-71292	71292	34251,35122,35323	Token image and coordinates.
+d62-71293	71293-71298	34255,35126,35325	Shared loop, lexical state selection and failure path.
+d62-71299	71299	20828,34199-34200	Rewrite strategy attachment.
+d62-71300	71300-71301		Clause conversion for execution.
+d62-71302	71302	21082-21083	Query string dispatch.
+d62-71303	71303-71305	20828,21082	Class and rewrite diagnostics.
+d62-71306	71306	21064-21065	Point range rendering.
+d62-71307	71307-71308	33893	Span tree rendering including near.
+d62-71309	71309-71310	19293	Occurrence prefixes and ordered Boolean output.
+d62-71311	71311-71312	21082	Field and byte formatting.
+d62-79372	79372-79375	34185	Older minimal parser entry points.
+d62-79376	79376-79378,79392	34118-34119,34122,34130	Multi-field expansion and boosts.
+d62-79379	79379-79381	34211-34212	Analysis and empty clauses.
+d62-79382	79382-79390	34144-34147,34210	Cursor and Boolean grammar.
+d62-79391	79391,79393-79398	34148-34149,34233	Grouping, suffixes and atoms.
+d62-79399	79399-79402	34148-34149,34215	Range syntax and fields.
+d62-79403	79403-79406	34225-34226,34232	Phrases, regular expressions and normalization.
+d62-79407	79407-79410	34234-34235	Escapes and character boundaries.
+d63-71642	71642		Shared lock recovery.
+d63-71643	71643-71649	35584-35586	Time bases, thread label and message prefix.
+d63-71650	71650	35590	Size units.
+d63-71651	71651-71655	35579,35581-35582,35587	Node state, identity and directory.
+d63-71656	71656	35586	Instance messages.
+d63-71657	71657-71658	35592-35593	File verbosity.
+d63-71659	71659-71662	35591	Metadata cache, header, footer and checksum.
+d63-71663	71663		Node core access.
+d63-71664	71664-71667		Node logging and metadata fixtures.
+d63-71741	71741		Manager lock recovery.
+d63-71742	71742	35648	Reopen at incoming infos.
+d63-71743	71743	35642	First reader and manager.
+d63-71744	71744-71745	35646-35647	Infos snapshot and generation transfer, rollback on reopen error.
+d63-71746	71746-71747	35623,35647	Commit reservation and version-conditional bookkeeping.
+d63-71748	71748-71749	35644-35645	Arc acquisition and release.
+d63-71750	71750	35649-35651	Manager close vs reader close accounting, listener counterpart unresolved.
+d63-71751	71751-71752	35642,35647	Segment filename and initialization diagnostics.
+d63-71753	71753-71754	35578	File metadata display and debug.
+d63-71755	71755-71756	35577	Copy state display and debug.
+d63-71757	71757		Formatting fixture.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
