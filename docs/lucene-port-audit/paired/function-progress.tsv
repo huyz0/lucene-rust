@@ -48,7 +48,7 @@ highlighter	harness	0	0	164	0	164	0	0	0	0	0	0	0	0	0	0	164
 highlighter	port	249	28	1686	1560	126	0	94	5	2	8	15	4	0	4	126	0
 index	extension	0	0	697	0	697	0	0	0	0	0	0	0	0	0	0	697
 index	harness	4	4	1986	12	1974	12	0	0	0	4	0	0	0	0	0	1974
-index	port	1262	196	7340	5648	1692	4658	876	47	47	34	17	16	1	10	1692	0
+index	port	1262	196	7340	5648	1692	4658	881	47	47	34	17	16	1	10	1692	0
 inference	harness	0	0	62	0	62	0	0	0	0	0	0	0	0	0	0	62
 inference	integration	0	0	230	0	230	0	0	0	0	0	0	0	0	0	0	230
 join	harness	0	0	55	0	55	0	0	0	0	0	0	0	0	0	0	55
@@ -82,7 +82,7 @@ search	unresolved	190	18	621	621	0	621	0	13	5	4	7	20	0	15	0	0
 spatial-extras	harness	0	0	51	0	51	0	0	0	0	0	0	0	0	0	0	51
 spatial-extras	port	389	36	1682	1542	140	0	106	15	5	2	29	3	0	16	140	0
 spatial3d	harness	0	0	30	0	30	0	0	0	0	0	0	0	0	0	0	30
-spatial3d	port	0	0	2388	64	2324	0	20	0	0	0	0	0	0	0	1243	1081
+spatial3d	port	517	24	2388	2204	184	29	136	4	0	7	17	1	0	6	184	0
 spatial4j	harness	0	0	21	0	21	0	0	0	0	0	0	0	0	0	0	21
 spatial4j	unresolved	0	0	448	0	448	0	0	0	0	0	0	0	0	0	0	448
 sql	integration	0	0	362	0	362	0	0	0	0	0	0	0	0	0	0	362

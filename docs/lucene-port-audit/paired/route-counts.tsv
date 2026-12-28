@@ -82,7 +82,7 @@ search	unresolved	621	0	0	0	0	621	0	0	0	0
 spatial-extras	harness	0	0	0	0	51	0	0	0	0	0
 spatial-extras	port	1542	0	0	0	140	0	0	0	0	0
 spatial3d	harness	0	0	0	0	30	0	0	0	0	0
-spatial3d	port	64	0	0	54	2270	0	0	0	29	0
+spatial3d	port	2204	1	0	8	175	29	0	0	0	0
 spatial4j	harness	0	0	0	0	21	0	0	0	0	0
 spatial4j	unresolved	0	0	0	0	448	0	0	0	0	0
 sql	integration	0	0	0	0	362	0	0	0	0	0
@@ -95,7 +95,7 @@ test-framework	harness	68	34	0	117	8107	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
-util	port	341	160	0	740	1828	0	85	0	506	152
+util	port	341	162	0	738	1828	0	87	0	504	152
 vector-search	extension	0	0	0	2	1035	0	0	0	2	0
 vector-search	harness	0	0	0	283	181	0	0	0	283	4
 vector-search	port	133	709	0	600	134	111	692	0	384	12

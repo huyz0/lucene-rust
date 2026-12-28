@@ -589,6 +589,7 @@ R21eb5d0f4f			d46-64031,d46-64033,d46-64039,d46-64042,d46-64043,d46-64044,d46-64
 Rfae42c85a0			a47-dv-custom,a47-dv-index,a47-dv-presets,a47-keyword-new,a47-keyword-set,a47-keyword-view,a47-test-dv
 R6ef7300497			d46-64074,d46-64077,d46-64080,d46-64082,d46-64085,d46-64086
 Ra33e064fa4			b47-geo-dv,b47-geo-dv-type,b47-geo-error,b47-geo-halves,b47-geo-pack,b47-geo-point,b47-geo-point-get,b47-geo-point-type,b47-geo-tests,b47-geo-xy,b47-geo-xy-dv,b47-geo-xy-get
+R83a19ee76d			d66-64126,d66-64127,d66-64128,d66-64133,d66-64137,d66-64138,d66-64142,d66-64145,d66-64147,d66-64148,d66-64153
 Rb4afbcdb37			docidx-add,docidx-add-term,docidx-add-vector,docidx-block,docidx-buffer,docidx-columns,docidx-detach,docidx-dimension,docidx-dv,docidx-empty,docidx-error,docidx-invert-state,docidx-invert-term,docidx-process,docidx-register,docidx-register-block,docidx-schema,docidx-single-readback,docidx-string,docidx-test,docidx-test-detach,docidx-token-stream,docidx-unindexed,docidx-update,docidx-vector-flags
 Rcb02d51b94			d46-64202,d46-64205,d46-64207,d46-64209,d46-64211,d46-64216
 R162a21f8ef			d46-64220,d46-64223,d46-64225,d46-64229
@@ -935,6 +936,51 @@ R78b0a19e80			c65-all-intersect,c65-buffer,c65-collect,c65-contains,c65-contains
 Rc2ac7a3787			d65-83261,d65-83262,d65-83264,d65-83267,d65-83268,d65-83270,d65-83271,d65-83272
 R0636387532			c65-area,c65-area-info,c65-build-cache,c65-cache,c65-cache-info,c65-default,c65-distance,c65-distance-info,c65-matcher,c65-nearest,c65-nearest-info,c65-predicate,c65-provider,c65-provider-text,c65-recip,c65-recip-info,c65-shape,c65-shape-source,c65-shapes
 R37094c30a3			d65-83353,d65-83354,d65-83355,d65-83358,d65-83360,d65-83363,d65-83366,d65-83367,d65-83371
+R64c1602d71			c66-bounded,c66-bounds-axes,c66-bounds-cast,c66-bounds-limits,c66-bounds-planes
+R7cd579383f			c66-aggregate,c66-arc-range,c66-dist-plane,c66-dist-points,c66-dist-xyz,c66-distance-points,c66-reverse
+R686a0de9c2			c66-either
+Rcaa1bb314a			d66-83400,d66-83403
+R9ad7b552a7			a66-area-lat,a66-area-xyz
+Rd2a1f3c5f9			a66-bbox,a66-bounds,a66-equal,a66-pole
+R3aef407000			b66-circle-factory
+Ra4cafe8c5b			b66-adjoin,b66-complex-bounds,b66-complex-build,b66-complex-cut,b66-complex-edge,b66-complex-id,b66-complex-io,b66-complex-member,b66-complex-tests,b66-complex-tree,b66-dual,b66-full,b66-linear,b66-sector,b66-seen,b66-strategy,b66-traverse,b66-visitor
+R3546835fa8			b66-member
+Rd9e6659adf			b66-polygon-bounds,b66-polygon-build,b66-polygon-debug,b66-polygon-id,b66-polygon-intersect,b66-polygon-io,b66-polygon-planes,b66-polygon-test
+R435f8d049f			a66-degeneratehorizontalline-bounds,a66-degeneratehorizontalline-build,a66-degeneratehorizontalline-center,a66-degeneratehorizontalline-code,a66-degeneratehorizontalline-distance,a66-degeneratehorizontalline-edge,a66-degeneratehorizontalline-expand,a66-degeneratehorizontalline-identity,a66-degeneratehorizontalline-io,a66-degeneratehorizontalline-plane,a66-degeneratehorizontalline-relation,a66-degeneratehorizontalline-shape,a66-degeneratehorizontalline-within,a66-hcheck,a66-hcommon,a66-hexpand,a66-line-rel,a66-widedegeneratehorizontalline-bounds,a66-widedegeneratehorizontalline-build,a66-widedegeneratehorizontalline-center,a66-widedegeneratehorizontalline-code,a66-widedegeneratehorizontalline-distance,a66-widedegeneratehorizontalline-edge,a66-widedegeneratehorizontalline-expand,a66-widedegeneratehorizontalline-identity,a66-widedegeneratehorizontalline-io,a66-widedegeneratehorizontalline-plane,a66-widedegeneratehorizontalline-relation,a66-widedegeneratehorizontalline-shape,a66-widedegeneratehorizontalline-within
+Ra4850ade39			b66-thin-build,b66-thin-dist,b66-thin-edge,b66-thin-end,b66-thin-id,b66-thin-io,b66-thin-query,b66-thin-segment,b66-thin-test,b66-thin-wrap
+R518554d6b4			d66-83578,d66-83580,d66-83581,d66-83583,d66-83585,d66-83588,d66-83590,d66-83592,d66-83594,d66-83597
+R4ff4c03d90			a66-degeneratelatitudezone-bounds,a66-degeneratelatitudezone-build,a66-degeneratelatitudezone-center,a66-degeneratelatitudezone-code,a66-degeneratelatitudezone-distance,a66-degeneratelatitudezone-edge,a66-degeneratelatitudezone-expand,a66-degeneratelatitudezone-identity,a66-degeneratelatitudezone-io,a66-degeneratelatitudezone-plane,a66-degeneratelatitudezone-relation,a66-degeneratelatitudezone-shape,a66-degeneratelatitudezone-within,a66-degeneratelongitudeslice-bounds,a66-degeneratelongitudeslice-build,a66-degeneratelongitudeslice-center,a66-degeneratelongitudeslice-code,a66-degeneratelongitudeslice-distance,a66-degeneratelongitudeslice-edge,a66-degeneratelongitudeslice-expand,a66-degeneratelongitudeslice-identity,a66-degeneratelongitudeslice-io,a66-degeneratelongitudeslice-plane,a66-degeneratelongitudeslice-relation,a66-degeneratelongitudeslice-shape,a66-degeneratelongitudeslice-within,a66-degenerateverticalline-bounds,a66-degenerateverticalline-build,a66-degenerateverticalline-center,a66-degenerateverticalline-code,a66-degenerateverticalline-distance,a66-degenerateverticalline-edge,a66-degenerateverticalline-expand,a66-degenerateverticalline-identity,a66-degenerateverticalline-io,a66-degenerateverticalline-plane,a66-degenerateverticalline-relation,a66-degenerateverticalline-shape,a66-degenerateverticalline-within
+Rde6abea13b			b66-exact-build,b66-exact-distance,b66-exact-id,b66-exact-io,b66-exact-parameters,b66-exact-test
+Ra56843516e			a66-latitudezone-bounds,a66-latitudezone-build,a66-latitudezone-center,a66-latitudezone-code,a66-latitudezone-distance,a66-latitudezone-edge,a66-latitudezone-expand,a66-latitudezone-identity,a66-latitudezone-io,a66-latitudezone-plane,a66-latitudezone-shape,a66-latitudezone-within,a66-meridian,a66-northlatitudezone-bounds,a66-northlatitudezone-build,a66-northlatitudezone-center,a66-northlatitudezone-code,a66-northlatitudezone-distance,a66-northlatitudezone-edge,a66-northlatitudezone-expand,a66-northlatitudezone-identity,a66-northlatitudezone-io,a66-northlatitudezone-plane,a66-northlatitudezone-shape,a66-northlatitudezone-within,a66-southlatitudezone-bounds,a66-southlatitudezone-build,a66-southlatitudezone-center,a66-southlatitudezone-code,a66-southlatitudezone-distance,a66-southlatitudezone-edge,a66-southlatitudezone-expand,a66-southlatitudezone-identity,a66-southlatitudezone-io,a66-southlatitudezone-plane,a66-southlatitudezone-shape,a66-southlatitudezone-within
+R5e4c7ee8c1			a66-longitudeslice-bounds,a66-longitudeslice-build,a66-longitudeslice-center,a66-longitudeslice-code,a66-longitudeslice-distance,a66-longitudeslice-edge,a66-longitudeslice-expand,a66-longitudeslice-identity,a66-longitudeslice-io,a66-longitudeslice-plane,a66-longitudeslice-shape,a66-longitudeslice-within,a66-slice-check,a66-slice-expand,a66-slice-radius,a66-widelongitudeslice-bounds,a66-widelongitudeslice-build,a66-widelongitudeslice-center,a66-widelongitudeslice-code,a66-widelongitudeslice-distance,a66-widelongitudeslice-edge,a66-widelongitudeslice-expand,a66-widelongitudeslice-identity,a66-widelongitudeslice-io,a66-widelongitudeslice-plane,a66-widelongitudeslice-shape,a66-widelongitudeslice-within
+R17ae292a1b			a66-northrectangle-bounds,a66-northrectangle-build,a66-northrectangle-center,a66-northrectangle-code,a66-northrectangle-distance,a66-northrectangle-edge,a66-northrectangle-expand,a66-northrectangle-identity,a66-northrectangle-io,a66-northrectangle-plane,a66-northrectangle-shape,a66-northrectangle-within
+Rc2e0b93a09			b66-path-factory
+Rd2ff37c8ad			c66-lazy-point,c66-point-access,c66-point-arc,c66-point-binary,c66-point-code,c66-point-display,c66-point-id,c66-point-init,c66-point-normalize,c66-point-same,c66-point-trig,c66-point-vector
+R39e27d6322			b66-buffer,b66-center,b66-decompose,b66-description,b66-edit,b66-emit,b66-explicit,b66-factory,b66-failure,b66-filter,b66-flags,b66-generate,b66-iter,b66-large,b66-pole,b66-tile
+Radc3996d9a			a66-rectangle-bounds,a66-rectangle-build,a66-rectangle-center,a66-rectangle-code,a66-rectangle-distance,a66-rectangle-edge,a66-rectangle-expand,a66-rectangle-identity,a66-rectangle-io,a66-rectangle-plane,a66-rectangle-shape,a66-rectangle-within
+R5d2d0b3710			b66-point,b66-s2,b66-s2-distance,b66-s2-edge,b66-s2-factory,b66-s2-id,b66-s2-io
+R6e448c7325			a66-southrectangle-bounds,a66-southrectangle-build,a66-southrectangle-center,a66-southrectangle-code,a66-southrectangle-distance,a66-southrectangle-edge,a66-southrectangle-expand,a66-southrectangle-identity,a66-southrectangle-io,a66-southrectangle-plane,a66-southrectangle-shape,a66-southrectangle-within
+Rb5643bc445			b66-standard-build,b66-standard-distance,b66-standard-id,b66-standard-io,b66-standard-parameters,b66-standard-test
+Rc331b124fc			b66-cache,b66-cap-distance,b66-cap-edge,b66-cap-test,b66-caps,b66-component,b66-component-dist,b66-component-edge,b66-membership,b66-node-bounds,b66-path,b66-path-dist,b66-path-id,b66-path-io,b66-path-test,b66-projection,b66-prune,b66-segment,b66-segment-distance,b66-segment-edge,b66-tree
+R8a877d5067			a66-widenorthrectangle-bounds,a66-widenorthrectangle-build,a66-widenorthrectangle-center,a66-widenorthrectangle-code,a66-widenorthrectangle-distance,a66-widenorthrectangle-edge,a66-widenorthrectangle-expand,a66-widenorthrectangle-identity,a66-widenorthrectangle-io,a66-widenorthrectangle-plane,a66-widenorthrectangle-shape,a66-widenorthrectangle-within
+Rc15a41e784			a66-widerectangle-bounds,a66-widerectangle-build,a66-widerectangle-center,a66-widerectangle-code,a66-widerectangle-distance,a66-widerectangle-edge,a66-widerectangle-expand,a66-widerectangle-identity,a66-widerectangle-io,a66-widerectangle-plane,a66-widerectangle-shape,a66-widerectangle-within
+R67f51f0acc			a66-widesouthrectangle-bounds,a66-widesouthrectangle-build,a66-widesouthrectangle-center,a66-widesouthrectangle-code,a66-widesouthrectangle-distance,a66-widesouthrectangle-edge,a66-widesouthrectangle-expand,a66-widesouthrectangle-identity,a66-widesouthrectangle-io,a66-widesouthrectangle-plane,a66-widesouthrectangle-shape,a66-widesouthrectangle-within
+R4869817d1d			a66-world-bounds,a66-world-build,a66-world-center,a66-world-code,a66-world-distance,a66-world-edge,a66-world-expand,a66-world-identity,a66-world-io,a66-world-plane,a66-world-relation,a66-world-shape,a66-world-within
+Rc2dd85795e			d66-84061,d66-84069,d66-84077,d66-84081
+Ra070be4d40			c66-angular-get,c66-angular-init,c66-angular-limit,c66-angular-plane,c66-angular-point,c66-angular-widen
+R3fdc018c0a			d66-84106,d66-84107,d66-84108
+R5bd9416d33			c66-meets,c66-membership
+R87a69f2af2			c66-arc-points,c66-coplanar,c66-crossing,c66-evaluate,c66-identical,c66-interpolate,c66-intersection,c66-intersects,c66-line,c66-line-bounds,c66-normal-axis,c66-normalize,c66-perpendicular,c66-plane-arc,c66-plane-axes,c66-plane-create,c66-plane-display,c66-plane-hash,c66-plane-linear,c66-plane-normal,c66-plane-offset,c66-plane-vector,c66-record-latlon,c66-record-point,c66-record-xyz,c66-sample
+Rf9093e0aa4			c66-bearing,c66-codec-axis,c66-decode,c66-encode,c66-encoder,c66-encoder-access,c66-geodesic,c66-planet-extrema,c66-planet-id,c66-planet-init,c66-planet-io,c66-planet-presets,c66-planet-project,c66-planet-quantize,c66-planet-surface,c66-round
+Rcae503fc0e			d66-84223
+Rb47ce1761c			d66-84224,d66-84225,d66-84229,d66-84233,d66-84237,d66-84241,d66-84244,d66-84245
+R3faddc2800			d66-84246,d66-84249,d66-84250,d66-84252,d66-84256,d66-84257,d66-84263,d66-84265,d66-84267,d66-84270,d66-84273,d66-84274,d66-84276,d66-84277,d66-84280
+R065c6eb817			c66-opposite,c66-side,c66-sided-axis,c66-sided-id,c66-sided-membership,c66-sided-normal,c66-sided-perp,c66-sided-plane,c66-sided-points,c66-sided-vector
+R3252cf491c			d66-84305,d66-84307,d66-84309,d66-84312,d66-84320,d66-84324,d66-84325,d66-84327
+R04942b8d1c			d66-84352,d66-84353
+R5a5ae270e3			c66-rotate,c66-translate,c66-vector-bounds,c66-vector-create,c66-vector-display,c66-vector-identity,c66-vector-linear,c66-vector-norm,c66-vector-normal,c66-vector-perpendicular,c66-vector-products,c66-vector-radius
+Reea9df74a7			c66-axis-values,c66-box-cast,c66-box-full,c66-box-membership,c66-box-plane,c66-box-text,c66-overlaps,c66-widen,c66-xyz-init,c66-xyz-limit
+Rd44491eb12			a66-solid-bounds,a66-solid-corners,a66-solid-count,a66-solid-double,a66-solid-edge,a66-solid-face,a66-solid-factory,a66-solid-glue,a66-solid-member,a66-solid-notable,a66-solid-point,a66-solid-point-count,a66-solid-point-member,a66-solid-point-rel,a66-solid-read,a66-solid-rel,a66-solid-standard,a66-solid-standard-rel,a66-solid-x,a66-solid-x-member,a66-solid-x-rel,a66-solid-y,a66-solid-y-member,a66-solid-y-rel,a66-solid-z,a66-solid-z-member,a66-solid-z-rel
 R8945955596			b65-calendar,b65-date,b65-date-base,b65-date-count,b65-date-delegate,b65-date-name,b65-date-parse,b65-date-shape,b65-date-text,b65-date-type,b65-date-unit,b65-integer,b65-precision
 Ra6e8220bf7			a65-geo-any,a65-geo-build,a65-geo-child,a65-geo-core,a65-geo-distance,a65-geo-grid,a65-geo-path,a65-geo-point,a65-geo-read,a65-geo-root,a65-geo-shape,a65-geo-show
 Rd86973a0d8			b65-calendar-debug,b65-calendar-tests,b65-chronology,b65-cutover,b65-fields,b65-limits,b65-millis
@@ -2199,7 +2245,7 @@ J3908411943	15688-15689		ix31-upgrader-init,ix31-upgrader-run
 Jf039e117d5	15697-15708,15710-15711,15714,15724-15725,15727,15729,15734,15747,15756,15763-15764,15785,15789-15791,15795-15801,15804-15805,15810-15812,15815,15829,15833-15840,15842,15844,15857-15866,15871-15875,15877-15878,15886-15888,15890,15893,15897-15899,15906-15908,15910-15931		a47-batch-write,cw-abandon,cw-add,cw-barrier,cw-capacity,cw-clear,cw-commit,cw-config,cw-cut,cw-deletes,cw-dirty,cw-dv,cw-full-flush,cw-init,cw-live,cw-merge-exec,cw-merge-pause,cw-merge-stop,cw-metrics,cw-next,cw-plan,cw-publication,cw-reader,cw-rollback,cw-schema,cw-soft,cw-targeted,del33-open,del33-select,delp-holds,delp-policy,delp-sync,docidx-add,docidx-register-block,docidx-update,dr-append-live,dr-lean,exp-add,exp-buffer,exp-register,exp-reset,exp-soft-update,exp-trusted,exp-vector-add,fu-current-infos,fu-type,import33-copy,import33-file,import33-filter,import33-merge,import33-remap,import33-validate,iw-adds,iw-analysis,iw-apply-updates,iw-capacity,iw-commit,iw-commit-data,iw-delete-all,iw-delete-api,iw-delete-tickets,iw-deletion-policy,iw-field-lookup,iw-flush,iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-merge-execute,iw-merge-lifecycle,iw-merge-publish,iw-merge-run,iw-merge-selection,iw-merge-sizing,iw-names,iw-open,iw-pins,iw-postings,iw-ram,iw-reader-state,iw-retention,iw-rollback,iw-segment-build,iw-segment-publication,iw-soft-count,iw-soft-updates,iw-sort-schema,iw-source-updates,iw-update-api,iw-update-schema,iw-writer-config,ix31-nrt-open,ix31-plug-compound,ix31-plug-context,ix31-plug-fold,ix31-plug-force,ix31-plug-full,ix31-plug-schedule,life33-admission,life33-close,life33-flush,life33-merge,life33-warmer,mread-finalize,mread-hooks,mread-orchestration,mread-settings,mread-sort-check,mread-source,mrg-diagnostics,mrg-entry,mrg-reorder,ms-merge-request,ms-pending,mwrite-order,mwrite-segment,nrtpin-current,nrtpin-flush,nrtpin-hold,nrtpin-live,nrtpin-source,nrtpin-state,nrtpin-version,ph38-text-publish,rd33-merge-prepare,sgw-compound,si-diagnostics,soft33-count,try-delete,try-dv,try-live-write,try-location,try-pending,update33-replace
 J41053cc8b2	15932,15940-15941,15948,15951-15956,15959,15961-15962,15972,15974		cw-assist-setting,dr-ordering,exp-parent-config,iw-analysis,iw-codec-config,iw-deletion-policy,iw-merge-config,iw-merge-events,iw-norms,iw-open,iw-ram,iw-sort-schema,iw-update-schema,iw-writer-config,ix31-plug-config,ix31-plug-wait,life33-close,life33-warmer,ph38-text-open
 Jccb45681d0			iw-merge-events
-Jd16e532c62	15986-15987		a47-analysis,a47-field-api,a47-long-stream
+Jd16e532c62	15986-15987		a47-analysis,a47-field-api,a47-long-stream,d66-64138,d66-64148
 J267450a1be			a47-attrs,a47-dv-features,a47-features,a47-point-features,a47-vector-features
 J158eb43f68	16009,16022,16028,16057-16060,16064,16069-16072,16083		a47-analysis,a47-analyzed,a47-batch,a47-batch-rows,a47-batch-schema,a47-long-point,a47-row-order,a47-vector-order,check33-position,cw-ingest,doc33-estimate,docidx-add-term,docidx-block,docidx-columns,docidx-dimension,docidx-dv,docidx-invert-state,docidx-invert-term,docidx-process,docidx-register,docidx-register-block,docidx-schema,docidx-string,docidx-token-stream,docidx-unindexed,dv33-route,exp-add-options,exp-buffer,exp-flush,exp-lean,exp-memory,exp-parent-check,exp-parent-key,exp-parent-register,exp-postings,exp-stream-mode,exp-value-check,exp-vector-add,exp-vector-check,ic32-end,ic32-field-hash,ic32-invert,inv-position,inv-record,inv-state,iw-column-input,iw-dv-dispatch,iw-dv-schema,iw-fast-inversion,iw-norms,iw-point-flush,iw-point-pack,iw-postings,iw-postings-schema,iw-row-layout,iw-segment-build,iw-sort-flush,iw-sort-schema,iw-vector-input,norm33-installed,normsink-op,pf32-stored-ram,ph38-text-columns,ph38-text-norms,ph38-text-order,pp32-reset,pts33-open,sgw-flush,sgw-order,sgw-sorted,vec33-groups
 J79fac3a6a8			dp-last-n
@@ -3624,8 +3670,8 @@ J051473682f			c65-build-cache,c65-provider
 Jdd6fed8d7b	37684-37686		c65-matcher,c65-predicate,c65-shape-source
 Jf51ee7aec9	37695-37697		d65-83367,d65-83371
 J15388a6a2a	37700-37701,37709-37710,37714-37718		c65-bool-bits,c65-bool-build,c65-bool-collect,d65-83355,d65-83358,d65-83363,d65-83366
-J09d0a430b3	37762-37766,37768		b47-globe-outside,b47-globe-sort,c47-fields,c47-geo-key,c47-outside-key
-J66dffff686	37776-37779,37785-37787,37789		b47-globe-factories
+J09d0a430b3			b47-globe-outside,b47-globe-sort,c47-fields,c47-geo-key,c47-outside-key,d66-64142,d66-64145,d66-64147
+J66dffff686			b47-globe-factories,d66-64127,d66-64128,d66-64133,d66-64137
 J8e974084bd	37791-37792,37794		c47-column,c47-geo-bottom,c47-geo-field,c47-geo-key,c47-leaf,c47-source,c47-top
 J6e38b27fb6	37802-37803,37805		c47-column,c47-leaf,c47-outside-bottom,c47-outside-field,c47-outside-key,c47-source,c47-top
 J5503588d86	37814,37816-37817		c47-missing,c47-outside-field,c47-source
@@ -3633,6 +3679,100 @@ J8f5c4b73a2	37821,37823-37824		c47-geo-field,c47-missing,c47-source
 J9040466513			b47-globe-cell,b47-globe-error,b47-globe-large,b47-globe-polygon,b47-globe-simple,b47-globe-vertex
 J6e8cd0732a	37840		b47-globe-debug,b47-globe-identity,b47-globe-query,b47-globe-ram,b47-globe-score
 J613e90ca37	37848-37849		b47-globe-add,b47-globe-check,b47-globe-classify
+Jb065bfe941	37855		c66-arc-range,c66-dist-plane,c66-dist-points,c66-dist-xyz,c66-distance-points
+J1df20f0623	37863		d66-84246,d66-84252,d66-84256
+J71405db53f	37868,37870-37871,37874-37876		a66-solid-count,a66-solid-glue
+Je9dd913473			c66-bounded
+J70e9ffc297			c66-bounds-axes,c66-bounds-limits,c66-bounds-planes
+J781c5b063e			c66-aggregate,c66-arc-range,c66-dist-plane,c66-dist-points,c66-dist-xyz,c66-distance-points
+J6f6c931408			d66-84265
+J5e623724cc	37902		a66-area-lat,a66-area-xyz
+J46a34ae057			d66-84265
+Ja82adeb366			d66-84267
+J5cc4328807	37907		a66-bbox,a66-bounds,a66-equal,a66-pole
+J20eaf3e38d	37914		d66-84277,d66-84280
+J8e966f0901	37918		
+J6d59df3db7	37919		d66-84276
+Jb4cf0d4ce1	37921		
+J2c6ecbd2b5	37922-37927		
+J05683f700b	37928-37931		
+J122fb87398	37932,37934-37945		b66-member
+J1d36ec50b9	37946-37947		b66-exact-distance,b66-standard-distance,d66-84270,d66-84273
+J6ea2d3780a	37956-37957		d66-84263
+J74df01c9a1	37961		
+J62cb9915f3	37962		
+J062183a9db	37963		
+J02d7326c0e			
+J295f612355			
+Jf7cf12212c	37964		b66-circle-factory
+J81b306bff0	37984-37985		b66-adjoin,b66-complex-bounds,b66-complex-build,b66-complex-cut,b66-complex-edge,b66-complex-id,b66-complex-io,b66-complex-member,b66-complex-tree,b66-dual,b66-full,b66-linear,b66-sector,b66-seen,b66-strategy,b66-traverse,b66-visitor
+Ja94b08ac0b	38036-38039		
+Jceb602c267	38040-38043		
+J24a8cb4577	38044-38047		
+Jc392a12232	38052-38054,38063		b66-polygon-bounds,b66-polygon-build,b66-polygon-id,b66-polygon-intersect,b66-polygon-io,b66-polygon-planes,b66-polygon-test
+J0ea2fd1878	38075-38077,38086		b66-polygon-bounds,b66-polygon-build,b66-polygon-id,b66-polygon-intersect,b66-polygon-io,b66-polygon-planes,b66-polygon-test
+J6f89a8ad04			a66-degeneratehorizontalline-bounds,a66-degeneratehorizontalline-build,a66-degeneratehorizontalline-center,a66-degeneratehorizontalline-distance,a66-degeneratehorizontalline-edge,a66-degeneratehorizontalline-expand,a66-degeneratehorizontalline-identity,a66-degeneratehorizontalline-io,a66-degeneratehorizontalline-plane,a66-degeneratehorizontalline-relation,a66-degeneratehorizontalline-shape,a66-degeneratehorizontalline-within,a66-hcheck,a66-hcommon,a66-hexpand,a66-line-rel
+J632834b9fe			a66-degeneratelatitudezone-bounds,a66-degeneratelatitudezone-build,a66-degeneratelatitudezone-center,a66-degeneratelatitudezone-distance,a66-degeneratelatitudezone-edge,a66-degeneratelatitudezone-expand,a66-degeneratelatitudezone-identity,a66-degeneratelatitudezone-io,a66-degeneratelatitudezone-plane,a66-degeneratelatitudezone-relation,a66-degeneratelatitudezone-shape,a66-degeneratelatitudezone-within,a66-line-rel
+Jfcd6480765			a66-degeneratelongitudeslice-bounds,a66-degeneratelongitudeslice-build,a66-degeneratelongitudeslice-center,a66-degeneratelongitudeslice-distance,a66-degeneratelongitudeslice-edge,a66-degeneratelongitudeslice-expand,a66-degeneratelongitudeslice-identity,a66-degeneratelongitudeslice-io,a66-degeneratelongitudeslice-plane,a66-degeneratelongitudeslice-relation,a66-degeneratelongitudeslice-shape,a66-degeneratelongitudeslice-within,a66-line-rel
+J5711fa3bf2	38144,38173-38175,38187		b66-projection,b66-thin-build,b66-thin-dist,b66-thin-edge,b66-thin-end,b66-thin-id,b66-thin-io,b66-thin-query,b66-thin-segment,b66-thin-test,b66-thin-wrap
+J499a860b9c			d66-83578,d66-83580,d66-83583,d66-83585,d66-83588,d66-83590,d66-83592,d66-83594,d66-83597
+J8e1eb12cd9			a66-degenerateverticalline-bounds,a66-degenerateverticalline-build,a66-degenerateverticalline-center,a66-degenerateverticalline-distance,a66-degenerateverticalline-edge,a66-degenerateverticalline-expand,a66-degenerateverticalline-identity,a66-degenerateverticalline-io,a66-degenerateverticalline-plane,a66-degenerateverticalline-relation,a66-degenerateverticalline-shape,a66-degenerateverticalline-within,a66-line-rel
+J6023978f11			d66-84270
+Jf5c743c9eb			d66-84273
+Ja887526a86	38245,38247		b66-exact-build,b66-exact-distance,b66-exact-id,b66-exact-io,b66-exact-parameters,b66-exact-test
+J802a6c99f7			a66-latitudezone-bounds,a66-latitudezone-build,a66-latitudezone-center,a66-latitudezone-distance,a66-latitudezone-edge,a66-latitudezone-expand,a66-latitudezone-identity,a66-latitudezone-io,a66-latitudezone-plane,a66-latitudezone-shape,a66-latitudezone-within,a66-meridian
+Jacd9695002			a66-longitudeslice-bounds,a66-longitudeslice-build,a66-longitudeslice-center,a66-longitudeslice-distance,a66-longitudeslice-edge,a66-longitudeslice-expand,a66-longitudeslice-identity,a66-longitudeslice-io,a66-longitudeslice-plane,a66-longitudeslice-shape,a66-longitudeslice-within,a66-slice-check,a66-slice-expand,a66-slice-radius
+J1712f6c0e0			
+Jc2007d447e			a66-meridian,a66-northlatitudezone-bounds,a66-northlatitudezone-build,a66-northlatitudezone-center,a66-northlatitudezone-distance,a66-northlatitudezone-edge,a66-northlatitudezone-expand,a66-northlatitudezone-identity,a66-northlatitudezone-io,a66-northlatitudezone-plane,a66-northlatitudezone-shape,a66-northlatitudezone-within
+J13d039800c			a66-northrectangle-bounds,a66-northrectangle-build,a66-northrectangle-center,a66-northrectangle-distance,a66-northrectangle-edge,a66-northrectangle-expand,a66-northrectangle-identity,a66-northrectangle-io,a66-northrectangle-plane,a66-northrectangle-shape,a66-northrectangle-within
+J70e3c001dd			d66-84263
+J2c3d5ef430			d66-84274
+Jea358d8c4c	38314		b66-path-factory
+J197cb80d56			c66-lazy-point,c66-point-access,c66-point-arc,c66-point-binary,c66-point-display,c66-point-init,c66-point-same,c66-point-trig,d66-83581
+Jd8329e9524			
+Ja6b0464a6d	38335		b66-point,d66-83578
+Jb9ee95a4b7			
+Jbeca171873	38337,38364-38365,38368-38369,38373,38379,38381		b66-buffer,b66-center,b66-decompose,b66-description,b66-edit,b66-emit,b66-explicit,b66-factory,b66-failure,b66-filter,b66-flags,b66-generate,b66-iter,b66-large,b66-pole,b66-tile
+J8505353490			a66-rectangle-bounds,a66-rectangle-build,a66-rectangle-center,a66-rectangle-distance,a66-rectangle-edge,a66-rectangle-expand,a66-rectangle-identity,a66-rectangle-io,a66-rectangle-plane,a66-rectangle-shape,a66-rectangle-within
+J6ae1abdcd3			b66-s2,b66-s2-distance,b66-s2-edge,b66-s2-id,b66-s2-io
+J6fb8196601	38412		b66-s2-factory
+Jf98e357249			d66-84250
+J6c9571f0f9			d66-84267
+Jfcefed9f6b			a66-meridian,a66-southlatitudezone-bounds,a66-southlatitudezone-build,a66-southlatitudezone-center,a66-southlatitudezone-distance,a66-southlatitudezone-edge,a66-southlatitudezone-expand,a66-southlatitudezone-identity,a66-southlatitudezone-io,a66-southlatitudezone-plane,a66-southlatitudezone-shape,a66-southlatitudezone-within
+J37faeb6def			a66-southrectangle-bounds,a66-southrectangle-build,a66-southrectangle-center,a66-southrectangle-distance,a66-southrectangle-edge,a66-southrectangle-expand,a66-southrectangle-identity,a66-southrectangle-io,a66-southrectangle-plane,a66-southrectangle-shape,a66-southrectangle-within
+J39fffd5d17			b66-standard-build,b66-standard-distance,b66-standard-id,b66-standard-io,b66-standard-parameters,b66-standard-test
+Je9c538dbfb	38467,38485,38488-38491,38494,38496,38505-38507,38510-38511,38513,38519,38528,38537-38539,38548,38558-38559,38570,38589		b66-cache,b66-cap-distance,b66-cap-edge,b66-cap-test,b66-caps,b66-component,b66-component-dist,b66-component-edge,b66-membership,b66-node-bounds,b66-path,b66-path-dist,b66-path-id,b66-path-io,b66-path-test,b66-projection,b66-prune,b66-segment,b66-segment-distance,b66-segment-edge,b66-tree
+J8545ded7f1	38610		a66-hcheck,a66-hcommon,a66-hexpand,a66-line-rel,a66-widedegeneratehorizontalline-bounds,a66-widedegeneratehorizontalline-build,a66-widedegeneratehorizontalline-center,a66-widedegeneratehorizontalline-distance,a66-widedegeneratehorizontalline-edge,a66-widedegeneratehorizontalline-expand,a66-widedegeneratehorizontalline-identity,a66-widedegeneratehorizontalline-io,a66-widedegeneratehorizontalline-plane,a66-widedegeneratehorizontalline-relation,a66-widedegeneratehorizontalline-shape,a66-widedegeneratehorizontalline-within,c66-either
+J1cf0638d49			a66-slice-check,a66-slice-expand,a66-slice-radius,a66-widelongitudeslice-bounds,a66-widelongitudeslice-build,a66-widelongitudeslice-center,a66-widelongitudeslice-distance,a66-widelongitudeslice-edge,a66-widelongitudeslice-expand,a66-widelongitudeslice-identity,a66-widelongitudeslice-io,a66-widelongitudeslice-plane,a66-widelongitudeslice-shape,a66-widelongitudeslice-within
+Jc69d955b1a	38642-38643		a66-widenorthrectangle-bounds,a66-widenorthrectangle-build,a66-widenorthrectangle-center,a66-widenorthrectangle-distance,a66-widenorthrectangle-edge,a66-widenorthrectangle-expand,a66-widenorthrectangle-identity,a66-widenorthrectangle-io,a66-widenorthrectangle-plane,a66-widenorthrectangle-shape,a66-widenorthrectangle-within,c66-either
+Je3571660ee	38660-38661		a66-widerectangle-bounds,a66-widerectangle-build,a66-widerectangle-center,a66-widerectangle-distance,a66-widerectangle-edge,a66-widerectangle-expand,a66-widerectangle-identity,a66-widerectangle-io,a66-widerectangle-plane,a66-widerectangle-shape,a66-widerectangle-within,c66-either
+J7c4c134478	38678-38679		a66-widesouthrectangle-bounds,a66-widesouthrectangle-build,a66-widesouthrectangle-center,a66-widesouthrectangle-distance,a66-widesouthrectangle-edge,a66-widesouthrectangle-expand,a66-widesouthrectangle-identity,a66-widesouthrectangle-io,a66-widesouthrectangle-plane,a66-widesouthrectangle-shape,a66-widesouthrectangle-within,c66-either
+J85123457dc			a66-world-bounds,a66-world-build,a66-world-center,a66-world-distance,a66-world-edge,a66-world-expand,a66-world-identity,a66-world-io,a66-world-plane,a66-world-relation,a66-world-shape,a66-world-within
+J87293251d7			c66-angular-get,c66-angular-init,c66-angular-limit,c66-angular-plane,c66-angular-point,c66-angular-widen
+Jf5ab94b6e5	38721		c66-arc-range,c66-dist-plane,c66-dist-points,c66-dist-xyz,c66-distance-points,c66-reverse
+Jf28b5239fc	38729		c66-aggregate,c66-arc-range,c66-dist-plane,c66-dist-points,c66-dist-xyz,c66-distance-points,c66-reverse
+J36a1e214ce			c66-membership
+Jedb71023a1	38741		c66-arc-range,c66-dist-plane,c66-dist-points,c66-dist-xyz,c66-distance-points,c66-reverse
+Ja19de74caf	38749		c66-aggregate,c66-arc-range,c66-dist-plane,c66-dist-points,c66-dist-xyz,c66-distance-points,c66-reverse
+J437276ae01	38815		c66-arc-points,c66-coplanar,c66-crossing,c66-evaluate,c66-identical,c66-interpolate,c66-intersection,c66-intersects,c66-line,c66-line-bounds,c66-meets,c66-normal-axis,c66-normalize,c66-perpendicular,c66-plane-arc,c66-plane-axes,c66-plane-create,c66-plane-display,c66-plane-hash,c66-plane-linear,c66-plane-normal,c66-plane-offset,c66-record-latlon,c66-record-point,c66-record-xyz,c66-sample
+J1dbe240bbd			c66-bearing,c66-codec-axis,c66-decode,c66-encode,c66-encoder,c66-encoder-access,c66-geodesic,c66-planet-extrema,c66-planet-id,c66-planet-init,c66-planet-io,c66-planet-presets,c66-planet-project,c66-planet-quantize,c66-planet-surface,c66-round
+Jd2b92b3317			d66-84246
+Jd7dfd3ed59			a66-degeneratehorizontalline-code,a66-degeneratelatitudezone-code,a66-degeneratelongitudeslice-code,a66-degenerateverticalline-code,a66-latitudezone-code,a66-longitudeslice-code,a66-northlatitudezone-code,a66-northrectangle-code,a66-rectangle-code,a66-southlatitudezone-code,a66-southrectangle-code,a66-widedegeneratehorizontalline-code,a66-widelongitudeslice-code,a66-widenorthrectangle-code,a66-widerectangle-code,a66-widesouthrectangle-code,a66-world-code,b66-complex-io,b66-exact-io,b66-path-io,b66-s2-io,b66-standard-io,b66-thin-io,c66-point-code,d66-83581,d66-84225,d66-84229,d66-84233,d66-84237,d66-84241,d66-84244,d66-84246,d66-84305,d66-84307,d66-84309,d66-84312,d66-84320,d66-84324,d66-84325,d66-84327
+J9521e8be21	38920		c66-opposite,c66-side,c66-sided-axis,c66-sided-id,c66-sided-membership,c66-sided-normal,c66-sided-perp,c66-sided-points,c66-sided-vector
+J3dfbe30a54			
+Jf5e214768e	38925,38929-38931		a66-solid-corners,a66-solid-double,a66-solid-edge,a66-solid-face,a66-solid-member,a66-solid-notable,a66-solid-point-count,a66-solid-read,a66-solid-rel,a66-solid-standard,a66-solid-standard-rel
+Jfe116ac592	38932		d66-84352
+Jd2bafe3ae8			c66-point-id,c66-point-normalize,c66-rotate,c66-translate,c66-vector-bounds,c66-vector-create,c66-vector-display,c66-vector-identity,c66-vector-linear,c66-vector-norm,c66-vector-normal,c66-vector-perpendicular,c66-vector-products,c66-vector-radius
+Jaf11548870			c66-axis-values,c66-box-full,c66-box-membership,c66-box-plane,c66-box-text,c66-overlaps,c66-widen,c66-xyz-init,c66-xyz-limit
+Jeb7f54d585			
+J9bb40b9faa	39005		a66-solid-bounds,a66-solid-factory
+J3fc42ce3a3	39010-39011,39014-39016		a66-solid-corners,a66-solid-double,a66-solid-face,a66-solid-glue,a66-solid-rel,a66-solid-z,a66-solid-z-member,a66-solid-z-rel
+Jed3b170ae4	39019-39020,39023-39025		a66-solid-corners,a66-solid-double,a66-solid-face,a66-solid-glue,a66-solid-rel,a66-solid-y,a66-solid-y-member,a66-solid-y-rel
+Jd8537a5a46	39026,39028-39030,39032-39034		a66-solid-double,a66-solid-rel
+J9df64e7788	39037-39038,39041-39043		a66-solid-corners,a66-solid-double,a66-solid-face,a66-solid-glue,a66-solid-rel,a66-solid-x,a66-solid-x-member,a66-solid-x-rel
+J977371a015	39044,39046-39048,39050-39052		a66-solid-double,a66-solid-rel
+J8c5cec5d5d	39053,39055-39057,39059-39061		a66-solid-double,a66-solid-rel
+J5797f0c813	39064-39065,39068-39070		a66-solid-double,a66-solid-point,a66-solid-point-member,a66-solid-point-rel
 J851fb4d8df	39128,39130-39132		aux38-fuzzy-distance
 J05d34510af	39426-39427		
 J23e05f6c91			pp-completion-name

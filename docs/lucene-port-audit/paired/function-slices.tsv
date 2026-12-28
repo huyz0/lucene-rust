@@ -649,18 +649,18 @@ a58-check	2	2
 a58-children	1	6				s8dc24e672983,sa4cc3ce1b0aa
 a58-config	2	2				
 a58-count	6	0				
-a58-decode	2	9		sa4cc3ce1b0aa,sbf6776d497f3	saad6621cf499	s20036875bd3c
+a58-decode	2	9		sa4cc3ce1b0aa,sbf6776d497f3	s7b992eaa7ddc,saad6621cf499	s20036875bd3c
 a58-empty	1	0				s15c666ef377f
 a58-estimate	7	0		s2d86234891e2	s6ba41f224a11,sdf175675abb7	s20036875bd3c
 a58-estimate-walk	2	0	s2d86234891e2,s6ba41f224a11			s20036875bd3c,s8aed3798c073,s922f91eda7ed
 a58-field	3	1		s00ea92264d6e	s15c666ef377f	s6b2d600b720a
 a58-fields	4	3		s57523279c3d9,s76f8a16d9987,seec059e620ea	s58803e53232f,sd7ffb66931d3	
 a58-files	8	2		s4bb9c97f0cdf,s58803e53232f,s6b2d600b720a	se43cacb37031	
-a58-ids	3	2		s8dc24e672983,saad6621cf499	sdf175675abb7	s0ceb2ae1a3cf,s8aed3798c073,s922f91eda7ed
+a58-ids	3	2		s8dc24e672983,saad6621cf499	s7b992eaa7ddc,sdf175675abb7	s0ceb2ae1a3cf,s8aed3798c073,s922f91eda7ed
 a58-ids-array	2	8				s6b2d600b720a,sa4cc3ce1b0aa
 a58-ids-shape	1	3				
 a58-inner	1	1				
-a58-inside	3	1		saad6621cf499,sdf175675abb7	s8dc24e672983	s7d5b84f6197e,s922f91eda7ed,sbf6776d497f3
+a58-inside	3	1		saad6621cf499,sdf175675abb7	s7b992eaa7ddc,s8dc24e672983	s7d5b84f6197e,s922f91eda7ed,sbf6776d497f3
 a58-inside-count	2	0				s7d5b84f6197e
 a58-intersect	4	1			s7d5b84f6197e,sa4cc3ce1b0aa,sdf175675abb7	s20036875bd3c,saad6621cf499
 a58-leaf	2	1		s8dc24e672983,sa4cc3ce1b0aa	sdf175675abb7	
@@ -681,13 +681,13 @@ a58-range-test	4	0
 a58-restore	6	5				
 a58-scratch	4	2			sa4cc3ce1b0aa	
 a58-shapes	3	2		s7d5b84f6197e	sdf175675abb7	s1d20fb9aaf80,s49b084cb564f,saad6621cf499
-a58-size	3	3		s8dc24e672983	sdf175675abb7	
+a58-size	3	3		s8dc24e672983	s7b992eaa7ddc,sdf175675abb7	
 a58-split	4	4				
 a58-suffix	2	1				s1d20fb9aaf80,s49b084cb564f,s7d5b84f6197e,saad6621cf499
 a58-tree	3	1		s8dc24e672983,sa4cc3ce1b0aa	sdf175675abb7	
 a58-validate	2	2				s58803e53232f
 a58-visit	13	0	s7d5b84f6197e	sdf175675abb7		s1d20fb9aaf80,s49b084cb564f,s922f91eda7ed,saad6621cf499,sb873c3f21af2,sbf6776d497f3
-a58-walk	1	2		s7d5b84f6197e,saad6621cf499	sa4cc3ce1b0aa,sdf175675abb7	s20036875bd3c,s8aed3798c073
+a58-walk	1	2		s7b992eaa7ddc,s7d5b84f6197e,saad6621cf499	sa4cc3ce1b0aa,sdf175675abb7	s20036875bd3c,s8aed3798c073
 a58-width	2	2				
 a58-word	1	2				
 a58-write	3	1		s57523279c3d9,s58803e53232f,sd7ffb66931d3		s6b2d600b720a
@@ -1168,6 +1168,257 @@ a65-stack	0	3
 a65-token	0	5				
 a65-tree-next	0	5				
 a65-world	0	2				
+a66-area-lat	0	2				
+a66-area-xyz	0	2				
+a66-bbox	0	2				
+a66-bounds	0	2				
+a66-degeneratehorizontalline-bounds	0	2				
+a66-degeneratehorizontalline-build	0	2				
+a66-degeneratehorizontalline-center	0	4				
+a66-degeneratehorizontalline-code	0	2				
+a66-degeneratehorizontalline-distance	0	2				
+a66-degeneratehorizontalline-edge	0	2				
+a66-degeneratehorizontalline-expand	0	2				
+a66-degeneratehorizontalline-identity	0	6				
+a66-degeneratehorizontalline-io	0	4				
+a66-degeneratehorizontalline-plane	0	2				
+a66-degeneratehorizontalline-relation	0	2				
+a66-degeneratehorizontalline-shape	0	2				
+a66-degeneratehorizontalline-within	0	2				
+a66-degeneratelatitudezone-bounds	0	2				
+a66-degeneratelatitudezone-build	0	2				
+a66-degeneratelatitudezone-center	0	4				
+a66-degeneratelatitudezone-code	0	2				
+a66-degeneratelatitudezone-distance	0	2				
+a66-degeneratelatitudezone-edge	0	2				
+a66-degeneratelatitudezone-expand	0	2				
+a66-degeneratelatitudezone-identity	0	6				
+a66-degeneratelatitudezone-io	0	4				
+a66-degeneratelatitudezone-plane	0	2				
+a66-degeneratelatitudezone-relation	0	2				
+a66-degeneratelatitudezone-shape	0	2				
+a66-degeneratelatitudezone-within	0	2				
+a66-degeneratelongitudeslice-bounds	0	2				
+a66-degeneratelongitudeslice-build	0	2				
+a66-degeneratelongitudeslice-center	0	4				
+a66-degeneratelongitudeslice-code	0	2				
+a66-degeneratelongitudeslice-distance	0	2				
+a66-degeneratelongitudeslice-edge	0	2				
+a66-degeneratelongitudeslice-expand	0	2				
+a66-degeneratelongitudeslice-identity	0	6				
+a66-degeneratelongitudeslice-io	0	4				
+a66-degeneratelongitudeslice-plane	0	2				
+a66-degeneratelongitudeslice-relation	0	2				
+a66-degeneratelongitudeslice-shape	0	2				
+a66-degeneratelongitudeslice-within	0	2				
+a66-degenerateverticalline-bounds	0	2				
+a66-degenerateverticalline-build	0	2				
+a66-degenerateverticalline-center	0	4				
+a66-degenerateverticalline-code	0	2				
+a66-degenerateverticalline-distance	0	2				
+a66-degenerateverticalline-edge	0	2				
+a66-degenerateverticalline-expand	0	2				
+a66-degenerateverticalline-identity	0	6				
+a66-degenerateverticalline-io	0	4				
+a66-degenerateverticalline-plane	0	2				
+a66-degenerateverticalline-relation	0	2				
+a66-degenerateverticalline-shape	0	2				
+a66-degenerateverticalline-within	0	2				
+a66-equal	0	4				
+a66-hcheck	0	3				
+a66-hcommon	0	3				
+a66-hexpand	0	3				
+a66-latitudezone-bounds	0	2				
+a66-latitudezone-build	0	2				
+a66-latitudezone-center	0	4				
+a66-latitudezone-code	0	2				
+a66-latitudezone-distance	0	2				
+a66-latitudezone-edge	0	2				
+a66-latitudezone-expand	0	2				
+a66-latitudezone-identity	0	6				
+a66-latitudezone-io	0	4				
+a66-latitudezone-plane	0	2				
+a66-latitudezone-shape	0	2				
+a66-latitudezone-within	0	2				
+a66-line-rel	0	6				
+a66-longitudeslice-bounds	0	2				
+a66-longitudeslice-build	0	2				
+a66-longitudeslice-center	0	4				
+a66-longitudeslice-code	0	2				
+a66-longitudeslice-distance	0	2				
+a66-longitudeslice-edge	0	2				
+a66-longitudeslice-expand	0	2				
+a66-longitudeslice-identity	0	6				
+a66-longitudeslice-io	0	4				
+a66-longitudeslice-plane	0	2				
+a66-longitudeslice-shape	0	2				
+a66-longitudeslice-within	0	2				
+a66-meridian	0	4				
+a66-northlatitudezone-bounds	0	2				
+a66-northlatitudezone-build	0	2				
+a66-northlatitudezone-center	0	4				
+a66-northlatitudezone-code	0	2				
+a66-northlatitudezone-distance	0	2				
+a66-northlatitudezone-edge	0	2				
+a66-northlatitudezone-expand	0	2				
+a66-northlatitudezone-identity	0	6				
+a66-northlatitudezone-io	0	4				
+a66-northlatitudezone-plane	0	2				
+a66-northlatitudezone-shape	0	2				
+a66-northlatitudezone-within	0	2				
+a66-northrectangle-bounds	0	2				
+a66-northrectangle-build	0	2				
+a66-northrectangle-center	0	4				
+a66-northrectangle-code	0	2				
+a66-northrectangle-distance	0	2				
+a66-northrectangle-edge	0	2				
+a66-northrectangle-expand	0	2				
+a66-northrectangle-identity	0	6				
+a66-northrectangle-io	0	4				
+a66-northrectangle-plane	0	2				
+a66-northrectangle-shape	0	2				
+a66-northrectangle-within	0	2				
+a66-pole	0	4				
+a66-rectangle-bounds	0	2				
+a66-rectangle-build	0	2				
+a66-rectangle-center	0	4				
+a66-rectangle-code	0	2				
+a66-rectangle-distance	0	2				
+a66-rectangle-edge	0	2				
+a66-rectangle-expand	0	2				
+a66-rectangle-identity	0	6				
+a66-rectangle-io	0	4				
+a66-rectangle-plane	0	2				
+a66-rectangle-shape	0	2				
+a66-rectangle-within	0	2				
+a66-slice-check	0	3				
+a66-slice-expand	0	3				
+a66-slice-radius	0	3				
+a66-solid-bounds	0	2				
+a66-solid-corners	0	5				
+a66-solid-count	0	3				
+a66-solid-double	0	9				
+a66-solid-edge	0	2				
+a66-solid-face	0	5				
+a66-solid-factory	0	2				
+a66-solid-glue	0	5				
+a66-solid-member	0	2				
+a66-solid-notable	0	3				
+a66-solid-point	0	4				
+a66-solid-point-count	0	2				
+a66-solid-point-member	0	2				
+a66-solid-point-rel	0	2				
+a66-solid-read	0	2				
+a66-solid-rel	0	8				
+a66-solid-standard	0	2				
+a66-solid-standard-rel	0	2				
+a66-solid-x	0	4				
+a66-solid-x-member	0	2				
+a66-solid-x-rel	0	2				
+a66-solid-y	0	4				
+a66-solid-y-member	0	2				
+a66-solid-y-rel	0	2				
+a66-solid-z	0	4				
+a66-solid-z-member	0	2				
+a66-solid-z-rel	0	2				
+a66-southlatitudezone-bounds	0	2				
+a66-southlatitudezone-build	0	2				
+a66-southlatitudezone-center	0	4				
+a66-southlatitudezone-code	0	2				
+a66-southlatitudezone-distance	0	2				
+a66-southlatitudezone-edge	0	2				
+a66-southlatitudezone-expand	0	2				
+a66-southlatitudezone-identity	0	6				
+a66-southlatitudezone-io	0	4				
+a66-southlatitudezone-plane	0	2				
+a66-southlatitudezone-shape	0	2				
+a66-southlatitudezone-within	0	2				
+a66-southrectangle-bounds	0	2				
+a66-southrectangle-build	0	2				
+a66-southrectangle-center	0	4				
+a66-southrectangle-code	0	2				
+a66-southrectangle-distance	0	2				
+a66-southrectangle-edge	0	2				
+a66-southrectangle-expand	0	2				
+a66-southrectangle-identity	0	6				
+a66-southrectangle-io	0	4				
+a66-southrectangle-plane	0	2				
+a66-southrectangle-shape	0	2				
+a66-southrectangle-within	0	2				
+a66-widedegeneratehorizontalline-bounds	0	2				
+a66-widedegeneratehorizontalline-build	0	2				
+a66-widedegeneratehorizontalline-center	0	4				
+a66-widedegeneratehorizontalline-code	0	2				
+a66-widedegeneratehorizontalline-distance	0	2				
+a66-widedegeneratehorizontalline-edge	0	2				
+a66-widedegeneratehorizontalline-expand	0	2				
+a66-widedegeneratehorizontalline-identity	0	6				
+a66-widedegeneratehorizontalline-io	0	4				
+a66-widedegeneratehorizontalline-plane	0	2				
+a66-widedegeneratehorizontalline-relation	0	2				
+a66-widedegeneratehorizontalline-shape	0	2				
+a66-widedegeneratehorizontalline-within	0	2				
+a66-widelongitudeslice-bounds	0	2				
+a66-widelongitudeslice-build	0	2				
+a66-widelongitudeslice-center	0	4				
+a66-widelongitudeslice-code	0	2				
+a66-widelongitudeslice-distance	0	2				
+a66-widelongitudeslice-edge	0	2				
+a66-widelongitudeslice-expand	0	2				
+a66-widelongitudeslice-identity	0	6				
+a66-widelongitudeslice-io	0	4				
+a66-widelongitudeslice-plane	0	2				
+a66-widelongitudeslice-shape	0	2				
+a66-widelongitudeslice-within	0	2				
+a66-widenorthrectangle-bounds	0	2				
+a66-widenorthrectangle-build	0	2				
+a66-widenorthrectangle-center	0	4				
+a66-widenorthrectangle-code	0	2				
+a66-widenorthrectangle-distance	0	2				
+a66-widenorthrectangle-edge	0	2				
+a66-widenorthrectangle-expand	0	2				
+a66-widenorthrectangle-identity	0	6				
+a66-widenorthrectangle-io	0	4				
+a66-widenorthrectangle-plane	0	2				
+a66-widenorthrectangle-shape	0	2				
+a66-widenorthrectangle-within	0	2				
+a66-widerectangle-bounds	0	2				
+a66-widerectangle-build	0	2				
+a66-widerectangle-center	0	4				
+a66-widerectangle-code	0	2				
+a66-widerectangle-distance	0	2				
+a66-widerectangle-edge	0	2				
+a66-widerectangle-expand	0	2				
+a66-widerectangle-identity	0	6				
+a66-widerectangle-io	0	4				
+a66-widerectangle-plane	0	2				
+a66-widerectangle-shape	0	2				
+a66-widerectangle-within	0	2				
+a66-widesouthrectangle-bounds	0	2				
+a66-widesouthrectangle-build	0	2				
+a66-widesouthrectangle-center	0	4				
+a66-widesouthrectangle-code	0	2				
+a66-widesouthrectangle-distance	0	2				
+a66-widesouthrectangle-edge	0	2				
+a66-widesouthrectangle-expand	0	2				
+a66-widesouthrectangle-identity	0	6				
+a66-widesouthrectangle-io	0	4				
+a66-widesouthrectangle-plane	0	2				
+a66-widesouthrectangle-shape	0	2				
+a66-widesouthrectangle-within	0	2				
+a66-world-bounds	0	2				
+a66-world-build	0	2				
+a66-world-center	0	4				
+a66-world-code	0	2				
+a66-world-distance	0	2				
+a66-world-edge	0	2				
+a66-world-expand	0	2				
+a66-world-identity	0	6				
+a66-world-io	0	4				
+a66-world-plane	0	2				
+a66-world-relation	0	2				
+a66-world-shape	0	2				
+a66-world-within	0	2				
 attr33-fixed	2	0				
 attr33-record	3	0				
 attr33-union	3	0				
@@ -1373,20 +1624,20 @@ b47-geo-tests	4	0
 b47-geo-xy	5	0	s733bb9d97ac2		s129dd4e464d9	
 b47-geo-xy-dv	9	0		s733bb9d97ac2	sc0c308111353	
 b47-geo-xy-get	5	0		s733bb9d97ac2	saafe55f39c81,sb95845a0504b,sc0c308111353	
-b47-globe-add	3	3				
+b47-globe-add	3	3		s7b992eaa7ddc		
 b47-globe-cell	2	2				
-b47-globe-check	3	1				
-b47-globe-classify	2	1				
+b47-globe-check	3	1				s7b992eaa7ddc
+b47-globe-classify	2	1			s7b992eaa7ddc	
 b47-globe-debug	1	1				
 b47-globe-error	2	5				
-b47-globe-factories	6	6				
+b47-globe-factories	6	6		s7b992eaa7ddc		
 b47-globe-identity	3	4				
 b47-globe-large	2	2				
 b47-globe-outside	5	5				
 b47-globe-polygon	2	2				
 b47-globe-query	4	3				
 b47-globe-ram	2	1				
-b47-globe-score	2	3				
+b47-globe-score	2	3		s7b992eaa7ddc		
 b47-globe-simple	3	3				
 b47-globe-sort	2	2				
 b47-globe-tests	3	0				
@@ -1536,12 +1787,12 @@ b48-sample-get	0	9
 b48-sample-init	0	6				
 b48-sample-manager	0	8				
 b48-sample-rng	0	6				
-b48-set-add	0	14			s922f91eda7ed,saad6621cf499	
+b48-set-add	0	14			s7b992eaa7ddc,s922f91eda7ed,saad6621cf499	
 b48-set-iter	0	4				
 b48-set-move	4	8			sd18814a0f628	
 b48-set-ram	0	2				
 b48-set-size	0	3			sd18814a0f628	
-b48-set-upgrade	0	6			s922f91eda7ed,saad6621cf499,sd18814a0f628	
+b48-set-upgrade	0	6			s7b992eaa7ddc,s922f91eda7ed,saad6621cf499,sd18814a0f628	
 b48-side-count	0	4				sc4752e1db080
 b48-side-executor	0	5		s49c4a1de383c		
 b48-side-facets	0	12				
@@ -2382,6 +2633,101 @@ b65-unit-shape	0	17
 b65-unsupported	0	2				
 b65-values	0	2				
 b65-world	0	2				
+b66-adjoin	0	5				
+b66-buffer	0	5				
+b66-cache	0	4				
+b66-cap-distance	0	20				
+b66-cap-edge	0	14				
+b66-cap-test	0	16				
+b66-caps	0	9				
+b66-center	0	2				
+b66-circle-factory	0	4				
+b66-complex-bounds	0	6				
+b66-complex-build	0	3				
+b66-complex-cut	0	11				
+b66-complex-edge	0	6				
+b66-complex-id	0	7				
+b66-complex-io	0	8				
+b66-complex-member	0	4				
+b66-complex-tests	0	4				
+b66-complex-tree	0	15				
+b66-component	0	8				
+b66-component-dist	0	15				
+b66-component-edge	0	6				
+b66-decompose	0	6				
+b66-description	0	4				
+b66-dual	0	17				
+b66-edit	0	8				
+b66-emit	0	6				
+b66-exact-build	0	6				
+b66-exact-distance	0	8				
+b66-exact-id	0	6				
+b66-exact-io	0	6				
+b66-exact-parameters	0	4				
+b66-exact-test	0	10				
+b66-explicit	0	8				
+b66-factory	0	9				
+b66-failure	0	2				
+b66-filter	0	10				
+b66-flags	0	5				
+b66-full	0	10				
+b66-generate	0	2				
+b66-iter	0	5				
+b66-large	0	7				
+b66-linear	0	8				
+b66-member	0	2				
+b66-membership	0	6				
+b66-node-bounds	0	3				
+b66-path	0	4				
+b66-path-dist	0	12				
+b66-path-factory	0	4				
+b66-path-id	0	6				
+b66-path-io	0	6				
+b66-path-test	0	10				
+b66-point	0	2				
+b66-pole	0	6				
+b66-polygon-bounds	0	6				
+b66-polygon-build	0	14				
+b66-polygon-debug	0	1				
+b66-polygon-id	0	13				
+b66-polygon-intersect	0	6				
+b66-polygon-io	0	6				
+b66-polygon-planes	0	9				
+b66-polygon-test	0	12				
+b66-projection	0	11				
+b66-prune	0	14				
+b66-s2	0	2				
+b66-s2-distance	0	4				
+b66-s2-edge	0	8				
+b66-s2-factory	0	2				
+b66-s2-id	0	6				
+b66-s2-io	0	6				
+b66-sector	0	10				
+b66-seen	0	2				
+b66-segment	0	10				
+b66-segment-distance	0	17				
+b66-segment-edge	0	6				
+b66-standard-build	0	2				
+b66-standard-distance	0	8				
+b66-standard-id	0	6				
+b66-standard-io	0	6				
+b66-standard-parameters	0	4				
+b66-standard-test	0	12				
+b66-strategy	0	5				
+b66-thin-build	0	7				
+b66-thin-dist	0	9				
+b66-thin-edge	0	6				
+b66-thin-end	0	12				
+b66-thin-id	0	6				
+b66-thin-io	0	6				
+b66-thin-query	0	12				
+b66-thin-segment	0	8				
+b66-thin-test	0	12				
+b66-thin-wrap	0	2				
+b66-tile	0	5				
+b66-traverse	0	4				
+b66-tree	0	8				
+b66-visitor	0	6				
 base41-analyze-all	1	8			s74e18b541daa,sffd975bb63fd	
 base41-analyze-each	1	6			s74e18b541daa,sffd975bb63fd	
 base41-analyzer-api	4	4		s95cab29eb7a1,sffd975bb63fd		
@@ -3040,7 +3386,7 @@ c46-vector-chain	0	8
 c46-vector-compile	0	0				
 c46-vector-conv	0	18				
 c46-vector-run	0	2				
-c47-bits	20	0		s0ceb2ae1a3cf,s1d20fb9aaf80,s8aed3798c073,se92821db7866	s1cd54f5a6960,sb6d53e1738f8	s49b084cb564f,sda99af6caa3b
+c47-bits	20	0		s0ceb2ae1a3cf,s1d20fb9aaf80,s8aed3798c073,se92821db7866	s1cd54f5a6960,sb6d53e1738f8	s49b084cb564f,s7b992eaa7ddc,sda99af6caa3b
 c47-bounds	2	0				s0ceb2ae1a3cf,s1d20fb9aaf80,s49b084cb564f,s8aed3798c073
 c47-cell	6	0		sb873c3f21af2	sa4cc3ce1b0aa	
 c47-circle	8	0	sde078ceb59c5	s49438cb44194,sfdf34d96e796	s1d20fb9aaf80	s954617f313ed,sf9a80b36d4c6
@@ -3094,7 +3440,7 @@ c47-outside-bottom	3	3
 c47-outside-field	7	5				
 c47-outside-key	4	4				
 c47-point-code	4	0			sde078ceb59c5	s0833eb0b266d,s1d20fb9aaf80
-c47-point-fields	8	0		s0833eb0b266d,s1d20fb9aaf80,s49b084cb564f	s733bb9d97ac2	sb7722abe8581,sb873c3f21af2
+c47-point-fields	8	0		s0833eb0b266d,s1d20fb9aaf80,s49b084cb564f	s733bb9d97ac2	s7b992eaa7ddc,sb7722abe8581,sb873c3f21af2
 c47-relation	14	0	secdb5903acb0	s3eb08a9899da		s1cd54f5a6960,se92821db7866
 c47-relation-text	2	0			s1cd54f5a6960	
 c47-s3d-errors	2	0				
@@ -3536,7 +3882,7 @@ c54-hash-tests	3	0
 c54-helpers	2	2				
 c54-info	2	2				
 c54-init	4	4				
-c54-intersection	2	3			s7d5b84f6197e,sdf175675abb7	
+c54-intersection	2	3			s7b992eaa7ddc,s7d5b84f6197e,sdf175675abb7	
 c54-keywords	2	2				
 c54-leaf	3	3				
 c54-leaf-norm	1	1				
@@ -4240,6 +4586,113 @@ c65-within	0	5
 c65-within-scan	0	3				
 c65-within-score	0	3				
 c65-within-visit	0	8				
+c66-aggregate	0	10				
+c66-angular-get	0	14				
+c66-angular-init	0	4				
+c66-angular-limit	0	10				
+c66-angular-plane	0	8				
+c66-angular-point	0	8				
+c66-angular-widen	0	4				
+c66-arc-points	0	2				
+c66-arc-range	0	14				
+c66-axis-values	0	12				
+c66-bearing	0	2				
+c66-bounded	0	2				
+c66-bounds-axes	0	8				
+c66-bounds-cast	0	1				
+c66-bounds-limits	0	10				
+c66-bounds-planes	0	8				
+c66-box-cast	0	1				
+c66-box-full	0	10				
+c66-box-membership	0	4				
+c66-box-plane	0	10				
+c66-box-text	0	2				
+c66-codec-axis	0	12				
+c66-coplanar	0	2				
+c66-crossing	0	4				
+c66-decode	0	8				
+c66-dist-plane	0	13				
+c66-dist-points	0	7				
+c66-dist-xyz	0	7				
+c66-distance-points	0	7				
+c66-either	0	5				
+c66-encode	0	4				
+c66-encoder	0	2				
+c66-encoder-access	0	2				
+c66-evaluate	0	8				
+c66-geodesic	0	2				
+c66-identical	0	4				
+c66-interpolate	0	6				
+c66-intersection	0	9				
+c66-intersects	0	5				
+c66-lazy-point	0	8				
+c66-line	0	7				
+c66-line-bounds	0	4				
+c66-meets	0	6				
+c66-membership	0	4				
+c66-normal-axis	0	12				
+c66-normalize	0	2				
+c66-opposite	0	2				
+c66-overlaps	0	6				
+c66-perpendicular	0	4				
+c66-plane-arc	0	3				
+c66-plane-axes	0	4				
+c66-plane-create	0	6				
+c66-plane-display	0	2				
+c66-plane-hash	0	2				
+c66-plane-linear	0	6				
+c66-plane-normal	0	6				
+c66-plane-offset	0	4				
+c66-plane-vector	0	1				
+c66-planet-extrema	0	20				
+c66-planet-id	0	6				
+c66-planet-init	0	2				
+c66-planet-io	0	4				
+c66-planet-presets	0	4				
+c66-planet-project	0	6				
+c66-planet-quantize	0	8				
+c66-planet-surface	0	8				
+c66-point-access	0	6				
+c66-point-arc	0	5				
+c66-point-binary	0	6				
+c66-point-code	0	2				
+c66-point-display	0	3				
+c66-point-id	0	4				
+c66-point-init	0	9				
+c66-point-normalize	0	2				
+c66-point-same	0	4				
+c66-point-trig	0	6				
+c66-point-vector	0	2				
+c66-record-latlon	0	4				
+c66-record-point	0	2				
+c66-record-xyz	0	4				
+c66-reverse	0	13				
+c66-rotate	0	12				
+c66-round	0	12				
+c66-sample	0	2				
+c66-side	0	11				
+c66-sided-axis	0	4				
+c66-sided-id	0	4				
+c66-sided-membership	0	6				
+c66-sided-normal	0	6				
+c66-sided-perp	0	2				
+c66-sided-plane	0	1				
+c66-sided-points	0	6				
+c66-sided-vector	0	10				
+c66-translate	0	2				
+c66-vector-bounds	0	2				
+c66-vector-create	0	2				
+c66-vector-display	0	4				
+c66-vector-identity	0	8				
+c66-vector-linear	0	8				
+c66-vector-norm	0	6				
+c66-vector-normal	0	8				
+c66-vector-perpendicular	0	7				
+c66-vector-products	0	6				
+c66-vector-radius	0	4				
+c66-widen	0	3				
+c66-xyz-init	0	14				
+c66-xyz-limit	0	12				
 cache37-bits	5	4				
 cache37-charge	10	0				
 cache37-collect	10	0				
@@ -4753,7 +5206,7 @@ d47-73398	5	0				sd9bdb7859b6d
 d47-73401	10	0		sb1abc30db0e7,sf7e750dedb55,sfe07069c66c9	s2ccc28e80ea2	
 d47-73405	2	0	sf7e750dedb55			
 d47-73406	11	0	s922f91eda7ed		s8c3ac38617f5	
-d47-73411	7	10		s922f91eda7ed	saad6621cf499,sd18814a0f628	s6ba41f224a11
+d47-73411	7	10		s922f91eda7ed	s7b992eaa7ddc,saad6621cf499,sd18814a0f628	s6ba41f224a11
 d47-73418	2	0	s8c3ac38617f5			
 d47-73419	17	0		s2ccc28e80ea2,s5fd602aa5eab,s8c3ac38617f5,s922f91eda7ed,sb1abc30db0e7,sf7e750dedb55,sfe07069c66c9	s34255091453c	
 d47-73422	2	0				
@@ -4798,15 +5251,15 @@ d47-73519	4	0		s21030647aca4,s26b114aa83f5		s1a00600cf295,sdf469efa06d6
 d47-73929	7	0				s1158202d81fe,s126077babb20,s3222c0bfe9c6,s63de9f4ce7e4,saf9e86c5e6bf,sb1abc30db0e7,sbf6776d497f3,sd5054e900c34,sd9535bb3c4e0
 d47-73932	3	0			s41a91cac0b6c,sabd87be67a38,sc10a192e9deb,sf8a90cf03e9a	s1158202d81fe,s126077babb20
 d47-73934	6	0				s1158202d81fe,s126077babb20,s3222c0bfe9c6,saf9e86c5e6bf,sb1abc30db0e7,sd0800b583327,sd9535bb3c4e0
-d47-73938	12	0			sa2cc9f363e63	s0832f538a200,s1158202d81fe,s126077babb20,s3222c0bfe9c6,s34255091453c,saad6621cf499,sd5b2f16ef01a
+d47-73938	12	0			sa2cc9f363e63	s0832f538a200,s1158202d81fe,s126077babb20,s3222c0bfe9c6,s34255091453c,s7b992eaa7ddc,saad6621cf499,sd5b2f16ef01a
 d47-73948	2	0			s7f1be02ee454	s12f08b58fc59,sd5054e900c34
 d47-73949	1	0			sa2cc9f363e63	s0832f538a200,s3811f5cb9372,s5fd602aa5eab,s8c3ac38617f5,saad6621cf499,sd5b2f16ef01a,sf1e9b6a91e56,sf8a90cf03e9a
-d47-73950	3	0			sa2cc9f363e63	s0832f538a200,s21030647aca4,s5fd602aa5eab,s8c3ac38617f5,saad6621cf499,sd5b2f16ef01a,sf1e9b6a91e56
+d47-73950	3	0			sa2cc9f363e63	s0832f538a200,s21030647aca4,s5fd602aa5eab,s7b992eaa7ddc,s8c3ac38617f5,saad6621cf499,sd5b2f16ef01a,sf1e9b6a91e56
 d47-73952	14	0			s1a00600cf295	s12f08b58fc59,s63de9f4ce7e4,saf9e86c5e6bf,sdf469efa06d6
 d47-73960	5	0				
 d47-73962	3	0				
 d47-73963	4	0			s6a5e60c44a55,s710400657f4f,s9696cab0a786	
-d47-73964	3	2			sa2cc9f363e63,sd096d44a5dfb	s0832f538a200,s3222c0bfe9c6,saad6621cf499
+d47-73964	3	2			sa2cc9f363e63,sd096d44a5dfb	s0832f538a200,s3222c0bfe9c6,s7b992eaa7ddc,saad6621cf499
 d47-73967	7	0			s2d86234891e2	s3823c4c39558,sa0bb86b82e64,sabd87be67a38,sc10a192e9deb
 d47-73970	9	0			s2d86234891e2	s311bb760bfd9,s3823c4c39558,sa0bb86b82e64,sabd87be67a38,sc10a192e9deb,sfae4ba450e97
 d47-73973	9	0				s311bb760bfd9,s3823c4c39558,sa0bb86b82e64,sabd87be67a38,sb58a751444c2,sc10a192e9deb
@@ -5348,6 +5801,70 @@ d65-85500	0	6
 d65-85504	0	6				
 d65-85507	0	6				
 d65-85510	0	4				
+d66-64126	1	0				
+d66-64127	3	2				
+d66-64128	3	3				
+d66-64133	4	3				
+d66-64137	1	1				
+d66-64138	4	4				
+d66-64142	3	3				
+d66-64145	2	2				
+d66-64147	1	1				
+d66-64148	5	5				
+d66-64153	2	0				
+d66-83400	0	3				
+d66-83403	0	3				
+d66-83578	0	5				
+d66-83580	0	2				
+d66-83581	0	4				
+d66-83583	0	5				
+d66-83585	0	5				
+d66-83588	0	4				
+d66-83590	0	4				
+d66-83592	0	4				
+d66-83594	0	6				
+d66-83597	0	4				
+d66-84061	0	8				
+d66-84069	0	8				
+d66-84077	0	4				
+d66-84081	0	1				
+d66-84106	0	1				
+d66-84107	0	1				
+d66-84108	0	1				
+d66-84223	0	1				
+d66-84224	0	4				
+d66-84225	0	3				
+d66-84229	0	8				
+d66-84233	0	8				
+d66-84237	0	8				
+d66-84241	0	5				
+d66-84244	0	5				
+d66-84245	0	1				
+d66-84246	0	8				
+d66-84249	0	1				
+d66-84250	0	4				
+d66-84252	0	6				
+d66-84256	0	2				
+d66-84257	0	6				
+d66-84263	0	7				
+d66-84265	0	4				
+d66-84267	0	6				
+d66-84270	0	13				
+d66-84273	0	4				
+d66-84274	0	6				
+d66-84276	0	2				
+d66-84277	0	5				
+d66-84280	0	3				
+d66-84305	0	5				
+d66-84307	0	4				
+d66-84309	0	9				
+d66-84312	0	11				
+d66-84320	0	8				
+d66-84324	0	2				
+d66-84325	0	5				
+d66-84327	0	5				
+d66-84352	0	2				
+d66-84353	0	1				
 da37-heap	10	0				
 da37-layout	1	0			sd18814a0f628	
 da37-sub	10	0				
@@ -5761,7 +6278,7 @@ entry38-term-ids	7	0			s1e0e62317165,sb1548788f6eb,sd5b2f16ef01a	s3811f5cb9372
 entry38-term-max	12	0			s366bcf72d8a1,sb1548788f6eb	
 entry38-term-scored	8	0			sb1548788f6eb	
 entry38-timeout	6	0				
-entry38-union-bits	2	4			s922f91eda7ed,saad6621cf499,sd18814a0f628	
+entry38-union-bits	2	4			s7b992eaa7ddc,s922f91eda7ed,saad6621cf499,sd18814a0f628	
 exec37-batch-switch	0	0				
 exec37-buffer	8	0				
 exec37-confirm	4	0				
@@ -5787,7 +6304,7 @@ exit-error	1	6
 exit-leaf	2	2				
 exit-points-check	3	2				
 exit-points-properties	7	7				
-exit-points-run	6	5			s2d86234891e2,s6ba41f224a11,s7d5b84f6197e,sdf175675abb7	
+exit-points-run	6	5			s2d86234891e2,s6ba41f224a11,s7b992eaa7ddc,s7d5b84f6197e,sdf175675abb7	
 exit-points-visitor	4	4				
 exit-points-wrap	1	3				
 exit-terms	3	4				
@@ -5845,7 +6362,7 @@ ext37-bulk-rewrite	6	0				sb723593ccf63
 ext37-combined-bulk	12	0				
 ext37-combined-fill	9	0				
 ext37-combined-weight	11	0				
-ext37-dispatch	5	0			s41a91cac0b6c,sabd87be67a38,sc10a192e9deb,sf8a90cf03e9a	s34255091453c,s63de9f4ce7e4
+ext37-dispatch	5	0			s41a91cac0b6c,sabd87be67a38,sc10a192e9deb,sf8a90cf03e9a	s34255091453c,s63de9f4ce7e4,s7b992eaa7ddc
 ext37-eager	4	0				
 ext37-enumeration	12	0			s5a251710094e,sd18814a0f628	s6c4a693bdec1,se0e88e614cee
 ext37-error	1	0				
@@ -7982,22 +8499,22 @@ mt-postings	2	6		sa30d2dc3c856		s8894539812ae,s8cdadb22349c,sb4af214c59a2
 mt-seek	2	1				s8894539812ae,s8f442f090254
 mt-stats	3	3				s8894539812ae,s8f442f090254
 mt-top	3	6				s8894539812ae,s8f442f090254
-mt36-builder	2	1		sd18814a0f628	s922f91eda7ed,saad6621cf499	
+mt36-builder	2	1		sd18814a0f628	s7b992eaa7ddc,s922f91eda7ed,saad6621cf499	
 mt36-bulk	3	0			sb723593ccf63,sd18814a0f628	se53a480bb7f9
 mt36-cost	3	0	sd18814a0f628			sb723593ccf63
 mt36-dense	4	0			sd18814a0f628	
-mt36-finalize	1	3		sd18814a0f628	s922f91eda7ed	
+mt36-finalize	1	3		sd18814a0f628	s7b992eaa7ddc,s922f91eda7ed	
 mt36-finish	5	0		sb723593ccf63	sd18814a0f628	
-mt36-growth	1	4			saad6621cf499	sd18814a0f628
+mt36-growth	1	4			s7b992eaa7ddc,saad6621cf499	sd18814a0f628
 mt36-inner	4	0				
 mt36-iterate	6	0				sb723593ccf63
 mt36-kept	3	0	sd18814a0f628			
 mt36-probes	2	0				sd18814a0f628
 mt36-route	2	0		sd18814a0f628	sb723593ccf63	s6c4a693bdec1
 mt36-short	7	0		sb723593ccf63	s3811f5cb9372	
-mt36-sparse	1	3			s922f91eda7ed,sd18814a0f628	
+mt36-sparse	1	3			s7b992eaa7ddc,s922f91eda7ed,sd18814a0f628	
 mt36-stream	3	0		sd18814a0f628		
-mt36-upgrade	1	2			s922f91eda7ed,saad6621cf499	
+mt36-upgrade	1	2			s7b992eaa7ddc,s922f91eda7ed,saad6621cf499	
 mt36-words	2	1			s922f91eda7ed,saad6621cf499	se53a480bb7f9
 multidv-binary	1	1				s4b9b2f295cd5,s6d8b9af7798e
 multidv-cost	1	6				s4b9b2f295cd5,s4e873b9afd64
@@ -8974,7 +9491,7 @@ rd33-text-float	8	0	s63caa5a4a253
 rd33-text-multi	11	0			s0b6b28f6a9d9	
 rd33-text-number	11	0		s86d93f093f13		s0b6b28f6a9d9
 rd33-text-point-meta	14	0	sd6cf0b66adc9			
-rd33-text-points	7	0		sd6cf0b66adc9	s2d86234891e2,s7d5b84f6197e,sdf175675abb7	
+rd33-text-points	7	0		sd6cf0b66adc9	s2d86234891e2,s7b992eaa7ddc,s7d5b84f6197e,sdf175675abb7	
 rd33-text-postings	10	0		sb1548788f6eb	s2d73eb164b1b	
 rd33-text-seek	17	0			s2d73eb164b1b	sb1548788f6eb
 rd33-text-set	15	0			s14d20541542c,sdf6c65a63298	
@@ -9106,8 +9623,8 @@ rng37-cell	4	0
 rng37-column	9	0		s91c8991883b0	s0832f538a200,sa7f87edb781e,sc10a192e9deb,sd5054e900c34,sd9bdb7859b6d	s80f4f318b7fe
 rng37-dense-mask	8	0				sbfce284206e0,sc6f2c1e44d19
 rng37-doc-interval	17	0				s41a91cac0b6c
-rng37-doc-set	4	4			s2d86234891e2,s922f91eda7ed,saad6621cf499,sd18814a0f628	
-rng37-document	7	4			s2ccc28e80ea2,s5fd602aa5eab	s3222c0bfe9c6,s34255091453c,s366bcf72d8a1,s63de9f4ce7e4,sb7776e131e35,sc366eb8e6a4b,sd5b2f16ef01a
+rng37-doc-set	4	4			s2d86234891e2,s7b992eaa7ddc,s922f91eda7ed,saad6621cf499,sd18814a0f628	
+rng37-document	7	4			s2ccc28e80ea2,s5fd602aa5eab	s3222c0bfe9c6,s34255091453c,s366bcf72d8a1,s63de9f4ce7e4,s7b992eaa7ddc,sb7776e131e35,sc366eb8e6a4b,sd5b2f16ef01a
 rng37-document-scores	20	0		s34255091453c	s2ccc28e80ea2,s8c3ac38617f5,s922f91eda7ed,sf7e750dedb55	
 rng37-document-set	5	4			s2d86234891e2	s3222c0bfe9c6,s34255091453c,sd5b2f16ef01a
 rng37-dv-ord	11	0		s98d67c866b1e	s14d20541542c,sf8a90cf03e9a	s8b7cda119b79,s8c2ac561fe76,sbc8d736c0c3c
@@ -9125,7 +9642,7 @@ rng37-point-set	14	0				s311bb760bfd9,s3823c4c39558,sa0bb86b82e64,sb58a751444c2
 rng37-point-tests	6	0				
 rng37-point-weight	6	0		s2d86234891e2		s3823c4c39558,sa0bb86b82e64,sc10a192e9deb,sfae4ba450e97
 rng37-probe	18	0			s41a91cac0b6c,s91c8991883b0,sa7f87edb781e,sabd87be67a38,sc10a192e9deb,sd5054e900c34,sd9bdb7859b6d,sf8a90cf03e9a	
-rng37-range-path	5	2			s2d86234891e2,s922f91eda7ed,saad6621cf499,sd18814a0f628	sc10a192e9deb
+rng37-range-path	5	2			s2d86234891e2,s7b992eaa7ddc,s922f91eda7ed,saad6621cf499,sd18814a0f628	sc10a192e9deb
 rng37-scratch	1	0				
 rng37-skip-class	6	0				
 rng37-skip-run	4	0				
@@ -9177,7 +9694,7 @@ rx32-numeric	14	0	s6d14db77308a		sc6f2c1e44d19
 rx32-open	9	0		s6d14db77308a,s9f3c7b8273b0	s0f872b65adc7,sf055a584d0a4	s10cd7d591468,s8c2ac561fe76
 rx32-ord	11	0		s4d6962b8a505,s8b7cda119b79,s8c2ac561fe76,sb6888e4b1bf0	sbc8d736c0c3c	
 rx32-point-meta	7	7				s3fbef86ff7eb,sdf175675abb7
-rx32-points	6	1		s7d5b84f6197e,sdf175675abb7	s00ea92264d6e,s15c666ef377f,s2d86234891e2,sa4cc3ce1b0aa	s3fbef86ff7eb
+rx32-points	6	1		s7d5b84f6197e,sdf175675abb7	s00ea92264d6e,s15c666ef377f,s2d86234891e2,s7b992eaa7ddc,sa4cc3ce1b0aa	s3fbef86ff7eb
 rx32-postings	3	2		s5d6ed581768c		s4c473177ad03,s8cdadb22349c
 rx32-presence	5	0			s0f872b65adc7,s6d14db77308a,sc6f2c1e44d19	
 rx32-region-test	1	0				
@@ -9405,7 +9922,7 @@ slow-point-bounds	9	0	s2a19f0811dd6			s3fbef86ff7eb
 slow-point-properties	12	0	s2a19f0811dd6			s3fbef86ff7eb
 slow-point-shift	11	0		s2a19f0811dd6	s7d5b84f6197e,sdf175675abb7	
 slow-point-sources	5	0	s2a19f0811dd6			s3fbef86ff7eb,sad4d8ab600d7
-slow-point-traverse	12	0		s2a19f0811dd6	s2d86234891e2,s6ba41f224a11,s7d5b84f6197e,sdf175675abb7	
+slow-point-traverse	12	0		s2a19f0811dd6	s2d86234891e2,s6ba41f224a11,s7b992eaa7ddc,s7d5b84f6197e,sdf175675abb7	
 soft33-count	3	0		s710400657f4f	s6a5e60c44a55,s9ed58b4d21f9,sc7889edf35f5	s5880c15ff739,sc5de9b50cb2d,sde9d13ff4a79
 softview-directory	7	0	s1466990cee49			s9ed58b4d21f9
 softview-error	1	0				
@@ -9545,7 +10062,7 @@ sortview-numeric	8	0	s02213843ad1d		s4b9b2f295cd5,s7354f04ed632	s23374f8be9d4
 sortview-ord-cursor	17	0	sf7410ad8d70a			s02213843ad1d
 sortview-order	6	0	s617ab54e9dae	s5b5f7979dd1c	s0551638f0a86	sf13068c2c776
 sortview-point-meta	14	0	sdf175675abb7			sb5394cbf4dca
-sortview-points	11	0	sdf175675abb7	sb5394cbf4dca	s2d86234891e2,s7d5b84f6197e	
+sortview-points	11	0	sdf175675abb7	sb5394cbf4dca	s2d86234891e2,s7b992eaa7ddc,s7d5b84f6197e	
 sortview-postings	1	5		s8cdadb22349c,sb4af214c59a2		
 sortview-set-cursor	19	0	s5428d2e07790			s02213843ad1d
 sortview-shape	4	4			s36f64304df1a	s02213843ad1d,s5b5f7979dd1c,s72806234d328
@@ -9665,7 +10182,7 @@ st-si-read	5	0	sb3e3589e248f	s602623ea11ee
 st-si-write	4	0	sb3e3589e248f			
 stbkdr-estimate	4	0			s2d86234891e2,s6ba41f224a11,sdf175675abb7	sd6cf0b66adc9
 stbkdr-ids	4	0	sd6cf0b66adc9			
-stbkdr-intersect	2	0			s7d5b84f6197e,sdf175675abb7	sd6cf0b66adc9
+stbkdr-intersect	2	0			s7b992eaa7ddc,s7d5b84f6197e,sdf175675abb7	sd6cf0b66adc9
 stbkdr-layout	4	0	sd6cf0b66adc9			
 stbkdr-leaf	9	0	sd6cf0b66adc9			
 stbkdr-navigation	11	0	sd6cf0b66adc9			

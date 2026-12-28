@@ -1168,6 +1168,257 @@ a65-stack	85120-85121	37447	Tree stack setup and top.
 a65-token	85089-85091	37176-37177	Leaf and bare token including buffer reuse.
 a65-tree-next	85125-85127	37184,37187	Tree cursor consumption including detached next.
 a65-world	85078	37436	Root cell.
+a66-area-lat	83406	37903	Lat lon area factory delegates to bbox.
+a66-area-xyz	83407	37904	Cartesian area factory delegates to solid.
+a66-bbox	83408	37908	Pole, extent and degeneracy dispatch.
+a66-bounds	83413	37913	Unbounded latitude and longitude defaults.
+a66-degeneratehorizontalline-bounds	83514	38104	GeoDegenerateHorizontalLine Bounds accumulation.
+a66-degeneratehorizontalline-build	83507	38094	GeoDegenerateHorizontalLine Construction and boundary geometry.
+a66-degeneratehorizontalline-center	83521-83522	38099-38100	GeoDegenerateHorizontalLine Angular radius and center.
+a66-degeneratehorizontalline-code	83511	38874	GeoDegenerateHorizontalLine serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-degeneratehorizontalline-distance	83509	38106	GeoDegenerateHorizontalLine Exterior distance.
+a66-degeneratehorizontalline-edge	83518	38101	GeoDegenerateHorizontalLine Representative edge points.
+a66-degeneratehorizontalline-expand	83523	38097	GeoDegenerateHorizontalLine Bounding box expansion.
+a66-degeneratehorizontalline-identity	83515-83517	38107-38109	GeoDegenerateHorizontalLine Identity, hash and rendering.
+a66-degeneratehorizontalline-io	83508,83510	38095-38096	GeoDegenerateHorizontalLine Stream reconstruction and field serialization.
+a66-degeneratehorizontalline-plane	83519	38102	GeoDegenerateHorizontalLine Plane intersection with notable points and constraints.
+a66-degeneratehorizontalline-relation	83512	38105	GeoDegenerateHorizontalLine Area relationship classification.
+a66-degeneratehorizontalline-shape	83520	38103	GeoDegenerateHorizontalLine Shape intersection.
+a66-degeneratehorizontalline-within	83513	38098	GeoDegenerateHorizontalLine Point membership.
+a66-degeneratelatitudezone-bounds	83640	38120	GeoDegenerateLatitudeZone Bounds accumulation.
+a66-degeneratelatitudezone-build	83633	38110	GeoDegenerateLatitudeZone Construction and boundary geometry.
+a66-degeneratelatitudezone-center	83647-83648	38115-38116	GeoDegenerateLatitudeZone Angular radius and center.
+a66-degeneratelatitudezone-code	83637	38874	GeoDegenerateLatitudeZone serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-degeneratelatitudezone-distance	83635	38122	GeoDegenerateLatitudeZone Exterior distance.
+a66-degeneratelatitudezone-edge	83644	38117	GeoDegenerateLatitudeZone Representative edge points.
+a66-degeneratelatitudezone-expand	83649	38113	GeoDegenerateLatitudeZone Bounding box expansion.
+a66-degeneratelatitudezone-identity	83641-83643	38123-38125	GeoDegenerateLatitudeZone Identity, hash and rendering.
+a66-degeneratelatitudezone-io	83634,83636	38111-38112	GeoDegenerateLatitudeZone Stream reconstruction and field serialization.
+a66-degeneratelatitudezone-plane	83645	38118	GeoDegenerateLatitudeZone Plane intersection with notable points and constraints.
+a66-degeneratelatitudezone-relation	83638	38121	GeoDegenerateLatitudeZone Area relationship classification.
+a66-degeneratelatitudezone-shape	83646	38119	GeoDegenerateLatitudeZone Shape intersection.
+a66-degeneratelatitudezone-within	83639	38114	GeoDegenerateLatitudeZone Point membership.
+a66-degeneratelongitudeslice-bounds	83623	38136	GeoDegenerateLongitudeSlice Bounds accumulation.
+a66-degeneratelongitudeslice-build	83616	38126	GeoDegenerateLongitudeSlice Construction and boundary geometry.
+a66-degeneratelongitudeslice-center	83630-83631	38131-38132	GeoDegenerateLongitudeSlice Angular radius and center.
+a66-degeneratelongitudeslice-code	83620	38874	GeoDegenerateLongitudeSlice serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-degeneratelongitudeslice-distance	83618	38138	GeoDegenerateLongitudeSlice Exterior distance.
+a66-degeneratelongitudeslice-edge	83627	38133	GeoDegenerateLongitudeSlice Representative edge points.
+a66-degeneratelongitudeslice-expand	83632	38129	GeoDegenerateLongitudeSlice Bounding box expansion.
+a66-degeneratelongitudeslice-identity	83624-83626	38139-38141	GeoDegenerateLongitudeSlice Identity, hash and rendering.
+a66-degeneratelongitudeslice-io	83617,83619	38127-38128	GeoDegenerateLongitudeSlice Stream reconstruction and field serialization.
+a66-degeneratelongitudeslice-plane	83628	38134	GeoDegenerateLongitudeSlice Plane intersection with notable points and constraints.
+a66-degeneratelongitudeslice-relation	83621	38137	GeoDegenerateLongitudeSlice Area relationship classification.
+a66-degeneratelongitudeslice-shape	83629	38135	GeoDegenerateLongitudeSlice Shape intersection.
+a66-degeneratelongitudeslice-within	83622	38130	GeoDegenerateLongitudeSlice Point membership.
+a66-degenerateverticalline-bounds	83606	38217	GeoDegenerateVerticalLine Bounds accumulation.
+a66-degenerateverticalline-build	83599	38207	GeoDegenerateVerticalLine Construction and boundary geometry.
+a66-degenerateverticalline-center	83613-83614	38212-38213	GeoDegenerateVerticalLine Angular radius and center.
+a66-degenerateverticalline-code	83603	38874	GeoDegenerateVerticalLine serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-degenerateverticalline-distance	83601	38219	GeoDegenerateVerticalLine Exterior distance.
+a66-degenerateverticalline-edge	83610	38214	GeoDegenerateVerticalLine Representative edge points.
+a66-degenerateverticalline-expand	83615	38210	GeoDegenerateVerticalLine Bounding box expansion.
+a66-degenerateverticalline-identity	83607-83609	38220-38222	GeoDegenerateVerticalLine Identity, hash and rendering.
+a66-degenerateverticalline-io	83600,83602	38208-38209	GeoDegenerateVerticalLine Stream reconstruction and field serialization.
+a66-degenerateverticalline-plane	83611	38215	GeoDegenerateVerticalLine Plane intersection with notable points and constraints.
+a66-degenerateverticalline-relation	83604	38218	GeoDegenerateVerticalLine Area relationship classification.
+a66-degenerateverticalline-shape	83612	38216	GeoDegenerateVerticalLine Shape intersection.
+a66-degenerateverticalline-within	83605	38211	GeoDegenerateVerticalLine Point membership.
+a66-equal	83411-83412	37911-37912	Angular and sine tolerances.
+a66-hcheck	83503	38094,38594	Horizontal line constructor range validation.
+a66-hcommon	83505	38094,38594	Horizontal line shared points and planes.
+a66-hexpand	83504	38097,38597	Shared horizontal expansion and full-span handling.
+a66-latitudezone-bounds	83677	38258	GeoLatitudeZone Bounds accumulation.
+a66-latitudezone-build	83671	38248	GeoLatitudeZone Construction and boundary geometry.
+a66-latitudezone-center	83684-83685	38253-38254	GeoLatitudeZone Angular radius and center.
+a66-latitudezone-code	83675	38874	GeoLatitudeZone serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-latitudezone-distance	83673	38259	GeoLatitudeZone Exterior distance.
+a66-latitudezone-edge	83681	38255	GeoLatitudeZone Representative edge points.
+a66-latitudezone-expand	83686	38251	GeoLatitudeZone Bounding box expansion.
+a66-latitudezone-identity	83678-83680	38260-38262	GeoLatitudeZone Identity, hash and rendering.
+a66-latitudezone-io	83672,83674	38249-38250	GeoLatitudeZone Stream reconstruction and field serialization.
+a66-latitudezone-plane	83682	38256	GeoLatitudeZone Plane intersection with notable points and constraints.
+a66-latitudezone-shape	83683	38257	GeoLatitudeZone Shape intersection.
+a66-latitudezone-within	83676	38252	GeoLatitudeZone Point membership.
+a66-line-rel	83506	38105,38121,38137,38218,38605	Shared line overlap and center containment check.
+a66-longitudeslice-bounds	83728	38273	GeoLongitudeSlice Bounds accumulation.
+a66-longitudeslice-build	83722	38263	GeoLongitudeSlice Construction and boundary geometry.
+a66-longitudeslice-center	83735-83736	38268-38269	GeoLongitudeSlice Angular radius and center.
+a66-longitudeslice-code	83726	38874	GeoLongitudeSlice serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-longitudeslice-distance	83724	38274	GeoLongitudeSlice Exterior distance.
+a66-longitudeslice-edge	83732	38270	GeoLongitudeSlice Representative edge points.
+a66-longitudeslice-expand	83737	38266	GeoLongitudeSlice Bounding box expansion.
+a66-longitudeslice-identity	83729-83731	38275-38277	GeoLongitudeSlice Identity, hash and rendering.
+a66-longitudeslice-io	83723,83725	38264-38265	GeoLongitudeSlice Stream reconstruction and field serialization.
+a66-longitudeslice-plane	83733	38271	GeoLongitudeSlice Plane intersection with notable points and constraints.
+a66-longitudeslice-shape	83734	38272	GeoLongitudeSlice Shape intersection.
+a66-longitudeslice-within	83727	38267	GeoLongitudeSlice Point membership.
+a66-meridian	83670	38248,38278,38418	Latitude zone interior and boundary points.
+a66-northlatitudezone-bounds	83693	38288	GeoNorthLatitudeZone Bounds accumulation.
+a66-northlatitudezone-build	83687	38278	GeoNorthLatitudeZone Construction and boundary geometry.
+a66-northlatitudezone-center	83700-83701	38283-38284	GeoNorthLatitudeZone Angular radius and center.
+a66-northlatitudezone-code	83691	38874	GeoNorthLatitudeZone serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-northlatitudezone-distance	83689	38289	GeoNorthLatitudeZone Exterior distance.
+a66-northlatitudezone-edge	83697	38285	GeoNorthLatitudeZone Representative edge points.
+a66-northlatitudezone-expand	83702	38281	GeoNorthLatitudeZone Bounding box expansion.
+a66-northlatitudezone-identity	83694-83696	38290-38292	GeoNorthLatitudeZone Identity, hash and rendering.
+a66-northlatitudezone-io	83688,83690	38279-38280	GeoNorthLatitudeZone Stream reconstruction and field serialization.
+a66-northlatitudezone-plane	83698	38286	GeoNorthLatitudeZone Plane intersection with notable points and constraints.
+a66-northlatitudezone-shape	83699	38287	GeoNorthLatitudeZone Shape intersection.
+a66-northlatitudezone-within	83692	38282	GeoNorthLatitudeZone Point membership.
+a66-northrectangle-bounds	83760	38303	GeoNorthRectangle Bounds accumulation.
+a66-northrectangle-build	83754	38293	GeoNorthRectangle Construction and boundary geometry.
+a66-northrectangle-center	83767-83768	38298,38300	GeoNorthRectangle Angular radius and center.
+a66-northrectangle-code	83758	38874	GeoNorthRectangle serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-northrectangle-distance	83756	38304	GeoNorthRectangle Exterior distance.
+a66-northrectangle-edge	83764	38299	GeoNorthRectangle Representative edge points.
+a66-northrectangle-expand	83769	38296	GeoNorthRectangle Bounding box expansion.
+a66-northrectangle-identity	83761-83763	38305-38307	GeoNorthRectangle Identity, hash and rendering.
+a66-northrectangle-io	83755,83757	38294-38295	GeoNorthRectangle Stream reconstruction and field serialization.
+a66-northrectangle-plane	83765	38301	GeoNorthRectangle Plane intersection with notable points and constraints.
+a66-northrectangle-shape	83766	38302	GeoNorthRectangle Shape intersection.
+a66-northrectangle-within	83759	38297	GeoNorthRectangle Point membership.
+a66-pole	83409-83410	37909-37910	Pole thresholds.
+a66-rectangle-bounds	83852	38395	GeoRectangle Bounds accumulation.
+a66-rectangle-build	83846	38385	GeoRectangle Construction and boundary geometry.
+a66-rectangle-center	83859-83860	38390,38392	GeoRectangle Angular radius and center.
+a66-rectangle-code	83850	38874	GeoRectangle serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-rectangle-distance	83848	38396	GeoRectangle Exterior distance.
+a66-rectangle-edge	83856	38391	GeoRectangle Representative edge points.
+a66-rectangle-expand	83861	38388	GeoRectangle Bounding box expansion.
+a66-rectangle-identity	83853-83855	38397-38399	GeoRectangle Identity, hash and rendering.
+a66-rectangle-io	83847,83849	38386-38387	GeoRectangle Stream reconstruction and field serialization.
+a66-rectangle-plane	83857	38393	GeoRectangle Plane intersection with notable points and constraints.
+a66-rectangle-shape	83858	38394	GeoRectangle Shape intersection.
+a66-rectangle-within	83851	38389	GeoRectangle Point membership.
+a66-slice-check	83719	38263,38612	Longitude range and extent checks.
+a66-slice-expand	83720	38266,38615	Longitude expansion.
+a66-slice-radius	83721	38268,38617	Longitude slice radius.
+a66-solid-bounds	84457	39007	XYZBounds adapter.
+a66-solid-corners	84429	38923,39008,39017,39035	Constrained plane intersections.
+a66-solid-count	84427	37872-37873	Classify edge points in each containment direction.
+a66-solid-double	84437	38924,39009,39018,39027,39036,39045,39054,39063	Shared double reader including two-axis macro at xyz_solid.rs:1029.
+a66-solid-edge	84433	38926	Edge prefix of flat face storage.
+a66-solid-face	84431	38923,39008,39017,39035	Sample face edge when no corner suffices.
+a66-solid-factory	84456	39006	Cartesian degeneracy dispatch including two-axis macro instances at xyz_solid.rs:1051,1077,1103.
+a66-solid-glue	84432	37869,39008,39017,39035	Assemble plane corners and sampled edges.
+a66-solid-member	84438	38927	Full or plane-constrained membership.
+a66-solid-notable	84434	38923,38928	Face-specific notable slices for intersections.
+a66-solid-point	84452-84453	39062-39063	Point on planet and stream constructor.
+a66-solid-point-count	84430	38923	Standard corner lengths.
+a66-solid-point-member	84454	39066	Identical point membership.
+a66-solid-point-rel	84455	39067	Empty and point relationship.
+a66-solid-read	84436	38924	Standard solid stream constructor.
+a66-solid-rel	84428	38928,39013,39022,39031,39040,39049,39058	Shared overlap and containment logic, two-axis degeneracies invoked from two_degenerate_solid at xyz_solid.rs:997.
+a66-solid-standard	84435	38923	Full solid bounds, corner and plane construction.
+a66-solid-standard-rel	84439	38928	Standard solid relationship with whole-world special case.
+a66-solid-x	84440-84441	39035-39036	Fixed X face geometry and stream constructor.
+a66-solid-x-member	84442	39039	Fixed X membership.
+a66-solid-x-rel	84443	39040	Fixed X plane relationship.
+a66-solid-y	84444-84445	39017-39018	Fixed Y face geometry and stream constructor.
+a66-solid-y-member	84446	39021	Fixed Y membership.
+a66-solid-y-rel	84447	39022	Fixed Y plane relationship.
+a66-solid-z	84448-84449	39008-39009	Fixed Z face geometry and stream constructor.
+a66-solid-z-member	84450	39012	Fixed Z membership.
+a66-solid-z-rel	84451	39013	Fixed Z plane relationship.
+a66-southlatitudezone-bounds	83709	38428	GeoSouthLatitudeZone Bounds accumulation.
+a66-southlatitudezone-build	83703	38418	GeoSouthLatitudeZone Construction and boundary geometry.
+a66-southlatitudezone-center	83716-83717	38423-38424	GeoSouthLatitudeZone Angular radius and center.
+a66-southlatitudezone-code	83707	38874	GeoSouthLatitudeZone serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-southlatitudezone-distance	83705	38429	GeoSouthLatitudeZone Exterior distance.
+a66-southlatitudezone-edge	83713	38425	GeoSouthLatitudeZone Representative edge points.
+a66-southlatitudezone-expand	83718	38421	GeoSouthLatitudeZone Bounding box expansion.
+a66-southlatitudezone-identity	83710-83712	38430-38432	GeoSouthLatitudeZone Identity, hash and rendering.
+a66-southlatitudezone-io	83704,83706	38419-38420	GeoSouthLatitudeZone Stream reconstruction and field serialization.
+a66-southlatitudezone-plane	83714	38426	GeoSouthLatitudeZone Plane intersection with notable points and constraints.
+a66-southlatitudezone-shape	83715	38427	GeoSouthLatitudeZone Shape intersection.
+a66-southlatitudezone-within	83708	38422	GeoSouthLatitudeZone Point membership.
+a66-southrectangle-bounds	83883	38443	GeoSouthRectangle Bounds accumulation.
+a66-southrectangle-build	83877	38433	GeoSouthRectangle Construction and boundary geometry.
+a66-southrectangle-center	83890-83891	38438,38440	GeoSouthRectangle Angular radius and center.
+a66-southrectangle-code	83881	38874	GeoSouthRectangle serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-southrectangle-distance	83879	38444	GeoSouthRectangle Exterior distance.
+a66-southrectangle-edge	83887	38439	GeoSouthRectangle Representative edge points.
+a66-southrectangle-expand	83892	38436	GeoSouthRectangle Bounding box expansion.
+a66-southrectangle-identity	83884-83886	38445-38447	GeoSouthRectangle Identity, hash and rendering.
+a66-southrectangle-io	83878,83880	38434-38435	GeoSouthRectangle Stream reconstruction and field serialization.
+a66-southrectangle-plane	83888	38441	GeoSouthRectangle Plane intersection with notable points and constraints.
+a66-southrectangle-shape	83889	38442	GeoSouthRectangle Shape intersection.
+a66-southrectangle-within	83882	38437	GeoSouthRectangle Point membership.
+a66-widedegeneratehorizontalline-bounds	83531	38604	GeoWideDegenerateHorizontalLine Bounds accumulation.
+a66-widedegeneratehorizontalline-build	83524	38594	GeoWideDegenerateHorizontalLine Construction and boundary geometry.
+a66-widedegeneratehorizontalline-center	83538-83539	38599-38600	GeoWideDegenerateHorizontalLine Angular radius and center.
+a66-widedegeneratehorizontalline-code	83528	38874	GeoWideDegenerateHorizontalLine serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-widedegeneratehorizontalline-distance	83526	38606	GeoWideDegenerateHorizontalLine Exterior distance.
+a66-widedegeneratehorizontalline-edge	83535	38601	GeoWideDegenerateHorizontalLine Representative edge points.
+a66-widedegeneratehorizontalline-expand	83540	38597	GeoWideDegenerateHorizontalLine Bounding box expansion.
+a66-widedegeneratehorizontalline-identity	83532-83534	38607-38609	GeoWideDegenerateHorizontalLine Identity, hash and rendering.
+a66-widedegeneratehorizontalline-io	83525,83527	38595-38596	GeoWideDegenerateHorizontalLine Stream reconstruction and field serialization.
+a66-widedegeneratehorizontalline-plane	83536	38602	GeoWideDegenerateHorizontalLine Plane intersection with notable points and constraints.
+a66-widedegeneratehorizontalline-relation	83529	38605	GeoWideDegenerateHorizontalLine Area relationship classification.
+a66-widedegeneratehorizontalline-shape	83537	38603	GeoWideDegenerateHorizontalLine Shape intersection.
+a66-widedegeneratehorizontalline-within	83530	38598	GeoWideDegenerateHorizontalLine Point membership.
+a66-widelongitudeslice-bounds	83744	38622	GeoWideLongitudeSlice Bounds accumulation.
+a66-widelongitudeslice-build	83738	38612	GeoWideLongitudeSlice Construction and boundary geometry.
+a66-widelongitudeslice-center	83751-83752	38617-38618	GeoWideLongitudeSlice Angular radius and center.
+a66-widelongitudeslice-code	83742	38874	GeoWideLongitudeSlice serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-widelongitudeslice-distance	83740	38623	GeoWideLongitudeSlice Exterior distance.
+a66-widelongitudeslice-edge	83748	38619	GeoWideLongitudeSlice Representative edge points.
+a66-widelongitudeslice-expand	83753	38615	GeoWideLongitudeSlice Bounding box expansion.
+a66-widelongitudeslice-identity	83745-83747	38624-38626	GeoWideLongitudeSlice Identity, hash and rendering.
+a66-widelongitudeslice-io	83739,83741	38613-38614	GeoWideLongitudeSlice Stream reconstruction and field serialization.
+a66-widelongitudeslice-plane	83749	38620	GeoWideLongitudeSlice Plane intersection with notable points and constraints.
+a66-widelongitudeslice-shape	83750	38621	GeoWideLongitudeSlice Shape intersection.
+a66-widelongitudeslice-within	83743	38616	GeoWideLongitudeSlice Point membership.
+a66-widenorthrectangle-bounds	84002	38637	GeoWideNorthRectangle Bounds accumulation.
+a66-widenorthrectangle-build	83996	38627	GeoWideNorthRectangle Construction and boundary geometry.
+a66-widenorthrectangle-center	84009-84010	38632-38633	GeoWideNorthRectangle Angular radius and center.
+a66-widenorthrectangle-code	84000	38874	GeoWideNorthRectangle serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-widenorthrectangle-distance	83998	38638	GeoWideNorthRectangle Exterior distance.
+a66-widenorthrectangle-edge	84006	38634	GeoWideNorthRectangle Representative edge points.
+a66-widenorthrectangle-expand	84011	38630	GeoWideNorthRectangle Bounding box expansion.
+a66-widenorthrectangle-identity	84003-84005	38639-38641	GeoWideNorthRectangle Identity, hash and rendering.
+a66-widenorthrectangle-io	83997,83999	38628-38629	GeoWideNorthRectangle Stream reconstruction and field serialization.
+a66-widenorthrectangle-plane	84007	38635	GeoWideNorthRectangle Plane intersection with notable points and constraints.
+a66-widenorthrectangle-shape	84008	38636	GeoWideNorthRectangle Shape intersection.
+a66-widenorthrectangle-within	84001	38631	GeoWideNorthRectangle Point membership.
+a66-widerectangle-bounds	84018	38655	GeoWideRectangle Bounds accumulation.
+a66-widerectangle-build	84012	38645	GeoWideRectangle Construction and boundary geometry.
+a66-widerectangle-center	84025-84026	38650,38652	GeoWideRectangle Angular radius and center.
+a66-widerectangle-code	84016	38874	GeoWideRectangle serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-widerectangle-distance	84014	38656	GeoWideRectangle Exterior distance.
+a66-widerectangle-edge	84022	38651	GeoWideRectangle Representative edge points.
+a66-widerectangle-expand	84027	38648	GeoWideRectangle Bounding box expansion.
+a66-widerectangle-identity	84019-84021	38657-38659	GeoWideRectangle Identity, hash and rendering.
+a66-widerectangle-io	84013,84015	38646-38647	GeoWideRectangle Stream reconstruction and field serialization.
+a66-widerectangle-plane	84023	38653	GeoWideRectangle Plane intersection with notable points and constraints.
+a66-widerectangle-shape	84024	38654	GeoWideRectangle Shape intersection.
+a66-widerectangle-within	84017	38649	GeoWideRectangle Point membership.
+a66-widesouthrectangle-bounds	84034	38673	GeoWideSouthRectangle Bounds accumulation.
+a66-widesouthrectangle-build	84028	38663	GeoWideSouthRectangle Construction and boundary geometry.
+a66-widesouthrectangle-center	84041-84042	38668-38669	GeoWideSouthRectangle Angular radius and center.
+a66-widesouthrectangle-code	84032	38874	GeoWideSouthRectangle serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-widesouthrectangle-distance	84030	38674	GeoWideSouthRectangle Exterior distance.
+a66-widesouthrectangle-edge	84038	38670	GeoWideSouthRectangle Representative edge points.
+a66-widesouthrectangle-expand	84043	38666	GeoWideSouthRectangle Bounding box expansion.
+a66-widesouthrectangle-identity	84035-84037	38675-38677	GeoWideSouthRectangle Identity, hash and rendering.
+a66-widesouthrectangle-io	84029,84031	38664-38665	GeoWideSouthRectangle Stream reconstruction and field serialization.
+a66-widesouthrectangle-plane	84039	38671	GeoWideSouthRectangle Plane intersection with notable points and constraints.
+a66-widesouthrectangle-shape	84040	38672	GeoWideSouthRectangle Shape intersection.
+a66-widesouthrectangle-within	84033	38667	GeoWideSouthRectangle Point membership.
+a66-world-bounds	84050	38691	GeoWorld Bounds accumulation.
+a66-world-build	84044	38681	GeoWorld Construction and boundary geometry.
+a66-world-center	84058-84059	38685-38686	GeoWorld Angular radius and center.
+a66-world-code	84047	38874	GeoWorld serialization tag replaces the writeClass StandardObjects registry lookup.
+a66-world-distance	84048	38693	GeoWorld Exterior distance.
+a66-world-edge	84054	38688	GeoWorld Representative edge points.
+a66-world-expand	84060	38684	GeoWorld Bounding box expansion.
+a66-world-identity	84051-84053	38694-38696	GeoWorld Identity, hash and rendering.
+a66-world-io	84045-84046	38682-38683	GeoWorld Stream reconstruction and field serialization.
+a66-world-plane	84055	38689	GeoWorld Plane intersection with notable points and constraints.
+a66-world-relation	84056	38692	GeoWorld Area relationship classification.
+a66-world-shape	84057	38690	GeoWorld Shape intersection.
+a66-world-within	84049	38687	GeoWorld Point membership.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -2382,6 +2633,101 @@ b65-unit-shape	85183,85186-85193	37326-37333	Unsupported geometry operations, ar
 b65-unsupported	85380	37487	Unsupported operation error.
 b65-values	85175	37318	Whole numeric value path accessor.
 b65-world	85166	37295	Root cell.
+b66-adjoin	83452-83453	38014,38020,38030	Adjoining point and common crossing computations.
+b66-buffer	83829-83831	38367,38374	Build mutable indexed edge ring and track live entries.
+b66-cache	83919	38572,38577,38580	Style-indexed path distance cache slots.
+b66-cap-distance	83953-83960	38525-38527,38529-38533,38556-38557,38567-38568	Endpoint distances by cutoff type.
+b66-cap-edge	83961,83963-83964	38534-38536,38545-38547,38554-38555,38565-38566,38569	Endpoint intersections and bounds.
+b66-cap-test	83951-83952	38521-38524,38543-38544,38550-38553,38561-38564	Endpoint membership and section tests.
+b66-caps	83948-83950	38520,38540-38542,38549,38560	Endpoint circle and single or dual cutoff construction.
+b66-center	83817	38349	Compute center of mass.
+b66-circle-factory	83414-83415	37965-37966	Standard and exact circle creation.
+b66-complex-bounds	83433,83438,83442	37974,37977-37978	Exterior distance, bounds and edge points.
+b66-complex-build	83429-83430	37967	Build edges, test points and offset planes.
+b66-complex-cut	83434,83443-83444,83446-83447	37975-37976,38006-38009	Traverse narrowest axis for plane and shape intersection.
+b66-complex-edge	83416-83419	37980-37981	Edge endpoints, planes and membership.
+b66-complex-id	83439-83441	38032-38035	Equality, hash and polygon edge rendering.
+b66-complex-io	83431,83435-83436	37968-37971,38874	Serialize class and polygon point lists.
+b66-complex-member	83432,83437	37972-37973	Membership dispatch and crossing strategy selection.
+b66-complex-tests	83475-83478		Seen edge, point count and empty tree traversal fixtures.
+b66-complex-tree	83423-83425	37989,37991-37994,37997-38005	Sort edge extents and build axis-indexed interval trees.
+b66-component	83965-83966	38486-38487,38501,38503-38504,38518	Dispatch component bounds and membership.
+b66-component-dist	83967-83971	38492-38493,38495,38497-38498,38508-38509,38512,38514-38515	Component distance traversal across balanced nodes and leaves.
+b66-component-edge	83972,83974	38499-38500,38516-38517	Component plane and shape intersections.
+b66-decompose	83842-83843,83845	38361-38363	Decompose boundary into convex tiles and concave remainder.
+b66-description	83804-83805	38342-38343	Polygon description with optional holes.
+b66-dual	83465-83473	38022-38029	Dual crossing construction, inside selection, proximity and envelope crossing counts.
+b66-edit	83832-83835	38375-38378	Neighbor lookup, edge replacement and clearing.
+b66-emit	83839-83841,83844	38362-38363	Resolve indexed points and holes to emit oriented tiles.
+b66-exact-build	83650-83652	38228,38244,38246	Approximation and circle slice construction.
+b66-exact-distance	83654-83657	37953,38233-38235	Distance, inherited doubled delta, bounds and outside distance.
+b66-exact-id	83662-83664	38241-38243	Circle identity, hash and rendering.
+b66-exact-io	83653,83658-83659	38229-38230,38874	Circle parameters and class serialization.
+b66-exact-parameters	83668-83669	38231-38232	Radius and center.
+b66-exact-test	83660-83661,83665-83667	38236-38240	Slice membership, edge points, bounds and intersection tests.
+b66-explicit	83807-83810	38338-38341	Explicit concave and convex polygons with and without holes.
+b66-factory	83811-83814	38344-38348	Polygon entry points for descriptions, leniency and explicit points.
+b66-failure	83806	38384	Convert non-tiling failures to error variant.
+b66-filter	83822-83825	38355-38357,38366,38382-38383	Cyclic indices, duplicate filtering and safe paths through edges.
+b66-flags	83837-83838	38361-38363	Internal edge bit operations during tiling.
+b66-full	83454-83458	38010-38013,38015	Full linear envelope and crossing tests.
+b66-generate	83821	38354	Generate oriented polygon.
+b66-iter	83836	38370-38372,38380	Walk indexed edge ring.
+b66-large	83818-83820	38350-38353	Convert polygon hierarchy, choose test shape and construct complex polygon.
+b66-linear	83448-83451	37979,37986-37988	Select and dispatch full or sector crossing iterator.
+b66-member	83479	37933	Check planet compatibility before composite insertion.
+b66-membership	83946-83947	38521-38522,38573-38574	Membership adapters for path parts.
+b66-node-bounds	83925	38503-38504	Reject coordinates outside node bounds.
+b66-path	83978	38465-38466,38468	Validate path and build segment and endpoint arrays with indexed links.
+b66-path-dist	83980-83983,83994-83995	38471-38476	Path-level distance and bounds variants.
+b66-path-factory	83770-83771	38315-38316	Filter consecutive points and dispatch on cutoff angle.
+b66-path-id	83988-83990	38482-38484	Path identity, hash and rendering.
+b66-path-io	83979,83984-83985	38469-38470,38874	Path deserialization and class-tagged output.
+b66-path-test	83986-83987,83991-83993	38477-38481	Membership, bounds, edge and intersection dispatch.
+b66-point	83876	38336	Point shape construction.
+b66-pole	83826-83828	38358-38360	Pick pole and test containment using winding angles.
+b66-polygon-bounds	83499-83500	38066-38067,38089-38090	Polygon bounds and outside distance.
+b66-polygon-build	83484,83490	38048-38051,38055,38057,38071-38074,38078,38080	Shared convex and concave list construction, plane validation and cyclic neighbors.
+b66-polygon-debug	83480		Rust polygon trait diagnostics.
+b66-polygon-id	83481-83483,83486-83489	38068-38070,38091-38093	Compare internal edge flags, holes and points, hash and render polygons.
+b66-polygon-intersect	83497-83498	38064-38065,38087-38088	Plane and shape intersection for both orientations.
+b66-polygon-io	83501-83502	38058-38059,38081-38082	Serialize and reconstruct polygon inputs.
+b66-polygon-planes	83485,83492-83493	38055,38064-38065,38078,38087-38088	Internal edges and adjacent plane lookup by equality.
+b66-polygon-test	83491,83494-83496	38056,38060-38062,38079,38083-38085	Hole exclusion and local membership.
+b66-projection	83926-83927,83935-83936	38180-38182,38581-38584	Perpendicular plane and surface point shared by path distance calculations.
+b66-prune	83920-83924,83943,83962,83973	38479,38516,38545,38554,38565,38586	Additional cached leaf boxes and probe plane angle and separation tests for path intersection.
+b66-s2	83862	38400	Construct S2 boundary planes.
+b66-s2-distance	83864,83867	38403,38408	S2 membership and exterior distance.
+b66-s2-edge	83868,83872-83874	38404-38407	Edge points, bounds and intersections.
+b66-s2-factory	83875	38413	Create S2 cell.
+b66-s2-id	83869-83871	38409-38411	Equality, hash and rendering.
+b66-s2-io	83863,83865-83866	38401-38402,38874	Read and serialize S2 corners with class tag.
+b66-sector	83459-83463	38016-38019,38021	Sector-restricted linear crossing tests.
+b66-seen	83464	38027	Deduplicate visited edges with short list then polygon-wide bitset versus HashSet.
+b66-segment	83928-83931	38571-38576	Build bounded path segment, full distance and membership.
+b66-segment-distance	83932-83934,83937-83941	38577-38585	Starting, nearest, delta and exterior distance.
+b66-segment-edge	83942,83944-83945	38586-38588	Segment plane and shape intersections and spatial bounds.
+b66-standard-build	83893	38448	Standard circle boundary construction.
+b66-standard-distance	83895-83898	37953,38453-38455	Distance, inherited doubled delta, bounds and exterior distance.
+b66-standard-id	83904-83906	38462-38464	Circle identity, hash and rendering.
+b66-standard-io	83894,83899-83900	38449-38450,38874	Standard circle stream and class tag.
+b66-standard-parameters	83910-83911	38451-38452	Radius and center.
+b66-standard-test	83901-83903,83907-83909	38456-38461	Membership, edge, relationship, bounds and intersection.
+b66-strategy	83445,83474	37982-37983,38031	Traversal strategy application and distance criterion.
+b66-thin-build	83560	38142-38143,38145,38162-38164	Assemble degenerate path segments and endpoints.
+b66-thin-dist	83551-83555	38180-38183	Project onto segment for center, nearest, along-path and outside distance.
+b66-thin-edge	83556-83558	38184-38186	Segment intersections and bounds.
+b66-thin-end	83541-83546	38165-38170	Endpoint membership, distances and plane intersection.
+b66-thin-id	83570-83572	38159-38161	Path equality, hash and display.
+b66-thin-io	83561,83566-83567	38146-38147,38874	Read and write path points with class tag.
+b66-thin-query	83562-83565,83576-83577	38148-38153	Path-level distance variants and bounds.
+b66-thin-segment	83547-83550	38176-38179	Segment construction, full length and membership.
+b66-thin-test	83568-83569,83573-83575	38154-38158,38171-38172	Membership, edge points, intersections and bounds including endpoints.
+b66-thin-wrap	83559	38178	Membership trait projection.
+b66-tile	83815-83816	38345,38348,38384	Tiling attempt and failure routing.
+b66-traverse	83426-83428	37990,37995-37996	Point and range query traversal.
+b66-tree	83975-83977	38502,38590-38593	Build balanced component hierarchy by merging stack nodes.
+b66-visitor	83420-83422	37986-37988	Edge matching and crossing counter contracts.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -4240,6 +4586,113 @@ c65-within	83235-83236	37159,37164,37166	Within query and accepted minus exclude
 c65-within-scan	83245-83246	37171	Custom within scan semantics.
 c65-within-score	83247	37023,37164	Collect within results.
 c65-within-visit	83241-83244	37165,37167-37169	Initialize sets, choose subcells and classify prefix or leaf.
+c66-aggregate	83393-83395	37895-37897,38734-38735,38754-38755	Aggregate metric values with squared metric conversion.
+c66-angular-get	84084-84090	38698-38704	Coordinate extrema and unbounded flags.
+c66-angular-init	84082-84083	38697,38720	Initialize and render angular bounds.
+c66-angular-limit	84101-84105	38708,38714-38717	Mark wide or remove angular limits.
+c66-angular-plane	84093-84096	38705-38707,38712	Plane and intersection angular bounds.
+c66-angular-point	84097-84100	38709-38711,38713	Record point or single-axis contribution.
+c66-angular-widen	84091-84092	38718-38719	Expand latitude and wrapped longitude intervals.
+c66-arc-points	84162	38808	Construct points at an arc distance.
+c66-arc-range	83397-83398	37861-37862,37899-37900,38727-38728,38737-38738,38747-38748,38757-38758	Minimum and maximum inverse arc distances.
+c66-axis-values	84405-84407,84418-84420	38989-38994	Add xyz coordinates or point components with tolerance.
+c66-bearing	84198	38842	Surface point at bearing.
+c66-bounded	83388	37877	Bounded shape contract.
+c66-bounds-axes	83378-83381	37882-37885	Point and coordinate bounds contract.
+c66-bounds-cast	83387		Rust optional projection to XYZ bounds.
+c66-bounds-limits	83382-83386	37886-37890	Wide, partial and unrestricted bounds contract.
+c66-bounds-planes	83374-83377	37878-37881	Plane and intersection bounds contract.
+c66-box-cast	84426		Concrete XYZ projection through bounds trait.
+c66-box-full	84421-84425	38997-39001	Wide shape or removal of bounds.
+c66-box-membership	84408-84409	39002-39003	Box membership from vector or coordinates.
+c66-box-plane	84413-84417	38986-38988,38995-38996	Add planes, intersections and points.
+c66-box-text	84410	39004	Render XYZ bounds.
+c66-codec-axis	84217-84222	38856-38861	Individual axis encoding and decoding.
+c66-coplanar	84145	38794	Coplanarity test.
+c66-crossing	84144,84151	38793,38796	Crossing roots excluding tangencies.
+c66-decode	84207-84210	38846-38849	Decode full point or individual coordinate.
+c66-dist-plane	83392	37858-37859,37893-37894,38724-38725,38732-38733,38744-38745,38752-38753	Bounded plane distance dispatch.
+c66-dist-points	83390	37856,37891,38722,38730,38742,38750	Metric dispatch between points.
+c66-dist-xyz	83391	37857,37892,38723,38731,38743,38751	Metric dispatch to coordinates.
+c66-distance-points	83396	37860,37898,38726,38736,38746,38756	Inverse distance points.
+c66-either	83399	38611,38644,38662,38680	Shared left or right plane membership for wide shapes.
+c66-encode	84205-84206	38844-38845	Pack point components.
+c66-encoder	84204	38843	Set up per-axis quantization.
+c66-encoder-access	84189	38832	Planet doc value encoder accessor.
+c66-evaluate	84132-84135	38774-38777	Evaluate plane equation and zero tolerance.
+c66-geodesic	84197	38841	Surface distance iteration.
+c66-identical	84160-84161	38806-38807	Functional and numeric plane identity.
+c66-interpolate	84142,84168-84169	38789-38791	Plane interpolation and coordinate transforms.
+c66-intersection	84143,84146-84150,84165	38792,38795	Bounded intersection roots, arrays and coordinate projections.
+c66-intersects	84157-84159	38804-38805	Intersection and crossing tests with notable points.
+c66-lazy-point	83772-83776	38329-38331	Atomic lazy coordinate and magnitude cache.
+c66-line	84115-84116	38795-38797,38804-38805	Shared intersection line origin and ellipsoid quadratic.
+c66-line-bounds	84152,84166	38797-38798	Find and record intersection line bounds.
+c66-meets	84111-84112	38809-38812	All-bound predicate applied per bounds slice.
+c66-membership	84109-84110	38739-38740	Coordinate membership and vector delegation.
+c66-normal-axis	84126-84131	38768-38773	Normalized axis planes from point arrays or coordinates.
+c66-normalize	84136	38778	Plane normalization.
+c66-opposite	84285	38902	Reverse sidedness.
+c66-overlaps	84402,84411-84412	38982-38984	Corner-based overlap and completeness checks.
+c66-perpendicular	84124-84125	38766-38767	Perpendicular center planes through one or two points.
+c66-plane-arc	84137	38779-38780	Bounded arc distance to plane.
+c66-plane-axes	84120-84121	38762-38763	Horizontal and vertical planes.
+c66-plane-create	84117-84119	38759-38761	Coefficients or two-vector plane construction.
+c66-plane-display	84114	38814	Plane text.
+c66-plane-hash	84164	38816	Plane coefficient hash.
+c66-plane-linear	84140-84141	38785-38788	Linear and squared linear plane distance.
+c66-plane-normal	84138-84139	38781-38784	Normal and squared normal plane distance.
+c66-plane-offset	84122-84123	38764-38765	Normal plus constant and adjacent offset plane.
+c66-plane-vector	84113		Plane as vector via dereference.
+c66-planet-extrema	84177-84186	38820-38829	Sphere test, magnitude, extrema and mean radius.
+c66-planet-id	84170,84199-84200	38862-38864	Planet equality, hash and display.
+c66-planet-init	84171	38817	Derive ellipsoid parameters, poles and scaling.
+c66-planet-io	84175-84176	38818-38819	Planet binary format.
+c66-planet-presets	84172-84174	38817	Lazy sphere, WGS84 and Clarke presets vs static instances.
+c66-planet-project	84194-84196	38838-38840	Project onto ellipsoid and bisect surface points.
+c66-planet-quantize	84187-84188,84201-84203	38830-38831,38833	Coordinate quantization, safe scaling and Java numeric casts.
+c66-planet-surface	84190-84193	38834-38837	Test surface and outside coordinates.
+c66-point-access	83798-83800	38329-38331	Lazy latitude, longitude and magnitude.
+c66-point-arc	83794-83795,83797	38327-38328	Arc distance to point, vector or coordinates.
+c66-point-binary	83780,83791-83792	38320-38321,38326	Read and write point including trait serialization.
+c66-point-code	83781	38874	GeoPoint standard class code for serialization.
+c66-point-display	83778-83779	38334	Point display and debug.
+c66-point-id	83782,83803	38966-38967	Delegate point equality and hash to vector.
+c66-point-init	83783-83787	38322-38325	Coordinates and magnitude with optional latitude and longitude.
+c66-point-normalize	83796	38939	Normalize with point magnitude.
+c66-point-same	83801-83802	38332-38333	Point coordinate identity.
+c66-point-trig	83788-83790	38317-38319	Planet point from angles and precomputed trigonometry.
+c66-point-vector	83777,83793		Expose embedded vector via dereference and accessor.
+c66-record-latlon	84155-84156	38801-38802	Angular bounds for intersection and plane.
+c66-record-point	84167	38803	Add point satisfying all restrictions.
+c66-record-xyz	84153-84154	38799-38800	XYZ bounds for intersection and plane.
+c66-reverse	83389	38726-38728,38736-38738,38746-38748,38756-38758	Unsupported reverse mapping error.
+c66-rotate	84366-84371	38945-38950	XY, XZ and ZY rotations by angle or supplied trig values.
+c66-round	84211-84216	38850-38855	Round axis bounds outward.
+c66-sample	84163	38813	Sample intersection point.
+c66-side	84283-84284	38903-38904,38906-38912	Validate orientation against check point.
+c66-sided-axis	84291-84292	38908-38909	Horizontal and vertical sided plane.
+c66-sided-id	84302,84304	38921-38922	Sided plane hash and rendering.
+c66-sided-membership	84300-84301,84303	38917-38919	Strict and tolerant side tests.
+c66-sided-normal	84293-84295	38910-38912	Sided normal and constant.
+c66-sided-perp	84296	38913	Normalized perpendicular sided plane.
+c66-sided-plane	84282		Expose base plane through dereference.
+c66-sided-points	84297-84299	38914-38916	One, two and three point constructions.
+c66-sided-vector	84286-84290	38903-38907	Sided plane from vectors and check point.
+c66-translate	84365	38944	Translate coordinates.
+c66-vector-bounds	84364	38943	Vector membership restrictions.
+c66-vector-create	84355	38934	XYZ vector.
+c66-vector-display	84387-84388	38967-38968	Vector hash and display.
+c66-vector-identity	84381-84384	38960-38963	Coordinate equality tolerance and parallelism.
+c66-vector-linear	84372-84375	38951-38954	Squared and ordinary linear distance.
+c66-vector-norm	84359-84360,84380	38938-38939,38959	Coordinate and vector magnitude and normalization.
+c66-vector-normal	84376-84379	38955-38958	Squared and ordinary normal distance.
+c66-vector-perpendicular	84354,84356-84358	38935-38937	Perpendicular vector overloads and shared solver.
+c66-vector-products	84361-84363	38940-38942	Cross product zero and dot products.
+c66-vector-radius	84385-84386	38964-38965	Desired ellipsoid magnitude.
+c66-widen	84403-84404	38985	Merge extrema into supplied bounds.
+c66-xyz-init	84389-84395	38969-38975	Initialize and read extrema.
+c66-xyz-limit	84396-84401	38976-38981	Detect planet limits per axis.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -5348,6 +5801,70 @@ d65-85500	85500-85502	37599-37600,37607	Multi-point assembly.
 d65-85504	85504-85506	37608-37610	Multi-line assembly.
 d65-85507	85507-85509	37611-37613	Multi-polygon assembly.
 d65-85510	85510-85511	37614-37615	Generic shape collection.
+d66-64126	64126		Geometry error conversion.
+d66-64127	64127,64129-64130	37776,37779	Degree validation and point creation by model.
+d66-64128	64128,64131-64132	37777-37778,37785	XYZ construction and field layout.
+d66-64133	64133-64136	37785-37787	Packed point coordinates and encoding.
+d66-64137	64137	37789	Point description.
+d66-64138	64138-64141	15981-15984	Point IndexableField hooks.
+d66-64142	64142-64144	37762-37764	Packed doc value field and model.
+d66-64145	64145-64146	37765-37766	Coordinate replacement and encoded value.
+d66-64147	64147	37768	Doc value description.
+d66-64148	64148-64152	15981-15983,15985,15988	Numeric IndexableField hooks.
+d66-64153	64153-64154		Coordinate packing fixtures.
+d66-83400	83400-83402		Thread-local nested exception propagation.
+d66-83403	83403-83405		Error scope probes.
+d66-83578	83578-83579	38188-38189,38336	Degenerate point construction and decoding.
+d66-83580	83580	38190	Composed point access instead of inheritance.
+d66-83581	83581-83582	38326,38874	Point body and type tag.
+d66-83583	83583-83584	38195,38200-38201	Membership and bounds.
+d66-83585	83585-83587	38198-38199	Equality, inherited hash and rendering.
+d66-83588	83588-83589	38192-38193	Edges and plane intersection.
+d66-83590	83590-83591	38196-38197	Exterior distance.
+d66-83592	83592-83593	38194,38204	Shape relationship and intersection.
+d66-83594	83594-83596	38191,38202-38203	Radius, center and expansion.
+d66-83597	83597-83598	38205-38206	Distance and distance bounds.
+d66-84061	84061-84068		Java Math trigonometric compatibility.
+d66-84069	84069-84076		Square root, rounding, signs, adjacent values and angles.
+d66-84077	84077-84080		Java double bits, hash, equality and remainder.
+d66-84081	84081		Math fixtures.
+d66-84106	84106		Strict cosine export.
+d66-84107	84107		Error class mapping.
+d66-84108	84108		Cosine fixtures.
+d66-84223	84223		Illegal argument construction.
+d66-84224	84224,84226-84228		Input slice, cursor and EOF.
+d66-84225	84225	38870,38872	Bound nested object deserialization.
+d66-84229	84229-84232	38896-38899	Little endian integer codecs.
+d66-84233	84233-84236	38894-38895,38900-38901	Double and Boolean codecs.
+d66-84237	84237-84240	38876-38877,38892-38893	Length-prefixed byte arrays and strings.
+d66-84241	84241-84243	38890-38891	Bit set I/O and lookup.
+d66-84244	84244	38880,38883,38886,38889	Shared array count decoding.
+d66-84245	84245		Round trip and EOF fixture.
+d66-84246	84246-84248	37864-37865,38865-38866,38874	Serialization, type tag and planet accessor.
+d66-84249	84249		Typed shape downcast.
+d66-84250	84250-84251	38414-38415	Edge points and plane intersection.
+d66-84252	84252-84255	37866-37867	Shape identity and formatting contract.
+d66-84256	84256	37867	Planet identity.
+d66-84257	84257-84262		Shared Java hash, ordered equality and rendering helpers.
+d66-84263	84263-84264	37958-37960,38308-38309	Outside distance and point forwarding.
+d66-84265	84265-84266	37901,37905	Relationship and intersection.
+d66-84267	84267-84269	37906,38416-38417	Radius, center and expansion.
+d66-84270	84270-84272	37948-37953,38223-38226	Distance and doubled default.
+d66-84273	84273	37954-37955,38227	Distance bounds.
+d66-84274	84274-84275	38310-38313	Path nearest and center distance.
+d66-84276	84276	37920	Axis extremes and bounds.
+d66-84277	84277-84279	37915-37916	Reciprocal edge containment.
+d66-84280	84280-84281	37917	Planet compatibility and base relationship.
+d66-84305	84305-84306,84319	38874-38875	Standard class registry and wire tags.
+d66-84307	84307-84308	38867,38869	Tagged object and planet serialization.
+d66-84309	84309-84311	38878-38880,38884-38886	Counted homogeneous point arrays.
+d66-84312	84312-84318	38870-38873	Runtime variant projection and cast errors.
+d66-84320	84320-84323	38870-38873	Decode tagged class with or without model and dispatch constructor.
+d66-84324	84324	38868	Planet plus object input.
+d66-84325	84325-84326	38887-38889	Heterogeneous arrays.
+d66-84327	84327-84328	38881-38883	Polygon arrays.
+d66-84352	84352	38933	Clamped inverse cosine.
+d66-84353	84353		Clamp probes.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

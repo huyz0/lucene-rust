@@ -34,7 +34,7 @@ replicator	port	95	92	2	1	0	0	0
 sandbox	port	1260	719	75	111	355	0	0
 search	port	3145	2090	19	698	338	0	103
 spatial-extras	port	792	652	19	33	88	0	0
-spatial3d	port	1307	64	0	0	0	1243	0
+spatial3d	port	1307	1123	45	83	56	0	0
 store	port	671	310	3	297	61	0	2
 suggest	port	625	14	0	0	0	611	0
 test-framework	harness	3549	68	0	0	0	3481	0
