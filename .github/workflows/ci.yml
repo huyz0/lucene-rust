@@ -347,6 +347,9 @@ jobs:
     # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
     env:
       TMPDIR: /dev/shm
+      # The heaviest seeded stress loops run a slice on a pull request and
+      # their full size on main and in a manual run (docs/ci.md#stress-tests).
+      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -494,6 +497,9 @@ jobs:
     # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
     env:
       TMPDIR: /dev/shm
+      # The heaviest seeded stress loops run a slice on a pull request and
+      # their full size on main and in a manual run (docs/ci.md#stress-tests).
+      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
       - name: Free runner disk space (in the background)
@@ -573,6 +579,9 @@ jobs:
     # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
     env:
       TMPDIR: /dev/shm
+      # The heaviest seeded stress loops run a slice on a pull request and
+      # their full size on main and in a manual run (docs/ci.md#stress-tests).
+      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2

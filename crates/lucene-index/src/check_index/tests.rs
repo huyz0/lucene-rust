@@ -837,7 +837,8 @@ fn no_corruption_of_a_real_pos_file_is_silently_accepted() {
     let pos_path = find_file(&dst, ".pos");
     let original = std::fs::read(&pos_path).unwrap();
     let payload = 48..(original.len() - lucene_store::codec_util::FOOTER_LENGTH);
-    for off in payload {
+    // Every byte on main and in manual runs, every fourth on a pull request.
+    for off in payload.step_by(lucene_util::test_support::stress(4, 1)) {
         for mask in [0x01u8, 0x80, 0xff] {
             let mut bytes = original.clone();
             bytes[off] ^= mask;

@@ -226,6 +226,24 @@ risk. Locally, `TMPDIR=/dev/shm cargo nextest run --workspace` does the same.
 Crash and power-loss tests simulate the lost writes in `CrashingDirectory`, so
 they do not depend on the operating system's `fsync`.
 
+## Stress tests
+
+The heaviest seeded loops size themselves with
+`lucene_util::test_support::stress(smoke, full)`: `TESTS_STRESS=full` (set
+on a push to `main` and in a manual run) gives the full size, anything else
+gives the slice. Every test still runs on a pull request.
+
+| Test | Pull request | Full |
+| --- | --- | --- |
+| `lucene-mvcc` model: random histories, node takeover, built-from-rows | 10 seeds | 40 seeds |
+| `block_join_merge_stress`, 24 seeds | 200 operations | 700 |
+| `hot_tier_updates::hot_row_stream`, 11 seeds | 200 operations | 600 |
+| `check_index` `.pos` byte-flip sweep | every 4th byte | every byte |
+
+Together they take 38 s of test time instead of 160 s on a 4-core box. The
+longest of them, the node takeover model, drops from 44 s to 12 s. Run
+`TESTS_STRESS=full cargo nextest run --workspace` to get what `main` runs.
+
 ## Not done, and why
 
 - **Committing `Cargo.lock`.** It is gitignored, so every job resolves the
