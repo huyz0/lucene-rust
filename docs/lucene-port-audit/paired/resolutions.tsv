@@ -1,0 +1,225 @@
+slice	gap	file	evidence
+s025c1b805baf	Rust:ambiguous:block_line(2)	Rbb23feefd7	block_line.rs:18 compute_mdp_length
+s025c1b805baf	Rust:ambiguous:mod(69)	R46ee5b4d47	mod.rs:79 RamUsageUtil omission documented
+s03956c9aecaa	Rust:ambiguous:points_writer(3)	R6c479f1a82	points_writer.rs:93 points_file_name uses POINT_EXTENSION
+s0551638f0a86	Java:ambiguous:Sorter(2)	Jc508e69eeb	Sorter.java:132 PackableDocMap sort with IndexSorter comparator
+s069ef4302ca4	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2755 doc_values_disi_file format selection
+s0832f538a200	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:325 getSortedSet
+s08462f539467	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:90 getMin and getMax with null fallback
+s0ceb2ae1a3cf	Rust:ambiguous:geo/mod(2)	R769734d49a	search/document/geo/mod:238 clear_doc
+s109319db590c	Java:ambiguous:OffHeapByteVectorValues(2)	Jf227ac0f25	OffHeapByteVectorValues.java:307 EmptyOffHeapVectorValues constructors
+s109319db590c	Java:ambiguous:OffHeapFloatVectorValues(3)	J6355c51fcc	OffHeapFloatVectorValues.java:303 EmptyOffHeapVectorValues constructors
+s10cd7d591468	Java:ambiguous:IndexedDISI(2)	J0be7807c6c	IndexedDISI.java:428 asDocIndexIterator and sparse vector new IndexedDISI
+s10cd7d591468	Java:ambiguous:OffHeapFloatVectorValues(3)	J6355c51fcc	OffHeapFloatVectorValues.java:227 asDocIndexIterator and sparse vector new IndexedDISI
+s10cd7d591468	Rust:ambiguous:doc_values(5)	Rd133f85dd2	doc_values.rs:2009 window_bits on present words
+s10cd7d591468	Rust:ambiguous:vectors(3)	Rbca631e05e	vectors.rs:1308 DocToOrdCursor wraps forward DISI
+s12f08b58fc59	Rust:ambiguous:document/feature(2)	Rc4e31bef7a	search/document/feature:155 compute_pivot_feature_value
+s12f08b58fc59	Rust:ambiguous:document/mod(3)	Rd82d42a31b	search/document/mod:243 rewrite pic102-ic102-12517
+s156fef3a6a61	Rust:ambiguous:mod(69)	R46ee5b4d47	mod.rs:170 BlockEncoder trait
+s15c666ef377f	Rust:ambiguous:points_writer(3)	R907d5f4483	points_writer.rs:29 PointsWriteSink native reader contract
+s1a00600cf295	Rust:ambiguous:document/feature(2)	Rc4e31bef7a	search/document/feature:383 check_weight pic102-ic102-12508
+s1b03486c421c	Java:ambiguous:SegmentTermsEnum(3)	Jbc007fbba7	SegmentTermsEnum.java:60 TrieReader enum and frame ordinal constructors
+s1b03486c421c	Java:ambiguous:SegmentTermsEnumFrame(3)	J3ecda6d9c4	SegmentTermsEnumFrame.java:103 TrieReader enum and frame ordinal constructors
+s1c46d43df66e	Java:ambiguous:OffHeapByteVectorValues(2)	Jf227ac0f25	OffHeapByteVectorValues.java:166 dense iterator and sparse acceptance mapping
+s1c46d43df66e	Java:ambiguous:OffHeapFloatVectorValues(3)	J6355c51fcc	OffHeapFloatVectorValues.java:163 dense iterator and sparse acceptance mapping
+s1c558f602f63	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:163 intersect dispatch on CompiledAutomaton
+s1dc751d2ef23	Java:ambiguous:OffHeapByteVectorValues(2)	Jf227ac0f25	OffHeapByteVectorValues.java:48 IndexInput slice constructors imported by Lucene99FlatVectorsReader
+s1dc751d2ef23	Java:ambiguous:OffHeapFloatVectorValues(3)	J6355c51fcc	OffHeapFloatVectorValues.java:46 IndexInput slice constructors imported by Lucene99FlatVectorsReader
+s1e7dcc162e2d	Java:ambiguous:OffHeapByteVectorValues(2)	Jf227ac0f25	OffHeapByteVectorValues.java:208 SparseOffHeapVectorValues takes OrdToDocDISIReaderConfiguration
+s1e7dcc162e2d	Java:ambiguous:OffHeapFloatVectorValues(3)	J6355c51fcc	OffHeapFloatVectorValues.java:210 SparseOffHeapVectorValues takes OrdToDocDISIReaderConfiguration
+s1e7dcc162e2d	Rust:ambiguous:scalar_quantized_vectors(2)	R46689ddd0f	scalar_quantized_vectors.rs:419 write_stored_meta receives docs and max_doc
+s2059f9dc5c89	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:52 constructor takes Lucene103BlockTreeTermsReader
+s24f2f9ad317b	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:112 getStats calls computeBlockStats with segment and field
+s24f2f9ad317b	Java:ambiguous:SegmentTermsEnum(3)	Jbc007fbba7	SegmentTermsEnum.java:88 getStats calls computeBlockStats with segment and field
+s24f2f9ad317b	Java:ambiguous:Stats(3)	J685d2a2f3e	Stats.java:103 getStats calls computeBlockStats with segment and field
+s2541774bd591	Rust:ambiguous:norms_writer(2)	R905f675727	norms_writer.rs:30 add_norms_field and close
+s27ab02b5ff64	Rust:ambiguous:filter(4)	R25ccb0713e	search/reader/filter:416 FilterDirectoryReader
+s281a5c378aa2	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2754 doc_values_format_for
+s2866379239c3	Java:ambiguous:NumericUtils(2)	Ja585690ac3	NumericUtils:177 intToSortableBytes
+s29fb5ca6e771	Rust:ambiguous:index/merge(2)	Rc14be867de	2125 merge_segments
+s2a62e3f0b843	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2164 CreatedOutputs wraps mapped merge
+s3222c0bfe9c6	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:262 getBinary
+s3280d5834305	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2886 merge_vectors receives sources
+s35aa76ab1b8c	Rust:ambiguous:mod(69)	R892f485d5f	util/geo/mod:366 java_parse_double pic142-token
+s366bcf72d8a1	Rust:ambiguous:search/similarities(2)	R8380f26260	search/similarities:140 score_bulk
+s36f64304df1a	Rust:ambiguous:filter(4)	R25ccb0713e	search/reader/filter:509 sequential_sub_readers pic156-walk
+s39ae3131e937	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:116 hasFreqs checks FieldInfo index options
+s3c11bad8a9ca	Java:ambiguous:MatchingReaders(2)	Jca8b34dd6d	MatchingReaders.java:40 MergeState field-number checks imported by Lucene90 stored fields writer
+s3c11bad8a9ca	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:1568 stored_fields_merge_strategy
+s3c5a0c802dcd	Rust:ambiguous:vectors(3)	Rbca631e05e	codecs/vectors:1371 vector_values_common pic154-list
+s40abc12ae7f9	Java:missing:module-info.java	Jc7be521156	module-info.java:43 SimpleTextCodec provider
+s414a14454583	Rust:ambiguous:point_queries(2)	R1ec48dcea1	search/document/geo/point_queries:804 LatLonPointQuery
+s43cc2c84a45d	Java:ambiguous:IntersectTermsEnum(3)	J18eb3b9c22	IntersectTermsEnum.java:118 currentFrame initialization and seek to start term
+s460e2fe7d5c5	Java:ambiguous:DoubleRange(4)	Jd2af687dd1	DoubleRange:122 encode / 166 decodeMin / 207 contains
+s494b9d2a01aa	Rust:ambiguous:block_reader(2)	Rebe4560f07	block_reader.rs:535 get_or_create_dictionary_browser
+s494b9d2a01aa	Rust:ambiguous:reader(9)	R249ca78930	reader.rs:108 read_dictionary per metadata
+s49b084cb564f	Rust:ambiguous:mod(69)	R769734d49a	search/document/geo/mod:203 collect_bits
+s4adb80f673d7	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2780 postings_formats and codec dispatch
+s4c473177ad03	Java:ambiguous:SegmentTermsEnum(3)	Jbc007fbba7	SegmentTermsEnum.java:253 prepareSeekExact with deferred IO
+s4d64fc60df61	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:3915 merge_term_range source postings
+s4e873b9afd64	Java:ambiguous:IndexedDISI(2)	J0be7807c6c	IndexedDISI.java:357 sorted set cursor cost and docIDRunEnd
+s4f78bc2b4c3c	Rust:ambiguous:values_source(2)	R8f7ce62540	search/values_source:1099 vector_dimension pic154-encoding
+s51a7c8c1a22a	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:1013 BlockTreeOrds .tio routing
+s530277013bda	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:3602 materialize_postings uses doc_id_maps
+s530277013bda	Rust:ambiguous:merge(4)	Re67aac9461	merge.rs:208 merge takes StMergeSegment slice
+s5479f108b2ff	Rust:ambiguous:mod(69)	R892f485d5f	util/geo/mod:133 java_min pic138-line
+s553c4b4525a9	Java:ambiguous:CompressionAlgorithm(3)	Jd6569a7eb8	CompressionAlgorithm.java:27 both frame readers call CompressionAlgorithm.byCode on low two bits
+s553c4b4525a9	Java:ambiguous:IntersectTermsEnumFrame(3)	J46e9604124	IntersectTermsEnumFrame.java:185 both frame readers call CompressionAlgorithm.byCode on low two bits
+s553c4b4525a9	Java:ambiguous:SegmentTermsEnumFrame(3)	J3ecda6d9c4	SegmentTermsEnumFrame.java:198 both frame readers call CompressionAlgorithm.byCode on low two bits
+s58339006082a	Java:missing:module-info.java	Jc7be521156	module-info.java:41 STUniformSplitPostingsFormat provider
+s58339006082a	Rust:ambiguous:reader(9)	Rf827fc836e	reader.rs:26 UnionFieldMetadataBuilder
+s593fc53d5b9d	Java:ambiguous:FieldsIndex(2)	Ja8f900b326	FieldsIndex.java:41 clone contract and directory-backed fields index reader
+s593fc53d5b9d	Java:ambiguous:FieldsIndexReader(2)	J322a3f2125	FieldsIndexReader.java:49 clone contract and directory-backed fields index reader
+s599691150b98	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:3637 plan_postings uses live IDs
+s5b5f7979dd1c	Java:ambiguous:Sorter(2)	Jc508e69eeb	Sorter.java:132 PackableDocMap sort, used by SortingCodecReader
+s5d6ed581768c	Java:ambiguous:SegmentTermsEnum(3)	Jbc007fbba7	SegmentTermsEnum.java:880 next and getTermBlockOrd for state restoration
+s5d6ed581768c	Java:ambiguous:SegmentTermsEnumFrame(3)	J3ecda6d9c4	SegmentTermsEnumFrame.java:124 next and getTermBlockOrd for state restoration
+s5efcd79316d7	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:1503 concat_doc_order over live IDs
+s5fd602aa5eab	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:303 sorted numeric
+s617ab54e9dae	Java:ambiguous:Sorter(2)	Jc508e69eeb	Sorter.java:38 Sorter(Sort) and DocMap, M17655–79
+s646a534ac0eb	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2886 merge_vectors consumes MergeSource slice
+s6972583b2452	Rust:ambiguous:reader.rs(9)	Rfd9d93da1b	reader.rs:124 shared clones text handle
+s69f144cd5e40	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:3637 plan_postings uses source maps
+s6a7c70ae6cf7	Rust:ambiguous:document/feature(2)	Rc4e31bef7a	search/document/feature:132 FeatureQuery pic102-ic102-12517
+s6bc11fc3c889	Java:ambiguous:IntersectTermsEnum(3)	J18eb3b9c22	IntersectTermsEnum.java:138 getFrame and frame constructor with ordinal
+s6bc11fc3c889	Java:ambiguous:IntersectTermsEnumFrame(3)	J46e9604124	IntersectTermsEnumFrame.java:97 getFrame and frame constructor with ordinal
+s6c4a693bdec1	Java:ambiguous:IntersectTermsEnum(3)	J18eb3b9c22	IntersectTermsEnum.java:376 _next sub-block iteration
+s6e1b751fe77d	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:164 CompiledAutomaton intersect and TrieReader constructor
+s6e1b751fe77d	Java:ambiguous:IntersectTermsEnum(3)	J18eb3b9c22	IntersectTermsEnum.java:68 CompiledAutomaton intersect and TrieReader constructor
+s733dc1a2af53	Java:ambiguous:DeflateWithPresetDictCompressionMode(2)	Jf59bd6eef3	DeflateWithPresetDictCompressionMode.java:48 preset dictionary constructors and factories
+s733dc1a2af53	Java:ambiguous:LZ4WithPresetDictCompressionMode(2)	Je17ec56412	LZ4WithPresetDictCompressionMode.java:46 preset dictionary constructors and factories
+s74654c422547	Java:ambiguous:DoubleRange(4)	Jd2af687dd1	DoubleRange:122 encode / 166 decodeMin / 207 contains
+s74ac1e622249	Rust:missing:index/index_writer/reader_pool	R7dd042127b	reader_pool.rs:150 reader_pool segment_info loads .si for sci
+s74ac1e622249	Rust:missing:index/segment_commit_info	R14b6d313ca	segment_infos.rs:530 files unions .si, live, field infos and DV filenames
+s768c47c643ae	Java:ambiguous:CompressionMode(2)	J97e1723bcd	CompressionMode.java:47 LZ4 factory and byte compression contracts used by Lucene90
+s768c47c643ae	Java:ambiguous:Compressor(2)	J68e8accc03	Compressor.java:28 LZ4 factory and byte compression contracts used by Lucene90
+s768c47c643ae	Java:ambiguous:Decompressor(2)	J59e59eff55	Decompressor.java:27 LZ4 factory and byte compression contracts used by Lucene90
+s76de64146e21	Java:ambiguous:SegmentTermsEnum(3)	Jbc007fbba7	SegmentTermsEnum.java:253 prepareSeekExact and prefetchBlock
+s76de64146e21	Java:ambiguous:SegmentTermsEnumFrame(3)	J3ecda6d9c4	SegmentTermsEnumFrame.java:138 prepareSeekExact and prefetchBlock
+s781da66a3470	Java:missing:DWDeleteQueue	Jebfa299d44	DocumentsWriterDeleteQueue.java:245 DocumentsWriterDeleteQueue freezes global buffer, expanded by slice
+s78797ce16f1e	Rust:ambiguous:point_queries(2)	R1ec48dcea1	search/document/geo/point_queries:893 equals
+s789c97d481f5	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:340 isCacheable
+s789c97d481f5	Rust:ambiguous:values_source(2)	R8f7ce62540	search/values_source:425 doc_values_cacheable pic158-ic158-cache
+s78e4f7058c7b	Rust:ambiguous:mod(69)	R892f485d5f	util/geo/mod:133 java_min pic134-defaults
+s79a9a1fd7870	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:52 TrieReader root, frame node and floorDataReader routing
+s79a9a1fd7870	Java:ambiguous:IntersectTermsEnum(3)	J18eb3b9c22	IntersectTermsEnum.java:179 TrieReader root, frame node and floorDataReader routing
+s79a9a1fd7870	Java:ambiguous:SegmentTermsEnum(3)	Jbc007fbba7	SegmentTermsEnum.java:383 TrieReader root, frame node and floorDataReader routing
+s79a9a1fd7870	Java:ambiguous:SegmentTermsEnumFrame(3)	J3ecda6d9c4	SegmentTermsEnumFrame.java:419 TrieReader root, frame node and floorDataReader routing
+s7b85914307c3	Rust:ambiguous:range(2)	Rf1a4246406	index/document/range:502 BinaryDocValuesField
+s7d0526480ce2	Java:ambiguous:OffHeapByteVectorValues(2)	Jf227ac0f25	OffHeapByteVectorValues.java:85 prefetch ord arrays on vector slice
+s7d0526480ce2	Java:ambiguous:OffHeapFloatVectorValues(3)	J6355c51fcc	OffHeapFloatVectorValues.java:89 prefetch ord arrays on vector slice
+s7f5cc2f714fb	Java:ambiguous:PostingsUtil(5)	Jd1bdb1a093	PostingsUtil.java:56 writeVIntBlock for Lucene104 tail
+s80f459a71e76	Java:ambiguous:LZ4WithPresetDictCompressionMode(2)	Je17ec56412	LZ4WithPresetDictCompressionMode.java:73 readCompressedLengths for LZ4 subblocks
+s811ed7d95ad0	Java:ambiguous:IntersectTermsEnum(3)	J18eb3b9c22	IntersectTermsEnum.java:132 termState and lazy decodeMetaData
+s811ed7d95ad0	Java:ambiguous:IntersectTermsEnumFrame(3)	J46e9604124	IntersectTermsEnumFrame.java:277 termState and lazy decodeMetaData
+s874108855af1	Rust:ambiguous:rectangle(2)	R2f96037f3a	util/geo/rectangle:65 from_point_distance
+s881fef7699d8	Rust:ambiguous:simpletext(3)	R10b49bee7d	search/reader/simpletext:391 ByteVectorValues pic154-rows
+s89594674a0b0	Rust:ambiguous:norms(2)	Rf961b5baf3	norms.rs:330 NormsReader dense byte path
+s89594674a0b0	Rust:ambiguous:norms_writer(2)	R905f675727	norms_writer.rs:24 NormsConsumer callback contract
+s8a856562ff67	Rust:ambiguous:index/merge(2)	Rc14be867de	2691 diagnostics
+s8aed3798c073	Rust:ambiguous:geo/mod(2)	R769734d49a	search/document/geo/mod:203 collect_bits
+s8b6ce75627f0	Java:ambiguous:NumericUtils(2)	Ja585690ac3	NumericUtils:177 intToSortableBytes
+s8c1b21d76062	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:164 intersect dispatch on CompiledAutomaton
+s8e886a48475f	Rust:ambiguous:index/merge(2)	Rc14be867de	index/merge:3864 current_num_threads
+s8f00d6f496a6	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:101 getMax fallback and block statistics
+s937871b97984	Java:ambiguous:FieldsIndex(2)	Ja8f900b326	FieldsIndex.java:39 checkIntegrity contract and CodecUtil checksum
+s937871b97984	Java:ambiguous:FieldsIndexReader(2)	J322a3f2125	FieldsIndexReader.java:158 checkIntegrity contract and CodecUtil checksum
+s947df627149e	Rust:ambiguous:filter(4)	R25ccb0713e	search/reader/filter:496 leaves pic156-walk
+s94a5f27c46f2	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:1458 reordered_doc_order applies new_to_old
+s954617f313ed	Rust:ambiguous:rectangle(2)	R2f96037f3a	util/geo/rectangle:108 axis_lat
+s95cab29eb7a1	Rust:ambiguous:attributes.rs(3)	Rb741952030	attributes.rs:899 TermToBytesRefAttribute binary fallback
+s95cab29eb7a1	Rust:ambiguous:lib.rs(26)	R96dab0eaf8	lib.rs:277 utf16_len ASCII shortcut
+s95cab29eb7a1	Rust:ambiguous:reader.rs(9)	Rfd9d93da1b	reader.rs:284 read_to_string uses CharReader
+s9696cab0a786	Rust:ambiguous:simpletext(3)	Rd1a1bfd1d0	404 iterator_field_exists_docs
+s96c8d9655e98	Java:ambiguous:OffHeapFloatVectorValues.java(3)	J6355c51fcc	OffHeapFloatVectorValues.java:78 vectorValue caches lastOrd and reads floats, unlike backward load methods
+s98d67c866b1e	Rust:ambiguous:leaf(2)	Re0ea76cec3	252 batch_matches
+s98d67c866b1e	Rust:ambiguous:ranges(4)	R3a74025627	2411 seek_ceil
+s9abb24b93c12	Java:ambiguous:CompressionMode(2)	J97e1723bcd	CompressionMode.java:127 decompress with originalLength and offset in Lucene90 imported mode
+s9abb24b93c12	Rust:ambiguous:stored_fields_writer(2)	R6d541cacac	stored_fields_writer.rs:32 start_document and write_field
+s9b30343c793b	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:1128 check_format_coverage
+s9ec27f39da4e	Rust:ambiguous:vectors(3)	Rd7d763dc26	index/document/vectors:128 VectorValue::Float32
+s9ef80afb3a87	Java:ambiguous:FieldReader(3)	J6c40735d0a	FieldReader.java:111 getStats delegates to SegmentTermsEnum
+s9f524136d914	Java:ambiguous:DoubleRange(4)	Jd2af687dd1	DoubleRange:122 encode / 166 decodeMin / 207 contains
+s9fe3ff61851e	Rust:ambiguous:mod(69)	R95999e432f	index/document/mod:359 set_dimensions pic96-ic96-12298
+sa0f44fc027eb	Rust:ambiguous:reader(9)	R249ca78930	reader.rs:392 intersect takes CompiledAutomaton
+sa106e3bbda49	Rust:ambiguous:index/merge(2)	Rc14be867de	2164 CreatedOutputs
+sa1c5f18dc93c	Java:ambiguous:SegmentTermsEnum(3)	Jbc007fbba7	SegmentTermsEnum.java:881 next and termState on trie-backed segment enum
+sa7121bb27211	Java:ambiguous:FieldsIndex(2)	Ja8f900b326	FieldsIndex.java:25 getBlockID contract and bounds-checked lookup
+sa7121bb27211	Java:ambiguous:FieldsIndexReader(2)	J322a3f2125	FieldsIndexReader.java:119 getBlockID contract and bounds-checked lookup
+sa71e1cd3986a	Rust:ambiguous:util(2)	R75039e5535	util.rs:332 read_value with scratch
+sa7a11d56034a	Java:ambiguous:NumericUtils(2)	Ja585690ac3	NumericUtils:69 floatToSortableInt,177 intToSortableBytes
+saa4568cbc808	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2336 term_vectors_merge_strategy
+sab8aab5319b7	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2897 all sources without vectors return None
+sacb89ac6b359	Rust:ambiguous:mod(69)	R892f485d5f	util/geo/mod:224 Float.toString pic144-circle-id
+sae4b1a66cc6f	Java:ambiguous:LZ4WithPresetDictCompressionMode(2)	Je17ec56412	LZ4WithPresetDictCompressionMode.java:159 preset compressor allocates ByteBuffersDataOutput
+saf9e86c5e6bf	Rust:ambiguous:document/feature(2)	Rc4e31bef7a	search/document/feature:178 FeatureQuery pic102-ic102-12528
+saf9e86c5e6bf	Rust:ambiguous:document/mod(3)	Rd82d42a31b	search/document/mod:123 field pic102-ic102-12528
+sb276264b53af	Rust:ambiguous:mod(69)	R769734d49a	search/document/geo/mod:126 GeoValues pic127-ic127-13529
+sb3e3589e248f	Rust:ambiguous:util(2)	R75039e5535	util.rs:18 OrderedMap entries and slots
+sb54a0ecef229	Rust:ambiguous:reader(9)	R249ca78930	reader.rs:412 UniformSplitTermState and DocInput
+sb6d53e1738f8	Rust:ambiguous:point_queries(2)	R1ec48dcea1	search/document/geo/point_queries:684 spatial_score_leaf
+sb723593ccf63	Rust:ambiguous:leaf(2)	Re0ea76cec3	252 batch_matches
+sb7722abe8581	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:303 sorted numeric
+sb86c83a8aef8	Rust:ambiguous:mod(69)	R892f485d5f	util/geo/mod:199 java_double_string pic140-identity
+sbc1dee2fb3f1	Rust:ambiguous:index/merge(2)	Rc14be867de	index/merge:3089 build_doc_id_maps pic158-ic158-mapped
+sbc3b502dbad4	Rust:ambiguous:index/merge(2)	Rc14be867de	1243 reconcile_field_numbers
+sbd99087777ba	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues.java:159 emptySortedNumeric and singleton wrappers
+sbdb69eab65fe	Rust:ambiguous:stored_fields_writer(2)	R6d541cacac	codecs/stored_fields_writer:34 write_field_data_input pic126-input
+sbe2365e68253	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:262 getBinary
+sbf0ef20b0b16	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:1531 matching_readers and source maps
+sbf6776d497f3	Rust:ambiguous:document/mod(3)	Rd82d42a31b	search/document/mod:210 equals pic120-slowid
+sc01b538e0d89	Rust:ambiguous:bkd_writer(2)	R73552d85c6	bkd_writer.rs:14 SimpleTextPointsWriter add and finish
+sc1ab0d4e47b5	Java:ambiguous:DoubleRange(4)	Jd2af687dd1	DoubleRange:122 encode / 166 decodeMin / 207 contains
+sc366eb8e6a4b	Rust:ambiguous:document/feature(2)	Rc4e31bef7a	search/document/feature:67 FeatureScorer pic102-ic102-12523
+sc366eb8e6a4b	Rust:ambiguous:similarities(2)	R8380f26260	search/similarities:133 SimScorer
+sc44dcde9df90	Java:ambiguous:DeflateWithPresetDictCompressionMode(2)	Jf59bd6eef3	DeflateWithPresetDictCompressionMode.java:169 preset compressor initializes Deflater
+sc5de9b50cb2d	Rust:ambiguous:soft_deletes(2)	R8f5137de5c	M65461 count_soft_deletes
+sc7bacf564f25	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:303 sorted numeric
+sc9832f93202c	Java:ambiguous:DeflateWithPresetDictCompressionMode(2)	Jf59bd6eef3	DeflateWithPresetDictCompressionMode.java:76 doDecompress takes Inflater
+scb0fc36b21ff	Java:ambiguous:MatchingReaders(2)	Jca8b34dd6d	MatchingReaders.java:40 MergeState field-number checks imported by Lucene90 term vectors writer
+scb0fc36b21ff	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:1243 reconcile_field_numbers
+scb5906ff0184	Java:ambiguous:IndexedDISI(2)	J0be7807c6c	IndexedDISI.java:111 sparse MAX_ARRAY_LENGTH and bitmap writer
+scb5906ff0184	Rust:ambiguous:norms(2)	Rf961b5baf3	norms.rs:584 write_index_header DATA_CODEC
+sd040e1aaae88	Java:missing:module-info.java	Jc7be521156	module-info.java:37 BloomFilteringPostingsFormat provider
+sd0800b583327	Rust:ambiguous:document/mod(3)	Rd82d42a31b	search/document/mod:123 field pic114-ic114-12913
+sd5054e900c34	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:303 sorted numeric
+sd5054e900c34	Rust:ambiguous:document/mod(3)	Rd82d42a31b	search/document/mod:210 equals pic123-identity
+sd55f4b9b4bbf	Rust:ambiguous:block_reader(2)	R341ca3473b	block_reader.rs:26 StBlockReader enables shared_reader
+sd55f4b9b4bbf	Rust:ambiguous:intersect(2)	R27a85a7490	intersect.rs:107 base next_term_in_block_matching checks byte_runnable
+sd728021b0d10	Rust:ambiguous:sort(3)	Ra4175899cd	search/document/geo/sort:99 LatLonDistance
+sd7ffb66931d3	Rust:ambiguous:points(3)	Rd09d7b79a8	points.rs:3056 PackedPointsField dimensions
+sd8b43fef1e9d	Rust:missing:util/lib.rs	R967eb85ca1	lib.rs:53 test-support gates test_support
+sd8e4085dc70b	Rust:ambiguous:index/merge(2)	Rc14be867de	index/merge:1607 write_merged_stored_fields
+sdaa09689647c	Rust:ambiguous:blocktree(2)	R4eb937710a	blocktree.rs:5420 BlockTreeFields via open_shared
+sdaa09689647c	Rust:ambiguous:postings_writer(2)	R9c16692aff	postings_writer.rs:672 WriteOptions uses blocktree_writer defaults
+sdbf31c26e884	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2164 CreatedOutputs wraps mapped merge
+sde078ceb59c5	Rust:ambiguous:point_queries(2)	R1ec48dcea1	search/document/geo/point_queries:115 LatLonPointDistanceQuery pic114-ic114-12912
+se35f9f8688b9	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:2886 merge_vectors with Directory
+se53a480bb7f9	Java:ambiguous:PostingsUtil(5)	Jd1bdb1a093	PostingsUtil.java:31 readVIntBlock for Lucene104 tail
+se9e2ec380efd	Java:ambiguous:LongRange(4)	J6acc62a211	LongRange:122 encode / 194 newIntersectsQuery
+sea15418a869e	Rust:ambiguous:merge(4)	Re67aac9461	merge.rs:28 StMergeSegment takes StUniformSplitTermsReader
+sea15418a869e	Rust:ambiguous:writer(9)	R65d60981c0	writer.rs:206 finish_merge tracks docs_seen
+see4366670ea6	Java:ambiguous:OffHeapByteVectorValues(2)	Jf227ac0f25	OffHeapByteVectorValues.java:176 VectorScorer factories on dense and sparse values
+see4366670ea6	Java:ambiguous:OffHeapFloatVectorValues(3)	J6355c51fcc	OffHeapFloatVectorValues.java:178 VectorScorer factories on dense and sparse values
+seec059e620ea	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:3112 doc_map_is_monotonic
+sef1239df7181	Java:ambiguous:PForUtil(7)	J608442845a	PForUtil.java:31 ForUtil block equality and VInt tail utilities in Lucene104
+sef1239df7181	Java:ambiguous:PostingsUtil(5)	Jd1bdb1a093	PostingsUtil.java:31 ForUtil block equality and VInt tail utilities in Lucene104
+sef1239df7181	Rust:ambiguous:postings(4)	Rfca6ae9a26	postings.rs:4030 decode_full_block_body
+sef1239df7181	Rust:ambiguous:postings_writer(2)	R9c16692aff	postings_writer.rs:2910 write_tail_block
+sf055a584d0a4	Java:ambiguous:IndexedDISI(2)	J0be7807c6c	IndexedDISI.java:295 IndexInput offset and length constructor
+sf055a584d0a4	Rust:ambiguous:doc_values(5)	Rd133f85dd2	doc_values.rs:1418 DisiCursor::new with dense_rank_power
+sf13068c2c776	Rust:ambiguous:index/merge(2)	Rc14be867de	merge.rs:1453 SortingCodecReader doc permutation
+sf168894419c3	Java:ambiguous:VectorSimilarityFunction(2)	J730afefd20	VectorSimilarityFunction.java:36 float and byte similarity compare implementations
+sf47c55202539	Rust:ambiguous:mod(69)	R892f485d5f	util/geo/mod:366 java_parse_double pic142-literals
+sf601fc3a346f	Rust:ambiguous:point_queries(2)	R1ec48dcea1	search/document/geo/point_queries:684 spatial_score_leaf pic116-visit
+sf6fce13cd33f	Rust:ambiguous:doc_values(5)	R2e5133c0b8	search/document/geo/doc_values:286 XYGeometry::create pic144-dispatch
+sf7e4aff98879	Rust:ambiguous:codec(3)	Rbc6ff4e480	codec.rs:96 doc_values_format_for_field defaults Lucene90
+sf7e4aff98879	Rust:ambiguous:doc_values(5)	Rd133f85dd2	doc_values.rs:3984 Lucene90DocValuesFormat as_instance
+sf807ad7c66c8	Rust:ambiguous:writer(9)	R65d60981c0	writer.rs:29 StBlockSink tracks participating fields
+sf8a90cf03e9a	Java:ambiguous:DocValues(2)	J6a5a351564	DocValues:325 getSortedSet
+sf9a80b36d4c6	Rust:ambiguous:distance_feature(2)	R3bb5d67cec	search/document/geo/distance_feature:283 Rectangle::from_point_distance
+sf9a80b36d4c6	Rust:ambiguous:point_queries(2)	R1ec48dcea1	search/document/geo/point_queries:171 Rectangle::from_point_distance
+sf9a80b36d4c6	Rust:ambiguous:sort(3)	Ra4175899cd	search/document/geo/sort:138 Rectangle::from_point_distance
+sfd4a0303f24f	Java:ambiguous:LongRange(4)	J6acc62a211	LongRange:122 encode / 194 newIntersectsQuery
+sfe3e3391cac9	Rust:ambiguous:document/mod(3)	R95999e432f	index/document/mod:438 set_vector_attributes pic111-shape
+sffd975bb63fd	Rust:ambiguous:reader.rs(9)	Rfd9d93da1b	reader.rs:83 StrReader holds ReaderText
