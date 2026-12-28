@@ -21,7 +21,16 @@ when choosing a command, batch or helper.
 4. **Prove equivalence.** Compare a sample against the original command, including
    a failure and an empty result. Preserve scope, exit codes and source revisions.
    Never infer review coverage or a passing test from a summary.
-5. **Keep what pays off.** For recurring work compare calls, output bytes and
+5. **Script the extraction, not the read.** When you need a few facts from
+   bulk output or data (a log, a diff, test results, a TSV, JSON), first write
+   the smallest deterministic script that prints only those facts, the counts
+   and where the full data is, then run it. Check the first unit by hand and
+   rerun the script on it to prove it. Make it safe to rerun. If a handoff
+   rests on bulk output read raw, say why no script fit. Cargo output is
+   already scripted: [`scripts/digest.py`](../../../scripts/digest.py) runs
+   as a hook on every successful cargo command and as
+   `scripts/digest.py <command>` for a run that may fail.
+6. **Keep what pays off.** For recurring work compare calls, output bytes and
    elapsed time on equal inputs. Record the reusable invocation and remaining
    gaps in the handoff. Label estimates and avoid claiming token savings from bytes.
 
@@ -31,4 +40,5 @@ Use [development-speed](../development-speed/SKILL.md) for gate selection and
 ## Enforced by
 
 `python3 scripts/change-gate.py --skills` validates this skill and its links.
+`python3 scripts/test-digest.py` tests what the digest keeps and drops.
 Review efficiency, evidence completeness and helper behavior require manual checks.

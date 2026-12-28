@@ -15,6 +15,7 @@ python3 scripts/change-gate.py --skills
 python3 scripts/test-change-gate.py
 python3 scripts/test-smart-gate.py
 python3 scripts/test-storage-checks.py
+python3 scripts/test-digest.py
 
 echo "gate: cargo fmt --check"
 cargo fmt --all --check
