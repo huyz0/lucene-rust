@@ -238,7 +238,11 @@ fn shape_queries_end_to_end() {
                 .unwrap(),
         ],
     };
-    let got = search_all(&leaves, &crate::document::Boosted::new(Box::new(both), 1.5)).unwrap();
+    let got = search_all(
+        &leaves,
+        &crate::document::Boosted::new(Box::new(both), 1.5).unwrap(),
+    )
+    .unwrap();
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].score, 3.0);
 
@@ -405,7 +409,7 @@ fn xy_shape_queries_end_to_end() {
     let q = xy_shape::new_distance_query("xy", QueryRelation::Intersects, &[c]).unwrap();
     assert_eq!(hits(&leaves, q.as_ref()), vec![(1, 1.0)]);
     let q = XYShapeQuery::new("xy", QueryRelation::Intersects, &[XYGeometry::Line(line)]).unwrap();
-    assert_eq!(q.geometries.len(), 1);
+    assert_eq!(q.geometries().len(), 1);
 }
 
 #[test]

@@ -650,7 +650,7 @@ fn queries_have_java_equality() {
     // MatchNoDocs, BoostQuery, and identity for the rest.
     assert!(eq(&MatchNoDocs, &MatchNoDocs));
     assert!(!eq(&MatchNoDocs, &*lp("f")));
-    let boosted = |f: &str, b: f32| Boosted::new(lp(f), b);
+    let boosted = |f: &str, b: f32| Boosted::new(lp(f), b).unwrap();
     assert!(eq(&boosted("f", 2.0), &boosted("f", 2.0)));
     assert!(!eq(&boosted("f", 2.0), &boosted("f", 3.0)));
     assert!(!eq(&boosted("f", 2.0), &boosted("g", 2.0)));
