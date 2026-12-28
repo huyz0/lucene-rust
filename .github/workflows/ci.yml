@@ -20,6 +20,11 @@ on:
   push:
     branches: [main]
   pull_request:
+    # labeled: adding `full-ci` starts the full set on the PR's head.
+    types: [opened, synchronize, reopened, labeled]
+  # The merge queue's temporary branch: the full set, x64, on main plus the
+  # queued pull requests.
+  merge_group:
   # A full run on demand, every job regardless of what changed.
   # The whole suite, both architectures, on demand (docs/ci.md).
   workflow_dispatch:
@@ -69,26 +74,36 @@ jobs:
       fixtures: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.fixtures == 'true' }}
       snowball: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.snowball == 'true' }}
       js: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.js == 'true' }}
-      # false on a push to main: the merge run is the x64 gate and release
-      # tests, the rest runs on the pull request and on demand.
+      # true only for the full set: the merge queue, a manual run and a pull
+      # request labelled `full-ci`. A push to main runs the x64 gate and
+      # release tests; a plain pull request push runs the light set.
       heavy: ${{ steps.mode.outputs.heavy }}
+      # true on a pull request push without `full-ci`: the gate, release
+      # tests and the two OpenSearch lifecycle jobs (docs/ci.md#tiers).
+      light: ${{ steps.mode.outputs.light }}
       # The architectures the matrix jobs run on. arm64 only in a manual run.
       arches: ${{ steps.mode.outputs.arches }}
     steps:
       - id: mode
         env:
           EVENT: ${{ github.event_name }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
-          full=false; heavy=true
+          full=false; heavy=true; light=false
           arches='[{"arch":"x64","runner":"ubuntu-24.04"}]'
           case "$EVENT" in
             workflow_dispatch)
               full=true
               arches='[{"arch":"x64","runner":"ubuntu-24.04"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]' ;;
+            merge_group) full=true ;;
             push) heavy=false ;;
+            pull_request)
+              if [[ "$FULL_LABEL" != true ]]; then heavy=false; light=true; fi ;;
           esac
+          echo "tier: full=$full heavy=$heavy light=$light"
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+          echo "light=$light" >> "$GITHUB_OUTPUT"
           echo "arches=$arches" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
@@ -102,7 +117,7 @@ jobs:
           if [[ "$plan" == *crate:* ]]; then echo "crates=true" >> "$GITHUB_OUTPUT"; fi
           if [[ "$plan" != full ]]; then echo "focused=true" >> "$GITHUB_OUTPUT"; fi
       - uses: dorny/paths-filter@v3
-        if: steps.scope.outputs.focused != 'true'
+        if: steps.scope.outputs.focused != 'true' && steps.mode.outputs.full != 'true'
         id: filter
         with:
           filters: |
@@ -309,7 +324,7 @@ jobs:
   static-x64:
     name: Rust static analysis (x64)
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    if: contains(fromJSON('["pull_request","merge_group"]'), github.event_name) && needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -351,7 +366,7 @@ jobs:
       TMPDIR: /dev/shm
       # The heaviest seeded stress loops run a slice on a pull request and
       # their full size on main and in a manual run (docs/ci.md#stress-tests).
-      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
+      TESTS_STRESS: ${{ contains(fromJSON('["pull_request","merge_group"]'), github.event_name) && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -404,7 +419,7 @@ jobs:
 
       # PRs run these same checks in parallel on their own VM.
       - name: Rust static analysis
-        if: github.event_name != 'pull_request'
+        if: ${{ !contains(fromJSON('["pull_request","merge_group"]'), github.event_name) }}
         uses: ./.github/actions/rust-static
 
       # llvm-cov runs the tests, so there is no separate test step on x64.
@@ -432,7 +447,7 @@ jobs:
       # manual run. Instrumentation costs ~15 of this job's 39 minutes
       # (docs/ci.md).
       - name: Tests + coverage gate
-        if: github.event_name != 'pull_request'
+        if: ${{ !contains(fromJSON('["pull_request","merge_group"]'), github.event_name) }}
         env:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
@@ -449,7 +464,7 @@ jobs:
       # step is deliberately non-blocking.
       - name: Per-file coverage report (non-blocking)
         continue-on-error: true
-        if: always() && github.event_name != 'pull_request'
+        if: always() && !contains(fromJSON('["pull_request","merge_group"]'), github.event_name)
         run: |
           set -o pipefail
           python3 scripts/report-coverage.py coverage.txt | tee -a "$GITHUB_STEP_SUMMARY"
@@ -457,7 +472,7 @@ jobs:
       # Every test, uninstrumented, on a pull request. A push to main and a
       # manual run get the same tests through the coverage step above.
       - name: Tests (plain)
-        if: github.event_name == 'pull_request'
+        if: contains(fromJSON('["pull_request","merge_group"]'), github.event_name)
         run: cargo nextest run --workspace
 
       # Neither llvm-cov nor nextest runs doctests; they build plain, which
@@ -501,7 +516,7 @@ jobs:
       TMPDIR: /dev/shm
       # The heaviest seeded stress loops run a slice on a pull request and
       # their full size on main and in a manual run (docs/ci.md#stress-tests).
-      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
+      TESTS_STRESS: ${{ contains(fromJSON('["pull_request","merge_group"]'), github.event_name) && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
       - name: Free runner disk space (in the background)
@@ -583,7 +598,7 @@ jobs:
       TMPDIR: /dev/shm
       # The heaviest seeded stress loops run a slice on a pull request and
       # their full size on main and in a manual run (docs/ci.md#stress-tests).
-      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
+      TESTS_STRESS: ${{ contains(fromJSON('["pull_request","merge_group"]'), github.event_name) && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
@@ -609,7 +624,7 @@ jobs:
   fips:
     name: encryption, FIPS backend
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.light != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -906,7 +921,7 @@ jobs:
   opensearch:
     name: opensearch plugin (${{ matrix.arch }})
     needs: [changes, ffi-lib]
-    if: needs.changes.outputs.plugin == 'true' && needs.changes.outputs.heavy == 'true'
+    if: needs.changes.outputs.plugin == 'true' && (needs.changes.outputs.heavy == 'true' || needs.changes.outputs.light == 'true')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     strategy:
@@ -964,7 +979,7 @@ jobs:
   opensearch-engine:
     name: opensearch engine
     needs: [changes, ffi-lib]
-    if: needs.changes.outputs.plugin == 'true' && needs.changes.outputs.heavy == 'true'
+    if: needs.changes.outputs.plugin == 'true' && (needs.changes.outputs.heavy == 'true' || needs.changes.outputs.light == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -1291,7 +1306,7 @@ jobs:
   fuzz:
     name: ffi fuzzing (60s per target)
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.light != 'true'
     runs-on: ubuntu-24.04
     # A cold nightly build can take 26 minutes before the nine targets start.
     timeout-minutes: 45
@@ -1417,8 +1432,10 @@ jobs:
           # runs execute the same static checks inside the coverage job.
           echo "$RESULTS" | jq -e '
             if .changes.outputs.rust == "true"
-            then (.["gate-x64"].result == "success" and .fuzz.result == "success" and
-              (env.GITHUB_EVENT_NAME != "pull_request" or .["static-x64"].result == "success"))
+            then (.["gate-x64"].result == "success" and
+              (.changes.outputs.light == "true" or .fuzz.result == "success") and
+              ((env.GITHUB_EVENT_NAME != "pull_request" and env.GITHUB_EVENT_NAME != "merge_group")
+                or .["static-x64"].result == "success"))
             else true end' >/dev/null
           # The selected Java oracles must run, even if a job
           # condition is changed independently of the path selector.
@@ -1433,4 +1450,11 @@ jobs:
               and .["opensearch-yaml"].result == "success"
               and .["opensearch-knn"].result == "success" and .["ml-compatibility"].result == "success")
             else true end' >/dev/null
+          # The light set still runs both lifecycle jobs for plugin changes.
+          echo "$RESULTS" | jq -e '
+            if .changes.outputs.plugin == "true" and .changes.outputs.light == "true"
+            then (.opensearch.result == "success" and .["opensearch-engine"].result == "success")
+            else true end' >/dev/null
           echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null
+          tier=full; [[ "$(echo "$RESULTS" | jq -r .changes.outputs.light)" == true ]] && tier=light
+          echo "ci-ok: $tier set" | tee -a "$GITHUB_STEP_SUMMARY"
