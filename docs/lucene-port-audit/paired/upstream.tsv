@@ -1547,6 +1547,227 @@ j-high52c-29107	29107-29108	62409	unresolved	Reusing leaf reader cache hooks abs
 j-high52c-29200	29200-29201	62655	unresolved	Weighted phrase offsets and boost ordering only, equality and hash unresolved.
 j-high52c-29207	29207-29208	62639-62643	partial	Toffs derives equality for the two offsets, hash unresolved.
 j-high52c-29253	29253-29254	62699-62704,62706	unresolved	Position-only term identity vs exposed position and synonym grouping, no matched equality or hash.
+j-hp68-18151	18151-18152,18154-18155		unresolved	AbstractIterator. Cursor traversal and views.
+j-hp68-18153	18153		unresolved	AbstractIterator. Removal.
+j-hp68-18156	18156-18163,18165-18173		unresolved	BitMixer. Key mixing.
+j-hp68-18164	18164	93796	partial	BitMixer. Automaton finalizer with same shifts and wrapping constants.
+j-hp68-18174	18174-18176		unresolved	BufferAllocationException. Construction and bulk conversion.
+j-hp68-18177	18177		unresolved	BufferAllocationException. Allocation errors.
+j-hp68-18178	18178		unresolved	CharCursor. Copy and rendering.
+j-hp68-18179	18179-18182,18190,18205	62732,62734-62735	partial	CharHashSet. Boundary vector and linear membership.
+j-hp68-18183	18183-18186		unresolved	CharHashSet. Insertion and updates.
+j-hp68-18187	18187		unresolved	CharHashSet. Array conversion and ordering.
+j-hp68-18188	18188-18189		unresolved	CharHashSet. Removal.
+j-hp68-18191	18191-18192,18194		unresolved	CharHashSet. Reset and capacity management.
+j-hp68-18193	18193,18195		unresolved	CharHashSet. Cardinality.
+j-hp68-18196	18196-18198		unresolved	CharHashSet. Identity.
+j-hp68-18199	18199		unresolved	CharHashSet. Copy and rendering.
+j-hp68-18200	18200,18202-18204		unresolved	CharHashSet. Cursor traversal and views.
+j-hp68-18201	18201		unresolved	CharHashSet. Memory accounting.
+j-hp68-18206	18206,18213-18217		unresolved	CharHashSet. Probe layout and resizing.
+j-hp68-18207	18207-18212		unresolved	CharHashSet. Index and slot operations.
+j-hp68-18218	18218-18222,18226	44100,44102	partial	CharObjectHashMap. Normalization trie vs cached root arcs.
+j-hp68-18223	18223-18224		unresolved	CharObjectHashMap. Insertion and updates.
+j-hp68-18225	18225		unresolved	CharObjectHashMap. Removal.
+j-hp68-18227	18227-18228		unresolved	CharObjectHashMap. Lookup and missing values.
+j-hp68-18229	18229-18234		unresolved	CharObjectHashMap. Index and slot operations.
+j-hp68-18235	18235-18236,18242		unresolved	CharObjectHashMap. Reset and capacity management.
+j-hp68-18237	18237-18238,18251,18257		unresolved	CharObjectHashMap. Cardinality.
+j-hp68-18239	18239-18241		unresolved	CharObjectHashMap. Identity.
+j-hp68-18243	18243-18244,18247-18250,18253-18256,18258-18259		unresolved	CharObjectHashMap. Cursor traversal and views.
+j-hp68-18245	18245-18246		unresolved	CharObjectHashMap. Memory accounting.
+j-hp68-18252	18252		unresolved	CharObjectHashMap. Array conversion and ordering.
+j-hp68-18260	18260-18261,18269		unresolved	CharObjectHashMap. Copy and rendering.
+j-hp68-18262	18262		unresolved	CharObjectHashMap. Construction and bulk conversion.
+j-hp68-18263	18263-18268		unresolved	CharObjectHashMap. Probe layout and resizing.
+j-hp68-18270	18270		unresolved	DoubleCursor. Copy and rendering.
+j-hp68-18271	18271-18276,18311	77694,77698-77699	partial	FloatArrayList. Join score and point pairs.
+j-hp68-18277	18277-18279,18281		unresolved	FloatArrayList. Insertion and updates.
+j-hp68-18280	18280,18289,18291		unresolved	FloatArrayList. Lookup and missing values.
+j-hp68-18282	18282-18288		unresolved	FloatArrayList. Removal.
+j-hp68-18290	18290		unresolved	FloatArrayList. Index and slot operations.
+j-hp68-18292	18292,18296		unresolved	FloatArrayList. Cardinality.
+j-hp68-18293	18293-18295,18297-18299		unresolved	FloatArrayList. Reset and capacity management.
+j-hp68-18300	18300,18307-18308		unresolved	FloatArrayList. Array conversion and ordering.
+j-hp68-18301	18301,18305		unresolved	FloatArrayList. Copy and rendering.
+j-hp68-18302	18302-18304		unresolved	FloatArrayList. Identity.
+j-hp68-18306	18306		unresolved	FloatArrayList. Memory accounting.
+j-hp68-18309	18309-18310		unresolved	FloatArrayList. Cursor traversal and views.
+j-hp68-18312	18312		unresolved	FloatArrayList. Construction and bulk conversion.
+j-hp68-18313	18313		unresolved	FloatCursor. Copy and rendering.
+j-hp68-18314	18314-18319		unresolved	HashContainers. Capacity and iteration policy.
+j-hp68-18320	18320-18325,18361	44022	partial	IntArrayList. Automaton layer vectors.
+j-hp68-18326	18326-18328,18330		unresolved	IntArrayList. Insertion and updates.
+j-hp68-18329	18329,18338,18340		unresolved	IntArrayList. Lookup and missing values.
+j-hp68-18331	18331-18337		unresolved	IntArrayList. Removal.
+j-hp68-18339	18339		unresolved	IntArrayList. Index and slot operations.
+j-hp68-18341	18341,18345		unresolved	IntArrayList. Cardinality.
+j-hp68-18342	18342-18344,18346-18348		unresolved	IntArrayList. Reset and capacity management.
+j-hp68-18349	18349,18356-18358		unresolved	IntArrayList. Array conversion and ordering.
+j-hp68-18350	18350,18354		unresolved	IntArrayList. Copy and rendering.
+j-hp68-18351	18351-18353		unresolved	IntArrayList. Identity.
+j-hp68-18355	18355		unresolved	IntArrayList. Memory accounting.
+j-hp68-18359	18359-18360		unresolved	IntArrayList. Cursor traversal and views.
+j-hp68-18362	18362		unresolved	IntArrayList. Construction and bulk conversion.
+j-hp68-18363	18363		unresolved	IntCursor. Copy and rendering.
+j-hp68-18364	18364-18368,18374,18376	83331,83333	partial	IntDoubleHashMap. Spatial double cache uses locked HashMap.
+j-hp68-18369	18369-18372		unresolved	IntDoubleHashMap. Insertion and updates.
+j-hp68-18373	18373		unresolved	IntDoubleHashMap. Removal.
+j-hp68-18375	18375		unresolved	IntDoubleHashMap. Lookup and missing values.
+j-hp68-18377	18377-18382		unresolved	IntDoubleHashMap. Index and slot operations.
+j-hp68-18383	18383-18384,18390		unresolved	IntDoubleHashMap. Reset and capacity management.
+j-hp68-18385	18385-18386,18398,18404		unresolved	IntDoubleHashMap. Cardinality.
+j-hp68-18387	18387-18389		unresolved	IntDoubleHashMap. Identity.
+j-hp68-18391	18391,18393-18397,18400-18403,18406-18407		unresolved	IntDoubleHashMap. Cursor traversal and views.
+j-hp68-18392	18392		unresolved	IntDoubleHashMap. Memory accounting.
+j-hp68-18399	18399,18405		unresolved	IntDoubleHashMap. Array conversion and ordering.
+j-hp68-18408	18408-18409,18417		unresolved	IntDoubleHashMap. Copy and rendering.
+j-hp68-18410	18410		unresolved	IntDoubleHashMap. Construction and bulk conversion.
+j-hp68-18411	18411-18416		unresolved	IntDoubleHashMap. Probe layout and resizing.
+j-hp68-18418	18418-18422,18428	60112-60114	partial	IntFloatHashMap. Sparse taxonomy generic FxHashMap.
+j-hp68-18423	18423-18426		unresolved	IntFloatHashMap. Insertion and updates.
+j-hp68-18427	18427		unresolved	IntFloatHashMap. Removal.
+j-hp68-18429	18429-18430		unresolved	IntFloatHashMap. Lookup and missing values.
+j-hp68-18431	18431-18436		unresolved	IntFloatHashMap. Index and slot operations.
+j-hp68-18437	18437-18438,18444		unresolved	IntFloatHashMap. Reset and capacity management.
+j-hp68-18439	18439-18440,18452,18458		unresolved	IntFloatHashMap. Cardinality.
+j-hp68-18441	18441-18443		unresolved	IntFloatHashMap. Identity.
+j-hp68-18445	18445,18447-18451,18454-18457,18460-18461		unresolved	IntFloatHashMap. Cursor traversal and views.
+j-hp68-18446	18446		unresolved	IntFloatHashMap. Memory accounting.
+j-hp68-18453	18453,18459		unresolved	IntFloatHashMap. Array conversion and ordering.
+j-hp68-18462	18462-18463,18471		unresolved	IntFloatHashMap. Copy and rendering.
+j-hp68-18464	18464		unresolved	IntFloatHashMap. Construction and bulk conversion.
+j-hp68-18465	18465-18470		unresolved	IntFloatHashMap. Probe layout and resizing.
+j-hp68-18472	18472-18477,18482	53486	partial	IntHashSet. HNSW seen set plus ordered entry points.
+j-hp68-18478	18478-18481		unresolved	IntHashSet. Insertion and updates.
+j-hp68-18483	18483-18484		unresolved	IntHashSet. Removal.
+j-hp68-18485	18485		unresolved	IntHashSet. Lookup and missing values.
+j-hp68-18486	18486-18487,18489		unresolved	IntHashSet. Reset and capacity management.
+j-hp68-18488	18488,18490		unresolved	IntHashSet. Cardinality.
+j-hp68-18491	18491-18493		unresolved	IntHashSet. Identity.
+j-hp68-18494	18494		unresolved	IntHashSet. Copy and rendering.
+j-hp68-18495	18495,18497-18499		unresolved	IntHashSet. Cursor traversal and views.
+j-hp68-18496	18496		unresolved	IntHashSet. Memory accounting.
+j-hp68-18500	18500		unresolved	IntHashSet. Construction and bulk conversion.
+j-hp68-18501	18501,18508-18512		unresolved	IntHashSet. Probe layout and resizing.
+j-hp68-18502	18502-18507		unresolved	IntHashSet. Index and slot operations.
+j-hp68-18513	18513-18517,18523	44022,60112-60114,61726-61728	partial	IntIntHashMap. Automaton zero slots, sparse taxonomy and grouping ordinal maps.
+j-hp68-18518	18518-18521		unresolved	IntIntHashMap. Insertion and updates.
+j-hp68-18522	18522		unresolved	IntIntHashMap. Removal.
+j-hp68-18524	18524-18525		unresolved	IntIntHashMap. Lookup and missing values.
+j-hp68-18526	18526-18531		unresolved	IntIntHashMap. Index and slot operations.
+j-hp68-18532	18532-18533,18539		unresolved	IntIntHashMap. Reset and capacity management.
+j-hp68-18534	18534-18535,18551		unresolved	IntIntHashMap. Cardinality.
+j-hp68-18536	18536-18538		unresolved	IntIntHashMap. Identity.
+j-hp68-18540	18540,18545,18547,18549,18553		unresolved	IntIntHashMap. Cursor traversal and views.
+j-hp68-18541	18541		unresolved	IntIntHashMap. Memory accounting.
+j-hp68-18542	18542-18544,18546,18548,18550,18554	60144	partial	IntIntHashMap. Taxonomy sparse traversal vs seeded walks.
+j-hp68-18552	18552		unresolved	IntIntHashMap. Array conversion and ordering.
+j-hp68-18555	18555-18556,18564		unresolved	IntIntHashMap. Copy and rendering.
+j-hp68-18557	18557		unresolved	IntIntHashMap. Construction and bulk conversion.
+j-hp68-18558	18558-18563		unresolved	IntIntHashMap. Probe layout and resizing.
+j-hp68-18565	18565-18569,18575	71894-71895	partial	IntLongHashMap. Lazy reverse ordinal map.
+j-hp68-18570	18570-18573		unresolved	IntLongHashMap. Insertion and updates.
+j-hp68-18574	18574		unresolved	IntLongHashMap. Removal.
+j-hp68-18576	18576-18577		unresolved	IntLongHashMap. Lookup and missing values.
+j-hp68-18578	18578-18583		unresolved	IntLongHashMap. Index and slot operations.
+j-hp68-18584	18584-18585,18591		unresolved	IntLongHashMap. Reset and capacity management.
+j-hp68-18586	18586-18587,18599		unresolved	IntLongHashMap. Cardinality.
+j-hp68-18588	18588-18590		unresolved	IntLongHashMap. Identity.
+j-hp68-18592	18592		unresolved	IntLongHashMap. Memory accounting.
+j-hp68-18593	18593-18598,18601-18604,18606-18607		unresolved	IntLongHashMap. Cursor traversal and views.
+j-hp68-18600	18600,18605		unresolved	IntLongHashMap. Array conversion and ordering.
+j-hp68-18608	18608-18609,18617		unresolved	IntLongHashMap. Copy and rendering.
+j-hp68-18610	18610		unresolved	IntLongHashMap. Construction and bulk conversion.
+j-hp68-18611	18611-18616		unresolved	IntLongHashMap. Probe layout and resizing.
+j-hp68-18618	18618-18621,18662		unresolved	IntObjectHashMap. Construction and bulk conversion.
+j-hp68-18622	18622-18624		unresolved	IntObjectHashMap. Insertion and updates.
+j-hp68-18625	18625		unresolved	IntObjectHashMap. Removal.
+j-hp68-18626	18626-18628		unresolved	IntObjectHashMap. Lookup and missing values.
+j-hp68-18629	18629-18634		unresolved	IntObjectHashMap. Index and slot operations.
+j-hp68-18635	18635-18636,18642		unresolved	IntObjectHashMap. Reset and capacity management.
+j-hp68-18637	18637-18638,18651,18657		unresolved	IntObjectHashMap. Cardinality.
+j-hp68-18639	18639-18641		unresolved	IntObjectHashMap. Identity.
+j-hp68-18643	18643-18644,18647-18650,18653-18656,18658-18659		unresolved	IntObjectHashMap. Cursor traversal and views.
+j-hp68-18645	18645-18646		unresolved	IntObjectHashMap. Memory accounting.
+j-hp68-18652	18652		unresolved	IntObjectHashMap. Array conversion and ordering.
+j-hp68-18660	18660-18661,18669		unresolved	IntObjectHashMap. Copy and rendering.
+j-hp68-18663	18663-18668		unresolved	IntObjectHashMap. Probe layout and resizing.
+j-hp68-18670	18670-18675,18707	77694	partial	LongArrayList. Numeric join sorted pairs.
+j-hp68-18676	18676-18678,18680		unresolved	LongArrayList. Insertion and updates.
+j-hp68-18679	18679,18688,18690		unresolved	LongArrayList. Lookup and missing values.
+j-hp68-18681	18681-18687		unresolved	LongArrayList. Removal.
+j-hp68-18689	18689		unresolved	LongArrayList. Index and slot operations.
+j-hp68-18691	18691,18695		unresolved	LongArrayList. Cardinality.
+j-hp68-18692	18692-18694,18696-18698		unresolved	LongArrayList. Reset and capacity management.
+j-hp68-18699	18699,18706,18708		unresolved	LongArrayList. Array conversion and ordering.
+j-hp68-18700	18700,18704		unresolved	LongArrayList. Copy and rendering.
+j-hp68-18701	18701-18703		unresolved	LongArrayList. Identity.
+j-hp68-18705	18705		unresolved	LongArrayList. Memory accounting.
+j-hp68-18709	18709-18711		unresolved	LongArrayList. Cursor traversal and views.
+j-hp68-18712	18712		unresolved	LongArrayList. Construction and bulk conversion.
+j-hp68-18713	18713		unresolved	LongCursor. Copy and rendering.
+j-hp68-18714	18714-18717,18760		unresolved	LongFloatHashMap. Construction and bulk conversion.
+j-hp68-18718	18718-18722		unresolved	LongFloatHashMap. Insertion and updates.
+j-hp68-18723	18723		unresolved	LongFloatHashMap. Removal.
+j-hp68-18724	18724-18726		unresolved	LongFloatHashMap. Lookup and missing values.
+j-hp68-18727	18727-18732		unresolved	LongFloatHashMap. Index and slot operations.
+j-hp68-18733	18733-18734,18740		unresolved	LongFloatHashMap. Reset and capacity management.
+j-hp68-18735	18735-18736,18748,18754		unresolved	LongFloatHashMap. Cardinality.
+j-hp68-18737	18737-18739		unresolved	LongFloatHashMap. Identity.
+j-hp68-18741	18741,18743-18747,18750-18753,18756-18757		unresolved	LongFloatHashMap. Cursor traversal and views.
+j-hp68-18742	18742		unresolved	LongFloatHashMap. Memory accounting.
+j-hp68-18749	18749,18755		unresolved	LongFloatHashMap. Array conversion and ordering.
+j-hp68-18758	18758-18759,18767		unresolved	LongFloatHashMap. Copy and rendering.
+j-hp68-18761	18761-18766		unresolved	LongFloatHashMap. Probe layout and resizing.
+j-hp68-18768	18768-18772,18776	77690,77693-77694	partial	LongHashSet. Shared score map and sorted keys.
+j-hp68-18773	18773-18775		unresolved	LongHashSet. Insertion and updates.
+j-hp68-18777	18777-18778		unresolved	LongHashSet. Removal.
+j-hp68-18779	18779		unresolved	LongHashSet. Lookup and missing values.
+j-hp68-18780	18780-18781,18783		unresolved	LongHashSet. Reset and capacity management.
+j-hp68-18782	18782,18784		unresolved	LongHashSet. Cardinality.
+j-hp68-18785	18785-18787		unresolved	LongHashSet. Identity.
+j-hp68-18788	18788		unresolved	LongHashSet. Copy and rendering.
+j-hp68-18789	18789,18791-18793		unresolved	LongHashSet. Cursor traversal and views.
+j-hp68-18790	18790		unresolved	LongHashSet. Memory accounting.
+j-hp68-18794	18794		unresolved	LongHashSet. Construction and bulk conversion.
+j-hp68-18795	18795,18802-18806		unresolved	LongHashSet. Probe layout and resizing.
+j-hp68-18796	18796-18801		unresolved	LongHashSet. Index and slot operations.
+j-hp68-18807	18807-18811,18817	71890-71892	partial	LongIntHashMap. Facet ordinal assignment via locked FastMap.
+j-hp68-18812	18812-18815		unresolved	LongIntHashMap. Insertion and updates.
+j-hp68-18816	18816		unresolved	LongIntHashMap. Removal.
+j-hp68-18818	18818-18819		unresolved	LongIntHashMap. Lookup and missing values.
+j-hp68-18820	18820-18825		unresolved	LongIntHashMap. Index and slot operations.
+j-hp68-18826	18826-18827,18833		unresolved	LongIntHashMap. Reset and capacity management.
+j-hp68-18828	18828-18829,18841,18847		unresolved	LongIntHashMap. Cardinality.
+j-hp68-18830	18830-18832		unresolved	LongIntHashMap. Identity.
+j-hp68-18834	18834,18836-18840,18843-18846,18849-18850		unresolved	LongIntHashMap. Cursor traversal and views.
+j-hp68-18835	18835		unresolved	LongIntHashMap. Memory accounting.
+j-hp68-18842	18842,18848		unresolved	LongIntHashMap. Array conversion and ordering.
+j-hp68-18851	18851-18852,18860		unresolved	LongIntHashMap. Copy and rendering.
+j-hp68-18853	18853		unresolved	LongIntHashMap. Construction and bulk conversion.
+j-hp68-18854	18854-18859		unresolved	LongIntHashMap. Probe layout and resizing.
+j-hp68-18861	18861-18865,18869	77690,77693	partial	LongObjectHashMap. Numeric join tuple map entry.
+j-hp68-18866	18866-18867		unresolved	LongObjectHashMap. Insertion and updates.
+j-hp68-18868	18868		unresolved	LongObjectHashMap. Removal.
+j-hp68-18870	18870-18871		unresolved	LongObjectHashMap. Lookup and missing values.
+j-hp68-18872	18872-18877		unresolved	LongObjectHashMap. Index and slot operations.
+j-hp68-18878	18878-18879,18885		unresolved	LongObjectHashMap. Reset and capacity management.
+j-hp68-18880	18880-18881,18894,18900		unresolved	LongObjectHashMap. Cardinality.
+j-hp68-18882	18882-18884		unresolved	LongObjectHashMap. Identity.
+j-hp68-18886	18886-18887,18890-18893,18896-18899,18901-18902		unresolved	LongObjectHashMap. Cursor traversal and views.
+j-hp68-18888	18888-18889		unresolved	LongObjectHashMap. Memory accounting.
+j-hp68-18895	18895		unresolved	LongObjectHashMap. Array conversion and ordering.
+j-hp68-18903	18903-18904,18912		unresolved	LongObjectHashMap. Copy and rendering.
+j-hp68-18905	18905		unresolved	LongObjectHashMap. Construction and bulk conversion.
+j-hp68-18906	18906-18911		unresolved	LongObjectHashMap. Probe layout and resizing.
+j-hp68-18913	18913-18916	53401,53406-53407	partial	MaxSizedFloatArrayList. HNSW preallocated score vector and growth guard.
+j-hp68-18917	18917-18918		unresolved	MaxSizedFloatArrayList. Identity.
+j-hp68-18919	18919		unresolved	MaxSizedFloatArrayList. Memory accounting.
+j-hp68-18920	18920-18923	53401,53406-53407	partial	MaxSizedIntArrayList. HNSW preallocated node vector and growth guard.
+j-hp68-18924	18924-18925		unresolved	MaxSizedIntArrayList. Identity.
+j-hp68-18926	18926		unresolved	MaxSizedIntArrayList. Memory accounting.
+j-hp68-18927	18927		unresolved	ObjectCursor. Copy and rendering.
 j-hun42-affix-equals	1011	44942	partial	Affix constructor stores flag and id. Derived equality at affixed_word:7–11 includes flag whereas Java compares id. Cross-dictionary relevance open.
 j-hun42-affix-hash	1012		unresolved	Rule id hash. No Hash derive at affixed_word:7.
 j-hun42-affix-text	1372	45245	partial	Prefix keys copied and suffix keys reversed during affix map assembly vs Java char array conversion. Supplementary handling open.
@@ -4107,6 +4328,300 @@ j-tvread-prefetch	11819	56733	partial	349–364 block pointer, hint and recent b
 j-tvread-remove	11827		unresolved	899–902 unsupported iterator mutation. No equivalent operation located.
 j-tvread-size	11829,11832-11835	56742-56744,80522-80523	partial	950,1021–1038 field and term sizes, total freqs and one doc vs owned lists and per-term stats. Aggregate getters open.
 j-tvread-version	11804-11805	56719,56757	partial	257–263 packing and format versions vs open and can_bulk_copy. Verify persistence IC85.
+j-u68a-23041	23041-23043		unresolved	Comparator-backed in-place array merge adapter unlocated.
+j-u68a-23044	23044-23048	95421-95424,95435	partial	Intro target hooks and algorithm, generic comparator-backed array class unlocated.
+j-u68a-23049	23049-23051		unresolved	ArrayTimSorter construction, comparison and swap unlocated.
+j-u68a-23052	23052-23055		unresolved	Array TimSort copy, save, restore and saved comparison unlocated.
+j-u68a-23056	23056		unresolved	Static ArrayUtil namespace, no object constructor.
+j-u68a-23057	23057-23059	45974,56169	partial	Analysis UTF16 and SimpleText byte decimal parsing only. Generic radix and offset API unlocated.
+j-u68a-23061	23061-23073,23076-23089		unresolved	Typed grow, growExact and growNoCopy overloads unlocated as reusable methods.
+j-u68a-23074	23074-23075		unresolved	Bounded min and max growth overloads unlocated.
+j-u68a-23090	23090		unresolved	Reverse character range hash unlocated.
+j-u68a-23091	23091	64515,94197	partial	Slice swaps at specialized shape selection callers.
+j-u68a-23092	23092-23095	95435	partial	Intro sort target entry only, array comparator and natural overloads unlocated.
+j-u68a-23096	23096-23099		unresolved	Array TimSort overloads unlocated.
+j-u68a-23100	23100-23103	64515-64517,64519,94197-94199,94202,95440	partial	Component and shape tree selection with concrete target swap and pivot hooks.
+j-u68a-23104	23104-23119		unresolved	Generic and typed clone or subarray overloads unlocated as dedicated functions.
+j-u68a-23120	23120-23121	54533-54534,64378	partial	Width-based packed key selection and unsigned slice comparison in points and range consumers.
+j-u68a-23122	23122-23123	54534-54535	partial	Packed point range checks decode big-endian u64 or u32 keys.
+j-u68a-23180	23180		unresolved	BitDocIdSet rendering unlocated.
+j-u68a-23194	23194		unresolved	Initial iterator position validation unlocated on plain Iterator union inputs.
+j-u68a-23197	23197-23198,23200-23201		unresolved	Iterator backing extraction, specialization and cursor mutation unlocated.
+j-u68a-23207	23207-23208		unresolved	Static BitUtil constructor and native-endian dispatch helper unlocated.
+j-u68a-23222	23222	93869-93870	partial	MatchAllBits tuple struct at bits.rs:42 with generated constructor.
+j-u68a-23225	23225	93871-93872	partial	MatchNoBits tuple struct at bits.rs:55 with generated constructor.
+j-u68a-23414	23414-23416		unresolved	CollectionUtil constructor and expected-size hash factories unlocated.
+j-u68a-23417	23417-23421	62762-62765,95424	partial	Weighted fragment list uses concrete intro target and pivot comparisons.
+j-u68a-23422	23422-23428		unresolved	ListTimSorter temporary buffer and comparator adapter unlocated.
+j-u68a-23429	23429-23430	62761,95435	partial	Specialized fragment slice sort via intro target, generic list overloads unlocated.
+j-u68a-23431	23431-23432		unresolved	Generic list TimSort entry points unlocated.
+j-u68a-23471	23471-23473	54683	partial	Points visitor accepts backing words and base directly, no DocBaseBitSetIterator object.
+j-u68a-23474	23474-23476		unresolved	Rebased bitset iterator advance, cost and next unlocated.
+j-u68a-23477	23477	94036,94064	partial	Offset word OR and range OR cover copying without corresponding stateful iterator advancement.
+j-u68a-23486	23486-23487	75052	partial	Multi-term buffer allocation accounting instead of separate buffer objects.
+j-u68a-23488	23488,23490	75051	partial	Sparse multi-term postings accumulation in a flat vector.
+j-u68a-23489	23489,23491		unresolved	IntsRef bulk and lower-bound transfer overloads unlocated.
+j-u68a-23507	23507	75053	partial	Sparse multi-term finalization sorts and deduplicates rather than checking a no-duplicate assertion.
+j-u68a-23527	23527-23532		unresolved	Generic FilterIterator predicate, lookahead and consumption wrapper unlocated.
+j-u68a-23533	23533-23537	94734-94736,94743,94751	partial	Live docs complement callers use word iteration and explicit cost, no generic predicate cursor.
+j-u68a-23550	23550		unresolved	FixedBitSet object RAM accounting accessor unlocated.
+j-u68a-23574	23574	94058	partial	Concrete bitset XOR only, iterator specialization unlocated.
+j-u68a-23579	23579	94035,94037	partial	Concrete and offset-word subtraction, no generic iterator dispatch.
+j-u68a-23588	23588		unresolved	FixedBitSet derives Clone at fixed_bit_set.rs:138 outside indexed methods.
+j-u68a-23592	23592	93873-93875	partial	Borrowed Bits interface over FixedBitSet, no read-only wrapper allocation.
+j-u68a-23599	23599-23602	93873-93875	partial	Fixed set Bits projection provides lookup, length and masking without FixedBits wrapper.
+j-u68a-23674	23674-23676		unresolved	In-place merge sorter entry and recursive merge implementation unlocated.
+j-u68a-23684	23684-23685		unresolved	Sentinel-terminated IntArrayDocIdSet constructor and sortedness assertion unlocated.
+j-u68a-23712	23712		unresolved	Empty IntroSorter constructor folded into stateless entry functions.
+j-u68a-23763	23763		unresolved	LongBitSet capacity growth unlocated as separate long-index type.
+j-u68a-23764	23764-23766,23769,23771	72128	partial	Sandbox ordinal matching allocates raw u64 words and reads indexed ordinals, no general LongBitSet wrapper.
+j-u68a-23767	23767-23768,23770		unresolved	Long-index ghost verification, logical length and cardinality unlocated.
+j-u68a-23772	23772-23777		unresolved	Long-index point mutations and successor or predecessor API unlocated.
+j-u68a-23778	23778-23783		unresolved	LongBitSet Boolean operations and emptiness API unlocated.
+j-u68a-23784	23784-23785,23787		unresolved	LongBitSet point or range inversion and range clear unlocated.
+j-u68a-23786	23786	72129	partial	Inclusive high ordinal range set via masked word endpoints at sandbox caller.
+j-u68a-23788	23788-23789,23791		unresolved	LongBitSet clone, identity and memory accounting unlocated.
+j-u68a-23790	23790	94069	partial	Shared reverse-word rotating hash algorithm on FixedBitSet only.
+j-u68a-23792	23792-23793		unresolved	Binary primitive LongHeap constructors unlocated. TernaryLongHeap has distinct layout.
+j-u68a-23794	23794-23798		unresolved	Primitive binary heap insertion, eviction and top update API unlocated.
+j-u68a-23799	23799-23802		unresolved	Binary long heap state and sift helpers unlocated.
+j-u68a-23803	23803-23805		unresolved	Binary long heap bulk push and raw access unlocated.
+j-u68a-23806	23806-23808		unresolved	Generic util long-index lookup and identity or zero functions unlocated. Search LongValues has a different contract.
+j-u68a-23825	23825-23826	50834-50835,50839	partial	BKD heap radix sort callback provides composite pivot storage and comparison.
+j-u68a-23832	23832		unresolved	Radix sort histogram assertion helper unlocated.
+j-u68a-23855	23855		unresolved	Default duplicate-removing merge constructor unlocated.
+j-u68a-23856	23856-23858,23860-23863	62644	partial	Vector highlighter non-dedup mode scans all heads into a vector instead of heap-based lazy merge.
+j-u68a-23859	23859		unresolved	MergedIterator unsupported remove operation unlocated.
+j-u68a-23884	23884		unresolved	Complement set RAM accounting unlocated.
+j-u68a-23906	23906-23907	54301	partial	Explicit buffer bytes validated, no heap-dependent automatic sizing or MB factory located.
+j-u68a-23909	23909		unresolved	Sort information formatting unlocated.
+j-u68a-23913	23913-23914,23932		unresolved	Directory, prefix and comparator accessors unlocated.
+j-u68a-23928	23928,23931		unresolved	Explicit sequence stream close methods unlocated.
+j-u68a-23935	23935	54305,54307-54308	partial	Synchronous partitions and merges without future result extraction.
+j-u68a-23975	23975-23976		unresolved	Priority queue bulk add and bottom-up heapify overloads unlocated.
+j-u68a-23986	23986		unresolved	Identity-based priority queue removal and bidirectional repair unlocated.
+j-u68a-23991	23991-23992	77573	partial	Consuming heap-order conversion instead of borrowed Java iterator.
+j-u68a-24031	24031-24032	50834-50835,50838	partial	BKD heap radix select fallback supplies composite pivot hooks.
+j-u68a-24036	24036		unresolved	Radix selection histogram assertion helper unlocated.
+j-u68a-24122	24122,24124		unresolved	Roaring bulk range insertion and current-block range shortcut unlocated.
+j-u68a-24125	24125	73375	partial	Per-ID builder insertion available, iterator overload unlocated.
+j-u68a-24127	24127,24130,24133	73377	partial	Block flush selects All, Range or Sparse enum representation.
+j-u68a-24138	24138,24140-24141		unresolved	Short-array iterator cost, bitset fill and consecutive run API unlocated.
+j-u68a-24142	24142	73368,73378	partial	Builder finishes blocks and cardinality, RAM computed separately.
+j-u68a-24147	24147,24149-24150		unresolved	Sequential block traversal lacks public target advance, intoBitSet and run end.
+j-u68a-24151	24151	73366	partial	Set exposes cardinality without iterator cost.
+j-u68a-24153	24153		unresolved	Java cardinality string rendering unlocated.
+j-u68a-24171	24171-24172	95440,95443	partial	Intro and radix selectors validate selection bounds inline.
+j-u68a-24173	24173	95421,95425	partial	Swap hooks shared by intro and radix targets.
+j-u68a-24174	24174-24177		unresolved	Sentinel integer set construction, reset, hash and count unlocated.
+j-u68a-24178	24178-24180		unresolved	Sentinel integer set probing and membership unlocated.
+j-u68a-24181	24181-24183		unresolved	Sentinel integer set insertion, rehash and accounting unlocated.
+j-u68a-24212	24212		unresolved	Abstract sorter constructor has no direct equivalent.
+j-u68a-24217	24217-24218	95435,95447	partial	Target-specific entry points and range assertions instead of abstract Sorter.
+j-u68a-24219	24219		unresolved	Generic in-place stable merge unlocated.
+j-u68a-24220	24220-24223		unresolved	Sorter lower and upper bound searches and exponential variants unlocated.
+j-u68a-24224	24224-24226		unresolved	Reversal and merge rotation hooks unlocated.
+j-u68a-24227	24227-24228		unresolved	Binary insertion sort overloads unlocated. Adjacent insertion uses different search.
+j-u68a-24271	24271	95500	partial	Per-ID union only, buffered dense iterator specialization unlocated.
+j-u68a-24273	24273		unresolved	Sparse deletion range subtraction into dense masks unlocated in sparse_fixed_bit_set.rs.
+j-u68a-24289	24289-24291		unresolved	Stable radix constructor and auxiliary save or restore hooks unlocated.
+j-u68a-24292	24292-24296		unresolved	Stable radix merge fallback adapter unlocated.
+j-u68a-24297	24297		unresolved	Stable histogram reorder via temporary storage unlocated.
+j-u68a-24298	24298-24303		unresolved	Stable merge recursion, bulk save and restore unlocated.
+j-u68a-24304	24304-24306		unresolved	Stable string sorter and storage hooks unlocated.
+j-u68a-24307	24307-24312		unresolved	Stable string radix adapter and fallback selection unlocated.
+j-u68a-24313	24313-24317		unresolved	Stable string comparison merge fallback unlocated.
+j-u68a-24336	24336-24338	93948	partial	BytesRefHash caller resolves pooled bytes and orders keyed slices without generic StringSorter.
+j-u68a-24340	24340-24344	95425-95426,95447-95448	partial	Generic radix byte access, swap and fallback interface only. String adapter unlocated.
+j-u68a-24345	24345-24349	95421-95424,95435	partial	Generic intro fallback contract only. String-specific pivot adapter unlocated.
+j-u68a-24354	24354		unresolved	Prefilled ternary heap constructor unlocated.
+j-u68a-24363	24363	95632	partial	Single push available without pushAll loop.
+j-u68a-24365	24365	95631	partial	Indexed heap access without raw backing array accessor.
+j-u68a-24369	24369-24375		unresolved	TimSorter run metadata, sizing and stack state unlocated.
+j-u68a-24376	24376-24381		unresolved	Run discovery, invariant enforcement and merge scheduling unlocated.
+j-u68a-24382	24382	67468	partial	Index sort permutation delegates to stable slice ordering with document tie break, no explicit TimSorter.
+j-u68a-24383	24383-24385		unresolved	Temporary-storage rotation and directional merge primitives unlocated.
+j-u68a-24386	24386-24389		unresolved	Saved-element galloping and bounds searches unlocated.
+j-u68a-24390	24390-24393		unresolved	TimSorter copy, save, restore and comparison hook interface unlocated.
+j-u68b-23143	23143	43960	parallel	Attribute reflection uses a mutable callback carrying attribute class, key and typed value.
+j-u68b-23228	23228-23232,23236	65313,93931-93933	partial	Direct pool block allocation and reset in term hash and pending postings, no interchangeable allocator hierarchy.
+j-u68b-23233	23233-23235	54306	partial	Offline sorter imitates block allocation accounting without tracked allocator callbacks.
+j-u68b-23239	23239-23240,23243-23245	54299,54306	partial	Offline partition appends and reads contiguous spans instead of cross-block copies.
+j-u68b-23241	23241-23242		unresolved	Pool-to-pool and single-buffer transfer API.
+j-u68b-23250	23250-23254	51500-51501,51505,93629	partial	Caller-owned byte storage, views and character conversion without a universal BytesRef type.
+j-u68b-23255	23255,23258	93953	partial	Term hash lookup compares stored byte slices by content.
+j-u68b-23256	23256		unresolved	Explicit shallow clone of mutable BytesRef view.
+j-u68b-23257	23257	93946,95588	partial	Seeded Murmur3 used in term hash, no universal BytesRef hash override.
+j-u68b-23259	23259	56179	partial	SimpleText decodes byte strings for its field reader.
+j-u68b-23261	23261	93948	partial	Term sorting compares full unsigned bytes after prefix tie.
+j-u68b-23262	23262	51505	partial	Term buffer copies input into owned backing storage.
+j-u68b-23263	23263		unresolved	Standalone BytesRef range validation API.
+j-u68b-23264	23264,23266-23267	54306	partial	Offline sorter appends variable entries into flat bytes and offsets with count from offsets.
+j-u68b-23265	23265		unresolved	Explicit array reuse and reset.
+j-u68b-23268	23268-23269	54299	partial	Offline partition exposes borrowed byte slices in place of spare-buffer copies.
+j-u68b-23270	23270-23276	54299,54307	partial	Sort ordinal vector by partition slices without Java stable save and restore API.
+j-u68b-23277	23277-23280,23282	54307	partial	Ordered index walk during partition emission, no reusable iterator or sort-state wrapper.
+j-u68b-23281	23281,23284		unresolved	Exposed current entry ordinal contract.
+j-u68b-23283	23283	54300,54306	partial	Partition accounting emulates offsets and block bytes for spill decisions.
+j-u68b-23292	23292		unresolved	BytesRef block pool RAM usage exposure.
+j-u68b-23293	23293-23295	51500-51501,51504	partial	Term buffer logical byte range and growth with no standalone builder constructor.
+j-u68b-23301	23301-23304	51503-51506	partial	Term bytes appended by explicit index or suffix fill without builder overloads.
+j-u68b-23309	23309-23311	93629	partial	UTF16 unit conversion to owned UTF8 bytes without general builder wrappers.
+j-u68b-23313	23313		unresolved	Generic owned BytesRef snapshot.
+j-u68b-23314	23314-23315		unresolved	Unsupported equality and hash API on builder.
+j-u68b-23316	23316	56167	partial	Hex byte rendering in SimpleText utility without builder display method.
+j-u68b-23317	23317-23318,23320-23322	95426,95450	partial	Radix byte accessor and suffix comparator on indexed targets.
+j-u68b-23319	23319		unresolved	Comparator object with configured comparison width.
+j-u68b-23350	23350	93934	parallel	Term size rejection through pool error variant.
+j-u68b-23351	23351-23353,23355-23359	93940,93950,93952,93954,93956	partial	Bytes start vector allocation, growth and clear folded into hash lifecycle.
+j-u68b-23354	23354,23360		unresolved	Bytes start array usage counter exposure.
+j-u68b-23362	23362-23366	45087,45094	partial	Hunspell uses borrowed UTF16 offset and length views, no general constructor family.
+j-u68b-23367	23367-23368	44420	partial	Java UTF16 hash recurrence on complete strings without slice overload.
+j-u68b-23369	23369-23370		unresolved	CharsRef equality API over arbitrary UTF16 slices.
+j-u68b-23371	23371	87938	partial	Suggest compares strings by UTF16 code units.
+j-u68b-23372	23372-23375	45087	partial	Hunspell unit slices expose length and indexing, no public CharSequence wrapper.
+j-u68b-23376	23376-23378		unresolved	Deprecated UTF16 as UTF8 comparator on character slices.
+j-u68b-23379	23379-23380		unresolved	Explicit deep copy and backing-array validity checks.
+j-u68b-23381	23381-23392		unresolved	Mutable UTF16 builder construction, indexing, append and growth API.
+j-u68b-23393	23393-23394	53200	partial	Convert valid string to UTF16 units in FST utility without byte-array builder overloads.
+j-u68b-23395	23395-23399		unresolved	Character array append and copy, borrowed and owned character references and rendering.
+j-u68b-23400	23400-23401		unresolved	Builder equality and hashing throw in Java.
+j-u68b-23603	23603,23605,23607	54306	partial	Fixed-width partition capacity and append into flat offsets and data.
+j-u68b-23604	23604		unresolved	Explicit fixed-width buffer reuse and clear.
+j-u68b-23606	23606,23609	54299	partial	Fetch fixed-width partition entry using offsets.
+j-u68b-23608	23608,23610-23612	54307	partial	Sort permutation and emit entries directly without reusable iterator.
+j-u68b-23693	23693-23697		unresolved	Integer block allocation policy and recycling protocol.
+j-u68b-23698	23698-23701		unresolved	Generic integer pool construction, reset and block rotation.
+j-u68b-23719	23719-23722	53203	partial	FST byte expansion constructs owned integer vector, no general slice or shallow-clone wrapper.
+j-u68b-23723	23723-23726		unresolved	Generic integer reference equality, hashing and ordering.
+j-u68b-23727	23727-23729		unresolved	Integer reference display, copying and validation.
+j-u68b-23730	23730-23741		unresolved	Reusable integer builder, capacity, append and copying.
+j-u68b-23742	23742	53201,53238	partial	FST string code points and fuzzy term UTF8 decoding without generic reusable builder.
+j-u68b-23743	23743-23746		unresolved	Borrowed and copied IntsRef materialization and unsupported builder equality and hashing.
+j-u68b-23809	23809-23812		unresolved	Standalone long slice construction and shallow clone.
+j-u68b-23813	23813-23816		unresolved	Long reference hash, equality and ordering API.
+j-u68b-23817	23817-23819		unresolved	Long reference display, deep copy and validity methods.
+j-u68b-23845	23845		unresolved	Private math utility constructor.
+j-u68b-23890	23890		unresolved	Private numeric utility constructor.
+j-u68b-23939	23939-23940	50918,50923,50925	partial	Fixed-gap term reader uses flat prefix bytes and precomputed slices without generic paged reader.
+j-u68b-23941	23941-23944		unresolved	Paged random bytes, prefixed fill, reader accounting and display.
+j-u68b-23945	23945-23949	50918	partial	Fixed-gap index loads immutable flat prefix data in place of paged copy and freeze.
+j-u68b-23950	23950-23952		unresolved	Paged cursor, memory accounting and length-prefixed append.
+j-u68b-23953	23953-23960		unresolved	Cloneable paged data input and block traversal.
+j-u68b-23961	23961-23965		unresolved	Paged output and data stream factories.
+j-u68b-24091	24091-24095		unresolved	Recycling byte block cache setup and return policy.
+j-u68b-24096	24096-24099		unresolved	Buffered byte block limits, memory accounting and explicit release.
+j-u68b-24100	24100-24104		unresolved	Recycling integer block cache and return policy.
+j-u68b-24105	24105-24108		unresolved	Buffered integer block statistics and explicit release.
+j-u68b-24109	24109-24114		unresolved	Generic reference-counted resource with fallible release callback and rollback.
+j-u68b-24191	24191		unresolved	Private folding utility constructor.
+j-u68b-24199	24199		unresolved	Private small float constructor.
+j-u68b-24208	24208,24210-24211	54306-54307	partial	Partition fill, count and sorted emission without reusable sortable array interface.
+j-u68b-24209	24209		unresolved	Explicit sortable array clearing.
+j-u68b-24318	24318-24320	95733	partial	Dot split preserving empty version components, no general tokenizer state or exhaustion error.
+j-u68b-24323	24323		unresolved	Private StringHelper constructor.
+j-u68b-24351	24351		unresolved	Term vector length accessor.
+j-u68b-24352	24352	82840	partial	Normalize owned vector at word model insertion instead of returning cloned pair.
+j-u68b-24353	24353		unresolved	Term and vector diagnostic string.
+j-u68b-24394	24394		unresolved	Private formatting utility constructor.
+j-u68b-24395	24395-24396		unresolved	Signed byte array and padded hexadecimal long formatting.
+j-u68b-24397	24397-24399	93018	partial	Test framework renders UTF8 and hex with different null text, no builder overload.
+j-u68b-24400	24400		unresolved	Private utility constructor.
+j-u68b-24404	24404-24406		unresolved	Separate UTF8 size calculation and UTF16 validity tests.
+j-u68b-24408	24408	53238	partial	Fuzzy terms decode to Unicode scalars, with lossy invalid input fallback.
+j-u68b-24411	24411		unresolved	Character diagnostic hex dump.
+j-u68b-24412	24412,24414	53200	partial	Encode valid Rust strings as UTF16 units without raw byte offset and destination overloads.
+j-u68b-24413	24413	93629	partial	UTF8 conversion reserves three bytes per unit inline.
+j-u68b-24415	24415	44248	parallel	Scalar simple folding table lookup.
+j-u68b-24461	24461,24463	95723-95724,95730	partial	Packed version and derived Rust traits without Java hashCode return contract.
+j-u68b-24462	24462	95724,95726-95729	partial	Construction checks and bit extraction without explicit assertion round trip.
+j-u68b-24464	24464		unresolved	Package implementation version metadata lookup.
+j-u68b-25843	25843	76230	partial	Clone creates a duplicate instead of mutating an existing destination.
+j-u68b-25854	25854	76230	partial	Boolean value cloning instead of copy into destination.
+j-u68b-25862	25862	76230	partial	Double value cloning instead of copy into destination.
+j-u68b-25868	25868	76230	partial	Float value cloning instead of copy into destination.
+j-u68b-25874	25874	76230	partial	Integer value cloning instead of copy into destination.
+j-u68b-25880	25880	76230	partial	Long value cloning instead of copy into destination.
+j-u68b-25886	25886	76230	partial	String value cloning instead of reusable destination byte buffer.
+j-u68c-23029	23029	66221	partial	Concrete indexing chain memory counting vs shared Accountable interface.
+j-u68c-23030	23030		unresolved	Child resource enumeration.
+j-u68c-23031	23031-23033		unresolved	Accountables utility constructor and resource tree printing.
+j-u68c-23034	23034-23040		unresolved	Named byte count and resource wrappers, map expansion and rendering.
+j-u68c-23124	23124-23129	43950-43951	partial	Fixed built-in token fields and custom list replace default reflective attribute creation.
+j-u68c-23130	23130-23132,23135-23136	43951	unresolved	Static implementation selection and fallback factory not located in fixed attribute initialization.
+j-u68c-23133	23133-23134		unresolved	Attribute factory identity and hashing.
+j-u68c-23402	23402		unresolved	Classloader ancestry.
+j-u68c-23403	23403-23405	44726	partial	Unit classpath loader backed by vendored paths without reference class constructors.
+j-u68c-23407	23407	44802-44805	partial	Registry class resolution for supported analysis factories only.
+j-u68c-23408	23408-23410		unresolved	Generic closeable thread-local lazy initialization, access and assignment.
+j-u68c-23411	23411-23412		unresolved	Weak thread tracking and periodic purge.
+j-u68c-23433	23433-23435,23439-23440		unresolved	Command line FSDirectory instantiation via constructors with optional lock factory.
+j-u68c-23436	23436-23438		unresolved	Directory class name qualification and reflective resolution.
+j-u68c-23441	23441-23442		unresolved	Utility constructor and JVM data model detection.
+j-u68c-23443	23443-23445		unresolved	JVM fast scalar and vector FMA and mask conversion heuristics.
+j-u68c-23446	23446-23449		unresolved	Privileged Java property access, fallback and warning.
+j-u68c-23450	23450-23453		unresolved	Shared counter API and thread safety selection.
+j-u68c-23454	23454-23455		unresolved	Serial counter increments and reads.
+j-u68c-23456	23456-23457		unresolved	Atomic counter increments and reads.
+j-u68c-23613	23613		unresolved	Named primitive float unary function interface.
+j-u68c-23615	23615,23620	79248	unresolved	Window and frequency bag memory accounting unresolved for deque and map.
+j-u68c-23618	23618,23626	79248-79250	unresolved	Test map export unavailable through per-hash frequency access.
+j-u68c-23619	23619	79248	partial	Map initialization replaces power-of-two IntBag sizing.
+j-u68c-23624	23624-23625	79249	partial	Map removal on eviction replaces explicit probe chain relocation and wrap comparison.
+j-u68c-23640	23640-23641		unresolved	HotSpot VM option lookup.
+j-u68c-23642	23642		unresolved	Boolean supplier allowing IOException.
+j-u68c-23643	23643		unresolved	Consumer allowing IOException.
+j-u68c-23644	23644		unresolved	Value conversion allowing IOException.
+j-u68c-23645	23645		unresolved	Runnable allowing IOException.
+j-u68c-23646	23646		unresolved	Generic supplier allowing IOException.
+j-u68c-23647	23647-23649		unresolved	IO utility constructor and generic multi-resource close.
+j-u68c-23650	23650-23653		unresolved	Best effort close and exception suppression variants.
+j-u68c-23654	23654	44735	unresolved	Analysis word decoding only, arbitrary strict charset reader unresolved.
+j-u68c-23655	23655	44726	unresolved	Classpath missing resource error only, generic null resource guard unresolved.
+j-u68c-23656	23656-23657		unresolved	Best effort directory bulk deletion.
+j-u68c-23658	23658	64898	partial	Index deleter keeps first failure during segments-first deletion passes vs generic directory loop.
+j-u68c-23659	23659-23662		unresolved	Best effort filesystem path deletion and delete-if-exists variants.
+j-u68c-23663	23663-23668		unresolved	Recursive path traversal with recorded failures.
+j-u68c-23669	23669		unresolved	Checked or unchecked throwable propagation.
+j-u68c-23670	23670	86793,86795	partial	File sync_all and directory metadata sync in store.
+j-u68c-23671	23671-23672	64898	unresolved	Index deletion retains first error only, generic suppression and callback application unresolved.
+j-u68c-23673	23673		unresolved	Random chain exclusion annotation reason.
+j-u68c-23677	23677-23679		unresolved	Disabled InfoStream message, enablement and close behavior.
+j-u68c-23680	23680-23683		unresolved	InfoStream message contract and global default.
+j-u68c-23747	23747-23749		unresolved	Java logging adapter initialization.
+j-u68c-23750	23750-23753		unresolved	Logger routing, enablement and close.
+j-u68c-23841	23841-23844		unresolved	Generic map of sets access and single or bulk insertion with resulting size.
+j-u68c-23864	23864-23866		unresolved	Java module scoped resource and class resolution.
+j-u68c-23867	23867-23869	44798-44800	unresolved	Analysis registration is separate from generic named service loading and classloader reload.
+j-u68c-23870	23870-23871	44784	unresolved	Analysis names allow underscores and require alphabetic start, distinct from named service alphanumeric validation.
+j-u68c-23872	23872-23875	44788-44791,44795-44797,44801	unresolved	Analysis lookup, enumeration and names only, generic NamedSPI service registry unresolved.
+j-u68c-23876	23876-23879		unresolved	Thread group selection, prefix normalization and named thread creation.
+j-u68c-23966	23966-23967		unresolved	PrintStream InfoStream setup and IDs.
+j-u68c-23968	23968-23972		unresolved	Timestamped output, enablement and system stream close handling.
+j-u68c-24044	24044-24047		unresolved	JVM object alignment and boxed primitive size constants.
+j-u68c-24048	24048-24056		unresolved	Aligned primitive and string array size estimation.
+j-u68c-24057	24057-24062		unresolved	Depth-limited map and collection estimates with fallback sizes.
+j-u68c-24063	24063-24068		unresolved	Query visitor term and leaf memory estimates and Accountable dispatch.
+j-u68c-24069	24069-24071		unresolved	Runtime object type dispatch and default size.
+j-u68c-24072	24072,24090	66221	unresolved	Per-type memory totals only, nullable Accountable and array summation unresolved.
+j-u68c-24073	24073		unresolved	Java string storage size estimate.
+j-u68c-24074	24074-24083		unresolved	Shallow object and array size overloads.
+j-u68c-24084	24084-24087		unresolved	Reflective class layout, field adjustment, array sizing and privileged access.
+j-u68c-24088	24088-24089		unresolved	Human readable byte unit formatting.
+j-u68c-24164	24164,24170		unresolved	Inline execution with shutdown guard.
+j-u68c-24165	24165-24169		unresolved	Same-thread executor shutdown state and termination.
+j-u68c-24184	24184-24187		unresolved	Single assignment wrapper, exception and initialization.
+j-u68c-24188	24188-24190		unresolved	Atomic set once, conditional set and read.
+j-u68c-24350	24350		unresolved	Forbidden API suppression annotation reason.
+j-u68c-24368	24368		unresolved	Thread interruption exception conversion.
+j-u68c-24416	24416-24417		unresolved	Generic unwrapping and repeated delegate traversal.
+j-u68c-24465	24465-24466		unresolved	Cached virtual method metadata initialization.
+j-u68c-24467	24467-24470		unresolved	Override distance comparison and reflective superclass walk.
+j-u68c-24471	24471-24475		unresolved	Weak identity map constructors and concurrent backing selection.
+j-u68c-24476	24476-24482		unresolved	Weak identity key lookup, mutation, clear and size.
+j-u68c-24483	24483-24488		unresolved	Live key and value iteration with stale entry removal.
+j-u68c-24489	24489		unresolved	Reference queue reap.
+j-u68c-24490	24490-24492		unresolved	Weak identity holder, identity hash and equality.
 j-uniform-docset	9327	56951	partial	Seen-doc set vs final count only.
 j-uniform-impacts	9286	56929	partial	Postings retrieval only. Impact support uncertain.
 j-uniform-pointers	9334,9336,9338-9339	56945,56952-56956	partial	Pointer and last term setters vs stored fields, getters and serialization.

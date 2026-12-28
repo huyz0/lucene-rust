@@ -1515,6 +1515,124 @@ a67-walk	88004	39098	Fuzzy enumeration, competitive boost and distance filtering
 a67-winkler	88041-88044	39113,39116-39117	Jaro Winkler default and threshold access.
 a67-winkler-id	88048-88049	39119-39120	Threshold identity and rendering.
 a67-word	88111-88112	39176-39177	Populated word construction and Java rendering.
+a68-all	93869-93870	23223-23224	All bits view.
+a68-bits	93866-93867	23219-23220	Bits read and length interface.
+a68-bits-tests	93922-93929		Mask, bitset, density and complement tests.
+a68-blocks	95469	24235	Block count.
+a68-change	93878-93882	23182-23186	Mutation contract and full clear default.
+a68-check	94733	23461,24279	Validate deleted count against maxDoc.
+a68-complement	94734-94736	23467,24284	Complement word traversal with masked final word replaces predicate filters.
+a68-count	93883-93884	23187-23188	Exact and estimated count interface.
+a68-dense-backing	94738		Dense backing set accessor.
+a68-dense-build	94737	23458-23462	Combined dense builder and optional count.
+a68-dense-deleted	94743	23467	Deleted complement traversal.
+a68-dense-get	94740-94741	23463-23464	Direct live membership and logical length.
+a68-dense-live	94742	23466	Live bit cursor and cost.
+a68-dense-meta	94744-94745	23468,23470	Deleted count and rendering.
+a68-dense-size	94739	23469	Dense memory accounting.
+a68-enum	93910-93911		Enum to trait borrowing adapters.
+a68-fixed-and	94034	23577-23578	Full intersection.
+a68-fixed-andnot	94035	23580,23582	Full difference.
+a68-fixed-array	94070	23596-23598	Materialize set bit positions into array.
+a68-fixed-card	94020,94030	23552	Word population count.
+a68-fixed-card-range	94054	23553	Subrange count.
+a68-fixed-clear-search	94052-94053	23563-23565	Clear bit successors and bound.
+a68-fixed-copy	94074	23591	Copy indexed predicate.
+a68-fixed-count	93895-93896	23552,23554	Delegate fixed counts.
+a68-fixed-each	94032	23594-23595	Iterate all set bits by words.
+a68-fixed-estimate	94055	23554	Approximate count.
+a68-fixed-flip	94046-94047	23584-23585	Single bit and range inversion.
+a68-fixed-foreach	94071-94072	23594-23595	Bounded traversal over words and set bits.
+a68-fixed-get	94025-94026	23555	Point read and signed doc wrapper with invalid fallback.
+a68-fixed-grow	94066-94068	23538-23540	Capacity growth and optional clearing.
+a68-fixed-guard	94016,94042	23555-23556,23559	Shared invalid-index checks for fixed access.
+a68-fixed-id	94069,94075	23589-23590	Equality and Java hash.
+a68-fixed-intersection	94039	23542	Intersection cardinality.
+a68-fixed-len	94023-94024	23549	Logical bit length and zero-length predicate.
+a68-fixed-mask	94073	23593	Apply fixed mask with offset.
+a68-fixed-merge	94036-94038	23570,23581-23582	Offset word union or subtraction via shared merge.
+a68-fixed-mutation	93891-93894	23556,23558-23559,23587	Delegate fixed mutation.
+a68-fixed-new	94021-94022	23545-23546	From words and zero allocation.
+a68-fixed-next	94031	23561	Full next set bit.
+a68-fixed-next-bound	94051	23562,23566	Bounded set bit search.
+a68-fixed-op	94063-94065	23570-23571	Shifted range OR and AND.
+a68-fixed-or	94033	23572	Full union.
+a68-fixed-ormask	94061	23557	Offset bit mask insertion.
+a68-fixed-overlap	94059-94060	23576,23583	Overlap and content emptiness checks.
+a68-fixed-prev	94050	23567	Previous set bit.
+a68-fixed-range	94048-94049	23586-23587	Set and clear range.
+a68-fixed-range-masks	94043	23584,23586-23587	Shared first and last word masks.
+a68-fixed-read	93873-93875	23549,23555,23593	Fixed Bits dispatch and specialized masking.
+a68-fixed-readn	94062	23569	Read bit window across words.
+a68-fixed-scan	93897-93899	23562,23564,23567	Delegate fixed bounded scans.
+a68-fixed-storage	94040-94041	23551	Borrow or transfer backing words.
+a68-fixed-tests	94076-94079		Range model and overrun tests.
+a68-fixed-testset	94044-94045	23558,23560	Return previous bit during mutation.
+a68-fixed-union	94056-94057	23543-23544	Union and difference counts.
+a68-fixed-write	94027-94029	23547,23556,23559	Point set, clear and full clear.
+a68-fixed-xor	94058	23573,23575	Wordwise exclusive OR.
+a68-interleave	93860-93862	23211-23213	Interleave, separate, and swap alternating bits.
+a68-live	94730-94732	23760-23762	Live and deleted iterator and count interface.
+a68-live-tests	94755-94756		Iteration and count tests.
+a68-mask	93868	23221,23465,24283	Default per-set-bit mask inherited by both live docs types. Java live docs override with maxDoc-bounded operations.
+a68-none	93871-93872	23226-23227	Empty bits view.
+a68-not-advance	93915,93917	23887	Advance complement via linear inner cursor.
+a68-not-bits	93912-93913	23881-23883	Complement view.
+a68-not-cost	93919-93920	23888-23889	Complement run end and cost.
+a68-not-current	93916	19046	Current doc accessor on complement iterator.
+a68-not-new	93914	23880,23885	Complement cursor initialization.
+a68-not-next	93918,93921	23886	Complement next and standard iterator bridge.
+a68-of	93909	23181	Select density by cost versus maxDoc shifted seven.
+a68-or-iter	93890	23195,23568,24272	Trait iterator union via individual sets, no concrete Java bulk dispatch here.
+a68-oversize	95470	24244	Sparse block growth policy.
+a68-pop-dispatch	95119	23552-23553	Scalar or AVX512 single-slice population dispatch.
+a68-pop-op	95118	23542-23544	Scalar binary count operator.
+a68-pop-pair	95122	23542-23544	Scalar paired fallback.
+a68-pop-scalar	95121	23552	Scalar single-slice fallback.
+a68-pop-tests	95127-95129		Length and tail model tests.
+a68-pop-vector	95123	23552	AVX512 vector popcount with scalar tail.
+a68-pop-vector-pair	95124-95126	23542-23544	AVX512 logical operator dispatch and popcount.
+a68-pop-zip	95120	23542-23544	Common prefix and pairwise population dispatch.
+a68-pow	93858-93859	23209-23210	Next power of two for integers and longs.
+a68-pow-check	93863	23218	Zero or power of two predicate.
+a68-raw-clear	94019	23565	Raw clear bit successor search.
+a68-raw-set	94017	23566	Raw word successor search.
+a68-raw-update	94018	23556,23559	Raw ID batch update combining individual set or clear operations.
+a68-scan	93885-93889	23189-23193	Predecessor and bounded or full searches.
+a68-sparse-access	95479-95481	24242-24243,24245	Sparse bit read, get-and-set and set.
+a68-sparse-backing	94747		Sparse deleted set accessor.
+a68-sparse-build	94746	24276-24280	Combined sparse builder and optional count.
+a68-sparse-card	95477-95478	24240-24241	Exact and occupancy estimate.
+a68-sparse-clear	95476	24237	Clear all blocks.
+a68-sparse-clear-next	95496-95497	24261-24264	Bounded and full clear bit scans.
+a68-sparse-clear-range	95488	24254	Cross-block clear range.
+a68-sparse-count	93904-93905	24240-24241	Delegate sparse counts.
+a68-sparse-deleted	94752	24285	Sparse deletion cursor and cost.
+a68-sparse-diagnostics	95503-95504		Nonzero word counter and block consistency diagnostics.
+a68-sparse-display	95505	24275	Sparse rendering.
+a68-sparse-get	94749-94750	24281-24282	Complement membership and logical length.
+a68-sparse-guard	95471,95475	24239	Index validity checks.
+a68-sparse-insert	95482	24246-24248	Insert new block or word and update index.
+a68-sparse-iter	95500	23195,24272	Per-doc iterator union, dense iterator special case unlocated here.
+a68-sparse-len	95473-95474	24238	Logical length and zero-length predicate.
+a68-sparse-live	94751	24284	Live complement word iterator.
+a68-sparse-meta	94753-94754	24286,24288	Deleted count and rendering.
+a68-sparse-mutation	93900-93903	24243,24245,24250,24254	Delegate sparse mutation.
+a68-sparse-new	95472	24236	Sparse storage initialization.
+a68-sparse-next	95492-95494	24258-24260,24265	First doc and bounded or full successor.
+a68-sparse-or	95501	24269-24270	Sparse to sparse block union.
+a68-sparse-or-long	95486	24252	Merge one sparse word.
+a68-sparse-prev	95498-95499	24266-24267	Last doc and predecessor.
+a68-sparse-ram	95502	24274	Memory accounting.
+a68-sparse-ranges	95489-95491	24255-24257	Within-block masks, clear and set.
+a68-sparse-read	93876-93877	24238,24242	Sparse Bits read dispatch.
+a68-sparse-remove	95484-95485,95487	24250-24251,24253	Clear bit, mask and remove zero word.
+a68-sparse-scan	93906-93908	24260,24262,24267	Delegate sparse bounded scans.
+a68-sparse-set-range	95483	24249	Cross-block set range.
+a68-sparse-size	94748	24287	Sparse memory accounting.
+a68-sparse-word	95495	24268	Read sparse word or absent zero.
+a68-util-tests	93864-93865		Powers and bit permutation tests.
+a68-words	94014-94015	23541,23548	Word sizing and ghost checks.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -2886,6 +3004,75 @@ b67-tokens	88174,88178	39485-39488,39587-39588	Concatenate token graph and emit 
 b67-wfst-build	56611	39667	Low-level sorted in-memory entry build separate from suggest crate lookup implementation.
 b67-wfst-cost	56609-56610	39673-39674	Low-level weighted FST cost conversion.
 b67-wfst-lookup	56612-56614	39670-39671	Low-level prefix enumeration with bounded heap and exact-first option versus Java shortest paths.
+b68-blocking	94093-94099	25545-25550	Locked float heap operations and reverse bulk offer.
+b68-bytes	93934-93935	23288-23289	Length-prefixed term append and retrieval.
+b68-clear	93949-93952	23337-23340,23347	Shrink, clear, close and reinitialize.
+b68-compact	93947	23328	Compact occupied slots.
+b68-compare	95731	24459	Encoded version comparison.
+b68-components	95726-95730	24458	Component and packed-value access through methods.
+b68-depth	95427	23702,23713	Derive introspection depth limits.
+b68-display	95739	24460	Render packed version.
+b68-doc-sort	93981	23504,23506,23754-23759	Combined ascending shortcut, comparison or 11-bit LSD sort and deduplication.
+b68-doc-tests	93982		Doc ID sorting differential fixture.
+b68-float	94086-94092	25578-25584	Bounded heap offers, raw slots, polling, peek and reset.
+b68-float-core	94080-94085	25545,25548,25551-25554,25578,25581,25585-25588	Shared float heap storage, insertion, replacement, removal and sifting.
+b68-float-tests	94100-94104		Float heap layouts, sharing and capacity tests.
+b68-fx	94105-94112		Rust FxHasher word mixing and primitive writes.
+b68-fx-mix	94113-94119		Alternate word hasher with final mixing.
+b68-fx-tests	94120-94121		Hasher key and tail fixtures.
+b68-group-init	94634-94639		Group-ranked nearest-neighbor selection, state and threshold.
+b68-group-offer	94640,94643		Admit or evict group and retain best members.
+b68-group-output	94641-94642		Emit grouped or globally ordered hits.
+b68-group-tests	94644-94649		Group comparator and reference selection fixtures.
+b68-hash	93946	23290,23346	Hash term bytes.
+b68-hash-access	93941,93944-93945	23326-23327,23348	Size, lookup by ordinal and byte offset.
+b68-hash-create	93938-93940	23323-23325	Hash allocation and initial capacity.
+b68-hash-layout	93942-93943	23323-23325	Expose pool and hash capacity.
+b68-hash-tests	93958-93961		Pool limit and byte hash behavior fixtures.
+b68-heapsort	95429-95432	24230-24234	Binary heap indices, sift and heapification fallback.
+b68-histogram	95442	23833-23838,24037-24042	Shared prefix probing and radix histogram.
+b68-hit-compact	94657-94659,94663	18999,19031,21233,24453,26715	Competitive hit filtering with scalar and AVX512 in-place compaction.
+b68-hit-copy	94660-94662,94664	21233,24453	Out-of-place score filter and copy to separate accumulator.
+b68-hit-tests	94665-94674		Scalar, mask, alias and SIMD comparison fixtures.
+b68-host	95721-95722		Process host version selection with upper bound.
+b68-id-seed	95592-95594,95596	24333	Initialize ID counter from seed, test property or entropy.
+b68-ids	95595,95597-95598	24333-24334	Increment counter, issue IDs and format.
+b68-insertion	95428	24229	Insertion sort for small ranges.
+b68-intern	95619-95626	23326-23327,23341-23342	Separate byte interner with dense IDs and hash chains.
+b68-intern-key	95615-95618		Standalone term ID indexing and prehashed key adapter.
+b68-intro	95435-95436	23713-23714	Depth-limited introsort recursion.
+b68-ints	95599	24335	Checked integer sequence conversion to bytes.
+b68-lenient	95734-95736	24455	Case normalization, aliases and fallback to strict parsing.
+b68-msb	95447-95449	23820,23822,23828-23831,23839-23840	MSB sort, fallback, cumulative buckets and reorder.
+b68-murmur128	95589-95591	24329-24332	MurmurHash3 x64 blocks, tail mixing and default seed.
+b68-murmur32	95588	24327-24328	MurmurHash3 x86 slice implementation.
+b68-offset	93956	23344	Add using existing pool offsets.
+b68-pivot	95433-95434	23703,23706,23714-23715	Median pivot and equal-key three-way partition.
+b68-pool	93930-93933	23237-23238,23285-23287	Byte block pool initialization, reset and rotation.
+b68-prefix	95584-95587	24321-24322,24324-24326	Prefix differences, sort key length, starts and ends checks.
+b68-probe	93953-93955	23291,23341-23343	Probe hash, deduplicate insert and find.
+b68-radix-select	95443-95446	24026,24028,24033-24035,24043	Radix selection entry, fallback callback, descent and partition.
+b68-radix-target	95425-95426	23821,23823,24027,24029,24214	Byte keys and swaps for radix algorithms.
+b68-rehash	93957	23345	Rebuild slot table.
+b68-sample	95437-95439	23704-23705,23707	Selection extrema and three-element sorting.
+b68-seed	93937	23346	Rust process hash seed source.
+b68-select	95440-95441	23702-23703,23708	Introselect narrowing and shuffle at depth exhaustion.
+b68-sort-ids	93936,93948	23329-23330	Sort ordinals by cached big-endian prefix and full bytes versus Java radix sorter.
+b68-sort-tests	95451-95459		Target fixtures, ordering, selection and recursion tests.
+b68-strict	95732-95733,95737-95738	24454	Strict parse with caller digit conversion or ASCII default.
+b68-string-tests	95600-95603		Prefix, hash and ID fixtures.
+b68-suffix	95450	23824,23827,24030	Fallback comparison starting after known prefix.
+b68-target	95421-95424	23709-23711,23716-23718,24213-24216	Comparison, swap and pivot protocol for intro algorithms.
+b68-ternary	95627-95631	24355,24358,24361-24362,24364	One-based ternary heap layout, size and access.
+b68-ternary-push	95632-95634	24356-24357,24359-24360	Growing push, bounded replacement and removal.
+b68-ternary-sift	95635-95636	24366-24367	Three-child heap order restoration.
+b68-ternary-tests	95637-95641		Ordering, overflow, layout and capacity fixtures.
+b68-text-create	95273-95276		Reference-counted string representation conversions.
+b68-text-tests	95277-95279		Text content and ownership fixtures.
+b68-text-view	95267-95272		Shared Rust string access, allocation identity, display and equality.
+b68-version	95723-95725	24456-24458	Version constants, validation and bit encoding.
+b68-version-error	95720	24454	Format version parse failures.
+b68-version-tests	95740-95744		Version ordering, parsing and supplied digit conversion fixtures.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -4948,6 +5135,81 @@ c67-tst-query	88222	39691	Prefix and popularity lookup.
 c67-tst-read	88219,88224	39692,39695	Recursive node loading.
 c67-tst-tests	88225-88237		Ternary tree fixtures, ordering and persistence cases.
 c67-tst-write	88218,88223	39693-39694	Recursive node serialization.
+c68-arithmetic	94885-94886	23897-23898	Byte array subtraction and addition.
+c68-asin	95398-95399	24197	Piecewise inverse sine.
+c68-base-format	93855	15586,17092	JDK radix 36 formatting for generation suffixes.
+c68-base-parse	93856	15591,17093	JDK radix 36 parsing for generation suffixes.
+c68-base-test	93857		Radix round trips.
+c68-big-bytes	94883-94884	23903-23904	Fixed width signed big integer byte encoding and decoding.
+c68-byte4	95410-95412	24206-24207	Free low values and length byte conversion.
+c68-cos	95393-95396	24196	Table approximation and cold cosine fallback.
+c68-double	94875,94877-94878	23891-23892	Double sortable long conversion and NaN canonicalization.
+c68-double-bits	94876	23895	Double bit order transform.
+c68-float	94873-94874,94887	23893-23894	Float sortable int conversion and NaN canonicalization.
+c68-float-bits	94872	23896	Float bit order transform.
+c68-gcd	94768	23848	Binary gcd.
+c68-gemm	94127		Blocked row-by-row matrix product via matrixmultiply.
+c68-half-decode	94656	36102	Half to float expansion.
+c68-half-encode	94653-94655	36100-36101	Float canonicalization and rounded half conversion.
+c68-half-order	94650-94652	36097-36099	Half float sortable short and bit transformation.
+c68-haversine	95384	24193	Four-coordinate distance.
+c68-int-bytes	94879-94880	23899-23900	Sortable integer byte conversion.
+c68-int4	95408-95409	24204-24205	Four significant bit encoding.
+c68-inverse	94769-94771	23849-23851	Inverse hyperbolic functions.
+c68-lane-exp	95531-95532		Slice exponential.
+c68-lane-log	95520,95522		Slice logarithm.
+c68-lane-loop	95521		Vectorizable lane loop with scalar fallback.
+c68-lane-test	95533-95537		Slice and scalar comparisons.
+c68-lane-trig	95523-95530		Slice sin and cos kernels and reduction.
+c68-logs	94766-94767	23846-23847	Integer and floating base logs.
+c68-long-bytes	94881-94882	23901-23902	Sortable long byte conversion.
+c68-math-test	94775-94777		Math checks.
+c68-max-avx2	94802-94805		MaxSim AVX2 precision passes.
+c68-max-avx512	94798-94801		MaxSim AVX512 precision passes.
+c68-max-dispatch	94795-94797		MaxSim input validation, dispatch and scalar path.
+c68-max-layout	94790-94794		MaxSim token block transpose and half or single precision access.
+c68-max-neon	94806-94809		MaxSim NEON precision passes.
+c68-max-reduce	94810		MaxSim maximum lane reduction.
+c68-meters	95385-95386	24194	Sort key to meters.
+c68-numeric-test	94888-94891		Ordering and arithmetic checks.
+c68-origin	95390-95391	24193,24195	Cache first point radians and cosine for repeated distance.
+c68-packed-batch	95105-95107	26114-26115	Batch range decoding compared with buffered merge reads.
+c68-packed-get	95104,95109	26117,26119,26121,26123,26125,26127,26129,26131,26133,26135,26137,26139,26141,26143	Generic or specialized unaligned word extraction vs width-specific loads.
+c68-packed-init	95101,95108	26110-26111,26116,26118,26120,26122,26124,26126,26128,26130,26132,26134,26136,26138,26140,26142	Runtime or fixed-width views replace reader subclass selection.
+c68-packed-limit	95102-95103	26113,26115	Slice-safe unaligned load range and value clamp vs Java merge tail handling.
+c68-packed-test	95110-95115		Bit extraction reference and view checks.
+c68-random-bytes	94724		Random byte filling.
+c68-random-float	94722-94723,94725		Random floating and Gaussian draws.
+c68-random-integer	94718-94721		Random integer and boolean draws.
+c68-random-state	94715-94717		JDK Random seed and state advance.
+c68-random-test	94726-94729		Random sequence and range checks.
+c68-sin	95397	24198	Shifted cosine.
+c68-sloppy-tables	95383	24196-24198	Runtime trigonometric tables vs SloppyMath static initializer.
+c68-sloppy-test	95400-95403		Distance and trig checks.
+c68-small-315	95406-95407	24202-24203	Three mantissa bits and zero exponent fifteen.
+c68-small-float	95404-95405	24200-24201	Configurable compact float.
+c68-small-test	95413-95420		Compact encoding checks.
+c68-sort-key	95387-95389,95392	24195	Haversine key with selectable cosine backend.
+c68-split-int	95510-95513		SplittableRandom integer mixing and bounded draws.
+c68-split-state	95506-95509		JDK SplittableRandom root stream, long and double generation.
+c68-split-test	95514-95519		SplittableRandom sequence checks.
+c68-strict-arc	95562-95565	24197	StrictMath inverse trig shared polynomials including SloppyMath asin table dependency.
+c68-strict-hyper	95576-95578		JDK hyperbolic functions.
+c68-strict-hypot	95567		JDK hypot.
+c68-strict-log	95573-95575,95579		JDK exponential and logarithms.
+c68-strict-power	95581-95583		JDK binary scale, cube root and power.
+c68-strict-reduce	95555-95558		fdlibm trigonometric argument reduction.
+c68-strict-tan	95569-95572		JDK tangent and inverse tangent.
+c68-strict-trig	95553-95554,95559-95561	24196-24198	StrictMath sin and cos supporting SloppyMath table initialization.
+c68-strict-words	95550-95552,95566,95568,95580		JDK fdlibm floating word access.
+c68-sum-bound	94772-94773	23852-23853	Floating addition error bounds.
+c68-unsigned	94774	23854	Unsigned comparison.
+c68-vint	95745	22703	Write unsigned shifted i32 groups.
+c68-vint-test	95748-95750		Variable integer checks.
+c68-vlong	95746-95747	22706-22707	Raw signed and unsigned shifts, compare Java negative VLong guard.
+c68-zig-int	95753-95754	23214,23216	Integer zigzag.
+c68-zig-long	95751-95752	23215,23217	Long zigzag.
+c68-zig-test	95755-95759		Zigzag boundaries.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -6178,6 +6440,39 @@ d67-88246	88246	39680	Unique count.
 d67-88247	88247	39667,39675-39677	In-memory key and cost sort vs specialized external iterator.
 d67-88248	88248-88249	39668-39669	FST persistence.
 d67-88250	88250	39670	Weighted shortest paths.
+d68-94686	94686-94692	10641,11269	DEFLATE decode tables replacing JDK inflater internals.
+d68-94693	94693-94700	10641,11269	Raw bit buffer and alignment.
+d68-94701	94701-94702	10640-10641,11269-11270	Whole block decode and preset dictionary.
+d68-94703	94703-94704	10641,11269	Static and dynamic Huffman construction.
+d68-94705	94705-94707	10641,11269	Literal and match decoding.
+d68-94708	94708-94711	10641,11269	Word copies, match overlap and stored blocks.
+d68-94712	94712-94714		Decoder timing and reuse probes.
+d68-94764	94764-94765	10632,25117	Bounded common sequence loop with wide literal and match moves.
+d68-94811	94811-94815		Allocator callbacks, thread deltas and flushing.
+d68-94816	94816-94819		Process gauges and limit.
+d68-94820	94820-94822		Merge admission and release.
+d68-94823	94823-94826		Stats and held bytes.
+d68-94827	94827-94832		Request scope identity and counters.
+d68-94833	94833-94841		Deadlines, cancellation and stop checks.
+d68-94842	94842-94843		Host grant expansion.
+d68-94844	94844-94849		Scope transfer and nesting.
+d68-94850	94850-94856		Process pressure and work polling.
+d68-94857	94857-94858		Blocking and optional reservations.
+d68-94859	94859-94871		Admission, deadline and scope fixtures.
+d68-95116	95116	16794,16797	Relation ordinal mapping for point visitor dispatch.
+d68-95117	95117		Relation order probe.
+d68-95201	95201-95208	37405	External S2 coordinates and angle conversion.
+d68-95209	95209-95213	37405	External face and UV projection.
+d68-95214	95214-95220	37401-37402	S2 metric and level computation.
+d68-95221	95221-95223	37405	S2 curve lookup tables and rounding.
+d68-95224	95224-95228	37405,37421	S2 cell ID creation.
+d68-95229	95229-95236	37415,37422	External ID decomposition.
+d68-95237	95237-95240	37418	S2 range containment.
+d68-95241	95241-95247	37405,37416	Hierarchy traversal and successors.
+d68-95248	95248	37426	Cell token rendering.
+d68-95249	95249-95253	37405,37421-37422	External curve encoding and inverse.
+d68-95254	95254-95256	37419,37426	Unsigned ordering and display.
+d68-95257	95257-95259	37417	Cell vertices for shape conversion.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
