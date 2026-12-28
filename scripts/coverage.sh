@@ -31,6 +31,10 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# Coverage maps are independent of DWARF. Keep the much larger instrumented
+# test profile separate from normal debug and incremental build settings.
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
+
 run_args=()
 report_args=()
 seen_sep=0
@@ -72,3 +76,8 @@ target_dir="$(cargo metadata --format-version 1 --no-deps \
 find "$target_dir/llvm-cov-target" \( -name 'liblucene_ffi*.so' -o -name 'liblucene_ffi*.dylib' \) -delete
 
 cargo llvm-cov report "${select_args[@]}" "${report_args[@]}"
+
+# A single coverage build can cross the budget after the entry preflight.
+if [[ -n ${DOCKER_TARGET_VOLUME:-} && ${CARGO_TARGET_DIR:-} == /work/target-docker ]]; then
+  scripts/preflight.sh after-coverage
+fi

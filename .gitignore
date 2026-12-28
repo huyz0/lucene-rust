@@ -90,3 +90,4 @@ opensearch-plugin/build/
 /site/src/contributing/gates/
 /site/node_modules/
 /site/.docusaurus/
+/.cargo/sccache.toml

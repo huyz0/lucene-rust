@@ -65,4 +65,7 @@ RUN if [ "$(dpkg --print-architecture)" != arm64 ]; then \
 # thing we came here to work on, so trusting it is correct.
 RUN git config --global --add safe.directory /work
 
+COPY install-sccache.sh /tmp/install-sccache.sh
+RUN bash /tmp/install-sccache.sh /usr/local/bin
+
 WORKDIR /work
