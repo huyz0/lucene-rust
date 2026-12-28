@@ -441,6 +441,19 @@ pub fn search_grouped_float_knn_per_segment(
     groups: &[Option<SegmentGroups<'_>>],
     query: &KnnFloatVectorQuery,
 ) -> Result<Vec<Vec<ScoreDoc>>> {
+    let explored = grouped_per_segment(segments, groups, query)?;
+    Ok(of_best_groups_per_segment(explored, groups, query.k))
+}
+
+/// [`search_grouped_float_knn_per_segment`] with every group each segment
+/// explored, for a caller that merges the segments: a group among the best
+/// `k` of all of them may not be among the best `k` of each segment that
+/// holds its documents.
+pub(crate) fn explore_grouped_float_knn_per_segment(
+    segments: &[KnnSegment<'_>],
+    groups: &[Option<SegmentGroups<'_>>],
+    query: &KnnFloatVectorQuery,
+) -> Result<Vec<Vec<ScoreDoc>>> {
     grouped_per_segment(segments, groups, query)
 }
 
@@ -449,6 +462,19 @@ pub fn search_grouped_float_knn_per_segment(
 /// # Errors
 /// As [`search_grouped_float_knn_per_segment`].
 pub fn search_grouped_byte_knn_per_segment(
+    segments: &[KnnSegment<'_>],
+    groups: &[Option<SegmentGroups<'_>>],
+    query: &KnnByteVectorQuery,
+) -> Result<Vec<Vec<ScoreDoc>>> {
+    let explored = grouped_per_segment(segments, groups, query)?;
+    Ok(of_best_groups_per_segment(explored, groups, query.k))
+}
+
+/// [`search_grouped_byte_knn_per_segment`] with every group each segment
+/// explored, for a caller that merges the segments: a group among the best
+/// `k` of all of them may not be among the best `k` of each segment that
+/// holds its documents.
+pub(crate) fn explore_grouped_byte_knn_per_segment(
     segments: &[KnnSegment<'_>],
     groups: &[Option<SegmentGroups<'_>>],
     query: &KnnByteVectorQuery,
@@ -481,9 +507,21 @@ fn grouped_per_segment<Q: KnnQuery>(
             None,
             Some(Diversify::Groups(g)),
         )?;
-        out.push(of_best_groups(leaf.hits, g, query.k()));
+        out.push(leaf.hits);
     }
     Ok(out)
+}
+
+/// [`of_best_groups`] of every segment.
+fn of_best_groups_per_segment(
+    hits: Vec<Vec<ScoreDoc>>,
+    groups: &[Option<SegmentGroups<'_>>],
+    k: usize,
+) -> Vec<Vec<ScoreDoc>> {
+    hits.into_iter()
+        .zip(groups)
+        .map(|(h, g)| g.map_or_else(Vec::new, |g| of_best_groups(h, g, k)))
+        .collect()
 }
 
 /// The `hits` (best first) of the best `k` groups: a leaf explores more

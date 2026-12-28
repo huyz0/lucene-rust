@@ -837,11 +837,11 @@ pub fn knn_top_hits_grouped(
             KnnTarget::Float(t) => {
                 let q = KnnFloatVectorQuery::new(field, t.clone(), candidates)?
                     .with_ivf_nprobes(ivf_nprobes);
-                vector_query::search_grouped_float_knn_per_segment(&knn, &groups, &q)?
+                vector_query::grouped::explore_grouped_float_knn_per_segment(&knn, &groups, &q)?
             }
             KnnTarget::Byte(t) => {
                 let q = KnnByteVectorQuery::new(field, t.clone(), candidates)?;
-                vector_query::search_grouped_byte_knn_per_segment(&knn, &groups, &q)?
+                vector_query::grouped::explore_grouped_byte_knn_per_segment(&knn, &groups, &q)?
             }
         };
         let mut numbered: HashMap<CollapseValue, i32> = HashMap::new();

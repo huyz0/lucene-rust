@@ -72,7 +72,7 @@ use faiss_leaf::faiss_leaf_results;
 mod disk_hnsw_leaf;
 mod diversify;
 mod faiss_leaf;
-mod grouped;
+pub(crate) mod grouped;
 use diversify::diversified_leaf_results;
 pub(crate) use diversify::{search_diversifying_children_byte, search_diversifying_children_float};
 pub use diversify::{

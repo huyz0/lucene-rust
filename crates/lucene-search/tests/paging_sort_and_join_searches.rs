@@ -71,6 +71,16 @@ fn with_index(
     write: impl FnOnce(&mut IndexWriter<'_>),
     search: impl FnOnce(&IndexSearcher<'_, '_>, &DirectoryReader),
 ) {
+    with_segments(name, 1, write, search);
+}
+
+/// As [`with_index`], for documents written as `count` segments.
+fn with_segments(
+    name: &str,
+    count: usize,
+    write: impl FnOnce(&mut IndexWriter<'_>),
+    search: impl FnOnce(&IndexSearcher<'_, '_>, &DirectoryReader),
+) {
     let tmp = TempDir::new(name);
     let dir = FsDirectory::open(&tmp);
     {
@@ -82,7 +92,7 @@ fn with_index(
     let mut opened = reader.open_segments().unwrap();
     opened.open_points().unwrap();
     let segments = opened.as_open_segments();
-    assert_eq!(segments.len(), 1);
+    assert_eq!(segments.len(), count);
     let norms = vec![None; segments.len()];
     search(&IndexSearcher::new(&segments, &norms).unwrap(), &reader);
 }
@@ -645,6 +655,28 @@ fn a_grouped_search_returns_no_more_groups_than_asked() {
             let hits =
                 search_grouped_float_knn_per_segment(&flat(reader), &[groups], &query).unwrap();
             assert_eq!(hits[0].iter().map(|h| h.doc_id).collect::<Vec<_>>(), [0]);
+        },
+    );
+}
+
+#[test]
+fn a_group_keeps_its_members_of_a_segment_led_by_other_groups() {
+    with_segments(
+        "group-segments",
+        2,
+        |w| {
+            w.set_merge_policy(None);
+            for segment in [[(0.0, 0), (9.0, 3)], [(1.0, 1), (2.0, 0)]] {
+                for (x, g) in segment {
+                    let mut d = doc![vector(&[x])];
+                    d.add(SortedNumericDocValuesField::new("g", g));
+                    w.add_fields_document(&d).unwrap();
+                }
+                w.commit().unwrap();
+            }
+        },
+        |searcher, _| {
+            assert_eq!(grouped(searcher, 1, 1, 2, None), [(0, 1.0), (3, 0.2)]);
         },
     );
 }
