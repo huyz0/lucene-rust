@@ -12,7 +12,7 @@ javac -nowarn -proc:none -cp "$CP" -d "$OUT/classes" \
   fixtures/src/testframework/TermVectorsRoutingSupport.java fixtures/src/testframework/GenTermVectorsWriterRouting.java \
   fixtures/src/VerifyConfiguredTvGaps.java
 LUCENE_TV_ROUTING_EXPORT="$OUT/indexes" cargo test -p lucene-test-framework \
-  --test term_vectors_writer_routing_fixtures
+  --test integration -- term_vectors_writer_routing_fixtures::
 count=0
 for directory in "$OUT/indexes"/*; do
   name="${directory##*/}"

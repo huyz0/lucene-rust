@@ -14,7 +14,7 @@
 //! Each run compares the hits (documents, sort values, score bits), the total,
 //! the documents let through and whether the search ended early.
 
-mod fixture_checks;
+use crate::fixture_checks;
 
 use std::collections::HashMap;
 

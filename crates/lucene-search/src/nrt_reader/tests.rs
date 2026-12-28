@@ -211,3 +211,49 @@ fn a_leaf_sorter_orders_the_segments_of_a_reader() {
     assert!(sorted.is_nrt());
     assert_eq!(sorted.num_docs(), reader.num_docs());
 }
+
+/// Two writers can hand out the same version for different segments: a
+/// reader of one, refreshed from the other, shows the other's documents.
+#[test]
+fn a_reader_refreshed_from_another_writer_shows_that_writer() {
+    let (tmp_a, tmp_b) = (TempDir::new("nrt-two-a"), TempDir::new("nrt-two-b"));
+    let (dir_a, dir_b) = (FsDirectory::open(&tmp_a), FsDirectory::open(&tmp_b));
+    let (a, b) = (Mutex::new(writer(&dir_a)), Mutex::new(writer(&dir_b)));
+    a.lock().unwrap().add_document(doc("a")).unwrap();
+    b.lock().unwrap().add_document(doc("b")).unwrap();
+    let reader = DirectoryReader::open_nrt(&a, true, false).unwrap();
+    let other = reader
+        .open_if_changed_nrt(&b)
+        .unwrap()
+        .expect("another writer's documents");
+    assert_eq!(other.segment_infos.version, reader.segment_infos.version);
+    assert_eq!(ids(&other), ["b"]);
+    assert!(other.open_if_changed_nrt(&b).unwrap().is_none());
+}
+
+/// `DirectoryReader.openIfChanged(reader, commit)` on a near-real-time
+/// reader always opens the commit: the reader shows more than the commit
+/// its generation names.
+#[test]
+fn an_nrt_reader_can_go_back_to_its_commit() {
+    let tmp = TempDir::new("nrt-to-commit");
+    let dir = FsDirectory::open(&tmp);
+    let w = Mutex::new(writer(&dir));
+    w.lock().unwrap().add_document(doc("a")).unwrap();
+    w.lock().unwrap().commit().unwrap();
+    let commit = DirectoryReader::list_commits(&dir).unwrap().remove(0);
+    w.lock().unwrap().add_document(doc("b")).unwrap();
+    let nrt = DirectoryReader::open_from_writer(&w).unwrap();
+    assert_eq!(ids(&nrt), ["a", "b"]);
+    let committed = nrt
+        .open_if_changed_to_commit(&dir, &commit)
+        .unwrap()
+        .expect("the commit alone");
+    assert_eq!(ids(&committed), ["a"]);
+    assert!(!committed.is_nrt());
+    assert_eq!(ids(&nrt), ["a", "b"]);
+    assert!(committed
+        .open_if_changed_to_commit(&dir, &commit)
+        .unwrap()
+        .is_none());
+}

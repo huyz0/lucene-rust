@@ -988,6 +988,29 @@ and for the entry's removal once the file is under the limit. Move a module's
 tests to a sibling `tests.rs` (first line `#![cfg(test)]`) rather than keeping
 them inline.
 
+## test-targets
+
+`python3 scripts/check-test-targets.py`. A crate's `tests/*.rs` files are
+modules of one test binary, `tests/integration.rs` (`autotests = false` in its
+`Cargo.toml`), so a workspace test build links about 120 executables instead
+of about 600: about 14 GB of debug executables instead of 74 GB. Cargo no
+longer finds a new `tests/*.rs` on its own, so the check fails on a file that
+is neither listed in `tests/integration.rs` nor its own `[[test]]`, on a
+listed file that is missing, and on a file that is both. A file stays its own
+`[[test]]` only when it needs its own process: a `#[global_allocator]`, a
+reading of the process's RSS or peak, signal handlers, or a process-wide
+setting (Painless arena limits, the host Lucene version, ICU break engines).
+Helper modules that several files use are declared once in
+`tests/integration.rs` and reached with `use crate::<module>;`.
+
+Run one file's tests with `cargo test -p <crate> --test integration -- <file>::`.
+Under `cargo test` the files of a crate now share a process, so a test that
+sets process-wide state races the other files; under nextest (CI) each test
+is still its own process. **Seen to fail** with an unlisted
+`crates/lucene-aggs/tests/zz_new.rs`, and with `arena.rs` both a `[[test]]` and
+a module. **Blind to** a test that changes process-wide state without saying
+so: those show up as a failure under `cargo test` only.
+
 ## java-size
 
 `python3 scripts/check-java-size.py` (`--list` prints every entry over a limit and exits 0,

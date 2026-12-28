@@ -620,13 +620,16 @@ pub(crate) fn rename(root: &Path, source: &str, dest: &str) -> Result<()> {
 }
 
 /// Port of `FSDirectory.syncMetaData()`: fsync the directory so a name
-/// created or renamed inside it survives a crash. Best-effort in the same
-/// sense [`sync`]'s trailing directory fsync is -- not every platform lets a
-/// directory be opened as a file.
+/// created or renamed inside it survives a crash (`IOUtils.fsync(dir, true)`).
+/// A directory that cannot be opened is an error, since nothing was synced;
+/// one whose fsync fails is not, as in Java (some filesystems refuse it).
+/// Windows cannot fsync a directory: there it only has to exist.
 pub(crate) fn sync_meta_data(root: &Path) -> Result<()> {
-    if let Ok(dir) = File::open(root) {
-        let _ = dir.sync_all();
+    if cfg!(windows) {
+        fs::metadata(root)?;
+        return Ok(());
     }
+    let _ = File::open(root)?.sync_all();
     Ok(())
 }
 

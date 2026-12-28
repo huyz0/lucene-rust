@@ -1,6 +1,6 @@
 //! A cached plan gives the rows a freshly planned statement gives.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

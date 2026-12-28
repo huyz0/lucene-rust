@@ -1,5 +1,6 @@
 [package]
 name = "lucene-analysis-smartcn"
+autotests = false
 version.workspace = true
 edition.workspace = true
 build = "build.rs"
@@ -26,3 +27,14 @@ miniz_oxide.workspace = true
 [dev-dependencies]
 # The shared factory-configuration harness (lucene-analysis/tests/support).
 lucene-util = { path = "../lucene-util" }
+
+# Every file under tests/ is a module of one `integration` binary (tests/integration.rs),
+# so the crate links one test executable instead of one per file.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+# Own process: measures, sets or hooks process-wide state.
+[[test]]
+name = "smartcn_memory"
+path = "tests/smartcn_memory.rs"

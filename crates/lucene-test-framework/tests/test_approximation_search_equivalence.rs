@@ -5,7 +5,7 @@
 //! Java hands every `RandomApproximationQuery` the test's own `random()`;
 //! here each gets a `JavaRandom` seeded from the test's stream.
 
-mod explanation_dsl;
+use crate::explanation_dsl;
 
 use explanation_dsl::{bq, csq, t, M, N, O, S};
 use lucene_search::query::Clause;

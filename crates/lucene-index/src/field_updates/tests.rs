@@ -17,6 +17,10 @@ fn tempdir(tag: &str) -> TempDir {
     TempDir::new(&format!("field-updates-{tag}"))
 }
 
+fn write_file(dir: &dyn Directory, name: &str, bytes: &[u8]) -> Result<()> {
+    super::write_file(dir, name, bytes, &mut Vec::new())
+}
+
 fn field(name: &str, number: i32, ty: DocValuesType) -> FieldInfo {
     FieldInfo {
         name: name.to_string(),
@@ -602,4 +606,27 @@ fn a_missing_generation_data_file_does_not_fall_back_to_the_base() {
         })
     ));
     assert_eq!(sci.doc_values_gen, 1);
+}
+
+/// A generation file whose own close fails exists all the same, and is
+/// deleted with the rest of the round.
+#[test]
+fn a_generation_file_that_fails_to_close_is_deleted() {
+    use crate::hook_directory::{HookDirectory, Op};
+    for ext in ["dvm", "dvd", "dvs", "fnm"] {
+        let tmp = tempdir("close-fails");
+        let fs = FsDirectory::open(&tmp);
+        let fields = vec![field("val", 0, DocValuesType::Numeric)];
+        let mut sci = build_segment(&fs, &fields, Some(&[1, 2]), false, 2);
+        let before = fs.list_all().unwrap();
+        let dir = HookDirectory::new(fs, move |op, name| {
+            if op == Op::Close && name.ends_with(ext) {
+                return Err(std::io::Error::other("disk full"));
+            }
+            Ok(())
+        });
+        let updates = [(0, vec![(0, Some(9))])];
+        assert!(write_field_updates(&dir, &mut sci, &updates, &[], SUFFIX).is_err());
+        assert_eq!(dir.list_all().unwrap(), before, "{ext}");
+    }
 }

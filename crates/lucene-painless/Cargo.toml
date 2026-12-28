@@ -1,5 +1,6 @@
 [package]
 name = "lucene-painless"
+autotests = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -17,3 +18,24 @@ criterion.workspace = true
 [[bench]]
 name = "script_stages"
 harness = false
+
+# Every file under tests/ is a module of one `integration` binary (tests/integration.rs),
+# so the crate links one test executable instead of one per file.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+# Own process: measures, sets or hooks process-wide state.
+[[test]]
+name = "arena"
+path = "tests/arena.rs"
+
+# Own process: measures, sets or hooks process-wide state.
+[[test]]
+name = "arena_growth"
+path = "tests/arena_growth.rs"
+
+# Own process: measures, sets or hooks process-wide state.
+[[test]]
+name = "arena_steps"
+path = "tests/arena_steps.rs"

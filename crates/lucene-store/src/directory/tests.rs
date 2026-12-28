@@ -920,3 +920,69 @@ fn deferred_pairs_keep_order_and_borrow_local_external_ranges() {
     let untouched = DeferredLocalInput::new(|| panic!("second loader ran after an error"));
     assert!(bad.load_pair(&untouched).is_err());
 }
+
+/// A retry of a pending delete that another thread has already carried out
+/// does not unlink the new file under the same name.
+#[test]
+fn a_late_delete_retry_spares_the_new_file() {
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::mpsc;
+    /// Refuses the first delete; parks the second until told to go on.
+    struct Parking {
+        calls: AtomicUsize,
+        parked: Mutex<mpsc::Sender<()>>,
+        go_on: Mutex<mpsc::Receiver<()>>,
+    }
+    impl FsFaults for Parking {
+        fn check_delete(&self, _: &Path) -> std::io::Result<()> {
+            match self.calls.fetch_add(1, Ordering::SeqCst) {
+                0 | 1 => Err(std::io::Error::other("access denied")),
+                2 => {
+                    self.parked.lock().unwrap().send(()).unwrap();
+                    let _ = self
+                        .go_on
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(std::time::Duration::from_millis(300));
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+        fn check_rename(&self, _: &Path, _: &Path) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let root = tempdir();
+    let (parked, is_parked) = mpsc::channel();
+    let (go, go_on) = mpsc::channel();
+    let faults = Arc::new(Parking {
+        calls: AtomicUsize::new(0),
+        parked: Mutex::new(parked),
+        go_on: Mutex::new(go_on),
+    });
+    let dir = FsDirectory::open(&root).with_fs_faults(faults);
+    dir.create_output("f").unwrap().close().unwrap();
+    dir.delete_file("f").unwrap();
+    std::thread::scope(|s| {
+        let late = s.spawn(|| dir.pending_deletions());
+        is_parked.recv().unwrap();
+        // The parked retry owns the name until it is done.
+        let mut out = dir.create_output("f").unwrap();
+        out.write_byte(7);
+        out.close().unwrap();
+        let _ = go.send(());
+        late.join().unwrap().unwrap();
+    });
+    assert_eq!(&dir.open("f").unwrap()[..], [7]);
+    assert_eq!(dir.list_all().unwrap(), ["f"]);
+}
+
+/// `IOUtils.fsync(dir, true)`: a directory that cannot be opened was not
+/// synced, and says so.
+#[test]
+fn syncing_a_missing_directory_fails() {
+    let root = tempdir();
+    let dir = FsDirectory::open(root.join("gone"));
+    assert!(dir.sync_meta_data().is_err());
+}

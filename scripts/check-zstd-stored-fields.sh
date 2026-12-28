@@ -53,7 +53,7 @@ if [[ "${1:-}" == "--fixture" ]]; then
 fi
 
 ZSTD_WRITER_OUT="$work/idx" \
-    cargo test -q --manifest-path "$root/Cargo.toml" -p lucene-search --test opensearch_zstd_stored_fields
+    cargo test -q --manifest-path "$root/Cargo.toml" -p lucene-search --test integration -- opensearch_zstd_stored_fields::
 chmod -R a+rwX "$work"
 
 status=0

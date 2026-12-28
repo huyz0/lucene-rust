@@ -19,9 +19,15 @@
 //! `SnapshotDeletionPolicy` wraps each commit so that `delete()` on a
 //! snapshotted one is ignored (`SnapshotCommitPoint.delete`); here the primary
 //! policy decides over a copy, and a deletion is carried back only for a
-//! commit no snapshot holds -- the same outcome.
+//! commit no snapshot holds -- the same outcome. Decisions are matched to
+//! commits by generation, so a policy may reorder the list it is handed.
+//!
+//! Java's monitor is reentrant: a primary policy may ask its owner for the
+//! snapshots while it runs. The state lock here is therefore not held during
+//! the primary's callback; the pins are read again when its deletions are
+//! carried back, under the same lock that publishes the new `lastCommit`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -183,6 +189,15 @@ impl IndexDeletionPolicy for KeepLastNCommitsDeletionPolicy {
     }
 }
 
+/// The generations of the commits a policy called `delete()` on.
+pub(crate) fn deleted_generations(decided: &[IndexCommit]) -> HashSet<i64> {
+    decided
+        .iter()
+        .filter(|c| c.is_deleted())
+        .map(IndexCommit::generation)
+        .collect()
+}
+
 /// `SnapshotDeletionPolicy`'s synchronized state.
 #[derive(Debug, Default)]
 struct SnapshotState {
@@ -224,26 +239,27 @@ impl SnapshotDeletionPolicy {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Runs the primary policy over `commits`, carrying its deletions back
-    /// only for commits no snapshot holds (`SnapshotCommitPoint.delete`).
-    fn run_primary(
-        &self,
-        state: &SnapshotState,
-        commits: &mut [IndexCommit],
-        init: bool,
-    ) -> Result<()> {
+    /// Runs the primary policy over a copy of `commits`: the generations it
+    /// deleted.
+    fn run_primary(&self, commits: &[IndexCommit], init: bool) -> Result<HashSet<i64>> {
         let mut wrapped: Vec<IndexCommit> = commits.to_vec();
         if init {
             self.primary.on_init(&mut wrapped)?;
         } else {
             self.primary.on_commit(&mut wrapped)?;
         }
-        for (commit, decided) in commits.iter_mut().zip(&wrapped) {
-            if decided.is_deleted() && !state.ref_counts.contains_key(&commit.generation) {
+        Ok(deleted_generations(&wrapped))
+    }
+
+    /// `SnapshotCommitPoint.delete`: carries the primary's deletions back,
+    /// for commits no snapshot holds.
+    fn carry_back(state: &SnapshotState, commits: &mut [IndexCommit], deleted: &HashSet<i64>) {
+        for commit in commits {
+            let gen = commit.generation;
+            if deleted.contains(&gen) && !state.ref_counts.contains_key(&gen) {
                 commit.delete();
             }
         }
-        Ok(())
     }
 
     /// `snapshot()`: pins the most recent commit.
@@ -284,16 +300,21 @@ impl SnapshotDeletionPolicy {
         Self::release_locked(&mut state, gen)
     }
 
-    fn release_locked(state: &mut SnapshotState, gen: i64) -> Result<()> {
+    /// How many snapshots of `gen` remain once one is released.
+    fn count_after_release(state: &SnapshotState, gen: i64) -> Result<i32> {
         if !state.init_called {
             return Err(Error::IllegalState(NOT_USED_BY_WRITER.into()));
         }
-        let Some(count) = state.ref_counts.get(&gen).copied() else {
-            return Err(Error::IllegalArgument(format!(
+        match state.ref_counts.get(&gen) {
+            Some(count) => Ok(count.saturating_sub(1)),
+            None => Err(Error::IllegalArgument(format!(
                 "commit gen={gen} is not currently snapshotted"
-            )));
-        };
-        let count = count.saturating_sub(1);
+            ))),
+        }
+    }
+
+    fn release_locked(state: &mut SnapshotState, gen: i64) -> Result<()> {
+        let count = Self::count_after_release(state, gen)?;
         if count == 0 {
             state.ref_counts.remove(&gen);
             state.index_commits.remove(&gen);
@@ -334,9 +355,10 @@ impl SnapshotDeletionPolicy {
 
 impl IndexDeletionPolicy for SnapshotDeletionPolicy {
     fn on_init(&self, commits: &mut [IndexCommit]) -> Result<()> {
+        self.lock().init_called = true;
+        let deleted = self.run_primary(commits, true)?;
         let mut state = self.lock();
-        state.init_called = true;
-        self.run_primary(&state, commits, true)?;
+        Self::carry_back(&state, commits, &deleted);
         for commit in commits.iter() {
             if state.ref_counts.contains_key(&commit.generation) {
                 state
@@ -351,8 +373,9 @@ impl IndexDeletionPolicy for SnapshotDeletionPolicy {
     }
 
     fn on_commit(&self, commits: &mut [IndexCommit]) -> Result<()> {
+        let deleted = self.run_primary(commits, false)?;
         let mut state = self.lock();
-        self.run_primary(&state, commits, false)?;
+        Self::carry_back(&state, commits, &deleted);
         state.last_commit = commits.last().cloned();
         Ok(())
     }
@@ -427,37 +450,57 @@ impl PersistentSnapshotDeletionPolicy {
             .unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The wrapped [`SnapshotDeletionPolicy`] (`getSnapshots`, `getIndexCommit`,
-    /// `getSnapshotCount`).
-    pub fn snapshots_policy(&self) -> &SnapshotDeletionPolicy {
-        &self.inner
+    /// `getSnapshots`, oldest generation first.
+    pub fn snapshots(&self) -> Vec<IndexCommit> {
+        self.inner.snapshots()
+    }
+
+    /// `getSnapshotCount`.
+    pub fn snapshot_count(&self) -> i32 {
+        self.inner.snapshot_count()
+    }
+
+    /// `getIndexCommit(gen)`.
+    pub fn index_commit(&self, gen: i64) -> Option<IndexCommit> {
+        self.inner.index_commit(gen)
     }
 
     /// `snapshot()`, persisted; a failed write undoes the snapshot.
     pub fn snapshot(&self) -> Result<IndexCommit> {
+        let mut gen = self.gen_lock();
         let commit = self.inner.snapshot()?;
-        if let Err(e) = self.persist() {
+        let entries = SnapshotDeletionPolicy::ref_counts_sorted(&self.inner.lock());
+        if let Err(e) = self.persist(&mut gen, &entries) {
             let _ = self.inner.release(&commit);
             return Err(e);
         }
         Ok(commit)
     }
 
-    /// `release(IndexCommit)`, persisted; a failed write restores the
-    /// snapshot.
+    /// `release(IndexCommit)`, persisted.
     pub fn release(&self, commit: &IndexCommit) -> Result<()> {
-        self.inner.release(commit)?;
-        if let Err(e) = self.persist() {
-            SnapshotDeletionPolicy::inc_ref(&mut self.inner.lock(), commit);
-            return Err(e);
-        }
-        Ok(())
+        self.release_gen(commit.generation)
     }
 
-    /// `release(long gen)`, persisted.
-    pub fn release_gen(&self, gen: i64) -> Result<()> {
-        self.inner.release_gen(gen)?;
-        self.persist()
+    /// `release(long gen)`, persisted. The commit stays pinned until the
+    /// write has succeeded, so a policy running meanwhile cannot delete a
+    /// commit whose release then fails.
+    pub fn release_gen(&self, commit_gen: i64) -> Result<()> {
+        let mut gen = self.gen_lock();
+        let mut entries;
+        {
+            let state = self.inner.lock();
+            let left = SnapshotDeletionPolicy::count_after_release(&state, commit_gen)?;
+            entries = SnapshotDeletionPolicy::ref_counts_sorted(&state);
+            entries.retain_mut(|(g, count)| {
+                if *g == commit_gen {
+                    *count = left;
+                }
+                *count > 0
+            });
+        }
+        self.persist(&mut gen, &entries)?;
+        self.inner.release_gen(commit_gen)
     }
 
     /// `getLastSaveFile`.
@@ -466,16 +509,14 @@ impl PersistentSnapshotDeletionPolicy {
         (gen != 0).then(|| format!("{}{}", Self::SNAPSHOTS_PREFIX, gen.saturating_sub(1)))
     }
 
-    /// `persist`: writes `snapshots_<nextWriteGen>`, syncs it, deletes the
-    /// previous one.
-    fn persist(&self) -> Result<()> {
-        let mut gen = self.gen_lock();
+    /// `persist`: writes `entries` (generation and count) to
+    /// `snapshots_<nextWriteGen>`, syncs it, deletes the previous one.
+    fn persist(&self, gen: &mut i64, entries: &[(i64, i32)]) -> Result<()> {
         let file_name = format!("{}{}", Self::SNAPSHOTS_PREFIX, *gen);
         let mut bytes: Vec<u8> = Vec::new();
         codec_util::write_header(&mut bytes, Self::CODEC_NAME, Self::VERSION_CURRENT);
-        let entries = SnapshotDeletionPolicy::ref_counts_sorted(&self.inner.lock());
         bytes.write_vint(i32::try_from(entries.len()).unwrap_or(i32::MAX));
-        for (commit_gen, count) in entries {
+        for &(commit_gen, count) in entries {
             bytes.write_vlong(commit_gen);
             bytes.write_vint(count);
         }
@@ -523,14 +564,12 @@ impl PersistentSnapshotDeletionPolicy {
             })?;
             if gen_loaded == -1 || gen > gen_loaded {
                 snapshot_files.push(file.clone());
+                // A file that does not open fails the load, before any count
+                // is replaced or any older file deleted.
+                let bytes = self.dir.open(&file)?;
                 let mut m: HashMap<i64, i32> = HashMap::new();
-                match self.read_snapshots_file(&file, &mut m) {
-                    Ok(()) => {}
-                    Err(e) => {
-                        if first_error.is_none() {
-                            first_error = Some(e);
-                        }
-                    }
+                if let Err(e) = Self::read_snapshots(&bytes, &mut m) {
+                    first_error.get_or_insert(e);
                 }
                 gen_loaded = gen;
                 let mut state = self.inner.lock();
@@ -555,9 +594,8 @@ impl PersistentSnapshotDeletionPolicy {
         Ok(())
     }
 
-    fn read_snapshots_file(&self, file: &str, m: &mut HashMap<i64, i32>) -> Result<()> {
-        let bytes = self.dir.open(file)?;
-        let mut input = SliceInput::new(&bytes);
+    fn read_snapshots(bytes: &[u8], m: &mut HashMap<i64, i32>) -> Result<()> {
+        let mut input = SliceInput::new(bytes);
         codec_util::check_header(
             &mut input,
             Self::CODEC_NAME,

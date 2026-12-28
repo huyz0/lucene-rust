@@ -1,5 +1,6 @@
 [package]
 name = "lucene-highlighter"
+autotests = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,3 +19,9 @@ unicode-segmentation.workspace = true
 [dev-dependencies]
 lucene-queryparser = { path = "../lucene-queryparser" }
 lucene-util = { path = "../lucene-util", features = ["test-support"] }
+
+# Every file under tests/ is a module of one `integration` binary (tests/integration.rs),
+# so the crate links one test executable instead of one per file.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

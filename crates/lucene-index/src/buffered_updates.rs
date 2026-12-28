@@ -761,12 +761,15 @@ impl DeleteQueue {
 
     /// `addDelete(Term...)`: buffer term deletes and return the operation's
     /// sequence number. `doc_id_upto` is the number of documents currently
-    /// buffered — the delete reaches those and not the ones after.
+    /// buffered — the delete reaches those and not the ones after, so with
+    /// none buffered the private buffer has nothing to keep.
     pub fn add_term_deletes(&mut self, terms: &[Term], doc_id_upto: i32) -> SeqNo {
         for term in terms {
             let term = Arc::new(term.clone());
             self.global.add_shared_term(&term, MAX_DOC_ID_UPTO);
-            self.private.add_shared_term(&term, doc_id_upto);
+            if doc_id_upto > 0 {
+                self.private.add_shared_term(&term, doc_id_upto);
+            }
             for (docs, parked) in &mut self.parked {
                 parked.add_shared_term(&term, *docs);
             }
@@ -782,7 +785,9 @@ impl DeleteQueue {
     ) -> SeqNo {
         for term in terms {
             self.global.add_shared_term(term, MAX_DOC_ID_UPTO);
-            self.private.add_shared_term(term, doc_id_upto);
+            if doc_id_upto > 0 {
+                self.private.add_shared_term(term, doc_id_upto);
+            }
             for (docs, parked) in &mut self.parked {
                 parked.add_shared_term(term, *docs);
             }
@@ -794,7 +799,9 @@ impl DeleteQueue {
     pub fn add_query_deletes(&mut self, queries: &[DeleteQuery], doc_id_upto: i32) -> SeqNo {
         for query in queries {
             self.global.add_query(query.clone(), MAX_DOC_ID_UPTO);
-            self.private.add_query(query.clone(), doc_id_upto);
+            if doc_id_upto > 0 {
+                self.private.add_query(query.clone(), doc_id_upto);
+            }
             for (docs, parked) in &mut self.parked {
                 parked.add_query(query.clone(), *docs);
             }
@@ -810,7 +817,9 @@ impl DeleteQueue {
     ) -> SeqNo {
         for update in updates {
             self.global.add_doc_values_update(update, MAX_DOC_ID_UPTO);
-            self.private.add_doc_values_update(update, doc_id_upto);
+            if doc_id_upto > 0 {
+                self.private.add_doc_values_update(update, doc_id_upto);
+            }
             for (docs, parked) in &mut self.parked {
                 parked.add_doc_values_update(update, *docs);
             }

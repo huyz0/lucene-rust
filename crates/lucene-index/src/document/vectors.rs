@@ -46,6 +46,28 @@ fn check_finite(vector: &[f32]) -> Result<()> {
     Err(illegal(format!("non-finite value at vector[{i}]={v}")))
 }
 
+/// The constructors' refusal of an all-zero vector under `COSINE`, which has
+/// no direction.
+fn check_zero(zero: bool, similarity: VectorSimilarityFunction) -> Result<()> {
+    if zero && similarity == VectorSimilarityFunction::Cosine {
+        return Err(illegal(
+            "zero vector is not supported with similarity function COSINE",
+        ));
+    }
+    Ok(())
+}
+
+/// The `(name, vector, fieldType)` constructors' length check.
+fn check_dimension(length: usize, field_type: &FieldType) -> Result<()> {
+    if i32::try_from(length).ok() == Some(field_type.vector_dimension()) {
+        return Ok(());
+    }
+    Err(illegal(format!(
+        "The number of vector dimensions does not match the field type: {length} != {}",
+        field_type.vector_dimension()
+    )))
+}
+
 /// The `(name, vector, fieldType)` constructors' encoding check.
 fn check_encoding(
     name: &str,
@@ -77,13 +99,14 @@ pub struct KnnFloatVectorField {
 
 impl KnnFloatVectorField {
     /// `new KnnFloatVectorField(name, vector, similarityFunction)`: every
-    /// component finite.
+    /// component finite, and one of them not zero under `COSINE`.
     pub fn new(
         name: impl Into<String>,
         vector: Vec<f32>,
         similarity: VectorSimilarityFunction,
     ) -> Result<Self> {
         check_finite(&vector)?;
+        check_zero(vector.iter().all(|&v| v == 0.0), similarity)?;
         Ok(KnnFloatVectorField {
             name: name.into(),
             field_type: vector_type(vector.len(), VectorEncoding::Float32, similarity)?,
@@ -94,9 +117,10 @@ impl KnnFloatVectorField {
     /// Over a given field type (`KnnFloatVectorField(name, vector, fieldType)`).
     ///
     /// # Errors
-    /// A field type whose vector encoding is not `FLOAT32`, or a non-finite
-    /// component (`VectorUtil.checkFinite`), as Java's constructor refuses
-    /// them. The dimension is the writer's check, as in Java.
+    /// A field type whose vector encoding is not `FLOAT32` or whose
+    /// dimension is not the vector's, a non-finite component
+    /// (`VectorUtil.checkFinite`), or a zero vector under `COSINE`, as Java's
+    /// constructor refuses them.
     pub fn with_type(
         name: impl Into<String>,
         vector: Vec<f32>,
@@ -104,7 +128,12 @@ impl KnnFloatVectorField {
     ) -> Result<Self> {
         let name = name.into();
         check_encoding(&name, "float[]", &field_type, VectorEncoding::Float32)?;
+        check_dimension(vector.len(), &field_type)?;
         check_finite(&vector)?;
+        check_zero(
+            vector.iter().all(|&v| v == 0.0),
+            field_type.vector_similarity_function(),
+        )?;
         Ok(KnnFloatVectorField {
             name,
             field_type,
@@ -141,15 +170,18 @@ pub struct KnnByteVectorField {
 }
 
 impl KnnByteVectorField {
-    /// `new KnnByteVectorField(name, vector, similarityFunction)`.
+    /// `new KnnByteVectorField(name, vector, similarityFunction)`: one
+    /// component not zero under `COSINE`.
     pub fn new(
         name: impl Into<String>,
         vector: Vec<u8>,
         similarity: VectorSimilarityFunction,
     ) -> Result<Self> {
+        let field_type = vector_type(vector.len(), VectorEncoding::Byte, similarity)?;
+        check_zero(vector.iter().all(|&v| v == 0), similarity)?;
         Ok(KnnByteVectorField {
             name: name.into(),
-            field_type: vector_type(vector.len(), VectorEncoding::Byte, similarity)?,
+            field_type,
             vector,
         })
     }
@@ -157,8 +189,9 @@ impl KnnByteVectorField {
     /// Over a given field type (`KnnByteVectorField(name, vector, fieldType)`).
     ///
     /// # Errors
-    /// A field type whose vector encoding is not `BYTE`, as Java's
-    /// constructor refuses it.
+    /// A field type whose vector encoding is not `BYTE` or whose dimension is
+    /// not the vector's, or a zero vector under `COSINE`, as Java's
+    /// constructor refuses them.
     pub fn with_type(
         name: impl Into<String>,
         vector: Vec<u8>,
@@ -166,6 +199,11 @@ impl KnnByteVectorField {
     ) -> Result<Self> {
         let name = name.into();
         check_encoding(&name, "byte[]", &field_type, VectorEncoding::Byte)?;
+        check_dimension(vector.len(), &field_type)?;
+        check_zero(
+            vector.iter().all(|&v| v == 0),
+            field_type.vector_similarity_function(),
+        )?;
         Ok(KnnByteVectorField {
             name,
             field_type,
@@ -224,10 +262,36 @@ mod tests {
         );
         assert_eq!(b.name(), "b");
         assert!(b.token_stream(&Analyzer::keyword()).unwrap().is_none());
-        let t = KnnByteVectorField::with_type("b", vec![1], b.field_type().clone()).unwrap();
-        assert_eq!(t.vector(), &[1]);
-        let t = KnnFloatVectorField::with_type("v", vec![1.0], f.field_type().clone()).unwrap();
-        assert_eq!(t.vector(), &[1.0]);
+        let t = KnnByteVectorField::with_type("b", vec![1, 0], b.field_type().clone()).unwrap();
+        assert_eq!(t.vector(), &[1, 0]);
+        let t =
+            KnnFloatVectorField::with_type("v", vec![1.0, 0.0], f.field_type().clone()).unwrap();
+        assert_eq!(t.vector(), &[1.0, 0.0]);
+        // A length other than the type's.
+        for n in [1, 3] {
+            assert!(
+                KnnByteVectorField::with_type("b", vec![1; n], b.field_type().clone()).is_err()
+            );
+            assert!(
+                KnnFloatVectorField::with_type("v", vec![1.0; n], f.field_type().clone()).is_err()
+            );
+        }
+    }
+
+    /// A zero vector has no direction for `COSINE` to compare.
+    #[test]
+    fn a_zero_vector_is_refused_under_cosine_only() {
+        use VectorSimilarityFunction::{Cosine, Euclidean};
+        assert!(KnnFloatVectorField::new("v", vec![0.0, -0.0], Cosine).is_err());
+        assert!(KnnByteVectorField::new("b", vec![0, 0], Cosine).is_err());
+        let zeros = KnnFloatVectorField::new("v", vec![0.0, -0.0], Euclidean).unwrap();
+        KnnFloatVectorField::with_type("v", vec![0.0, 0.0], zeros.field_type).unwrap();
+        let zeros = KnnByteVectorField::new("b", vec![0, 0], Euclidean).unwrap();
+        KnnByteVectorField::with_type("b", vec![0, 0], zeros.field_type).unwrap();
+        let cosine = KnnFloatVectorField::new("v", vec![0.0, 1.0], Cosine).unwrap();
+        assert!(KnnFloatVectorField::with_type("v", vec![0.0, 0.0], cosine.field_type).is_err());
+        let cosine = KnnByteVectorField::new("b", vec![0, 1], Cosine).unwrap();
+        assert!(KnnByteVectorField::with_type("b", vec![0, 0], cosine.field_type).is_err());
     }
 
     /// The `(name, vector, fieldType)` constructors refuse what Java's do.
@@ -237,6 +301,11 @@ mod tests {
             .unwrap()
             .field_type()
             .clone();
+        let pair_type =
+            KnnFloatVectorField::new("v", vec![1.0, 1.0], VectorSimilarityFunction::Cosine)
+                .unwrap()
+                .field_type()
+                .clone();
         let byte_type = KnnByteVectorField::new("b", vec![1], VectorSimilarityFunction::Cosine)
             .unwrap()
             .field_type()
@@ -257,8 +326,8 @@ mod tests {
             ),
             "{e}"
         );
-        let e = KnnFloatVectorField::with_type("v", vec![1.0, f32::INFINITY], float_type.clone())
-            .unwrap_err();
+        let e =
+            KnnFloatVectorField::with_type("v", vec![1.0, f32::INFINITY], pair_type).unwrap_err();
         assert!(
             e.to_string()
                 .contains("non-finite value at vector[1]=Infinity"),

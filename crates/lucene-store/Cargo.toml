@@ -1,5 +1,6 @@
 [package]
 name = "lucene-store"
+autotests = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -41,3 +42,19 @@ harness = false
 [[bench]]
 name = "output_write"
 harness = false
+
+# Every file under tests/ is a module of one `integration` binary (tests/integration.rs),
+# so the crate links one test executable instead of one per file.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+# Own process: measures, sets or hooks process-wide state.
+[[test]]
+name = "pager_signal_chain"
+path = "tests/pager_signal_chain.rs"
+
+# Own process: measures, sets or hooks process-wide state.
+[[test]]
+name = "sized_output_peak"
+path = "tests/sized_output_peak.rs"

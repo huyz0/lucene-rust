@@ -62,6 +62,7 @@ use lucene_util::geo::GeoError;
 use super::{collect_live, field_info, reader, same_class, DocumentQuery};
 use crate::collector::ScoringCollector;
 use crate::directory_reader::SegmentReader;
+use crate::extended_query::{check_clause_room, MAX_CLAUSE_COUNT};
 use crate::multi_segment::OpenSegment;
 use crate::{Error, Result};
 
@@ -567,11 +568,13 @@ pub mod lat_lon_point {
             }
         }
         if query_relation == QueryRelation::Contains {
-            let mut clauses: Vec<Box<dyn DocumentQuery>> = Vec::with_capacity(geometries.len());
+            let mut clauses: Vec<Box<dyn DocumentQuery>> =
+                Vec::with_capacity(geometries.len().min(MAX_CLAUSE_COUNT));
             for g in geometries {
                 if !matches!(g, LatLonGeometry::Point(_)) {
                     return Ok(Box::new(MatchNoDocs));
                 }
+                check_clause_room(clauses.len())?;
                 clauses.push(Box::new(LatLonPointQuery::new(
                     field,
                     QueryRelation::Contains,
@@ -611,7 +614,7 @@ pub mod lat_lon_point {
         )?);
         #[allow(clippy::float_cmp)]
         if weight != 1.0 {
-            return Ok(Box::new(Boosted::new(q, weight)));
+            return Ok(Box::new(Boosted::new(q, weight)?));
         }
         Ok(q)
     }
@@ -1057,8 +1060,10 @@ pub mod lat_lon_shape {
         }
         if query_relation == QueryRelation::Contains {
             // makeContainsGeometryQuery
-            let mut clauses: Vec<Box<dyn DocumentQuery>> = Vec::with_capacity(geometries.len());
+            let mut clauses: Vec<Box<dyn DocumentQuery>> =
+                Vec::with_capacity(geometries.len().min(MAX_CLAUSE_COUNT));
             for g in geometries {
+                check_clause_room(clauses.len())?;
                 if let LatLonGeometry::Rectangle(r) = g {
                     // this handles rectangles across the dateline
                     clauses.push(new_box_query(
@@ -1202,10 +1207,16 @@ pub mod xy_shape {
         geometries: &[XYGeometry],
     ) -> Result<Box<dyn DocumentQuery>> {
         if query_relation == QueryRelation::Contains && geometries.len() > 1 {
-            let clauses = geometries
-                .iter()
-                .map(|g| new_geometry_query(field, query_relation, std::slice::from_ref(g)))
-                .collect::<Result<Vec<_>>>()?;
+            let mut clauses: Vec<Box<dyn DocumentQuery>> =
+                Vec::with_capacity(geometries.len().min(MAX_CLAUSE_COUNT));
+            for g in geometries {
+                check_clause_room(clauses.len())?;
+                clauses.push(new_geometry_query(
+                    field,
+                    query_relation,
+                    std::slice::from_ref(g),
+                )?);
+            }
             return Ok(Box::new(ConstantScoreBoolean {
                 clauses,
                 must: true,

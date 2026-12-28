@@ -201,13 +201,28 @@ impl SpatialVisitor for ComponentVisitor {
 /// geometries as `query_relation` says, at a constant score.
 #[derive(Debug, Clone)]
 pub struct LatLonShapeQuery {
-    pub field: String,
-    pub query_relation: QueryRelation,
-    pub geometries: Vec<LatLonGeometry>,
+    field: String,
+    query_relation: QueryRelation,
+    geometries: Vec<LatLonGeometry>,
     visitor: Arc<ComponentVisitor>,
 }
 
 impl LatLonShapeQuery {
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// How a matching document relates to the geometries.
+    pub fn query_relation(&self) -> QueryRelation {
+        self.query_relation
+    }
+
+    /// The geometries searched, as given.
+    pub fn geometries(&self) -> &[LatLonGeometry] {
+        &self.geometries
+    }
+
     /// `LatLonShapeQuery(field, queryRelation, geometries...)`.
     ///
     /// # Errors
@@ -268,13 +283,28 @@ impl DocumentQuery for LatLonShapeQuery {
 /// shape relates to the geometries as `query_relation` says.
 #[derive(Debug, Clone)]
 pub struct XYShapeQuery {
-    pub field: String,
-    pub query_relation: QueryRelation,
-    pub geometries: Vec<XYGeometry>,
+    field: String,
+    query_relation: QueryRelation,
+    geometries: Vec<XYGeometry>,
     visitor: Arc<ComponentVisitor>,
 }
 
 impl XYShapeQuery {
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// How a matching document relates to the geometries.
+    pub fn query_relation(&self) -> QueryRelation {
+        self.query_relation
+    }
+
+    /// The geometries searched, as given.
+    pub fn geometries(&self) -> &[XYGeometry] {
+        &self.geometries
+    }
+
     /// `XYShapeQuery(field, queryRelation, geometries...)`.
     ///
     /// # Errors
@@ -885,13 +915,28 @@ impl SpatialVisitor for BoxVisitor {
 /// related in the encoded space.
 #[derive(Debug, Clone)]
 pub struct LatLonShapeBoundingBoxQuery {
-    pub field: String,
-    pub query_relation: QueryRelation,
-    pub rectangle: Rectangle,
+    field: String,
+    query_relation: QueryRelation,
+    rectangle: Rectangle,
     visitor: Arc<BoxVisitor>,
 }
 
 impl LatLonShapeBoundingBoxQuery {
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// How a matching document relates to the geometries.
+    pub fn query_relation(&self) -> QueryRelation {
+        self.query_relation
+    }
+
+    /// The box searched.
+    pub fn rectangle(&self) -> Rectangle {
+        self.rectangle
+    }
+
     /// `LatLonShapeBoundingBoxQuery(field, queryRelation, rectangle)`.
     ///
     /// # Errors
@@ -1053,11 +1098,16 @@ impl ShapeDocValuesMatcher {
 /// `query_relation` says. `CONTAINS` is refused.
 #[derive(Debug, Clone)]
 pub struct LatLonShapeDocValuesQuery {
-    pub geometries: Vec<LatLonGeometry>,
+    geometries: Vec<LatLonGeometry>,
     m: ShapeDocValuesMatcher,
 }
 
 impl LatLonShapeDocValuesQuery {
+    /// The geometries searched, as given.
+    pub fn geometries(&self) -> &[LatLonGeometry] {
+        &self.geometries
+    }
+
     /// `LatLonShapeDocValuesQuery(field, queryRelation, geometries...)`.
     ///
     /// # Errors
@@ -1113,11 +1163,16 @@ impl DocumentQuery for LatLonShapeDocValuesQuery {
 /// [`LatLonShapeDocValuesQuery`].
 #[derive(Debug, Clone)]
 pub struct XYShapeDocValuesQuery {
-    pub geometries: Vec<XYGeometry>,
+    geometries: Vec<XYGeometry>,
     m: ShapeDocValuesMatcher,
 }
 
 impl XYShapeDocValuesQuery {
+    /// The geometries searched, as given.
+    pub fn geometries(&self) -> &[XYGeometry] {
+        &self.geometries
+    }
+
     /// `XYShapeDocValuesQuery(field, queryRelation, geometries...)`.
     ///
     /// # Errors

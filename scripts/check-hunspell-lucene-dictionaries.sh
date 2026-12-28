@@ -63,4 +63,4 @@ javac -nowarn -cp "$CP" -d "$work/classes" fixtures/src/GenHunspell.java
 FIXTURES_CORPUS="$work/corpus" java "${LUCENE_FIXTURE_JVM_OPTS[@]}" -cp "$work/classes:$CP" GenHunspell "$work/data"
 echo "check-hunspell-lucene-dictionaries: $(ls "$corpus"/*.aff | wc -l) of Lucene's dictionaries generated"
 HUNSPELL_CORPUS="$corpus/" HUNSPELL_DATA="$work/data/hunspell/" \
-    cargo test --release -p lucene-analysis --test hunspell_fixtures -- --nocapture
+    cargo test --release -p lucene-analysis --test integration -- hunspell_fixtures:: --nocapture

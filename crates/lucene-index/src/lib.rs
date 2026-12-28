@@ -53,6 +53,9 @@ pub(crate) mod norms_writer;
 
 /// Codec output creation ownership.
 pub(crate) mod created_outputs;
+#[cfg(test)]
+#[path = "hook_directory/tests.rs"]
+pub(crate) mod hook_directory;
 /// Installed points writer orchestration.
 pub(crate) mod points_writer;
 pub(crate) mod postings_writer;

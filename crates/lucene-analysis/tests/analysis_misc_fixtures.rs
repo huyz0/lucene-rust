@@ -2,7 +2,7 @@
 //! `WordDelimiterFilter` and `DateRecognizerFilter` against
 //! `fixtures/src/GenAnalysisMisc.java`.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 

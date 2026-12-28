@@ -540,3 +540,30 @@ fn producers_do_not_stall_when_stalling_is_off() {
     source.release_everything();
     cms.sync().unwrap();
 }
+
+/// Two stalled producers wait for a merge to finish, not for each other.
+#[test]
+fn stalled_producers_do_not_wake_each_other() {
+    let cms = ConcurrentMergeScheduler::new();
+    cms.set_max_merges_and_threads(1, 1).unwrap();
+    let running = TestSource::with(&[("a", 1)]);
+    cms.merge(&dyn_source(&running), MergeTrigger::SegmentFlush)
+        .unwrap();
+    let waiting = [TestSource::with(&[("b", 1)]), TestSource::with(&[("c", 1)])];
+    std::thread::scope(|s| {
+        for source in &waiting {
+            source.release_everything();
+            let (cms, source) = (cms.clone(), dyn_source(source));
+            s.spawn(move || cms.merge(&source, MergeTrigger::SegmentFlush).unwrap());
+        }
+        wait_until("both producers to stall", || cms.stall_waits() >= 2);
+        let started = std::time::Instant::now();
+        let before = cms.stall_waits();
+        std::thread::sleep(Duration::from_millis(300));
+        // Each looks again every quarter of a second.
+        let most = 2 * (started.elapsed().as_millis() as u64 / 250 + 1);
+        assert!(cms.stall_waits() - before <= most);
+        running.release_everything();
+    });
+    cms.sync().unwrap();
+}

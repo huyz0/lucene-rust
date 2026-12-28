@@ -14,7 +14,7 @@
 //! its relation: under a threshold of 100 the numeric comparators skip with
 //! the points, and the count Lucene reaches before they do is compared too.
 
-mod sorted_support;
+use crate::sorted_support;
 use std::collections::HashMap;
 
 use lucene_search::directory_reader::DirectoryReader;

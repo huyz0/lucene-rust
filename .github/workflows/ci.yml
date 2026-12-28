@@ -246,6 +246,11 @@ jobs:
       - name: Source files stay review-sized
         run: python3 scripts/check-file-size.py
 
+      # Every tests/*.rs is compiled into a test binary: a crate's files are
+      # modules of tests/integration.rs. See docs/mechanical-gates.md#test-targets.
+      - name: Every integration-test file is built
+        run: python3 scripts/check-test-targets.py
+
       # Build outputs (plugin zips, libraries) must not be committed.
       - name: No large tracked binaries
         run: python3 scripts/check-binary-size.py
