@@ -1251,3 +1251,19 @@ fn a_refused_create_keeps_deferred_readers_protected() {
     assert!(dir.pending_deletions().unwrap().contains("_0.dhn"));
     assert_eq!(&loader.load().unwrap()[..], bytes.as_slice());
 }
+
+/// A file moved onto a name still pending delete is not deleted with it.
+#[test]
+fn a_file_moved_onto_a_pending_name_stays() {
+    let (dir, _store, _tmp) = dir("cached-blob-pending-name", 64 * 1024);
+    let dir = dir.with_open_bundle(false);
+    put(&dir, "_0.doc", b"old");
+    put(&dir, "_0.tmp", b"new");
+    let open = dir.open("_0.doc").unwrap();
+    dir.delete_file("_0.doc").unwrap();
+    assert!(dir.pending_deletions().unwrap().contains("_0.doc"));
+    dir.rename("_0.tmp", "_0.doc").unwrap();
+    drop(open);
+    assert!(dir.pending_deletions().unwrap().is_empty());
+    assert_eq!(&*dir.open("_0.doc").unwrap(), b"new");
+}

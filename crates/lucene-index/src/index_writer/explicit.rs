@@ -674,6 +674,16 @@ impl IndexingConfig {
                     f.vector_dimension
                 )));
             }
+            // `KnnFloatVectorField`'s check: found at the flush, it would
+            // take the documents buffered beside this one with it.
+            if let super::VectorValue::Float32(floats) = &v.value {
+                if !floats.iter().fold(true, |ok, x| ok & x.is_finite()) {
+                    return Err(explicit_error(format!(
+                        "field {:?}: a vector component is not finite",
+                        f.name
+                    )));
+                }
+            }
             if vectors[..i].iter().any(|w| w.field_name == v.field_name) {
                 return Err(explicit_error(format!(
                     "VectorValuesField \"{}\" appears more than once in this document (only one \
@@ -2090,10 +2100,17 @@ impl<'d> IndexWriter<'d> {
     }
 
     fn explicit_documents_check(&self, docs: &[ExplicitDocument]) -> Result<()> {
+        self.explicit_mode_check()?;
+        docs.iter().try_for_each(|d| self.cfg.validate_explicit(d))
+    }
+
+    /// A writer of native documents would take a document's doc values from
+    /// its stored fields.
+    fn explicit_mode_check(&self) -> Result<()> {
         if !self.cfg.explicit {
             return Err(explicit_error("explicit documents are not enabled"));
         }
-        docs.iter().try_for_each(|d| self.cfg.validate_explicit(d))
+        Ok(())
     }
 
     /// `IndexWriter.addDocuments` for explicit documents (one document is a
@@ -2218,6 +2235,7 @@ impl<'d> IndexWriter<'d> {
         vectors: Vec<Vec<super::DocumentVector>>,
     ) -> Result<super::SeqNo> {
         self.write_pending_try_changes()?;
+        self.explicit_mode_check()?;
         // The document API builds these documents itself, from fields it has
         // just registered: they hold by construction what
         // `validate_explicit` checks of a caller's, so the check runs only

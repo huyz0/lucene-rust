@@ -1049,3 +1049,41 @@ fn check_field_summary(
         "terms",
     ));
 }
+
+/// `ImpactsEnum.getImpacts()` of the Lucene104 `BlockImpactsEnum`, as
+/// `(getDocIdUpTo(level), getImpacts(level))` per level: level 0 is the
+/// current block's (a tail block, whose extent is unknown, answers
+/// `(MAX_VALUE, 1)`), level 1 the current level-1 span's when the term has
+/// one; a field without frequencies has the one level `(1, 1)` up to
+/// `NO_MORE_DOCS`.
+pub(super) fn impacts_levels(
+    cursor: &mut postings::LazyDocsCursor<'_>,
+    has_freqs: bool,
+) -> Vec<(i32, Vec<postings::Impact>)> {
+    let dummy = |freq| vec![postings::Impact { freq, norm: 1 }];
+    if !has_freqs {
+        return vec![(postings::NO_MORE_DOCS, dummy(1))];
+    }
+    let level0_up_to = cursor.level0_last_doc_id();
+    let level0 = if level0_up_to == postings::NO_MORE_DOCS {
+        dummy(i32::MAX)
+    } else {
+        cursor.level0_impacts().to_vec()
+    };
+    let mut levels = vec![(level0_up_to, level0)];
+    let level1_up_to = cursor.level1_last_doc_id();
+    if level1_up_to != postings::NO_MORE_DOCS {
+        levels.push((level1_up_to, cursor.level1_impacts().to_vec()));
+    }
+    levels
+}
+
+/// The largest frequency the impacts allow up to `max`: that of the first
+/// level reaching it, `MAX_VALUE` when none does.
+pub(super) fn max_freq_up_to(levels: &[(i32, Vec<postings::Impact>)], max: i32) -> i32 {
+    levels
+        .iter()
+        .find(|(up_to, _)| *up_to >= max)
+        .and_then(|(_, impacts)| impacts.last())
+        .map_or(i32::MAX, |i| i.freq)
+}

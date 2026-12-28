@@ -1190,6 +1190,33 @@ fn a_delete_does_not_reach_a_document_added_after_it() {
     assert_clean(&dir);
 }
 
+/// A flush moves its documents from the buffered to the published ones in
+/// one step: threads filling the writer to exactly its limit are never
+/// refused for documents counted twice.
+#[test]
+fn a_publish_never_counts_its_documents_twice() {
+    for round in 0..40 {
+        let tmp = TempDir::new(&format!("concurrent-exact-limit-{round}"));
+        let dir = FsDirectory::open(&tmp);
+        let mut inner = writer(&dir, 2);
+        inner.set_max_docs(40);
+        let w = ConcurrentIndexWriter::new(inner, 4).unwrap();
+        std::thread::scope(|s| {
+            for t in 0..4 {
+                let w = &w;
+                s.spawn(move || {
+                    for k in 0..10 {
+                        w.add_document(doc(&format!("t{t}-{k}"), 0)).unwrap();
+                    }
+                });
+            }
+        });
+        assert!(w.add_document(doc("over", 0)).is_err());
+        w.flush().unwrap();
+        assert_eq!(w.pending_docs.load(Ordering::Acquire), 40);
+    }
+}
+
 /// `IndexWriter.deleteAll()` on the concurrent writer: committed,
 /// flushed and buffered documents all go, deletes buffered before it
 /// reach nothing added after it, a `MatchAllDocsQuery` delete is the

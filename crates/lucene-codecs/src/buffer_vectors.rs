@@ -450,7 +450,8 @@ impl BufferGraph {
 
     /// Inserts the appended ordinals the graph has not reached, `batch` at
     /// a time so a flush waiting on it waits for one batch at most. Returns
-    /// once none is left, or after the batch when another run took over.
+    /// once none is left, or after the batch when another run took over. A
+    /// `batch` of zero is one, so that every run goes on.
     ///
     /// # Errors
     /// What inserting a node fails with.
@@ -488,7 +489,7 @@ impl BufferGraph {
         let mut inserter = self.inserter()?;
         let mut next = inserter.graph().published().len();
         let end = self.len();
-        let stop = next.saturating_add(i32::try_from(batch).unwrap_or(i32::MAX));
+        let stop = next.saturating_add(i32::try_from(batch.max(1)).unwrap_or(i32::MAX));
         while next < end.min(stop) {
             if let Err(e) = inserter.insert(next) {
                 self.fail();

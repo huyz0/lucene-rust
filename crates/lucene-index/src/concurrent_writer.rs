@@ -268,6 +268,8 @@ impl DeleteLog {
 /// The control plane: the wrapped writer, and the order segments publish in.
 struct Core<'d> {
     writer: IndexWriter<'d>,
+    /// The part of [`ConcurrentIndexWriter::pending_docs`] that is segments.
+    segment_docs: usize,
     /// The next ticket to hand out, and the ticket allowed to publish next.
     next_ticket: u64,
     next_publish: u64,
@@ -421,14 +423,15 @@ pub struct ConcurrentIndexWriter<'d> {
     /// `IndexWriterConfig.getMergeScheduler()`, when one was given
     /// ([`ConcurrentIndexWriter::with_merge_scheduler`]).
     scheduler: Option<SchedulerHook>,
-    /// `IndexWriter.pendingNumDocs`, in two parts: documents in the slots or
-    /// in a flush not yet published, and every segment's `maxDoc` as of the
-    /// last change to the segment lists. A published flush's documents are
-    /// briefly in both, which can only over-count.
-    buffered_docs: AtomicUsize,
-    segment_docs: AtomicUsize,
+    /// `IndexWriter.pendingNumDocs`: the documents in the slots or in a flush
+    /// not yet published, and every segment's `maxDoc` as of the last change
+    /// to the segment lists ([`Core::segment_docs`]). One number, so that a
+    /// flush moves from one part to the other without being seen twice.
+    pending_docs: AtomicUsize,
     /// [`IndexWriter::set_max_docs`]' limit, frozen with the configuration.
     max_docs: usize,
+    /// Whether a buffer was flushed that live search did not keep, being off.
+    unkept_flush: AtomicBool,
     /// [`Self::enable_live_search`].
     live: AtomicBool,
     /// Buffers being flushed or published, readable by live search, under
@@ -636,6 +639,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             cfg: RwLock::new(writer.shared_config()),
             core: Mutex::new(Core {
                 writer,
+                segment_docs,
                 next_ticket: 0,
                 next_publish: 0,
                 barrier: None,
@@ -667,9 +671,9 @@ impl<'d> ConcurrentIndexWriter<'d> {
             stall: DocumentsWriterStallControl::new(),
             pending_merges: PendingMerges::new(),
             scheduler: None,
-            buffered_docs: AtomicUsize::new(0),
-            segment_docs: AtomicUsize::new(segment_docs),
+            pending_docs: AtomicUsize::new(segment_docs),
             max_docs,
+            unkept_flush: AtomicBool::new(false),
             live: AtomicBool::new(false),
             next_buffer_id: AtomicU64::new(1),
             hot_cfg: std::sync::OnceLock::new(),
@@ -766,7 +770,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let result = match outcome {
             Ok(Ok(outcome)) => {
                 let finished = core.writer.finish_merge(plan, outcome);
-                self.refresh_segment_docs(&mut core);
+                self.refresh_segment_docs(&mut core, 0);
                 finished.and_then(|_| self.register_merges(&mut core, MergeTrigger::MergeFinished))
             }
             Ok(Err(e)) => {
@@ -1017,6 +1021,9 @@ impl<'d> ConcurrentIndexWriter<'d> {
     /// documents of every other add. The block is inverted on the control
     /// plane under its lock, so field registration and analysis are the
     /// wrapped writer's; the terms are then buffered by the slot.
+    /// A similarity that reads `FieldInvertState::max_term_frequency` of a
+    /// field without frequencies sees a term as new to the segment once per
+    /// call, not once per buffer.
     pub fn add_fields_documents(&self, docs: &[crate::document::Document]) -> Result<SeqNo> {
         self.add_fields(None, docs)
     }
@@ -1050,7 +1057,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         };
         let (explicit, vectors, pool) =
             self.with_writer(|w| w.invert_fields_documents_adoptable(docs, adopt_bytes))?;
-        self.add_explicit(None, delete, explicit, Some(vectors), pool)
+        self.add_explicit(None, delete, explicit, Some(vectors), pool, false)
     }
 
     /// `IndexWriter.deleteDocuments(Term...)`.
@@ -1116,8 +1123,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let deleted = core.writer.delete_all();
         self.unpin_with(&mut core.writer, unpinned);
         // Every slot was emptied above and no flush is in flight.
-        self.buffered_docs.store(0, Ordering::Release);
-        self.refresh_segment_docs(&mut core);
+        self.reset_pending_docs(&mut core);
         deleted?;
         drop(core);
         drop(slots);
@@ -1220,21 +1226,6 @@ impl<'d> ConcurrentIndexWriter<'d> {
             self.unpin_with(&mut core.writer, unpinned);
         }
         Ok(snapshot)
-    }
-
-    fn hand_over(core: &mut Core<'_>, live: &mut live::LiveFlushes, nodes: &[Arc<DeleteNode>]) {
-        for node in nodes {
-            core.writer.buffer_global_delete(node);
-        }
-        live.handed(nodes);
-        // They reach the buffers being flushed once published; live search
-        // sees them there now.
-        if !nodes.is_empty() && live.buffers_mut().next().is_some() {
-            let cfg = core.writer.shared_config();
-            for f in live.buffers_mut() {
-                f.columns.apply(nodes, f.max_doc, &f.postings, &cfg);
-            }
-        }
     }
 
     /// Applies `nodes` -- the log from `dwpt.slice` up to `end` -- to slot
@@ -1397,7 +1388,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             cfg.check_document(&entry.doc)?;
         }
         let count = docs.len();
-        self.add_with(delete, None, count, |dwpt| {
+        self.add_with(delete, None, count, false, |dwpt| {
             let before = dwpt.num_docs();
             for (k, entry) in docs.iter().enumerate() {
                 cfg.validate_document_vectors(before.saturating_add(k), &entry.vectors)?;
@@ -1440,7 +1431,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
     /// ([`IndexWriter::add_explicit_documents`]), from any thread: each
     /// document is inverted into its slot's postings as it is buffered.
     pub fn add_explicit_documents(&self, docs: Vec<ExplicitDocument>) -> Result<SeqNo> {
-        self.add_explicit(None, None, docs, None, None)
+        self.add_explicit(None, None, docs, None, None, false)
     }
 
     /// [`Self::add_explicit_documents`] under `partition`
@@ -1452,7 +1443,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         partition: Option<Arc<str>>,
         docs: Vec<ExplicitDocument>,
     ) -> Result<SeqNo> {
-        self.add_explicit(partition, None, docs, None, None)
+        self.add_explicit(partition, None, docs, None, None, false)
     }
 
     /// [`Self::add_explicit_documents_in`] with each document's KNN vectors
@@ -1465,7 +1456,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         docs: Vec<ExplicitDocument>,
         vectors: Vec<Vec<DocumentVector>>,
     ) -> Result<SeqNo> {
-        self.add_explicit(partition, None, docs, Some(vectors), None)
+        self.add_explicit(partition, None, docs, Some(vectors), None, false)
     }
 
     /// `IndexWriter.softUpdateDocuments(term, docs, softDeletes...)` for
@@ -1538,16 +1529,15 @@ impl<'d> ConcurrentIndexWriter<'d> {
             // The documents it holds count against the limit as they are
             // acknowledged, so applying them later cannot be refused.
             let total = self
-                .segment_docs
+                .pending_docs
                 .load(Ordering::Acquire)
-                .saturating_add(self.buffered_docs.load(Ordering::Acquire))
                 .saturating_add(hot.held_docs())
                 .saturating_add(docs.len());
             if total > self.max_docs {
                 return Err(crate::index_writer::Error::TooManyDocs(self.max_docs));
             }
             let op = crate::hot_tier::HeldOp::new(partition, term, docs, vectors, updates);
-            let mut apply = |op: crate::hot_tier::HeldOp| self.apply_held(op).map(|_| ());
+            let mut apply = |op: crate::hot_tier::HeldOp| self.apply_held(op, true).map(|_| ());
             let offered = hot
                 .offer(op, &mut apply)
                 .inspect_err(|e| self.hot_fail(e))?;
@@ -1560,7 +1550,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 }
                 crate::hot_tier::Offer::Through { op, dropped } => {
                     self.keep_history(hot, dropped)?;
-                    self.apply_held(op)
+                    self.apply_held(op, false)
                 }
             };
         }
@@ -1570,6 +1560,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             docs,
             vectors,
             None,
+            false,
         )
     }
 
@@ -1581,6 +1572,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         vectors: Option<Vec<Vec<DocumentVector>>>,
         // the one document's postings, inverted already (its terms are empty)
         mut adopt: Option<PendingPostings>,
+        held: bool,
     ) -> Result<SeqNo> {
         if delete.is_none() {
             self.settle_held_rows(&docs)?;
@@ -1633,11 +1625,14 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 }
                 fields
             });
-        let live = self
-            .live()
-            .then(|| cfg.soft_deletes_field().map(|f| f.number));
         let live_cfg = Arc::clone(&cfg);
-        self.add_with(delete, partition, count, move |_| {
+        self.add_with(delete, partition, count, held, move |_| {
+            // Read with the slot held: live search is switched on with every
+            // slot held, so a buffer keeps its columns from its first
+            // document or not at all.
+            let live = self
+                .live()
+                .then(|| cfg.soft_deletes_field().map(|f| f.number));
             Ok(Box::new(move |dwpt: &mut Dwpt| {
                 // The postings count what they grew by, as `bytesUsed` counts
                 // `TermsHashPerField`'s pools; the documents' own inverted
@@ -1820,12 +1815,14 @@ impl<'d> ConcurrentIndexWriter<'d> {
 
     /// The shared tail of every add: `check` validates against the slot
     /// (nothing buffered yet) and returns what buffers the documents; then
-    /// the delete, the slice and the flush decision.
+    /// the delete, the slice and the flush decision. `held` documents were
+    /// counted against the document limit when the hot tier took them.
     fn add_with(
         &self,
         delete: Option<DeleteNode>,
         partition: Option<Arc<str>>,
         count: usize,
+        held: bool,
         check: impl FnOnce(&Dwpt) -> Result<Fill>,
     ) -> Result<SeqNo> {
         // BLOCK-GUARD: refused before anything is buffered, as
@@ -1851,14 +1848,18 @@ impl<'d> ConcurrentIndexWriter<'d> {
             }
             let before = dwpt.num_docs();
             let fill = check(&dwpt)?;
-            self.reserve_docs(count)?;
+            if held {
+                self.pending_docs.fetch_add(count, Ordering::AcqRel);
+            } else {
+                self.reserve_docs(count)?;
+            }
             if count > 1 {
                 dwpt.has_blocks = true;
             }
             let added = match fill(&mut dwpt) {
                 Ok(added) => added,
                 Err(e) => {
-                    self.buffered_docs.fetch_sub(count, Ordering::AcqRel);
+                    self.pending_docs.fetch_sub(count, Ordering::AcqRel);
                     return Err(e);
                 }
             };
@@ -1974,6 +1975,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let vectors = if self.live() {
             dwpt.vectors.clone()
         } else {
+            self.unkept_flush.store(true, Ordering::Release);
             Vec::new()
         };
         let mut core = lock(&self.core);
@@ -2064,38 +2066,52 @@ impl<'d> ConcurrentIndexWriter<'d> {
         core
     }
 
-    /// The buffers live search reads beyond the slots'.
-    fn live_flushes(&self) -> MutexGuard<'_, live::LiveFlushes> {
-        lock(&self.live_flushes)
+    /// Re-reads the segments' `maxDoc` total after the segment lists
+    /// changed, and lets go of `flushed` buffered documents that are now in
+    /// it or gone. A failure to read it leaves the old total in place.
+    fn refresh_segment_docs(&self, core: &mut Core<'_>, flushed: usize) {
+        let before = core.segment_docs;
+        core.segment_docs = core.writer.segment_doc_total().unwrap_or(before);
+        let now = core.segment_docs;
+        let _ = self
+            .pending_docs
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                Some(
+                    n.saturating_add(now)
+                        .saturating_sub(before.saturating_add(flushed)),
+                )
+            });
     }
 
-    /// Re-reads the segments' `maxDoc` total after the segment lists
-    /// changed. A failure to read it leaves the old total in place.
-    fn refresh_segment_docs(&self, core: &mut Core<'_>) {
-        if let Ok(total) = core.writer.segment_doc_total() {
-            self.segment_docs.store(total, Ordering::Release);
-        }
+    /// [`Self::refresh_segment_docs`] once nothing is buffered or in flight,
+    /// with every slot held.
+    fn reset_pending_docs(&self, core: &mut Core<'_>) {
+        core.segment_docs = core.writer.segment_doc_total().unwrap_or(core.segment_docs);
+        self.pending_docs
+            .store(core.segment_docs, Ordering::Release);
     }
 
     /// `IndexWriter.reserveDocs`: claims room for `added` documents under
-    /// the max-docs limit, or refuses them before anything is buffered.
+    /// the max-docs limit, or refuses them before anything is buffered. What
+    /// the hot tier holds has been acknowledged and takes room too.
     fn reserve_docs(&self, added: usize) -> Result<()> {
-        let before = self.buffered_docs.fetch_add(added, Ordering::AcqRel);
+        let held = self.hot.get().map_or(0, |h| h.held_docs());
         let total = self
-            .segment_docs
-            .load(Ordering::Acquire)
-            .saturating_add(before)
+            .pending_docs
+            .fetch_add(added, Ordering::AcqRel)
+            .saturating_add(held)
             .saturating_add(added);
         if total > self.max_docs {
-            self.buffered_docs.fetch_sub(added, Ordering::AcqRel);
+            self.pending_docs.fetch_sub(added, Ordering::AcqRel);
             return Err(crate::index_writer::Error::TooManyDocs(self.max_docs));
         }
         Ok(())
     }
 
-    /// Marks the ticket whose turn it was as done and wakes the waiters.
-    fn retire(&self, mut core: MutexGuard<'_, Core<'d>>) {
-        self.refresh_segment_docs(&mut core);
+    /// Marks the ticket whose turn it was as done, its `flushed` documents
+    /// published or abandoned, and wakes the waiters.
+    fn retire(&self, mut core: MutexGuard<'_, Core<'d>>, flushed: usize) {
+        self.refresh_segment_docs(&mut core, flushed);
         core.next_publish = core.next_publish.saturating_add(1);
         drop(core);
         self.changed.notify_all();
@@ -2329,16 +2345,10 @@ impl<'d> ConcurrentIndexWriter<'d> {
             live.take_unpinned()
         };
         self.unpin_with(&mut core.writer, unpinned);
-        self.retire(core);
         // Published or abandoned, its buffer is gone either way
-        // (`doAfterFlush`), panics included. Published documents are now in
-        // the segment total `retire` just read.
+        // (`doAfterFlush`), panics included.
+        self.retire(core, doc_count);
         self.update_ram(|c| c.flush_done(ram_bytes));
-        let _ = self
-            .buffered_docs
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                Some(n.saturating_sub(doc_count))
-            });
         match outcome {
             Ok(Ok(result)) => result,
             Ok(Err(panic)) | Err(panic) => resume_unwind(panic),
@@ -2366,7 +2376,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             core.writer.publish_deletes_ticket(packet)
         }));
-        self.retire(core);
+        self.retire(core, 0);
         outcome.unwrap_or_else(|panic| resume_unwind(panic))
     }
 
@@ -2539,7 +2549,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             let published = match outcome {
                 Ok(Ok(outcome)) => {
                     let published = core.writer.finish_merge(plan, outcome);
-                    self.refresh_segment_docs(&mut core);
+                    self.refresh_segment_docs(&mut core, 0);
                     drop(core);
                     self.changed.notify_all();
                     published?
@@ -2608,6 +2618,8 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let nodes = Self::take_unhanded(&mut log);
         Self::hand_over(&mut core, &mut live, &nodes);
         let mut writer = core.writer;
+        // No view can be open past this writer: the files kept for them go.
+        writer.release_files(&live.release_all())?;
         writer.advance_sequence_numbers_to(log.next_seq);
         writer.set_merges_by_caller(false);
         Ok(writer)
@@ -2764,8 +2776,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let unpinned = live.take_unpinned();
         drop(live);
         self.unpin_with(&mut core.writer, unpinned);
-        self.buffered_docs.store(0, Ordering::Release);
-        self.refresh_segment_docs(&mut core);
+        self.reset_pending_docs(&mut core);
         drop(core);
         drop(slots);
         self.changed.notify_all();

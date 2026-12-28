@@ -532,3 +532,38 @@ fn inconsistent_payload_runs_are_refused() {
         assert!(err.contains("do not match"), "{err}");
     }
 }
+
+/// A dictionary whose reader is found by the name its files carry cannot be
+/// written without it.
+#[test]
+fn only_block_tree_formats_can_be_direct() {
+    let terms = terms(5, 0);
+    let inputs = [FieldPostingsInput {
+        field_number: 0,
+        index_options: IndexOptions::Docs,
+        doc_count: 2,
+        has_payloads: false,
+        terms: &terms,
+    }];
+    let fields = [FieldInfo {
+        index_options: IndexOptions::Docs,
+        ..FieldInfo::new("f", 0)
+    }];
+    let run = |format: Lucene104PostingsFormat| {
+        write(
+            &inputs,
+            &fields,
+            &[],
+            &|_| Some("f".to_string()),
+            &|_| format,
+            &[3; ID_LENGTH],
+        )
+    };
+    let fst = Lucene104PostingsFormat::dictionary(&crate::memory::DEFAULT_FORMAT);
+    assert!(run(fst).is_ok());
+    assert!(matches!(
+        run(fst.direct()),
+        Err(postings_writer::Error::Dictionary(_))
+    ));
+    assert!(run(Lucene104PostingsFormat::default().direct()).is_ok());
+}

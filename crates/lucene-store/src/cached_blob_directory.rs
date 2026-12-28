@@ -1190,6 +1190,8 @@ impl<S: BlobStore + 'static> Directory for CachedBlobDirectory<S> {
         self.delete_pending();
         self.forget(dest);
         self.blob.store().copy(source, dest)?;
+        // The copy may have replaced a file still pending delete.
+        lock_ignoring_poison(&self.pending).remove(dest);
         self.blob.bundle_move(source, dest);
         // `dest` is published: a source that cannot be deleted now is left
         // pending, not reported as a rename that did not happen.

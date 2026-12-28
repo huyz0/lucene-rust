@@ -853,9 +853,10 @@ fn overlapping_readers_keep_one_reservation_until_the_last_release() {
     pager.admit(&two, 1);
     assert_eq!(pager.stats().refaults, 1);
     pager.set_budget(0);
-    assert!(pager.evict_batch_with(|victims| assert_eq!(victims.len(), 4)));
-    assert_eq!(pager.resident_bytes(), 0);
-    assert_eq!(pager.stats().evictions, 5);
+    // Two pages stay whatever the budget.
+    assert!(pager.evict_batch_with(|victims| assert_eq!(victims.len(), 2)));
+    assert_eq!(pager.resident_bytes(), 8192);
+    assert_eq!(pager.stats().evictions, 3);
     assert!(first.requested.lock().unwrap().is_empty());
     assert!(second.requested.lock().unwrap().is_empty());
 }
@@ -1166,9 +1167,9 @@ fn lowering_the_budget_defers_eviction_until_the_hold_expires() {
     assert!(!file.all_resident());
     assert!(file.missing(&[(0, bytes.len())]).is_empty());
     drop(hold);
-    assert_eq!(pager.stats().evictions, 2);
-    assert_eq!(file.missing(&[(0, bytes.len())]), [0, 1]);
-    assert_eq!(pager.resident_bytes(), 0);
+    // Two pages stay whatever the budget.
+    assert_eq!(pager.stats().evictions, 0);
+    assert_eq!(pager.resident_bytes(), 8192);
     assert!(reader.requested.lock().unwrap().is_empty());
 }
 
@@ -1182,4 +1183,52 @@ fn prefetch_ignores_ranges_outside_the_registered_slice() {
     prefetch_on(pager, &[&bytes[..4096], &bytes[8192..]]).unwrap();
     assert!(reader.requested.lock().unwrap().is_empty());
     assert_eq!(file.missing(&[(0, 4096)]), [0]);
+}
+
+/// A budget below one page: the page a read faults in stays until the read
+/// has it.
+#[test]
+fn a_budget_below_a_page_still_serves_reads() {
+    let Some(pager) = Pager::spawn(false) else {
+        return;
+    };
+    let page = pager.os_page.max(16 * 1024);
+    let len = 4 * page;
+    let input = pager.open(len, page, pattern(len, page), "tiny").unwrap();
+    pager.set_budget(1);
+    for i in [2, 0, 3, 1] {
+        let at = i * page + 100;
+        assert_eq!(input.bytes()[at], byte(at));
+    }
+}
+
+/// Files opened, read and closed leave no queue entries behind, eviction
+/// never having run.
+#[test]
+fn closed_files_leave_the_eviction_queues() {
+    let entry = |file: &Arc<File>| (Arc::downgrade(file), 0, 4096);
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    let bytes = vec![1u8; 4096];
+    let (open, _reader) = registered_pages(pager, &bytes, false);
+    let mut q = Queues::default();
+    q.probation.push_back(entry(&open));
+    q.protect(entry(&open));
+    for i in 0..10 * MIN_SWEEP {
+        let gone = (Weak::new(), 0, 4096);
+        q.sweep_closed();
+        if i % 2 == 0 {
+            q.probation.push_back(gone);
+        } else {
+            q.protect(gone);
+        }
+        assert!(q.probation.len() + q.protected.len() <= MIN_SWEEP);
+    }
+    q.sweep_at = 0;
+    while q.probation.len() + q.protected.len() < MIN_SWEEP {
+        q.probation.push_back((Weak::new(), 0, 4096));
+    }
+    q.sweep_closed();
+    assert_eq!((q.probation.len(), q.protected.len()), (1, 1));
+    assert_eq!(q.protected_bytes, 4096);
 }

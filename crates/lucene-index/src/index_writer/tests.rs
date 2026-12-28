@@ -7299,33 +7299,43 @@ fn a_fully_deleted_segment_is_dropped_exactly_where_real_lucene_drops_it() {
 /// able to keep a segment the *hard* delete count has written off.
 #[test]
 fn keep_fully_deleted_segments_suppresses_the_drop() {
-    let tmp = tempdir("keep-fully-deleted");
-    let dir = FsDirectory::open(&tmp);
-    let mut writer = seq_writer(&dir);
-    writer.set_merge_policy(Some(MergePolicyConfig {
+    // A merge would drop the emptied segment by the other route
+    // (`execute_merge`'s zero-live-document check), so keep the policy from
+    // proposing one.
+    let config = MergePolicyConfig {
         keep_fully_deleted_segments: true,
-        // A merge would drop the emptied segment by the other route
-        // (`execute_merge`'s zero-live-document check), so keep the policy
-        // from proposing one.
         max_merged_segment_size: 0,
         ..MergePolicyConfig::default()
-    }));
-    writer.add_document(doc_with_body("a", "shared")).unwrap();
-    writer.add_document(doc_with_body("b", "shared")).unwrap();
-    writer.flush().unwrap();
-    writer
-        .delete_documents_by_term(&[body_term("shared")])
-        .unwrap();
-    writer.add_document(doc_with_body("c", "other")).unwrap();
-    let infos = writer.commit().unwrap().clone();
+    };
+    for pluggable in [false, true] {
+        let tmp = tempdir("keep-fully-deleted");
+        let dir = FsDirectory::open(&tmp);
+        let mut writer = seq_writer(&dir);
+        if pluggable {
+            writer.set_merge_policy(None);
+            writer.set_pluggable_merge_policy(Some(std::sync::Arc::new(
+                merge_policy::api::TieredMergePolicy::new(config.clone()),
+            )));
+        } else {
+            writer.set_merge_policy(Some(config.clone()));
+        }
+        writer.add_document(doc_with_body("a", "shared")).unwrap();
+        writer.add_document(doc_with_body("b", "shared")).unwrap();
+        writer.flush().unwrap();
+        writer
+            .delete_documents_by_term(&[body_term("shared")])
+            .unwrap();
+        writer.add_document(doc_with_body("c", "other")).unwrap();
+        let infos = writer.commit().unwrap().clone();
 
-    assert_eq!(
-        infos.segments.len(),
-        2,
-        "the emptied segment must be kept when the policy says so"
-    );
-    assert_eq!(infos.segments[0].del_count, 2);
-    assert_eq!(visible_ids(&dir, &infos), vec!["c"]);
+        assert_eq!(
+            infos.segments.len(),
+            2,
+            "the emptied segment must be kept when the policy says so"
+        );
+        assert_eq!(infos.segments[0].del_count, 2);
+        assert_eq!(visible_ids(&dir, &infos), vec!["c"]);
+    }
 }
 
 #[test]
@@ -9762,6 +9772,16 @@ fn set_vector_field_validates_its_field() {
         Err(Error::UnsupportedVectorField(_, 0))
     ));
     writer.set_vector_field(Some("v")).unwrap();
+    // A refused field takes nothing from the one buffered vectors are for.
+    assert!(writer.set_vector_field(Some("missing")).is_err());
+    assert_eq!(writer.cfg.vector_fields.len(), 1);
+    writer.set_max_docs(1);
+    let add = |w: &mut IndexWriter<'_>| {
+        w.add_document_with_vectors(doc("a"), vec![DocumentVector::float32("v", vec![1.0; 4])])
+    };
+    add(&mut writer).unwrap();
+    assert!(matches!(add(&mut writer), Err(Error::TooManyDocs(1))));
+    assert_eq!(writer.pending_doc_count(), 1);
     assert!(matches!(
         writer.add_vector_field("v"),
         Err(Error::DuplicateVectorField(_))
