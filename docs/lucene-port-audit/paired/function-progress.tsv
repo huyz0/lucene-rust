@@ -25,7 +25,7 @@ bindings	integration	0	0	408	0	408	0	0	0	0	0	0	0	0	0
 classification	port	0	0	233	0	233	0	0	0	0	0	0	0	0	0
 codecs	extension	0	0	123	0	123	0	0	0	0	0	0	0	0	0
 codecs	harness	11	11	1448	50	1398	50	0	0	0	11	0	0	0	0
-codecs	port	542	62	5738	2853	2885	2853	315	33	15	19	2	2	0	2
+codecs	port	644	73	5738	3301	2437	3301	365	33	15	22	3	2	0	2
 compression	harness	0	0	63	0	63	0	0	0	0	0	0	0	0	0
 compression	integration	0	0	39	0	39	0	0	0	0	0	0	0	0	0
 compression	port	0	0	177	1	176	0	0	0	0	0	0	0	0	0
@@ -48,7 +48,7 @@ highlighter	harness	0	0	164	0	164	0	0	0	0	0	0	0	0	0
 highlighter	port	0	0	1686	0	1686	0	0	0	0	0	0	0	0	0
 index	extension	0	0	697	0	697	0	0	0	0	0	0	0	0	0
 index	harness	4	4	1986	12	1974	12	0	0	0	4	0	0	0	0
-index	port	659	64	7340	3450	3890	2689	531	31	12	7	5	6	0	2
+index	port	738	77	7340	3839	3501	3039	569	33	18	9	6	8	0	2
 inference	harness	0	0	62	0	62	0	0	0	0	0	0	0	0	0
 inference	integration	0	0	230	0	230	0	0	0	0	0	0	0	0	0
 join	harness	0	0	55	0	55	0	0	0	0	0	0	0	0	0
@@ -88,7 +88,7 @@ spatial4j	unresolved	0	0	448	0	448	0	0	0	0	0	0	0	0	0
 sql	integration	0	0	362	0	362	0	0	0	0	0	0	0	0	0
 store	extension	0	0	585	0	585	0	0	0	0	0	0	0	0	0
 store	harness	0	0	490	0	490	0	0	0	0	0	0	0	0	0
-store	port	0	0	1210	11	1199	0	2	0	0	0	0	0	0	0
+store	port	0	0	1210	24	1186	0	2	0	0	0	0	0	0	0
 suggest	harness	0	0	84	0	84	0	0	0	0	0	0	0	0	0
 suggest	port	0	0	1292	12	1280	0	0	0	0	0	0	0	0	0
 test-framework	harness	0	0	8326	0	8326	0	0	0	0	0	0	0	0	0
