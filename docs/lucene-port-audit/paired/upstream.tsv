@@ -2579,6 +2579,91 @@ j-pvw-mutable	16819-16824	50794,50796-50798,50855,66118	parallel	PointValuesWrit
 j-pvw-remap	16838-16843,16846	65895,66095,66118-66119	partial	PointValuesWriter:346–375,387 remaps visitor and direct doc IDs. writer:2241–2257 sorts documents before point enumeration at 9885. Prebuilt columns at 9925 are separate and their order unresolved.
 j-pvw-scratch	16825-16826,16848-16849		unresolved	PointValuesWriter:258–271,397–405 saves and restores ordinal ranges. BKD pivot and swap operations alone do not establish equivalent scratch methods.
 j-pvw-unsupported	16829-16837		unresolved	PointValuesWriter:293–336 temporary PointValues metadata and integrity calls throw, close is empty. No corresponding reader facade identified.
+j-q61b-32408	32408-32409	76307,76328,76331,76905,78930	partial	Byte vector field type and field. Function/range same_source and description hash.
+j-q61b-32433	32433-32434	76307,76328,76331,76795,78930	partial	Comparison class, name and operand identities. Function/range same_source and description hash.
+j-q61b-32442	32442-32443	76307,76328,76331,76543,78930	partial	Byte vector array contents. Function/range same_source and description hash.
+j-q61b-32450	32450-32451	76307,76328,76331,76537,78930	partial	Float vector array contents. Function/range same_source and description hash.
+j-q61b-32469	32469-32470	76307,76328,76331,76501,78930	partial	Float constant value and bits. Function/range same_source and description hash.
+j-q61b-32492	32492	76264-76265,76736	parallel	Def values inherit generic float filler and presence policy.
+j-q61b-32494	32494	76699,76705	parallel	Div operation name constant used by dual description.
+j-q61b-32501	32501-32502	76307,76328,76331,76833,76838,78930	partial	Indexed field and term bytes vs original display field and value. Function/range same_source and description hash.
+j-q61b-32527	32527-32528	76307,76328,76331,76518,78930	partial	Double constant value and bits. Function/range same_source and description hash.
+j-q61b-32542	32542-32543	76307,76328,76331,76633,78930	partial	Double field class and name. Function/range same_source and description hash.
+j-q61b-32553	32553-32554	76307,76328,76331,76705,78930	partial	Dual function class and operands. Function/range same_source and description hash.
+j-q61b-32566	32566-32567	76307,76328,76331,76642,76651,78930	partial	Enum field and both translation maps vs field alone. Function/range same_source and description hash.
+j-q61b-32568	32568	76544,76578,76598,76615,76630	partial	Shared field contract with concrete source constructors.
+j-q61b-32570	32570	76663	parallel	BytesRef source directly renders field name.
+j-q61b-32571	32571-32572	76307,76328,76331,76544,76663,78930	partial	FieldCacheSource field identity. Function/range same_source and description hash.
+j-q61b-32580	32580-32581	76307,76328,76331,76618,78930	partial	Float field class and name. Function/range same_source and description hash.
+j-q61b-32588	32588-32589	76307,76328,76331,76902,78930	partial	Float vector field class and name. Function/range same_source and description hash.
+j-q61b-32613	32613-32614	76307,76328,76331,76802,78930	partial	Conditional source and both branches. Function/range same_source and description hash.
+j-q61b-32621	32621	76082,76574	parallel	IntDocValues conversion of integer field value.
+j-q61b-32624	32624-32625	76307,76328,76331,76582,78930	partial	Integer field class and name. Function/range same_source and description hash.
+j-q61b-32630	32630-32631	76307,76328,76331,76675,78930	partial	Join document frequency source and target fields. Function/range same_source and description hash.
+j-q61b-32639	32639-32640	76307,76328,76331,76748,78930	partial	Linear slope, intercept and input source. Function/range same_source and description hash.
+j-q61b-32648	32648-32649	76307,76328,76331,76531,78930	partial	Literal string identity. Function/range same_source and description hash.
+j-q61b-32652	32652,32661	76103,76106	parallel	Long doc values parse external bounds via default conversion.
+j-q61b-32663	32663-32664	76307,76328,76331,76601,78930	partial	Long field class and name. Function/range same_source and description hash.
+j-q61b-32669	32669-32670	76307,76328,76331,76881,78930	partial	MaxDoc class identity. Function/range same_source and description hash.
+j-q61b-32671	32671-32672	76712,76717,76727	parallel	MultiFloat constructor and Max operation name.
+j-q61b-32675	32675-32676	76712,76719,76727	parallel	MultiFloat constructor and Min operation name.
+j-q61c-32686	32686-32687	76307,76788	partial	Class and Boolean operands vs shared identity or named description, no dedicated source hash.
+j-q61c-32699	32699-32700	76307,76727	partial	Class, operation name and operand array vs shared identity or rendered operation.
+j-q61c-32710	32710-32711	76683,76685,76735-76736	partial	Child value array and document display via DefValues and shared helpers.
+j-q61c-32712	32712	76264-76265,76736	partial	MultiFunction.Values delegates to default filler, DefValues uses trait defaults.
+j-q61c-32715	32715-32716	76307,76684,76737	partial	Class and source list vs shared identity or joined child descriptions.
+j-q61c-32723	32723-32724	76307,76639	partial	Double field and selector identity via formatted source.
+j-q61c-32730	32730-32731	76307,76624	partial	Float field and selector identity via formatted source.
+j-q61c-32737	32737-32738	76307,76588	partial	Int field and selector identity via formatted source.
+j-q61c-32744	32744-32745	76307,76607	partial	Long field and selector identity via formatted source.
+j-q61c-32752	32752-32753	76307,76888	partial	Norm class and field vs shared identity or rendered field.
+j-q61c-32757	32757-32758	76307,76876	partial	Class-only live document count identity vs fixed description.
+j-q61c-32760	32760	76700,76705	partial	Pow NAME constant consumed by dual operation description.
+j-q61c-32762	32762-32763	76712,76715,76727	partial	Product type alias, generic multi-float constructor and operation name constant.
+j-q61c-32770	32770-32771	76307,76809	partial	Structural query and default value vs clause text and formatted default.
+j-q61c-32788	32788-32789	76307,76764	partial	Map bounds, source, target and optional default vs rendered map.
+j-q61c-32797	32797-32798	76307,76757	partial	Reciprocal coefficients and child identity via formatted expression.
+j-q61c-32807	32807-32808	76307,76775	partial	Scale bounds and child identity via formatted expression.
+j-q61c-32816	32816-32817	76307,76782	partial	Class and operand vs named Boolean callback and operand text.
+j-q61c-32827	32827-32828	76307,76693	partial	Single function class, name and operand vs named unary source description.
+j-q61c-32837	32837-32838	76307,76668	partial	Sorted set field and selector identity via description.
+j-q61c-32839	32839-32840	76712-76713,76727	partial	Sum type alias, generic multi-float constructor and operation name constant.
+j-q61c-32848	32848-32849	76307,76871	partial	Aggregate term frequency class and indexed field vs description.
+j-q61c-32855	32855-32862	76846-76847	parallel	Absent TF postings represented by None and exhausted doc cursor instead of dummy postings methods.
+j-q61c-32869	32869-32876	76846-76847	parallel	Absent term frequency postings use the same optional cursor and exhaustion path.
+j-q61c-32884	32884-32885	76307,76866	partial	Indexed field and bytes vs term specification description.
+j-q61c-32899	32899-32900	76307,76916	partial	Java checks class and two operands, Rust compares identity or similarity name plus rendered operands.
+j-q61c-32925	32925-32926	76307,76924	partial	Component list equality vs vector name and joined source descriptions.
+j-q61d-32049	32049	79474	partial	Leaf visit.
+j-q61d-32056	32056		unresolved	No standalone query hash located.
+j-q61d-32061	32061	80887	partial	Delegate match cacheability to source.
+j-q61d-32063	32063	79474	partial	Leaf visit.
+j-q61d-32073	32073		unresolved	No standalone query hash located.
+j-q61d-32084	32084		unresolved	No standalone query hash located.
+j-q61d-32085	32085	79474	partial	Leaf visit.
+j-q61d-32090	32090	80887	partial	Range never cacheable.
+j-q61d-32097	32097	74781-74783,75915	partial	Child access and unscored build vs wrapper rewrite.
+j-q61d-32098	32098	75915,79474,79478	partial	MUST visitor vs extended child handling EX31.
+j-q61d-32101	32101		unresolved	No standalone query hash located.
+j-q61d-32103	32103	78225,78227	partial	Delegated matches vs fallback EX31.
+j-q61d-32108	32108	74783,78058-78061	partial	Delegated count vs unscored build and shortcut.
+j-q61d-32116	32116,32118	76361,82401	partial	Product structural identity vs shared source key.
+j-q61d-32127	32127-32128	76373,82401	partial	Query boost identity vs shared source key.
+j-q61d-32170	32170		unresolved	Static utility constructor.
+j-q61d-32179	32179-32180	76193-76197	partial	Field total source identity vs long source metadata.
+j-q61d-32189	32189	82413	partial	Long constant rewrite default.
+j-q61d-32190	32190-32191	76198-76203	partial	Long constant identity vs metadata.
+j-q61d-32200	32200	82402	partial	Term frequency rewrite default.
+j-q61d-32202	32202-32203	76205-76211,82401	partial	Term identity vs double source key.
+j-q61d-32214	32214-32215	76176-76180,82401	partial	Reader callback identity vs double source key.
+j-q61d-32222	32222	82402	partial	Double constant rewrite default.
+j-q61d-32223	32223-32224	76181-76184,82401	partial	Reader constant identity vs shared key.
+j-q61d-32229	32229	76307	partial	Source hashing vs comparison by description.
+j-q61d-32244	32244-32245	76307,76397-76404	partial	Long wrapper identity and metadata.
+j-q61d-32257	32257-32258	76388-76396,82401	partial	Double adapter equality vs source key.
+j-q61d-32268	32268	76414-76422	partial	Direct sort forwarding vs general comparator.
+j-q61d-32269	32269-32270	76307,76413	partial	Reverse adapter vs shared comparison.
+j-q61d-32313	32313	76170	partial	Abstract term conversion vs sorted bounds.
 j-r34-composite-byte	17423-17425	80385	parallel	SlowCompositeCodecReaderWrapper:983 / slow_codec:342. Byte getter instantiates same macro, reached via merge_readers:103 composite.
 j-r34-composite-clone	17332,17346	80386-80387	partial	SlowCompositeCodecReaderWrapper:140 / slow_codec:352. Locate source for stored fields and term vectors. Separate Java cloned readers not identified.
 j-r34-composite-close	17331,17345,17352,17365,17375,17383,17409		unresolved	SlowCompositeCodecReaderWrapper:135. Java closes sub-producers, Rust composite holds Arc handles. Explicit corresponding close callbacks not identified.

@@ -733,6 +733,7 @@ R11d06c3b18			dj37-batch,dj37-block,dj37-confirm,dj37-init,dj37-max,dj37-mode,dj
 R7f88048371			ext37-align,ext37-blend,ext37-bulk-rewrite,ext37-combined-bulk,ext37-combined-fill,ext37-combined-weight,ext37-dispatch,ext37-eager,ext37-enumeration,ext37-error,ext37-fixed-scores,ext37-frequency-batch,ext37-frequency-build,ext37-frequency-score,ext37-frequency-step,ext37-fuzzy,ext37-global-terms,ext37-index-dv,ext37-match-bits,ext37-members,ext37-merge-impacts,ext37-multi-weight,ext37-multiterm-build,ext37-multiterm-plan,ext37-norm-memo,ext37-norms,ext37-phrase-freq,ext37-phrase-weight,ext37-postings,ext37-resolve,ext37-stats,ext37-synonym,ext37-synonym-bounds,ext37-synonym-skip,ext37-unions,ext37-wide
 R873ea23a3e			fuse37-approximation,fuse37-bayes-score,fuse37-bayes-wrap,fuse37-ceiling,fuse37-gating,fuse37-indri-build,fuse37-indri-disjunction,fuse37-indri-score,fuse37-leaf,fuse37-probability,fuse37-rewrite,fuse37-score
 R946c5d4cc4			syn36-batch,syn36-buffers,syn36-order
+Rd27b0397e3			d61-all,d61-allbatch,d61-batch,d61-cell,d61-exec-min,d61-exec-range,d61-explain,d61-filter,d61-function,d61-live,d61-mode,d61-predbatch,d61-predicate,d61-prep,d61-rangebatch,d61-rbind,d61-tests,d61-wrapper
 R9b788f66e0			c59-approx,c59-doc-explain,c59-doc-score,c59-frequency,c59-scorer,c59-scorer-tests,c59-two-phase,c59-weight
 Rac03c9c71d			a53-both,a53-both-advance,a53-both-align,a53-both-parent,a53-both-score,a53-boundaries,a53-bulk,a53-bulk-fold,a53-bulk-forward,a53-bulk-prune,a53-down,a53-down-advance,a53-down-parent,a53-down-score,a53-explain,a53-overlap,a53-parents,a53-scores,a53-single,a53-single-advance,a53-single-score,a53-up,a53-up-advance,a53-up-bulk,a53-up-check,a53-up-prune,a53-up-range,a53-up-score,a53-weight
 Re0ea76cec3			leaf37-all,leaf37-allscore,leaf37-bit,leaf37-bound,leaf37-constant,leaf37-filter,leaf37-list,leaf37-listscore,leaf37-phase,leaf37-term,leaf37-termbatch,leaf37-termscore,leaf37-termwalk,leaf37-zero
@@ -750,6 +751,16 @@ R16e5581840			wand37-advance,wand37-block,wand37-cost,wand37-init,wand37-iter,wa
 Rd0d38f73ef			m38-aggregate-idf,m38-bm25,m38-boolean-explain,m38-boost-explain,m38-constant-explain,m38-details,m38-dismax-explain,m38-display,m38-dummy,m38-explain,m38-flat,m38-interval-input,m38-leaf-state,m38-number,m38-phrase-explain,m38-query-description,m38-similarity,m38-span-description,m38-span-explain,m38-term-explain,m38-tfidf,m38-weight-state
 Re2fa132e2b			query38-automaton,query38-blended,query38-child-links,query38-combined,query38-document,query38-extended-bridge,query38-fusion,query38-hit-binding,query38-hit-slices,query38-index-dv,query38-indri,query38-interval,query38-mlt-heap,query38-mlt-highlight,query38-mlt-tests,query38-nested-cap,query38-ngram,query38-numeric,query38-phrase-prefix,query38-point-encoding,query38-point-range,query38-point-set,query38-record-links,query38-source,query38-source-glue,query38-substring,query38-synonyms
 R400f318ddd			aux38-norm-absent,aux38-norm-batch,aux38-norm-bound,aux38-norm-cursor,aux38-norm-long-batch,aux38-norm-lookup,aux38-norm-open,aux38-norm-raw,aux38-norm-share,aux38-norm-storage,aux38-norm-tables,aux38-norm-text
+Ra54962226a			c61-bool-fill,c61-bool-get,c61-bool-object,c61-bool-range,c61-bytes,c61-cost,c61-double-fill,c61-double-get,c61-double-object,c61-double-range,c61-exists,c61-float-fill,c61-float-get,c61-float-object,c61-float-range,c61-int-fill,c61-int-get,c61-int-object,c61-int-range,c61-long-fill,c61-long-get,c61-long-object,c61-long-range,c61-narrow,c61-str-fill,c61-str-get,c61-str-object,c61-str-range,c61-terms-fill,c61-terms-lookup,c61-terms-open,c61-terms-ord,c61-terms-range,c61-terms-text,c61-text-null
+R434c21643f			b61-reader,b61-reader-count,b61-reader-freq,b61-reader-long,b61-reader-sum,b61-reader-total,b61-reader-value,b61-rewrite-error,b61-term-text
+R4b2a602270			c61-avg,c61-batch,c61-batch-range,c61-boxed,c61-cache,c61-children,c61-context,c61-context-debug,c61-default-arrays,c61-default-cost,c61-default-explain,c61-default-fill,c61-default-object,c61-default-ord,c61-default-range,c61-default-scalars,c61-default-text,c61-default-vectors,c61-description,c61-discover,c61-double-format,c61-fields,c61-float-format,c61-fp-order,c61-leaf,c61-leaf-sim,c61-min-score,c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-exists,c61-mutable-hash,c61-mutable-init,c61-mutable-kind,c61-mutable-object,c61-mutable-text,c61-order,c61-parse-body,c61-parse-error,c61-parse-int,c61-prepare,c61-prepared,c61-query-stats,c61-range-doc,c61-range-double,c61-range-float,c61-range-int,c61-range-long,c61-range-values,c61-sort,c61-source-eq,c61-source-id,c61-source-queries,c61-stats,c61-top,c61-top-df,c61-top-live,c61-top-max,c61-unprepared,c61-unsupported,c61-values,c61-vector-text,c61-visitor,c61-weight
+Rd297295ca0			d61-boost,d61-boostsource,d61-compare,d61-default,d61-double,d61-dsource,d61-func,d61-leaf,d61-long,d61-match,d61-min,d61-mulsource,d61-multiply,d61-queryboost,d61-range,d61-reverse,d61-scorable,d61-score,d61-sort,d61-values
+Re4e7cbf8fa			a61-byte-vector,a61-constant-api,a61-constant-double,a61-constant-float,a61-double-access,a61-float-access,a61-float-vector,a61-literal
+R7c6b434316			b61-binary,b61-column,b61-dictionary,b61-double,b61-double-sort,b61-enum,b61-enum-name,b61-enum-range,b61-field,b61-fill,b61-float,b61-float-batch,b61-float-sort,b61-int,b61-int-batch,b61-int-sort,b61-join,b61-long,b61-long-batch,b61-long-sort,b61-multi-double,b61-multi-float,b61-multi-int,b61-multi-long,b61-multi-sort,b61-scalar,b61-scale,b61-select-doc,b61-select-ord,b61-select-setup,b61-select-value,b61-selector-name,b61-selector-test,b61-set,b61-set-doc,b61-set-name,b61-set-setup,b61-window
+Rff49530f87			a61-compare,a61-conditional,a61-default,a61-default-meta,a61-divide,a61-dual,a61-dual-values,a61-exists,a61-extrema,a61-linear,a61-linear-batch,a61-minmax,a61-multi-access,a61-multi-batch,a61-multi-bool,a61-multi-leaf,a61-multi-leaf-batch,a61-multi-op,a61-multi-render,a61-multi-values,a61-power,a61-product,a61-product-batch,a61-range,a61-reciprocal,a61-reciprocal-batch,a61-scale-init,a61-scale-plan,a61-scale-values,a61-simple,a61-simple-bool,a61-single,a61-sum,a61-sum-batch
+R8a0dcb158a			d61-qbind,d61-qvals,d61-qvs
+R896e16587a			b61-const-double,b61-const-int,b61-describe,b61-docfreq,b61-frequency,b61-idf,b61-max-doc,b61-norm,b61-num-docs,b61-postings,b61-sum-total,b61-tf,b61-tfidf,b61-total,b61-weighted-long
+Rb139178717			a61-byte-field,a61-component-values,a61-components,a61-dimension,a61-encoding,a61-float-field,a61-similarity,a61-similarity-name,a61-similarity-values,a61-vector-doc,a61-vector-open,a61-vector-values
 R15ea5dc41e			aux38-ords-build,aux38-ords-cache,aux38-ords-checks,aux38-ords-column,aux38-ords-error,aux38-ords-keep,aux38-ords-lookup,aux38-ords-reuse
 R637ae34495			aux38-stats-checks,aux38-stats-functions,aux38-stats-fuzzy,aux38-stats-override,aux38-stats-rewrites,aux38-stats-states,aux38-stats-store,aux38-stats-types
 R2e6a720f1a			entry38-clause-limit,entry38-collect,entry38-complete,entry38-construct,entry38-count,entry38-escalate,entry38-explain,entry38-leaf-scores,entry38-manager,entry38-match-all,entry38-prepare,entry38-rescore-docs,entry38-rescore-rewrite,entry38-rewrite,entry38-rewrite-checks,entry38-score-page,entry38-score-stats,entry38-scorer-switch,entry38-similarity,entry38-slices,entry38-sort-page,entry38-statistics,entry38-timeout
@@ -2202,7 +2213,7 @@ Jac30773684	17862		rm-stored-remap,sf-read-field,sf-visit,sfvisit-select,sfvisit
 J6cbd228a9b	17871,17875		dr-prefetch,dr-stored,dr-visible-visitor,rm-leaf-payloads,rm-stored-route,sf-document,sf-prefetch,sf-visit
 J1d22572027			pf32-add-stored,pf32-stored-finish,pf32-stored-start,sgw-native,sgw-publish
 J030b452f73			tmpmerge-buckets,tmpmerge-clock,tmpmerge-defaults,tmpmerge-deletes,tmpmerge-directory,tmpmerge-display,tmpmerge-force,tmpmerge-force-plan,tmpmerge-limits,tmpmerge-normal,tmpmerge-override,tmpmerge-plan,tmpmerge-read,tmpmerge-resolve,tmpmerge-thresholds,tmpmerge-time-config,tmpmerge-units
-J9633844a1f	17923-17924,17926-17931		bu-term,query38-render,query38-visit-term
+J9633844a1f	17923,17926-17930		b61-term-text,bu-term,query38-render,query38-visit-term
 J95e074d495	17936		rm-term-state
 Je8fc5bfae2	17937-17939,17941,17943,17950		aux38-stats-states,aux38-stats-store,coll38-fuzzy,coll38-global-term,entry38-seek-state,sort38-prefetch
 Je100ddcd56	17951-17952		ph38-tv-read,rm-leaf-payloads,rm-vector-route,tv-document-view
@@ -2384,9 +2395,9 @@ Je310c7e3ba			ext37-align,ext37-eager,ext37-phrase-freq,m38-collision,m38-init,m
 Jc30424777b	21366,21370,21372		c51-relevance,c51-sort-default,c51-sort-identity,c51-sort-needs,si-sort-display,sort38-custom,sort38-display,sort38-needs
 J291e2e3527	21378,21383-21384,21386-21389,21394,21399-21402		c51-bytes,c51-open,c51-sort-custom,c51-sort-default,c51-sort-identity,c51-sort-needs,si-key-types,si-sort-display,si-sort-header,si-sort-number,si-sort-write,sort38-comparator,sort38-custom,sort38-display,sort38-factory,sort38-key,sort38-needs,sort38-registry,sort38-types
 J945ab14aa8			c46-rescore,util38-rescore-sort
-Je6debfbb48	21409-21414,21416-21417,21419-21422		aux38-math-select,dv38-reduced,dv38-selector,si-key-types,sort38-numericselector
+Je6debfbb48			aux38-math-select,b61-select-doc,b61-select-setup,b61-select-value,b61-selector-test,dv38-reduced,dv38-selector,si-key-types,sort38-numericselector
 J823677c81f	21424-21428,21433-21436,21438-21448		si-key-types,si-sort-display,si-sort-header,si-sort-number,si-sort-numeric-selector,si-sort-write
-J253c84fa47	21451-21458,21463-21473,21475-21485,21487-21497		c51-ord-read,ix31-sort-ordinals,ix31-sort-selector,sort38-dictionary,sort38-ordselector
+J253c84fa47	21457,21469,21481,21493		b61-dictionary,b61-select-ord,b61-selector-test,b61-set-doc,b61-set-setup,c51-ord-read,ix31-sort-ordinals,ix31-sort-selector,sort38-dictionary,sort38-ordselector
 J6f68a23e89	21499-21502,21507-21509,21511-21512,21514		ix31-sort-ordinals,ix31-sort-read,ix31-sort-selector,si-key-types,si-sort-display,si-sort-term-selector,si-sort-write
 Jb2fd454b85	21522-21523,21525-21526,21531-21532,21537,21559-21563		ext37-dispatch,ext37-frequency-batch,ext37-frequency-build,ext37-frequency-score,ext37-frequency-step,ext37-global-terms,ext37-members,ext37-merge-impacts,ext37-norms,ext37-postings,ext37-stats,ext37-synonym,ext37-synonym-bounds,ext37-synonym-skip,query38-render,query38-synonyms,query38-visit-tree,syn36-batch,syn36-buffers,syn36-order
 Jf453ff217b	21564,21567-21568		coll38-bool-search,coll38-deadlines,coll38-parallel,coll38-term-page,entry38-escalate,entry38-manager,entry38-slice-policy,entry38-slice-tasks
@@ -2615,6 +2626,14 @@ Jbbc65c0012			tok41-graph-build,tok41-graph-cuts,tok41-graph-paths,tok41-graph-s
 J7e1c3c7154	25651-25652,25654-25662,25665-25667,25669-25698		bufflush-add,bufflush-graph,bufflush-open
 J905e46c2ee	25819-25821,25824-25825		b45-sq-99-limit,b45-sq-99-ord,b45-sq-generic-limit,bufflush-score,bufgraph-scoring,c45-bin-merge-score,c45-bin-random,c45-random
 J3071f39ae0	25838,25840-25842		bufflush-score,bufgraph-scoring
+Jbf9f835f91	25843		c61-boxed,c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-exists,c61-mutable-hash,c61-mutable-kind,c61-mutable-object,c61-mutable-text
+Ja7566d72c0	25854		c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-hash,c61-mutable-object
+Jaed81390f0			c61-mutable-copy,c61-mutable-object
+J093949d959	25862		c61-fp-order,c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-hash,c61-mutable-object
+Jf357575b46	25868		c61-fp-order,c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-hash,c61-mutable-object
+J60eb6e08e5	25874		c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-hash,c61-mutable-object
+J395ae77907	25880		c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-hash,c61-mutable-object
+J19d8b407b3	25886		c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-hash,c61-mutable-object
 J38235ca039	25893,25896,25899		a57-block-encode,a57-min,a57-mono-flush,a57-mono-writer
 Ja1346541c8			b57-address,b57-dimensions,b57-display,b57-fixed-test,b57-grow-test,b57-growth,b57-inspect-pages,b57-layout,b57-page-factory,b57-page-size,b57-resize
 J0013c2d61a			a57-block-decode,a57-block-iterator,a57-block-next,a57-block-skip,a57-min
@@ -3002,6 +3021,79 @@ Jaa081c76c3	31997-31998
 Jcc7d0a6122	31999-32000		
 J3ab1e0cfec	32007-32008,32011,32017-32021		b56-apply,b56-clear,b56-commit,b56-compact,b56-count,b56-delete,b56-document,b56-hash,b56-index,b56-load,b56-norm,b56-open,b56-postings,b56-prepare,b56-purge,b56-register,b56-select,b56-slots,b56-stats
 J6d9554ed87	32025,32031-32040,32042-32044		d59-build,d59-common,d59-fmt,d59-minimum,d59-rewrite
+Jb6f0d8da25	32049,32056		c61-cache,c61-discover,c61-prepare,c61-prepared,d61-filter,d61-match,d61-predbatch,d61-predicate,d61-prep
+Je203bd8ee3	32061,32063,32073		c61-discover,c61-prepare,c61-prepared,c61-source-eq,d61-all,d61-allbatch,d61-explain,d61-func,d61-function,d61-live,d61-prep
+Jf252e467cb	32084-32085,32090		c61-discover,c61-prepare,c61-prepared,c61-source-eq,d61-explain,d61-prep,d61-range,d61-rbind
+J9c3de2ad60	32097-32098,32101,32103,32108,32116,32118,32127-32128		c61-cache,c61-discover,c61-prepare,c61-prepared,d61-batch,d61-boost,d61-boostsource,d61-cell,d61-default,d61-explain,d61-mode,d61-mulsource,d61-multiply,d61-prep,d61-queryboost,d61-score,d61-wrapper
+J82d035368d			c61-batch,c61-batch-range,c61-bool-range,c61-boxed,c61-bytes,c61-cost,c61-default-arrays,c61-default-cost,c61-default-explain,c61-default-fill,c61-default-object,c61-default-ord,c61-default-range,c61-default-scalars,c61-default-text,c61-default-vectors,c61-exists,c61-float-range,c61-int-get,c61-mutable-init,c61-parse-body,c61-parse-error,c61-range-doc,c61-range-float,c61-range-values,c61-str-get,c61-str-range,c61-unsupported,d61-rangebatch,d61-rbind,d61-values
+J28c623f013	32170,32179-32180,32189-32191,32200,32202-32203,32214-32215,32222-32224		b61-reader,b61-reader-count,b61-reader-freq,b61-reader-long,b61-reader-sum,b61-reader-total,b61-reader-value,b61-rewrite-error,b61-term-text
+J42e59c8f00	32229,32244-32245,32257-32258,32268-32270		c61-context,c61-description,c61-leaf,c61-prepare,c61-sort,c61-source-eq,c61-source-id,c61-top,c61-unprepared,c61-values,c61-weight,d61-compare,d61-double,d61-dsource,d61-leaf,d61-long,d61-reverse,d61-scorable,d61-sort
+Jb78541cb35			d61-exec-range,d61-rangebatch,d61-values
+Jb600741527			c61-bool-fill,c61-bool-get,c61-bool-object,c61-text-null
+J96d8604716	32313		b61-binary,c61-leaf,c61-order,c61-range-doc,c61-terms-fill,c61-terms-lookup,c61-terms-open,c61-terms-ord,c61-terms-range,c61-terms-text
+Ja1ead511c8			b61-scale,c61-double-fill,c61-double-format,c61-double-get,c61-double-object,c61-double-range,c61-narrow,c61-parse-body,c61-parse-error,c61-range-doc,c61-range-double,c61-range-values,c61-text-null
+J818d9b4e58			b61-float-batch,c61-float-fill,c61-float-format,c61-float-get,c61-float-object,c61-narrow,c61-text-null
+Jc053ab5c5a			b61-int-batch,b61-scale,c61-int-fill,c61-int-get,c61-int-object,c61-int-range,c61-narrow,c61-parse-error,c61-parse-int,c61-range-doc,c61-range-int,c61-range-values,c61-text-null
+Jf78599fe5e			b61-long-batch,b61-scale,c61-long-fill,c61-long-get,c61-long-object,c61-long-range,c61-narrow,c61-parse-error,c61-parse-int,c61-range-doc,c61-range-long,c61-range-values,c61-text-null
+Je7095de153			c61-str-fill,c61-str-get,c61-str-object,c61-text-null
+J7425014a2d			
+Jccb9c88d72	32408-32409		a61-byte-field,a61-vector-doc,a61-vector-open,a61-vector-values
+Jfb4ca8e9d2			a61-similarity
+J1a3cf7043e			b61-binary,b61-fill
+J772b56db08	32433-32434		a61-compare
+J8a7b30a263	32442-32443		a61-byte-vector,c61-vector-text
+J7ee977c585	32450-32451		a61-float-vector,c61-vector-text
+Ja3e2167e9e			a61-constant-api
+J67edd32f9d	32469-32470		a61-constant-float,a61-float-access
+Jfa37e2b223	32492		a61-default,a61-multi-access
+Jcf002a0631	32494		a61-divide,a61-dual
+J97fa949d93	32501-32502		b61-const-double,b61-const-int,b61-describe,b61-docfreq,b61-frequency,b61-idf,b61-tf,c61-context,c61-top-df
+J5cbf881b66	32527-32528		a61-constant-double,a61-double-access
+J5f1b912f99	32542-32543		b61-column,b61-double,b61-double-sort,b61-scalar,b61-scale,c61-sort
+Je48d35401e	32553-32554		a61-dual,a61-dual-values
+J5382e0b6d8	32566-32567		b61-enum,b61-enum-name,b61-enum-range
+J821ce35145	32568,32570-32572		b61-field
+J4f1efcd7b5	32580-32581		b61-column,b61-float,b61-float-batch,b61-float-sort,b61-scalar,b61-scale,b61-window
+J620ea73586	32588-32589		a61-float-field,a61-vector-doc,a61-vector-open,a61-vector-values
+J2fa1542101			a61-similarity
+J6c64d32589			b61-docfreq,b61-idf,b61-tfidf
+Jbd989dfad9	32613-32614		a61-conditional
+J2340bfe82a	32621,32624-32625		b61-column,b61-int,b61-int-batch,b61-int-sort,b61-scalar,b61-scale,b61-window
+J26b3ea742f	32630-32631		b61-join
+J8051e2526e	32639-32640		a61-linear,a61-linear-batch
+J6d4463c888	32648-32649		a61-literal
+Ja35f9fc055	32652,32661,32663-32664		b61-column,b61-long,b61-long-batch,b61-long-sort,b61-scalar,b61-scale,b61-window
+Jbd9ff24e5d	32669-32670		b61-max-doc,c61-top-max
+J227950933f	32671-32672		a61-extrema,a61-minmax
+Je8baaba48c	32675-32676		a61-extrema,a61-minmax
+Je2c1e289d1	32686-32687		a61-multi-bool
+Jffc1e90551	32699-32700		a61-multi-batch,a61-multi-leaf,a61-multi-leaf-batch,a61-multi-op
+J9fc524cab7	32710-32712,32715-32716		a61-default-meta,a61-exists,a61-multi-access,a61-multi-render,a61-multi-values
+Ja7f39a9428			a61-dimension
+J6f69d8991a	32723-32724		b61-multi-double,b61-multi-sort,b61-select-setup,b61-selector-name
+J1aefac0cf1	32730-32731		b61-multi-float,b61-multi-sort,b61-select-setup,b61-selector-name
+Jc70390d985	32737-32738		b61-multi-int,b61-multi-sort,b61-select-setup,b61-selector-name
+J116ea3e6c3	32744-32745		b61-multi-long,b61-multi-sort,b61-select-setup,b61-selector-name
+Jcb2ccc20d9	32752-32753		b61-norm,b61-tfidf
+J0f4819a7b3	32757-32758		b61-num-docs,c61-top-live
+J71736ec2b9	32760		a61-dual,a61-power
+J140e0b0825	32762-32763		a61-product,a61-product-batch
+J34879272f2	32770-32771		c61-avg,c61-children,c61-context,c61-fields,c61-query-stats,c61-source-queries,d61-qbind,d61-qvals,d61-qvs
+J406652da47	32788-32789		a61-range
+Jd9cafcda89	32797-32798		a61-reciprocal,a61-reciprocal-batch
+J1e87d8f79d	32807-32808		a61-scale-init,a61-scale-plan,a61-scale-values,b61-scale,c61-children,c61-top,c61-visitor,c61-weight
+Jf86aa2927c	32816-32817		a61-simple-bool
+J35d0df891d			a61-simple
+Jefa5be4925	32827-32828		a61-simple,a61-single
+J537b3502d7	32837-32838		b61-set,b61-set-name,b61-set-setup
+Ja2ce4ea70e	32839-32840		a61-sum,a61-sum-batch
+J8c8578a916	32848-32849		b61-sum-total,b61-weighted-long
+J697a6924a0	32855-32862		b61-postings,b61-tf,b61-tfidf,c61-leaf-sim
+J04275de36d	32869-32876		b61-frequency,b61-postings
+J0bf656b65c	32884-32885		b61-total,b61-weighted-long
+Jacbeb64414			a61-encoding,a61-vector-doc,a61-vector-open,a61-vector-values
+J52a6d451cf	32899-32900		a61-similarity,a61-similarity-name,a61-similarity-values
+J4aff9d9b43	32925-32926		a61-component-values,a61-components,a61-dimension
 J34cf7feda8	32933		a59-block,a59-block-next,a59-block-pos,c59-display,c59-equality,c59-extent,c59-phrase,c59-pull
 J7ee48add9c	32942		b59-cache,b59-cached,b59-replay
 Jc93dde0ac8			a59-and-advance,a59-and-cost,a59-and-init,a59-conjunction,a59-conjunction-doc,a59-kind

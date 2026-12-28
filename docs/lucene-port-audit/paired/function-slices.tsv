@@ -841,6 +841,60 @@ a60-unordered-queue	6	0
 a60-unordered-window	7	0				
 a60-unscored	3	0				
 a60-weight-terms	8	0				
+a61-byte-field	6	0				
+a61-byte-vector	12	0				
+a61-compare	16	0				
+a61-component-values	21	0				
+a61-components	8	0				
+a61-conditional	24	0				
+a61-constant-api	12	0				
+a61-constant-double	21	0		s7f1be02ee454		
+a61-constant-float	21	0		s7f1be02ee454		
+a61-default	20	0				
+a61-default-meta	4	0				
+a61-dimension	4	0				
+a61-divide	2	0				
+a61-double-access	12	0				
+a61-dual	7	0				
+a61-dual-values	12	0				
+a61-encoding	3	0				
+a61-exists	6	0				
+a61-extrema	8	0				
+a61-float-access	12	0				
+a61-float-field	6	0				
+a61-float-vector	12	0				
+a61-linear	14	0				
+a61-linear-batch	3	0				
+a61-literal	14	0				
+a61-minmax	4	0				
+a61-multi-access	7	0				
+a61-multi-batch	5	0				
+a61-multi-bool	14	0				
+a61-multi-leaf	12	0				
+a61-multi-leaf-batch	3	0				
+a61-multi-op	7	0				
+a61-multi-render	4	0				
+a61-multi-values	4	0				
+a61-power	2	0				
+a61-product	2	0				
+a61-product-batch	2	0				
+a61-range	15	0				
+a61-reciprocal	14	0				
+a61-reciprocal-batch	3	0				
+a61-scale-init	6	0				
+a61-scale-plan	2	0				
+a61-scale-values	8	0				
+a61-similarity	10	0				
+a61-similarity-name	2	0				
+a61-similarity-values	15	0				
+a61-simple	13	0				
+a61-simple-bool	14	0				
+a61-single	7	0				
+a61-sum	2	0				
+a61-sum-batch	2	0				
+a61-vector-doc	10	0				
+a61-vector-open	4	0				
+a61-vector-values	8	0				
 attr33-fixed	2	0				
 attr33-record	3	0				
 attr33-union	3	0				
@@ -1731,6 +1785,68 @@ b59-unsupported	4	0
 b59-weight	5	0				
 b59-wrap-doc	8	0				
 b59-wrap-interval	14	0				
+b61-binary	21	0				
+b61-column	7	0				
+b61-const-double	14	0				
+b61-const-int	15	0				
+b61-describe	2	0				
+b61-dictionary	20	0			s4e873b9afd64	
+b61-docfreq	12	0				
+b61-double	11	0				s9f9cf9110bbd
+b61-double-sort	2	0				s9f9cf9110bbd
+b61-enum	11	0				
+b61-enum-name	7	0				
+b61-enum-range	3	0				
+b61-field	14	0				
+b61-fill	5	0				
+b61-float	11	0				s8108cc71416c
+b61-float-batch	4	0				
+b61-float-sort	2	0				s8108cc71416c
+b61-frequency	11	0				
+b61-idf	10	0				
+b61-int	11	0				
+b61-int-batch	7	0				
+b61-int-sort	2	0				
+b61-join	10	0				
+b61-long	17	0				
+b61-long-batch	3	0				
+b61-long-sort	2	0				
+b61-max-doc	9	0				
+b61-multi-double	10	0				
+b61-multi-float	10	0				
+b61-multi-int	10	0				
+b61-multi-long	10	0				
+b61-multi-sort	5	0				
+b61-norm	12	0				
+b61-num-docs	8	0				
+b61-postings	11	0				
+b61-reader	14	0				
+b61-reader-count	8	0				s7cff23cd574a
+b61-reader-freq	15	0				
+b61-reader-long	12	0				
+b61-reader-sum	14	0				
+b61-reader-total	6	0				s7cff23cd574a
+b61-reader-value	10	0				
+b61-rewrite-error	3	0				
+b61-scalar	10	0				
+b61-scale	11	0				s8108cc71416c,s9f9cf9110bbd
+b61-select-doc	15	0			s80f4f318b7fe	
+b61-select-ord	5	0			s4e873b9afd64	
+b61-select-setup	8	0			sc10a192e9deb	
+b61-select-value	8	0			s80f4f318b7fe,sc10a192e9deb	
+b61-selector-name	5	0				
+b61-selector-test	3	0			s683c2acdfde2,sc10a192e9deb	
+b61-set	12	0				
+b61-set-doc	25	0			s4e873b9afd64	
+b61-set-name	2	0				
+b61-set-setup	7	0			s683c2acdfde2	
+b61-sum-total	11	0				
+b61-term-text	7	0		s7cff23cd574a		
+b61-tf	11	0				
+b61-tfidf	6	0				
+b61-total	11	0				
+b61-weighted-long	7	0				
+b61-window	8	0				
 base41-analyze-all	1	8			s74e18b541daa,sffd975bb63fd	
 base41-analyze-each	1	6			s74e18b541daa,sffd975bb63fd	
 base41-analyzer-api	4	4		s95cab29eb7a1,sffd975bb63fd		
@@ -3160,6 +3276,105 @@ c60-string	7	0
 c60-submatches	4	0				
 c60-term-match	13	0				
 c60-unordered	5	0				
+c61-avg	5	0				
+c61-batch	4	0				
+c61-batch-range	7	0			s7f1be02ee454	
+c61-bool-fill	5	0				
+c61-bool-get	18	0				
+c61-bool-object	4	0				
+c61-bool-range	2	0			s7f1be02ee454	
+c61-boxed	2	1				
+c61-bytes	8	0				
+c61-cache	2	0				
+c61-children	4	0				
+c61-context	8	0				
+c61-context-debug	1	0				
+c61-cost	7	0				
+c61-default-arrays	14	0				
+c61-default-cost	2	0				
+c61-default-explain	2	0				
+c61-default-fill	7	0				
+c61-default-object	6	0				
+c61-default-ord	4	0				
+c61-default-range	2	0			s7f1be02ee454	
+c61-default-scalars	16	0				
+c61-default-text	2	0				
+c61-default-vectors	4	0				
+c61-description	4	0				
+c61-discover	5	0				
+c61-double-fill	5	0				
+c61-double-format	3	0				
+c61-double-get	18	0				
+c61-double-object	4	0				
+c61-double-range	6	0		s7f1be02ee454		
+c61-exists	7	0				
+c61-fields	2	0				
+c61-float-fill	5	0				
+c61-float-format	3	0				
+c61-float-get	18	0				
+c61-float-object	4	0				
+c61-float-range	2	0			s7f1be02ee454	
+c61-fp-order	4	2				
+c61-int-fill	5	0				
+c61-int-get	18	0				
+c61-int-object	4	0				
+c61-int-range	3	0				
+c61-leaf	8	0				
+c61-leaf-sim	2	0				
+c61-long-fill	5	0				
+c61-long-get	18	0				
+c61-long-object	4	0				
+c61-long-range	5	0				
+c61-min-score	1	0				
+c61-mutable-compare	2	7				
+c61-mutable-copy	1	8				
+c61-mutable-eq	1	8				
+c61-mutable-exists	1	1				
+c61-mutable-hash	1	7				
+c61-mutable-init	3	0				
+c61-mutable-kind	1	2				
+c61-mutable-object	1	8				
+c61-mutable-text	1	1				
+c61-narrow	12	0				
+c61-order	2	0				
+c61-parse-body	5	0			s7f1be02ee454	
+c61-parse-error	5	0			s7f1be02ee454	
+c61-parse-int	5	0				
+c61-prepare	7	0				
+c61-prepared	6	0				
+c61-query-stats	2	0				
+c61-range-doc	12	0				s7f1be02ee454
+c61-range-double	2	0	s7f1be02ee454			
+c61-range-float	2	0	s7f1be02ee454			
+c61-range-int	2	0				
+c61-range-long	2	0				
+c61-range-values	11	0				
+c61-sort	3	0				
+c61-source-eq	4	0		s7f1be02ee454		
+c61-source-id	2	0				
+c61-source-queries	3	0				
+c61-stats	3	0				
+c61-str-fill	5	0				
+c61-str-get	18	0				
+c61-str-object	4	0				
+c61-str-range	2	0			s7f1be02ee454	
+c61-terms-fill	5	0				
+c61-terms-lookup	9	0				
+c61-terms-open	6	0				
+c61-terms-ord	8	0				
+c61-terms-range	3	0				
+c61-terms-text	2	0				
+c61-text-null	7	0				
+c61-top	4	0				
+c61-top-df	2	0				
+c61-top-live	2	0				
+c61-top-max	2	0				
+c61-unprepared	2	0				
+c61-unsupported	8	0				
+c61-values	2	0				
+c61-vector-text	6	0				
+c61-visitor	1	0				
+c61-weight	2	0				
 cache37-bits	5	4				
 cache37-charge	10	0				
 cache37-collect	10	0				
@@ -3330,7 +3545,7 @@ coll38-multi-send	9	0
 coll38-multi-wrap	9	0				
 coll38-order	2	0				
 coll38-parallel	8	0			sa2cc9f363e63,se9c308270c07	
-coll38-point-rewrite	11	0			sc16ce360c909	
+coll38-point-rewrite	11	0			s7f1be02ee454,sc16ce360c909	
 coll38-point-sort	5	0				
 coll38-positional	7	1			se9c308270c07	
 coll38-positive	10	0				
@@ -3347,7 +3562,7 @@ coll38-single-field	12	0			sb7066a0870c8
 coll38-slice-count	7	0			sa2cc9f363e63,se9c308270c07	
 coll38-split-api	2	0				
 coll38-split-count	9	0				
-coll38-split-exceptions	8	0			sc16ce360c909	
+coll38-split-exceptions	8	0			s7f1be02ee454,sc16ce360c909	
 coll38-split-or	5	0				
 coll38-stats-source	6	0				
 coll38-term-page	7	0			sa2cc9f363e63,se9c308270c07	
@@ -3719,7 +3934,7 @@ d47-73929	7	0				s1158202d81fe,s126077babb20,s3222c0bfe9c6,s63de9f4ce7e4,saf9e86
 d47-73932	3	0			s41a91cac0b6c,sabd87be67a38,sc10a192e9deb,sf8a90cf03e9a	s1158202d81fe,s126077babb20
 d47-73934	6	0				s1158202d81fe,s126077babb20,s3222c0bfe9c6,saf9e86c5e6bf,sb1abc30db0e7,sd0800b583327,sd9535bb3c4e0
 d47-73938	12	0			sa2cc9f363e63	s0832f538a200,s1158202d81fe,s126077babb20,s3222c0bfe9c6,s34255091453c,sd5b2f16ef01a
-d47-73948	2	0				s12f08b58fc59,sd5054e900c34
+d47-73948	2	0			s7f1be02ee454	s12f08b58fc59,sd5054e900c34
 d47-73949	1	0			sa2cc9f363e63	s0832f538a200,s3811f5cb9372,s5fd602aa5eab,s8c3ac38617f5,sd5b2f16ef01a,sf1e9b6a91e56,sf8a90cf03e9a
 d47-73950	3	0			sa2cc9f363e63	s0832f538a200,s21030647aca4,s5fd602aa5eab,s8c3ac38617f5,sd5b2f16ef01a,sf1e9b6a91e56
 d47-73952	14	0			s1a00600cf295	s12f08b58fc59,s63de9f4ce7e4,saf9e86c5e6bf,sdf469efa06d6
@@ -3933,6 +4148,47 @@ d59-scratch	5	0
 d59-search	3	0				
 d59-terms	3	0				
 d59-unordered	11	0				
+d61-all	11	0				
+d61-allbatch	3	0				
+d61-batch	3	0				
+d61-boost	6	0		s26b114aa83f5		
+d61-boostsource	14	0				
+d61-cell	6	0				
+d61-compare	14	0				
+d61-default	6	0				
+d61-double	6	0				
+d61-dsource	17	0				
+d61-exec-min	12	0				
+d61-exec-range	18	0				
+d61-explain	9	0				
+d61-filter	4	0				sc16ce360c909
+d61-func	8	0				
+d61-function	3	0				
+d61-leaf	4	0				
+d61-live	3	0				
+d61-long	17	0				
+d61-match	7	0		sc16ce360c909		
+d61-min	1	0				s26b114aa83f5
+d61-mode	6	0				
+d61-mulsource	14	0				
+d61-multiply	6	0				
+d61-predbatch	2	0				sc16ce360c909
+d61-predicate	12	0				sc16ce360c909
+d61-prep	9	0				
+d61-qbind	7	0				
+d61-queryboost	6	0				
+d61-qvals	12	0				
+d61-qvs	6	0				
+d61-range	13	0		s7f1be02ee454		
+d61-rangebatch	9	0				
+d61-rbind	7	0		s7f1be02ee454		
+d61-reverse	18	0				
+d61-scorable	8	0				
+d61-score	10	0		s26b114aa83f5		
+d61-sort	10	0				
+d61-tests	4	0				
+d61-values	19	0		s7f1be02ee454		
+d61-wrapper	13	0				
 da37-heap	10	0				
 da37-layout	1	0			sd18814a0f628	
 da37-sub	10	0				
@@ -4285,9 +4541,9 @@ entry38-clause-scores	7	0			s1e0e62317165,sb1548788f6eb,sd5b2f16ef01a
 entry38-collect	6	0		sa2cc9f363e63		se9c308270c07
 entry38-complete	2	1			sa2cc9f363e63	
 entry38-construct	11	2			s36f64304df1a,s947df627149e	
-entry38-count	12	0				
+entry38-count	12	0				s7f1be02ee454
 entry38-count-fast	8	0				
-entry38-count-rewrite	5	0				
+entry38-count-rewrite	5	0			s7f1be02ee454	
 entry38-count-segment	14	0				
 entry38-cutoff-union	7	0			s8c3ac38617f5,sb723593ccf63,scf806b4c46cb	
 entry38-direct-context	1	0			sa2cc9f363e63	
@@ -4305,7 +4561,7 @@ entry38-live-values	17	0
 entry38-manager	7	0		se9c308270c07	sa2cc9f363e63	
 entry38-match-all	3	0				
 entry38-node-error	1	0				
-entry38-prepare	6	0				
+entry38-prepare	6	0			s7f1be02ee454	
 entry38-range-ids	6	0			s2d86234891e2	
 entry38-ref-hooks	10	0				
 entry38-ref-life	16	0				
@@ -4319,9 +4575,9 @@ entry38-reopen-worker	7	0
 entry38-rescore-docs	2	0				
 entry38-rescore-rewrite	3	0				
 entry38-resolve-ids	7	0			s1e0e62317165,sb1548788f6eb,sd5b2f16ef01a	
-entry38-rewrite	7	0		sc16ce360c909		
+entry38-rewrite	7	0		sc16ce360c909	s7f1be02ee454	
 entry38-rewrite-checks	5	0				
-entry38-score-page	5	0				sc16ce360c909
+entry38-score-page	5	0				s7f1be02ee454,sc16ce360c909
 entry38-score-stats	3	0				
 entry38-scorer-switch	1	0				
 entry38-scoring-probes	6	0				
@@ -7421,8 +7677,8 @@ query38-analysis-phrase	2	3
 query38-analysis-route	2	2				
 query38-automaton	5	0				
 query38-blended	11	0				
-query38-boolean	6	0		sc16ce360c909		
-query38-boost-sum	4	0		sc16ce360c909		
+query38-boolean	6	0		s7f1be02ee454,sc16ce360c909		
+query38-boost-sum	4	0		s7f1be02ee454,sc16ce360c909		
 query38-builder	13	0				
 query38-builder-tests	5	0				
 query38-child-links	6	0				
@@ -7444,7 +7700,7 @@ query38-matcher-fuzzy	6	0
 query38-matcher-ownership	8	0				
 query38-matcher-set	3	0				
 query38-matchers	6	2				
-query38-membership	7	0			sc16ce360c909	
+query38-membership	7	0			s7f1be02ee454,sc16ce360c909	
 query38-mlt-heap	10	9			s652de73c7dae,sb7066a0870c8,sb873c3f21af2,sd18814a0f628,se7805cf2f279	
 query38-mlt-highlight	4	0			se7805cf2f279	
 query38-mlt-tests	8	0				
@@ -7465,11 +7721,11 @@ query38-set	5	0
 query38-source	6	0				
 query38-source-glue	2	0				
 query38-span	6	0				
-query38-structural	8	0			sc16ce360c909	
+query38-structural	8	0			s7f1be02ee454,sc16ce360c909	
 query38-substring	6	0				
 query38-synonyms	7	0				
 query38-term	5	0				
-query38-unscored	2	0				
+query38-unscored	2	0			s7f1be02ee454	
 query38-visit-automata	5	1				
 query38-visit-interface	17	0				s7cff23cd574a
 query38-visit-patterns	6	0				
@@ -8787,7 +9043,7 @@ util38-leaf-search	3	0			sa2cc9f363e63
 util38-leaf-slices	5	0			sa2cc9f363e63,se9c308270c07	
 util38-leaf-translation	14	0			sa2cc9f363e63	
 util38-match-columns	4	3				
-util38-match-context	4	0			sa2cc9f363e63,sc16ce360c909	
+util38-match-context	4	0			s7f1be02ee454,sa2cc9f363e63,sc16ce360c909	
 util38-match-docs	5	0			sa2cc9f363e63,sd5b2f16ef01a	
 util38-match-mark	11	2				
 util38-match-scored	8	0			sa2cc9f363e63,sd5b2f16ef01a	
@@ -8801,7 +9057,7 @@ util38-rescore-query	12	0
 util38-rescore-search	4	0				
 util38-rescore-sort	14	0				
 util38-rescore-values	7	0				
-util38-rescore-walk	10	0			sc16ce360c909	s12f08b58fc59,sdf469efa06d6
+util38-rescore-walk	10	0			s7f1be02ee454,sc16ce360c909	s12f08b58fc59,sdf469efa06d6
 util38-rescore-window	4	0				
 util38-rescore-winners	9	0				
 util38-roaring-build	5	5				

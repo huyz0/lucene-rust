@@ -841,6 +841,60 @@ a60-unordered-queue	81462-81464	33780-33782	Minimum position queue and tie order
 a60-unordered-window	81465-81468	33784-33785,33787	Maintain window and test slop on each document.
 a60-unscored	81552	33677,33742	Skip payload scoring and field mask in unscored weight.
 a60-weight-terms	81549	33801,33896,33938,33959,33985,34025,34040	Weighted term extraction.
+a61-byte-field	76903-76905	32402-32403,32410	Byte vector field source.
+a61-byte-vector	76538-76543	32437-32441,32444	Constant byte vector and text.
+a61-compare	76790-76796	32426-32432,32435-32436	Named comparison callback, paired availability and child sources.
+a61-component-values	76922-76924	32906-32922,32924	Vector values and fill_each! at vectors.rs:446-468 covering specialized and general Java getters.
+a61-components	76919-76921,76925	32902-32903,32905,32923	Component list, child references and name.
+a61-conditional	76797-76803	32597-32612,32615	Conditional delegation via if_get! at functions.rs:1337-1362 and float filler.
+a61-constant-api	76485-76490	32453-32458	Numeric conversion contract.
+a61-constant-double	76508-76518	32517-32526	Double constant leaf, conversions and formatting.
+a61-constant-float	76491-76501	32459-32468	Float constant leaf, conversions and formatting.
+a61-default	76731-76736	32477,32479-32491	Default source selection and def_get! typed delegation at functions.rs:549-571.
+a61-default-meta	76737-76738	32703,32714	Default source description and child references.
+a61-dimension	76918,76926	32717,32904	Multi-value dimension contract.
+a61-divide	76699	32495	Division.
+a61-double-access	76519-76524	32529-32534	Direct constant conversions.
+a61-dual	76697-76698	32493,32544-32546,32759	Typed binary operation and constructor.
+a61-dual-values	76701-76706	32547-32552	Two operands, existence, value, text and children.
+a61-encoding	76889,76891	32890	Validate field encoding and render type.
+a61-exists	76681-76682	32704-32707	All or any source availability.
+a61-extrema	76717-76720	32673-32674,32677-32678	Multi-source extrema and existence.
+a61-float-access	76502-76507	32471-32476	Direct constant conversions.
+a61-float-field	76900-76902	32582-32583,32590	Float vector field source.
+a61-float-vector	76532-76537	32445-32449,32452	Constant float vector and text.
+a61-linear	76741-76742,76745-76749	32632-32638	Scalar linear transform and leaf setup.
+a61-linear-batch	76743-76744	32635	Batch transform and widened output.
+a61-literal	76525-76531	32641-32647	String and byte literal.
+a61-minmax	76679-76680	32673,32677	Java float extrema handling.
+a61-multi-access	76729-76730,76739-76740	32478,32701-32702	MultiFunction contract and def name and operands.
+a61-multi-batch	76709-76711	32691,32695	Additional vectorized interface, widening chunks and component fold.
+a61-multi-bool	76784-76789	32679-32685,32688	Multi-operand boolean callback and value source.
+a61-multi-leaf	76721,76724-76728	32693-32698	Multi-float leaf values, rendering and children.
+a61-multi-leaf-batch	76722-76723	32695	Batched multi-float leaf output.
+a61-multi-op	76707-76708,76712	32689-32692	Shared multi-float operation and default availability.
+a61-multi-render	76683-76684	32708,32713	Multi-source value strings and descriptions.
+a61-multi-values	76685-76686	32709,32714	Leaf value materialization and child reference enumeration.
+a61-power	76700	32761	Exponentiation.
+a61-product	76715	32764	Scalar product.
+a61-product-batch	76716	32764	Batched product.
+a61-range	76759-76766	32781-32787	Range remap with optional fallback and source weight preparation.
+a61-reciprocal	76750-76751,76754-76758	32790-32796	Scalar reciprocal and leaf setup.
+a61-reciprocal-batch	76752-76753	32792	Batch transform and widened output.
+a61-scale-init	76767,76775-76777	32799-32800	Scale source configuration and weight setup at ScaleFloatFunction:148-151.
+a61-scale-plan	76768-76770	32802	Lazy synchronized extrema scan across leaves vs ScaleFloatFunction:61-100.
+a61-scale-values	76771-76774	32802-32805	Source availability, scaled value and rendering.
+a61-similarity	76906-76909	32411-32412,32591-32592,32891,32898	Typed similarity operation and dimension validation.
+a61-similarity-name	76890	32901	Similarity function name for description.
+a61-similarity-values	76910-76917	32892-32897,32901	Similarity leaf values, paired existence and text.
+a61-simple	76689-76694	32819-32823,32826,32829	Single float callback, values and description.
+a61-simple-bool	76778-76783	32809-32815,32818	Unary boolean callback and value source.
+a61-single	76687-76688,76695-76696	32824-32826	Single function source and name access.
+a61-sum	76713	32841	Scalar sum.
+a61-sum-batch	76714	32841	Batched sum.
+a61-vector-doc	76892-76895	32405,32407,32585,32587,32887,32889	Ordered document availability by ordinal cursor.
+a61-vector-open	76899	32403,32583,32886	Open typed vector field or empty source.
+a61-vector-values	76896-76898	32404,32406,32584,32586,32888	Retrieve vector or missing and render per document.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -1731,6 +1785,68 @@ b59-unsupported	77364	32978,33457,33504	Unsupported query error mapping for comp
 b59-weight	77484	20663-20664,33206-33207	Gather per-document data, return field supplier and attach interval query.
 b59-wrap-doc	77392-77395	33188-33191	Single-document interval wrapper ID, advances and cost.
 b59-wrap-interval	77396-77402	33181-33187	Wrap matches into intervals with position and exhaustion state.
+b61-binary	76653-76659,76662-76663	32310,32327,32413-32419,32423-32425	Binary and sorted data selection, presence, text and object retrieval.
+b61-column	76546-76548	32541,32579,32623,32662	Shared numeric column opening with direct and iterator paths.
+b61-const-double	76826-76832	32510-32516	Double constant conversions and descriptions.
+b61-const-int	76818-76825	32503-32509	Integer constant, typed views and descriptions.
+b61-describe	76833	32498	Field and original term display.
+b61-dictionary	76568-76571	21458-21461,21470-21473,21482-21485,21494-21497	Selected ordinal and dictionary forwarding.
+b61-docfreq	76834-76839	32496-32500,32595	Shared document frequency and maximum document state, docfreq constant.
+b61-double	76627-76630,76632-76633	32535-32536,32538-32540	Double source, raw bit decoding and presence.
+b61-double-sort	76634	32537	Native double sorting.
+b61-enum	76645-76648,76650-76651	32559-32563	Enum field source and integer or text retrieval.
+b61-enum-name	76642-76644	32555-32558	Enum labels and numeric fallback parsing.
+b61-enum-range	76649	32564-32565	Translate enum bounds to integer matcher.
+b61-field	76544,76584,76590,76603,76609,76620,76626,76635,76641,76652,76664,76670,76677	32569	Field name contract and concrete field accessors.
+b61-fill	76660-76661	32420-32422	Reusable binary value filler.
+b61-float	76610-76611,76614-76615,76617-76618	32573-32574,32576-32578	Float source, raw bit decoding and presence.
+b61-float-batch	76612-76613	32355,32577	Batch float and widened double reads.
+b61-float-sort	76619	32575	Native float sorting.
+b61-frequency	76848-76853	32498,32864-32866,32877	Per-document term frequency integer source.
+b61-idf	76840-76844	32498,32500,32593-32595	IDF source, weight preparation and similarity calculation.
+b61-int	76573-76575,76578,76581-76582	32616-32617,32619-32620,32622	Integer source and scalar value view.
+b61-int-batch	76576-76577	32365,32372-32373,32620,32622	Batched conversion and native range filtering vs scalar integer getters.
+b61-int-sort	76583	32618	Native integer sorting.
+b61-join	76671-76676	32626-32629	Join doc frequency source, precomputed cross-leaf map vs Java per-key lookup.
+b61-long	76592-76593,76595-76598,76600-76601	32650-32651,32653-32654,32656-32660	Long source, presence, object and text conversion.
+b61-long-batch	76594	32380,32657	Batched conversion to float from long values.
+b61-long-sort	76602	32655	Native long sorting.
+b61-max-doc	76878-76882	32665-32668	Maximum document count including deletions.
+b61-multi-double	76636-76640	32718-32722	Double selector, missing sort value and source.
+b61-multi-float	76621-76625	32725-32729	Float selector, missing sort value and source.
+b61-multi-int	76585-76589	32732-32736	Integer selector, missing sort value and source.
+b61-multi-long	76604-76608	32739-32743	Long selector, missing sort value and source.
+b61-multi-sort	76591	32720,32727,32734,32741	Shared sorted numeric field construction.
+b61-norm	76883-76888	32746-32751	Norm access through TFIDF scorer.
+b61-num-docs	76873-76877	32754-32756	Live document count prepared as constant.
+b61-postings	76845-76847	32852-32854,32863,32866-32868,32877	Shared frequency cursor reset, seek and absent terms.
+b61-reader	76176-76180,76185	32208-32213,32216-32217	Configure reader statistic callback, rewrite to non-cacheable double constant.
+b61-reader-count	76186-76189	32171-32174	Reader doc frequency, max, live and deleted counts.
+b61-reader-freq	76205-76211	32194-32199,32201,32204	Leaf term postings as double values with exact positioning.
+b61-reader-long	76198-76203	32185-32188,32192-32193	Long constant cursor and cache policy.
+b61-reader-sum	76193-76197,76204	32175-32178,32181-32184	Field total frequency long source and rewrite.
+b61-reader-total	76190-76192	32205-32207	Reader term and field frequency or document count.
+b61-reader-value	76181-76184	32218-32221,32225-32226	Double constant values, description and cache flags.
+b61-rewrite-error	76175	32177,32210	Error before reader rewrite.
+b61-scalar	76549,76551	32539-32540,32577-32578,32620,32622,32657-32658	Ordered access and missing values shared by numeric types.
+b61-scale	76579-76580,76599,76616,76631	32332,32365,32380,32539,32577,32620,32657,32801	Batch present numeric values as floats for scale extrema scan.
+b61-select-doc	76554-76558	21410-21414,21417,21419-21422	Numeric selector iterator state, cost and exact positioning.
+b61-select-ord	76562	21462,21474,21486,21498	Minimum, maximum and middle ordinal selection.
+b61-select-setup	76560	21406,21409,21416,32722,32729,32736,32743	Bind sorted numeric DV for multivalued fields.
+b61-select-value	76553,76559	21407-21408,21413,21415,21418,21423	Numeric min and max selection and sortable float conversion.
+b61-selector-name	76552	32721,32728,32735,32742	Numeric selector spelling for descriptions.
+b61-selector-test	76678	21406,21450	Selector iterator delegation fixture.
+b61-set	76665-76669	32830-32836	Sorted-set selector construction, sort and term value view.
+b61-set-doc	76563-76567	21452-21456,21464-21468,21476-21480,21488-21492	Sorted-set selector iterator and exact positioning.
+b61-set-name	76561	32836	Sorted-set selector spelling.
+b61-set-setup	76572	21450-21451,21463,21475,21487,32833	Construct selected sorted DV view.
+b61-sum-total	76868-76872	32842-32847	Aggregate field total frequency over leaves.
+b61-term-text	76174	17924-17925,17931,32171,32201,32205	Term descriptions using field and decoded bytes.
+b61-tf	76854-76859	32498,32850-32852,32863	Similarity-adjusted float term frequency.
+b61-tfidf	76816-76817	32595-32596,32750,32852	Resolve field TFIDF similarity or reject unsupported configuration.
+b61-total	76863-76867	32878-32883	Term total frequency summed over leaves.
+b61-weighted-long	76860-76862	32845,32847,32881,32883	Prepared context lookup and constant long result.
+b61-window	76545,76550	32577-32578,32620,32622,32657-32658	Dense-window heuristic and batched numeric retrieval vs scalar reads.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -3160,6 +3276,105 @@ c60-string	81607	33651-33656	Decoded string ordering.
 c60-submatches	75487-75488	34055,34063	Submatch iterator and parent query.
 c60-term-match	75489-75495	34056-34060,34062	Inner occurrence cursor, positions, offsets and term query.
 c60-unordered	75433-75434	33782-33785,33791,34011	Two-clause unordered near shortcut with heap ties.
+c61-avg	76309-76310,76320-76321	32772	Reader average field lengths and segment norms for query-backed sources.
+c61-batch	76275-76276	32134,32137	Batch scalar fallback.
+c61-batch-range	76277-76278	32165-32169	Batch range fallback.
+c61-bool-fill	76138-76139	32307-32309	Boolean filler.
+c61-bool-get	76125-76126,76128-76134	32296-32304	Boolean getter and conversions.
+c61-bool-object	76136-76137	32305-32306	Boolean object and text.
+c61-bool-range	76140	32165	Inherited float range for boolean values.
+c61-boxed	76226	25852,32143	Display boxed function values.
+c61-bytes	76054,76065,76083,76100,76118,76135,76152	32142	Typed bytes via optional text.
+c61-cache	76324	32054,32109	Delegate cacheability to values source.
+c61-children	76303-76304	32766,32772,32806	Discover child sources and nested queries.
+c61-context	76294-76297	32232-32233,32500,32772	Create and populate per-search source context.
+c61-context-debug	76292		Context diagnostics.
+c61-cost	76071,76089,76107,76124,76141,76158	32147	Typed cost defaults.
+c61-default-arrays	76266-76272	32154-32160	Multi-valued array getters.
+c61-default-cost	76262	32147	Value lookup cost.
+c61-default-explain	76273	32161	Per-document explanation.
+c61-default-fill	76264-76265	32149-32153	Default float filler.
+c61-default-object	76257-76259	32142-32144	Bytes, boxed result and existence.
+c61-default-ord	76260-76261	32145-32146	Ordinal access and count.
+c61-default-range	76274	32165	Default range matcher.
+c61-default-scalars	76247-76254	32132-32139	Scalar getter defaults.
+c61-default-text	76263	32148	Document rendering.
+c61-default-vectors	76255-76256	32140-32141	Vector getter defaults.
+c61-description	76301,76306	32230-32231	Source description and display.
+c61-discover	76317-76318	32050,32070,32086,32096	Discover functions in Boolean and nested clauses.
+c61-double-fill	76121-76122	32345-32347	Double filler.
+c61-double-format	76216-76217	32337	Double and shared floating point formatting.
+c61-double-get	76108-76109,76111-76117	32329-32337	Double getter and conversions.
+c61-double-object	76119-76120	32338-32339	Double object and text.
+c61-double-range	76123	32340-32344	Double range.
+c61-exists	76057,76075,76092,76110,76127,76144	32144	Typed presence defaults.
+c61-fields	76323	32772	Scored query fields for norms.
+c61-float-fill	76068-76069	32359-32361	Float filler.
+c61-float-format	76214-76215	32356	Float string rendering including subnormals.
+c61-float-get	76055-76056,76058-76064	32348-32356	Float getter, description and conversions.
+c61-float-object	76066-76067	32357-32358	Float object and text.
+c61-float-range	76070	32165	Float range.
+c61-fp-order	76234-76237	25865,25871	Floating point comparison including signed zero and NaN.
+c61-int-fill	76086-76087	32374-32376	Int filler.
+c61-int-get	76073-76074,76076-76082	32139,32362-32369	Int getter and conversions.
+c61-int-object	76084-76085	32370-32371	Int object and text.
+c61-int-range	76088	32372-32373	Int range.
+c61-leaf	76279-76283,76285	32227,32327	Leaf context adapter, reader and maxDoc access.
+c61-leaf-sim	76284	32852	Searcher similarity in leaf context.
+c61-long-fill	76104-76105	32391-32393	Long filler.
+c61-long-get	76090-76091,76093-76099	32377-32385	Long getter and conversions.
+c61-long-object	76101-76102	32386-32387	Long object and text.
+c61-long-range	76103,76106	32388-32390	External long parsing and range.
+c61-min-score	76319		Detect minimum-score function wrappers.
+c61-mutable-compare	76231-76232	25846,25857,25865,25871,25877,25883,25889	Same-type comparison.
+c61-mutable-copy	76230	25844,25855,25860,25863,25869,25875,25881,25887	Duplicate mutable values.
+c61-mutable-eq	76238	25845,25850,25856,25864,25870,25876,25882,25888	Mutable equality and explicit signed-zero policy.
+c61-mutable-exists	76228	25848	Existence flag.
+c61-mutable-hash	76239	25851,25858,25866,25872,25878,25884,25890	Variant-specific hashing.
+c61-mutable-init	76227	32151-32152	Default float filler storage.
+c61-mutable-kind	76233	25849-25850	Distinguish variants by kind.
+c61-mutable-object	76229	25847,25853,25859,25861,25867,25873,25879,25885	Box mutable variants.
+c61-mutable-text	76240	25852	Missing and present value rendering.
+c61-narrow	76050-76053	32330-32331,32349-32350,32363-32364,32378-32379	Narrow numeric conversions.
+c61-order	76212	32312	Forward-only document checks.
+c61-parse-body	76219-76221	32165,32340	Floating bounds parsing.
+c61-parse-error	76218	32165,32340,32372,32389	Numeric parse failure.
+c61-parse-int	76222-76223	32372,32388-32389	Integer and long bounds parsing.
+c61-prepare	76322	32050,32059,32087,32096,32232-32233	Prepare contexts and rewrite double sources once per search.
+c61-prepared	76314-76315	32050,32059,32087,32096	Lookup prepared weights and rewritten sources.
+c61-query-stats	76308	32772	Global scoring stats for nested queries.
+c61-range-doc	76246	32166-32169,32322,32341-32344,32373,32390	Per-document existence and range dispatch.
+c61-range-double	76242	32340	Double bounds.
+c61-range-float	76241	32165	Float bounds.
+c61-range-int	76243	32372	Int bounds.
+c61-range-long	76244	32389	Long bounds.
+c61-range-values	76245	32166-32169,32341-32344,32373,32390	Numeric comparisons over supplied scalar values.
+c61-sort	76305	32272,32537	Hook for field-native sorting.
+c61-source-eq	76307	32072,32083,32228	Identity or description equality for function queries.
+c61-source-id	76293	32233	Pointer keys for identity map.
+c61-source-queries	76316	32766,32772	Embedded queries for preparation.
+c61-stats	76311-76313		Prepared state diagnostics, equality and emptiness.
+c61-str-fill	76155-76156	32399-32401	String filler.
+c61-str-get	76142-76143,76145-76151	32132-32137,32394-32395,32397	String getter, unsupported numerics and presence as boolean.
+c61-str-object	76153-76154	32396,32398	String object and text.
+c61-str-range	76157	32165	Inherited float range on string base.
+c61-terms-fill	76172-76173	32324-32326	Mutable bytes filler.
+c61-terms-lookup	76162,76166-76169	32317-32320	Lookup and expose term bytes, text, boolean and object.
+c61-terms-open	76159-76160	32310-32311,32327-32328	Construct and open sorted term values.
+c61-terms-ord	76161,76163-76165	32312,32314-32316	Doc ordinal, presence and count.
+c61-terms-range	76170	32321-32322	Sorted ordinal bounds.
+c61-terms-text	76171	32323	Sorted term document display.
+c61-text-null	76072	32306,32339,32358,32371,32387,32398	Optional document text.
+c61-top	76286-76288	32233,32801	Searcher and top-level leaf adapter for shared calculations.
+c61-top-df	76291	32499	Corpus document frequency.
+c61-top-live	76290	32756	Live document count.
+c61-top-max	76289	32668	Index maxDoc.
+c61-unprepared	76298	32232	Missing weight diagnostics.
+c61-unsupported	76213	32132-32138	Unsupported getter errors.
+c61-values	76299	32227	Value source leaf lookup.
+c61-vector-text	76224-76225	32440,32444,32448,32452	Vector array display.
+c61-visitor	76300	32801	Visit existing floats for scale scan.
+c61-weight	76302	32232,32806	Child weight preparation.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -3933,6 +4148,47 @@ d59-scratch	78744-78746	33770,33780	Temporary span cursor storage.
 d59-search	81363	34042-34043	Unscored single segment collection.
 d59-terms	81356	34022,34064	Extract leaf term keys.
 d59-unordered	78749-78750	33781-33792	Minimum window and two-clause shortcut.
+d61-all	74728-74733	32064-32068	All-doc cursor and score bound.
+d61-allbatch	74734-74735	32067	Batch function values and scores.
+d61-batch	74779-74780	32106	Batch score replacement and preference.
+d61-boost	76345-76346	32094-32095,32110,32121	Multiplicative and query boost constructors.
+d61-boostsource	76369-76376	32122,32125-32126,32129-32131	Query boost source context and explanation.
+d61-cell	74765-74768	32105-32106	Score cell bridge to DoubleValues including batch mode.
+d61-compare	76419-76422	32276-32285	Leaf values and ordering vs comparator slots.
+d61-default	76349-76352	32111,32122	Missing-value fallback including batched fill.
+d61-double	76383-76386	32251-32252	Wrapped double cursor with batch extension.
+d61-dsource	76388-76396	32248-32250,32253-32256,32259	Double source construction, cache, rewrite, child queries and explanation.
+d61-exec-min	74784-74795		OpenSearch minimum score scorer, confirmation and batch fallback.
+d61-exec-range	74737-74745	32287-32295	Range iterator, second phase and score.
+d61-explain	74796-74800	32062,32069,32088,32104	Explain function, range, boost and score replacement with illegal score handling.
+d61-filter	74763-74764	32050-32051	Bind function filter iterator to leaf.
+d61-func	76325-76328	32057-32058,32071-32072	Function query creation, display and value source identity.
+d61-function	74736	32060,32070	FunctionQuery leaf construction.
+d61-leaf	76382,76387	32233,32250	Prepare reader and leaf contexts for wrapped sources.
+d61-live	74727	32064-32065	Live run helper for batch scoring.
+d61-long	76397-76404	32237-32243,32246-32247	Long wrapper values and metadata.
+d61-match	76337-76340	32046-32048,32055	Predicate constructors, match cost and identity.
+d61-min	76342		OpenSearch minimum score setting.
+d61-mode	74781-74783	32096,32102,32105	Inner score mode, value preparation and optional minimum wrapper.
+d61-mulsource	76357-76364	32111,32114-32115,32117,32119-32120	Score requirements, cacheability, rewrite, child queries and explanation.
+d61-multiply	76353-76356	32112-32113	Product evaluation with batch extension.
+d61-predbatch	74758-74759	32052	Batch predicate matching.
+d61-predicate	74752-74757,74760-74762	32051-32053	Document approximation, predicate check, cost and constant score.
+d61-prep	74723-74726	32050,32059,32070,32086-32087,32096	Retrieve global function context, rewritten source and max doc before leaf work.
+d61-qbind	76807-76810	32768-32769,32772-32773	Bind scorer, walk matching floats and expose nested query.
+d61-queryboost	76365-76368	32123-32124	Per-hit query boost and batch fill.
+d61-qvals	76811-76815	32774-32780	Score, existence, object, filler and rendering.
+d61-qvs	76804-76806	32765-32767	Query and default access.
+d61-range	76329-76331	32074-32083	Range bounds, inclusivity, rendering and equality.
+d61-rangebatch	74746-74749	32166-32169,32289	Batched predicate and scoring.
+d61-rbind	74750-74751	32086-32089,32165	Construct range scorer from prepared source.
+d61-reverse	76405-76413	32260-32267,32271	Convert double source to FunctionValues, bind weight and forward query.
+d61-scorable	76377-76381	32234-32236	Score view adapters and cursor.
+d61-score	76341,76343-76344,76347-76348	32091-32093,32099-32100	Score source wrapping and identity.
+d61-sort	76414-76418	32272-32276	Sort field construction, unprepared comparator guard and rewrite.
+d61-tests	74801-74804		Minimum-score fixtures and regressions.
+d61-values	76332-76336	32162-32169,32286-32289,32293,32295	Range and all-doc predicates, costs and score.
+d61-wrapper	74769-74778	32105-32107	Wrapped cursor, two-phase movement, combine score and max bound.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
