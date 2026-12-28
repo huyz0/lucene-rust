@@ -25,7 +25,7 @@ bindings	integration	408	0	0	0	0	0	0	0	0	0
 classification	port	221	0	0	0	12	0	0	0	0	0
 codecs	extension	123	0	0	0	0	123	0	0	0	0
 codecs	harness	1448	0	0	0	0	1448	0	0	0	0
-codecs	port	5030	706	0	2	0	5030	706	0	2	0
+codecs	port	5030	707	0	1	0	5030	707	0	1	0
 compression	harness	63	0	0	0	0	56	0	0	0	0
 compression	integration	39	0	0	0	0	0	0	0	0	0
 compression	port	172	0	0	2	3	129	0	0	0	0
@@ -48,7 +48,7 @@ highlighter	harness	164	0	0	0	0	0	0	0	0	0
 highlighter	port	1561	0	0	0	125	0	0	0	0	0
 index	extension	697	0	0	0	0	367	0	0	0	0
 index	harness	1986	0	0	0	0	1967	0	0	0	0
-index	port	5689	1167	0	346	138	5246	1156	0	298	0
+index	port	5689	1208	0	327	116	5390	1197	0	304	1
 inference	harness	62	0	0	0	0	0	0	0	0	0
 inference	integration	230	0	0	0	0	0	0	0	0	0
 join	harness	55	0	0	0	0	55	0	0	0	0

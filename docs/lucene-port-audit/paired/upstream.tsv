@@ -1689,7 +1689,7 @@ j-flr35-end	15292,15294		unresolved	Java:405,416 closes inner reader and formats
 j-flr35-fields	15239-15242	79687	partial	Java:67–86 FilterFields iteration, terms and size vs filter:leaf terms delegation only. No generic field collection wrapper located.
 j-flr35-prepare	15267		unresolved	Java:242 prepared exact seek. Rust filter:587–589 immediate try_seek_exact has no preparation phase.
 j-flr35-stats	15253,15255		unresolved	Java:158,182 delegates stats text and attributes. Rust filter Terms and TermsEnum expose neither hook here.
-j-flr35-unwrap	15279	79679	partial	Java:316 recursively unwrap filter leaves vs filter:205 immediate delegate accessor. Directory unwrap distinct.
+j-flr35-unwrap	15279	79747-79750	partial	FilterLeafReader:317–318 unwrap returns immediate postings delegate. filter:617–619 public in_ used by cursor:622–633. No generic unwrap method. Recursive leaf unwrap is 15238.
 j-flr35-wrap	15243,15254,15269	79723,79735,79747	partial	Java:106,175,264 constructors vs public boxed delegates at filter:525,573,617. IDs point to first delegated operation.
 j-flush-policy-config	15401,15403	64716	partial	FlushPolicy:61,81 synchronized configuration and assertion logging vs flush_policy constructor without info stream.
 j-flush-ticket-count	14870,14874	63726,63732,63735	partial	DocumentsWriterFlushQueue:80,140 ticket presence/count vs concurrent_writer:2241,2399 ordering counters without equivalent accessor.

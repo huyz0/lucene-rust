@@ -548,3 +548,8 @@ update89	update86	Numeric doc values writer and access
 filter90	primary	Filtered term policy and movement
 open90	open86	Codec and directory filters
 update90	update86	Field updates and docs with field
+leaf91	primary	LeafReader contracts and segment routing
+impact91	primary	Impact levels and buffers
+merge91	merge86	Vector values and ordinals
+update91	update86	Reader lifetime and contexts
+open91	open86	FilterLeafReader

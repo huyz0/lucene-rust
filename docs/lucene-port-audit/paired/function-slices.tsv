@@ -272,7 +272,7 @@ a48-label-wire	0	6
 a48-linked-lookup	0	9				
 a48-linked-new	0	7				
 a48-linked-write	0	8				
-a48-lru-access	0	7				
+a48-lru-access	0	7			s99f48c9a4387	
 a48-lru-cache	0	12				
 a48-lru-limit	0	6				
 a48-lru-state	0	7				
@@ -295,9 +295,9 @@ a48-reader-arrays	0	2
 a48-reader-caches	0	8				
 a48-reader-current	0	2				
 a48-reader-display	0	5				
-a48-reader-meta	0	4				
+a48-reader-meta	0	4		s99f48c9a4387		
 a48-reader-open	0	8				s4ef504307dab
-a48-reader-ord	0	2				s4ef504307dab
+a48-reader-ord	0	2	s99f48c9a4387			s4ef504307dab
 a48-reader-ords	0	4				
 a48-reader-path	0	5				
 a48-reader-paths	0	5				
@@ -892,9 +892,9 @@ a61-simple-bool	14	0
 a61-single	7	0				
 a61-sum	2	0				
 a61-sum-batch	2	0				
-a61-vector-doc	10	0				
+a61-vector-doc	10	0				s4de46d692d98
 a61-vector-open	4	0				
-a61-vector-values	8	0				
+a61-vector-values	8	0				s4de46d692d98
 a62-all	0	2				
 a62-analysis	0	4				
 a62-bool-flatten	0	13				
@@ -1723,27 +1723,27 @@ a71-57281	3	0	s3c59c2daf95c			s33e41a3ca9bc,sde9252893f5b,se35f9f8688b9
 a71-57283	2	0	s1dc751d2ef23,s33e41a3ca9bc			s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
 a71-57284	2	0	s3c59c2daf95c			s1dc751d2ef23,s33e41a3ca9bc,sde9252893f5b,se35f9f8688b9
 a71-57285	2	0	s1dc751d2ef23,s33e41a3ca9bc			s109319db590c,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57286	4	0	s1dc751d2ef23,s33e41a3ca9bc		s0fb1a0c48039	s109319db590c,s2d3059aa1c16,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57287	2	0	s1dc751d2ef23,s33e41a3ca9bc		s0fb1a0c48039	s109319db590c,s2d3059aa1c16,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57288	3	0	s1dc751d2ef23			s0fb1a0c48039,s2d3059aa1c16,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
+a71-57286	4	0	s1dc751d2ef23,s33e41a3ca9bc		s0fb1a0c48039	s109319db590c,s2d3059aa1c16,s3c59c2daf95c,s4de46d692d98,sde9252893f5b,se35f9f8688b9
+a71-57287	2	0	s1dc751d2ef23,s33e41a3ca9bc		s0fb1a0c48039	s109319db590c,s2d3059aa1c16,s3c59c2daf95c,s4de46d692d98,sde9252893f5b,se35f9f8688b9
+a71-57288	3	0	s1dc751d2ef23			s0fb1a0c48039,s2d3059aa1c16,s33e41a3ca9bc,s3c59c2daf95c,s4de46d692d98,sde9252893f5b,se35f9f8688b9
 a71-57289	4	0	s33e41a3ca9bc			s0fb1a0c48039,s1dc751d2ef23,s1e7dcc162e2d,s2d3059aa1c16,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
 a71-57291	4	0			sa38492978199	s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
 a71-57293	4	0		sde9252893f5b,se35f9f8688b9	s0d6fbc5c405e,s1e7dcc162e2d,sacd803c5a696,sb5c05183f310	s33e41a3ca9bc,s3c59c2daf95c
 a71-57295	2	0				s1dc751d2ef23,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
 a71-57297	5	0			sf168894419c3	s1b672446abf1,s1dc751d2ef23,s33e41a3ca9bc,s38afc3a8c380,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57298	6	0	s1dc751d2ef23	s881fef7699d8	s96c8d9655e98	s109319db590c,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57300	5	0		s1e7dcc162e2d	s1c46d43df66e	s109319db590c,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57301	4	0	s1e7dcc162e2d			s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57302	2	6		s1e7dcc162e2d		s109319db590c,s10cd7d591468,s1c46d43df66e,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57303	8	0		s1c46d43df66e,s1e7dcc162e2d		s10cd7d591468,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57304	1	0				s10cd7d591468,s1c46d43df66e,s1e7dcc162e2d,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
-a71-57305	4	1		s1dc751d2ef23,s96c8d9655e98		s0fb1a0c48039,s33e41a3ca9bc,s3c59c2daf95c,sdcb4d323b8f6,sde9252893f5b,se35f9f8688b9
-a71-57307	5	0	s1dc751d2ef23			s33e41a3ca9bc,s3c59c2daf95c,sdcb4d323b8f6,sde9252893f5b,se35f9f8688b9,see4366670ea6
-a71-57308	1	0				s1dc751d2ef23,s33e41a3ca9bc,s3c59c2daf95c,sdcb4d323b8f6,sde9252893f5b,se35f9f8688b9
-a71-57310	3	0			s109319db590c,s1c46d43df66e,s4dc10e6eb984	s1dc751d2ef23,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9,see4366670ea6
+a71-57298	6	0	s1dc751d2ef23	s881fef7699d8	s4de46d692d98,s96c8d9655e98	s109319db590c,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
+a71-57300	5	0		s1e7dcc162e2d,s4de46d692d98	s1c46d43df66e	s109319db590c,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
+a71-57301	4	0	s1e7dcc162e2d		s4de46d692d98	s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
+a71-57302	8	0		s1e7dcc162e2d,s4de46d692d98		s109319db590c,s10cd7d591468,s1c46d43df66e,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
+a71-57303	8	0		s1c46d43df66e,s1e7dcc162e2d,s4de46d692d98		s10cd7d591468,s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
+a71-57304	1	0				s10cd7d591468,s1c46d43df66e,s1e7dcc162e2d,s33e41a3ca9bc,s3c59c2daf95c,s4de46d692d98,sde9252893f5b,se35f9f8688b9
+a71-57305	5	0	s4de46d692d98	s1dc751d2ef23,s96c8d9655e98		s0fb1a0c48039,s33e41a3ca9bc,s3c59c2daf95c,sdcb4d323b8f6,sde9252893f5b,se35f9f8688b9
+a71-57307	5	0	s1dc751d2ef23	s4de46d692d98		s33e41a3ca9bc,s3c59c2daf95c,sdcb4d323b8f6,sde9252893f5b,se35f9f8688b9,see4366670ea6
+a71-57308	1	0				s1dc751d2ef23,s33e41a3ca9bc,s3c59c2daf95c,s4de46d692d98,sdcb4d323b8f6,sde9252893f5b,se35f9f8688b9
+a71-57310	3	0			s109319db590c,s1c46d43df66e,s4dc10e6eb984	s1dc751d2ef23,s33e41a3ca9bc,s3c59c2daf95c,s4de46d692d98,sde9252893f5b,se35f9f8688b9,see4366670ea6
 a71-57311	3	0	s881fef7699d8	s1dc751d2ef23		s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9,see4366670ea6
 a71-57314	1	2				s33e41a3ca9bc,s3c59c2daf95c,s3c5a0c802dcd,sde9252893f5b,se35f9f8688b9,see4366670ea6
-a71-57315	4	1			s4f78bc2b4c3c,sf6256db681f5	s33e41a3ca9bc,s3c59c2daf95c,s3c5a0c802dcd,sde9252893f5b,se35f9f8688b9
+a71-57315	5	0			s4de46d692d98,s4f78bc2b4c3c,sf6256db681f5	s33e41a3ca9bc,s3c59c2daf95c,s3c5a0c802dcd,sde9252893f5b,se35f9f8688b9
 a71-57317	4	0		s3c59c2daf95c,sde9252893f5b		s33e41a3ca9bc,se35f9f8688b9
 a71-57318	5	0	se35f9f8688b9		s0fb1a0c48039,s3a41f876c2f6,s94a5f27c46f2	s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b
 a71-57321	3	0	sde9252893f5b			s33e41a3ca9bc,s3c59c2daf95c,se35f9f8688b9,sf6256db681f5
@@ -1751,7 +1751,7 @@ a71-57322	7	0		sde9252893f5b,se35f9f8688b9	s0fb1a0c48039,s3a41f876c2f6,s94a5f27c
 a71-57324	30	0		s3a41f876c2f6,s94a5f27c46f2,se35f9f8688b9,sf6256db681f5		s0fb1a0c48039,s33e41a3ca9bc,s3c59c2daf95c,s646a534ac0eb,sd8e4085dc70b,sde9252893f5b
 a71-57327	2	0	sde9252893f5b			s33e41a3ca9bc,s3c59c2daf95c,se35f9f8688b9
 a71-57328	2	0	s1e7dcc162e2d,sde9252893f5b,se35f9f8688b9			s33e41a3ca9bc,s3c59c2daf95c
-a71-57329	4	4				s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
+a71-57329	8	0			s4de46d692d98	s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
 a71-57333	4	0		se35f9f8688b9	s0fb1a0c48039,s1dc751d2ef23,s3a41f876c2f6,s94a5f27c46f2	s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b
 a71-57334	3	0	sde9252893f5b			s33e41a3ca9bc,s3c59c2daf95c,se35f9f8688b9
 a71-57335	3	1		sde9252893f5b	se8414c1a729c	s33e41a3ca9bc,s3c59c2daf95c,se35f9f8688b9
@@ -1760,10 +1760,10 @@ a71-57338	4	0				s33e41a3ca9bc,s38afc3a8c380,s3a4064a9a252,s3c59c2daf95c,s60d84c
 a71-57340	3	2		s33e41a3ca9bc,sdcb4d323b8f6	s60d84c52a674	s3c59c2daf95c,sde9252893f5b,se35f9f8688b9,see4366670ea6
 a71-57341	3	1		s1515e23b1c1e,s7d0526480ce2,see4366670ea6	sdb7c57e6b027	s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9
 a71-57342	4	0		s7d0526480ce2,sdb7c57e6b027		s1515e23b1c1e,s33e41a3ca9bc,s3a4064a9a252,s3c59c2daf95c,s60d84c52a674,sdcb4d323b8f6,sde9252893f5b,se35f9f8688b9,see4366670ea6
-a71-57343	2	1		s7d0526480ce2	s1dc751d2ef23	s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9,see4366670ea6
+a71-57343	3	0		s7d0526480ce2	s1dc751d2ef23,s4de46d692d98	s33e41a3ca9bc,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9,see4366670ea6
 a71-57344	2	1		s33e41a3ca9bc,s60d84c52a674		s3c59c2daf95c,sdb7c57e6b027,sde9252893f5b,se35f9f8688b9,see4366670ea6
 a71-57347	3	0		s33e41a3ca9bc,s60d84c52a674,sdcb4d323b8f6		s38afc3a8c380,s3a4064a9a252,s3c59c2daf95c,sdb7c57e6b027,sde9252893f5b,se35f9f8688b9,see4366670ea6
-a71-57349	2	1		s7d0526480ce2	s1dc751d2ef23	s33e41a3ca9bc,s3a4064a9a252,s3c59c2daf95c,s60d84c52a674,sdb7c57e6b027,sde9252893f5b,se35f9f8688b9,see4366670ea6
+a71-57349	3	0		s7d0526480ce2	s1dc751d2ef23,s4de46d692d98	s33e41a3ca9bc,s3a4064a9a252,s3c59c2daf95c,s60d84c52a674,sdb7c57e6b027,sde9252893f5b,se35f9f8688b9,see4366670ea6
 a71-57350	2	0	s60d84c52a674			s33e41a3ca9bc,s3a4064a9a252,s3c59c2daf95c,sdb7c57e6b027,sde9252893f5b,se35f9f8688b9,see4366670ea6
 a71-57351	1	0				s33e41a3ca9bc,s3c59c2daf95c,s560dc44746da,s96c8d9655e98,sde9252893f5b,se35f9f8688b9,see4366670ea6
 a71-57352	5	2		s33e41a3ca9bc,s8af374fa2a33,sdcb4d323b8f6	s0fb1a0c48039,s1515e23b1c1e,s1dc751d2ef23	s109319db590c,s3c59c2daf95c,sde9252893f5b,se35f9f8688b9,see4366670ea6
@@ -1975,7 +1975,7 @@ a74-63321	6	0
 a74-63327	6	0				s7eeba5d9f109
 a74-63333	1	0				
 a74-63334	3	0				
-a74-63407	1	5				
+a74-63407	6	0			sdb9a831cdc03	
 a74-63433	7	0				
 a74-63440	6	0				
 a74-63446	2	0				
@@ -2002,8 +2002,8 @@ a74-63504	4	0
 a74-63508	4	0				
 a74-63513	4	0				
 a74-63516	2	0				
-a74-63518	1	5				
-a74-63519	1	1				
+a74-63518	6	0			sdb9a831cdc03	
+a74-63519	2	0			sdb9a831cdc03	
 a74-63521	2	0				
 a74-63523	4	0				
 a74-63527	1	0				
@@ -2069,7 +2069,7 @@ a74-68801	0	4
 a74-68805	0	3				
 a74-68808	0	1				
 a74-68809	0	1				
-a74-68810	0	9				
+a74-68810	5	4			sdb9a831cdc03	
 a74-68814	2	3			s00ea92264d6e,s15c666ef377f,s57523279c3d9,s58803e53232f,sa4cc3ce1b0aa,sd7ffb66931d3	
 a74-68817	0	3				
 a74-68820	0	4				
@@ -2119,7 +2119,7 @@ a74-69000	0	5
 a74-69005	0	2				
 a74-69007	0	3				
 a74-69010	0	4				
-a74-69014	0	7				
+a74-69014	5	2			sdb9a831cdc03	
 a74-69016	2	2				
 a74-69018	0	7				
 a74-69025	4	5				
@@ -2963,7 +2963,7 @@ a79-60840	0	5
 a79-60845	0	6				
 a79-60851	0	4				
 a79-60910	0	4				
-a79-60914	0	2				
+a79-60914	1	1				
 a79-60915	1	3				
 a79-60918	0	4				
 a79-60922	0	3				
@@ -2991,12 +2991,12 @@ a79-61093	0	4
 a79-61096	0	3				
 a79-61111	0	8				
 a79-61119	0	2				
-a79-61121	0	4				
+a79-61121	2	2				
 a79-61123	0	4				
 a79-61127	0	5				
 a79-61132	0	9				
 a79-61141	0	6				
-a79-61147	0	2				
+a79-61147	1	1				
 a79-61148	0	5				
 a79-61153	2	4			s21030647aca4	
 a79-61157	0	11				
@@ -3712,7 +3712,7 @@ b52-formatter	0	4
 b52-heap	0	13			s652de73c7dae,sb7066a0870c8,sb873c3f21af2,sd18814a0f628	
 b52-highlight	0	10				
 b52-highlighted	0	3				
-b52-idf	0	7				
+b52-idf	2	5			s1ea518ea0dbd,s99f48c9a4387	
 b52-init	0	4				
 b52-leading	0	4				
 b52-leaf	0	9				
@@ -4793,9 +4793,9 @@ b72-85817	0	3
 b72-85820	0	1				
 b72-85821	0	5				
 b72-85826	0	3				
-b72-85829	0	6			s36f64304df1a	
+b72-85829	3	3			s1ea518ea0dbd,s36f64304df1a,s99f48c9a4387	
 b72-85832	0	2				
-b72-85834	0	5			s36f64304df1a	
+b72-85834	2	3			s1ea518ea0dbd,s36f64304df1a,s99f48c9a4387	
 b72-85837	0	2				
 b72-85838	0	1				
 b72-85839	0	3			s27ab02b5ff64,se868d7b3b194,sfd1ae5e33cc4	
@@ -5591,10 +5591,10 @@ b78-72905	5	0
 b78-72910	2	0			s03b63bdf2e73,s63cdc7ca6061	
 b78-72957	3	0			s75c2a3ed8ad5	
 b78-72959	3	0				
-b78-72962	1	1				
+b78-72962	2	0				
 b78-72963	11	0			sd39979f9ba7f	
 b78-72973	6	0			s095d30182189,s63cdc7ca6061,s73b85ed7e687,s93efd53e6d1f,sae8b6dd7c112,se7617f392b08	
-b78-72976	2	1				
+b78-72976	3	0			s1ea518ea0dbd,s99f48c9a4387	
 b78-72978	7	0			s095d30182189,s93efd53e6d1f	
 b78-72981	5	0				
 b78-72985	4	0			s095d30182189,s63cdc7ca6061,s73b85ed7e687,s93efd53e6d1f,sae8b6dd7c112,se7617f392b08	
@@ -5627,7 +5627,7 @@ b78-80548	9	0
 b78-80556	7	0				
 b78-80563	10	0				
 b78-80573	8	0				
-b78-80579	2	7				
+b78-80579	9	0			s1ea518ea0dbd	
 b78-80581	1	0				
 b78-80583	2	0			s63cdc7ca6061,s93efd53e6d1f	
 b78-80584	7	0				
@@ -6476,7 +6476,7 @@ c45-bin-load	4	5
 c45-bin-merge-data	1	4				
 c45-bin-merge-score	4	6				
 c45-bin-meta	4	6				
-c45-bin-ord	2	9				
+c45-bin-ord	8	3			s4de46d692d98	
 c45-bin-query	4	4			s1623bd08c2cb,sfabed4851a08	
 c45-bin-random	3	3				
 c45-bin-record	3	2				
@@ -6484,12 +6484,12 @@ c45-bin-score	2	1
 c45-bin-stride	3	3				
 c45-checks	2	2			sa38492978199	
 c45-count	2	2			sa38492978199	
-c45-doc-ord	2	13			s1e7dcc162e2d	
+c45-doc-ord	13	2			s1e7dcc162e2d,s4de46d692d98	
 c45-files	6	6			s3c59c2daf95c,sa38492978199	
 c45-fixtures	2	0				
 c45-float	1	2		s007d5c4875a7		
 c45-format	5	4			s89b36f1cae39	
-c45-ord-doc	2	3			s1e7dcc162e2d	
+c45-ord-doc	3	2			s1e7dcc162e2d,s4de46d692d98	
 c45-random	2	2				
 c45-search	4	2			s109319db590c,s1b672446abf1,s1c46d43df66e,s33e41a3ca9bc,s4dc10e6eb984	
 c46-adapters	0	6				sc16ce360c909
@@ -8214,7 +8214,7 @@ c72-60899	1	1			s08468348eb73
 c72-60900	0	3				
 c72-60903	0	7				
 c72-60930	0	5				
-c72-60935	0	2				
+c72-60935	1	1				
 c72-60936	0	1				
 c72-60937	2	1				
 c72-60938	0	3				
@@ -8246,7 +8246,7 @@ c72-61106	0	2
 c72-61108	2	2			s4f78bc2b4c3c	
 c72-61224	1	1			s75c2a3ed8ad5	
 c72-61225	0	7				
-c72-61232	0	3				
+c72-61232	1	2			s1ea518ea0dbd	
 c72-61233	1	1				
 c72-61234	2	2				
 c72-61235	1	2				
@@ -8254,7 +8254,7 @@ c72-61236	0	3
 c72-61237	0	2				
 c72-61240	0	3				
 c72-61243	0	1				
-c72-61245	0	2				
+c72-61245	1	1				
 c72-61249	0	3				
 c72-61252	0	3				
 c72-61255	0	3				
@@ -8265,7 +8265,7 @@ c72-61293	0	4
 c72-61297	0	4				
 c72-61301	0	1				
 c72-61302	2	3			s2e417f4e9369,s617ad85d0e6d,sa68292341a9a,seb71de38da43	
-c72-61305	0	7				
+c72-61305	1	6			s1ea518ea0dbd	
 c72-61311	2	1			s3fbef86ff7eb	
 c72-61312	3	1			s26054e8bd165,s7998b6c790f3	
 c72-61313	5	1			s0832f538a200,s3222c0bfe9c6,s5fd602aa5eab,sb7722abe8581,sbd99087777ba,sbe2365e68253,sc7bacf564f25,sd5054e900c34,sf8a90cf03e9a	
@@ -9231,7 +9231,7 @@ c78-54402	5	0			s6d706c1c0d47,sa110633f79f3,sd040e1aaae88,sed574d43a14d
 c78-54405	5	0			sa110633f79f3,sd040e1aaae88,sed574d43a14d	
 c78-54409	5	0				
 c78-54810	12	0			s4c24a9713c1c,sb3d73aa40e52	
-c78-54819	11	0			s4c24a9713c1c	
+c78-54819	11	0			s4c24a9713c1c,s67f5a87cd5d1	
 c78-54828	9	0				
 c78-54837	17	0				
 c78-54854	13	0			s4c24a9713c1c,se53a480bb7f9	
@@ -9493,9 +9493,9 @@ c79-59661	0	6
 c79-59665	0	3				
 c79-59704	0	7				
 c79-59741	0	5				
-c79-59755	0	6				
+c79-59755	0	6			s99f48c9a4387	
 c79-59759	0	5				
-c79-59763	0	4				
+c79-59763	0	4			s99f48c9a4387	
 c79-59792	0	4				
 c79-59795	0	11			s4ef504307dab	
 c79-59800	0	6				
@@ -9812,7 +9812,7 @@ coll38-order	2	0
 coll38-parallel	8	0			sa2cc9f363e63,se9c308270c07	
 coll38-point-rewrite	11	0			s7f1be02ee454,sc16ce360c909	
 coll38-point-sort	5	0				
-coll38-positional	7	1			se9c308270c07	
+coll38-positional	8	0			se9c308270c07	
 coll38-positive	10	0				
 coll38-prepared	8	0			sa2cc9f363e63	
 coll38-pruning	5	0		s8c3ac38617f5,scf806b4c46cb		
@@ -10973,7 +10973,7 @@ d71-77955	2	0				s41e88e5f1379
 d71-77956	3	0				s41e88e5f1379
 d71-77957	1	0				s41e88e5f1379
 d71-77958	7	0				s41e88e5f1379
-d71-77965	3	0				s236d275e39f7,s33e41a3ca9bc,s38afc3a8c380,s41e88e5f1379,s4f78bc2b4c3c,s8af374fa2a33,sab8aab5319b7,sbdc41dd90b18,sc07f3e4c16a6,sca5e7395ecc4,se6e1226bc68b
+d71-77965	3	0				s236d275e39f7,s33e41a3ca9bc,s38afc3a8c380,s41e88e5f1379,s4f78bc2b4c3c,s8af374fa2a33,sab8aab5319b7,sbdc41dd90b18,sc07f3e4c16a6,sca5e7395ecc4,sdb9a831cdc03,se6e1226bc68b
 d71-77968	4	0			s979755006e8f	s41e88e5f1379
 d71-77970	1	0				s41e88e5f1379
 d71-77971	6	0			s979755006e8f	s41e88e5f1379
@@ -12415,12 +12415,12 @@ dp-snapshot-init	4	0	s75fd061ab1c3		s28c4a32369e1
 dp-snapshot-query	6	0	saef4b9f55b29			
 dp-snapshot-release	5	0	saef4b9f55b29			
 dp-snapshot-state	5	0	s75fd061ab1c3		s28c4a32369e1	
-dr-append-live	4	1		s27ab02b5ff64	s2e417f4e9369,s617ad85d0e6d,s6c19b25c40b6,s7fdd8cfd9e5f,sa68292341a9a,sb8c257d4c54f,sc5de9b50cb2d,seb71de38da43	
+dr-append-live	4	1		s27ab02b5ff64	s2e417f4e9369,s617ad85d0e6d,s6c19b25c40b6,s7fdd8cfd9e5f,s99f48c9a4387,sa68292341a9a,sb8c257d4c54f,sc5de9b50cb2d,seb71de38da43	
 dr-attachment	9	0			s03956c9aecaa,s3a3143059028,s3c59c2daf95c,s41e88e5f1379,s50d848fc90ba,s5e0ccee69b6e,s63cdc7ca6061,sa71e1cd3986a,sb1cc5c604b39,sf900c4111def	
 dr-average-length	5	0			s5abcb1c37b1b	
 dr-cache-keys	9	0		s3a3143059028,sa9a68216e9a2		s02b7f4f532d0,s1466990cee49
 dr-children	4	0			s27ab02b5ff64,s36f64304df1a	s02b7f4f532d0,s1466990cee49
-dr-clone	2	1		s03b63bdf2e73	s63cdc7ca6061	s095d30182189,s3a3143059028,s7fdd8cfd9e5f
+dr-clone	3	0		s03b63bdf2e73	s1ea518ea0dbd,s63cdc7ca6061	s095d30182189,s3a3143059028,s7fdd8cfd9e5f
 dr-commit-list	2	0	s5d10349b3636		sca1b792d2963	s6d6f016e57b8
 dr-compound	7	0		s6a289c873a7f,sd6197b7aca58	s03956c9aecaa,s3c59c2daf95c,s41e88e5f1379,s50d848fc90ba,s518ba6118885,s5e0ccee69b6e,s63cdc7ca6061,sa71e1cd3986a,sb1cc5c604b39,sf900c4111def	sceb9236340be
 dr-debug	3	0				
@@ -12428,44 +12428,44 @@ dr-derived-source	3	0
 dr-derived-vectors	10	0				
 dr-dv-suffix	7	0		s89501bd334cb	s04896c51ea37,s1228285ce2e5,s281a5c378aa2,s82e2b586e261,s93efd53e6d1f,sb497ac9692d6,sf7e4aff98879	
 dr-exists	8	0			s6a5e60c44a55,s710400657f4f,s9696cab0a786	
-dr-exists-dv	20	0		s9696cab0a786	s0832f538a200,s0f872b65adc7,s1228285ce2e5,s12e074698da4,s24b8948a1703,s2cbe904511ce,s3222c0bfe9c6,s4864cf387886,s4b9b2f295cd5,s4e873b9afd64,s5fd602aa5eab,s6a5e60c44a55,s710400657f4f,s72806234d328,s80f4f318b7fe,s87e886afd370,s8c2ac561fe76,sb497ac9692d6,sb7722abe8581,sbd99087777ba,sbe2365e68253,sc7bacf564f25,scf1141fdb1fe,sd5054e900c34,sf8a90cf03e9a,sfa74492ed179	
+dr-exists-dv	20	0		s9696cab0a786	s0832f538a200,s0f872b65adc7,s1228285ce2e5,s12e074698da4,s24b8948a1703,s2cbe904511ce,s3222c0bfe9c6,s4864cf387886,s4b9b2f295cd5,s4e873b9afd64,s5fd602aa5eab,s6a5e60c44a55,s710400657f4f,s72806234d328,s80f4f318b7fe,s87e886afd370,s8c2ac561fe76,sb497ac9692d6,sb7722abe8581,sbd99087777ba,sbe2365e68253,sc7bacf564f25,scf1141fdb1fe,sd5054e900c34,sdb9a831cdc03,sf8a90cf03e9a,sfa74492ed179	
 dr-file-names	6	5			s74ac1e622249	s89501bd334cb
 dr-find-commit	5	0		s6d6f016e57b8,s75c2a3ed8ad5,sca1b792d2963		s2773a2e91d0d
 dr-flat-vectors	8	0		s3c59c2daf95c,s41e88e5f1379,sbdc41dd90b18	s0fb1a0c48039,s1dc751d2ef23,s33e41a3ca9bc	s2d3059aa1c16,s5e0ccee69b6e
 dr-hnsw-codes	1	0				
 dr-identity	14	1		sf2afaff68983	s095d30182189,s575b88ce26d0,s63cdc7ca6061,s7e380a9f5739,s90dea4996b10	
-dr-integrity	8	0		s00ea92264d6e,s04896c51ea37,s086ae83d1742,s89501bd334cb,s937871b97984,s9d6a8ec3f268,sa38492978199,sc0ef6eb76a5a,sceb9236340be,scfd0f526f696	s15c666ef377f,safbbabb25731	s2541774bd591,s41e88e5f1379,s936a6b73b8e0,sd040e1aaae88,sdaa09689647c
+dr-integrity	8	0		s00ea92264d6e,s04896c51ea37,s086ae83d1742,s89501bd334cb,s937871b97984,s9d6a8ec3f268,sa38492978199,sc0ef6eb76a5a,sceb9236340be,scfd0f526f696	s15c666ef377f,safbbabb25731,sdb9a831cdc03	s2541774bd591,s41e88e5f1379,s936a6b73b8e0,sd040e1aaae88,sdaa09689647c
 dr-ivf	1	0				
 dr-knn	8	0		s41e88e5f1379,sbdc41dd90b18	s1b672446abf1,s33e41a3ca9bc,s4dc10e6eb984,s89b36f1cae39,sa38492978199,sbbdb29e8e6fa,sc48d1571b1aa	s3c59c2daf95c,sb5c05183f310
-dr-leaf-norms	11	0			s1dae407b7850,s24b8948a1703,s4864cf387886	s2541774bd591
-dr-leaf-stats	4	5			s4c473177ad03	
+dr-leaf-norms	11	0			s1dae407b7850,s24b8948a1703,s4864cf387886,sdb9a831cdc03	s2541774bd591
+dr-leaf-stats	9	0			s4c473177ad03,sdb9a831cdc03	
 dr-lean	4	0			s2e417f4e9369,s617ad85d0e6d,s6c19b25c40b6,sa68292341a9a,sc5de9b50cb2d,seb71de38da43	
-dr-live-count	4	0	s095d30182189		s93efd53e6d1f	s02b7f4f532d0
+dr-live-count	4	0	s095d30182189		s93efd53e6d1f	s02b7f4f532d0,s99f48c9a4387
 dr-live-view	7	0		s02b7f4f532d0,s095d30182189	s63cdc7ca6061,s93efd53e6d1f,s9bfd24a44b35	s3a3143059028
 dr-masked-schema	2	0				
 dr-norm-plans	8	0			s5abcb1c37b1b	s2541774bd591
 dr-open	9	0		s5d10349b3636,s75c2a3ed8ad5,sca1b792d2963	sae2c24e45dbe	s0c82c2021d72,s6d6f016e57b8
-dr-ordering	6	0		s7fdd8cfd9e5f,sb8c257d4c54f	s27ab02b5ff64,s75c2a3ed8ad5	
+dr-ordering	6	0		s7fdd8cfd9e5f,sb8c257d4c54f	s27ab02b5ff64,s75c2a3ed8ad5,s99f48c9a4387	
 dr-ords	3	4			s1552fccb799e,s4e873b9afd64,s9c4adcec72fc	
-dr-parents	5	1			s4864cf387886,s575b88ce26d0,s90dea4996b10	
+dr-parents	6	0			s4864cf387886,s575b88ce26d0,s90dea4996b10,sdb9a831cdc03	
 dr-point-count	3	0			s3fbef86ff7eb	
-dr-point-reader	9	0		s00ea92264d6e,s4864cf387886	s15c666ef377f,s1dae407b7850,s24b8948a1703,sa4cc3ce1b0aa,sc41f342691d7	sc5a1ccaf6c12
-dr-postings	7	0		s4864cf387886	s08462f539467,s113c476ebba6,s2059f9dc5c89,s389e7881dbee,s39ae3131e937,s589aa560d0f3,s713383b10a2a,s8894539812ae,sb383250bea22,sf4f7125b2b0e	sdec6af3c5531
-dr-prefetch	4	0		s05a16db01c1b,s14c0b36d154f,s1b484c501e82,s975a61b3d225	s086ae83d1742,s7998b6c790f3,sa7121bb27211,sd39979f9ba7f	sfd1ae5e33cc4
+dr-point-reader	9	0		s00ea92264d6e,s4864cf387886	s15c666ef377f,s1dae407b7850,s24b8948a1703,sa4cc3ce1b0aa,sc41f342691d7,sdb9a831cdc03	sc5a1ccaf6c12
+dr-postings	7	0		s4864cf387886	s08462f539467,s113c476ebba6,s2059f9dc5c89,s389e7881dbee,s39ae3131e937,s589aa560d0f3,s713383b10a2a,s8894539812ae,sb383250bea22,sdb9a831cdc03,sf4f7125b2b0e	sdec6af3c5531
+dr-prefetch	4	0		s05a16db01c1b,s14c0b36d154f,s1b484c501e82,s975a61b3d225	s086ae83d1742,s7998b6c790f3,sa7121bb27211,sd39979f9ba7f,sdb9a831cdc03	sfd1ae5e33cc4
 dr-query-bind	3	0			s36f64304df1a,s947df627149e,sa2cc9f363e63	
 dr-query-cache	5	0			s3a3143059028	
 dr-refresh	8	0		s5d10349b3636,s6c19b25c40b6		s1466990cee49,s6d6f016e57b8,s75c2a3ed8ad5
 dr-reopen-live	7	0		s03b63bdf2e73,s095d30182189	s63cdc7ca6061,s93efd53e6d1f	s3a3143059028,se7617f392b08
-dr-reuse	9	0		s03b63bdf2e73,s27ab02b5ff64,s63cdc7ca6061,sb8c257d4c54f	s7fdd8cfd9e5f,s947df627149e	s095d30182189,s0c82c2021d72,s1466990cee49,s86634f4e8bd2,s93efd53e6d1f,sae2c24e45dbe,se7617f392b08,sf2afaff68983
+dr-reuse	9	0		s03b63bdf2e73,s27ab02b5ff64,s63cdc7ca6061,sb8c257d4c54f	s7fdd8cfd9e5f,s947df627149e,s99f48c9a4387	s095d30182189,s0c82c2021d72,s1466990cee49,s86634f4e8bd2,s93efd53e6d1f,sae2c24e45dbe,se7617f392b08,sf2afaff68983
 dr-run-ords	1	3			s1552fccb799e,s9c4adcec72fc	
 dr-scalar	4	0		sa38492978199	s0cc93b0763bf	s41e88e5f1379,sac71620e440a,sb5c05183f310
 dr-soft-view	10	0		s1466990cee49	s9696cab0a786,s9bfd24a44b35	s02b7f4f532d0,s27ab02b5ff64,sb8c257d4c54f
 dr-standalone	2	0			s095d30182189,s63cdc7ca6061,s73b85ed7e687,s93efd53e6d1f,sae8b6dd7c112,se7617f392b08	
-dr-stored	7	0		s05a16db01c1b,s14c0b36d154f,s26054e8bd165,s7998b6c790f3,s975a61b3d225,sd39979f9ba7f	sf4f7125b2b0e	s086ae83d1742,sc0ef6eb76a5a,se868d7b3b194
-dr-stored-run	3	0		s14c0b36d154f,s975a61b3d225,sd39979f9ba7f,se868d7b3b194	s05a16db01c1b,s15285cffa2d0,s2d563c1c16a8,s768c47c643ae,s80f459a71e76,sc9832f93202c	s086ae83d1742,s7998b6c790f3,sc0ef6eb76a5a
+dr-stored	7	0		s05a16db01c1b,s14c0b36d154f,s26054e8bd165,s7998b6c790f3,s975a61b3d225,sd39979f9ba7f	sdb9a831cdc03,sf4f7125b2b0e	s086ae83d1742,sc0ef6eb76a5a,se868d7b3b194
+dr-stored-run	3	0		s14c0b36d154f,s975a61b3d225,sd39979f9ba7f,se868d7b3b194	s05a16db01c1b,s15285cffa2d0,s2d563c1c16a8,s768c47c643ae,s80f459a71e76,sc9832f93202c,sdb9a831cdc03	s086ae83d1742,s7998b6c790f3,sc0ef6eb76a5a
 dr-suggest	3	4				
-dr-term-vectors	3	0	sd39979f9ba7f	s14c0b36d154f,sf4f7125b2b0e	s713383b10a2a,s975a61b3d225	sb1cc5c604b39
-dr-totals	6	0		s27ab02b5ff64,s5abcb1c37b1b		
+dr-term-vectors	3	0	sd39979f9ba7f	s14c0b36d154f,sf4f7125b2b0e	s713383b10a2a,s975a61b3d225,sdb9a831cdc03	sb1cc5c604b39
+dr-totals	6	0		s27ab02b5ff64,s5abcb1c37b1b,s99f48c9a4387		
 dr-vector-count	5	0		s3c59c2daf95c,s41e88e5f1379	sa38492978199	s5e0ccee69b6e,sab8aab5319b7,sc07f3e4c16a6,sca5e7395ecc4
 dr-visibility	9	0				
 dr-visible-visitor	12	0			s15285cffa2d0,s26054e8bd165,s2d563c1c16a8,s7998b6c790f3,se868d7b3b194	
@@ -12526,7 +12526,7 @@ dv33-sort	5	0		s036ec0da641c,sb08d27ce0eb9		s3a7207642c95,s5a48c3fcb73d
 dv33-tests	7	0				
 dv37-bulk37-acc	8	0				
 dv37-bulk37-bits-optional	2	0				
-dv37-bulk37-cache	15	0				
+dv37-bulk37-cache	15	0				s67f5a87cd5d1
 dv37-bulk37-cache-hooks	6	0				
 dv37-bulk37-cap	3	1				
 dv37-bulk37-clause	4	0				
@@ -12570,10 +12570,10 @@ dv37-post37-bit-exact	3	0
 dv37-post37-docs	13	1		sb1548788f6eb	s2d73eb164b1b	s4c24a9713c1c
 dv37-post37-docs-bound	5	0			sa30d2dc3c856	s4c24a9713c1c,sb1548788f6eb
 dv37-post37-error	1	0				sb1548788f6eb
-dv37-post37-impacts	10	3		sb1548788f6eb		s4c24a9713c1c
-dv37-post37-level-snapshot	3	3		sb1548788f6eb		
+dv37-post37-impacts	13	0		sb1548788f6eb	s67f5a87cd5d1	s4c24a9713c1c
+dv37-post37-level-snapshot	6	0		sb1548788f6eb	s67f5a87cd5d1	
 dv37-post37-phrase-buffer	3	1			sb1548788f6eb	
-dv37-post37-phrase-levels	17	3			sa30d2dc3c856,sb1548788f6eb	
+dv37-post37-phrase-levels	20	0			s67f5a87cd5d1,sa30d2dc3c856,sb1548788f6eb	
 dv37-post37-phrase-open	6	0			s2d73eb164b1b,sb1548788f6eb	
 dv37-post37-phrase-step	11	2			sb1548788f6eb	
 dv37-post37-run	2	0				
@@ -12636,7 +12636,7 @@ entry38-clause-limit	12	0				sc16ce360c909
 entry38-clause-scores	7	0			s1e0e62317165,sb1548788f6eb,sd5b2f16ef01a	
 entry38-collect	6	0		sa2cc9f363e63		se9c308270c07
 entry38-complete	2	1			sa2cc9f363e63	
-entry38-construct	11	2			s36f64304df1a,s947df627149e	
+entry38-construct	12	1			s1ea518ea0dbd,s36f64304df1a,s947df627149e,s99f48c9a4387	
 entry38-count	12	0				s7f1be02ee454
 entry38-count-fast	8	0				
 entry38-count-rewrite	5	0			s7f1be02ee454	
@@ -12728,8 +12728,8 @@ exit-points-run	11	0		sa0fbd1897cea	s2d86234891e2,s6ba41f224a11,s7b992eaa7ddc,s7
 exit-points-visitor	8	0	sa0fbd1897cea			
 exit-points-wrap	4	0	sa0fbd1897cea			
 exit-terms	7	0	sa0fbd1897cea			
-exit-terms-forward	11	11			sb4af214c59a2	sa0fbd1897cea
-exit-terms-properties	12	8		sa0fbd1897cea		
+exit-terms-forward	22	0			s742bee6934e9,sb4af214c59a2	sa0fbd1897cea
+exit-terms-properties	20	0		sa0fbd1897cea	s742bee6934e9	
 exit-terms-sampling	6	0	sa0fbd1897cea			
 exit-vector-check	11	0	sa0fbd1897cea			s881fef7699d8
 exit-vector-values	12	0	sa0fbd1897cea			s881fef7699d8
@@ -13184,7 +13184,7 @@ fst50-stack	18	0	s4e48f02ee574			s6decc5806337
 fst50-stats	9	0	s6decc5806337			s4e48f02ee574
 fst50-writer	3	0	sfe9b0bb20c07			s4e48f02ee574,s6decc5806337
 fterms-automaton	6	0	s7be3b230f112	s677e56c80e91		s09b67682df76,s14d20541542c,s5995f4de57e7,s6e1b751fe77d,s8c1b21d76062
-fterms-automaton-forward	20	0		s7be3b230f112	s5995f4de57e7,se0e88e614cee	s14d20541542c,s6e1b751fe77d
+fterms-automaton-forward	20	0	s5995f4de57e7	s7be3b230f112	se0e88e614cee	s14d20541542c,s6e1b751fe77d
 fterms-contract	9	0	s5995f4de57e7			s6e1b751fe77d
 fterms-delegate	14	0	s5995f4de57e7			s14d20541542c,s6e1b751fe77d,s7be3b230f112,s8c1b21d76062,se6bb0cc2ba81
 fterms-filter	1	0				s5995f4de57e7,s6e1b751fe77d
@@ -13590,9 +13590,9 @@ ix31-manager-deref	1	0
 ix31-manager-init	4	4				s2e417f4e9369
 ix31-manager-refresh	4	1		s6c19b25c40b6		s2e417f4e9369
 ix31-multi-cache	1	1				s27ab02b5ff64,s36f64304df1a,s947df627149e,sfd1ae5e33cc4
-ix31-multi-init	3	3		s27ab02b5ff64	s7fdd8cfd9e5f,sb8c257d4c54f	s13f7bc142bde,s99e52245bb82
-ix31-multi-leaves	2	1	s36f64304df1a			s1552fccb799e,s27ab02b5ff64,s947df627149e,s99e52245bb82,sfd1ae5e33cc4
-ix31-multi-lookup	11	0	s27ab02b5ff64		se868d7b3b194	s13f7bc142bde,s36f64304df1a,s947df627149e,s99e52245bb82,sfd1ae5e33cc4
+ix31-multi-init	3	3		s27ab02b5ff64	s7fdd8cfd9e5f,s99f48c9a4387,sb8c257d4c54f	s13f7bc142bde,s99e52245bb82
+ix31-multi-leaves	3	0	s36f64304df1a		s1ea518ea0dbd	s1552fccb799e,s27ab02b5ff64,s947df627149e,s99e52245bb82,sfd1ae5e33cc4
+ix31-multi-lookup	11	0	s27ab02b5ff64		s99f48c9a4387,se868d7b3b194	s13f7bc142bde,s36f64304df1a,s947df627149e,s99e52245bb82,sfd1ae5e33cc4
 ix31-norm-end	2	0				
 ix31-norm-tests	3	0				
 ix31-norm-value	9	0				
@@ -15454,14 +15454,14 @@ own42-words-tests	0	7
 own42-zip	6	3				
 par-composite-cache	2	2				s36f64304df1a
 par-composite-construction	2	5				s36f64304df1a
-par-composite-counts	4	0			s27ab02b5ff64	
-par-composite-leaves	4	2		s36f64304df1a	s27ab02b5ff64	
+par-composite-counts	4	0			s27ab02b5ff64,s99f48c9a4387	
+par-composite-leaves	5	1		s36f64304df1a	s1ea518ea0dbd,s27ab02b5ff64	
 par-doc-values	7	7				
 par-integrity	1	1				
 par-knn	1	1				
 par-leaf-cache	3	2				
 par-leaf-construction	2	3				
-par-leaf-stats	5	5			s36f64304df1a	
+par-leaf-stats	6	4			s1ea518ea0dbd,s36f64304df1a	
 par-metadata	2	2				
 par-reader-views	2	2				
 par-routing	2	2				
@@ -15618,14 +15618,14 @@ post-batch	5	1			se53a480bb7f9
 post-bit-window	5	4		se53a480bb7f9	s4c24a9713c1c	
 post-decode-instrumentation	3	0				
 post-dense-advance	7	0		se53a480bb7f9	s4c24a9713c1c	
-post-eager-cursor	16	4			s4c24a9713c1c,sb9674a9eaaca,se53a480bb7f9	s811ed7d95ad0
+post-eager-cursor	19	1			s4c24a9713c1c,s67f5a87cd5d1,sb9674a9eaaca,se53a480bb7f9	s811ed7d95ad0
 post-eager-docs	7	0		s32e3c37a944d,s4c24a9713c1c,s7eeffb6a06d4,s936a6b73b8e0,sb54a0ecef229	s6decc5806337,sb9674a9eaaca,sdaa09689647c,se53a480bb7f9	
 post-feature-requests	7	1			s32e3c37a944d,s4c24a9713c1c,s6decc5806337,s7eeffb6a06d4,s936a6b73b8e0,sb54a0ecef229,sdaa09689647c	
 post-file-inputs	13	5		sdaa09689647c	sd4078f87512c,sed6469444405	s936a6b73b8e0,sdec6af3c5531
 post-format-routing	11	5		s75ea7c3a1887,sdaa09689647c	s2059f9dc5c89	sdec6af3c5531
 post-full-block	4	0		sb9674a9eaaca,se53a480bb7f9	s936a6b73b8e0,sdaa09689647c	sef1239df7181
-post-impact-decode	6	5		s4c24a9713c1c,sec04fc59126a		s7eeffb6a06d4
-post-impact-views	11	15		s4c24a9713c1c		s811ed7d95ad0,s936a6b73b8e0
+post-impact-decode	9	2		s4c24a9713c1c,s67f5a87cd5d1,sec04fc59126a		s7eeffb6a06d4
+post-impact-views	16	10		s4c24a9713c1c,s67f5a87cd5d1		s811ed7d95ad0,s936a6b73b8e0
 post-lazy-access	3	1			s4c24a9713c1c,sb9674a9eaaca	
 post-lazy-advance	9	8		s4c24a9713c1c,se53a480bb7f9		
 post-lazy-construction	12	11		s4c24a9713c1c,s936a6b73b8e0	s32e3c37a944d,s6decc5806337,s7eeffb6a06d4,sb54a0ecef229,sb9674a9eaaca,sdaa09689647c	sbea366280460
@@ -15639,7 +15639,7 @@ post-position-iteration	16	26		sb3d73aa40e52	s4c24a9713c1c
 post-position-origin	6	4		sb3d73aa40e52	s4c24a9713c1c	
 post-positions-setup	11	1			s4c24a9713c1c,s7eeffb6a06d4,sb9674a9eaaca,se53a480bb7f9	sb3d73aa40e52
 post-selected-occurrences	14	0			sb3d73aa40e52	
-post-shallow-inline	4	18		s4c24a9713c1c	s7eeffb6a06d4,sb3d73aa40e52,se53a480bb7f9,sec04fc59126a	
+post-shallow-inline	5	17		s4c24a9713c1c,s67f5a87cd5d1	s7eeffb6a06d4,sb3d73aa40e52,se53a480bb7f9,sec04fc59126a	
 post-shallow-trailing	1	6				sbea366280460
 post-skip-headers	10	0	s4c24a9713c1c	sb3d73aa40e52	s7eeffb6a06d4,se53a480bb7f9,sec04fc59126a	
 post-tail-block	3	3		se53a480bb7f9,sef1239df7181	s4c24a9713c1c	
@@ -15780,17 +15780,17 @@ qsample-array	1	1
 qsample-create	2	2				
 qsample-draw	2	1				
 qsample-read	3	3				
-quant-coded	3	3				
+quant-coded	6	0			s4de46d692d98	
 quant-context	3	4				
 quant-default	2	1				
 quant-forgy	1	1				
 quant-missing	1	1				
 quant-plus	1	1				
-quant-ram	4	4				
+quant-ram	8	0				
 quant-reservoir	1	1				
 quant-restarts	1	1				
 quant-sample	1	1				
-quant-source	3	3				
+quant-source	6	0			s4de46d692d98	
 quant-step	1	1				
 query38-all-none	6	0				
 query38-analysis-cache	7	8			s74e18b541daa	
@@ -15931,7 +15931,7 @@ rd33-skipper	5	0		s1228285ce2e5,s2e74f6483516,s3a91d9c7aa47,s87e886afd370,s89501
 rd33-stored-debug	1	0				
 rd33-stored-open	4	0			s086ae83d1742,sc0ef6eb76a5a	
 rd33-stored-serial	1	0				
-rd33-stored-visit	4	0		s086ae83d1742	s05a16db01c1b,s14c0b36d154f,s15285cffa2d0,s2d563c1c16a8,s768c47c643ae,s80f459a71e76,s975a61b3d225,sa7121bb27211,sc9832f93202c,sd39979f9ba7f,se868d7b3b194	
+rd33-stored-visit	4	0		s086ae83d1742	s05a16db01c1b,s14c0b36d154f,s15285cffa2d0,s2d563c1c16a8,s768c47c643ae,s80f459a71e76,s975a61b3d225,sa7121bb27211,sc9832f93202c,sd39979f9ba7f,sdb9a831cdc03,se868d7b3b194	
 rd33-stored-warm	4	0			s086ae83d1742,s1b484c501e82,sa7121bb27211	
 rd33-text-binary	12	0	s0b6b28f6a9d9		s44c808d319ac	
 rd33-text-bounds	2	0				s63caa5a4a253
@@ -15968,10 +15968,10 @@ req37-optinit	5	0
 req37-optscore	8	0				
 req37-optwalk	14	0				
 reqopt36-bulk	5	0				
-rf-directory-cache	5	1		s9bfd24a44b35	s02b7f4f532d0	s27ab02b5ff64,s36f64304df1a,s947df627149e
-rf-directory-counts	4	0	s27ab02b5ff64			s9bfd24a44b35
+rf-directory-cache	6	0		s9bfd24a44b35	s02b7f4f532d0	s27ab02b5ff64,s36f64304df1a,s947df627149e
+rf-directory-counts	4	0	s27ab02b5ff64		s99f48c9a4387	s9bfd24a44b35
 rf-directory-delegate	4	0	s9bfd24a44b35			
-rf-directory-leaves	6	1		s27ab02b5ff64,s36f64304df1a		s947df627149e,s9bfd24a44b35
+rf-directory-leaves	7	0		s27ab02b5ff64,s36f64304df1a	s1ea518ea0dbd	s947df627149e,s9bfd24a44b35
 rf-directory-reopen	7	0		s9bfd24a44b35	s1466990cee49	
 rf-directory-wrap	5	0	s9bfd24a44b35		s1466990cee49	
 rf-dv-binary	7	0				
@@ -15980,89 +15980,89 @@ rf-dv-numeric	7	0
 rf-dv-sorted	13	0				
 rf-dv-sorted-numeric	9	0				
 rf-dv-sorted-set	15	0				
-rf-leaf-cache	6	2				s9bfd24a44b35
-rf-leaf-coercion	4	0				s9bfd24a44b35
-rf-leaf-context	1	1			s36f64304df1a	
-rf-leaf-doc-values	13	7				s789c97d481f5,s9bfd24a44b35,sa0fbd1897cea
-rf-leaf-documents	4	2				s9bfd24a44b35
-rf-leaf-live	10	3		s9bfd24a44b35		sa0fbd1897cea
-rf-leaf-metadata	7	3		s9bfd24a44b35		s789c97d481f5,sa0fbd1897cea
-rf-leaf-owner	4	2		s9bfd24a44b35		
-rf-leaf-spatial	6	3				s9bfd24a44b35,sa0fbd1897cea
-rf-leaf-terms	2	1				s9bfd24a44b35,sa0fbd1897cea
-rf-leaf-vector-search	3	5			s236d275e39f7,s4f78bc2b4c3c	sa0fbd1897cea
-rf-postings-cursor	4	4				
-rf-postings-detail	5	5				
-rf-singleton-hint	2	0				s789c97d481f5,s9bfd24a44b35
-rf-term-position	8	8				
-rf-term-postings	4	4			sb4af214c59a2	
-rf-terms-defaults	6	0			s6e1b751fe77d,s7be3b230f112,s8c1b21d76062,s8f00d6f496a6	
-rf-terms-properties	9	9				
+rf-leaf-cache	8	0			sdb9a831cdc03	s742bee6934e9,s9bfd24a44b35
+rf-leaf-coercion	4	0				s742bee6934e9,s9bfd24a44b35
+rf-leaf-context	2	0			s1ea518ea0dbd,s36f64304df1a	s742bee6934e9
+rf-leaf-doc-values	20	0		s742bee6934e9		s789c97d481f5,s9bfd24a44b35,sa0fbd1897cea
+rf-leaf-documents	6	0		s742bee6934e9		s9bfd24a44b35
+rf-leaf-live	13	0		s742bee6934e9,s9bfd24a44b35		sa0fbd1897cea
+rf-leaf-metadata	10	0		s742bee6934e9,s9bfd24a44b35		s789c97d481f5,sa0fbd1897cea
+rf-leaf-owner	6	0		s742bee6934e9,s9bfd24a44b35		
+rf-leaf-spatial	9	0		s742bee6934e9		s9bfd24a44b35,sa0fbd1897cea
+rf-leaf-terms	3	0		s742bee6934e9		s9bfd24a44b35,sa0fbd1897cea
+rf-leaf-vector-search	8	0		s742bee6934e9	s236d275e39f7,s4f78bc2b4c3c,sdb9a831cdc03	sa0fbd1897cea
+rf-postings-cursor	8	0	s742bee6934e9			
+rf-postings-detail	10	0	s742bee6934e9			
+rf-singleton-hint	2	0				s742bee6934e9,s789c97d481f5,s9bfd24a44b35
+rf-term-position	16	0	s742bee6934e9			
+rf-term-postings	8	0	s742bee6934e9		sb4af214c59a2	
+rf-terms-defaults	6	0			s6e1b751fe77d,s7be3b230f112,s8c1b21d76062,s8f00d6f496a6	s742bee6934e9
+rf-terms-properties	18	0	s742bee6934e9			
 rm-binary	2	0	s6d8b9af7798e,sde130df92ee4			
 rm-borrowed-multi	6	0		s14d20541542c,s32096c2cdb0a,sa7f87edb781e		s70a05a0f4a43,s91c8991883b0
-rm-byte-values	5	3		s881fef7699d8		s24f03cdf089a,sad4d8ab600d7,sb5394cbf4dca,sbcd375058024,sc41f342691d7,se81d9ade800b
+rm-byte-values	8	0		s881fef7699d8	s4de46d692d98	s24f03cdf089a,sad4d8ab600d7,sb5394cbf4dca,sbcd375058024,sc41f342691d7,se81d9ade800b
 rm-bytes-display	1	1				sa30d2dc3c856,se6bb0cc2ba81
-rm-cache-identity	5	2				s02b7f4f532d0,s3a3143059028,s9bfd24a44b35,sa9a68216e9a2
-rm-cache-lifetime	5	6				s02b7f4f532d0,s3a3143059028,s9bfd24a44b35,sa9a68216e9a2
-rm-children	5	0	s36f64304df1a			
-rm-core-key	2	1			s3a3143059028	s24b8948a1703
-rm-debug	2	0				s02b7f4f532d0,s3a3143059028,s9bfd24a44b35,sa9a68216e9a2
+rm-cache-identity	7	0		s1ea518ea0dbd		s02b7f4f532d0,s3a3143059028,s9bfd24a44b35,sa9a68216e9a2
+rm-cache-lifetime	11	0	s1ea518ea0dbd			s02b7f4f532d0,s3a3143059028,s9bfd24a44b35,sa9a68216e9a2
+rm-children	5	0	s36f64304df1a			s1ea518ea0dbd
+rm-core-key	3	0		sdb9a831cdc03	s3a3143059028	s24b8948a1703
+rm-debug	2	0				s02b7f4f532d0,s1ea518ea0dbd,s3a3143059028,s9bfd24a44b35,sa9a68216e9a2
 rm-dictionary	4	0		s6e1b751fe77d,s7be3b230f112,s8c1b21d76062,s8f00d6f496a6		
 rm-dictionary-extrema	4	0	s8f00d6f496a6			
 rm-dictionary-stats	16	0	s8f00d6f496a6			
 rm-doc-cursor	10	0		s6d8b9af7798e		s91c8991883b0
 rm-doc-offsets	3	3		s4c473177ad03		s5995f4de57e7,s5a251710094e
 rm-dv-cursor	2	0	sbe2365e68253			s5a48c3fcb73d,s6d8b9af7798e
-rm-flatten	7	1		s36f64304df1a,s947df627149e		s5abcb1c37b1b,sfd1ae5e33cc4
-rm-float-values	4	4				sad4d8ab600d7,sb5394cbf4dca,sbcd375058024,se81d9ade800b
-rm-handles	4	3				
-rm-impacts-interface	2	2				sa30d2dc3c856
-rm-integrity	2	1		scfd0f526f696	s04896c51ea37,safbbabb25731,sceb9236340be	
-rm-knn	4	4		s236d275e39f7,sbcd375058024,sc07f3e4c16a6,sca5e7395ecc4	s4f78bc2b4c3c,sbdc41dd90b18	sa0fbd1897cea
-rm-leaf-count	2	2		s095d30182189		s9696cab0a786
-rm-leaf-dv	10	5		s24b8948a1703	s0f872b65adc7,s2cbe904511ce,s4864cf387886,s4b9b2f295cd5,s4e873b9afd64,s72806234d328,s80f4f318b7fe,s8c2ac561fe76,scf1141fdb1fe	
-rm-leaf-fields	4	3			s4864cf387886,s713383b10a2a,s8894539812ae,sb383250bea22,sf4f7125b2b0e	s24b8948a1703
+rm-flatten	8	0		s1ea518ea0dbd,s36f64304df1a,s947df627149e		s5abcb1c37b1b,sfd1ae5e33cc4
+rm-float-values	8	0			s4de46d692d98	sad4d8ab600d7,sb5394cbf4dca,sbcd375058024,se81d9ade800b
+rm-handles	7	0	s1ea518ea0dbd		s99f48c9a4387	
+rm-impacts-interface	4	0	s67f5a87cd5d1			sa30d2dc3c856
+rm-integrity	3	0	sdb9a831cdc03	scfd0f526f696	s04896c51ea37,safbbabb25731,sceb9236340be	
+rm-knn	8	0		s236d275e39f7,sbcd375058024,sc07f3e4c16a6,sca5e7395ecc4,sdb9a831cdc03	s4f78bc2b4c3c,sbdc41dd90b18	sa0fbd1897cea
+rm-leaf-count	4	0		s095d30182189,s1ea518ea0dbd	s99f48c9a4387,sdb9a831cdc03	s9696cab0a786
+rm-leaf-dv	15	0	sdb9a831cdc03	s24b8948a1703	s0f872b65adc7,s2cbe904511ce,s4864cf387886,s4b9b2f295cd5,s4e873b9afd64,s72806234d328,s80f4f318b7fe,s8c2ac561fe76,scf1141fdb1fe	
+rm-leaf-fields	7	0	sdb9a831cdc03		s4864cf387886,s713383b10a2a,s8894539812ae,sb383250bea22,sf4f7125b2b0e	s24b8948a1703
 rm-leaf-lookup	2	1			s27ab02b5ff64,se868d7b3b194	s484300466de0,s947df627149e,sfd1ae5e33cc4
-rm-leaf-norms	2	1		s24b8948a1703	s1dae407b7850,s4864cf387886	
-rm-leaf-payloads	7	0		s14c0b36d154f,sf4f7125b2b0e	s05a16db01c1b,s26054e8bd165,s713383b10a2a,s7998b6c790f3,s975a61b3d225,sd39979f9ba7f	s0e4c78af97c1,s24b8948a1703,sc07f3e4c16a6
-rm-leaf-points	2	1		s24b8948a1703	s1dae407b7850,s4864cf387886,sc41f342691d7	sc07f3e4c16a6
-rm-leaf-postings	1	2				sb383250bea22,scb3890a974eb,scfd0f526f696
-rm-leaf-vectors	5	3		sc07f3e4c16a6	sbcd375058024,sbdc41dd90b18,sc41f342691d7	s24b8948a1703
+rm-leaf-norms	3	0	sdb9a831cdc03	s24b8948a1703	s1dae407b7850,s4864cf387886	
+rm-leaf-payloads	7	0		s14c0b36d154f,sdb9a831cdc03,sf4f7125b2b0e	s05a16db01c1b,s26054e8bd165,s713383b10a2a,s7998b6c790f3,s975a61b3d225,sd39979f9ba7f	s0e4c78af97c1,s24b8948a1703,sc07f3e4c16a6
+rm-leaf-points	3	0	sdb9a831cdc03	s24b8948a1703	s1dae407b7850,s4864cf387886,sc41f342691d7	sc07f3e4c16a6
+rm-leaf-postings	3	0	sdb9a831cdc03			sb383250bea22,scb3890a974eb,scfd0f526f696
+rm-leaf-vectors	8	0		sc07f3e4c16a6,sdb9a831cdc03	sbcd375058024,sbdc41dd90b18,sc41f342691d7	s24b8948a1703
 rm-materialized	4	1			s4c473177ad03	
 rm-materialized-docs	8	0				
 rm-materialized-positions	5	5				
 rm-merged-fields	8	0		s99e52245bb82	sbc3b502dbad4,seeff7cf97b48	
-rm-metadata	4	2		s095d30182189	s7e380a9f5739	s14c0b36d154f,s24b8948a1703
+rm-metadata	5	1		s095d30182189,sdb9a831cdc03	s7e380a9f5739	s14c0b36d154f,s24b8948a1703
 rm-numeric	5	0	s5a48c3fcb73d			s6d8b9af7798e,sc6f2c1e44d19,sde130df92ee4
 rm-parallel-metadata	2	3				s13f7bc142bde,s99e52245bb82
 rm-point-runs	3	0	s7d5b84f6197e,sdf175675abb7			
 rm-point-tree	18	0		sdf175675abb7	s2d86234891e2,s3fbef86ff7eb,s7d5b84f6197e	s2a19f0811dd6
 rm-point-visitor	10	0	s7d5b84f6197e,sdf175675abb7			
-rm-postings	5	5				
-rm-postings-batch	1	1				
+rm-postings	5	5				s742bee6934e9
+rm-postings-batch	1	1				s742bee6934e9
 rm-postings-flags	1	1				
-rm-reader-context	3	6		s36f64304df1a		
-rm-reader-counts	4	4				s36f64304df1a
-rm-reader-field-stats	6	6		s5abcb1c37b1b		s947df627149e,scb3890a974eb
-rm-reader-terms	4	4		s4c473177ad03,s5abcb1c37b1b		s947df627149e,scb3890a974eb
+rm-reader-context	9	0		s1ea518ea0dbd,s36f64304df1a		
+rm-reader-counts	8	0	s1ea518ea0dbd		s99f48c9a4387	s36f64304df1a
+rm-reader-field-stats	12	0		s5abcb1c37b1b,sdb9a831cdc03		s947df627149e,scb3890a974eb
+rm-reader-terms	8	0		s4c473177ad03,s5abcb1c37b1b,sdb9a831cdc03		s947df627149e,scb3890a974eb
 rm-seek-state	6	0		sa1c5f18dc93c,se6bb0cc2ba81	s4c473177ad03	s5995f4de57e7,s5a251710094e
-rm-segment-access	0	2				s1552fccb799e
-rm-singleton	3	0		s789c97d481f5	sbd99087777ba	s02213843ad1d,s24b8948a1703,s72806234d328
-rm-skipper	2	1		s24b8948a1703,s4b9b2f295cd5,s72806234d328	s1dae407b7850,s4864cf387886,scf1141fdb1fe	s02213843ad1d
-rm-slow-bounds	9	0		s4c473177ad03,sa30d2dc3c856		s09b67682df76,s0e4c78af97c1,s14d20541542c,s1662912217f9,s5995f4de57e7,s5a251710094e
+rm-segment-access	2	0			s742bee6934e9	s1552fccb799e,sdb9a831cdc03
+rm-singleton	3	0		s789c97d481f5	sbd99087777ba	s02213843ad1d,s24b8948a1703,s72806234d328,sdb9a831cdc03
+rm-skipper	3	0	sdb9a831cdc03	s24b8948a1703,s4b9b2f295cd5,s72806234d328	s1dae407b7850,s4864cf387886,scf1141fdb1fe	s02213843ad1d
+rm-slow-bounds	9	0		s4c473177ad03,sa30d2dc3c856		s09b67682df76,s0e4c78af97c1,s14d20541542c,s1662912217f9,s5995f4de57e7,s5a251710094e,s67f5a87cd5d1
 rm-slow-postings	20	0	sa30d2dc3c856			
 rm-sorted	8	0	s4d6962b8a505			s677e56c80e91,sbc8d736c0c3c
 rm-sorted-numeric	4	0	sa7f87edb781e			s91c8991883b0
 rm-sorted-set	10	0	s14d20541542c		s32096c2cdb0a	s70a05a0f4a43,s91c8991883b0
 rm-stored-remap	17	1		s975a61b3d225,sd5f0bc1169c8	s83093fc0372e,s90dea4996b10,sd096d44a5dfb	
-rm-stored-route	4	1		sfd1ae5e33cc4	s26054e8bd165,s7998b6c790f3,se868d7b3b194	s947df627149e,scb3890a974eb
+rm-stored-route	5	0		sfd1ae5e33cc4	s1ea518ea0dbd,s26054e8bd165,s7998b6c790f3,s99f48c9a4387,se868d7b3b194	s947df627149e,scb3890a974eb
 rm-term-ord	4	0	sa1c5f18dc93c		s4c473177ad03	s0e4c78af97c1,s5995f4de57e7,s5a251710094e
 rm-term-position	7	1		s4c473177ad03	sa1c5f18dc93c	s5995f4de57e7,s5a251710094e,se6bb0cc2ba81
 rm-term-postings	3	0	s4c473177ad03			s5995f4de57e7,s5a251710094e
 rm-term-state	10	2		sa1c5f18dc93c,sc9c2c90bb70a		se6bb0cc2ba81
 rm-term-stats	4	0	s4c473177ad03			s5995f4de57e7,s5a251710094e
 rm-term-vector-remap	3	1			s90dea4996b10,sd096d44a5dfb	s975a61b3d225
-rm-vector-route	4	1		sf4f7125b2b0e,sfd1ae5e33cc4		s947df627149e
+rm-vector-route	5	0		sf4f7125b2b0e,sfd1ae5e33cc4	s1ea518ea0dbd	s947df627149e
 rng37-adaptive	11	0				
 rng37-bit-interval	12	3				
 rng37-bit-ops	16	0			s2d86234891e2	
@@ -16108,8 +16108,8 @@ rx32-check	3	0	sbe2365e68253		s0832f538a200,s3222c0bfe9c6,s5fd602aa5eab,sc7bacf5
 rx32-column	7	0			s1165dee73d36,s4e873b9afd64,s684a28d2efe7,s6d14db77308a,s72806234d328,s80f4f318b7fe,s8b7cda119b79,s8c2ac561fe76,sa7f87edb781e,sbc8d736c0c3c,sc6f2c1e44d19,sdbe56df8ee7c,sfe07069c66c9	
 rx32-cursor	13	0		s10cd7d591468,s6d14db77308a	sf055a584d0a4	s4649864e677a,s4e873b9afd64,s8c2ac561fe76,s9f3c7b8273b0,scb174980b30d
 rx32-direct	5	0		sbd99087777ba	s1165dee73d36,s684a28d2efe7,s6d14db77308a,s72806234d328,s80f4f318b7fe,sa7f87edb781e,sc6f2c1e44d19,sdbe56df8ee7c,sfe07069c66c9	
-rx32-directory	10	1		s27ab02b5ff64	s36f64304df1a,sa9a68216e9a2	s5abcb1c37b1b,sfd1ae5e33cc4
-rx32-downcast	1	0				scfd0f526f696
+rx32-directory	11	0		s1ea518ea0dbd,s27ab02b5ff64,s99f48c9a4387	s36f64304df1a,sa9a68216e9a2	s5abcb1c37b1b,sfd1ae5e33cc4
+rx32-downcast	1	0				scfd0f526f696,sdb9a831cdc03
 rx32-empty	20	0	sbe2365e68253			sbd99087777ba
 rx32-empty-values	18	0		sbd99087777ba,sbe2365e68253		
 rx32-enum-errors	10	0		s09b67682df76,s14d20541542c,s1662912217f9		se6bb0cc2ba81
@@ -16121,21 +16121,21 @@ rx32-enum-source	9	0		s14d20541542c	s4d6962b8a505	s09b67682df76
 rx32-enum-state	6	0		s09b67682df76,s14d20541542c		sa1c5f18dc93c,se6bb0cc2ba81
 rx32-enum-tests	17	0				
 rx32-exact	6	0		s6d14db77308a	s10cd7d591468,sf055a584d0a4	s8c2ac561fe76,scb174980b30d
-rx32-field	2	0	s24b8948a1703,s2cbe904511ce,s4864cf387886			s1228285ce2e5,s89501bd334cb
-rx32-float	9	0		s1dc751d2ef23	s1c46d43df66e,s1e7dcc162e2d,s96c8d9655e98	s10cd7d591468,s2d3059aa1c16,s33e41a3ca9bc,sbcd375058024
+rx32-field	2	0	s24b8948a1703,s2cbe904511ce,s4864cf387886,sdb9a831cdc03			s1228285ce2e5,s89501bd334cb
+rx32-float	9	0		s1dc751d2ef23	s1c46d43df66e,s1e7dcc162e2d,s4de46d692d98,s96c8d9655e98	s10cd7d591468,s2d3059aa1c16,s33e41a3ca9bc,sbcd375058024
 rx32-get-ord	7	0		sbd99087777ba,sbe2365e68253	s0832f538a200,sf8a90cf03e9a	
 rx32-get-values	10	0		sbd99087777ba,sbe2365e68253	s3222c0bfe9c6,s5fd602aa5eab,sb7722abe8581,sc7bacf564f25,sd5054e900c34	
-rx32-leaf-content	7	0	sd39979f9ba7f	s05a16db01c1b,s14c0b36d154f,s713383b10a2a,s975a61b3d225,sf4f7125b2b0e		s26054e8bd165,sf487f364bec0,sfd1ae5e33cc4
-rx32-leaf-dv	12	0		s0b6b28f6a9d9,s24b8948a1703,s2cbe904511ce,s4864cf387886,s6d14db77308a,s8b7cda119b79,s8c2ac561fe76	s0f872b65adc7,s44c808d319ac,s4b9b2f295cd5,s6be7c73b0df1,s86d93f093f13,sbfce284206e0,sd65f0fa5fb41,sdf6c65a63298	s1228285ce2e5,s4d6962b8a505,s6d8b9af7798e,s89501bd334cb,sb497ac9692d6
-rx32-leaf-info	4	2			s095d30182189,s63cdc7ca6061,s93efd53e6d1f	s24b8948a1703,s4864cf387886,sd218f132ea2e
-rx32-leaf-many	8	0		s0b6b28f6a9d9,s2cbe904511ce,s4e873b9afd64,s80f4f318b7fe,sdf6c65a63298	s24b8948a1703,s4864cf387886,s4b9b2f295cd5,s72806234d328,scf1141fdb1fe,sfe07069c66c9	s1228285ce2e5,s89501bd334cb
-rx32-leaf-meta	7	0		s04896c51ea37,sceb9236340be,scfd0f526f696	s095d30182189,s3a3143059028,safbbabb25731	s41e88e5f1379,s713383b10a2a
-rx32-leaf-norms	4	0		s1dae407b7850,s24b8948a1703,s4864cf387886,s9f3c7b8273b0		sd218f132ea2e
-rx32-leaf-points	4	0		s1dae407b7850,s24b8948a1703,s4864cf387886	s00ea92264d6e,s15c666ef377f,sa4cc3ce1b0aa,sc41f342691d7	sd218f132ea2e
-rx32-leaf-postings	3	0	s4864cf387886	s713383b10a2a,sb383250bea22	s8894539812ae,sf4f7125b2b0e	s24b8948a1703,s8f00d6f496a6,scb3890a974eb,sd218f132ea2e,sf900c4111def
-rx32-leaf-single	6	0		s0b6b28f6a9d9,s72806234d328,s789c97d481f5	s0f872b65adc7,s1165dee73d36,s684a28d2efe7,s80f4f318b7fe,sa7f87edb781e,sbd99087777ba,sdbe56df8ee7c,sfe07069c66c9	s02213843ad1d,sdf6c65a63298
-rx32-leaf-skip	3	0		s2e74f6483516,s72806234d328,sa213d763ecc8,scf1141fdb1fe	s1dae407b7850,s24b8948a1703,s4864cf387886,s4b9b2f295cd5	s02213843ad1d
-rx32-leaf-vectors	7	0		sbcd375058024,sbdc41dd90b18,sc41f342691d7	s1dc751d2ef23,sc07f3e4c16a6	s2d3059aa1c16,s33e41a3ca9bc,s41e88e5f1379,s4f78bc2b4c3c,sa38492978199,sab8aab5319b7,sca5e7395ecc4,sd218f132ea2e
+rx32-leaf-content	7	0	sd39979f9ba7f	s05a16db01c1b,s14c0b36d154f,s713383b10a2a,s975a61b3d225,sdb9a831cdc03,sf4f7125b2b0e		s26054e8bd165,sf487f364bec0,sfd1ae5e33cc4
+rx32-leaf-dv	12	0		s0b6b28f6a9d9,s24b8948a1703,s2cbe904511ce,s4864cf387886,s6d14db77308a,s8b7cda119b79,s8c2ac561fe76,sdb9a831cdc03	s0f872b65adc7,s44c808d319ac,s4b9b2f295cd5,s6be7c73b0df1,s86d93f093f13,sbfce284206e0,sd65f0fa5fb41,sdf6c65a63298	s1228285ce2e5,s4d6962b8a505,s6d8b9af7798e,s89501bd334cb,sb497ac9692d6
+rx32-leaf-info	6	0		sdb9a831cdc03	s095d30182189,s63cdc7ca6061,s93efd53e6d1f	s24b8948a1703,s4864cf387886,sd218f132ea2e
+rx32-leaf-many	8	0		s0b6b28f6a9d9,s2cbe904511ce,s4e873b9afd64,s80f4f318b7fe,sdb9a831cdc03,sdf6c65a63298	s24b8948a1703,s4864cf387886,s4b9b2f295cd5,s72806234d328,scf1141fdb1fe,sfe07069c66c9	s1228285ce2e5,s89501bd334cb
+rx32-leaf-meta	7	0		s04896c51ea37,sceb9236340be,scfd0f526f696,sdb9a831cdc03	s095d30182189,s3a3143059028,safbbabb25731	s41e88e5f1379,s713383b10a2a
+rx32-leaf-norms	4	0		s1dae407b7850,s24b8948a1703,s4864cf387886,s9f3c7b8273b0,sdb9a831cdc03		sd218f132ea2e
+rx32-leaf-points	4	0		s1dae407b7850,s24b8948a1703,s4864cf387886,sdb9a831cdc03	s00ea92264d6e,s15c666ef377f,sa4cc3ce1b0aa,sc41f342691d7	sd218f132ea2e
+rx32-leaf-postings	3	0	s4864cf387886	s713383b10a2a,sb383250bea22,sdb9a831cdc03	s8894539812ae,sf4f7125b2b0e	s24b8948a1703,s8f00d6f496a6,scb3890a974eb,sd218f132ea2e,sf900c4111def
+rx32-leaf-single	6	0		s0b6b28f6a9d9,s72806234d328,s789c97d481f5	s0f872b65adc7,s1165dee73d36,s684a28d2efe7,s80f4f318b7fe,sa7f87edb781e,sbd99087777ba,sdbe56df8ee7c,sfe07069c66c9	s02213843ad1d,sdb9a831cdc03,sdf6c65a63298
+rx32-leaf-skip	3	0		s2e74f6483516,s72806234d328,sa213d763ecc8,scf1141fdb1fe,sdb9a831cdc03	s1dae407b7850,s24b8948a1703,s4864cf387886,s4b9b2f295cd5	s02213843ad1d
+rx32-leaf-vectors	7	0		sbcd375058024,sbdc41dd90b18,sc41f342691d7,sdb9a831cdc03	s1dc751d2ef23,sc07f3e4c16a6	s2d3059aa1c16,s33e41a3ca9bc,s41e88e5f1379,s4f78bc2b4c3c,sa38492978199,sab8aab5319b7,sca5e7395ecc4,sd218f132ea2e
 rx32-lookup	6	0		s14d20541542c,s4d6962b8a505,sb6888e4b1bf0,sfa4c9b4d4621		s4e873b9afd64,s8b7cda119b79
 rx32-many	10	0	s80f4f318b7fe	sa7f87edb781e	s1165dee73d36,s684a28d2efe7,s72806234d328,sdbe56df8ee7c,sfe07069c66c9	
 rx32-materialize	1	0				s10cd7d591468,s4649864e677a,s6d14db77308a,s8c2ac561fe76,s9f3c7b8273b0
@@ -16350,7 +16350,7 @@ sinfos-update-files	2	0	sf93cb759fd8e
 sinfos-version-read	4	0		s0c82c2021d72	s62bccf92ac6f,s75c2a3ed8ad5,s9acc8492dddb,sae2c24e45dbe,sb3e3589e248f,sfb741fd7dc75	
 sinfos-version-write	3	0	sc0b36f780549			
 slow-composite-cache	4	0	s13f7bc142bde,s99e52245bb82			s975a61b3d225
-slow-composite-context	13	1		s13f7bc142bde,s99e52245bb82	s36f64304df1a	
+slow-composite-context	14	0		s13f7bc142bde,s99e52245bb82	s1ea518ea0dbd,s36f64304df1a	
 slow-composite-docs	18	0		s975a61b3d225,s99e52245bb82,sd5f0bc1169c8		s13f7bc142bde
 slow-composite-dv	16	0	s4b9b2f295cd5		sbcd375058024	
 slow-composite-integrity	8	0		s2a19f0811dd6,s975a61b3d225	s4b9b2f295cd5,s8894539812ae,sbcd375058024	s13f7bc142bde,s99e52245bb82
@@ -16359,7 +16359,7 @@ slow-composite-terms	4	0	s8894539812ae			s13f7bc142bde
 slow-composite-vectors	8	0	sbcd375058024	sad4d8ab600d7		s975a61b3d225
 slow-composite-wrap	4	0	s13f7bc142bde,s99e52245bb82			
 slow-leaf-cache	4	0	safbbabb25731			
-slow-leaf-context	12	1		safbbabb25731	s36f64304df1a	sb383250bea22
+slow-leaf-context	13	0		safbbabb25731	s1ea518ea0dbd,s36f64304df1a	sb383250bea22
 slow-leaf-docs	8	0	s14c0b36d154f		safbbabb25731	
 slow-leaf-dv	18	0	s24b8948a1703	s1552fccb799e		safbbabb25731
 slow-leaf-integrity	9	0		s24b8948a1703,safbbabb25731	s14c0b36d154f,s1552fccb799e,sb383250bea22,sc07f3e4c16a6	
@@ -16500,7 +16500,7 @@ sortview-array-values	8	0		s23374f8be9d4,s5a48c3fcb73d,sdbebc1f57aa5		s02213843a
 sortview-binary	3	0	s02213843ad1d	s23374f8be9d4	s4b9b2f295cd5	
 sortview-cache	6	0	sf13068c2c776	s5b5f7979dd1c,s72806234d328		s02213843ad1d
 sortview-columns	8	0	s02213843ad1d	s23374f8be9d4,sdbebc1f57aa5,sf7410ad8d70a	s4b9b2f295cd5,s7354f04ed632	
-sortview-impacts	2	1		sb4af214c59a2	sa30d2dc3c856	s8cdadb22349c
+sortview-impacts	3	0		sb4af214c59a2	s742bee6934e9,sa30d2dc3c856	s8cdadb22349c
 sortview-integrity	2	0			s9bfd24a44b35	s5b5f7979dd1c,s72806234d328,s8cdadb22349c,sf13068c2c776
 sortview-knn	2	0	sb5394cbf4dca			s72806234d328
 sortview-live	4	0	s5b5f7979dd1c	sf13068c2c776		
@@ -16515,11 +16515,11 @@ sortview-point-meta	14	0	sdf175675abb7			sb5394cbf4dca
 sortview-points	11	0	sdf175675abb7	sb5394cbf4dca	s2d86234891e2,s7b992eaa7ddc,s7d5b84f6197e	
 sortview-postings	6	0		s8cdadb22349c,sb4af214c59a2		
 sortview-set-cursor	19	0	s5428d2e07790			s02213843ad1d
-sortview-shape	7	1			s36f64304df1a,s9bfd24a44b35	s02213843ad1d,s5b5f7979dd1c,s72806234d328
+sortview-shape	8	0			s1ea518ea0dbd,s36f64304df1a,s9bfd24a44b35	s02213843ad1d,s5b5f7979dd1c,s72806234d328
 sortview-sorted	3	0	s02213843ad1d	sf7410ad8d70a	s4b9b2f295cd5	s23374f8be9d4
 sortview-stored	4	0	sf13068c2c776			
-sortview-term-position	8	8				s8cdadb22349c,sb4af214c59a2
-sortview-term-stats	12	8			s8f00d6f496a6	s8cdadb22349c,sb4af214c59a2
+sortview-term-position	16	0			s742bee6934e9	s8cdadb22349c,sb4af214c59a2
+sortview-term-stats	20	0			s742bee6934e9,s8f00d6f496a6	s8cdadb22349c,sb4af214c59a2
 sortview-term-vectors	4	0	sf13068c2c776			
 sortview-terms	9	0	s8cdadb22349c,sb4af214c59a2		sf13068c2c776	
 sortview-vector-byte	9	0	sb5394cbf4dca,se81d9ade800b			s881fef7699d8
@@ -16765,7 +16765,7 @@ stknnr-elements	9	0		s63caa5a4a253		s5e0ccee69b6e
 stknnr-entry	2	0	s5e0ccee69b6e			
 stknnr-export	3	0				s5e0ccee69b6e
 stknnr-integrity	2	0	s5e0ccee69b6e			
-stknnr-iterator	8	6		s63caa5a4a253		
+stknnr-iterator	14	0		s63caa5a4a253	s4de46d692d98	
 stknnr-open	10	0	s5e0ccee69b6e			
 stknnr-scorer	9	0	s63caa5a4a253			
 stknnr-search	1	0		s63caa5a4a253		s5e0ccee69b6e

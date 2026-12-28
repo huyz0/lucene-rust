@@ -128,7 +128,17 @@ def main():
     for r in challenges+external:
         v=verification[r["slice"]]
         assert r["claim"] in v and r["reviewer"] in v, r["claim"]
-    print("Independent claim checks",len(challenges),"across",len({r["slice"] for r in challenges}),"slices. No area closure.")
+    closed={}
+    for c in read(P/'closures.tsv'):
+        k=c['slice']
+        assert k in labels and k not in closed and all(c.values()) and c['state'] in ('verified','closed')
+        assert c['owner']!=c['reviewer'] and c['reviewer'] in verification[k] and c['state'] in verification[k]
+        for side,prefix in [('java','java/'),('rust','crates/')]:
+            keys=set(expand(c[side]))
+            assert keys and keys<=scans|anchors and all(owner[i].startswith(prefix) for i in keys)
+        closed[k]=c['state']
+    print("Area dispositions",Counter(closed.values()))
+    print("Independent claim checks",len(challenges),"across",len({r["slice"] for r in challenges}),"slices.")
     next_revisit={r['area']:r['revisit'] for r in areas}
     subject=Counter()
     for r in legacy:
@@ -137,6 +147,7 @@ def main():
         if name.startswith('W041') or next_revisit[name]=='initial paired read':state='first-pass'
         if name in {'IC01 hard deletes read','IC03 supplied-source miss'}:state='revisited'
         if name.startswith('PR1008-'):state='targeted'
+        state=closed.get(r["slice"],state)
         ps=[p for p in r['paths'].split(',') if p in files]
         subs={meta[p][0] for p in ps if p.startswith('java/')} or {meta[p][0] for p in ps}
         sub=next(iter(subs)) if len(subs)==1 else ('cross-cutting' if subs else 'unresolved')
