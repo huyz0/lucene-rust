@@ -536,3 +536,7 @@ fields87	primary	Field metadata schemas and construction
 open87	open86	Writer configuration and caller dispatch
 merge87	merge86	Rate limiter and disabled merge scheduling
 update87	update86	Binary numeric and sorted numeric overlay readers
+chain88	primary	IndexingChain schema inversion batch and flush
+open88	open86	Postings field writer and sorted views
+merge88	merge86	In-memory postings traversal
+update88	update86	Field inversion state and custom norms
