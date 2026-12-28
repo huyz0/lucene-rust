@@ -861,3 +861,403 @@ fn an_operator_whose_flag_is_off_is_an_ordinary_codepoint() {
     assert_eq!(with("a&b", ALL).dfa_matches(b"a&b"), Some(false));
     assert_eq!(with("a&b", 0).dfa_matches(b"a&b"), Some(true));
 }
+
+#[test]
+fn compiled_keys_keep_literal_text_separate_from_flags_and_case_mode() {
+    for (tag, folded) in [("flags0", false), ("ascii-ci", true)] {
+        for literal_first in [true, false] {
+            let word = format!("key{tag}{literal_first}");
+            let tagged = format!("\0{tag}\0{word}");
+            let literal = RegexpPattern::parse(&tagged).unwrap();
+            let special = if folded {
+                RegexpPattern::parse(&word)
+                    .unwrap()
+                    .ascii_case_insensitive()
+            } else {
+                RegexpPattern::with_flags(word.as_bytes(), 0).unwrap()
+            };
+            assert_ne!(literal.compiled.key, special.compiled.key);
+            let order = if literal_first {
+                [&literal, &special]
+            } else {
+                [&special, &literal]
+            };
+            for pattern in order {
+                for term in [&tagged, &word, &word.to_uppercase()] {
+                    let bytes = term.as_bytes();
+                    assert_eq!(
+                        pattern.dfa_matches(bytes),
+                        Some(pattern.matches(bytes)),
+                        "{term:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn dictionary_predicate_uses_lazy_states_or_reports_complexity() {
+    let pattern = RegexpPattern::parse("(a|b)*a(a|b){16}").unwrap();
+    assert!(pattern.compiled().is_none());
+    let mut accepts = pattern.term_matcher();
+    assert!(accepts(&[b'a'; 17]).unwrap());
+    assert!(!accepts(b"c").unwrap());
+    assert!(!accepts(&[b'b'; 17]).unwrap());
+    let mut too_large = RegexpPattern::parse("z(ab|z){30000}")
+        .unwrap()
+        .term_matcher();
+    assert!(!too_large(b"z").unwrap());
+    assert!(matches!(
+        too_large(&[b'z'; 300]),
+        Err(crate::blocktree::Error::TooComplexToDeterminize(_))
+    ));
+
+    let pattern = RegexpPattern::parse("ab").unwrap();
+    let (nfa, start, end) = pattern.to_nfa().unwrap();
+    let mut lazy = DictionaryMatcher::Lazy(Box::new(crate::automaton::LazyDfa::with_limit(
+        nfa, start, end, 1,
+    )));
+    assert!(matches!(
+        lazy.accepts(&pattern.root, b"ab", &mut RunScratch::default()),
+        Err(crate::blocktree::Error::TooComplexToDeterminize(_))
+    ));
+}
+
+#[test]
+fn doc_values_limit_subset_members_before_retaining_a_quadratic_dfa() {
+    // Each additional 'a' keeps one more suffix length alive. Even 600
+    // repeats exceed the cumulative budget well below the DFA state cap.
+    let text = "zza*a{600}";
+    let mut pattern = RegexpPattern::parse(text).unwrap();
+    let mut matcher = pattern.dictionary_matcher();
+    assert!(matches!(matcher, DictionaryMatcher::Lazy(_)));
+    assert!(!matcher
+        .accepts(&pattern.root, b"zza", &mut RunScratch::default())
+        .unwrap());
+    assert!(matcher
+        .accepts(
+            &pattern.root,
+            format!("zz{}", "a".repeat(600)).as_bytes(),
+            &mut RunScratch::default()
+        )
+        .unwrap());
+    // A limited build does not cache failure for a later indexed walk.
+    assert!(RegexpPattern::parse(text).unwrap().compiled().is_some());
+
+    // Intersections normally determinize each side before taking the product.
+    let mut intersection = RegexpPattern::parse("(zza*a{600})&@").unwrap();
+    let mut matcher = intersection.dictionary_matcher();
+    assert!(matches!(matcher, DictionaryMatcher::Tree));
+    assert!(!matcher
+        .accepts(&intersection.root, b"zza", &mut RunScratch::default())
+        .unwrap());
+}
+
+#[test]
+fn oversized_literal_alternatives_match_without_recursion_or_expansion() {
+    let mut accepts = RegexpPattern::parse("a|b{10000}").unwrap().term_matcher();
+    assert!(accepts(b"a").unwrap());
+    assert!(!accepts(&[b'b'; 128]).unwrap());
+    assert!(accepts(&[b'b'; 10_000]).unwrap());
+    assert!(!accepts(&[b'b'; 10_001]).unwrap());
+    let mut accepts = RegexpPattern::parse("a{128}|b{10000}")
+        .unwrap()
+        .term_matcher();
+    assert!(accepts(&[b'a'; 128]).unwrap());
+    assert!(!accepts(&[b'a'; 127]).unwrap());
+
+    let literal = "a".repeat(20_000);
+    let mut accepts = RegexpPattern::parse(&literal).unwrap().term_matcher();
+    assert!(accepts(literal.as_bytes()).unwrap());
+    assert!(!accepts(&literal.as_bytes()[1..]).unwrap());
+
+    let mut accepts = RegexpPattern::parse(r#"x"é!"{2}(){2000000000}y|b{10000}"#)
+        .unwrap()
+        .term_matcher();
+    assert!(accepts("xé!é!y".as_bytes()).unwrap());
+    assert!(!accepts("xé!é?y".as_bytes()).unwrap());
+}
+
+#[test]
+fn oversized_literal_preserves_automaton_for_other_branches() {
+    let mut pattern = RegexpPattern::parse("a*b|z{10000}|c+d|xy{10000}|w{10000}x").unwrap();
+    let mut matcher = pattern.dictionary_matcher();
+    assert!(matches!(matcher, DictionaryMatcher::Mixed(..)));
+    for (value, expected) in [
+        ("a".repeat(128) + "b", true),
+        ("a".repeat(128) + "d", false),
+        ("c".repeat(256) + "d", true),
+        ("z".repeat(10000), true),
+        ("z".repeat(9999), false),
+        ("x".to_owned() + &"y".repeat(10000), true),
+        ("w".repeat(10000) + "x", true),
+        ("w".repeat(10000) + "d", false),
+    ] {
+        assert_eq!(
+            matcher
+                .accepts(&pattern.root, value.as_bytes(), &mut RunScratch::default())
+                .unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn oversized_character_classes_count_scalars_and_keep_other_alternatives() {
+    // Lucene 10.6.1 DocValuesRewriteMethod against this dictionary.
+    let terms = [
+        "a".repeat(128) + "b",
+        "1".repeat(128),
+        "1".repeat(10000),
+        "é".repeat(10000),
+    ];
+    for (pattern, expected) in [
+        ("a*b|[0-9]{10000}", vec![0, 2]),
+        ("[0-9]{10000}", vec![2]),
+        (".{10000}", vec![2, 3]),
+        ("[^0-9]{10000}", vec![3]),
+    ] {
+        let mut accepts = RegexpPattern::parse(pattern).unwrap().term_matcher();
+        let hits: Vec<_> = terms
+            .iter()
+            .enumerate()
+            .filter_map(|(i, term)| accepts(term.as_bytes()).unwrap().then_some(i))
+            .collect();
+        assert_eq!(hits, expected, "{pattern}");
+        assert!(!accepts(&[0xff; 10000]).unwrap());
+    }
+}
+
+#[test]
+fn oversized_branch_does_not_discard_sibling_automata() {
+    for pattern in [
+        "a*b|[0-9]{10000}(x|y)",
+        "[0-9]{10000}(x|y)|a*b",
+        "[0-9]{10000}(x|y)|[A-Z]{10000}(x|y)|a*b",
+        "a*b|[0-9]{9999}1(x|y)",
+    ] {
+        let mut accepts = RegexpPattern::parse(pattern).unwrap().term_matcher();
+        assert!(accepts(("a".repeat(128) + "b").as_bytes()).unwrap());
+        assert!(!accepts(("a".repeat(128) + "c").as_bytes()).unwrap());
+        assert!(accepts(("1".repeat(10000) + "x").as_bytes()).unwrap());
+        assert!(!accepts(("1".repeat(10000) + "z").as_bytes()).unwrap());
+    }
+}
+
+#[test]
+fn near_limit_branches_are_independent_of_alternative_order() {
+    let branches = ["[0-9]{9999}(x|y)", "[A-Z]{9999}(x|y)", "a*b"];
+    for order in [
+        [0, 1, 2],
+        [1, 0, 2],
+        [0, 2, 1],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let pattern = order.map(|i| branches[i]).join("|");
+        let mut accepts = RegexpPattern::parse(&pattern).unwrap().term_matcher();
+        for (term, expected) in [
+            ("a".repeat(128) + "b", true),
+            ("a".repeat(128) + "c", false),
+            ("1".repeat(9999) + "x", true),
+            ("A".repeat(9999) + "y", true),
+            ("A".repeat(9999) + "z", false),
+        ] {
+            assert_eq!(accepts(term.as_bytes()).unwrap(), expected, "{pattern}");
+        }
+    }
+}
+
+#[test]
+fn folding_twice_preserves_the_tree_and_the_compile_key() {
+    let once = RegexpPattern::parse("θ{1200}")
+        .unwrap()
+        .ascii_case_insensitive();
+    let twice = once.ascii_case_insensitive();
+    assert_eq!(once.root, twice.root);
+    assert_eq!(once.compiled.key, twice.compiled.key);
+    let literal = RegexpPattern::with_flags(b"a@", 0).unwrap();
+    let enabled = RegexpPattern::parse("a@").unwrap();
+    assert_ne!(literal.compiled.key, enabled.compiled.key);
+    assert_ne!(
+        literal.ascii_case_insensitive().compiled.key,
+        enabled.ascii_case_insensitive().compiled.key
+    );
+}
+
+#[test]
+fn dictionary_normalizes_repeated_ranges_after_case_expansion() {
+    let source = format!("[{}b-da-c]{{9999}}", "a".repeat(1000));
+    let mut pattern = RegexpPattern::parse(&source)
+        .unwrap()
+        .ascii_case_insensitive();
+    normalize_dictionary(&mut pattern.root);
+    let Node::Repeat { inner, .. } = &pattern.root else {
+        panic!()
+    };
+    let Node::Class { ranges, .. } = inner.as_ref() else {
+        panic!()
+    };
+    assert_eq!(ranges, &[(65, 65), (97, 100)]);
+    let mut accepts = pattern.term_matcher();
+    assert!(accepts(&[b'A'; 9999]).unwrap());
+    assert!(!accepts(&[b'D'; 9999]).unwrap());
+}
+
+#[test]
+fn dictionary_limits_repeated_seek_prefixes() {
+    let pattern = RegexpPattern::parse("a{2000000000}").unwrap();
+    assert_eq!(pattern.literal_prefix().len(), 32_766);
+    assert!(!pattern.term_matcher()(b"a").unwrap());
+}
+
+#[test]
+fn merged_classes_do_not_change_indexed_compilation_by_warm_order() {
+    for (letter, indexed_first) in [("é", true), ("à", false)] {
+        let pattern = format!("[{}]{{200}}", letter.repeat(100));
+        let parse = || RegexpPattern::parse(&pattern).unwrap();
+        let query = parse();
+        if indexed_first {
+            assert!(query.compiled().is_none());
+        }
+        assert!(query.term_matcher()(letter.repeat(200).as_bytes()).unwrap());
+        assert!(parse().compiled().is_none());
+    }
+}
+
+#[test]
+fn repeated_intersection_builds_one_product_and_keeps_small_alternatives() {
+    let pattern = RegexpPattern::parse("(a{400}&#){0,900}").unwrap();
+    let mut nfa = crate::automaton::Nfa::new();
+    let start = nfa.state().unwrap();
+    let mut build = Construction::new(DICTIONARY_SUBSET_LIMIT);
+    node_nfa(&mut nfa, &pattern.root, start, &mut build).unwrap();
+    assert_eq!(build.products.len(), 1);
+    assert!(build.remaining > DICTIONARY_SUBSET_LIMIT - 2000);
+    for source in ["z{10000}&@|y{10000}&@|a*b", "a*b|y{10000}&@|z{10000}&@"] {
+        let mut accepts = RegexpPattern::parse(source).unwrap().term_matcher();
+        assert!(accepts(("a".repeat(128) + "b").as_bytes()).unwrap());
+        assert!(!accepts(("a".repeat(128) + "c").as_bytes()).unwrap());
+    }
+}
+
+#[test]
+fn dictionary_limits_and_fixed_suffixes_are_independent_of_indexed_warmup() {
+    let terms = [
+        "b".repeat(128),
+        "b".repeat(10000),
+        "a".repeat(360) + &"b".repeat(180),
+        "a".repeat(128),
+    ];
+    for (pattern, expected) in [
+        ("a*b{10000}", 1),
+        ("a*b{10000}|a", 1),
+        ("(a*a{360}b{180})&@", 2),
+    ] {
+        for warm in [false, true] {
+            let p = RegexpPattern::parse(pattern).unwrap();
+            if warm {
+                let _ = p.compiled();
+            }
+            let mut accepts = p.term_matcher();
+            for (i, term) in terms.iter().enumerate() {
+                assert_eq!(
+                    accepts(term.as_bytes()).unwrap(),
+                    i == expected,
+                    "{pattern} warm={warm}"
+                );
+            }
+        }
+    }
+    let mut accepts = RegexpPattern::parse("a*é{10000}").unwrap().term_matcher();
+    assert!(accepts(("aaa".to_owned() + &"é".repeat(10000)).as_bytes()).unwrap());
+    assert!(!accepts(&[0xff; 10000]).unwrap());
+}
+
+#[test]
+fn successive_variable_runs_agree_with_small_reference_languages() {
+    let mut scratch = RunScratch::default();
+    for first in [r#""aé"*"#, "a*", "[ab]+", ".?", "[^a]{1,3}", "é{0,2}"] {
+        for second in [r#""éa"{1,2}"#, "a+", "b*", ".{1,3}", "é?", "[aé]{2,4}"] {
+            let source = format!("{first}{second}");
+            let pattern = RegexpPattern::parse(&source).unwrap();
+            let Node::Concat(parts) = &pattern.root else {
+                panic!()
+            };
+            for len in 0..=5 {
+                for mut id in 0..3usize.pow(len) {
+                    let word: String = (0..len)
+                        .map(|_| {
+                            let c = ['a', 'b', 'é'][id % 3];
+                            id /= 3;
+                            c
+                        })
+                        .collect();
+                    scratch.remaining = MATCH_STEP_BUDGET;
+                    assert_eq!(
+                        run_matches(parts, word.as_bytes(), &mut scratch),
+                        Some(pattern.matches(word.as_bytes())),
+                        "{source} {word}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn oversized_variable_runs_reuse_reachable_offsets() {
+    let terms = [
+        "b".repeat(128),
+        "b".repeat(10000),
+        "a".repeat(360) + &"b".repeat(180),
+        "a".repeat(128),
+    ];
+    for (source, expected) in [
+        ("a*b{1,10000}", [true, true, true, false]),
+        ("a*b{10000}c?", [false, true, false, false]),
+    ] {
+        let mut accepts = RegexpPattern::parse(source).unwrap().term_matcher();
+        for (term, hit) in terms.iter().zip(expected) {
+            assert_eq!(accepts(term.as_bytes()).unwrap(), hit);
+        }
+    }
+}
+
+#[test]
+fn quoted_runs_share_one_work_allowance_across_alternatives() {
+    let p = RegexpPattern::parse(r#"a*"b"{1,10000}"#).unwrap();
+    let Node::Concat(parts) = &p.root else {
+        panic!()
+    };
+    let mut scratch = RunScratch {
+        rows: Vec::new(),
+        remaining: 8,
+    };
+    assert_eq!(run_matches(parts, b"abb", &mut scratch), Some(true));
+    assert_eq!(run_matches(parts, b"abb", &mut scratch), None);
+    let mut accepts = p.term_matcher();
+    assert!(accepts(&[b'b'; 128]).unwrap());
+    assert!(!accepts(&[b'b'; 10001]).unwrap());
+}
+
+#[test]
+fn grouped_and_quoted_literal_runs_have_identical_dictionary_semantics() {
+    for pattern in ["(b(cd)){1,7000}", "((bc)d){1,7000}", r#""bcd"{1,7000}"#] {
+        let mut accepts = RegexpPattern::parse(pattern).unwrap().term_matcher();
+        assert!(accepts("bcd".repeat(64).as_bytes()).unwrap());
+        assert!(!accepts("bcd".repeat(7001).as_bytes()).unwrap());
+    }
+    for pattern in [r#"(bc){1,7000}"#, r#""bc"{1,7000}"#, r#"(b"c"){1,7000}"#] {
+        let mut accepts = RegexpPattern::parse(pattern).unwrap().term_matcher();
+        for count in [0, 1, 64, 7000, 7001] {
+            assert_eq!(
+                accepts("bc".repeat(count).as_bytes()).unwrap(),
+                (1..=7000).contains(&count)
+            );
+        }
+        assert!(!accepts(b"bcb").unwrap());
+    }
+}

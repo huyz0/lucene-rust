@@ -5680,3 +5680,220 @@ fn wildcard_counts_only_distinct_live_hits_after_the_queue_fills() {
         assert_eq!(top.top_docs()[0].doc_id, 42);
     }
 }
+
+#[test]
+fn regexp_rewrites_keep_syntax_flags_and_accept_late_alternatives() {
+    use crate::extended_query::{MultiTermQuery, MultiTermSource, RewriteMethod};
+    use crate::query_visitor::{extract_terms, Term};
+    use crate::spans::{FrequentTermsSpanBooleanQueryRewrite, SpanNode};
+    use lucene_index::document::{
+        Document, SortedDocValuesField, SortedSetDocValuesField, Store, StringField, TextField,
+    };
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::segment_info::LuceneVersion;
+    use lucene_util::test_support::TempDir;
+
+    let tmp = TempDir::new("regexp-rewrites");
+    let dir = lucene_store::FsDirectory::open(tmp.path());
+    let version = LuceneVersion {
+        major: 10,
+        minor: 5,
+        bugfix: 0,
+    };
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
+    // Keep the literal '#' as one token with positions for the span rewrites.
+    writer.set_analyzer(Some(std::sync::Arc::new(
+        lucene_analysis::Analyzer::keyword(),
+    )));
+    let long = "#".repeat(20_000);
+    let letters = "a".repeat(32);
+    for (value, dv) in [("#", long.clone()), (letters.as_str(), format!("{long}x"))] {
+        let mut doc = Document::new();
+        doc.add(TextField::new("single", value, Store::No));
+        doc.add(SortedDocValuesField::new("single", value));
+        doc.add(SortedDocValuesField::new("long", dv));
+        for term in [value, "other"] {
+            doc.add(StringField::new("multi", term, Store::No));
+            doc.add(SortedSetDocValuesField::new("multi", term));
+        }
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    drop(writer);
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let searcher = crate::index_searcher::IndexSearcher::new(&segments, &[None]).unwrap();
+    for flags in [0, lucene_codecs::regexp::ALL] {
+        let regexp = RegexpQuery::new("single", "#").with_flags(flags);
+        let query = MultiTermQuery::new(
+            MultiTermSource::Regexp(regexp),
+            RewriteMethod::ConstantScore,
+        );
+        let span = SpanNode::multi_term(query.clone());
+        let expected = SpanNode::Or {
+            clauses: if flags == 0 {
+                vec![SpanNode::term("single", "#")]
+            } else {
+                vec![]
+            },
+        };
+        assert_eq!(span.rewrite_checked(&searcher).unwrap(), expected);
+        assert_eq!(
+            FrequentTermsSpanBooleanQueryRewrite::new(1)
+                .rewrite(&searcher, &query)
+                .unwrap(),
+            expected
+        );
+        let terms = if flags == 0 {
+            [Term::new("single", "#")].into()
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        assert_eq!(extract_terms(&Clause::from(query)), terms);
+        assert_eq!(extract_terms(&Clause::from(span)), terms);
+    }
+    let docs = |r, method| {
+        let q = MultiTermQuery::new(MultiTermSource::Regexp(r), method);
+        let query = BooleanQuery::new().with_must([Clause::from(q)]);
+        searcher
+            .search(&query, 10)
+            .unwrap()
+            .score_docs
+            .into_iter()
+            .map(|h| h.doc)
+            .collect::<Vec<_>>()
+    };
+    // Both ordinals share the full literal prefix. Only the exact value matches.
+    assert_eq!(
+        docs(
+            RegexpQuery::new("long", long).with_flags(0),
+            RewriteMethod::DocValues
+        ),
+        [0]
+    );
+    for field in ["single", "multi"] {
+        let literal = RegexpQuery::new(field, "#").with_flags(0);
+        assert_eq!(
+            extract_terms(&Clause::Regexp(literal.clone())),
+            [Term::new(field, "#")].into()
+        );
+        for method in [
+            RewriteMethod::ConstantScoreBlended,
+            RewriteMethod::ConstantScore,
+            RewriteMethod::ScoringBoolean,
+            RewriteMethod::ConstantScoreBoolean,
+            RewriteMethod::DocValues,
+        ] {
+            assert_eq!(docs(literal.clone(), method), [0], "{field} {method:?}");
+            assert!(docs(RegexpQuery::new(field, "#"), method).is_empty());
+            assert_eq!(
+                docs(RegexpQuery::new(field, "(a|aa)*b|a*"), method),
+                [1],
+                "{field} {method:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn doc_values_regexp_keeps_simple_hits_beyond_the_nfa_limit() {
+    use crate::extended_query::{MultiTermQuery, MultiTermSource, RewriteMethod};
+    use lucene_index::document::{Document, SortedDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    // Lucene 10.6.1 DocValuesRewriteMethod on this exact dictionary.
+    let literal = "a".repeat(20_000);
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for value in [
+        "a",
+        &literal,
+        &"a".repeat(128),
+        &"b".repeat(128),
+        &"b".repeat(10_000),
+    ] {
+        let mut doc = Document::new();
+        doc.add(SortedDocValuesField::new("k", value));
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    drop(writer);
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let searcher = crate::index_searcher::IndexSearcher::new(&segments, &[None]).unwrap();
+    let docs = |pattern: &str| {
+        let source = MultiTermSource::Regexp(RegexpQuery::new("k", pattern));
+        let q = MultiTermQuery::new(source, RewriteMethod::DocValues);
+        let query = BooleanQuery::new().with_must([Clause::from(q)]);
+        searcher
+            .search(&query, 5)
+            .unwrap()
+            .score_docs
+            .into_iter()
+            .map(|hit| hit.doc)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(docs("a|b{10000}"), [0, 4]);
+    assert_eq!(docs("a{128}|b{10000}"), [2, 4]);
+    assert_eq!(docs("a*|b{10000}"), [0, 1, 2, 4]);
+    assert_eq!(docs("a{128}b?|z{10000}"), [2]);
+    assert_eq!(docs(&literal), [1]);
+    assert_eq!(docs(&format!("\"{literal}\"")), [1]);
+    assert_eq!(docs("(a|aa)*b|a*"), [0, 1, 2]);
+    assert!(docs("zza*a{9000}").is_empty());
+}
+
+#[test]
+fn indexed_regexp_decodes_the_same_blocks_as_its_term_union() {
+    use crate::extended_query::{MultiTermQuery, MultiTermSource, RewriteMethod};
+    use lucene_codecs::postings::test_only_block_decode_counter as decodes;
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for i in 0..4096 {
+        let mut doc = Document::new();
+        doc.add(TextField::new(
+            "body",
+            ["red", "blue", "red blue", "other"][i % 4],
+            Store::No,
+        ));
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    drop(writer);
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 1);
+    segments[0].cache = None;
+    let searcher = crate::index_searcher::IndexSearcher::new(&segments, &[None]).unwrap();
+    let run = |source| {
+        let q = MultiTermQuery::new(source, RewriteMethod::ConstantScore);
+        let query = BooleanQuery::new().with_must([Clause::from(q)]);
+        let mut top = collector::TopDocsCollector::with_total_hits_threshold(10, u64::MAX);
+        decodes::reset();
+        searcher.search_collector(&query, &mut top).unwrap();
+        assert_eq!(top.total_hits().value, 3072);
+        decodes::count()
+    };
+    let union = run(MultiTermSource::TermSet(crate::join::TermSetSource {
+        field: "body".into(),
+        terms: vec![b"blue".to_vec(), b"red".to_vec()].into(),
+        from_field: "body".into(),
+        from_query: std::sync::Arc::new(Clause::Term(TermQuery::new("body", "red"))),
+    }));
+    assert!(union > 0);
+    assert_eq!(
+        run(MultiTermSource::Regexp(RegexpQuery::new(
+            "body",
+            "(re|bl).*"
+        ))),
+        union
+    );
+}

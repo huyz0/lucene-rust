@@ -2459,7 +2459,7 @@ pub(crate) fn visit_terms(
             let Some(ft) = fields.field(&r.field) else {
                 return Ok(());
             };
-            let pattern = lucene_codecs::regexp::RegexpPattern::new(r.pattern.as_bytes())?;
+            let pattern = r.compile()?;
             let mut it = ft.regexp_intersect_states(&pattern);
             take(&mut it)
         }

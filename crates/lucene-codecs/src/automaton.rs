@@ -907,6 +907,17 @@ impl Nfa {
         Self::default()
     }
 
+    pub(crate) fn remaining_states(&self) -> usize {
+        MAX_NFA_STATES.saturating_sub(self.ranges.len())
+    }
+
+    /// Roll back a detached branch. Its entry and all subsequent states
+    /// must have no incoming edges from the retained prefix.
+    pub(crate) fn discard_detached(&mut self, entry: u32) {
+        self.ranges.truncate(entry as usize);
+        self.eps.truncate(entry as usize);
+    }
+
     /// A fresh state, or `None` past [`MAX_NFA_STATES`].
     //
     // ARITH: `len() - 1` follows a `push`, so `len() >= 1`; and `len() <=
@@ -1085,13 +1096,24 @@ impl Nfa {
 
     /// Subset construction, then removal of every state that cannot reach
     /// `accept`. `None` past [`MAX_DFA_STATES`].
+    pub fn determinize(&self, start: u32, accept: u32) -> Option<ByteDfa> {
+        self.determinize_with_limit(start, accept, usize::MAX)
+    }
+
+    /// Limit the cumulative number of NFA states retained in variable-width
+    /// subsets. The small-NFA path already stores fixed-size bitsets.
     // ARITH: byte bounds are `u8`s widened to `u16`, so `hi + 1 <= 256`;
     // `cuts` is sorted, deduplicated and holds 0 and 256, so every window has
     // `w[1] > w[0] >= 0` and `w[1] - 1` is in `0..=255`, so `a`/`b` fit a `u8`.
     // `next < sets.len() <= MAX_DFA_STATES` (10 000) fits a `u32`, and
     // `next += 1` stops at `sets.len()`.
     #[allow(clippy::arithmetic_side_effects)]
-    pub fn determinize(&self, start: u32, accept: u32) -> Option<ByteDfa> {
+    pub(crate) fn determinize_with_limit(
+        &self,
+        start: u32,
+        accept: u32,
+        mut remaining: usize,
+    ) -> Option<ByteDfa> {
         if self.ranges.len() <= BITSET_NFA_STATES {
             return self.determinize_bitsets(start, accept);
         }
@@ -1104,6 +1126,7 @@ impl Nfa {
         let mut trans: Vec<(u32, u8, u8, u32)> = Vec::new();
 
         let first = x.start_set(self, start);
+        remaining = remaining.checked_sub(first.len())?;
         ids.insert(first.clone(), 0);
         sets.push(first);
 
@@ -1117,6 +1140,8 @@ impl Nfa {
                         if sets.len() >= MAX_DFA_STATES {
                             return None;
                         }
+                        // Charge before both copies, only on a new subset.
+                        remaining = remaining.checked_sub(target.len())?;
                         let id = sets.len() as u32;
                         ids.insert(target.to_vec(), id);
                         sets.push(target.to_vec());
