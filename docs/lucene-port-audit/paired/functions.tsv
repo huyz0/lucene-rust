@@ -2,6 +2,55 @@ function	rust	java	basis
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
+aux38-bm25-batch	81172	21658,22194-22195	similarity:269-278 zip frequencies and precomputed inverses vs Java bulk scorer decoding norms.
+aux38-bm25-check	81181		similarity:505-590 block pruning comparison helper.
+aux38-bm25-config	81163-81166	22182-22185,22200-22201	similarity:124-167 default, validation and k1/b access.
+aux38-bm25-encoded	81178	20706	similarity:422-434 folds encoded impacts without materializing Java impact list.
+aux38-bm25-impacts	81175-81177,81179-81180	20706,21656,22192-22193	similarity:360-415,445-474 impact maxima via decoded length, table or max frequency for unnormed fields.
+aux38-bm25-scalar	81167-81171,81173-81174	22186,22190,22192-22193,22197,24207	similarity:196-256,289-323 low-byte length decode, IDF, normalized TF, inverse and weighted score. Includes decode and score anchors.
+aux38-fuzzy-boost	53261-53262	19347,20182,20185,21760	fuzzy:567-602 converts distance and shorter code-point length to competitive term boost.
+aux38-fuzzy-chars	53238,53260,53263	20158-20159,20185,24407	fuzzy:72,553,606 UTF-8 code-point extraction, lossy fallback and length vs Java UTF-32 query and candidate count.
+aux38-fuzzy-check	53252,53254-53255,53258-53259	20172,20185-20186	fuzzy:422,447-499,537 exact or bounded prefix and DP checks vs single-term enum or byte automaton.
+aux38-fuzzy-compile	53249-53251,53257	20156-20157,20169-20170,20183-20184,20206,24629	fuzzy:370-419,522 compiles prefixed automata lazily including tighter caps for blocktree:3983 vs Java automaton array.
+aux38-fuzzy-distance	53239-53242	20186,39129	fuzzy:95-222 bounded rolling DP with optional transpositions. Java core matches via automata, spell distance matrix only algorithm context.
+aux38-fuzzy-own	53248		fuzzy:354 converts borrowed term to owned form.
+aux38-fuzzy-setup	53246-53247,53253,53256	20155,20161,20166-20168,20172	fuzzy:318-350,434,503 edit cap, prefix bytes and transposition setup. Empty term special case distinct from zero edits.
+aux38-fuzzy-shared	53243-53245	20204-20207	fuzzy:250-276 process-wide locked DFA map with byte budget vs query attribute automata.
+aux38-math-check	77565		java_math:69-80 min/max special values.
+aux38-math-select	77561-77564	21406,21415,21418,21423	java_math:10-62 NaN and signed-zero min/max used across values by top_field:1849,1853. Java sorted selector chooses first or last per doc. Math library outside ledger.
+aux38-norm-absent	76026-76027	21653,21658,22190	field_norms:256-272 prebuilt unnormed field for absent norms vs scorer default norm.
+aux38-norm-batch	76045	21658,22194-22195	field_norms:744-816 dense gather, constant fill or cursor fallback in bulk_scorer:1230. Java loads norm longs before bulk scoring.
+aux38-norm-bound	76047	20703,20706	field_norms:828 maximum inverse table value for bounds vs Java similarity over impacts.
+aux38-norm-cursor	76032-76034,76039	11638,11644,11664	field_norms:421-471,594 borrowed or owned cursor, dense view and preference for forward sparse lookups.
+aux38-norm-long-batch	76041	11667,11673,21658	field_norms:658-681 gathers long norms for non-specialized term batches.
+aux38-norm-lookup	76035-76036,76043-76044,76046,76048-76049	21653,22190,22193,24207	field_norms:483,705-734,820,845 scalar inverse and length access including missing defaults.
+aux38-norm-open	76028-76029,76031	10486,11664,22187,22190	field_norms:290-318,365-410 external average or table vs alternate live-doc length scan. Java producer and BM25 statistics separate.
+aux38-norm-raw	76038,76040,76042	11642,11648,11665-11676,21653	field_norms:534,605,697 reads raw byte or long and checks presence via dense, sparse or text cursor.
+aux38-norm-share	76037	21653	field_norms:504 backing identity and entry checks enable shared reads across term legs. Text excluded.
+aux38-norm-storage	76017-76018,76021-76022	11642,11648,11651-11652,11664-11676	field_norms:117-132,166-180 dense constant, sparse index and ordinal byte views vs Lucene90 producer data and DISI.
+aux38-norm-tables	76019-76020,76023-76025	22187,22190,24207	field_norms:143-159,186-245 average length with empty fallback, decode and inverse tables from field stats.
+aux38-norm-text	76030	9059-9060	field_norms:323 wraps SimpleText numeric norms vs Java SimpleText producer.
+aux38-ords-build	76959-76960,76962,76971,76973,76978	16401-16402,16640-16643,29491	global_ords:156-174,193,294,313,493 map handle and streaming dictionary cursors including no-terms leaves. JoinUtil consumes supplied map.
+aux38-ords-cache	76953-76954	16401-16402	global_ords:28-44 locked field publication for directory_reader:2967. Java multi-value builders are context only.
+aux38-ords-checks	76980-76981		global_ords:507-530 empty and skipped-run ordering checks.
+aux38-ords-column	76955-76956,76958	16401-16403,16412	global_ords:56-104,120-130 identifies keyword column and opens singleton or multivalued ordinals.
+aux38-ords-error	76979		global_ords:498 converts store error through codec doc-values error.
+aux38-ords-keep	76957,76961,76963-76965,76972	16643,16646-16649	global_ords:108,181-212,301 stores searchable terms and optionally skips keyword runs for directory_reader:2933.
+aux38-ords-lookup	76967-76970	16408-16410,16417,16419-16420,16646-16649	global_ords:266-283 segment ordinal map, first segment, corresponding ordinal and global cardinality.
+aux38-ords-reuse	76966,76974-76977	16401-16402,16643	global_ords:222-263,368-486 segment key matching, retained run ordering and remapping across readers. Java constructs map for current leaves.
+aux38-stats-checks	77000-77002		global_stats:344-455 probe scaling, sparse order and singleton field checks.
+aux38-stats-functions	76998-76999	20303-20304	global_stats:332-339 function statistics storage and access. Java statistics hooks only contextual.
+aux38-stats-fuzzy	76995-76996	19241,20160,20172,21757,21760	global_stats:316-324 keeps fuzzy expansion statistics at multi_segment:1007 vs Java top terms and blended rewrite.
+aux38-stats-override	76990-76991	19241,19243,20303-20304	global_stats:242-297 substitutes source statistics then multi_segment:2045 restores supplied doc frequency. Java adjusted TermStates differ in representation.
+aux38-stats-rewrites	76993-76994	20284,21757	global_stats:306-313 formatted key stores extended rewrite at multi_segment:989. Java rewrite lifecycle for orientation.
+aux38-stats-states	76986-76987,76989	17940,17942,17944-17947,21623	global_stats:164-192,209-232 per-leaf state indexed by fields address with identity check and fallback. multi_segment:743,759 supplies term states.
+aux38-stats-store	76984-76985,76988,76992,76997	17944-17946,17948-17949,21612	global_stats:139-157,198,301,327 field-indexed term totals with singleton lookup shortcut and aggregate emptiness.
+aux38-stats-types	76982-76983	19428,20303-20304,21659	global_stats:41-61 clamps raw counts to statistics invariants and attaches term bytes vs Java constructor validation.
+aux38-wildcard-cache	57383	19154,19161,24590	wildcard:204 token-keyed shared compiled DFA cache vs AutomatonQuery instance.
+aux38-wildcard-check	57376,57381-57382,57389	19155,21880,24592	wildcard:56,184,333 direct token matcher with UTF-8 gate and character width vs Java enumeration through compiled automaton.
+aux38-wildcard-grams	57379-57380	19155,21880	wildcard:151-179 extracts required grams from literal runs for blocktree/wildcard_walk:17. Java DFA path for orientation.
+aux38-wildcard-pattern	57377-57378,57386	19154-19155,21877-21880	wildcard:106-144,257 tokenizes escaped literals and wildcards or prefix, then determinizes byte graph vs Java code-point automaton.
+aux38-wildcard-shape	57384-57385,57387-57388	21880,24592	wildcard:238,286 literal prefix, tail and bounded shape shortcuts vs generic Java automaton construction.
 bf-account	51616-51617	8488-8489	391–407 estimates word bytes plus fixed overhead and prints statistics. JVM accounting separate.
 bf-allocate	51600-51602	8473-8474,8476	141–189 mask plus one backing bits, maximum-memory and quality constructors.
 bf-estimate	51599,51613	8483-8485	126–135,371–377 estimated unique count with collisions and number of probes.
@@ -431,6 +480,76 @@ codec104-stored	51790,51795	10139-10140,10567,10600,10953-10954	36-38,68-70 opti
 codec104-tests	51834-51837		386-464 harness named wrapper, Zstd naming and defaults tests.
 codec104-zstd	51809-51812		247-269 external codec identity and Zstd dictionary modes. Integration.
 codec104-zstd-paged	51813-51815		284-297 paged Zstd level and codec identity, Rust extension.
+coll38-accumulator	72649-72652	20680-20682,21744	collector:485 Relaxed atomic maximum on packed codes, decode and advance threshold based on segment base.
+coll38-after	78587	20269,21740,21742,21752	multi_segment:274 Merge local searches with adjusted paging anchor.
+coll38-average	78599	20304,22187	multi_segment:665 Compute average field length from total term frequency and document count.
+coll38-base	72628-72637	19431,20505-20507,21740,21743	collector:252 Add leaf doc base to hits and ranges, forward threshold and count requests. Java offsets applied in concrete collector.
+coll38-bool-search	78625-78626,78661	19337,20281-20283,21565,21753	multi_segment:1565 Sequential and concurrent boolean leaf searches, including concurrent MaxScore variant.
+coll38-boolean-time	78647	20271,20274,20283,21663	multi_segment:2157 Rewrite and prepare boolean statistics before deadline-aware collection.
+coll38-borrow	72711-72719	19432,20505-20507	collectors:40 Mutable-reference delegation of score, count and range callbacks. Java interfaces only.
+coll38-cache-fill	72746-72749	19391,19396,19400-19404,19410-19413	collectors:358 Append docs and optional scores up to cap then drop buffers, continue forwarding.
+coll38-cache-init	72738-72744	19414-19420	collectors:260 No-op sink, RAM-to-doc limit by score width, explicit limit and delegate access.
+coll38-cache-manager	72750-72755	19422-19426	collectors:406 Per-slice creation, delegate reduction and locked snapshot for all-cached replay.
+coll38-cache-replay	72745	19393,19397,19421	collectors:340 Replay retained arrays or fail when invalid. Java tracks leaf contexts separately.
+coll38-callback	72618-72622	19432,20504-20505,21197,21310	collector:123 Direct doc or doc plus score callbacks, exhaustive guard and optional pruning threshold vs scorer publication.
+coll38-capabilities	72623-72627	20506-20507,21772	collector:180 Defaults decline bulk count and score-array shortcuts, range loops through single hits. Java streams and counting provide context.
+coll38-collapse	72688-72690	28257,28260-28262	collector:1500 Numeric collapse keeps all key winners and missing docs separately. First-pass grouping is related, no exact Java collapse collector identified.
+coll38-counter	72643	21771	collector:374 One increment per doc, excludes segment count shortcuts.
+coll38-deadlines	78589,78591	20271,20274,20283,21565,21663	multi_segment:385 Serial and parallel deadline checks and partial results vs Java timeout wrappers. Stop granularity requires comparison.
+coll38-encoding	72645-72648	19782-19784	collector:408 Canonical NaN and sortable float in high half, reverse doc ID in low half.
+coll38-erasure	72758-72763	19434-19435,20731-20732	collectors:508 Any downcasts support heterogeneous manager reduction. Java collector arrays are context.
+coll38-field-merge	78662	21678,21685,21727	multi_segment:2548 Merge local single-value field hits via global collector instead of generic shard queue.
+coll38-field-range	78663	20318,21708,21950-21952	multi_segment:2610 Shared single numeric sort bottom across range-matched segments. Java query and comparator are separate.
+coll38-first-page	78664-78666	21987,21989-21993	multi_segment:2667 Ascending BKD page visitor tightens cell upper bound with bottom and verifies doc values. Comparator competitive iterator is indirect.
+coll38-function-plan	78604-78605	19337,20293,20303-20304	multi_segment:798 Unscored searches request function statistics only when present. Individual function weights outside group.
+coll38-fusion	81975	21686	top_docs:403 Reciprocal-rank fusion with rank constant and shard validation.
+coll38-fuzzy	78600-78601	17942,19241,19243,20160,20172,20185,21757,21760	multi_segment:701 Reader-wide fuzzy expansion and statistics with absent states, empty-term and hidden-term handling vs rewrite and blending.
+coll38-global-plan	78602-78603,78606-78609	19290,19337,20293,20303-20304,21612	multi_segment:769 Query-tree stats prepass separates scoring terms and fuzzy expansion including unscored traversal vs Java weights and rewrites.
+coll38-global-term	78592-78598	17942,17944-17949,20303-20304	multi_segment:540 Accumulate field and term sums with optional per-reader seek states and termless-field fallback.
+coll38-hit-layout	72653-72656	19783-19784,21737,21746-21747,24355,24361	collector:559 Sorted small queue or heap, sorted decode vs Java prefilled ternary heap.
+coll38-hits	72617	21780	collector:107 Format count with relation suffix.
+coll38-init	72657-72662	21690,21737,21739,21749-21752	collector:659 Hit threshold, search-after anchor, optional shared accumulator and relation. Rust exhaustive sentinel is u64 max.
+coll38-insert	72666-72668	21743,24358,24360,24367	collector:799 Worst hit update uses ordered insertion or four-way zero-based sift versus ternary updateTop.
+coll38-local-merge	78584	20282-20283,21752-21753	multi_segment:179 Per-leaf top queues reoffered with doc_base vs collector manager reduction.
+coll38-managed	72764-72769	20716,20723,20729-20732	collectors:563 Create per-manager collectors, route hits, transpose slice outputs and reduce by manager.
+coll38-manager	72756-72757	19434-19435	collectors:501 Typed collector creation and reduction.
+coll38-merge	81972	21672,21685	top_docs:222 Accumulate totals and relation, enforce shard consistency and page through queue.
+coll38-merge-checks	81976-81982		top_docs:466 Local test helper, empty, paging, tie, sort and fusion checks.
+coll38-merge-fields	81974	21678,21682-21685	top_docs:338 Sort validation and field comparator merge via shared helper. Overloads grouped by operation.
+coll38-merge-heap	81963-81970	21675,21677,23973-23974,23978,23980-23982,23984,23987-23988	top_docs:129 One-based binary queue for shard heads, mutate and restore root or pop.
+coll38-merge-score	81973	21676,21679-21681,21685	top_docs:293 Score merge chooses ordered shard positions and copies selected hits.
+coll38-minimum	72638-72641	21074	collector:324 Host minimum score includes equality and requests scores. Java positive-only predicate is context.
+coll38-minimum-search	78651-78653	20265,20283,21074	multi_segment:2288 Host minimum score around local top docs or counting callback. Java positive-only filter differs at zero and has fixed threshold.
+coll38-modes	72615-72616	21212-21213	collector:68 Match score requirements and exhaustive modes.
+coll38-multi-prune	72730-72731	20722,20728-20729	collectors:184 Combine competitive minima and restrict constant-hit shortcut to singleton vs shared scorable feedback.
+coll38-multi-send	72724-72729	20716,20723-20724	collectors:140 Fan out single and range calls. Some bulk operations require one child. Java termination handling is separate.
+coll38-multi-wrap	72720-72723	20713-20716,20719	collectors:95 Flatten absent collectors and combine score modes. Rust exposes borrowed and consuming access.
+coll38-order	72644	20211	collector:394 Rank by score then lower doc ID. Compare float edge cases separately.
+coll38-parallel	78588,78590	20281-20283,20681,21565,21752-21753	multi_segment:320 Rayon per-segment collection and reduction with or without shared accumulator. Java partitions can span leaves.
+coll38-point-rewrite	78654-78660	19291,20284,21066-21068	multi_segment:2359 Detect possible rewrite, aggregate point extrema and coverage across segments, rebuild nested clauses and remove redundant filters.
+coll38-point-sort	78667	21708,21965,21975-21976,21987	multi_segment:2743 Same-column one-dimensional 8-byte points with missing excluded, tighten by bottom or use dense ascending first page, otherwise DV fallback.
+coll38-positional	78631-78635	15638,20258-20260,20281	multi_segment:1797 Phrase, multiphrase and span doc-frequency estimates guide positional slices. Java partition planner uses different inputs.
+coll38-positive	72732-72737	21071-21074	collectors:213 Delegate wrapper and strictly positive predicate with mode and threshold forwarding.
+coll38-prepared	78643-78645	20282-20284,20293,21863-21864	multi_segment:2069 Prepare rewrite and global stats once then collect all scored hits for selected leaf. Engine caller, public Java weight context.
+coll38-pruning	72669-72672,72674-72675	21197,21744-21745	collector:908 Local and shared competitive score publication and lower-bound accounting.
+coll38-ranked	78627-78628,78630,78637	19344,20281-20283,21739,21744-21745	multi_segment:1635 Rewrite and rank via shared queue or slices, skip bounded constant clauses and avoid count rerun when exhaustive. Java threshold collection is context.
+coll38-results	72663-72665	21692-21694,21746-21747	collector:772 Borrow cached sorted results or consume owned queue. Java pops to populate results.
+coll38-run	72673,72676-72678	20507,21742-21745	collector:1029 Constant-score needs, losing-hit count and batch competition under threshold and paging guards. Java per-hit context.
+coll38-scored	72679-72681	21739,21742-21743	collector:1197 Count first then search-after and competitiveness checks before queue update.
+coll38-shards	81959-81961	20041-20043,21208-21209	top_docs:39 Shard-index defaults and field-hit projection to score doc.
+coll38-shared	78585-78586	20282-20283,21740,21742-21745	multi_segment:207 Ascending doc-base search shares ranked collector and optional hit threshold across leaves.
+coll38-similarity	78646	20263-20264,20293,21612	multi_segment:2123 Default BM25 shortcut or shared custom similarity and stats.
+coll38-single-field	72682-72687	21708,21718,21721,21943,21951-21952	collector:1319 Single numeric field direction, sorted vector and bottom threshold for multi_segment. Full sort implementation elsewhere.
+coll38-slice-count	78636	20281-20283,20680-20682,21752-21753	multi_segment:1895 Per-slice collectors share threshold then reduce totals and ranked hits.
+coll38-split-api	78620,78629	20265,20280,21752	multi_segment:1372 Explicit split opt-ins supply minimum estimated matches to term or boolean paths. No direct Java fused API identified.
+coll38-split-count	78616-78618,78622	19340-19342,20265,21766,21768,21776	multi_segment:1238 Plan count or known total before ranking, sum unscored leaf totals when needed. Java count context separate from ranked traversal.
+coll38-split-exceptions	78614-78615,78638-78639,78648-78650	19291,20265,20284,21626	multi_segment:1193 Detect dismax, point set, reader expansion, uncached matchers, sparse synonyms and lone terms to avoid redundant passes or specialize dispatch.
+coll38-split-or	78611-78613	19287,19340,19342,20265	multi_segment:1083 OR cost estimate and split decision using posting counts and heap size. Java separate count optimizations only, no same planner identified.
+coll38-stats-source	78640-78642	20293,20303-20304,21612	multi_segment:1980 IndexSearcher accepts statistics provider while preserving supplied doc frequencies. Java statistics hooks differ from explicit clause overrides.
+coll38-term-page	78623-78624	20269,20281-20283,21565,21612,21752-21753	multi_segment:1485 Global term stats for paged or concurrent local searches.
+coll38-term-search	78610,78619,78621	20272,20280-20283,21612,21626,21752	multi_segment:1049 Single term ranked search with reader stats and optional exact-count policy. Default split gate disabled via sentinel.
+coll38-ties	81962,81971	21674,21676,21678	top_docs:104 Default shard and doc ordering or callback, then within-shard position.
+coll38-vector	72642	20505,21310	collector:361 Push doc IDs for downstream query or cache consumption. Callback context only.
 conj36-bounds	72327-72328	19244-19246,19248	Block max windows capped at maxDoc with reusable sum bounds and score-first phase.
 conj36-docfirst	72329-72330	19247	Lead docs and required verification before dynamic pruning.
 conj36-probe	72331-72332		Test-only instrumentation of doc-first loop.
@@ -763,6 +882,17 @@ dv37-post37-phrase-open	72374-72375	8928-8929,8948,19967-19968	postings:239 posi
 dv37-post37-phrase-step	72376-72380	8949-8951,8954-8955,16852-16853,19973	postings:255-302 doc, freq, movement and positions. Text refresh on doc movement.
 dv37-post37-run	72372	19773	postings:194 dispatches doc run boundary, DocIdSetIterator contract.
 dv37-post37-term-bridge	72353,72356-72357	8928-8929,17438,21618	postings:22,50 binary and SimpleText slow/skip dispatch, exec/build/simpletext:154 vs TermQuery supplier. Java codec returns its own enums.
+dv38-any	73300	13312,19786,19809	Ascending sorted numeric scan stops at first value reaching lower bound.
+dv38-cost	73309	20237-20240	Lead-dependent choice at extended:402. Index path for missing estimate.
+dv38-exists	73302-73304	20046,20054	Type-specific presence and full search over DV field.
+dv38-ord	73293	13347-13348,19787	Single ordinal range via numeric reader.
+dv38-plain	73291	13312,19785	Single numeric reader scan. Java range iterator context.
+dv38-rangeorder	73296-73297	13312,21708,21718,21721	Range results ordered by a separate sort column, distinct from primary index sort shortcut.
+dv38-reduced	73299	21406,21415,21423	Range on selected extreme only. Different contract from existential match.
+dv38-route	73305-73308	20052,20054-20055,20058	FieldInfo priority, norm and vector presence and completeness. directory_reader:2191,2274.
+dv38-selector	73298,73301	21406,21415,21418,21423	Min or max over multi-valued docs before ordering.
+dv38-skip	73292	13312,19796-19797,19807	Scan skip intervals, track decoded docs. Compare skipper boundary selection.
+dv38-sort	73294-73295	21708,21718,21721,21966	Candidate list materialization vs top-N collection and missing value handling.
 dvbody-substring	52086		13–49 Substring90 binary entry with MIN_LENGTH_MARKER. No upstream format identified.
 dvbody-terms	52288	11383-11386	29–160 prefix and suffix encoding, block compression, monotonic addresses and shortened reverse keys vs Java 845–866.
 dvbody-values	52085	11367-11370	36–183 choose table, minimum, gcd, bit width and block offsets vs writeValues:402 and writeBlock:600. DISI separate.
@@ -774,6 +904,77 @@ dvup-numeric	52524-52525		114–207 standalone numeric delta serialization. Sepa
 dvup-numeric-generation	52534-52535	11348-11349,11363,11367,16973	524–581 dense or sparse numeric generation and skip index route. Separate overlay eligibility.
 dvup-numeric-lookup	52526-52527		220–267 resolve numeric value against local update lists.
 dvup-numeric-merge	52532	16934,16943,16964-16971	450–478 stage optional slot per doc and overwrite ordered updates vs merged numeric cursor. EX658.
+entry38-bool-dispatch	78070	19101-19103,19344,20283,21872	lib:2548-2738 dedicated fuzzy, phrase and constant expansion routes before generic bulk Boolean execution.
+entry38-bool-ids	78022-78024	19344,20283,21872-21873	lib:1159-1210 no-score Boolean leaf execution and ID collection.
+entry38-bool-scores	78052-78055,78071-78072	19337,19344,20282-20283	lib:2103-2207,2754-2792 scoring entry points with optional stats, reader and similarity, maxscore forwards.
+entry38-bool-timeout	78056	20283,21662-21663	lib:2215-2250 wraps segment Boolean scoring with timeout callback.
+entry38-clause-limit	77052-77056	20284,20286-20290,20309	index_searcher:1139-1212 final clause count with fast subtree estimate then detailed visitor.
+entry38-clause-scores	78047-78050	19344,19675-19676,21616,21872	lib:1879-2077 direct query dispatch with per-doc score maps and collectors vs scorer streams.
+entry38-collect	77029-77030,77036-77037	20273,20282-20283,21662-21663	index_searcher:559-586,658-733 all or selected leaves, prepared scoring and timeout dispatch.
+entry38-complete	77010	16874,20274,20283	index_searcher:174 local searcher and post-collection timeout check to require complete results.
+entry38-construct	77005,77019-77022	15629,16911,20243,20248-20251,20261	index_searcher:121,311-342 borrowed segments with parallel norms, max doc and global-to-local routing vs reader leaves.
+entry38-count	77041-77045	20265,21765-21772	index_searcher:874-932 no-score count and hit/range accumulation, shortcut or collector.
+entry38-count-fast	78067-78069	19532,20055,20630,21049,21626	lib:2416-2545 unwrap single clauses for exists, term, match-all and point shortcuts.
+entry38-count-rewrite	78058-78061	19289,19515,20265,20285	lib:2270-2314 count preparation removes boosts conditionally and preserves score-dependent function semantics.
+entry38-count-segment	78057,78062-78066	19340,20265,20478,21766-21772	lib:2257,2318-2411 shortcut, core result cache with live count or no-score collector fallback.
+entry38-cutoff-union	78015-78019	19103,20839,21745	lib:915-1081 tracks only required low doc IDs, trims words and emits ordered hits for competitive cutoff.
+entry38-direct-context	78025	20283	lib:1215 constructs LeafContext directly from codec inputs, Java receives reader context.
+entry38-dismax-entry	78073-78075	19674-19676,19689	lib:2801-2869 direct leaf scored and unscored dismax with term bulk or generic clause fallback.
+entry38-dismax-fold	78051	19689	lib:2084 max plus tie-weighted nonwinning contributions.
+entry38-escalate	77040	20281,21565	index_searcher:802-871 times initial leaves before scaling out with atomic work distribution. Java schedules planned slices.
+entry38-expand	78010-78011	19098,19101,20824-20825,21077,21600-21603	lib:546-628 collects seek states for sets, prefix, wildcard and regexp vs Java terms enumerators and wrapper.
+entry38-explain	77046	19338,20291-20292	index_searcher:945-986 finds leaf, tests live docs and explains rewritten query.
+entry38-leaf-scores	77047,77049-77050	20282-20283,21872	index_searcher:993,1064 prepared single-leaf collection into doc-score vector.
+entry38-lifetime-prune	80745-80747,80754-80755	21251,21257-21260	reference_manager:534-559,640-658 sorts timestamps, computes age and prunes via age-only hook.
+entry38-lifetime-record	80743-80744,80748-80751	14525,21250,21253-21254	reference_manager:514,570-620 reader version, ensure-open and version-keyed Arc record with pointer check.
+entry38-lifetime-size	80756-80757	21254,21260	reference_manager:661-667 explicit tracked-map size and emptiness. Java map operations for context.
+entry38-lifetime-use	80752-80753,80758	21252,21255-21256,21261	reference_manager:626-636,670 lifetime acquire, release and close via Arc ownership.
+entry38-live-values	80767-80774	20518-20526	reference_manager:889-964 rotate two maps at refresh, tombstone deletes, lookup via acquired searcher, unregister on close.
+entry38-manager	77038-77039	19434-19435,20280-20282,21565	index_searcher:738-778 creates consistent score-mode collectors, runs tasks and reduces.
+entry38-match-all	77057	20626,20628	index_searcher:1217 recursively patches MatchAll maxDoc vs Java weight reads reader bounds.
+entry38-node-error	78006		lib:198 NodeCommunicationError display writes timing context.
+entry38-prepare	77034-77035	20280,20284-20285,20293,20303-20304	index_searcher:625-655 optional structure rewrite then global stats shared by leaf workers vs Java Weight creation.
+entry38-range-ids	78027-78028	20626,20628,21046-21047	lib:1327-1365 packed point search or live match-all IDs.
+entry38-ref-hooks	80703-80707	21116,21121,21125,21131-21132	reference_manager:58-75 listener and refresh trait hooks.
+entry38-ref-life	80701,80708-80713,80718	21113-21115,21117-21120,21126	reference_manager:45,89-132,206 optional Arc under RwLock, swap and close vs Java ref-count acquire/release.
+entry38-ref-lock	80702		reference_manager:49 recovers poisoned Rust mutex.
+entry38-ref-refresh	80714-80717	21122-21124,21127-21128	reference_manager:134-202 snapshots listeners around refresh and replacement, blocking or try-lock.
+entry38-ref-register	80719-80720	21129-21130	reference_manager:215-228 listener registration and pointer-based removal.
+entry38-refresh-commit	80725-80727	14507-14510,17115-17116,21133,21269	reference_manager:274-336 optional commit supplier, generation retry and directory reopen.
+entry38-refresh-writer	80728	14511-14514,21269	reference_manager:350 NRT writer reopen and factory reconstruction.
+entry38-reopen-gen	80759-80760,80762-80763	19566-19567,19569-19570,19572	reference_manager:702-712,771-807 listener snapshots generation, signals waiters and supports timed waits.
+entry38-reopen-worker	80761,80764-80766	19565,19568,19571	reference_manager:731-766,813-871 spawn refresh loop, signal, join and close including Rust drop.
+entry38-rescore-docs	77048	21096	index_searcher:1013 targeted advance and score for requested local docs, used by rescorer:191.
+entry38-rescore-rewrite	77031	20284,21096	index_searcher:593 rewrites embedded rescore clauses vs separate Java query rewrite and rescoring.
+entry38-resolve-ids	78026,78029-78030	19344,19674-19676,21616,21872	lib:1241,1369 direct clause match materialization including nested Boolean and dismax, Java weights stream matches.
+entry38-rewrite	77032-77033,77051	19291,20284-20285,21066-21068	index_searcher:607-620,1121 rewrites point ranges and Boolean structure before clause check.
+entry38-rewrite-checks	77058-77062		index_searcher:1261-1365 rewrite, limit and match-all checks.
+entry38-score-page	77023,77025-77026	20269,20272,21752-21753	index_searcher:350,430 page limits, prefetch and search-after collector. First page may use direct counting path.
+entry38-score-stats	77024	20272,20303-20304	index_searcher:401 caller supplies global statistics to counting search. Java searcher statistics overrides for context.
+entry38-scorer-switch	77006		index_searcher:142 test/asserting scorer-only switch. Production returns false.
+entry38-scoring-probes	78041-78046		lib:1819-1854 thread-local scored-doc and skipped-block counters.
+entry38-search-current	80741-80742	14526,21272-21273	reference_manager:485-504 acquired generation and currentness checks for directory or writer.
+entry38-search-factory	80721-80724	20261,21249,21274	reference_manager:242-267 associated searcher with reader accessor. Default returns DirectoryReader itself.
+entry38-search-manager-access	80734-80735		reference_manager:449-457 borrowed and shared manager handles instead of Java inheritance.
+entry38-search-manager-forward	80736-80740	21118-21119,21123-21124,21126,21268,21270	reference_manager:460-482 delegates acquire, release, refresh and close to Arc manager.
+entry38-search-manager-open	80729-80733	21262-21267,21274	reference_manager:381-446 directory, reader or writer factories and initial owned searcher.
+entry38-seek-state	78076	17942,17947,21623	lib:2890-2903 term state seek reused in phrase_search:555 and multi_term_expansion:652 vs TermStates lookup.
+entry38-similarity	77011-77012	20263-20264	index_searcher:205-212 optional similarity setter and accessor.
+entry38-slice-checks	81242-81244		slices:230-256 asserting propagation, ordered and sequential checks.
+entry38-slice-policy	81233-81239	20258-20260,20281,21565	slices:20-169 estimates Boolean and independent term matches for serial vs parallel scheduling in multi_segment:1303 and leaf_collector:320.
+entry38-slice-tasks	81240-81241	20281,20305,21565-21566,21569-21573	slices:172-223 generic task dispatch and ordered results vs Java TaskExecutor futures. No cancellation equivalence implied.
+entry38-slices	77017-77018	20258-20260,20266-20268,20295-20297	index_searcher:292-308 caller sets bounded segment indices vs Java computed slices including partitions.
+entry38-small-cache	78012	19097,19101,20474-20475	lib:638 tests TermInSet width and cache eligibility to select execution route. No hit guarantee.
+entry38-sort-page	77027-77028	20275-20279,21726-21727	index_searcher:480-555 sorted leaf search with paging, optional scores and explicit all-hit variant.
+entry38-statistics	77003-77004,77013-77016	20303-20304	index_searcher:61,216-284 local collection and term statistics with optional source override vs overridable searcher methods.
+entry38-stream-union	78013-78014	19097-19098,19101-19103,20834,20839	lib:671-882 constant-score expansions dispatch to sparse, dense, frequent and iterator paths vs Java wrapper rewrite.
+entry38-term-custom	78037-78038	20263-20264,21612,21653	lib:1564-1645 builds supplied similarity scorer over term frequencies and norm cursor.
+entry38-term-freq	78031	21618,21651-21652	lib:1409 materializes live doc-frequency pairs vs TermScorer postings cursor.
+entry38-term-ids	78007-78009	21616-21619,21623,21873	lib:428-530 direct leaf doc collection with singleton and docs-only postings, live-doc filter.
+entry38-term-max	78039-78040	20220-20224,21618-21619,21655-21658	lib:1677-1776 seek state, lazy impacts scoring or collection statistics fallback.
+entry38-term-scored	78032-78036	21612,21618,21653,22190-22193	lib:1437-1559 explicit BM25 term scoring from local or supplied stats and norms into collector.
+entry38-timeout	77007-77009	20270-20271,20274	index_searcher:156-169 timeout setting and partial-result state.
+entry38-union-bits	78020-78021	23503-23506	lib:1105-1134 growing bitset deduplicates ordered union vs DocIdSetBuilder dense upgrade and sparse build.
 exec37-batch-switch	75018		mod:359 Test thread-local batch disable, always enabled in production.
 exec37-buffer	75008-75010,75016-75017	19772,21219,21789	mod:223 Scored, unscored and exact batches default to traversal with live and confirmation checks. Java intoArray is indirect.
 exec37-confirm	75014-75015	21789,21793	mod:280 Opt-in batch confirmation with scalar default over candidate docs, distinct from Java bit mask.
@@ -1240,6 +1441,70 @@ live-write-contract	53888	10429,11625	live_docs_writer:13–37 fixed bits plus p
 live90-decode	53885	10428,11621-11624	47–103 words, ghost check, checksum and deletion count. Java 113 selects sparse deleted bits below threshold. Dense only here.
 live90-fixed	53886	10429,11625-11626	124–159 direct FixedBitSet words and generation suffix vs generic mask. File naming outside.
 live90-mask	53887	10429,11625-11626	170–205 apply_mask in 1024-bit batches clear tail then cardinality vs 196–216. Check offset limits.
+m38-aggregate-idf	75886	22189,22443	explain:1150 Single explanation passthrough or sum of multiple IDFs.
+m38-bm25	75885,75888-75889	22188,22196-22198	explain:1100 Decode norm and field-length label, IDF, TF and constant factors.
+m38-boolean	78239	19339,20659	matches:1029 Check required, optional and prohibited child matches and combine survivors.
+m38-boolean-explain	75892-75893	19338,21863	explain:1495 Combine required and optional failures and success details then recover score through scorer.
+m38-boost-explain	75896,75898	19337,19358,19361	explain:1800 Decide where nested boosts reach scoring children vs Java rewrite and weight propagation.
+m38-codec	78224-78225	21860,33206,34047	matches:584 Segment-backed interval and span matching dispatch, with weight-based fallback for other clauses.
+m38-collision	81284-81286	21346-21348	sloppy_phrase:512 Locate same-position repeat and lesser member by flat group indices.
+m38-composite	78170-78174	20659-20662	matches:167 Filter no-term children for fields, merge iterators and retain submatch structure.
+m38-constant-explain	75895	19525,19564	explain:1758 Test nested membership then explain fixed score.
+m38-degenerate	81298	20766,20943	sloppy_phrase:742 Empty and singleton input handling. Java normalizes many such cases before scorer construction.
+m38-details	75868-75869	19992-19994,19999	explain:317 No-match zero and attach child explanation list.
+m38-disjoin	78175	19651,20667	matches:224 Empty, single and multi-iterator dispatch.
+m38-disjoin-heap	78198-78205	19652-19654,23978,23980-23982,23987-23988	matches:389 Compare positions or offsets and maintain one-based binary heap of primed subiterators.
+m38-disjoin-next	78206-78212	19654-19660	matches:479 First call exposes current winner, then advance or remove and delegate details.
+m38-dismax-explain	75894	19680	explain:1708 Split matching and failing explanations and combine maximum and tie-weighted remainder.
+m38-display	75870-75872	19998,20000-20001	explain:341 Recursive indentation, value string and Java-compatible float formatting.
+m38-dummy	75854-75855	20972,20976,21613,21625	explain:150 Similarity name and dummy frequency explanation for unscored term or phrase.
+m38-exact	78230-78232	19967,19972-19974,19976-19979	matches:753 Advance positional streams to offsets relative to lead, then materialize exact spans.
+m38-expanded	78236-78238	19100,19638-19644,20668,21757	matches:966 Multi-term and fuzzy term list to per-term occurrence arrays. Java terms-enum disjunction can defer remaining terms.
+m38-explain	75877-75878	20291-20293,21861	explain:552 Direct clause or statistics-aware dispatcher into query-specific explanations. IndexSearcher and nested function or join callers provide context.
+m38-fallback	78226-78227	20656-20658,21860	matches:646 Construct leaf scorer without cache and test target for a no-term result.
+m38-field-factory	78166-78169	20663-20666	matches:135 Validate factory eagerly then call it on matching field requests. Java retains first iterator.
+m38-fields	78157-78161	20646-20647,20659,20868	matches:84 Field lookup and children with explicit field list, named and no-terms hooks in place of Java type and sentinel checks.
+m38-filter	78191-78197	20089-20095	matches:355 Forward position, offsets, submatches and query through iterator wrapper.
+m38-flat	75880-75881	19564	explain:882 Flat result based on resolved document membership vs Java target scorer and two-phase check.
+m38-global	78242	20292,21860	matches:1145 Resolve global doc to local leaf before matching. IndexSearcher explanation is leaf-translation context only.
+m38-init	81290-81293	21349-21353	sloppy_phrase:558 Dispatch simple and repeat initialization, first positions and queue fill.
+m38-interval-input	75879	33200,33205,34046	explain:846 Assemble scoring inputs for interval and related paths, Java weights receive leaf directly.
+m38-iterator	78150-78156	20648-20654	matches:59 MatchesIterator movement, positions, offsets, optional children and originating query.
+m38-lazy-tail	81301-81302	20963,20966	sloppy_phrase:804 exec/phrase confirms first weight then resumes retained pair or general state only for scores.
+m38-lead	81276-81277	21340-21344	sloppy_phrase:442 Capture lead slot and current occurrence for span reconstruction.
+m38-leaf-dispatch	78240-78241	19339,19530,19673,20977,21614,21860	matches:1068 Generic leaf dispatcher shared with memory reader, delegates boosts, constants, dismax and positional children.
+m38-leaf-expansion	78222-78223	19100,20172,20185,21757	matches:571 Dictionary expansion and fuzzy enumeration supply terms, distinct from Java wrapper and rewrite dispatch.
+m38-leaf-interface	78213-78218	19100,20977,21614,21860	matches:538 MatchesLeaf separates positional, expansion and codec capabilities for OpenSegment and memory reader. No single Java trait.
+m38-leaf-postings	78219-78221,78228	20977,21614	matches:559 Field metadata, position inputs and target document occurrences read from segment.
+m38-leaf-state	75856-75857,75860-75861	20291-20293	explain:180 IndexSearcher scopes leaf reader, base and similarity with restoration, Java passes explicit leaf to weight.
+m38-list	78183-78190	21604-21611	matches:302 Materialized intervals and indexed access vs postings-driven term iterator. Default submatches in trait.
+m38-matcher-state	81274-81275,81278-81279	20921,21328,21337,21356	sloppy_phrase:339 Build per-slot state and flat repeat boundaries with reusable scratch. Java retains matcher across docs.
+m38-named	78176-78182	20862-20866,20868	matches:243 Named wrapper delegates field queries, exposes inner match and supports breadth-first traversal.
+m38-named-list	78243	20867-20868,20871	matches:1161 Evaluate supplied name and clause pairs separately rather than extracting names from one wrapped weight tree.
+m38-no-terms	78162-78165	20656-20658	matches:111 Empty fields, submatches and iterator on successful no-term match.
+m38-number	75862-75867	19990-19991,19994,19996,19998	explain:251 Preserve optional long and double payloads beside float for value rendering and reuse vs Java Number.
+m38-pair	81307-81308	20966,21339	sloppy_phrase:1042 Specialized two-slot no-repeat implicit-offset walk with optional continuation, Java general queue is reference.
+m38-phrase	78233-78234	20766,20770,20943,20953,20977	matches:825 Empty and singleton rewrites before positional matching for simple and alternative-term phrases.
+m38-phrase-explain	75890-75891	20943,20972,20976,21338-21339	explain:1282 Empty or rewritten phrase, positional frequency and unscored dummy path.
+m38-position	78235	20977-20984,21340-21344	matches:899 Gather occurrences and choose exact or sloppy spans vs Java matcher-backed iterator.
+m38-position-step	81280-81283	20922-20923,21345,21358	sloppy_phrase:475 Offset-adjusted positions from slices and end updates instead of postings calls.
+m38-query-class	78244	20654	matches:1177 Public class-name mapping used in matches tests. Java query accessor provides object for reflection.
+m38-query-description	75873-75875	19293,19360,19684,20954,21082-21083,21632	explain:377 Central clause formatting with nested Boolean parentheses and lossy UTF-8 term display.
+m38-queue	81287-81289	20959-20960,21339,23978,23981	sloppy_phrase:540 Position, offset and ordinal ordering with sorted vector insertion and front removal vs Java priority queue.
+m38-repeat-advance	81294-81295	21346,21354	sloppy_phrase:604 Resolve initial collisions then advance and requeue affected slots during matching.
+m38-repeat-groups	81271-81273	21357,21359-21363	sloppy_phrase:143 Ordinal first repeats then union-find connected groups versus intersecting Java bit sets.
+m38-repeat-input	81267-81270	21355-21357,21359-21360	sloppy_phrase:84 Prepare single or multi-term slots and handle identical offsets when grouping repeated phrase terms.
+m38-similarity	75887	20976,21625,34046	explain:1170 Resolve configured similarity via scoped leaf reader for weight-specific scoring details.
+m38-slop	81296-81297	21338-21339	sloppy_phrase:692 Min-position advancement, match length and reciprocal sloppy weight.
+m38-sloppy-frequency	81300,81304-81305	20966,21338-21339	sloppy_phrase:786 Sum match weights with temporary or caller scratch and explicit offsets. Used by phrase scoring and explanation.
+m38-sloppy-match	81299,81303	20963,21339	sloppy_phrase:767 Presence checks stop after first positive match, including scratch-backed path.
+m38-sloppy-spans	81306	20977-20982,21340-21344	sloppy_phrase:984 Reconstruct and collect position and character bounds using captured lead and remaining slots.
+m38-span-description	75876	33893,33953,34028	explain:507 Describe term, near and or spans. SpanTerm wrapper text differs from Java term display.
+m38-span-explain	75897	34042,34045-34046	explain:1886 Scoped similarity and span frequency details vs SpanWeight scorer.
+m38-term	78229	20663,21614	matches:723 Target occurrences to field match, compare absent positions and no-term handling.
+m38-term-explain	75882	21612-21613,21625	explain:924 Term lookup, frequency and norm with optional global statistics before similarity explanation.
+m38-tfidf	75883-75884	22442-22443,22449-22450	explain:1043 Construct IDF and TF, boost and norm details for TF-IDF.
+m38-weight-state	75850-75853,75858-75859	19337,19361,20293	explain:126 Thread-local boost and no-score state with scoped restoration vs weight parameters and Boolean child modes.
 mattrs-routing	66561	12192,12221,12272,17155,17160	53-137 rebuild fnm routing attributes and reconcile output flags. Java format writers and field info merge split responsibility, Rust missing-format cleanup local.
 mdirect-config	53984-53986	8490-8491	direct:37–78 format name and skip and frequency thresholds.
 mdirect-cursor	54017-54018,54023-54027	8525-8526,8533-8537	direct:725–743,804–830 ordinal iteration and current term, stats, postings. No impacts mapping.
@@ -1610,6 +1875,60 @@ pfdv-find	54359	12192	89–94 reverse field search vs Java attribute write. Cont
 pfdv-group	54358	12191-12192	62–86 scan prior groups and count same-name instances vs Java consumer and suffix maps. Update attributes and merged fields separate.
 pfdv-suffix	54356-54357	12194-12195	37–54 default or group format name plus number. Parent suffix composition open.
 pfdv-tests	54360-54361		101–147 numbering and interval validation harness.
+ph38-alternative-docs	78867-78869	20766,20770,20963	phrase_search:860 Unscored public route collects IDs via multi_phrase_hits score sink rather than direct no-score matcher.
+ph38-alternative-freq	78873-78874	19478,19974,20770,20778,20966,21339	phrase_search:1036 Single-doc frequency lookup shares multi-candidate intersection and exact or sloppy slot matching.
+ph38-alternative-score	78870-78872	20766,20768-20770,20966	phrase_search:903 Global or local stats, singleton disjunction and multi-slot scoring through norm cursor.
+ph38-alternative-slot	78865-78866	20770,20777-20782,20791	phrase_search:763 Per-slot bit union then gather and sort each candidate position vector. Java union postings stream alternatives.
+ph38-exact-array	78848-78853	19972-19975,20963,20966	phrase_search:25 In-memory relative slot alignment, general and two-list scans distinguish first hit from full frequency. Java advances postings.
+ph38-lazy-exact	78832-78833,78835	19972-19975,20963,20966	phrase_scorer:283 Generic offset-aligned walk stops after first match or counts remaining matches from state.
+ph38-lazy-leg	78826-78831	19967,19973,20923	phrase_scorer:255 Position cursor trait exposes remaining inputs via frequency, next position and slot rather than Java wrapper fields.
+ph38-lazy-pair	78836-78837	19973-19974,20963,20966	phrase_scorer:371 Direct two-cursor offset comparison and optional stop or continuation. No distinct Java pair implementation identified.
+ph38-lazy-phrase	78824	19478,19971,20963,20966,21336	phrase_scorer:44 Cheapest cursor leads leapfrog, live docs and frequency bounds gate positions. Exact block skip or sloppy singleton pair special case.
+ph38-levels	78841-78844	19980,19984-19987,20706,20710	phrase_scorer:514 Lead-driven bounds, per-leg impact lists and cached level maxima. Rust exposes up to two levels.
+ph38-like-rewrite	78483,78486-78487	33607-33608	mlt_search:73 Host MoreLikeThisSearch via rescorer rewrites supplied parts and groups and exposes clause conversion and display. Distinct from Lucene MoreLikeThisQuery.
+ph38-like-selection	78484-78485	33588-33589,33607	mlt_search:100 Host field-group term selection uses live corpus size and highest field frequency. Java queue and disjunction provide comparison.
+ph38-materialized	78864	19478,19974,20966,21339	phrase_search:639 Intersect documents before position reads, retain nonzero exact or sloppy frequencies vs Java scorer traversal.
+ph38-native-attributes	81185,81187	12191-12192,12269,17189	simpletext_native:79 Replace format and suffix metadata for native writer and preserve base attributes across generation changes.
+ph38-native-checks	81190-81191		simpletext_native:571 Attribute replacement and graph checks for both encodings.
+ph38-native-columns	81188	11349,11363,11371-11372,11387,11390	simpletext_native:449 Prepare typed columns and skip metadata for mirrored native doc values. Java Lucene90 consumes fields separately.
+ph38-native-helpers	81182-81184	10952,17102	simpletext_native:56 Native staging conversion error, version and file helpers. Codec reopening context only.
+ph38-native-mirror	81186	10952-10966,17188-17189,17195,17199-17201	simpletext_native:97 Mirror append path reads text components and writes native codec files including updates. Java directly opens segment-specific formats.
+ph38-native-vectors	81189	12117,12120,12134,12136-12137	simpletext_native:492 Native staging emits flat vector and HNSW graph files for text-origin vectors vs normal Lucene99 flush.
+ph38-pair-probe	78834		phrase_scorer:319 Test-only generic-walk budget for specialized pair.
+ph38-plain	78861	19478,19974,20943,20963,21339	phrase_search:350 Public unscored raw-segment path intersects doc lists then decodes candidate positions for exact or sloppy acceptance.
+ph38-position-guard	78855-78860	20766,20770,20943,20953	phrase_search:246 Check index options and report missing positions after empty and singleton cases.
+ph38-positions	78854	19967,20953	phrase_search:207 Read document positions for a term into aligned buffers. Java matcher owns postings.
+ph38-raw-checks	72843-72845		direct_terms:310 Window work budget and sparse threshold checks.
+ph38-raw-dismax	72842	19689,21618,21653	direct_terms:261 Complete direct dismax over singleton states computes local BM25, sorts hits by document and combines ties. Other shapes decline.
+ph38-raw-select	72840	19303,19319,19326	direct_terms:19 Pure optional Boolean and unscored dismax raw callers combine pulsed and short postings or open lazy cursors. Separate from DirectPostingsFormat.
+ph38-raw-sparsity	72839	19319,21224	direct_terms:15 Strict cost threshold on cheapest contributors and field document lower bound. Java uses maxDoc for Boolean bulk choice.
+ph38-raw-window	72841	19305,19307-19310	direct_terms:107 Window words and optional vote counts plus sparse active-cursor queue, filtered by live docs.
+ph38-score-inverse	78847	20963,22192-22193	phrase_scorer:649 Derive minimum competitive normalized frequency by float search for BM25. Java matcher bound uses similarity scoring directly.
+ph38-scored	78862-78863	20952-20953,20963,20966,20975	phrase_search:493 Optional global statistics, single-term shortcut, lazy score_phrase when doc input present and each df exceeds one. Otherwise materialized frequencies.
+ph38-shallow	78845-78846	19989,20221,20704,20711-20712	phrase_scorer:577 Advance leg cursors shallowly and select next potentially competitive block.
+ph38-simple-phrase	74191	8920,8928-8929,8955,20943,20953,20975	simpletext:9 exec/build SimpleText dispatch seeks phrase slots and selects impacts by mode before constructing scorer. Java uses codec-neutral matcher.
+ph38-simple-term	74192	8920,8928-8929,21618,21648-21649	simpletext:121 SimpleText term lookup selects docs, frequencies or impacts and constant, filter or similarity legs.
+ph38-skip-policy	78838-78840	19970,20220-20222,20968	phrase_scorer:438 Exact competitive block state and adaptive skip-payoff gate, reset on changed threshold. Java impacts context.
+ph38-sloppy-buffer	78825	20923,20966,21339	phrase_scorer:223 Buffer leg positions into original slots and reuse sloppy scratch, with inline slices and spill.
+ph38-text-columns	81205-81206	8890-8891,8894-8895,8904,16020	simpletext_transcode:579 Extract typed reader columns then dispatch text DocValuesInput vs producer-driven field writers.
+ph38-text-commit-hooks	81227-81230	17124,22788,22793-22794,22796	simpletext_writer:359 Rename and delete intercept commits, metadata sync touches both directories, writer lock uses real directory.
+ph38-text-copy	81218-81220	17093,17123,22799	simpletext_writer:314 Include segment info file, copy bytes between directories and recognize commit names. Prefix check distinct from generation parsing.
+ph38-text-delegate	81221-81226,81231-81232	22787,22789-22792,22795,22800	simpletext_writer:335 List, read, create, sync and pending deletions target in-memory directory, no filesystem path exposed.
+ph38-text-encode	81195	8782-8792,8802,8914,9036,9038,9097,9136-9144,9208-9212	simpletext_transcode:89 Reopen native segment, decode contents and collect text files, optionally compound. Java codec delegates directly to formats on write.
+ph38-text-metadata	81192-81194	8914,9097	simpletext_transcode:57 Adapt text errors and version, remove per-field format attributes before text metadata emission.
+ph38-text-mirror	81212	17101-17103,17188-17189	simpletext_writer:132 Append reads latest commit, copies native files and converts SimpleText segments into native staging. Java resolves original codec when opening.
+ph38-text-norms	81199,81201	9057,9065-9066,16021	simpletext_transcode:452 Recover sparse and dense norm representations from reader where indexed and norms enabled.
+ph38-text-open	81209-81211	8781,15946,17102	simpletext_writer:102 Default or SimpleText codec selection creates in-memory native staging and mirrors existing commits vs Java writer configuration.
+ph38-text-order	81196	16018-16020	simpletext_transcode:322 Diagnostics distinguish field-hash flush traversal from number order for merged fields.
+ph38-text-points	81202-81204	9082-9085	simpletext_transcode:559 Force crossing visits and retain packed values with document IDs for re-encoding.
+ph38-text-postings	81200	8981-8982,8987,9092	simpletext_transcode:479 Reconstruct indexed fields and postings for text or native conversion. Java receives Fields directly.
+ph38-text-publish	81215-81216	15824,17105-17106,17124	simpletext_writer:195 Emit native copies or converted bases plus updates and commit references when staging directory renames segments. Java finalizes previously written codec files.
+ph38-text-published	81213-81214	22786	simpletext_writer:185 Access wrapped directory and lock publication bookkeeping, no direct Java mirror object.
+ph38-text-retire	81217	15562,15567	simpletext_writer:284 Track remaining commit references and retire real files on commit deletion. Java deleter owns reference lifecycle.
+ph38-text-store-errors	81207-81208	22798	simpletext_writer:51 Directory bridge translates failures to store IO and displays native and published state. FilterDirectory label only context.
+ph38-text-updates	81197-81198	8905-8906,8914,9053-9054,17188-17189	simpletext_transcode:342 Separate base from deletion and field-info update generations, reconstruct file sets for published commits.
+ph38-tv-offsets	81688	28534,28996	term_vectors_query:114 Select supplied term names and sort vector offsets. Unified highlighter uses a term-vector reader and offset strategy, no direct helper identified.
+ph38-tv-read	81687	17953-17955	term_vectors_query:77 Public field vector lookup checks metadata before reading vector files vs TermVectors.get.
 phr37-align	75089,75093-75096	19477-19480,19969,20223-20224,20965,20967,21334	phrase:476–493,526–556 aligns followers to first cursor and restarts lead on overshoot. Java ConjunctionDISI specializes first pair, optional impacts wrapper.
 phr37-confirm	75097-75099	19971,20920,20962-20964,21336	phrase:558–608 rejects by exact minimum or sloppy sum before reading positions and finding first match. Java TwoPhaseIterator calls matcher.maxFreq and nextMatch.
 phr37-construct	75074	19475,19477,19968,20961,20975,21328	phrase:205–242 orders approximation by cost and owns exact and sloppy scratch, norms and cache. Java splits scorer, matcher and ConjunctionDISI construction.
@@ -1808,6 +2127,75 @@ quant-restarts	55313	36041	287–333 restart loop, convergence and best distance
 quant-sample	55309	36039	192–243 choose sample or full data then optional assignment over original vs Java 113–137.
 quant-source	55297-55299	15382,16092-16093	36–45 size, dimension and ordinal vector contract. Rust scratch provided by caller.
 quant-step	55317	36045	423–496 assignment, distance, update and normalization vs 281–341. SIMD and accumulation order open.
+query38-all-none	79063-79065	20625,20635-20636	query:534-568 all carries max_doc and none carries reason. Java MatchAllDocs uses reader at scoring.
+query38-analysis-cache	79160-79166	9639-9643,24010,24017,24020	query_builder:438-491 captures attributes and replays cloned state for graph traversal vs CachingTokenFilter reset and restore. Lifecycle separate.
+query38-analysis-entry	79145-79149	23995-24000	query_builder:104-182 Boolean operator, phrase slop and fractional minimum wrappers vs Java text entry points.
+query38-analysis-error	79135		query_builder:34 adapts analysis errors for search callers.
+query38-analysis-graph	79158-79159,79170	24017-24020,24023	query_builder:370-437,519-531 articulation points and finite strings for Boolean and phrase graphs. Lazy iterator parity unverified.
+query38-analysis-groups	79152-79155,79167-79169	23993,24011-24014,24021-24022,24024	query_builder:265-318,494-518 groups stacked terms, makes term or synonym and pushes by occurrence. Default boost use vs Java attributes needs review.
+query38-analysis-options	79136-79144	23994,24001-24006,24008-24009	query_builder:48-99 borrowed analyzer and switches for increments, graph and automatic phrase synonyms vs QueryBuilder settings.
+query38-analysis-phrase	79156-79157	24015-24016,24025	query_builder:319-369 position increments and alternatives grouped per position vs Java phrase builders.
+query38-analysis-route	79150-79151	24007,24010	query_builder:183-264 creates stream then classifies cached attributes by count, positions, graph and quoted mode vs QueryBuilder.createFieldQuery.
+query38-automaton	75925-75926	19154,19156-19157	extended_query:578-593 shared automaton, binary flag and equality vs AutomatonQuery with compiled state. Equality scope unverified.
+query38-blended	75932-75933	19221-19226,19230-19231,19234	extended_query:677-719 default dismax tie and capped boosted term list vs BlendedTermQuery builder. States gathered elsewhere.
+query38-boolean	79101-79102,79104-79106	19285,19291,20284	query:1435-1459,1468-2087 handles lone child, flattening, match-all filters, exclusions and minimum. checked_rewrite wraps result, fixed-point parity unverified.
+query38-boost-sum	79099-79100	19291,19353-19354	query:1345-1433 unwraps and accumulates boosts in f64 for duplicate scoring clauses vs BooleanQuery rewrite grouping.
+query38-builder	79103,79107-79111	19275-19281	query:1461,2088-2119 extends occurrence buckets and sets minimum vs BooleanQuery.Builder. Global order and add limits separate.
+query38-builder-tests	79175-79179		query_builder:715 onward standard analyzer and rendering assertions. Unrun.
+query38-child-links	75915	19182,20232,20370,20545,21086	extended_query:267 lists child references for selected wrappers including joins and recorded visits. Java query-specific visitation supplies context only.
+query38-clause-bridge	79071-79086		query:881-975 From implementations lift leaves and box composites into Clause. Rust dispatch glue.
+query38-combined	75918-75920	19436-19441,19448,36502-36507,36514	extended_query:395-447 weighted field map and term-set product. Core CombinedField takes one term, sandbox adds multiple.
+query38-document	75969-75974		extended_query:1482-1533 document trait object, key equality, optional filter, fast match and fallback for exec/ranges. Cross-package bridge, underlying queries separate.
+query38-exists	79058	20045	query:374 holds field name for FieldExistsQuery. Reader rewrite separate.
+query38-extended-bridge	75906-75914		extended_query:165-266 boxes function, sandbox and rescore variants and labels extended nodes. Rust enum plumbing.
+query38-fusion	75935-75937	19173-19174,20527-20530	extended_query:749-852 validates fusion inputs and computes Bayesian prior logit. exec/extended/fusion consumes parameters, scoring separate.
+query38-fuzzy	79049-79054	20160-20168	query:223-279 default settings and edit bound check vs FuzzyQuery constructor and rewrite choice. Validation timing separate.
+query38-hit-binding	75938,75940-75942	19724,19741-19744	extended_query:877,902-930 optional reader identity, mismatch sentinel and context check before execution. Java createWeight checks top context.
+query38-hit-slices	75939,75943	19722-19723,19727-19728,19743-19745	extended_query:882,931 sorts hits and returns segment-local docs with score slice vs DocAndScoreQuery segment starts and scorer.
+query38-index-dv	75965	20225-20227	extended_query:1426 boxes index and random access clauses vs IndexOrDocValuesQuery. Path choice separate.
+query38-indri	75934	20346,20366	extended_query:727 collects child clauses for IndriAnd vs Java IndriQuery construction.
+query38-interval	75923-75924	21636-21638,21641-21644	extended_query:535-564 open and inclusive byte comparisons vs TermRangeQuery binary interval automaton.
+query38-keys	79087-79091	19281,19294-19297	query:1074-1174 keys selected leaves and hashes eligible composite trees for Boolean rewrite. Java uses clause sets and Query equality. Hash equivalence unverified.
+query38-long-range	79059	13100-13101,21026	query:393 inclusive i64 bounds only vs LongPoint packed PointRangeQuery. Extended packed forms separate.
+query38-matcher-fuzzy	79448-79449,79451	20169-20171	query_visitor:112-135 builds fuzzy predicate for borrowed or shared execution vs FuzzyQuery automata in visit.
+query38-matcher-ownership	79441,79443,79445,79447,79450,79452,79454	21101	query_visitor:63-150 optional owned matcher for use after visit, NFA cache restricts sharing. Java supplier is lifetime context.
+query38-matcher-set	79453	21592-21593	query_visitor:147 tree membership for multi-term set vs Java automaton supplier.
+query38-matchers	79440,79442,79444,79446,79455	21101,24581,24593	query_visitor:58-100,156 byte predicate, all, borrowed compiled and owned runner implementations vs QueryVisitor matching supplier and ByteRunnable.
+query38-membership	79092-79098	19281,19284,19291	query:1175-1327 scan or typed sets for membership and intersection, small lists scan through eight. BooleanQuery rewrite uses per-occurrence collections.
+query38-mlt-heap	75975-75981	23973-23974,23977-23979,23981-23983,23987-23988,33589,33601-33602	extended_query:1578-1668 score min-heap shared with mlt_search:113 and highlight rewrite vs MoreLikeThis queue and PriorityQueue sifts.
+query38-mlt-highlight	75982	33588-33589,33607	extended_query:1672 checks candidate terms against sorted text and emits boosted groups. MoreLikeThis selection is context for highlight-only adaptation.
+query38-mlt-tests	75983-75990		extended_query:1728 onward local helpers and assertions for queue, missing text, boosts and group cap. Unrun.
+query38-multi-phrase	79117-79120	20755,20757-20765	query:2283-2333 materializes alternatives by position and slop vs MultiPhraseQuery.Builder. Rewrite separate.
+query38-nested-cap	75905	20286-20290,20309	extended_query:36 compares aggregate leaves against cap plus one in spans/mod:2189,2341. Java IndexSearcher checks before increment.
+query38-ngram	75921-75922	20852-20853	extended_query:460-493 tests slop, n and contiguous positions before reducing phrase vs NGramPhraseQuery.rewrite.
+query38-numeric	75944,75956	20310-20311,20877-20878	extended_query:956,1246 numeric bounds and index-sorted fallback wrapper vs corresponding DV constructors.
+query38-pattern	79047-79048	21075-21077,21877-21880	query:77,135 stores wildcard and prefix bytes. Java constructors build automata, Rust visit and execution compile separately.
+query38-phrase	79112-79116	20925-20926,20928-20932,20935-20939,20942	query:2166-2228 implicit or explicit positions and slop vs PhraseQuery incremental positions and builder checks.
+query38-phrase-prefix	75945-75949	20757-20762,21075	extended_query:996-1133 capped last-position expansion via sorted terms or segments. Java prefix and MultiPhrase are output context only.
+query38-point-encoding	75966-75968	12699,12737,13097	extended_query:1435-1451 sign-flipped big endian and mapped IPv4 bytes vs typed encode methods.
+query38-point-range	75957-75960	12703,12741,13101,21026-21027	extended_query:1280-1340 checks dimensions and packs integer, long or address bounds vs typed factories and PointRangeQuery.
+query38-point-set	75961-75964	12705-12706,12743-12744,13103-13104,20987	extended_query:1357-1405 sorts and deduplicates packed points vs Java typed factories feeding ordered stream.
+query38-record-links	75916		extended_query:333 recursively gathers nodes from recorded highlight events. Adapter for opaque queries.
+query38-regexp	79055-79057	21134-21141	query:321-341 flags and deferred pattern compilation vs RegexpQuery syntax and determinization options. Provider support unassigned.
+query38-render	79171-79174	17925,19293,19360,19533,20771,20955,21082-21083,21524,21632	query_builder:533-710 recursive field-sensitive string, binary hex and float formatting. Java toString varies by class, Rust debug fallback outside selected forms.
+query38-set	79066-79067	21582-21583,21587	query:614-634 sorts and deduplicates terms and checks strict order for literals. Java packs PrefixCodedTerms.
+query38-source	75927,75930-75931	20822-20823,20828	extended_query:609,653-660 source field and rewrite pair vs MultiTermQuery. Actual expansion separate.
+query38-source-glue	75928-75929		extended_query:621-645 mutable enum field projection and class-name dispatch. No direct Java getter for mutation.
+query38-span	79060-79062	33888,33947,34016	query:470-499 term, ordered or unordered near and OR nodes vs span constructors. Field validation unverified.
+query38-structural	79068-79070	19291,19358,19515,19682,20284-20285,21085	query:746-879 skips structural leaves and recurses through dismax, boost, constant score and Boolean. IndexSearcher fixed-point and segment rewrites broader.
+query38-substring	75950-75955		extended_query:1157-1232 substring matcher, equality, flags and reservation for wildcard fields. No direct core query assigned.
+query38-synonyms	75917	21516-21521	extended_query:354 validates boosts and builds same-field alternatives vs SynonymQuery.Builder. Execution separate.
+query38-term	79045-79046	19241,21627-21628	query:25-38 stores field and bytes with optional blended docFreq for IDF. TermQuery accepts TermStates, broader than this override.
+query38-unscored	79124	19289,19515	query:2448 onward strips scoring structure and optional should clauses for constant score vs BooleanQuery.rewriteNoScoring.
+query38-visit-automata	79467-79469	19159,21101,24593	query_visitor:278-353 filters field then routes source and compiled variants to terms, predicate or leaf. Compare AutomatonQuery and CompiledAutomaton visits. MultiTerm enumeration separate.
+query38-visit-interface	79457-79463,79466,79478	21100-21107	query_visitor:180-223,263,733 defaults skip prohibited, dispatch same, empty or owned subvisitor and collect terms. Compare QueryVisitor and termCollector.
+query38-visit-patterns	79470-79473	21077,21880	query_visitor:356-409 builds prefix bytes or wildcard pieces with determinization limit and optional fallback. Java toAutomaton helpers.
+query38-visit-record	79465	21086,21100-21104	query_visitor:233-261 guarded replay of stored highlight events. Query.visit supplies interface context only.
+query38-visit-shortcut	79456	20286-20290	query_visitor:175 optional early subtree handling used by index_searcher:1149 clause counter. Java count visitor context, no equivalent hook assigned.
+query38-visit-spans	79475-79477	33804,33851,33892,33901,33907,33943,33950,33952,33989,34001,34020,34022	query_visitor:605-731 field guard and child occurrence for term, near, OR, not, position, containment and wrapped multi-term spans. Payload and masking variants not individually linked.
+query38-visit-term	79439	17919-17922	query_visitor:47 field and owned bytes for consumption vs index.Term.
+query38-visit-tree	79464,79474	19159,19292,19359,19516,19683,20049,20171,20232,20314,20634,20642,20767,20944,20988,21028,21086,21528,21592,21631	query_visitor:226,412-604 central occurrence and field dispatch vs per-class visits. Includes recorded extensions and generic leaf fallback. Variant coverage unverified.
+query38-wrappers	79121-79123	19352,19513,19668	query:2367-2434 disjuncts plus tie breaker, boxed constant score and boost nodes. Constructor constraints unverified.
 rawdef-bits	51996-51997		724–741 accumulate and wind up bit output.
 rawdef-buffer	51992-51995		682–722 flush, clear histograms and tally literal or distance symbols.
 rawdef-build	52002-52004		785–871 static descriptions and heap tree assembly.
@@ -2119,6 +2507,8 @@ rx32-terms	80164-80168	10754-10758	R:1160 iterator / FieldReader:138 iterator. I
 rx32-test-access	80204,80206		R:1452 cached_sparse_docs. Test-only presence cache and region access.
 rx32-values-tests	79526-79528		R:498 empty_values_have_no_documents. Rust empties, ord and naming tests.
 rx32-walk	80160-80163		R:979 for_each_word_in. Callback over dense or sparse ranks, word masks and borrowed slices.
+seg38-eligibility	80886-80887	14581,19343,21306	Generation check and recursive compound eligibility with Boolean width cutoff.
+seg38-test	80888		Wide compound admission regression.
 segopts-flags	55546-55548	15108-15110	38–56 derive prox and payload or offset options from whole segment vs FieldInfos:262–274 stored flags. No direct option composer.
 segopts-lookup	55545	15121	33–35 delegates numeric FieldInfos lookup. Java 341 checks negative. Segment state constructors distinct.
 segopts-probes	55549-55550		77–128 local segment flag probes.
@@ -2211,6 +2601,61 @@ si-sort-number	67311-67312	21379,21429	894–964 plain sort and typed numeric mi
 si-sort-numeric-selector	67313,67315	21429,21431	968–977,996–1007 numeric selector and missing key vs SortedNumericSortField:127–173.
 si-sort-term-selector	67314,67316-67318	19205,21503,21505	980–991,1014–1045 set selector and string missing marker also used by binary provider.
 si-sort-write	67323-67327	12180,17505,17509,19206-19207,21380,21382,21430,21432,21504,21506	1110–1219 provider names and missing key encodings vs SortFieldProvider:70–77 dispatch and serialize. f1e0db0fa moved sortable conversions to numeric_utils.
+sim38-after-effect	81052-81053	22080-22081,22084-22085,22088-22089	similarities:1028 B and L factors and tfn-adjusted explanation.
+sim38-axiomatic-components	81101-81107	22100-22104,22113-22117,22125-22129,22138-22142,22150-22154,22162-22166,22173-22177	similarities:1894-1960 dispatches tf, ln, tfln, IDF and gamma across F1/F2/F3 EXP and LOG.
+sim38-axiomatic-explain	81109,81112-81113	22097-22098,22105-22108,22118-22121,22130-22133,22143-22146,22155-22158,22167-22170,22178-22181	similarities:1970-2040,2055-2116 component trees and final explanation.
+sim38-axiomatic-factory	81114-81116	22099,22396,22410	similarities:2159-2177 explicit Axiomatic delegation to base scorer and model name.
+sim38-axiomatic-score	81108,81110	22096	similarities:1963,2044 combines components, subtracts gamma and applies boost and floor.
+sim38-axiomatic-variants	81099-81100,81111	22091-22095,22109-22112,22122-22124,22134-22137,22147-22149,22159-22161,22171-22172	similarities:1841-1892 variant names and validated parameters consolidate six Java classes.
+sim38-base-api	81037-81043	22325-22327,22413-22416	similarities:739-808 BaseModel score and name with default explanation, LM and boost details.
+sim38-base-build	81048	22222-22233,22325-22326,22330-22332,22410-22412	similarities:850-885 per-term BasicStats, optional collection probability, single or multi scorer. Macro at 2119-2156 wires six models.
+sim38-base-score	81044-81045	22418-22421	similarities:817-824 maps encoded norm to doc length for scoring and explanation.
+sim38-basic-model	81049-81051	22203-22204,22207-22209,22211-22213,22215-22217,22219-22221	similarities:902-1014 enum branches G, IF, In and Ine with score, names and details.
+sim38-bayes-checks	72317-72319		bayesian_estimator:222-247 local random sequence, bounds and input checks.
+sim38-bayes-estimate	72316	19168-19169,19172	bayesian_estimator:130-215 public estimate, SHOULD samples, top 10000 and percentile fractions via multi-segment maxscore vs supplied Java searcher. No separate default overload linked in Rust.
+sim38-bayes-random	72311-72314	19168,19171	bayesian_estimator:50-85 emulates Java Random sequence for bounded nextLong. Java RNG internals outside ledger.
+sim38-bayes-reservoir	72315	19170	bayesian_estimator:89-123 builds BTreeSet across segments before reservoir sampling vs streaming MultiTerms.
+sim38-bm25-dispatch	80970,80974,80976,80993,80999-81000,81132,81134	20242,22190-22195,22391	similarities:150,192,349,419,2314 BM25 fast-path discovery and parts used by exec/build:865 and exec/extended:1520. Statistics override disables default shortcut.
+sim38-bm25-explain	80994	22188-22189,22196-22198	similarities:353 IDF details and score explanation with saved terms.
+sim38-bm25-idf	80991,80995	22186,22188-22189,22443	similarities:328,379 IDF and summed term contributions reused by Classic. Includes anchor.
+sim38-bm25-options	80987-80990,80996-80997	22182-22185,22199-22201,22396	similarities:292-325,387 default, checks, k1, b, overlap and class name vs Java descriptive string.
+sim38-bm25-score	80992,80998	22187,22190-22193	similarities:345,397 prepare average length, inverse cache and weight, then scalar score by low norm byte.
+sim38-boolean	81025-81028	22234-22238	similarities:632-658 ignores freq and norm, constant boost and explanation.
+sim38-classic-explain	81013-81015	22243,22442-22443,22449-22450	similarities:528-560 saves boost and term statistics to explain TFIDF components.
+sim38-classic-options	81007-81011,81016-81017,81022-81023	22239-22245,22396,22439-22441,22444-22445	similarities:488-513,564,614 overlap, square root frequency, smoothed IDF and inverse length.
+sim38-classic-score	81012,81018,81021,81024	22442-22443,22446-22448	similarities:524,574,603 combines IDF with boost and byte norm table including special zero slot.
+sim38-dfi	81073-81077	22246-22248,22250-22251	similarities:1475-1548 expected frequency gate, independence measure and boosted log2 score.
+sim38-dfr	81057-81061	22252-22257	similarities:1208-1259 combines normalization, after effect and basic model with boost and explanation.
+sim38-dirichlet	81079-81084	22304-22313,22326	similarities:1583-1661 validates mu, Dirichlet score and explanation with selected collection model.
+sim38-distribution	81062-81064	22262-22263,22266,22269	similarities:1265-1315 LL or SPL with version-dependent rounding. Java 10.6.1 only covers current SPL path.
+sim38-factory	80973,80978	22400,22404	similarities:182,220 scorer factory and name for explanations. Rust field argument explicit.
+sim38-failure-hooks	80979-80980,81136-81137		similarities:228-236,2334-2350 field wrapper selects earliest deferred failure. No matching Java Similarity callback.
+sim38-ib	81067-81071	22271-22276	similarities:1385-1442 combines checked normalization, lambda and distribution.
+sim38-independence	81072	22281,22284,22287,22290	similarities:1458-1464 ChiSquared, Saturated and Standardized enum dispatch.
+sim38-indri	81093-81098	22292-22302	similarities:1763-1825 Indri default, collection selection and log score with explanation details.
+sim38-java-max	80986	22096	similarities:264 emulates Java Math.max signed zeros and NaN at Axiomatic floor.
+sim38-jelinek-mercer	81088-81092	22314-22321,22326	similarities:1698-1750 lambda validation, mixture score and explanation.
+sim38-lambda	81065-81066	22339-22340,22343-22344,22347-22348	similarities:1329-1372 DF or TTF parameter adjustment and details.
+sim38-legacy-bm25	81002-81006	22182,22190	similarities:442-471 legacy wrapper multiplies boost by 1+k1 before ordinary BM25 scorer.
+sim38-lengths	80984-80985	22190,22417,22419	similarities:254-261 decodes 256 byte lengths for BM25 and base models, provides log2.
+sim38-lm-explain	81085-81087	22310-22311,22318-22319,22327	similarities:1665-1686 shared LM collection, frequency and probability explanations.
+sim38-lm-probability	81078	22302,22333,22336	similarities:1562 default smoothed and Indri raw collection probabilities.
+sim38-multi-factory	81118-81121	22350-22353	similarities:2197-2229 validates list, delegates norm to first and constructs child scorers.
+sim38-multi-sum	81046-81047	22353-22355	similarities:831-845 sum subscorers in double and collect child explanations.
+sim38-normalization	81054-81056	22357-22358,22360-22361,22364-22367,22370-22373,22376-22379,22382-22385	similarities:1094-1195 checked H1/H2/H3/Z and none, tfn and explanation.
+sim38-per-field	81125-81128,81130-81131	22388-22391	similarities:2268-2312 concrete map with fallback implements field lookup for norms and scoring vs abstract Java get.
+sim38-raw-tf	81030-81035	22392-22396	similarities:672-712 overlap options, scorer multiplies frequency by boost.
+sim38-scorer-api	80968-80969,80971	21653,22402-22407	similarities:137-163 scalar, default bulk zip and explanation vs SimScorer default bulk adapter and TermScorer caller.
+sim38-shared-handles	80977,81001,81020,81029,81036,81117,81122,81135		similarities:213 and concrete shared methods return optional Arc handles. No Java ownership operation.
+sim38-statistics-hook	80972,81123-81124,81129	20303-20304	similarities:176,2251,2294 attaches optional StatisticsSource to field wrapper. Java overrides searcher statistics.
+sim38-stats	80965-80967	19428,20303-20304,21659	similarities:61-129 validates collection and term counts. Optional term bytes attached separately for StableTfl.
+sim38-tfidf-api	80981-80983	22441,22444-22446	similarities:243-249 tf, idf and norm table requirements vs Java lengthNorm and scorer table.
+sim38-tfidf-dispatch	80975,81019,81133	22391,22441,22444	similarities:199,590,2322 explicit TFIDF discovery via field, used in explain:1204 and function/valuesource/terms:33.
+sim38-tfl-explain	80947-80948,80950	22431-22435	stable_tfl:199-270 per-term rarity, combined details and TF explanation.
+sim38-tfl-length	80938,80941	22425	stable_tfl:84,113 optional bytes, code point count or fallback length.
+sim38-tfl-options	80935-80937,80939-80940,80944	22422-22423,22436-22438	stable_tfl:55-79,92-109,146 parameters, validation, default, names and display.
+sim38-tfl-score	80942-80943,80945,80949	22424,22426-22428	stable_tfl:133,152,244 sums rarity over term lengths in 256 slots then folds boost. Java specialized bulk 22429-22430 separate from Rust trait default.
+sim38-tfl-share	80946		stable_tfl:181 Arc handle for Similarity ownership.
 sinfos-buffered	67409	17009	397–412 one-shot buffered generation. Check release behavior.
 sinfos-commit	67415	17125	817–820 prepare then finish. Caller owns generation.
 sinfos-default	67396	16985	250–269 default commit record vs supplied info.
@@ -2265,6 +2710,119 @@ softview-overlay-encode	81349		R:301 mark_soft_deleted_via_overlay. Rust helper 
 softview-overlay-read	81350-81351	16754-16755	R:316 is_soft_deleted_with_overlay / PendingSoftDeletes:126 applySoftDeletes. Overlay takes precedence including explicit clears. Java consumes updates into pending bits, no overlay map API.
 softview-presence	81343	17481,20046	R:107 present_docs / SoftDeletesDirectoryReaderWrapper:130 wrap. Decode empty, dense or sparse field presence vs FieldExistsQuery iterator.
 softview-single	81346-81347	16764,17481	R:227 is_soft_deleted / PendingSoftDeletes:256 countSoftDeletes. Pointwise numeric presence and hard-live check. Java counterparts consume iterators.
+sort38-binary	82285-82286	19212,20028,20032	Binary column access.
+sort38-bitpool	72320-72322		Thread-local cleared bitset byte charge, take and return.
+sort38-bitprobes	72323-72326		Retained set and byte-limit regressions.
+sort38-bitwalk	82157-82158	19218-19220,21875	Cache word scan and per-hit competitiveness.
+sort38-booleq	78916-78919	19281,19294-19297	Occur-specific sets and multisets, canonical hash groups.
+sort38-bounds	82270-82272	21981-21983	Encode top and bottom, test missing.
+sort38-buckets	78922-78925	19281,19295	Clause bucket candidate lookup with final equality.
+sort38-childpick	82253-82254	29710-29712,29715,29718	Unsigned and converted selection.
+sort38-childwalk	82248-82252	29301-29302,29304-29309	Child navigation and parent memo.
+sort38-collapse	81995-81997	28254-28257	Collapsed search and bounded segment entry. First-pass grouping context only.
+sort38-collapsedhits	82023-82027	28256-28257,28260	Paged collapse, max score, explicit minimum and segment traversal.
+sort38-collect	82332-82336	21697-21700,21708,21711	Count, threshold and queue updates.
+sort38-column	82246-82247	21905,21920,21935,21966	Numeric column and sortable float.
+sort38-columns	82287-82289	21966,22004	Cache numeric and ordinal columns.
+sort38-comparator	82172-82177	20009-20013,20512,21397	Leaf, byte type, score need and top comparison.
+sort38-compare	82316-82320	20734-20737	Lexicographic comparisons, copy and bottom.
+sort38-convert	82199-82201	29722,29726,29728	Child conversion, limits and nested equality.
+sort38-countrest	82168	21697-21698,21703	Count uncompetitive remainder for hit accounting.
+sort38-custom	82185-82188	21367,21391-21393,21396	Custom ID, equality and rewrite.
+sort38-customread	82103-82107	20012-20013	Custom per-leaf value reading and ordering.
+sort38-delete	72784-72788	15520	Packet application predicates, Boolean scoring and document collection.
+sort38-dictionary	82307-82309	21459-21461,22004	Size and lookup.
+sort38-dismaxeq	78920-78921	19668,19685-19687	Tie value and disjunct multiset.
+sort38-display	82182-82184	20044,21368,21392	Sort and hit rendering.
+sort38-doc	82262-82263	21894-21896	Doc sort interval.
+sort38-encoding	82212-82213	20017,21902,21917,21932,21962	Reversed score and sortable bytes.
+sort38-ends	82365-82371	28257,28261-28264	Ordered set endpoints and iteration for group ranking.
+sort38-escalate	82028-82030	21726-21727	Caller starts sorted walk then recruits idle workers.
+sort38-escalatemerge	82031-82032	20279,21727	Page validation and merge partial sorted results.
+sort38-execute	82358-82359	20283,21703-21705	Segment order and early termination.
+sort38-factory	82178-82181	20040,21392,21395-21396	Comparator factory and rewrite.
+sort38-fed	82233-82238	21707-21708,21721	Externally fed hits.
+sort38-fingerprint	78926-78933	19296,19687	Typed fingerprints, canonical zero and recursive clauses. Java hash context.
+sort38-finish	82327	21719	Leaf flush.
+sort38-floattypes	82091-82096	20040	Half float, unsigned long and scaled float factories.
+sort38-floor	82338-82344	21708,21713	Explicit minimum adapters.
+sort38-frontier	82058-82061	21987,21999	Best-first bound queue over source cells.
+sort38-groupcache	82006-82014	28298-28300	Cached group IDs, missing slot, inverted member offsets and value lookup.
+sort38-groupcollect	82019-82022	28260-28262,28300	New vs existing group updates and copied value.
+sort38-grouporder	82015-82018	28254-28255,28259,28263-28264	Compare best representatives and maintain bottom and ordered set.
+sort38-heap	82222-82227	23978,23980-23983,23987-23988	Insert, replace, sift, pop.
+sort38-heaporder	77573	23989	Extract heap order for downstream sorting.
+sort38-hybrid	82239-82245	21708,21711	Hybrid ranking queue.
+sort38-id	82108-82109		ID and URL-base64 decoding in Rust library. Plugin excluded.
+sort38-iter	82259-82261	22041-22044	Competitive iterator state.
+sort38-key	82202-82205	21373-21377	Score, doc and numeric keys.
+sort38-leaf	82169-82171	20510-20513	Custom leaf value and bottom.
+sort38-leafbounds	82033-82037	21975,22018	Segment exclusion from numeric and dictionary bounds vs competitive iteration.
+sort38-merge	82351-82353	20013,21727	Cross-slice ordering.
+sort38-minimum	82337	21715	Score floor propagation.
+sort38-minsearch	82350	20278-20281	Minimum score entry.
+sort38-missing	82268-82269	21974,21986,21998	Value presence and missing competition.
+sort38-needs	82192-82193	21371,21397	Score dependency.
+sort38-nested	82255	29306	Filter to child IDs.
+sort38-newest	82053-82057	21984,21996	Single sort eligibility, numeric bounds, point or skipper root setup. Java competitive builders only context.
+sort38-numeric	82256-82257	21905,21920,21935,21966	Quick lookup and memo.
+sort38-numericselector	82197-82198	21406,21415,21423	Extra numeric aggregation and rounding.
+sort38-open	82311-82312	21696,21707,21710,22009	String and leaf comparator setup.
+sort38-ord	82290-82293	22004,22011	Ordinal memo and dictionary lookup.
+sort38-ordbottom	82294-82298	22013	Quick, dense and general bottom comparison.
+sort38-ordcopy	82299-82302	22014-22016	Page, copy, deferred bytes and bottom.
+sort38-order	82214-82218	20009,20037,22003,22008	Missing-aware byte, ordinal and slot comparisons.
+sort38-ordselector	82196	21450,21462,21474,21486,21498	Ordinal selectors including middle.
+sort38-ordstate	82303-82305	22018,22026,22030-22031,22033-22034	Competitive ord limits and posting or skipper state.
+sort38-overflow	77570-77572	20834-20835,23979	Strict variant rejects incoming ties as Java 10.6.1 does. Dropped variant used in multi_term replaces equals. See Search PQ blended ties and Sandbox PQ fuzzy grouping.
+sort38-page	82067-82068	21697,21711	Separate page slicing and threshold count.
+sort38-parts	82194-82195	20043	Split hit integer and bytes.
+sort38-plan	82354-82357	20281,20283,20293	Stats, rewrite and leaf context.
+sort38-pointcost	78908	16801	Estimate documents from point count.
+sort38-pointfield	78898-78900	13097,21046,21070	Field number, packed long and BKD search.
+sort38-pointset	78903-78907	20990,20996-21003	Sorted packed set cursor and visitor.
+sort38-pointtop	78901-78902	21046	Low doc IDs and cross-segment top-N specialization.
+sort38-pool	82267		Spare bit recycling.
+sort38-pq	77566-77569,77574-77577	23973-23974,23977-23978,23980-23981,23984,23987-23988	Comparator heap add and pop.
+sort38-pqprobe	77578		Heap order and overflow checks.
+sort38-prefetch	78909-78911	17942,20951,21630,22863	Query-wide term dictionary and postings hints, index_searcher:910.
+sort38-prefixkey	75388-75391	20333-20334	Sort-prefix point, long and keyword eligibility vs Java single sorted range.
+sort38-prefixlookup	75392-75396	20334-20336	Parent holder, value and run boundary probes.
+sort38-prefixrun	75397-75401	20333-20334,21705	Required term or long range prefix at build:1087 and pinned-key count.
+sort38-queueorder	82219-82221	20062,20064,20070	Packed i128 or key chain with doc tie.
+sort38-rangeguard	82069-82072		Extract mandatory range filters and identify disjoint segments.
+sort38-registry	82189-82191	20040,21391	Registry and lookup by ID.
+sort38-reject	82323-82326	21698,21708	First key inline and ordinal shortcut.
+sort38-restrict	82062-82066	21708,21711	top_field:4983,5095 restricted search, widening and ordinary or remainder fallback.
+sort38-results	82230-82232	20071,21719-21721,21729	Materialize slots, terms and hits.
+sort38-runs	82328-82331	21698,21708,21711	Run, batch and pre-page rejection.
+sort38-score	82313-82315	20011,20514,21205	Value extraction and score caching.
+sort38-scoreat	82161-82167	21204-21206,21875	Lazy score alignment while stepping competitive iterator.
+sort38-selected	80885	21716	Score selected docs after reader-wide prepare vs populateScores.
+sort38-selector	81998-82002	28298-28300,28395-28399	Reject multivalues, select numeric or term group and copy key.
+sort38-selector-api	82003-82005	28296,28298-28299	Public collapse cursor.
+sort38-setup	82228-82229	20066,21712-21713	Paging and score mode.
+sort38-shard	82087-82090	21884,21887	Engine shard-doc comparator, outside upstream semantics.
+sort38-skipper	82258		Test switch.
+sort38-skipwalk	82110-82111	21321-21323,22037	Numeric and ordinal skip-state advancement.
+sort38-smallunion	81309-81311	19097,19305,19308	Early limit term union, frequent lead and live mask vs Boolean bulk.
+sort38-sorted	82345-82349	20278-20281,21726-21727	Tracking, statistics and slices.
+sort38-sparsepool	81652-81657		Core-keyed sparse doc cache, quarter-budget cutoff, LRU and purge.
+sort38-sparseprobes	81658,81660,81664,81668-81671		Budget, eviction and held-set tests.
+sort38-sparseref	81659,81661-81663,81665-81667		Shared pool handles, lookup, insertion and drop.
+sort38-store	82306		Store error conversion.
+sort38-threshold	82321-82322	20739-20740,21702	Competitive iterator activation.
+sort38-treeprobe	82372		Equal keys preserve first representative.
+sort38-treeset	82360-82364	28261-28264	Sorted vector vs grouping comparator set. Binary lookup, insert and remove shift elements.
+sort38-types	82207-82211	19208-19209,21391,21395	String, binary and custom keys.
+sort38-uninvert	82310	22004	Postings to sort column.
+sort38-union	82264-82266	22026-22032	Ordinal postings union and heap.
+sort38-unsigned	82097-82102		Single and multi value conversion, unsigned reduction and rounding.
+sort38-update	82273-82276	21975-21976,21987,21995,21999	Numeric skip updates with missing, skipper or points.
+sort38-visitor	82277-82284	21988-21994	Converted bounds, doc accumulation and promotion.
+sort38-walk	82159-82160	21875-21876	Competitive scoring with lead selection and two-phase confirmation.
+sort38-width	82206	21962	Half-float and native widths.
+sort38-work	82851-82856		Deterministic test-only thread work counters and guards.
 sortview-array	80464-80471	14211-14215,14217,16608-16612,16614,17590-17594,17596	R:624 new / BinaryDocValuesWriter:234 SortingBinaryDocValues. Shared option-array cursor vs typed sorting iterator implementations.
 sortview-array-values	80472-80475	14216,16613,17595,17597	R:676 long_value / BinaryDocValuesWriter:264 binaryValue. Current scalar, bytes and multi-numeric count and traversal.
 sortview-binary	80428	17768,17790	R:342 binary_doc_values / SortingCodecReader:651 getBinary. Collect owned bytes and scatter per doc.
@@ -2728,6 +3286,97 @@ ust-reader-open	57094	9405,9407,9497,9501-9503	114–159 open shared files, asse
 ust-statistics	57104-57107	9396-9399	224–241 size, total frequency, document frequency sum and doc count delegate to per-field terms vs UniformSplitTerms:99–117.
 ust-union	57090-57092	9504,9544-9546	34–87 combine shared dictionary pointer, block range and maximum last term. Java builder:42 asserts pointer equality, Rust returns corruption on mismatch. Empty builder rejected.
 ust-version	57098	9405	177–179 expose parsed version. UniformSplitTermsReader constructor context for header version only, no equivalent getter identified.
+util38-assert-batches	74164-74165,74170	42150,42153	exec/asserting:380-421,438-457 updates state for scored and unscored batches and batch matching vs Java nextDocsAndScores and individual matches.
+util38-assert-forward	74159-74163,74166-74169		exec/asserting:360-378,422-437 delegates Rust-specific constant bits, smoothing and batching hooks without added assertions.
+util38-assert-hints	74174-74179		exec/asserting:503-520 forwards collector pruning, mode and count-only optimizations. No matching assertion assigned.
+util38-assert-hits	74171-74173,74180-74181	42080,42086-42088,42127	exec/asserting:475-502,521-552 checks hit order, window and score for singles, arrays or ranges vs AssertingLeafCollector and AssertingScorable.
+util38-assert-motion	74142-74151,74157-74158	42131,42133,42139,42141-42144,42146-42151	exec/asserting:144-260,340-358 states and movement checks including approximation, match cost and run bounds vs AssertingScorer iterators.
+util38-assert-score	74152-74156	42134-42137	exec/asserting:264-338 checks score permission, shallow targets, max bounds and competitive thresholds vs AssertingScorer.
+util38-assert-supplier	74139-74141	42130,42155,42157-42160	exec/asserting:80-123 count and cost bounds plus conditional scorer wrap from exec/build:169 vs AssertingWeight.
+util38-assert-switch	74134-74138	42076,42159	exec/asserting:41-76 thread-local seeded guard and bulk choice vs AssertingIndexSearcher.createWeight and supplier random branch. Test or asserting feature only.
+util38-assert-windows	74182-74186	42060-42061,42064	exec/asserting:560 onward seeded score windows and bounded random selection vs AssertingBulkScorer.score. RNG parity unverified.
+util38-bit-scan	73363	23202-23203,23561-23562,23566	docid_set:404-427 word masks and trailing zero iteration vs BitSetIterator and FixedBitSet next set scan.
+util38-cached-access	73380-73385	20480-20483,23177-23179,24143-24144,24152	docid_set:875 onward bits or roaring count, RAM, membership and iteration vs CacheAndCount and underlying sets. Direct membership additional.
+util38-cached-density	73379	20446,20448,20453,23175-23176	docid_set:860-873 query_cache:237 converts prebuilt bits by actual cardinality at one percent vs Java cacheImpl choosing from cost before collection.
+util38-count-all	82773	20630	weight_count:112-121 maxDoc or live cardinality vs MatchAllDocsQuery reader numDocs.
+util38-count-dense	82787	19340-19342,19583,21768,23542,23552	weight_count:484-685 plans terms, ranges and multi-term bitmaps before materializing and counts against live mask. Compare Java metadata or collector fallback with dense window scoring.
+util38-count-exists	82774-82777	20052,20055,20058,21866	weight_count:161-315 source-dependent counts, deletion handling and complete-field rewrite vs FieldExistsQuery. Metadata construction external.
+util38-count-multiterm	82782-82786	20265,21766-21772	weight_count:401-481 singleton expanded term union with size and density checks and no-score counting callbacks. Java count collector is end consumer, expansion elsewhere.
+util38-count-pairs	82788	19286-19287,19340-19342,20265,21768	weight_count:688 onward sparse cursors or window operations for AND, OR and exclusion, including ranges. lib:2366-2404 checks shortcut and cache before this plan and bulk fallback. Java two-term disjunction shortcut narrower.
+util38-count-plan	82778,82781	19340-19342,19532,20236,20265	weight_count:318-331,391-396 unwraps equivalent unscored operands and caps bitmap estimates at 16 MiB. Java count and wrapper shortcuts do not imply the same planner.
+util38-count-planes	82779-82780	19305,19340-19342	weight_count:342-382 binary planes with carry and at-least threshold for dense Boolean counts vs BooleanWeight metadata and BooleanScorer window replay. Specialized Rust implementation.
+util38-count-term	82771-82772	21626,21768-21772,21866	weight_count:66-108 deletion-free docFreq shortcut else count collector vs TermWeight and TotalHitCountCollector fallback.
+util38-intersection	73353-73354	19475,19477-19480	docid_set:67-106 synchronizes peekable sorted iterators at maximum vs ConjunctionDISI cost-selected leads and advance.
+util38-leaf-contract	77981-77985	19431-19432,20504-20507,20509,21307-21310	leaf_collector:30-50 score mode, segment notification, local doc and range, finish vs SimpleCollector and LeafCollector. Scores passed directly.
+util38-leaf-delegate	77993-77995	19432,20505-20506	leaf_collector:176-198 stores errors until close during infallible scoring callbacks. Compare Java throwing collect methods.
+util38-leaf-manager	78003-78005	19434-19435,20280-20281	leaf_collector:337 onward manager factory and reduction via sequential slice helper as used in join/query_time:1979. Parallel helper separate.
+util38-leaf-prepare	77998-78000	20280-20283	leaf_collector:240-278 prepares rewritten query and global statistics once, validates slice indices and drives prepared collection vs shared Java Weight.
+util38-leaf-search	77996-77997	20282-20283	leaf_collector:204-229 drives full or specified segment list and closes adapter vs Java partition iteration and finish.
+util38-leaf-slices	78001-78002	19434,20280-20282	leaf_collector:283-331 one collector on empty, otherwise per slice with explicit sequential or estimate-gated concurrent execution vs Java leaf tasks.
+util38-leaf-translation	77986-77992	19431,20282-20283,20505-20506,20509,21307-21308	leaf_collector:74-172 orders segments, rebases global docs and splits ranges, draining empty leaves at close. Java searchLeaf drives local collectors directly.
+util38-match-columns	80896,80909-80911	23552,23555,23561	segment_match:95-135,400-449 seeks through matches up to one quarter of maxDoc or streams a masked column. Java bit primitives only.
+util38-match-context	80892,80912-80913	19291,19515,20283	segment_match:30-46,452 onward plain leaf context and singleton or match-all recognition used by segment consumers. Java rewrite and searchLeaf context only.
+util38-match-docs	80893-80895	20283,20505,21872	segment_match:51-85 no-score bulk to document vector with all-live sentinel. Compare Java leaf collection. No direct column API assigned.
+util38-match-mark	80897-80902	20448-20452,23556,23577	segment_match:146-257 batch marks words or copies one-phase constant bits with live mask. exec/extended:2860 also consumes marks. LRUQueryCache bit collector only analogous.
+util38-match-scored	80903-80908	20283,20505,21872	segment_match:269-379 min score filtered matches or incremental COMPLETE ranges with doc and score ordering repair. Java leaf bulk collection context.
+util38-rescore-contract	80783-80785	16911,21193-21194	rescorer:40-68 TopDocs and explanation contract using ValuesContext plus global to leaf conversion vs Rescorer and ReaderUtil.
+util38-rescore-error	80799		rescorer:409 converts store error via codec doc values error into search result.
+util38-rescore-factory	80818-80820	21184,21191-21192	rescorer:1065-1104 validates n, builds full precision and late interaction sources vs RescoreTopNQuery factories.
+util38-rescore-identity	80808-80809,80817	21187-21188,21190	rescorer:792-813,1060 source pointer equality and rewrite key plus debug output vs RescoreTopNQuery value object methods.
+util38-rescore-interaction	80797-80798	20498-20503	rescorer:358-406 late interaction source with zero or first pass fallback vs LateInteractionRescorer factories.
+util38-rescore-order	80786-80787	19965,21096	rescorer:71-104 partitions top N then sorts by descending score and doc tie vs both Java rescore methods. NaN behavior unchecked.
+util38-rescore-query	80788-80793	21094-21099	rescorer:118-229 sorts first hits by doc and obtains leaf scores for combination, weighted shortcut and explanation. Compare QueryRescorer scorer advances and searcher.explain.
+util38-rescore-search	80822	19724,20284,21185	rescorer:1159-1185 direct search helper reads rewritten docs and checks live mask. Java normally executes through rewritten weight.
+util38-rescore-sort	80800-80801,80804-80807	21403-21405,21707-21708,21719-21721	rescorer:416-540,637-765 decodes sort keys and retains ranked docs then assigns scores by document rank vs SortRescorer using TopFieldCollector. Custom comparator coverage unchecked.
+util38-rescore-values	80794-80796	19963-19966	rescorer:243-340 processes doc-sorted leaf runs with value presence and combine callback vs DoubleValuesSourceRescorer. Missing values and explanation separate checks.
+util38-rescore-walk	80810-80816	19291,19724,20284,21185	rescorer:823-1049 index_searcher:594-598 checks bound hits and recursively rewrites extended and composite nodes. Java delegates to each query. Mixed extensions include phrase prefix and MLT search.
+util38-rescore-window	80802-80803	21095-21096	rescorer:558-627 weighted modes over application rescore window. Java QueryRescorer is context for combination only.
+util38-rescore-winners	80821,80823-80825	19743-19745,21185-21186	rescorer:1108-1156,1186-1208 reads optional scores from match cursor, selects winners with float ordering and restores doc order vs RescoreTopNQuery.rewrite.
+util38-roaring-build	73374-73378	24119-24121,24123,24126	docid_set:707-831 ordered adds, sparse buffer promotion and block encoding at flush vs RoaringDocIdSet.Builder. Java range append separate.
+util38-roaring-equality	73364		docid_set:449-476 encoding-specific equality for builder assertions. No direct RoaringDocIdSet equality override identified.
+util38-roaring-membership	73369	19754,24135,24139	docid_set:540-560 direct block membership with sparse binary search. Java iterator advance and optional bits context.
+util38-roaring-size	73365-73368	24129,24132,24134,24143,24152	docid_set:479-539 block payloads, object sizes and cardinality vs RoaringDocIdSet RAM and count. Allocator overhead unverified.
+util38-roaring-walk	73370-73373	24128,24131,24135-24137,24144-24146,24148	docid_set:563-690 enters blocks and emits local IDs with global offsets vs Java per-block iterators. No advance or range API claimed.
+util38-subtract	73361-73362	21153,21163-21166	docid_set:361-390 advances excluded sorted IDs against base vs ReqExclScorer approximation and confirmation. Materialized inputs only.
+util38-terminate-count	81691-81693	20630,21626,21768	terminate:145-220 combines prefix allowances with leaf shortcuts and iteration. Java metadata counts context, leaf_count also reused by newest_n.
+util38-terminate-cut	81689-81690	20282-20283	terminate:53-141 estimates reachability then computes sequential match prefix and next-leaf termination for top_field/collapse:224. Java per-leaf termination differs in scope.
+util38-terminate-probe	81695		terminate:276 onward slice-aware termination probe with iteration flags and optional min score. No corresponding Java request policy assigned.
+util38-terminate-sort	81694		terminate:224-269 runs sorted search restricted to the cut prefix. Application limit distinct from Lucene top-field early termination.
+util38-union	73355-73356	19628-19632	docid_set:126-158 scans heads and consumes duplicate minima vs DisjunctionDISIApproximation priority updates.
+util38-union-windows	73357-73360	19303,19305,19307-19310	docid_set:221-350 skips empty windows, marks slices and counts minimum matches before replay vs BooleanScorer head and tail logic. No scoring assigned.
+val38-batch	82375-82376,82381,82384,82425	19846-19847	Optional batch capability and default loop with presence flags. Scalar interface context.
+val38-byte	82507-82512	19382-19383,19386,19884-19885,21821-21823	Byte query vector factory and scorer.
+val38-cell	82532-82533	19911-19913,19935,20614	Mutable score cell for comparator vs scorer binding.
+val38-column	82417-82419	14575-14576,14581	Numeric field resolution, type validation and update eligibility.
+val38-constant	82382-82383,82442-82446,82448	19899-19907,19910	Constant double cursor, score independence, description, explanation and factory.
+val38-context	82385-82388,82390-82395	19853,19856,20563,20568	Searcher, reader and leaf bindings with vector and doc base access. Java context and rewrite interfaces.
+val38-debug	82415-82416,82447	19861,19910,20567	Trait display adapters and double formatting.
+val38-double	82373-82374,82379-82380	19846-19847,19851-19852	Exact document positioning and empty cursor value contract.
+val38-field	82422-82424,82426-82435	19886-19890,19914,19916,19918-19923	Double, float and integer decoder choices, field cursor, explanation and factories.
+val38-filter	82389		Leaf filter words for embedded execution.
+val38-float	82500-82506	19884-19885,20136-20137,20140,21821-21823	Float vector factory and shared similarity cursor.
+val38-full	82513-82518	20141-20150,20153-20154	Full precision float path with explicit similarity.
+val38-introspect	82403-82406		Wrapped query boost, downcast, query traversal and source inspection hooks.
+val38-late	82524-82531	20484-20492,20495-20496	Late interaction query validation, binary values, exact match and scoring.
+val38-latecompare	82519-82521	20497,20840	Multi-vector comparison callback and sum of maxima with Java float edge behavior.
+val38-long	82377-82378	20561-20562	Long exact probe and value accessor.
+val38-longconst	82468-82475	20584-20590,20593-20595	Constant long values and source access.
+val38-longfield	82462-82467	20582-20583,20596,20598,20600-20603	Integer and long field factories and numeric lookups.
+val38-longsource	82408-82414	20563-20564,20567-20568,20595,21306	Long source binding, rewrite, constant introspection and cacheability.
+val38-numlong	82420-82421	20615-20617	Numeric column adapter exact positioning and long read.
+val38-payload	82522-82523	13036-13037,20488-20490	Binary multi-vector payload layout and validation. Java LateInteractionField codec.
+val38-querybind	82451-82457,82460-82461	19943-19953,19956-19958,19961-19962	Query and clause factories. Bind COMPLETE scorer for exec leaf or searcher fallback vs query-to-weight rewrite.
+val38-querycursor	82449-82450,82458-82459	19953-19955	Sorted score materialization or scorer seek with two-phase confirmation.
+val38-scores	82436-82441	19891-19894,19897	Pass current scorer values through and report dependency.
+val38-sort	82546-82547	19857-19858,20569-20570	Sort field factories.
+val38-sortleaf	82542-82545	19927,19933-19938,20606,20612-20614,20618-20620	Leaf values, score binding, numeric ordering and missing handling.
+val38-sortrewrite	82537-82541	19929,19932-19935,20608,20611-20614	Searcher-dependent rewrite and precomputed leaf value lookup. Materialization trade-off open.
+val38-sortsource	82534-82536	19925,19928,19930,19932,20604,20607,20609,20611	Comparator factory and value display.
+val38-source	82396-82402,82407	19853-19856,19859-19861,21306	Double source contracts. Equality key defaults to description vs abstract equality and hash.
+val38-tests	82548-82553		Vector seek, payload, numerical and empty cursor probes.
+val38-todouble	82486-82494	20571-20579	Long conversion, rewrite and score dependence.
+val38-tolong	82476-82485	19862-19868,19871-19879,19882-19883	Numeric cast vs sortable bits. Delegate positioning, rewrite and dependencies.
+val38-vector	82495-82499	21816-21820	Field and dimension validation, vector scorer creation, exact seek and score.
 vec33-config	65836		vector_flush:8–17 FieldInfo to vector config including Faiss template.
 vec33-discover	65833	12223	vector_files:11–30 infer current suffixes from vemf names vs per-field Java reader choosing suffixes from attributes.
 vec33-groups	65838	12216-12217,12221,16018	vector_flush:85–251 gather byte or float vectors then route direct or grouped suffixes vs PerFieldKnnVectorsFormat:113–181.
