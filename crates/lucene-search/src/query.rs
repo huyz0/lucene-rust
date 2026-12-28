@@ -19,6 +19,10 @@ pub struct TermQuery {
     /// builds them) rather than reading the reader's. Only the idf changes:
     /// the term still matches in each segment exactly where it occurs.
     pub doc_freq: Option<i64>,
+    /// The `totalTermFreq` of the same `TermStates`, which similarities over
+    /// collection probabilities (the language models) read; `None` keeps the
+    /// reader's.
+    pub total_term_freq: Option<i64>,
 }
 
 impl TermQuery {
@@ -27,6 +31,7 @@ impl TermQuery {
             field: field.into(),
             term: term.into(),
             doc_freq: None,
+            total_term_freq: None,
         }
     }
 
@@ -34,6 +39,13 @@ impl TermQuery {
     /// [`Self::doc_freq`]).
     pub fn with_doc_freq(mut self, doc_freq: i64) -> Self {
         self.doc_freq = Some(doc_freq);
+        self
+    }
+
+    /// This term scoring with `total_term_freq` as its `totalTermFreq` (see
+    /// [`Self::total_term_freq`]).
+    pub fn with_total_term_freq(mut self, total_term_freq: i64) -> Self {
+        self.total_term_freq = Some(total_term_freq);
         self
     }
 }

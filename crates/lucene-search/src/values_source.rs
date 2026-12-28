@@ -1359,6 +1359,12 @@ pub trait MultiVectorSimilarity: Send + Sync {
         doc: &[Vec<f32>],
         function: VectorSimilarityFunction,
     ) -> Result<f32>;
+
+    /// What `equals` compares: `None` for an object equal only to itself, a
+    /// name for a value every instance of which is the same (an enum's).
+    fn equality_name(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// `LateInteractionFloatValuesSource.ScoreFunction`.
@@ -1397,6 +1403,12 @@ impl MultiVectorSimilarity for ScoreFunction {
             result += max_sim;
         }
         Ok(result)
+    }
+
+    fn equality_name(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::SumMaxSim => "SUM_MAX_SIM",
+        })
     }
 }
 
@@ -1605,6 +1617,19 @@ impl DoubleValuesSource for LateInteractionFloatValuesSource {
              queryVector={:?})",
             self.field, self.function, self.query
         )
+    }
+    /// `equals` compares the score function too, by identity unless it names
+    /// itself.
+    fn equality_key(&self) -> String {
+        let score = &self.score_function;
+        match score.equality_name() {
+            Some(name) => format!("{} scoreFunction={name}", self.describe()),
+            None => format!(
+                "{} scoreFunction={:p}",
+                self.describe(),
+                Arc::as_ptr(score).cast::<()>()
+            ),
+        }
     }
 }
 

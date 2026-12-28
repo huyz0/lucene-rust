@@ -725,6 +725,28 @@ impl BitSetProducer for SharedParents {
         Ok(bits)
     }
 
+    fn prepare(&self, segments: &[OpenSegment<'_>]) -> lucene_search::Result<()> {
+        if segments.len() < 2 || !self.reads_whole_reader() {
+            return Ok(());
+        }
+        let producer = QueryBitSetProducer::new(self.query.clone());
+        producer.prepare(segments)?;
+        for leaf in segments {
+            let Some(segment) = leaf.reader.map(|r| r.segment_id()) else {
+                continue;
+            };
+            if lock(parents_cache()).get(&segment, &self.key).is_none() {
+                let bits = producer.bit_set(leaf)?;
+                lock(parents_cache()).insert(segment, self.key.clone(), bits);
+            }
+        }
+        Ok(())
+    }
+
+    fn reads_whole_reader(&self) -> bool {
+        lucene_search::multi_segment::has_reader_rewrite(&self.query)
+    }
+
     fn key(&self) -> String {
         format!("parents({})", self.key)
     }

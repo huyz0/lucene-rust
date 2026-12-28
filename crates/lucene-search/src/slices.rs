@@ -121,6 +121,11 @@ pub fn independent_term_matches(
     if required + at_least == 0 || required + at_least + query.must_not.len() < 2 {
         return None;
     }
+    // `BooleanQuery.rewrite`: a minimum above the optional clauses matches
+    // nothing.
+    if at_least > query.should.len() {
+        return Some(0);
+    }
     let must = terms(&query.must)?;
     let filter = terms(&query.filter)?;
     let should = terms(&query.should)?;

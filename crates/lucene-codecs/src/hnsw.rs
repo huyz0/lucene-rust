@@ -172,13 +172,6 @@ pub trait VectorScorer {
     /// maximum, or `-inf` for an empty batch. The default is Java's default --
     /// a plain loop; a scorer with a genuinely vectorised batch kernel may
     /// override it.
-    /// Note `f32::max` is **not** `Math.max(float, float)` on a NaN: Rust
-    /// returns the other operand, Java propagates the NaN. That difference is
-    /// only reachable with a non-finite vector component, which
-    /// [`crate::vectors::write_flat_vectors`] refuses to write (Java's
-    /// `VectorUtil.checkFinite` refuses the same) -- recorded here because the
-    /// consequence would be a silently *dropped* candidate rather than a loud
-    /// failure.
     fn bulk_score(&mut self, nodes: &[i32], scores: &mut [f32]) -> Result<f32> {
         if nodes.len() > 1 {
             self.prefetch(nodes);
@@ -186,9 +179,22 @@ pub trait VectorScorer {
         let mut max = f32::NEG_INFINITY;
         for (i, &node) in nodes.iter().enumerate() {
             scores[i] = self.score(node)?;
-            max = max.max(scores[i]);
+            max = batch_max(max, scores[i]);
         }
         Ok(max)
+    }
+}
+
+/// `Math.max(max, score)` over a batch's scores: a NaN score makes the
+/// maximum NaN, which no threshold is below, so none of the batch is
+/// collected. Finite vectors large enough to overflow a squared norm score
+/// NaN; `f32::max` would skip it.
+#[inline]
+pub(crate) fn batch_max(max: f32, score: f32) -> f32 {
+    if score > max || score.is_nan() {
+        score
+    } else {
+        max
     }
 }
 

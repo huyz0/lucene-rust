@@ -458,6 +458,7 @@ fn dump(path: &Path) -> Result<String, String> {
                 field: "body".to_string(),
                 term: t.as_bytes().to_vec(),
                 doc_freq: None,
+                total_term_freq: None,
             },
             &norms,
             top_n,

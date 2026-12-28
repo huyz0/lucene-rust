@@ -501,6 +501,11 @@ impl InvertState {
                 let freq = if has_freq {
                     self.term_freq(field, freq)?
                 } else {
+                    // `newTerm` does not read the frequency; `addTerm`, for a
+                    // term an earlier document of the segment had, does.
+                    if !slot.new_to_segment {
+                        reject_custom_freq(field, freq)?;
+                    }
                     1
                 };
                 sink.first_in_doc(slot, doc, freq);
@@ -516,12 +521,7 @@ impl InvertState {
             }
             Some(current) => {
                 if !has_freq {
-                    if freq != 1 {
-                        return Err(super::Error::IllegalState(format!(
-                            "field \"{field}\": must index term freq while using custom \
-                             TermFrequencyAttribute"
-                        )));
-                    }
+                    reject_custom_freq(field, freq)?;
                 } else {
                     if self.is_term_doc() {
                         return Err(illegal(
@@ -898,7 +898,7 @@ impl IndexWriter<'_> {
     ) -> Result<SeqNo> {
         self.enable_explicit_documents()?;
         let delete = Some(crate::index_writer::DeleteNode::Queries(vec![query]));
-        self.buffer_inverted_block(docs, Vec::new(), |w, explicit, vectors| {
+        self.buffer_inverted_block(docs, None, |w, explicit, vectors| {
             w.add_explicit_documents_with_node(delete, explicit, vectors)
         })
     }
@@ -913,7 +913,7 @@ impl IndexWriter<'_> {
         soft_deletes: &[crate::buffered_updates::DocValuesUpdate],
     ) -> Result<SeqNo> {
         self.enable_explicit_documents()?;
-        self.buffer_inverted_block(docs, Vec::new(), |w, explicit, vectors| {
+        self.buffer_inverted_block(docs, None, |w, explicit, vectors| {
             w.soft_update_explicit_documents_with_vectors(term, explicit, vectors, soft_deletes)
         })
     }
@@ -924,20 +924,27 @@ impl IndexWriter<'_> {
         docs: &[Document],
         delete: Option<Term>,
     ) -> Result<SeqNo> {
-        self.add_fields_documents_registering(docs, delete, Vec::new())
+        self.enable_explicit_documents()?;
+        self.buffer_inverted_block(docs, None, |w, explicit, vectors| {
+            w.add_explicit_documents_with_vectors(delete, explicit, vectors)
+        })
     }
 
-    /// [`Self::add_fields_documents_with_vectors`], with `registered` field
-    /// numbers put in the segment's `FieldInfos` even when no document
-    /// carries a value for them (a column batch's empty columns).
-    pub(crate) fn add_fields_documents_registering(
+    /// [`Self::add_fields_documents_with_vectors`] for a column batch's
+    /// documents: `types` are its columns', registered in column order (a
+    /// batch numbers its fields by column, not by the first document that
+    /// carries them) and put in the segment's `FieldInfos` even when no
+    /// document carries a value for them. Every document is inverted under
+    /// those schemas (`IndexingChain.processBatch`'s first pass).
+    pub(crate) fn add_batch_documents(
         &mut self,
         docs: &[Document],
         delete: Option<Term>,
-        registered: Vec<i32>,
+        types: &[(&str, &super::FieldType)],
     ) -> Result<SeqNo> {
         self.enable_explicit_documents()?;
-        self.buffer_inverted_block(docs, registered, |w, explicit, vectors| {
+        let schemas = self.register_field_slots(types)?.0;
+        self.buffer_inverted_block(docs, Some(&schemas), |w, explicit, vectors| {
             w.add_explicit_documents_with_vectors(delete, explicit, vectors)
         })
     }
@@ -949,13 +956,13 @@ impl IndexWriter<'_> {
     fn buffer_inverted_block(
         &mut self,
         docs: &[Document],
-        registered: Vec<i32>,
+        batch: Option<&RegisteredSchemas<'_>>,
         buffer: impl FnOnce(&mut Self, Vec<ExplicitDocument>, Vec<Vec<DocumentVector>>) -> Result<SeqNo>,
     ) -> Result<SeqNo> {
         let base = self.pending_doc_id_upto();
         let checkpoint = self.pending_postings.checkpoint(base);
         let before = self.pending_postings.bytes();
-        let (explicit, vectors) = match self.invert_fields_block(docs, registered) {
+        let (explicit, vectors) = match self.invert_fields_block(docs, batch) {
             Ok(inverted) => inverted,
             Err(e) => {
                 self.pending_postings.rollback(checkpoint);
@@ -989,7 +996,7 @@ impl IndexWriter<'_> {
     fn invert_fields_block(
         &mut self,
         docs: &[Document],
-        registered: Vec<i32>,
+        batch: Option<&RegisteredSchemas<'_>>,
     ) -> Result<(Vec<ExplicitDocument>, Vec<Vec<DocumentVector>>)> {
         if let Some(parent) = self.parent_field() {
             if docs
@@ -1010,13 +1017,13 @@ impl IndexWriter<'_> {
             if i == last {
                 self.register_parent_field()?;
             }
-            let (e, v) = self.invert_fields_document_at(doc, doc_id)?;
+            let (e, v) = self.invert_fields_document_at(doc, doc_id, batch)?;
             doc_id = doc_id.saturating_add(1);
             explicit.push(e);
             vectors.push(v);
         }
-        if let Some(first) = explicit.first_mut() {
-            first.fields.registered = registered;
+        if let (Some(first), Some(batch)) = (explicit.first_mut(), batch) {
+            first.fields.registered = batch.iter().map(|&(_, n)| n).collect();
         }
         Ok((explicit, vectors))
     }
@@ -1051,7 +1058,7 @@ impl IndexWriter<'_> {
         self.enable_explicit_documents()?;
         let base = self.pending_doc_id_upto();
         let checkpoint = self.pending_postings.checkpoint(base);
-        let inverted = self.invert_fields_block(docs, Vec::new());
+        let inverted = self.invert_fields_block(docs, None);
         let mut adopted = None;
         let out = inverted.and_then(|(mut explicit, vectors)| {
             if base == 0
@@ -1102,17 +1109,9 @@ impl IndexWriter<'_> {
 
     /// `updateDocFieldSchema` over `types` (one field instance each, in
     /// order), then `initializeFieldInfo` for each name in first-appearance
-    /// order: the schemas and their global numbers.
-    fn register_field_types<'n>(
-        &mut self,
-        types: &[(&'n str, &super::FieldType)],
-    ) -> Result<Vec<(FieldSchema<'n>, i32)>> {
-        Ok(self.register_field_slots(types)?.0)
-    }
-
-    /// [`Self::register_field_types`], with each entry of `types`' index
-    /// into the returned schemas: what the inverting loop looks a field up
-    /// by, rather than by name.
+    /// order: the schemas and their global numbers, with each entry of `types`'
+    /// index into the schemas: what the
+    /// inverting loop looks a field up by, rather than by name.
     fn register_field_slots<'n>(
         &mut self,
         types: &[(&'n str, &super::FieldType)],
@@ -1146,21 +1145,6 @@ impl IndexWriter<'_> {
         Ok((schemas, slots))
     }
 
-    /// `IndexingChain.processBatch`'s first pass: every column's schema,
-    /// registered in column order (a batch numbers its fields by column, not
-    /// by the first document that carries them).
-    pub(crate) fn register_batch_field_types(
-        &mut self,
-        types: &[(&str, &super::FieldType)],
-    ) -> Result<Vec<i32>> {
-        self.enable_explicit_documents()?;
-        Ok(self
-            .register_field_types(types)?
-            .into_iter()
-            .map(|(_, n)| n)
-            .collect())
-    }
-
     /// [`Self::invert_fields_document_at`] for the next buffered document,
     /// its terms read back out of the buffered postings into each
     /// [`InvertedField`](crate::index_writer::InvertedField) -- and then
@@ -1172,7 +1156,7 @@ impl IndexWriter<'_> {
     ) -> Result<(ExplicitDocument, Vec<DocumentVector>)> {
         let doc_id = self.pending_doc_id_upto();
         let checkpoint = self.pending_postings.checkpoint(doc_id);
-        let (mut e, vectors) = self.invert_fields_document_at(doc, doc_id)?;
+        let (mut e, vectors) = self.invert_fields_document_at(doc, doc_id, None)?;
         for inv in &mut e.fields.inverted {
             inv.terms = self
                 .pending_postings
@@ -1190,9 +1174,10 @@ impl IndexWriter<'_> {
         &mut self,
         doc: &Document,
         doc_id: i32,
+        batch: Option<&RegisteredSchemas<'_>>,
     ) -> Result<(ExplicitDocument, Vec<DocumentVector>)> {
         let checkpoint = self.pending_postings.checkpoint(doc_id);
-        let inverted = self.invert_fields_into_postings(doc, doc_id);
+        let inverted = self.invert_fields_into_postings(doc, doc_id, batch);
         if inverted.is_err() {
             self.pending_postings.rollback(checkpoint);
         }
@@ -1203,15 +1188,31 @@ impl IndexWriter<'_> {
         &mut self,
         doc: &Document,
         doc_id: i32,
+        batch: Option<&RegisteredSchemas<'_>>,
     ) -> Result<(ExplicitDocument, Vec<DocumentVector>)> {
         // 1. Per-document schemas, first appearance first; 2. global field
-        // numbers.
-        let types: Vec<(&str, &super::FieldType)> = doc
-            .fields()
-            .iter()
-            .map(|f| (f.name(), f.field_type()))
-            .collect();
-        let (schemas, slots) = self.register_field_slots(&types)?;
+        // numbers. A batch has both already.
+        let own;
+        let (schemas, slots) = match batch {
+            Some(schemas) => {
+                let slot = |name| schemas.iter().position(|(s, _)| s.name == name);
+                let slots = doc.fields().iter().map(|f| slot(f.name()));
+                let slots = slots.collect::<Option<Vec<usize>>>().ok_or_else(|| {
+                    doc_error(illegal("a batch document has a field no column names"))
+                })?;
+                (schemas, slots)
+            }
+            None => {
+                let types: Vec<(&str, &super::FieldType)> = doc
+                    .fields()
+                    .iter()
+                    .map(|f| (f.name(), f.field_type()))
+                    .collect();
+                let slots;
+                (own, slots) = self.register_field_slots(&types)?;
+                (&own, slots)
+            }
+        };
         // 3. Invert, store, doc values, points -- in document order.
         let analyzer = self.writer_analyzer();
         let mut out = ExplicitDocument::default();
@@ -1378,6 +1379,17 @@ impl IndexWriter<'_> {
         }
         Ok((out, vectors))
     }
+}
+
+/// `FreqProxTermsWriterPerField.addTerm`'s check on a field that indexes no
+/// frequencies.
+fn reject_custom_freq(field: &str, freq: i32) -> super::Result<()> {
+    if freq == 1 {
+        return Ok(());
+    }
+    Err(super::Error::IllegalState(format!(
+        "field \"{field}\": must index term freq while using custom TermFrequencyAttribute"
+    )))
 }
 
 /// `invertAndStore`'s check of a stored string's length (UTF-16 units).

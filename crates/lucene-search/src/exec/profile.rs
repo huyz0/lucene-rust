@@ -495,6 +495,7 @@ mod tests {
             field: "f".into(),
             term: t.as_bytes().to_vec(),
             doc_freq: None,
+            total_term_freq: None,
         })
     }
 

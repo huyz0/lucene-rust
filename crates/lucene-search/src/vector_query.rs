@@ -2902,7 +2902,7 @@ pub fn filter_bitsets(
     // `filterWeight` is created over the whole searcher: a function query
     // in the filter reads the reader's statistics.
     let as_query = crate::query::BooleanQuery::new().with_filter([filter.clone()]);
-    let global = crate::multi_segment::global_function_stats(segments, &as_query, None)?;
+    let global = crate::multi_segment::unscored_preparation(segments, &as_query, None)?;
     segments
         .iter()
         .map(|seg| crate::exec::extended::segment_match_bits(seg, filter, global.as_ref()))

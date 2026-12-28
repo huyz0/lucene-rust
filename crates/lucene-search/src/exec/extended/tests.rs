@@ -390,16 +390,24 @@ fn log_odds_rewrite_drops_match_no_docs_and_renormalises() {
         Some((vec![0.0, 1.0, 2.0], vec![3.0, 4.0, 5.0])),
     )
     .unwrap();
-    let Rewritten::Fusion(r) = rewrite_log_odds(&q) else {
+    let Rewritten::Fusion(r) = rewrite_log_odds(&q).unwrap() else {
         panic!("two clauses stay a fusion")
     };
     assert_eq!(r.clauses.len(), 2);
     assert_eq!(r.weights.unwrap(), vec![0.5 / 0.75, 0.25 / 0.75]);
     assert_eq!(r.logit_bounds.unwrap(), (vec![0.0, 2.0], vec![3.0, 5.0]));
     let one = LogOddsFusionQuery::new([t("a"), none.clone()], 0.5, None, None).unwrap();
-    assert!(matches!(rewrite_log_odds(&one), Rewritten::One(_)));
-    let zero = LogOddsFusionQuery::new([none.clone(), none], 0.5, None, None).unwrap();
-    assert!(matches!(rewrite_log_odds(&zero), Rewritten::None));
+    assert!(matches!(rewrite_log_odds(&one).unwrap(), Rewritten::One(_)));
+    let zero = LogOddsFusionQuery::new([none.clone(), none.clone()], 0.5, None, None).unwrap();
+    assert!(matches!(rewrite_log_odds(&zero).unwrap(), Rewritten::None));
+    // Every positive weight went with the dropped clause: the constructor
+    // refuses what is left.
+    let weights = Some(vec![1.0, 0.0, 0.0]);
+    let lost = LogOddsFusionQuery::new([none, t("a"), t("b")], 0.5, weights, None).unwrap();
+    assert!(matches!(
+        rewrite_log_odds(&lost),
+        Err(crate::Error::InvalidQuery(_))
+    ));
 }
 
 #[test]

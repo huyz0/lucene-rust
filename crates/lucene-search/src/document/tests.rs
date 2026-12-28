@@ -1167,7 +1167,7 @@ fn document_clause_filter_and_fallback() {
     assert_ne!(a, a.clone().with_fallback(fallback.clone()));
     assert_eq!(
         format!("{:?}", a.with_fallback(fallback)),
-        r#"DocumentClause(k, filter Term(TermQuery { field: "tag", term: [97], doc_freq: None }), fallback ConstantScore(ConstantScoreQuery { inner: Term(TermQuery { field: "tag", term: [97], doc_freq: None }), score: 0.5 }))"#
+        r#"DocumentClause(k, filter Term(TermQuery { field: "tag", term: [97], doc_freq: None, total_term_freq: None }), fallback ConstantScore(ConstantScoreQuery { inner: Term(TermQuery { field: "tag", term: [97], doc_freq: None, total_term_freq: None }), score: 0.5 }))"#
     );
 }
 

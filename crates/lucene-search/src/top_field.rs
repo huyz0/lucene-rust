@@ -229,6 +229,17 @@ pub trait FieldComparator: Send + Sync {
 
 /// `FieldComparatorSource`: makes the comparator of a `CUSTOM` key.
 pub trait FieldComparatorSource: Send + Sync {
+    /// Readies the source for the leaves of the reader `segments`: what it
+    /// reads of one leaf that depends on the others
+    /// ([`crate::join::BitSetProducer::prepare`]).
+    ///
+    /// # Errors
+    /// What reading the segments reports.
+    fn prepare(&self, segments: &[OpenSegment<'_>]) -> Result<()> {
+        let _ = segments;
+        Ok(())
+    }
+
     /// `newComparator(fieldname, numHits, pruning, reversed)`.
     fn new_comparator(
         &self,
@@ -5210,8 +5221,9 @@ impl<'s> KeyOrder<'s> {
 }
 
 /// The statistics a sorted search hands its leaves, index-wide: every
-/// scored term's when the sort scores, else the function queries' alone
-/// (whose weights Java creates over the whole searcher in any score mode).
+/// scored term's when the sort scores, else only what the query needs of
+/// the whole reader in any score mode
+/// ([`crate::multi_segment::unscored_preparation`]).
 fn global_stats(
     segments: &[OpenSegment<'_>],
     query: &BooleanQuery,
@@ -5219,6 +5231,13 @@ fn global_stats(
     track: bool,
     similarity: Option<&dyn crate::similarities::Similarity>,
 ) -> Result<Option<crate::GlobalStats>> {
+    for key in sort {
+        if let SortType::Custom(id) = key.ty {
+            if let Some(source) = key_source(key, id) {
+                source.prepare(segments)?;
+            }
+        }
+    }
     crate::multi_segment::leaf_stats(
         segments,
         query,

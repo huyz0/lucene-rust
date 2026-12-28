@@ -23,7 +23,7 @@ use lucene_analysis::{
     AnalysisError, Analyzer, AttributeSource, GraphTokenStreamFiniteStrings, TokenStream,
 };
 
-use crate::extended_query::SynonymQuery;
+use crate::extended_query::{check_clause_count, SynonymQuery};
 use crate::query::{BooleanQuery, BoostQuery, Clause, MultiPhraseQuery, PhraseQuery, TermQuery};
 use crate::query_visitor::Occur;
 use crate::{Error, Result};
@@ -290,8 +290,7 @@ impl<'a> QueryBuilder<'a> {
             [(term, boost)] => new_term_query(field, term.clone(), *boost),
             _ => new_synonym_query(field, current.to_vec())?,
         };
-        push(q, clause, operator);
-        Ok(())
+        push(q, clause, operator)
     }
 
     /// `analyzeMultiBoolean`: each position's terms, `operator` between
@@ -393,7 +392,7 @@ impl<'a> QueryBuilder<'a> {
                         0,
                     )?);
                 }
-                new_graph_synonym_query(queries)
+                new_graph_synonym_query(queries)?
             } else {
                 let terms: Vec<(Vec<u8>, f32)> = graph
                     .terms(start)
@@ -406,7 +405,7 @@ impl<'a> QueryBuilder<'a> {
                 }
             };
             if let Some(q) = positional {
-                push(&mut builder, q, operator);
+                push(&mut builder, q, operator)?;
             }
         }
         Ok(Clause::Boolean(Box::new(builder)))
@@ -427,7 +426,7 @@ impl<'a> QueryBuilder<'a> {
             if let Some(q) =
                 self.create_field_query(&mut path, Occur::Must, field, true, phrase_slop)?
             {
-                builder.should.push(q);
+                push(&mut builder, q, Occur::Should)?;
             }
         }
         Ok(Clause::Boolean(Box::new(builder)))
@@ -490,12 +489,20 @@ impl TokenStream for Replay<'_> {
     }
 }
 
-/// A clause under the builder's operator.
-fn push(q: &mut BooleanQuery, clause: Clause, operator: Occur) {
+/// `BooleanQuery.Builder.add`: a clause under the builder's operator, which is
+/// refused past the clause limit whatever a rewrite would later merge.
+fn push(q: &mut BooleanQuery, clause: Clause, operator: Occur) -> Result<()> {
+    check_clause_count(
+        q.must
+            .len()
+            .saturating_add(q.should.len())
+            .saturating_add(1),
+    )?;
     match operator {
         Occur::Must => q.must.push(clause),
         _ => q.should.push(clause),
     }
+    Ok(())
 }
 
 /// `newTermQuery(term, boost)`.
@@ -516,15 +523,17 @@ fn new_synonym_query(field: &str, terms: Vec<(Vec<u8>, f32)>) -> Result<Clause> 
 }
 
 /// `newGraphSynonymQuery(queries)`: a disjunction, or its one clause.
-fn new_graph_synonym_query(queries: Vec<Option<Clause>>) -> Option<Clause> {
+fn new_graph_synonym_query(queries: Vec<Option<Clause>>) -> Result<Option<Clause>> {
     // Java adds each query, a `null` one included (`BooleanClause` refuses
     // it); a path of this builder always makes one.
     let mut bq = BooleanQuery::new();
-    bq.should.extend(queries.into_iter().flatten());
-    if bq.should.len() == 1 {
-        return bq.should.pop();
+    for q in queries.into_iter().flatten() {
+        push(&mut bq, q, Occur::Should)?;
     }
-    Some(Clause::Boolean(Box::new(bq)))
+    if bq.should.len() == 1 {
+        return Ok(bq.should.pop());
+    }
+    Ok(Some(Clause::Boolean(Box::new(bq))))
 }
 
 /// `Query.toString(field)` for the queries a [`QueryBuilder`] makes (terms,
@@ -841,6 +850,6 @@ mod tests {
         );
         let all = Clause::MatchAllDocs(crate::query::MatchAllDocsQuery::new(1));
         assert!(to_query_string(Some(&all), "body").contains("MatchAll"));
-        assert!(new_graph_synonym_query(vec![None]).is_some());
+        assert!(new_graph_synonym_query(vec![None]).unwrap().is_some());
     }
 }

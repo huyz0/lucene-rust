@@ -162,3 +162,16 @@ fn a_glob_matches_only_utf8_terms_and_a_prefix_any_bytes() {
     assert!(WildcardPattern::new(b"ab*").matches("ab\u{20ac}".as_bytes()));
     assert!(WildcardPattern::prefix(b"ab").matches(bad));
 }
+
+/// Lucene's star loops over code points, so it cannot end inside one and
+/// leave a `?` to take the rest of the character.
+#[test]
+fn a_star_never_ends_inside_a_character() {
+    assert!(!m("*??", "€"));
+    assert!(!m("*??", "é"));
+    assert!(!m("*???*", "\u{1f600}"));
+    assert!(m("*?", "€"));
+    assert!(m("*??", "a€"));
+    assert!(m("*??", "€€"));
+    assert!(m("*€", "a€"));
+}

@@ -52,6 +52,25 @@ pub trait BitSetProducer: fmt::Debug + Send + Sync {
     /// `getBitSet(context)`.
     fn bit_set(&self, leaf: &OpenSegment<'_>) -> Result<Option<Arc<FixedBitSet>>>;
 
+    /// Readies [`Self::bit_set`] for the leaves of the reader `segments`,
+    /// every one of them. Java's producer rewrites its query over the
+    /// leaf's top-level reader (`ReaderUtil.getTopLevelContext`); a leaf
+    /// here does not lead to its reader, so a search over several segments
+    /// calls this first when [`Self::reads_whole_reader`].
+    ///
+    /// # Errors
+    /// What reading the segments reports.
+    fn prepare(&self, segments: &[OpenSegment<'_>]) -> Result<()> {
+        let _ = segments;
+        Ok(())
+    }
+
+    /// Whether a leaf's bit set depends on the reader's other leaves (the
+    /// query keeps the best terms of the whole reader).
+    fn reads_whole_reader(&self) -> bool {
+        false
+    }
+
     /// The identity `Query.equals`/`hashCode` give the producer (Java's
     /// `QueryBitSetProducer.equals` compares the wrapped query): two join
     /// queries over equal producers are equal, and the query cache tells
@@ -112,17 +131,49 @@ impl fmt::Debug for QueryBitSetProducer {
     }
 }
 
+fn segment_key(leaf: &OpenSegment<'_>) -> Option<(String, [u8; 16])> {
+    leaf.reader
+        .map(|r| (r.segment_name.clone(), r.segment_id()))
+}
+
 impl BitSetProducer for QueryBitSetProducer {
+    /// A segment opened without its reader has no cache key, so its set is
+    /// computed by [`Self::bit_set`] from that segment alone.
+    fn prepare(&self, segments: &[OpenSegment<'_>]) -> Result<()> {
+        if segments.len() < 2 || !self.reads_whole_reader() {
+            return Ok(());
+        }
+        let missing: Vec<_> = {
+            let cache = self.lock();
+            segments
+                .iter()
+                .filter_map(|s| Some((segment_key(s)?, s)))
+                .filter(|(key, _)| !cache.contains_key(key))
+                .collect()
+        };
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let global = crate::multi_segment::unscored_preparation(segments, &self.query, None)?;
+        for (key, leaf) in missing {
+            let bits = query_bit_set(leaf, &self.query, global.as_ref())?.map(Arc::new);
+            self.lock().insert(key, bits);
+        }
+        Ok(())
+    }
+
+    fn reads_whole_reader(&self) -> bool {
+        crate::multi_segment::has_reader_rewrite(&self.query)
+    }
+
     fn bit_set(&self, leaf: &OpenSegment<'_>) -> Result<Option<Arc<FixedBitSet>>> {
-        let key = leaf
-            .reader
-            .map(|r| (r.segment_name.clone(), r.segment_id()));
+        let key = segment_key(leaf);
         if let Some(key) = &key {
             if let Some(hit) = self.lock().get(key) {
                 return Ok(hit.clone());
             }
         }
-        let bits = query_bit_set(leaf, &self.query)?.map(Arc::new);
+        let bits = query_bit_set(leaf, &self.query, None)?.map(Arc::new);
         if let Some(key) = key {
             self.lock().insert(key, bits.clone());
         }
@@ -135,8 +186,14 @@ impl BitSetProducer for QueryBitSetProducer {
 }
 
 /// `BitSet.of(weight.scorer(context).iterator(), maxDoc)` for `query` over
-/// one segment, deletions not applied; `None` without a scorer.
-pub fn query_bit_set(leaf: &OpenSegment<'_>, query: &BooleanQuery) -> Result<Option<FixedBitSet>> {
+/// one segment, deletions not applied; `None` without a scorer. `global` is
+/// the reader's preparation of `query` ([`crate::count_preparation`]);
+/// without it, terms are picked from this segment alone.
+pub fn query_bit_set(
+    leaf: &OpenSegment<'_>,
+    query: &BooleanQuery,
+    global: Option<&crate::GlobalStats>,
+) -> Result<Option<FixedBitSet>> {
     let max_doc = leaf
         .max_doc
         .or(leaf.reader.map(|r| r.max_doc))
@@ -151,7 +208,7 @@ pub fn query_bit_set(leaf: &OpenSegment<'_>, query: &BooleanQuery) -> Result<Opt
     let rewritten = crate::multi_segment::rewrite_points_ranges(query, std::slice::from_ref(&one));
     let query = rewritten.as_ref().unwrap_or(query);
     let clause = crate::segment_match::lone_clause(query);
-    let ctx = crate::segment_match::plain_context(&one);
+    let ctx = crate::segment_match::plain_context(&one).with_global(global);
     let mut buf = Vec::new();
     let docs = match crate::segment_match::segment_matches(&ctx, query, &clause, None, &mut buf)? {
         None => return Ok(None),
@@ -182,6 +239,7 @@ pub fn query_bit_set(leaf: &OpenSegment<'_>, query: &BooleanQuery) -> Result<Opt
 /// together). The first violation is an [`Error::IllegalState`] with Java's
 /// message.
 pub fn check_join_index(segments: &[OpenSegment<'_>], parents: &dyn BitSetProducer) -> Result<()> {
+    parents.prepare(segments)?;
     for (ord, seg) in segments.iter().enumerate() {
         let max_doc = seg.max_doc.or(seg.reader.map(|r| r.max_doc)).unwrap_or(0);
         if max_doc == 0 {

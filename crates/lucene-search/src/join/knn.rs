@@ -99,5 +99,6 @@ fn parent_bit_sets(
             "the open segments and the KNN segments must be the same leaves".into(),
         ));
     }
+    parents.prepare(segments)?;
     segments.iter().map(|s| parents.bit_set(s)).collect()
 }

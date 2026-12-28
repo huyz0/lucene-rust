@@ -2433,7 +2433,7 @@ pub fn count_preparation(
     segments: &[multi_segment::OpenSegment<'_>],
     query: &BooleanQuery,
 ) -> Result<Option<GlobalStats>> {
-    multi_segment::global_function_stats(segments, query, None)
+    multi_segment::unscored_preparation(segments, query, None)
 }
 
 /// [`count_boolean_query_segment`] with `global`, the reader's
@@ -2497,6 +2497,8 @@ pub fn count_boolean_query_segment_with(
     ) {
         let clause = Clause::Boolean(Box::new(query.clone()));
         let cacheable = segment_cacheable::is_cacheable(&clause, ctx.reader);
+        let (key, whole) = exec::extended::reader_rewritten(&clause, global)?;
+        let cacheable = cacheable && whole;
         // The core's matches, before deletions.
         let core = exec::LeafContext {
             live_docs: None,
@@ -2504,7 +2506,7 @@ pub fn count_boolean_query_segment_with(
             ..ctx
         };
         match cache.scorer_if_cacheable(
-            &clause,
+            &key,
             max_doc,
             cacheable,
             || Ok(false),

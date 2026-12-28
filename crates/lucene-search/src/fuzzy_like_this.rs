@@ -24,6 +24,7 @@ use lucene_analysis::{Analyzer, TokenStream};
 use lucene_codecs::fuzzy::{FuzzyMatch, MAXIMUM_SUPPORTED_DISTANCE};
 use lucene_util::strict_math::log;
 
+use crate::extended_query::check_clause_count;
 use crate::index_searcher::IndexSearcher;
 use crate::java_priority_queue::JavaPriorityQueue;
 use crate::mlt::{java_hash_order_of, java_string_hash};
@@ -245,7 +246,7 @@ impl FuzzyLikeThisQuery {
     ///
     /// # Errors
     /// `IllegalArgumentException` for a `maxNumTerms` the priority queue
-    /// refuses or a negative prefix length; what reading the index or
+    /// refuses or a negative prefix length; `TooManyClauses`; what reading the index or
     /// analysing the input reports.
     pub fn rewrite(&self, searcher: &IndexSearcher<'_, '_>) -> Result<BooleanQuery> {
         let reader = FuzzyReader {
@@ -291,6 +292,8 @@ impl FuzzyLikeThisQuery {
         let mut bq = BooleanQuery::default();
         for i in java_hash_order_of(&hashes) {
             let variants = &groups[i];
+            check_clause_count(variants.len())?;
+            check_clause_count(bq.should.len().saturating_add(1))?;
             if let [only] = variants.as_slice() {
                 bq.should.push(self.variant_clause(only));
             } else {
@@ -311,7 +314,7 @@ impl FuzzyLikeThisQuery {
         } else {
             // an artificial `TermStates` whose `docFreq` (and
             // `totalTermFreq`) is 1
-            Clause::Term(tq.with_doc_freq(1))
+            Clause::Term(tq.with_doc_freq(1).with_total_term_freq(1))
         };
         Clause::Boost(Box::new(BoostQuery::new(inner, st.score)))
     }

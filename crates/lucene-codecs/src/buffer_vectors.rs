@@ -230,7 +230,7 @@ impl VectorScorer for ColumnScorer {
         let mut max = f32::NEG_INFINITY;
         for (&node, out) in nodes.iter().zip(scores.iter_mut()) {
             *out = self.score(node)?;
-            max = max.max(*out);
+            max = crate::hnsw::batch_max(max, *out);
         }
         Ok(max)
     }
@@ -701,7 +701,7 @@ impl VectorScorer for ListScorer {
         let mut max = f32::NEG_INFINITY;
         for (&node, out) in nodes.iter().zip(scores.iter_mut()) {
             *out = self.score(node)?;
-            max = max.max(*out);
+            max = crate::hnsw::batch_max(max, *out);
         }
         Ok(max)
     }

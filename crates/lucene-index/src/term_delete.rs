@@ -34,7 +34,7 @@
 //! term, and real `updateDocument`, are also out of scope here — see
 //! `deletes.rs`'s module doc for why.
 
-use lucene_codecs::blocktree::BlockTreeFields;
+use lucene_codecs::blocktree::{BlockTreeFields, FieldTerms, SeekedTerm};
 use lucene_codecs::postings::{DocInput, PostingsFlags};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -96,14 +96,24 @@ pub fn resolve_term_doc_ids(
     let Some(field_terms) = fields.field(field) else {
         return Ok(Vec::new());
     };
+    match field_terms.seek_term_state(term)? {
+        Some(found) => found_term_doc_ids(field_terms, &found, doc_in, live_docs),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// [`resolve_term_doc_ids`] for a term the dictionary already found.
+pub(crate) fn found_term_doc_ids(
+    field_terms: &FieldTerms,
+    found: &SeekedTerm,
+    doc_in: Option<&DocInput<'_>>,
+    live_docs: Option<&FixedBitSet>,
+) -> Result<Vec<i32>> {
     // Doc ids only: this path never looks at a frequency, so Java's
     // `PostingsEnum.NONE` is the honest flag mask -- and it turns every
     // 256-value `PForUtil` frequency unpack in the term's `.doc` blocks into
     // a token byte plus a seek (`PForUtil.skip`).
-    let Some(postings) = field_terms.postings_with_flags(term, doc_in, PostingsFlags::DocsOnly)?
-    else {
-        return Ok(Vec::new());
-    };
+    let postings = field_terms.postings_for_with_flags(found, doc_in, PostingsFlags::DocsOnly)?;
     let Some(bits) = live_docs else {
         // No `.liv` yet: every doc is live, and an out-of-range doc ID is
         // `deletes::mark_deleted`'s to reject (it has `max_doc`; this function

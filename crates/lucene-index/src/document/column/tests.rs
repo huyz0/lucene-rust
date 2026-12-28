@@ -642,6 +642,33 @@ fn a_batch_writes_and_updates() {
     assert_eq!(batch.columns()[1].column().name(), "v");
 }
 
+/// `processBatch` validates each name's schema once, over every column: two
+/// sparse columns of one name may cover different rows.
+#[test]
+fn sparse_columns_of_one_name_may_cover_different_rows() {
+    let tmp = TempDir::new("column-batch-disjoint");
+    let dir = FsDirectory::open(tmp.path());
+    let version = LuceneVersion {
+        major: 10,
+        minor: 5,
+        bugfix: 0,
+    };
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
+    let point = ft(|t| t.set_dimensions(1, 8).unwrap());
+    let points = long("k", point, Density::Sparse, vec![(0, 1)]);
+    let values = long("k", numeric(), Density::Sparse, vec![(1, 2)]);
+    let batch = Batch {
+        n: 3,
+        cols: vec![BatchColumn::Long(&points), BatchColumn::Long(&values)],
+    };
+    w.add_batch(&batch).unwrap();
+    w.commit().unwrap();
+    assert_eq!(w.committed_doc_count().unwrap(), 3);
+    let k = w.registered_field("k").unwrap();
+    assert_eq!(k.point_dimension_count, 1);
+    assert_eq!(k.doc_values_type, DocValuesType::Numeric);
+}
+
 /// `processBatch` over the column kinds the other tests leave out: a
 /// dense binary column (one value a document, in order), a sparse one
 /// with a repeated doc id (two values of that document), a token-stream
