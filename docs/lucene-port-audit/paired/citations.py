@@ -54,3 +54,4 @@ def locate(root, legacy, areas, owner, queue, read, write, key, pack, fid):
         out.append([sid,pack(java),pack(both-java),pack(explicit),';'.join(sorted(misses))])
     write('citations.tsv','slice java rust explicit unmatched',out)
     print('Citation candidates',len(allhits&queue),'queue,',len(allhits-queue),'anchors,',sum(bool(r[1] and r[2]) for r in out),'two-sided slices,',sum(bool(r[-1]) for r in out),'with unmatched spans')
+    return [dict(zip(("slice","java","rust","explicit","unmatched"),r)) for r in out]

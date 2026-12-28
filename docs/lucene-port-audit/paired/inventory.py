@@ -144,7 +144,9 @@ def main():
         ledger.append([ref,scope,sub,mapping,len(fixed),len(fixed&scans),len(fixed-scans),join(fid(p) for p in ps),join(fid(primary[p]) for p in hints),join(slices[j])])
     assert accounted==set(owner)
     import citations
-    citations.locate(P,legacy,areas,owner,queue,read,write,key,pack,fid)
+    cited=citations.locate(P,legacy,areas,owner,queue,read,write,key,pack,fid)
+    import routes
+    routes.build(P,owner,queue,scans,meta,read,write,expand,pack,key,cited,fid)
     import functions
     functions.build(files,ids,owner,links,meta,queue,scans,read(P/"function-scope.tsv"),read(P/"functions.tsv"),write,expand,pack,fid,join)
     write('ownership.tsv','file area path queue anchors class_status candidate_files',assignment)

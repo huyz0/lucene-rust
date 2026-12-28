@@ -2,7 +2,7 @@
 
 On resume load agent-efficiency and Repeated agent work per README. Use the audit root as workdir directly. Local helper read_check.py compared three separate reads with one batch, identical 1040 output bytes, 0.119 vs 0.057 s on one sample. Empty, malformed and partial-failure output and status matched. Use sh tools/ledger/validate-checkpoint.sh for full checks with retained output and exit.
 
-311 functional splits in 11 Rust files reference 1,177 Rust and 1,267 distinct Java IDs including 34 anchors. 2,410 unique queue IDs mapped, 93,229 outside these splits. 45 functions lack Java links including 9 harness, 16 extension and 0 integration groups. See split-remainders.tsv for Java residuals and citations.tsv for legacy leads. No credit from inventory.
+439 functional splits in 18 Rust files reference 1,550 Rust and 1,705 distinct Java IDs including 52 anchors. 3,203 unique queue IDs mapped, 92,436 outside these splits. 62 functions lack Java links including 11 harness, 18 extension and 5 integration groups. 4 other scoped functions use Java context only. See split-remainders.tsv for Java residuals and citations.tsv for legacy leads. No credit from inventory.
 
 **Inventory reconciliation takes priority over routine batches.** Follow [reviewer workflow](README.md) and [priorities](priority.txt). Script repeated reads with audit_read.py and tools/ledger/read.py, persist inputs in the 521-batch manifest, run incremental checks locally and full checks before periodic publication. Challenge ready areas progressively.
 

@@ -10,7 +10,7 @@ def build(files, ids, owner, links, meta, queue, scans, scopes, rows, write, exp
         return values
     special={}
     for row in scopes:
-        assert row['function'] not in special and row['scope'] in ('extension','harness','integration')
+        assert row['function'] not in special and row['scope'].removesuffix('-context') in ('extension','harness','integration')
         special[row['function']]=row['scope']
     used=defaultdict(set)
     rust=set()
@@ -32,7 +32,7 @@ def build(files, ids, owner, links, meta, queue, scans, scopes, rows, write, exp
         assert len(origins)==1,r
         src=next(iter(origins))
         if name in special:
-            assert not js
+            assert bool(js)==special[name].endswith('-context'),name
             totals[meta[src]][special[name]]+=1
         totals[meta[src]]['functions']+=1
         if not js:totals[meta[src]]['no_java']+=1
@@ -58,6 +58,6 @@ def build(files, ids, owner, links, meta, queue, scans, scopes, rows, write, exp
     assert sum(t['queue'] for t in totals.values())==95639
     assert sum(t['linked'] for t in totals.values())==len(set(refs)&queue)
     write('split-remainders.tsv','file unresolved prior_unresolved functions',residual)
-    fields='functions no_java queue linked remaining scanned_linked shared anchors extension harness integration'
+    fields='functions no_java queue linked remaining scanned_linked shared anchors extension harness integration extension-context harness-context integration-context'
     write('function-progress.tsv','subsystem scope '+fields,([*k,*[t[f] for f in fields.split()]] for k,t in sorted(totals.items())))
     print('Functional map',len(names),'splits',len(rust),'Rust',len(set(refs)-rust),'Java including anchors,',len(set(refs)&queue),'queue IDs, no review credit')

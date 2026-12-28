@@ -24,3 +24,16 @@ dv-adaptive-meta	extension
 dv-adaptive-selection	extension
 dv-adaptive-zones	extension
 dv-substring-format	extension
+tv-literal-fixture	harness
+dr-masked-schema	integration
+dr-visibility	integration
+dr-derived-vectors	integration
+dr-derived-source	integration
+dr-ivf	extension
+dr-hnsw-codes	extension
+dr-attachment	extension-context
+dr-lean	integration-context
+dr-append-live	integration-context
+dr-run-ords	extension-context
+format-host	integration
+format-fixtures	harness

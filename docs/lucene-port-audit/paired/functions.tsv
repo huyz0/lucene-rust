@@ -64,6 +64,9 @@ bu-query-fanout	62908	14761,14770,14781,14795,14798	R:794 add_query_deletes / Do
 bu-query-limit	62877	14224	R:345 add_query / BufferedUpdates:110 addQuery. Replace existing query cutoff. Query identity rules outside.
 bu-queue-memory	62901-62902	14231,14807	R:707 add_global_bytes / BufferedUpdates:175 ramBytesUsed. Global byte charge accounts for parked buffers. Java global slice accounting is context only.
 bu-queue-state	62899-62900,62910,62917	14759-14760,14769,14787	R:688 default / DocumentsWriterDeleteQueue:100 DocumentsWriterDeleteQueue. Global, private and parked state. Clear preserves sequence, different queue layout.
+bu-resolver	62837-62838	15520	buffered_updates/search:8–25 shared resolver returns live ascending ID vector vs FrozenBufferedUpdates:396–402 per-segment rewrite and scorer iterator. Match application outside closure contract.
+bu-resolver-key	62840,62842-62845	14224	buffered_updates/search:31–61 Arc identity for equality, hash and ordering vs BufferedUpdates:64,110–116 HashMap keyed by Query. Ordering is Rust-specific.
+bu-resolver-support	62839,62841		buffered_updates/search:27–29,36–39 closure object size and constant debug label. No direct mapping established.
 bu-sequence	62903-62905	14809-14811	R:728 next_sequence_number / DocumentsWriterDeleteQueue:567 getNextSequenceNumber. Allocate, peek last and skip. Rust clamps negative jumps and caps at maximum.
 bu-stream-clear	62898	14251	R:657 clear / BufferedUpdatesStream:101 clear. Clears packets but preserves generation. Java resets nextGen and finished segments.
 bu-stream-pending	62894-62897	14250,14252,14254,14257,14260	R:610 pending / BufferedUpdatesStream:96 getPendingUpdatesCount. Inspect pending packets and drain or restore on retry. Java waits and packet completion are contextual only.
@@ -76,6 +79,60 @@ codec-current	51841	10151,10951-10952	277–279 fixed 104 lookup vs Codec:141–
 codec-fixtures	51842-51845		286–339 registry, delegate and generation tests only. No plugin audit.
 codec-register	51838	10150	241–255 builtin guard, replacement and static lifetime. Codec:136–138 SPI reload is contextual only.
 codec-select	51840	10148	265–274 tables then custom registry vs Codec:118–120 loader. Generation constants have no method IDs. Historical format accessors remain open.
+dr-append-live	73185	14154,15709,16463,17820	R:3097 with_readers_appended / BaseCompositeReader:74 BaseCompositeReader. Engine appends buffered segments outside committed metadata. Java MultiReader and NRT context only.
+dr-attachment	73088-73089	17029-17035	R:788 codec_file / SegmentCoreReaders:74 SegmentCoreReaders. Extra codec file lookup and core-bound typed cache. Core lifetime only contextual.
+dr-average-length	73191	14166-14167,20304,22187	R:3235 avg_field_length / BaseCompositeReader:235 getDocCount. Aggregate term frequencies and document count before computing mean.
+dr-cache-keys	73114-73115,73181	17033-17035,17209,17212,17858	R:1509 core_cache_helper / SegmentCoreReaders:188 getKey. Core, segment and directory identity. Listener implementation elsewhere.
+dr-children	73182	14170,14430-14431	R:3047 segment_readers / BaseCompositeReader:279 getSequentialSubReaders. Concrete segment reader list vs Java sequential child contexts.
+dr-clone	73090	15621,17825	R:838 clone_reader / IndexReader:206 incRef. Shared immutable state clone serves unchanged reader reuse. No explicit incRef.
+dr-commit-list	73171	14515	R:2787 list_commits / DirectoryReader:445 listCommits. Enumerate retained commits.
+dr-compound	73163,73165-73167	11336-11338,11340,17029	R:2546 open / Lucene90CompoundReader:70 Lucene90CompoundReader. Open compound members or loose inputs, optional alignment and advice. Anchors 73163 and 73167.
+dr-debug	73075,73077,73168		R:548 fmt. Rust debug views of lazy DV, attachment cache and term-vector metadata.
+dr-derived-source	73124-73126		R:1742 visit_source_document. Reinsert vector payloads in stored source, engine extension.
+dr-derived-vectors	73078-73087		R:625 new. Engine source reconstruction resolves child ranges and byte/float values, separate from codec KNN.
+dr-dv-suffix	73076	12194-12197,17042-17043	R:590 dv_per_field_suffix / PerFieldDocValuesFormat:246 getSuffix. Resolve per-field DV instance suffix. Overlay producer selection elsewhere.
+dr-exists	73152-73153	20046,20052-20055,20058	R:2183 field_exists_leaf / FieldExistsQuery:53 getDocValuesDocIdSetIterator. Select norms, DV or vectors and produce existence metadata or docs. Query rewrite and count context.
+dr-exists-dv	73154-73156	14406-14410,14576-14580,17046-17051,20046	R:2288 doc_values_exists_docs / CodecReader:149 getNumericDocValues. Numeric and nonnumeric DV presence extraction, including nested numeric helper. Iterator factories contextual.
+dr-file-names	73159-73162,73164	15587,15589-15590,15592,15594,17068	R:2467 codec_suffix_of / IndexFileNames:90 segmentFileName. Suffix extraction, file lookup and instance discovery. Java naming helpers contextual.
+dr-find-commit	73169	17088-17089,17115-17116	R:2747 find_segments_file / SegmentInfos:203 getLastCommitGeneration. Latest generation retry on progress retaining first failure.
+dr-flat-vectors	73106-73107	12009,12025-12029,12227,17200	R:1229 flat_vectors_reader / Lucene99FlatVectorsReader:83 Lucene99FlatVectorsReader. Flat/default and field-specific vector binding, anchors 73106 and 73107.
+dr-hnsw-codes	73110		R:1389 hnsw_codes_for. Extra HNSW quantizer code files .vqm/.vqd, distinct from Lucene104 scalar path.
+dr-identity	73128-73129,73133-73134,73137,73150	15116,16122,17058,17062,17076,17085,17192,17204,17213	R:1812 segment_id / FieldInfos:302 getSoftDeletesField. Segment ID, fields, sort, block flag, diagnostics and soft-delete field.
+dr-integrity	73116	11687,11767,12086,12205,14421,17053,17216	R:1524 check_integrity / Lucene90PointsReader:148 checkIntegrity. Per-family integrity dispatch, no full CheckIndex equivalence assumed.
+dr-ivf	73109		R:1346 ivf_for. Separate IVF format dispatch with once-per-segment reader.
+dr-knn	73108,73112	12078,12091,12095,12223,12227,12237-12238	R:1301 knn_vectors_for / Lucene99HnswVectorsReader:155 getFlatVectorsReader. Per-field flat vectors and optional HNSW graph, anchor 73108. Graph search outside.
+dr-leaf-norms	73139-73145	14412,17198,22187,22190-22191	R:1943 norms_entry / CodecReader:210 getNormValues. Bind raw or omitted norms and inverse tables. BM25 arithmetic contextual, not all similarities.
+dr-leaf-stats	73146-73148	16126,16128-16131,20304	R:2072 doc_freq / LeafReader:80 docFreq. Segment term and field totals, including termless contributions.
+dr-lean	73102	14501,15709,17820	R:1046 from_lean_parts / DirectoryReader:122 open. In-memory buffered parts and lazy columns for engine live reads. NRT only context.
+dr-live-count	73138,73151	17190,17193	R:1936 live_docs / SegmentReader:213 getLiveDocs. Visible mask and live count. Reader construction separate.
+dr-live-view	73091	15235-15237,17186,17483,17488	R:845 with_live_docs / FilterDirectoryReader:186 DelegatingCacheHelper. Live mask view with independent reader key. Filter wrappers contextual.
+dr-masked-schema	73063-73064		R:360 masked_field_info. Security integration projects masked field and DV metadata. No plugin code evaluated.
+dr-norm-plans	73176,73193-73196	14167,20304,22187,22190-22191	R:2920 norm_table / BaseCompositeReader:248 getSumTotalTermFreq. Reader-wide field plans and shared inverse tables, anchor 73193. Java scorer cache contextual.
+dr-open	73170,73172-73173	14497-14498,14503-14504,17817-17818	R:2777 open / DirectoryReader:60 open. Latest or specified commit opening, delegates reuse. No custom executor parity implied.
+dr-ordering	73188	14154,14499-14500,15971,17816	R:3181 with_segment_order / BaseCompositeReader:74 BaseCompositeReader. Permute segments and reset bases. Comparator options contextual.
+dr-ords	73178	16401-16402,16640-16643	R:2967 global_ords / MultiDocValues:594 getSortedValues. Global ordinal construction and reader-level reuse. Java map construction contextual.
+dr-parents	73135-73136	15117,16134,17062,17199	R:1887 block_parents / FieldInfos:307 getParentField. Lazy block-parent discovery from docs with numeric values. Java metadata and column contextual.
+dr-point-count	73157	16808,20055	R:2402 points_doc_count / PointValues:496 getDocCount. Leaf point count for exists shortcut.
+dr-point-reader	73094,73104,73119,73158,73198	11685-11686,14413,17197	R:868 open_points_meta / Lucene90PointsReader:41 Lucene90PointsReader. Points files, hidden-aware field metadata, lazy reader binding and batched provisioning. Traversal elsewhere.
+dr-postings	73117-73118,73149	10793,10798,14404,17201	R:1580 block_tree_fields / Lucene103BlockTreeTermsReader:107 Lucene103BlockTreeTermsReader. Dictionary fields, first-use postings inputs and per-field binding. Codec iteration outside.
+dr-prefetch	73127	11749,14401,17872	R:1794 prefetch_stored_documents / Lucene90CompressingStoredFieldsReader:656 prefetch. Multiple stored doc hints vs Java single-document prefetch.
+dr-query-bind	73197,73199	14430,14435,20243,20283	R:3416 with_open_segment / CompositeReaderContext:69 leaves. Bind borrowed single leaf or all open segments for execution. Both anchors. Java leaf contexts contextual.
+dr-query-cache	73100	17212,20255,20433,20464	R:1023 query_cache / SegmentReader:370 getCoreCacheHelper. Segment cache handle. Java searcher and leaf cache contextual, no identical ownership.
+dr-refresh	73179-73180	14507-14510,17835-17836	R:3010 open_if_changed / DirectoryReader:242 openIfChanged. Refresh latest or explicit commit. Writer-backed refresh separate.
+dr-reopen-live	73103	17186-17190,17825	R:1145 reopen_with_new_live_docs / SegmentReader:131 SegmentReader. Deletion-only reopen reuses core and refreshes live docs. DV changes trigger wider path.
+dr-reuse	73174-73175	14154,14435,17821-17825	R:2816 reopen_at / BaseCompositeReader:74 BaseCompositeReader. Previous reader lookup, parallel open, reuse and doc base assembly. Flat layout only.
+dr-run-ords	73177	16641-16643	R:2933 global_ords_skipping_runs / OrdinalMap:145 build. Aggregation optimization excludes keyword-run leaves with fallback. Java full map context only.
+dr-scalar	73111	11108,12100-12101	R:1432 scalar_quantized_for / Lucene104ScalarQuantizedVectorsReader:468 getQuantizedVectorValues. Scalar quantization metadata and per-field code retrieval.
+dr-soft-view	73183-73184	15222-15223,17474-17476,17479-17481	R:3058 rewrap / FilterDirectoryReader:105 doWrapDirectoryReader. Rewrap soft deletes and recompute bases and cache policy.
+dr-standalone	73101	17185	R:1032 open_one / SegmentReader:81 SegmentReader. Single segment at doc base zero, delegates actual file open.
+dr-stored	73120-73121	14400,14402,17196,17873-17874	R:1636 stored_document / CodecReader:87 storedFields. Materialized and visitor reads dispatch SimpleText or compressed, optional field filtering.
+dr-stored-run	73122-73123	11744,11752,14402	R:1683 visit_run / Lucene90CompressingStoredFieldsReader:566 document. Sequential fetch state and reusable run, anchor 73122. Java chunk reuse contextual.
+dr-suggest	73130-73132	39481-39484	R:1826 suggester / CompletionTerms:42 getType. Completion terms suggester, type and min/max weights. Suggest module.
+dr-term-vectors	73105	14403,17195	R:1199 term_vectors_reader / CodecReader:107 termVectors. Bind per-reader inputs and cached vector metadata. Not KNN.
+dr-totals	73189-73190,73192	14158-14159,14163	R:3211 max_doc / BaseCompositeReader:141 numDocs. Composite document and frequency sums. Caching differs.
+dr-vector-count	73113	12016,12098,12235,20058	R:1493 vector_count / Lucene99FlatVectorsReader:209 getVectorCount. Per-field count and absent handling, existence optimization.
+dr-visibility	73092-73093,73095-73099,73186-73187		R:856 is_hidden. Hidden and masked segment and directory views. Engine integration, not upstream API.
+dr-visible-visitor	73065-73074	11752,17874	R:436 needs_field / Lucene90CompressingStoredFieldsReader:694 document. Hidden-field visitor filters before forwarding typed and deferred values. Java visitor is context only.
 dv-adaptive-decode	52359-52361		2292–2436 Adaptive90 block addresses, single ordinal and run decoding. Rust extension.
 dv-adaptive-format	52401-52402		3929–3940 Adaptive90 constructor and detection. Rust extension.
 dv-adaptive-meta	52289-52290,52314		263–305 and 912–949 Adaptive90 descriptors, addresses and optional zones. Rust extension selected by table marker at 837.
@@ -141,6 +198,23 @@ fi-skip-type	52593	14668-14670	194–205 allow range for four column types vs Do
 fi-special	52617-52618	15116-15117	563–576 soft delete and parent selection vs FieldInfos:302–309.
 fi-vector-wire	52595-52598	5595,11919-11922,11925	222–264 encoding and similarity IDs vs 94:321–361,410–460. Legacy similarity read separately.
 fi-write	52622	10319,11925	809–879 current format only. Flags then distinct skip byte:856–863 vs 94:434–446. Legacy Java writer separate.
+format-disi	53800	11346	index_format:68–70 selects separate DISI file for 10.6. Lucene90DocValuesConsumer:118–127 always opens separate current output. Older output capability is additional.
+format-fixtures	53801-53802		index_format:78–123 selection and round-trip tests.
+format-host	53796-53799		index_format:27–64 host major/minor and setting conversion for older output compatibility. Host negotiation outside core Java.
+inv-arena	66246-66250	23323-23327,23348	101–130 arena offsets and byte slices vs pooled get and byteStart. No pool layout equivalence.
+inv-finish	66275-66276,66280	15458,18059-18060	558–618,656–658 sorted materialization, nested position vectors and parallel conversion vs Java flush:82–135 exposing sorted term streams. Downstream consumers separate.
+inv-grow	66260-66261	23345	237–253 slot promotion vs BytesRefHash:433–469 rehash. Pool-offset branch separate.
+inv-hash	66242-66245	23343,23346	42–85 Fx multiplier, high home bits, hash tag and ID vs BytesRefHash:369–389 low home bits and high tag. Rust:58–64 documents short-term clustering rationale.
+inv-memory	66273	15511,18076,23349	487–502 vector capacity accounting vs distributed posting width, starts array and BytesRefHash:504–512. Context only.
+inv-options	66265-66267	15498,15500	344–366 field state and positions/offset flags vs FreqProxTermsWriterPerField:45–82.
+inv-parallel	66274,66282		513–555,700–885 Rayon run split, largest-run boundaries, rebased IDs and DOCS correction. No same-field parallel decomposition identified in Java token loop.
+inv-position	66283	16067	891–896 clamp vs IndexingChain:1932–1968. 2c2c56f54 documents separate add-time rejection. Trace caller before judging limits.
+inv-prefetch	66253-66256		151–178 staged slot and term loads. Compare inline probe at BytesRefHash:369–389.
+inv-probe	66252,66257-66259	18065,23341-23343	145–147,183–235 lookup, insertion and dense ID count vs BytesRefHash:330–389 and TermsHashPerField:190–209.
+inv-record	66268	15501-15505,16067,18065	375–453 token positions, offsets, counts and term runs vs IndexingChain:1906–2061 then TermsHashPerField and FreqProxTermsWriterPerField. Byte slices and attribute checks outside mapping.
+inv-sort	66262-66264	18059-18060,23328-23336	261–295 prefix key sort and full comparison within ties vs BytesRefHash:198–271 compact and radix sort. Filtered subset is Rust-specific.
+inv-state	66269-66272,66277-66279,66281	15140-15142,15144-15145,15147,15149-15151,16065,18079	456–480,635–653,662–686 field statistics, lengths and reconstructed norm inputs vs FieldInvertState and IndexingChain.finish. Document and term counts distinct.
+inv-truncate	66251		133–141 retain ID prefix and rebuild. Java clear and growth are different operations.
 iw-adaptive-dv	65905-65906,65977-65978,66167,66190		R:2492 observe_adaptive_auto_docs. Observed columns, choice and commit marker. No corresponding default selector in Lucene104Codec.
 iw-adds	66028,66034,66041-66043,66067	14739,14890,14892,15735-15736,15738-15739,15752	R:6494 add_document / DocumentsWriter:410 updateDocuments. Add buffered singles and blocks with optional replacement.
 iw-analysis	65899,65951-65952,66004-66005	9597-9598,15730,15933-15934,15957	R:2389 analyzer / Analyzer:309 getPositionIncrementGap. Analyzer choice and repeated-field gaps. Rust exposes mutable options.
@@ -217,6 +291,7 @@ iw-update-schema	65884-65886,66073-66074	15128-15129,15757-15758,15970	R:1866 ve
 iw-vector-flush	66122	10381-10382,12217,18146-18148	R:10051 write_vector_files / KnnVectorsWriter:52 addField. Flush vector files by field. Encoding delegates to codecs.
 iw-vector-input	65934-65939,66019-66020,66035-66037,66040	10345-10346,12791,12793-12797,12799-12800,12802-12805,16045,18147	R:4472 encoding / KnnFieldVectorsWriter:37 addValue. Dimension, encoding, copy/accounting and field shape. Java typed fields versus writer pairs.
 iw-writer-config	65953,65956-65960,65996	15723,15949-15950,15967	R:4787 config_snapshot / IndexWriter:1293 getConfig. Config snapshots, pooling and compound flag.
+live-write-contract	53888	10429,11625	live_docs_writer:13–37 fixed bits plus packed state and new count vs LiveDocsFormat:44–46 Bits, directory, commit and IO context. Lucene90 implementation contextual. Caller publishes generation.
 norm-lookup	54274-54278	11642,11648,11651-11652,11664-11666,11668-11672,11674-11676	norms:273–452 dense and sparse scalar access vs producer:169,204,246–356,377–498. Iterator movement, merge buffering and longValues unresolved here.
 norm-open	54269-54273	11636,11650	norms:149–181,225–266 field metadata and structural checks vs producer:50–113,215–244. Full checksum at 505–508 outside this link.
 norm-sentinels	54266-54268	11630,11664	norms:96–118 dense/empty and constant constructors vs consumer:110–115 and producer:383–390.
@@ -266,6 +341,36 @@ pp-streaming	54434	12269	575–663 flags, grouping and 104-only gate:602–606. 
 pp-suffix	54418,54430-54431,54435-54437	12266-12267	170–172,383–395,667–696 direct or named group vs Java:113–130 suffix composition.
 pp-transcode	54453-54454		1228–1311 dictionary conversion or full postings reencoding. Compare native dispatch separately.
 pp-zstd	54426		314–322 Rust zstd option.
+rf-directory-cache	79710,79720	15235-15237,15637	408-410,499-505 share inner helper on opt-in or supply local cache. Java DelegatingCacheHelper fresh key and delegate close listener contextual only.
+rf-directory-counts	79717-79718	14158-14159	486-495 cached max and OnceLock sum of wrapped live counts with saturating addition. Java BaseCompositeReader aggregate context.
+rf-directory-delegate	79712-79713	15217,15234	453-460 delegate and unwrap both return inner concrete directory. Java unwrap loops across nested filters.
+rf-directory-leaves	79714,79719,79721-79722	14170,14424,15636	463-465,496-498,509-517 wrapped slice, composite contexts, ordered children and Arc handles. Java hierarchy contextual for handle clones.
+rf-directory-reopen	79715-79716	14507,15222-15224,15230	472-482 reopen on change with same wrapper, return segment version. Basic Java overload only. Commit, writer and executor variants not mapped.
+rf-directory-wrap	79709,79711	15218,15220-15221	403,433-450 SubReaderWrapper transforms each segment in order and computes maxDoc. Java wraps sequential subreaders. Arc ownership and failure cleanup separate.
+rf-dv-binary	79757	15189-15194	699-701 binaryValue. Java cursor links cover shared filter_dv macro 656-678 only.
+rf-dv-borrowed-batches	79764,79767		738-740,756-758 optional borrowed value and ordinal slices forwarded. No direct Java filter accessor identified.
+rf-dv-numeric	79756	15323-15328	687-689 longValue. Java cursor links cover filter_dv macro 656-678 invoked at 684, no separate Rust IDs.
+rf-dv-sorted	79758-79761	15330-15334,15337-15340	711-722 ordinal, lookup, count and term resolution. Cursor via filter_dv 656-678. Java termsEnum and intersect not mapped.
+rf-dv-sorted-numeric	79762-79763	15342-15348	732-737 count and next value. Cursor methods including advanceExact via filter_dv 656-678 without separate IDs.
+rf-dv-sorted-set	79765-79766,79768-79770	15350-15355,15358-15361	750-755,759-767 count, next ordinal and lookup. Cursor via filter_dv 656-678. Java termsEnum and intersect not mapped.
+rf-leaf-cache	79675,79677,79683,79701	15213-15214,15637,16125	168-184,237-243,347-353 NoFilter opts into reader and core helpers, default neither. Java wrapLiveDocs distinguishes helpers, context only.
+rf-leaf-coercion	79705-79708		374-392 AsDynLeaf conversions for concrete, dyn LeafReader and dyn CodecReader. Rust trait adaptation.
+rf-leaf-context	79682	15636	230-236 one leaf context at base and ordinal zero. IndexReader leaves contract.
+rf-leaf-doc-values	79662-79665,79667-79668,79688-79693,79702	15295-15301	65-95,105-119,275-316,354-359 five optional columns and norms wrap on Some. Skipper directly forwarded.
+rf-leaf-documents	79673-79674,79697-79698	15288,15291	149-164,335-340 per-document visitor and vector hooks. Java exposes stored-fields and term-vector readers rather than per-doc callbacks.
+rf-leaf-live	79672,79680-79681,79686	15202,15206-15207,15212,15215-15216,15281,15289-15290	145-147,211-229,266-268 pass live bits through hook, pointer identity selects cached count or recount. Java wrapLiveDocs supplied count is related context.
+rf-leaf-metadata	79685,79699-79700,79704	15203,15208,15210,15282,15302-15303	263-265,341-346,364-366 field infos, metadata, sort and integrity. Java metadata contains sort. Lifecycle checks separate.
+rf-leaf-owner	79678-79679	15196,15211,15280,15304	189-207 Arc delegate and boxed filter. CodecReader is a type alias with marker impl at 369. Java parent registration, close and codec-specific producer getters outside this link.
+rf-leaf-spatial	79669-79671,79694-79696	15283-15285	121-143,317-334 wrap point, float and byte values when present. Java leaf returns inner accessors.
+rf-leaf-terms	79661,79687	15293	57-63,269-274 wrap only present terms. Java terms forwards after ensureOpen.
+rf-leaf-vector-search	79660,79676,79684	15286-15287,16144-16147	52-54,178-180,247-261 NoFilter delegates target and visited limit, other filters may rerun nearest_in_leaf. Java float and byte overloads forward collectors.
+rf-postings-cursor	79747-79750	15270,15272-15273,15278	622-633 docID, next, advance and cost delegate to inner postings.
+rf-postings-detail	79751-79755	15271,15274-15277	637-651 frequency, next position, offsets and payload delegate.
+rf-singleton-hint	79666,79703		101-103,360-363 filter controls whether sorted numeric singleton optimization survives. No corresponding FilterLeafReader hook identified.
+rf-term-position	79735-79738,79743-79746	15256-15261,15266,15268	578-589,602-613 next, term, ceiling, exact by bytes or ordinal, saved state and restoration. Java deferred exact and attributes not assigned.
+rf-term-postings	79739-79742	15262-15265	590-601 frequencies, postings and impacts pass through. Java reuse argument distinct.
+rf-terms-defaults	79724,79733-79734	17984,17994-17995	533-539,564-569 delegate intersect and extrema. Java FilterTerms inherits Terms defaults deriving them through iterator, seek and AutomatonTermsEnum.
+rf-terms-properties	79723,79725-79732	15244-15252	530-532,540-563 direct iterator, size, aggregate statistics and feature delegation. Java getStats separate.
 sf-add-document	56449,56464-56466	10574-10581,11771-11772,11777-11781,11783	2564,3160-3233 size estimate and serialize typed fields into document buffer. Java StoredFieldDataInput overload not assumed.
 sf-captured-view	56419-56420,56425-56426		1748-1808,2136-2148 capture and read written chunks after output, retained capacity. Writer-side view outside stock reader.
 sf-chunk-cache	56377-56378,56411-56418	10571,11740-11744,11750-11751,11754	1169-1205,1657-1729 whole or bounded chunk decode, cursor reuse and release. Compare Java merge BlockState, no exact small-chunk API inferred.
@@ -310,3 +415,26 @@ sf-writer-init	56424,56427,56433,56436	11704,11728,11769,11775	2058-2129,2149,22
 sf-writer-memory	56429	11795	2199-2211 capacities including pending index columns. Compare accounting boundaries only.
 sf-zstd-dictionary	56356,56375,56422,56428		594,1116,1945,2163 paged dictionary read, presence, training and installation before writes.
 sf-zstd-mode	56344,56346-56348		76,237-254 paged alignment and custom Zstd mode names. Outside stock Lucene90.
+tv-bulk-copy	56764-56765	10617-10618,11896-11897	1716–1863 cursor re-encodes partial boundaries and rewrites bases for raw inner chunks vs writer:811–950. Merge ordering and prior integrity checks outside helper.
+tv-bulk-eligibility	56756-56757	11897-11899	1486–1501 dirty doc and chunk thresholds and codec geometry vs writer:900,951–971. Field numbering and deletions delegated to Rust caller.
+tv-chunk-cursor	56739-56741,56745-56748	11818,11820	1091–1109,1227–1264 retains decoded chunk by doc range until reset vs reader:343,372–388 caches pointer and bounds then seeks again. Cursor ownership differs.
+tv-chunk-decode	56735-56738,56783	11817,11820-11822,11865	511–1043,2621–2626 field counts, packed lengths, frequencies and occurrence streams with checked sums and byte slices. Whole chunk decompression at 917 vs reader:366–810 selected document at 711.
+tv-chunk-lookup	56724-56725,56733	11715-11716,11806,11820	407–420,476–497 locate chunk via docs and pointers vs reader:375 and FieldsIndexReader:119–133. Cached block handled separately.
+tv-direct-packing	56718,56772	11886-11888,26145,26148-26150,26152-26153	86–100 and 2046–2053 round supported widths and length-prefix packed blocks vs writer:489,527,558 using DirectWriter bitsRequired and finish. Underlying codec separate.
+tv-document-view	56734,56742-56744	11820,11823-11826,11828,11830,17953-17954	505,1125–1214 build document or filter by field number vs TermVectors.get and TVFields.terms:906 by name. Owned result vs Java iterators.
+tv-field-table	56768-56771	11884-11886	1965–2041 field counts, distinct numbers and binary-searched indices vs writer:439–502. Direct packing shared with flags and counts.
+tv-flags-counts	56773-56774	11887-11888	2059–2101 shared or per-instance flags and term count widths vs writer:503–571. Packed emission helper separate.
+tv-literal-fixture	56781		2352–2371 cfg(test) literal-only LZ4 fixture helper. Harness, production compressor called at 1675.
+tv-occurrence-columns	56777-56779	11891-11893	2137–2323 per-term position deltas, chars-per-term offset predictor and payload lengths vs writer:605–718. Payload bytes in compressed chunk.
+tv-reader-integrity	56732	10602,11720,11866	468–471 verifies tvd checksum vs reader:1357 checks index and stream. Open and caller checks separate, no combined guarantee.
+tv-reader-open	56719	10599,11712,11797,11801	192–361 opens tvm/tvx/tvd and parses monotonic descriptors vs format factory and compressing reader:131–248 with FieldsIndexReader:49. Factory context only.
+tv-reader-properties	56721-56723,56726-56731	11802-11803,11807-11812	392–405,425–454 codec and geometry, counts and raw stream vs reader:249–304. Rust codec identifier also serves bulk gates, separate from Java version access.
+tv-reader-rebind	56720	10603,11800,11815	371–390 clones Arc metadata and accepts same-file slices from caller vs reader:109,325 stream clone. No merge-instance or close contract implied.
+tv-speed-wrapper	56780	11705,11874,11894	2335–2345 Rust convenience function feeds docs through default writer and finish. Java default format and lifecycle are context only.
+tv-term-columns	56775-56776	11889-11890	2104–2133 prefix and suffix lengths and frequency-minus-one blocks vs writer:572–604. Suffix bytes compressed separately.
+tv-term-reconstruction	56782	11820-11822,11843,11849-11850,11856-11860	2397–2613 restores prefix bytes, per-term positions and corrected offsets, slices payloads vs reader get, TVTermsEnum.next:1114 and TVPostingsEnum:1266–1318. No seek or postings lifecycle mapping.
+tv-writer-buffer	56761,56767	10606-10612,11868-11873,11876-11881	1528–1622 and 1927–1962 validate arrays and append term suffix and occurrence data vs writer:101–194,320–381 incremental callbacks. Rust receives entire document, not encoded prox input.
+tv-writer-config	56750-56755,56758-56759	10600,11705,11796,11798,11874	1377–1474,1504–1511 default and explicit geometry, codec and block shift vs Lucene90 format:169, compressed format:71,100 and writer:233. Factory context, Rust buffers in memory.
+tv-writer-finish	56766	10613,11723,11894	1867–1924 final chunk, index descriptors, dirty counters and footers vs writer:719–735 and FieldsIndexWriter.finish:106. Separate Java close lifecycle.
+tv-writer-flush	56760,56762-56763	11722,11877,11882-11883	1513–1516,1627–1682 size/doc thresholds, dirty bit, chunk stream order and compressed bytes vs writer:382–438. record_chunk stores boundaries vs FieldsIndexWriter.writeIndex at 396.
+tv-writer-prefix	56749	11880,24321	1315–1317 common prefix helper called by document buffering vs writer:358 StringHelper.bytesDifference:42 on adjacent terms.
