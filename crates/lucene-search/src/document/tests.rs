@@ -545,19 +545,12 @@ fn fields_missing_a_structure_match_nothing() {
     let opened = r.open_segments().unwrap();
     let leaves = opened.as_open_segments();
     let queries: Vec<Box<dyn DocumentQuery>> = vec![
-        Box::new(numeric_doc_values_field::new_slow_range_query("n", 0, 1)),
         Box::new(numeric_doc_values_field::new_slow_range_query(
             "absent", 0, 1,
         )),
-        Box::new(numeric_doc_values_field::new_slow_set_query("n", &[1])),
         Box::new(numeric_doc_values_field::new_slow_set_query("absent", &[1])),
-        Box::new(sorted_doc_values_field::new_slow_exact_query("s", b"a")),
         Box::new(sorted_doc_values_field::new_slow_exact_query(
             "absent", b"a",
-        )),
-        Box::new(sorted_set_doc_values_field::new_slow_set_query(
-            "s",
-            &[b"a"],
         )),
         Box::new(sorted_set_doc_values_field::new_slow_set_query(
             "absent",
@@ -565,13 +558,28 @@ fn fields_missing_a_structure_match_nothing() {
         )),
         Box::new(keyword_field::new_set_query("k", &[b"a"])),
         Box::new(int_range::new_intersects_query("r", &[0], &[1]).unwrap()),
-        Box::new(int_range_doc_values_field::new_slow_intersects_query("r", &[0], &[1]).unwrap()),
         Box::new(int_point::new_range_query("n", 0, 1).unwrap()),
         Box::new(int_field::new_range_query("n", 0, 1).unwrap()),
         Box::new(LongDistanceFeatureQuery::new("lp", 0, 1).unwrap()),
     ];
     for q in &queries {
         assert!(docs(&leaves, q.as_ref()).is_empty(), "{q:?}");
+    }
+    // `DocValues.checkField` refuses a field that is there without the doc
+    // values a query was asked to read.
+    let refused: Vec<Box<dyn DocumentQuery>> = vec![
+        Box::new(numeric_doc_values_field::new_slow_range_query("n", 0, 1)),
+        Box::new(numeric_doc_values_field::new_slow_set_query("n", &[1])),
+        Box::new(sorted_doc_values_field::new_slow_exact_query("s", b"a")),
+        Box::new(sorted_set_doc_values_field::new_slow_set_query(
+            "s",
+            &[b"a"],
+        )),
+        Box::new(int_range_doc_values_field::new_slow_intersects_query("r", &[0], &[1]).unwrap()),
+    ];
+    for q in &refused {
+        let e = err(&leaves, q.as_ref());
+        assert!(e.contains("unexpected docvalues type NONE"), "{q:?}: {e}");
     }
     assert_eq!(
         docs(&leaves, &keyword_field::new_exact_query("k", b"a")),

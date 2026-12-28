@@ -1339,6 +1339,16 @@ impl FunctionStats {
         self.contexts.is_empty() && self.sources.is_empty()
     }
 
+    /// Whether a source took something from the whole reader (statistics, a
+    /// searcher), rather than reading each segment alone.
+    pub(crate) fn reads_reader(&self) -> bool {
+        self.contexts.values().any(|c| !c.entries.is_empty())
+            || self
+                .sources
+                .iter()
+                .any(|(&key, s)| source_key(s.as_ref()) != key)
+    }
+
     /// The context `source`'s `createWeight` filled for this search.
     pub(crate) fn context(&self, source: &dyn ValueSource) -> Option<&Arc<FunctionContext>> {
         self.contexts.get(&source_key(source))

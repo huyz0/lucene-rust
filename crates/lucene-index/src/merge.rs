@@ -467,6 +467,14 @@ pub enum Error {
         field_name: String,
         source_index: usize,
     },
+    /// Two sources mark different fields as the soft-deletes or the parent
+    /// field.
+    #[error("cannot merge segments with different {kind} fields: {first:?} and {second:?}")]
+    TwoMarkerFields {
+        kind: &'static str,
+        first: String,
+        second: String,
+    },
     /// Port of `FieldInfo.verifySameIndexOptions`, raised by
     /// [`reconcile_field_numbers`] when two sources name the same field with
     /// different `index_options`. Real Lucene's `FieldInfos.Builder.add`
@@ -1305,35 +1313,9 @@ pub fn reconcile_field_numbers(sources_fields: &[&[FieldInfo]]) -> Result<Reconc
     }
 
     merged_fields.sort_by_key(|f| f.number);
+    one_marker_field(&merged_fields, "soft-deletes", |f| f.soft_deletes_field)?;
+    one_marker_field(&merged_fields, "parent", |f| f.parent_field)?;
     Ok((merged_fields, per_source_maps))
-}
-
-/// [`reconcile_field_numbers`]' numbering: each name's first-seen number
-/// when no earlier name holds it, otherwise a fresh one past every number
-/// kept. A source naming one field twice is left to the caller's check.
-fn assign_merged_field_numbers<'a>(sources_fields: &[&'a [FieldInfo]]) -> HashMap<&'a str, i32> {
-    let mut numbers: HashMap<&str, i32> = HashMap::new();
-    let mut taken: HashSet<i32> = HashSet::new();
-    let mut displaced: Vec<&str> = Vec::new();
-    for f in sources_fields.iter().flat_map(|fields| fields.iter()) {
-        if numbers.contains_key(f.name.as_str()) || displaced.contains(&f.name.as_str()) {
-            continue;
-        }
-        if f.number >= 0 && taken.insert(f.number) {
-            numbers.insert(f.name.as_str(), f.number);
-        } else {
-            displaced.push(f.name.as_str());
-        }
-    }
-    let mut next = taken.iter().max().map_or(0, |&max| max.saturating_add(1));
-    for name in displaced {
-        while taken.contains(&next) {
-            next = next.saturating_add(1);
-        }
-        taken.insert(next);
-        numbers.insert(name, next);
-    }
-    numbers
 }
 
 /// Port of `IndexOptions.subsumes(DOCS_AND_FREQS_AND_POSITIONS)`: does this
@@ -2158,6 +2140,9 @@ pub fn merge_segments_mapped(
     codec_name: &str,
     lucene_version: LuceneVersion,
 ) -> Result<MergedSegment> {
+    if let Some(remap) = &options.sorted_numeric_remap {
+        remap.check_index_sort(sort_fields.unwrap_or_default())?;
+    }
     // Java: IndexWriter.mergeMiddle tracks every successfully created output.
     // Track the whole merge, including files completed before a later source
     // decoder or codec fails. Per-format consumers only clean their own writes.
@@ -2713,39 +2698,6 @@ impl MergeKind {
                 &[],
             ),
         }
-    }
-}
-
-/// `OrdinalMappingLeafReader`'s view of a merge source (lucene-facet's
-/// `TaxonomyMergeUtils`): in each of `fields`, every SORTED_NUMERIC value
-/// `v` becomes `map[v]`, and each document's values are sorted again.
-/// Java wraps the source readers; this port's merge reads segments, not
-/// readers, so the rewrite rides along as a merge option.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SortedNumericRemap {
-    /// The fields whose values are rewritten.
-    pub fields: Vec<String>,
-    /// `map[old] = new`.
-    pub map: Vec<i32>,
-}
-
-impl SortedNumericRemap {
-    /// Rewrites one document's values in place and sorts them.
-    fn apply(&self, values: &mut [i64]) -> Result<()> {
-        for v in values.iter_mut() {
-            let mapped = usize::try_from(*v)
-                .ok()
-                .and_then(|i| self.map.get(i))
-                .ok_or_else(|| {
-                    Error::InvalidRemap(format!(
-                        "value {v} is outside the map of {} ordinals",
-                        self.map.len()
-                    ))
-                })?;
-            *v = i64::from(*mapped);
-        }
-        values.sort_unstable();
-        Ok(())
     }
 }
 
@@ -4276,12 +4228,14 @@ fn points_candidates(merged_fields: &[FieldInfo]) -> Vec<i32> {
 
 mod merged_doc_values;
 mod min_version;
+mod remap;
 use merged_doc_values::*;
 use min_version::merged_min_version;
+pub use remap::SortedNumericRemap;
 mod vector_group;
 mod write_merged;
 use vector_group::merge_vector_group;
-use write_merged::merge_segments_mapped_inner;
+use write_merged::{assign_merged_field_numbers, merge_segments_mapped_inner, one_marker_field};
 
 #[cfg(test)]
 mod tests;

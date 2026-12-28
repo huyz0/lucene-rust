@@ -478,3 +478,25 @@ fn flush_scorer_keeps_the_previous_query_after_an_invalid_update() {
     assert!(scorer.score(-1).is_err());
     assert_eq!(scorer.score(0).unwrap(), 1.0);
 }
+
+/// A batch of zero still inserts what is pending.
+#[test]
+fn an_empty_batch_size_inserts_everything() {
+    let g = BufferGraph::new(
+        VectorEncoding::Byte,
+        VectorSimilarityFunction::Euclidean,
+        2,
+        8,
+        20,
+        DEFAULT_RAND_SEED,
+    )
+    .unwrap();
+    for i in 0..3u8 {
+        g.push(i32::from(i), BufferVector::Byte(Arc::new(vec![i, 0])))
+            .unwrap();
+    }
+    assert!(g.schedule());
+    g.insert_pending(0).unwrap();
+    assert!(!g.schedule(), "nothing is pending");
+    assert_eq!(g.graph(3).unwrap().size(), 3);
+}

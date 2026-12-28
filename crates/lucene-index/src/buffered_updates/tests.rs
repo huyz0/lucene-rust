@@ -284,3 +284,24 @@ fn a_parked_buffer_counts_its_copy_of_every_delete() {
     q.add_global_bytes(10);
     assert_eq!(q.global_ram_bytes(), 50, "no parked copies left");
 }
+
+/// `DocumentsWriterDeleteQueue`'s slices only reach a thread's buffered
+/// documents: with none, the private buffer keeps nothing, so delete-only
+/// writing stays within the RAM the global buffer is charged for.
+#[test]
+fn a_delete_with_nothing_buffered_is_global_only() {
+    let mut q = DeleteQueue::new();
+    let update = DocValuesUpdate::Binary {
+        term: t("id", "a"),
+        field: "b".to_string(),
+        value: Some(vec![0; 1024]),
+    };
+    q.add_term_deletes(&[t("id", "a")], 0);
+    q.add_shared_term_deletes(&[Arc::new(t("id", "b"))], 0);
+    q.add_query_deletes(&[DeleteQuery::Term(t("id", "c"))], 0);
+    q.add_doc_values_updates(std::slice::from_ref(&update), 0);
+    assert!(!q.private_updates().any());
+    assert!(q.freeze_global_buffer().is_some());
+    q.add_doc_values_updates(&[update], 1);
+    assert!(q.private_updates().any());
+}

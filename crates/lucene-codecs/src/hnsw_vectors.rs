@@ -1483,6 +1483,20 @@ pub fn search<G: HnswGraphView, S: VectorScorer>(
     Ok((collector.top_docs(), early))
 }
 
+/// Whether [`search_with`] walks the graph for a collector of `k`, rather than
+/// scoring every accepted one of `num_vectors` vectors.
+pub fn walks_graph(
+    num_vectors: i32,
+    graph_size: i32,
+    k: usize,
+    filtered_doc_count: Option<i32>,
+) -> bool {
+    let filtered = filtered_doc_count.unwrap_or(graph_size).min(graph_size);
+    usize::try_from(num_vectors).is_ok_and(|n| k < n)
+        && graph_size != 0
+        && expected_visited_nodes(k as i32, graph_size) < filtered
+}
+
 /// [`search`] into any [`KnnCollect`]or: `Lucene99HnswVectorsReader.search`'s
 /// graph-walk-or-scan choice made with `collector.k()`, the results left in
 /// the collector. The argument checks are [`search`]'s; this one assumes a
@@ -1500,18 +1514,13 @@ pub fn search_with<G: HnswGraphView, S: VectorScorer, C: KnnCollect + ?Sized>(
         return Ok(());
     }
     let graph_size = graph.map_or(0, |g| g.size());
-    let mut do_hnsw = k < num_vectors as usize;
     // `int filteredDocCount = Math.min(acceptDocs.cost(), graphSize);`
     let filtered_doc_count = options
         .filtered_doc_count
         .unwrap_or(graph_size)
         .min(graph_size);
-    let unfiltered_visit = expected_visited_nodes(k as i32, graph_size);
-    if unfiltered_visit >= filtered_doc_count || graph_size == 0 {
-        do_hnsw = false;
-    }
 
-    if do_hnsw {
+    if walks_graph(num_vectors, graph_size, k, options.filtered_doc_count) {
         let graph = graph.expect("graph_size > 0 implies a graph");
         let mut searcher = HnswGraphSearcher::new(k, graph.size());
         // `HnswGraphSearcher.search`: the filtered searcher when the

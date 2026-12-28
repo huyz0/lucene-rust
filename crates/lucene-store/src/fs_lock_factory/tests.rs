@@ -163,6 +163,7 @@ fn simple_lock_refuses_to_remove_a_file_it_no_longer_owns() {
     let dir_lock = SimpleFsLock {
         path: root.to_path_buf(),
         creation_time: creation_time(&root).unwrap(),
+        closing: Mutex::new(()),
         closed: AtomicBool::new(false),
     };
     let err = dir_lock.close().unwrap_err();
@@ -266,4 +267,26 @@ fn native_lock_excludes_another_process_until_released() {
         .obtain_fs_lock(&root, "write.lock")
         .unwrap();
     next.ensure_valid().unwrap();
+}
+
+/// A close that overlaps another waits for it and then does nothing: it
+/// never removes the file the next holder created.
+#[test]
+fn a_second_simple_lock_close_leaves_the_next_holder_alone() {
+    let root = TempDir::new("simple-lock-close-twice");
+    for _ in 0..200 {
+        let dir = FsDirectory::open(&root);
+        let lock = SimpleFsLockFactory.obtain_lock(&dir, "write.lock").unwrap();
+        let gate = std::sync::Barrier::new(2);
+        let close = || {
+            gate.wait();
+            lock.close()
+        };
+        std::thread::scope(|s| {
+            let other = s.spawn(close);
+            close().unwrap();
+            other.join().unwrap().unwrap();
+        });
+        assert!(!root.join("write.lock").exists());
+    }
 }

@@ -196,7 +196,17 @@ fn build_scorer<'a>(
     let Some(s) = spans::spans_with(ctx, weight_q, payload.is_some())? else {
         return Ok(None);
     };
-    let (sim, norms) = sim_of(ctx, weight_q, boost, mode)?;
+    // The weight of a payload score query holds no similarity of its own
+    // (`super(.., null, boost)`), so an outer one over it scores the function
+    // of no payloads. With the span score included Java dereferences the
+    // missing similarity; the terms' is used instead.
+    let unscored = payload
+        .is_some_and(|p| !p.include_span_score && matches!(weight_q, SpanNode::PayloadScore(_)));
+    let (sim, norms) = if unscored {
+        (None, None)
+    } else {
+        sim_of(ctx, weight_q, boost, mode)?
+    };
     let spans = match payload {
         Some(p) => ScorerSpans::Payload {
             spans: PayloadSpans::new(s, p.function, p.decoder.clone()),
@@ -348,7 +358,7 @@ pub(crate) fn span_node<'a>(
             _ => true,
         };
         if let Some(terms) = eligible.then(|| compact_pair(q)).flatten() {
-            return super::span::node_pair(ctx, &terms, boost);
+            return super::span::span(ctx, &terms, boost, mode);
         }
     }
     require_payload_check_positions(ctx, q, mode)?;

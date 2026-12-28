@@ -574,21 +574,17 @@ fn numeric_column<'a>(reader: &'a SegmentReader, field: &str) -> Result<NumericC
     let Some(info) = reader.field_infos().field_by_name(field) else {
         return Ok(NumericColumn::Absent);
     };
-    let Some((meta, data)) = reader.doc_values_for_field(info.number) else {
-        return Ok(NumericColumn::Absent);
-    };
-    if let Some(e) = meta.sorted_numeric_entry(info.number) {
-        return Ok(NumericColumn::Multi(doc_values::SortedNumericReader::new(
-            data, e,
-        )));
-    }
-    if let Some(e) = meta.numeric_entry(info.number) {
-        return Ok(NumericColumn::Single(doc_values::NumericReader::new(
-            data, e,
-        )));
-    }
-    if info.doc_values_type == lucene_codecs::field_infos::DocValuesType::None {
-        return Ok(NumericColumn::Absent);
+    if let Some((meta, data)) = reader.doc_values_for_field(info.number) {
+        if let Some(e) = meta.sorted_numeric_entry(info.number) {
+            return Ok(NumericColumn::Multi(doc_values::SortedNumericReader::new(
+                data, e,
+            )));
+        }
+        if let Some(e) = meta.numeric_entry(info.number) {
+            return Ok(NumericColumn::Single(doc_values::NumericReader::new(
+                data, e,
+            )));
+        }
     }
     Err(Error::IllegalState(format!(
         "unexpected docvalues type {:?} for field '{field}' (expected one of [SORTED_NUMERIC, \
@@ -631,31 +627,27 @@ impl<'a> OrdColumn<'a> {
         let Some(info) = reader.field_infos().field_by_name(field) else {
             return Ok(OrdColumn::Absent);
         };
-        let Some((meta, data)) = reader.doc_values_for_field(info.number) else {
-            return Ok(OrdColumn::Absent);
-        };
-        let store = |e| Error::from(lucene_codecs::blocktree::Error::Store(e));
-        let dict = |entry| TermsDict::open(data, entry).map_err(store);
-        if let Some(e) = meta.sorted_set_entry(info.number) {
-            return Ok(match &e.kind {
-                SortedSetKind::Single(s) => OrdColumn::Single(
+        if let Some((meta, data)) = reader.doc_values_for_field(info.number) {
+            let store = |e| Error::from(lucene_codecs::blocktree::Error::Store(e));
+            let dict = |entry| TermsDict::open(data, entry).map_err(store);
+            if let Some(e) = meta.sorted_set_entry(info.number) {
+                return Ok(match &e.kind {
+                    SortedSetKind::Single(s) => OrdColumn::Single(
+                        doc_values::NumericReader::new(data, &s.ords),
+                        dict(&s.terms)?,
+                    ),
+                    SortedSetKind::Multi { ords, terms } => OrdColumn::Multi(
+                        doc_values::SortedNumericReader::new(data, ords),
+                        dict(terms)?,
+                    ),
+                });
+            }
+            if let Some(s) = meta.sorted_entry(info.number) {
+                return Ok(OrdColumn::Single(
                     doc_values::NumericReader::new(data, &s.ords),
                     dict(&s.terms)?,
-                ),
-                SortedSetKind::Multi { ords, terms } => OrdColumn::Multi(
-                    doc_values::SortedNumericReader::new(data, ords),
-                    dict(terms)?,
-                ),
-            });
-        }
-        if let Some(s) = meta.sorted_entry(info.number) {
-            return Ok(OrdColumn::Single(
-                doc_values::NumericReader::new(data, &s.ords),
-                dict(&s.terms)?,
-            ));
-        }
-        if info.doc_values_type == lucene_codecs::field_infos::DocValuesType::None {
-            return Ok(OrdColumn::Absent);
+                ));
+            }
         }
         Err(Error::IllegalState(format!(
             "unexpected docvalues type {:?} for field '{field}' (expected one of [SORTED, \

@@ -12,9 +12,11 @@
 //!
 //! FORGY initialization takes its centroids in the order an `IntHashSet`
 //! iterates the chosen ordinals, which in Java follows a process-wide seed
-//! (`HashContainers.ITERATION_SEED`) and so differs between runs; this port
-//! takes them in the order they were drawn. The *set* of initial centroids,
-//! and so the clustering up to a renumbering, is the same.
+//! (`HashContainers.ITERATION_SEED`) and so differs between runs, except that
+//! ordinal 0 (the set's empty key) always comes last; this port takes the
+//! others in the order they were drawn. The *set* of initial centroids is the
+//! same, and so is the clustering, up to a renumbering and to which centroid
+//! a vector equally near two of them joins.
 
 mod sample_reader;
 
@@ -333,7 +335,8 @@ impl<'a, V: FloatVectorSource + ?Sized> KMeans<'a, V> {
     }
 
     /// FORGY: `numCentroids` distinct random vectors, in the order drawn
-    /// (Java: the `IntHashSet`'s run-dependent iteration order).
+    /// (Java: the `IntHashSet`'s run-dependent iteration order), vector 0
+    /// last as every such order has it.
     fn initialize_forgy(&mut self) -> Result<Vec<Vec<f32>>, Error> {
         let mut seen = vec![false; self.num_vectors];
         let mut selection = Vec::with_capacity(self.num_centroids);
@@ -343,6 +346,9 @@ impl<'a, V: FloatVectorSource + ?Sized> KMeans<'a, V> {
                 seen[ord] = true;
                 selection.push(ord);
             }
+        }
+        if let Some(at) = selection.iter().position(|&ord| ord == 0) {
+            selection[at..].rotate_left(1);
         }
         let mut scratch = vec![0.0f32; self.vectors.dimension()];
         selection

@@ -10990,3 +10990,66 @@ fn ranges_merged_like_one(
     assert_eq!(none.views().count(), 0);
     ranges.len()
 }
+
+/// The documents are ordered by the sort keys before a remap rewrites the
+/// values, so a remap of a key would leave a segment out of its own order.
+#[test]
+fn a_remap_of_a_sort_key_is_refused() {
+    let tmp = tempdir();
+    let dir = FsDirectory::open(&tmp);
+    let sort = IndexSortField::long("rank", false, None);
+    let merge = |remapped: &str| {
+        let options = MergeOptions {
+            sorted_numeric_remap: Some(std::sync::Arc::new(SortedNumericRemap {
+                fields: vec![remapped.to_string()],
+                map: vec![1, 0],
+            })),
+            ..MergeOptions::default()
+        };
+        merge_segments(
+            &dir,
+            &[],
+            Some(&[MergeSortKeySpec {
+                sort: &sort,
+                per_source_keys: &[],
+            }]),
+            &options,
+            "_merged_remap",
+            [9u8; ID_LENGTH],
+            "Lucene104",
+            version(),
+        )
+    };
+    let err = merge("rank").unwrap_err();
+    assert!(
+        matches!(&err, Error::InvalidRemap(m) if m.contains("\"rank\"")),
+        "{err:?}"
+    );
+    assert!(!matches!(merge("other"), Err(Error::InvalidRemap(_))));
+}
+
+#[test]
+fn a_displaced_field_finds_a_free_number_below_the_largest() {
+    let fields0 = vec![field("a", i32::MAX), field("b", 0)];
+    let fields1 = vec![field("c", i32::MAX)];
+    let sources: Vec<&[FieldInfo]> = vec![&fields0, &fields1];
+    let (merged, maps) = reconcile_field_numbers(&sources).unwrap();
+    let numbered: Vec<(&str, i32)> = merged.iter().map(|f| (f.name.as_str(), f.number)).collect();
+    assert_eq!(numbered, [("b", 0), ("c", 1), ("a", i32::MAX)]);
+    assert_eq!(maps[1][&i32::MAX], 1);
+}
+
+#[test]
+fn sources_marking_different_fields_are_refused() {
+    let mark: [fn(FieldInfo) -> FieldInfo; 2] = [
+        |f| f.with_soft_deletes_field(true),
+        |f| f.with_parent_field(true),
+    ];
+    for marked in mark {
+        let fields0 = vec![marked(field("a", 0))];
+        let fields1 = vec![marked(field("b", 1))];
+        reconcile_field_numbers(&[&fields0, &fields0]).unwrap();
+        let refused = reconcile_field_numbers(&[&fields0, &fields1]).unwrap_err();
+        assert!(refused.to_string().contains("different"), "{refused}");
+    }
+}

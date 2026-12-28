@@ -210,7 +210,19 @@ pub fn query_bit_set(
     let rewritten = crate::multi_segment::rewrite_points_ranges(query, std::slice::from_ref(&one));
     let query = rewritten.as_ref().unwrap_or(query);
     let clause = crate::segment_match::lone_clause(query);
-    let ctx = crate::segment_match::plain_context(&one).with_global(global);
+    // A function query is prepared over the reader. Without that preparation, a
+    // source reading only the segment prepares the same over it alone, and
+    // one reading more is refused rather than given one segment's statistics.
+    let own = match global {
+        Some(_) => None,
+        None => crate::multi_segment::leaf_stats(std::slice::from_ref(&one), query, false, None)?,
+    };
+    if own.as_ref().is_some_and(|g| g.functions().reads_reader()) {
+        return Err(Error::IllegalState(
+            "a bit set's query cannot read reader-wide statistics".into(),
+        ));
+    }
+    let ctx = crate::segment_match::plain_context(&one).with_global(global.or(own.as_ref()));
     let mut buf = Vec::new();
     let docs = match crate::segment_match::segment_matches(&ctx, query, &clause, None, &mut buf)? {
         None => return Ok(None),

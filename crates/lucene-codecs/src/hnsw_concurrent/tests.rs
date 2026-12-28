@@ -108,6 +108,8 @@ fn a_growing_graph_is_the_sequential_builder() {
     assert_eq!(copied.entry_node(), seq.entry_node());
     assert_eq!(copied.max_node_id(), seq.max_node_id());
     assert!(growing.to_graph(n as i32 + 1).is_err());
+    // An earlier prefix's lists link to later nodes by now.
+    assert!(growing.to_graph(1).is_err());
     let grown = growing.into_graph();
     assert_eq!(edges(&seq), edges(&grown));
     assert_eq!(grown.size(), n as i32);

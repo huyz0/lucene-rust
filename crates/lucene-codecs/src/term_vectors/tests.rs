@@ -2374,6 +2374,12 @@ fn check_integrity_detects_payload_corruption_that_the_footer_shape_cannot() {
     tvd[victim] ^= 0x40;
     let reader = open(&tvd, &tvx, &tvm, &id(), "").unwrap();
     assert!(reader.check_integrity().is_err());
+    tvd[victim] ^= 0x40;
+    let mut tvx = tvx;
+    let victim = tvx.len() - codec_util::FOOTER_LENGTH - 1;
+    tvx[victim] ^= 0x40;
+    let reader = open(&tvd, &tvx, &tvm, &id(), "").unwrap();
+    assert!(reader.check_integrity().is_err(), "the index's bytes too");
 }
 
 /// Rewrites a valid two-chunk segment's `.tvd` at `at` via `mutate`,
@@ -2444,4 +2450,24 @@ fn a_chunk_claiming_more_documents_than_the_requested_range_is_rejected() {
         w.copy_chunks(&bad, 0, 128),
         Err(Error::CorruptChunkBounds { .. })
     ));
+}
+
+/// A cursor moved to another segment does not answer from the last one's
+/// chunk.
+#[test]
+fn a_chunk_cursor_follows_its_reader() {
+    let (a, b) = (segment(&[tiny_doc(1)]), segment(&[tiny_doc(2)]));
+    let a = open(&a.0, &a.1, &a.2, &id(), "").unwrap();
+    let b = open(&b.0, &b.1, &b.2, &id(), "").unwrap();
+    let mut cursor = ChunkCursor::new();
+    for reader in [&a, &b, &a] {
+        assert_eq!(
+            cursor.document(reader, 0).unwrap(),
+            reader.document(0).unwrap()
+        );
+        assert_eq!(
+            cursor.field(reader, 0, 0).unwrap(),
+            reader.document(0).unwrap().unwrap().fields.pop()
+        );
+    }
 }

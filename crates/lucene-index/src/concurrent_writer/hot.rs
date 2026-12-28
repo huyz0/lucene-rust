@@ -36,7 +36,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         match self.hot.get() {
             Some(hot) => {
                 self.hot_check()?;
-                hot.drain(&mut |op| self.apply_held(op).map(|_| ()))
+                hot.drain(&mut |op| self.apply_held(op, true).map(|_| ()))
                     .inspect_err(|e| self.hot_fail(e))
             }
             None => Ok(0),
@@ -78,7 +78,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 continue;
             }
             for term in f.terms.iter() {
-                hot.settle(term.term, &mut |op| self.apply_held(op).map(|_| ()))
+                hot.settle(term.term, &mut |op| self.apply_held(op, true).map(|_| ()))
                     .inspect_err(|e| self.hot_fail(e))?;
             }
         }
@@ -115,14 +115,15 @@ impl<'d> ConcurrentIndexWriter<'d> {
         };
         match self.history_stub(stub, &dropped) {
             Some(doc) => self
-                .add_explicit(dropped.partition.clone(), None, vec![doc], None, None)
+                .add_explicit(dropped.partition.clone(), None, vec![doc], None, None, true)
                 .map(|_| ()),
-            None => self.apply_held(dropped).map(|_| ()),
+            None => self.apply_held(dropped, true).map(|_| ()),
         }
     }
 
     /// The no-op document for `dropped`: its sequence number and primary term,
-    /// the constants, the soft-deletes mark; `None` when a field is missing.
+    /// the constants, the soft-deletes mark; `None` when a field is missing,
+    /// or no document of it has them all.
     pub(super) fn history_stub(
         &self,
         stub: &crate::hot_tier::HistoryStub,
@@ -147,10 +148,8 @@ impl<'d> ConcurrentIndexWriter<'d> {
             }
         }
         let carrier = dropped.docs.iter().rev().find(|d| {
-            d.fields
-                .doc_values
-                .iter()
-                .any(|f| copy.contains(&f.field_number))
+            copy.iter()
+                .all(|&n| d.fields.doc_values.iter().any(|f| f.field_number == n))
         })?;
         let mut doc = ExplicitDocument::default();
         let keep = |f: &&lucene_codecs::stored_fields::StoredField| copy.contains(&f.field_number);
@@ -179,13 +178,16 @@ impl<'d> ConcurrentIndexWriter<'d> {
         Some(doc)
     }
 
-    pub(super) fn apply_held(&self, op: crate::hot_tier::HeldOp) -> Result<SeqNo> {
+    /// Applies `op`: `counted` when it was acknowledged as held, so its
+    /// documents have their room under the document limit already.
+    pub(super) fn apply_held(&self, op: crate::hot_tier::HeldOp, counted: bool) -> Result<SeqNo> {
         self.add_explicit(
             op.partition,
             Some(DeleteNode::DocValuesUpdates(op.soft_deletes)),
             op.docs,
             op.vectors,
             None,
+            counted,
         )
     }
 }

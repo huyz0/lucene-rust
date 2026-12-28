@@ -320,7 +320,12 @@ struct Queues {
     protected_bytes: u64,
     /// Victims already selected by eviction passes doing their physical drops.
     pending_bytes: u64,
+    /// The length at which the entries of closed files are next dropped.
+    sweep_at: usize,
 }
+
+/// The fewest entries worth looking through for closed files'.
+const MIN_SWEEP: usize = 1024;
 
 impl Queues {
     fn protect(&mut self, entry: Entry) {
@@ -332,6 +337,27 @@ impl Queues {
         let entry = self.protected.pop_front()?;
         self.protected_bytes = self.protected_bytes.saturating_sub(entry.2);
         Some(entry)
+    }
+
+    /// Drops the entries of closed files once the queues have doubled since
+    /// the last time: eviction, which skips them, may never run.
+    fn sweep_closed(&mut self) {
+        let len = self.probation.len().saturating_add(self.protected.len());
+        if len < self.sweep_at.max(MIN_SWEEP) {
+            return;
+        }
+        self.probation.retain(|e| e.0.strong_count() > 0);
+        let mut gone = 0u64;
+        self.protected.retain(|e| {
+            let open = e.0.strong_count() > 0;
+            if !open {
+                gone = gone.saturating_add(e.2);
+            }
+            open
+        });
+        self.protected_bytes = self.protected_bytes.saturating_sub(gone);
+        let left = self.probation.len().saturating_add(self.protected.len());
+        self.sweep_at = left.saturating_mul(2);
     }
 }
 
@@ -992,7 +1018,8 @@ impl Pager {
     }
 
     /// Sets the resident budget in bytes; pages past it are released on
-    /// the next fill.
+    /// the next fill. Two pages always stay: a read may span two, and one
+    /// released before the read that faulted it in would fault forever.
     pub fn set_budget(&self, bytes: u64) {
         self.budget.store(bytes, Ordering::Relaxed);
     }
@@ -1682,6 +1709,7 @@ impl Pager {
         let bytes = file.page as u64;
         let entry = (Arc::downgrade(file), index, bytes);
         let mut q = lock_ignoring_poison(&self.resident);
+        q.sweep_closed();
         if protect {
             q.protect(entry);
         } else {
@@ -1759,7 +1787,10 @@ impl Pager {
             .holds
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let reserved = holds.required_resident_bytes(self.largest_page());
+        let largest = self.largest_page();
+        let reserved = holds
+            .required_resident_bytes(largest)
+            .max(largest.saturating_mul(2));
         // A lower configured budget applies once existing holds release.
         let limit = configured.max(reserved);
         if resident <= limit {

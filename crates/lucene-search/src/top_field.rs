@@ -91,10 +91,12 @@ use crate::exec::{self, Mode, Scorer, NO_MORE_DOCS};
 use crate::field_norms::FieldNorms;
 use crate::multi_segment::OpenSegment;
 use crate::query::{BooleanQuery, Clause};
+use crate::reader::exitable::TimeLimit;
 use crate::Result;
 use std::sync::Arc;
 
 mod collapse;
+mod comparator;
 mod escalating;
 mod leaf_bound;
 mod newest_n;
@@ -107,6 +109,13 @@ pub use collapse::{
     search_collapsed, search_collapsed_until, CollapseKind, CollapseTopDocs, CollapseValue,
     HybridGroup, MULTI_VALUED,
 };
+pub(crate) use comparator::report_hit_values;
+pub use comparator::{
+    custom_comparator, key_needs_scores, key_reads_unscored_scorer, register_comparator_source,
+    rewrite_sort, CustomSortId, FieldComparator, FieldComparatorSource, LeafCtx,
+    LeafFieldComparator, LeafTerms, RewrittenSource, SortValue,
+};
+use comparator::{key_source, sort_value_of, sort_value_parts, UNREGISTERED};
 use escalating::merge_top_docs;
 pub use escalating::search_sorted_escalating;
 pub use leaf_bound::numeric_bounds;
@@ -141,139 +150,6 @@ pub enum SortType {
     /// `SortField.Type.CUSTOM`: a [`FieldComparatorSource`] registered with
     /// [`register_comparator_source`].
     Custom(CustomSortId),
-}
-
-/// A registered [`FieldComparatorSource`]: what [`SortType::Custom`] names.
-/// A handle (not the source) so a sort key stays `Copy`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CustomSortId(u32);
-
-/// A custom key's value, as a hit carries it: `FieldComparator.value(slot)`
-/// for a comparator of longs or of bytes (`None`: the document has none).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SortValue {
-    Long(i64),
-    Bytes(Option<Vec<u8>>),
-}
-
-/// What a custom comparator reads a segment through
-/// (`FieldComparator.getLeafComparator(context)`).
-#[derive(Clone, Copy)]
-pub struct LeafCtx<'a> {
-    pub reader: &'a SegmentReader,
-    pub doc_base: i32,
-}
-
-/// `LeafFieldComparator`'s reading half: a document's value in one segment.
-pub trait LeafFieldComparator {
-    /// The value `doc` (segment-local) sorts by; `score` is its score when
-    /// the comparator [needs scores](FieldComparator::needs_scores).
-    fn value(&mut self, doc: i32, score: f32) -> Result<SortValue>;
-
-    /// `setBottom(slot)`: the queue's bottom is now `bottom` -- called when
-    /// it changes, and for a new segment's comparator when the queue is
-    /// already full. A comparator that answers [`Self::compare_bottom`]
-    /// itself prepares for it here; the default does nothing.
-    fn set_bottom(&mut self, bottom: &SortValue) -> Result<()> {
-        let _ = bottom;
-        Ok(())
-    }
-
-    /// `compareBottom(doc)` when the comparator answers it without the
-    /// document's [`Self::value`] (Lucene's distance comparators reject a
-    /// value outside the bottom's bounding box unmeasured): `bottom`
-    /// against `doc`, ascending. `None`, the default, compares `value`.
-    fn compare_bottom(
-        &mut self,
-        bottom: &SortValue,
-        doc: i32,
-        score: f32,
-    ) -> Result<Option<std::cmp::Ordering>> {
-        let _ = (bottom, doc, score);
-        Ok(None)
-    }
-}
-
-/// `FieldComparator` for a custom key. Slots, the bottom and the top are
-/// kept by the collector as [`SortValue`]s and compared with
-/// [`Self::compare_values`], which must be the comparator's `compare` (Java's
-/// contract between `compare` and `compareValues`); ascending, before the
-/// sort's `reverse` applies.
-pub trait FieldComparator: Send + Sync {
-    /// `getLeafComparator(context)`.
-    fn leaf<'a>(&self, ctx: LeafCtx<'a>) -> Result<Box<dyn LeafFieldComparator + 'a>>;
-    /// `compareValues(first, second)`.
-    fn compare_values(&self, a: &SortValue, b: &SortValue) -> std::cmp::Ordering;
-    /// `compareTop`'s comparison of the search-after value `top` with a
-    /// document's value `v`, where the comparator compares them in a form
-    /// of its own (`LatLonPointDistanceComparator` holds the distance in
-    /// metres as its top value, not the sort key it computes per document).
-    fn compare_top(&self, top: &SortValue, v: &SortValue) -> std::cmp::Ordering {
-        self.compare_values(top, v)
-    }
-    /// Whether values are bytes ([`FieldDoc::terms`]) rather than longs
-    /// ([`FieldDoc::values`]).
-    fn values_are_bytes(&self) -> bool {
-        false
-    }
-    /// Whether [`LeafFieldComparator::value`] reads the score.
-    fn needs_scores(&self) -> bool {
-        false
-    }
-    /// Whether [`LeafFieldComparator::value`] reads the score of a scorer
-    /// that was made without scoring, as a script does through
-    /// `Scorable.score()` (constant scorers answer their constant, the
-    /// others `0`), though the search itself needs no scores.
-    fn reads_unscored_scorer(&self) -> bool {
-        false
-    }
-}
-
-/// `FieldComparatorSource`: makes the comparator of a `CUSTOM` key.
-pub trait FieldComparatorSource: Send + Sync {
-    /// Readies the source for the leaves of the reader `segments`: what it
-    /// reads of one leaf that depends on the others
-    /// ([`crate::join::BitSetProducer::prepare`]).
-    ///
-    /// # Errors
-    /// What reading the segments reports.
-    fn prepare(&self, segments: &[OpenSegment<'_>]) -> Result<()> {
-        let _ = segments;
-        Ok(())
-    }
-
-    /// `newComparator(fieldname, numHits, pruning, reversed)`.
-    fn new_comparator(
-        &self,
-        field: &str,
-        num_hits: usize,
-        reverse: bool,
-    ) -> Box<dyn FieldComparator>;
-
-    /// `SortField.rewrite(searcher)` for a key of this source: the source to
-    /// sort with instead, or `None` when it needs no rewriting.
-    fn rewrite(
-        &self,
-        ctx: &crate::values_source::ValuesContext<'_>,
-    ) -> Result<Option<Arc<dyn FieldComparatorSource>>> {
-        let _ = ctx;
-        Ok(None)
-    }
-
-    /// `toString()` of a key of this source, `reverse`'s `!` included.
-    /// `SortField`'s own prints `<custom:"field": comparatorSource>`, the
-    /// source by `Object.toString` (class and identity hash), which no port
-    /// reproduces: the default leaves the source out.
-    fn sort_field_string(&self, field: &str, reverse: bool) -> String {
-        format!("<custom:\"{field}\">{}", if reverse { "!" } else { "" })
-    }
-
-    /// A hit's `FieldDoc.fields[i]` for a key of this source, as Java's
-    /// `Object.toString` prints it, from the comparable long the hit carries
-    /// (a source whose values are bytes never gets here).
-    fn value_string(&self, value: i64) -> String {
-        value.to_string()
-    }
 }
 
 /// `SortField.toString()`. The `missingValue` Java appends when one was set
@@ -341,137 +217,6 @@ pub fn sort_value_string(key: &SortField, value: i64, term: Option<Option<&[u8]>
             None => value.to_string(),
         },
         _ => value.to_string(),
-    }
-}
-
-/// A custom key's source: the registered one, else the one the key holds
-/// ([`SortField::with_source`]).
-fn key_source(key: &SortField, id: CustomSortId) -> Option<Arc<dyn FieldComparatorSource>> {
-    registered_source(id)
-        .ok()
-        .or_else(|| key.rewritten.as_ref().map(|r| Arc::clone(&r.0)))
-}
-
-/// A custom key's comparator source after [`rewrite_sort`]: held by the key
-/// itself (a rewritten source is bound to one reader, so it is not
-/// registered process-wide). Equal only to itself.
-#[derive(Clone)]
-pub struct RewrittenSource(pub Arc<dyn FieldComparatorSource>);
-
-impl std::fmt::Debug for RewrittenSource {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("RewrittenSource")
-    }
-}
-
-impl PartialEq for RewrittenSource {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-impl Eq for RewrittenSource {}
-
-/// `Sort.rewrite(searcher)`: every custom key whose source rewrites
-/// ([`FieldComparatorSource::rewrite`]) sorts with the rewritten source;
-/// the others are kept as they are.
-///
-/// # Errors
-/// An unknown comparator source, and whatever a rewrite reports.
-pub fn rewrite_sort(
-    sort: &[SortField],
-    ctx: &crate::values_source::ValuesContext<'_>,
-) -> Result<Vec<SortField>> {
-    let mut out = Vec::with_capacity(sort.len());
-    for f in sort {
-        let mut f = f.clone();
-        if let SortType::Custom(id) = f.ty {
-            if f.rewritten.is_none() {
-                if let Some(r) = registered_source(id)?.rewrite(ctx)? {
-                    f.rewritten = Some(RewrittenSource(r));
-                }
-            }
-        }
-        out.push(f);
-    }
-    Ok(out)
-}
-
-/// The registered source of a custom key.
-fn registered_source(id: CustomSortId) -> Result<Arc<dyn FieldComparatorSource>> {
-    let all = COMPARATOR_SOURCES.read().unwrap_or_else(|e| e.into_inner());
-    Ok(usize::try_from(id.0)
-        .ok()
-        .and_then(|i| all.get(i))
-        .ok_or(SortError::UnknownComparatorSource(id.0))?
-        .clone())
-}
-
-static COMPARATOR_SOURCES: std::sync::RwLock<Vec<Arc<dyn FieldComparatorSource>>> =
-    std::sync::RwLock::new(Vec::new());
-
-/// Registers a comparator source for [`SortType::Custom`] keys; the source
-/// lives for the process (Java's `SortField` holds its source by reference).
-pub fn register_comparator_source(source: Arc<dyn FieldComparatorSource>) -> CustomSortId {
-    let mut all = COMPARATOR_SOURCES
-        .write()
-        .unwrap_or_else(|e| e.into_inner());
-    all.push(source);
-    CustomSortId(u32::try_from(all.len() - 1).unwrap_or(u32::MAX))
-}
-
-/// The id of [`SortField::with_source`]'s keys: never registered (the
-/// registry would need four billion sources to reach it), never looked up
-/// (their `rewritten` source answers first).
-const UNREGISTERED: CustomSortId = CustomSortId(u32::MAX);
-
-/// The comparator a custom key sorts with. An unknown source returns an error.
-pub fn custom_comparator(
-    id: CustomSortId,
-    f: &SortField,
-    num_hits: usize,
-) -> Result<Box<dyn FieldComparator>> {
-    if let Some(r) = &f.rewritten {
-        return Ok(r.0.new_comparator(&f.field, num_hits, f.reverse));
-    }
-    Ok(registered_source(id)?.new_comparator(&f.field, num_hits, f.reverse))
-}
-
-/// Whether a key reads the score: the score itself, or a custom comparator
-/// that says so.
-pub fn key_needs_scores(f: &SortField) -> bool {
-    match f.ty {
-        SortType::Score => true,
-        SortType::Custom(id) => custom_comparator(id, f, 1).is_ok_and(|c| c.needs_scores()),
-        _ => false,
-    }
-}
-
-/// Whether a key reads the score of a scorer made without scoring
-/// ([`FieldComparator::reads_unscored_scorer`]).
-pub fn key_reads_unscored_scorer(f: &SortField) -> bool {
-    match f.ty {
-        SortType::Custom(id) => {
-            custom_comparator(id, f, 1).is_ok_and(|c| c.reads_unscored_scorer())
-        }
-        _ => false,
-    }
-}
-
-/// A custom key's value as a hit carries it.
-fn sort_value_parts(v: &SortValue) -> (i64, Option<Vec<u8>>) {
-    match v {
-        SortValue::Long(l) => (*l, None),
-        SortValue::Bytes(b) => (0, b.clone()),
-    }
-}
-
-/// A hit's custom value back from its parts.
-fn sort_value_of(bytes: bool, value: i64, term: Option<&Vec<u8>>) -> SortValue {
-    if bytes {
-        SortValue::Bytes(term.cloned())
-    } else {
-        SortValue::Long(value)
     }
 }
 
@@ -3756,6 +3501,7 @@ fn open_leaf<'a>(
                 let mut k = cs.cmp.leaf(LeafCtx {
                     reader,
                     doc_base: seg.doc_base,
+                    terms: Some(LeafTerms::of(seg)),
                 })?;
                 // `getLeafCollector`'s `setBottom` for a queue an earlier
                 // segment filled.
@@ -4912,6 +4658,7 @@ pub(crate) fn search_sorted_leaves(
         similarity,
         None,
         false,
+        None,
     )
 }
 
@@ -4935,6 +4682,7 @@ pub(crate) fn search_sorted_leaves_with_statistics(
     similarity: Option<&dyn crate::similarities::Similarity>,
     statistics: Option<&dyn crate::index_searcher::StatisticsSource>,
     scorer_only: bool,
+    limit: Option<TimeLimit<'_>>,
 ) -> Result<TopFieldDocs> {
     let similarity = similarity.or_else(|| segments.first().and_then(|s| s.similarity));
     if sort.is_empty() {
@@ -5012,8 +4760,10 @@ pub(crate) fn search_sorted_leaves_with_statistics(
         min_score,
         similarity,
         scorer_only,
+        limit,
     };
-    if leaves.is_none() {
+    // The newest-N search answers whole or not at all.
+    if leaves.is_none() && limit.is_none() {
         if let Some(top) = newest_n::search(&run)? {
             return Ok(top);
         }
@@ -5124,6 +4874,7 @@ pub fn search_sorted_min_score(
         min_score,
         similarity: None,
         scorer_only: false,
+        limit: None,
     };
     // The newest-N search visits the segments in order, which decides ties.
     if !reversed {
@@ -5247,6 +4998,32 @@ struct Run<'r, 'a> {
     /// The test framework's `ScorerIndexSearcher`: every leaf's bulk scorer
     /// is `DefaultBulkScorer` over the query's scorer tree.
     scorer_only: bool,
+    /// The searcher's timeout, which ends each leaf it expires in.
+    limit: Option<TimeLimit<'r>>,
+}
+
+/// `bulk` over one segment below `end`, or until `limit` stops it.
+fn score_leaf_below<C: ScoringCollector>(
+    bulk: &mut exec::Bulk<'_>,
+    mode: Mode,
+    seg: &OpenSegment<'_>,
+    collector: &mut C,
+    end: i32,
+    limit: Option<TimeLimit<'_>>,
+) -> Result<()> {
+    match limit {
+        // `end` cuts a `terminate_after` search, which no searcher times.
+        Some(limit) if end == NO_MORE_DOCS => exec::score_segment_time_limited(
+            bulk,
+            mode,
+            seg.live_docs,
+            collector,
+            seg.max_doc,
+            || limit.expired(),
+        )
+        .map(|_| ()),
+        _ => exec::score_segment_below(bulk, mode, seg.live_docs, collector, end),
+    }
 }
 
 /// The bulk scorer of one segment: the query's own, or under
@@ -5319,6 +5096,7 @@ fn search_segments_into(
         until,
         min_score,
         scorer_only,
+        limit,
         ..
     } = *run;
     let escalating::SegmentsState { tf, max_score } = state;
@@ -5354,7 +5132,7 @@ fn search_segments_into(
                 min_score,
                 error: None,
             };
-            exec::score_segment_below(&mut bulk, mode, seg.live_docs, &mut c, end)?;
+            score_leaf_below(&mut bulk, mode, seg, &mut c, end, limit)?;
             if let Some(e) = c.error {
                 return Err(e);
             }
@@ -5380,7 +5158,7 @@ fn search_segments_into(
                 min_score,
                 error: None,
             };
-            exec::score_segment_below(&mut bulk, Mode::Complete, seg.live_docs, &mut c, end)?;
+            score_leaf_below(&mut bulk, Mode::Complete, seg, &mut c, end, limit)?;
             if let Some(e) = c.error {
                 return Err(e);
             }
@@ -5403,6 +5181,9 @@ fn search_segments_into(
         let mut scorer = child.into_scorer(iter_mode);
         if end != NO_MORE_DOCS {
             scorer = Box::new(exec::Below::new(scorer, end));
+        }
+        if let Some(limit) = limit {
+            scorer = Box::new(exec::TimeLimited::new(scorer, limit));
         }
         let mut scores = if (want_scores || reads_unscored) && !self_scores {
             // The same query, so the same segment answer: a tree here and

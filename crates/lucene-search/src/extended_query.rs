@@ -324,6 +324,59 @@ impl ExtendedQuery {
             _ => Vec::new(),
         }
     }
+
+    /// [`Self::children`] of the queries that are searched, in that order,
+    /// to replace.
+    fn children_mut(&mut self) -> Vec<&mut Clause> {
+        match self {
+            ExtendedQuery::IndriAnd(q) => q.clauses.iter_mut().collect(),
+            ExtendedQuery::LogOddsFusion(q) => q.clauses.iter_mut().collect(),
+            ExtendedQuery::BayesianScore(q) => vec![q.query.as_mut()],
+            ExtendedQuery::IndexSortRange(q) => vec![q.fallback.as_mut()],
+            ExtendedQuery::IndexOrDocValues(q) => vec![q.index_query.as_mut(), q.dv_query.as_mut()],
+            ExtendedQuery::ToParentBlockJoin(q) => vec![q.child.as_mut()],
+            ExtendedQuery::ToChildBlockJoin(q) => vec![q.parent.as_mut()],
+            ExtendedQuery::ParentChildrenBlockJoin(q) => vec![q.child.as_mut()],
+            ExtendedQuery::ParentsChildrenBlockJoin(q) => vec![q.parent.as_mut(), q.child.as_mut()],
+            ExtendedQuery::GlobalOrdinals(q) => vec![q.to_query.as_mut()],
+            ExtendedQuery::GlobalOrdinalsWithScore(q) => vec![q.to_query.as_mut()],
+            ExtendedQuery::FunctionScore(q) => vec![q.in_query.as_mut()],
+            ExtendedQuery::Covering(q) => q.queries.iter_mut().collect(),
+            ExtendedQuery::Document(q) => q
+                .filter
+                .iter_mut()
+                .chain(&mut q.fallback)
+                .map(AsMut::as_mut)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// This query with each sub-clause `rewrite` answers for replaced;
+    /// `None` when it answers for none.
+    ///
+    /// # Errors
+    /// Whatever `rewrite` reports.
+    pub(crate) fn rewrite_children(
+        &self,
+        rewrite: &mut dyn FnMut(&Clause) -> Result<Option<Clause>>,
+    ) -> Result<Option<ExtendedQuery>> {
+        let new: Vec<Option<Clause>> = self
+            .children()
+            .into_iter()
+            .map(rewrite)
+            .collect::<Result<_>>()?;
+        if new.iter().all(Option::is_none) {
+            return Ok(None);
+        }
+        let mut out = self.clone();
+        for (slot, new) in out.children_mut().into_iter().zip(new) {
+            if let Some(new) = new {
+                *slot = new;
+            }
+        }
+        Ok(Some(out))
+    }
 }
 
 // ---------------------------------------------------------------------------

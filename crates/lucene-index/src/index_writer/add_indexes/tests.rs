@@ -505,6 +505,121 @@ fn a_failed_remapping_merge_adds_nothing() {
     assert_clean(&dir);
 }
 
+/// Every segment's declared index sort.
+fn sorts(dir: &FsDirectory) -> Vec<Option<Vec<IndexSortField>>> {
+    segment_infos::read_latest(dir)
+        .unwrap()
+        .segments
+        .iter()
+        .map(|sci| {
+            let si = dir.open(&format!("{}.si", sci.segment_name)).unwrap();
+            segment_info::parse(&si, &sci.segment_id)
+                .unwrap()
+                .index_sort
+        })
+        .collect()
+}
+
+/// `addIndexes(CodecReader...)` writes the writer's own sort, none here,
+/// even when every source shares one: this writer lets `rank` be updated, so
+/// a segment claiming to be in its order would stop being so.
+#[test]
+fn a_merged_import_into_an_unsorted_writer_is_unsorted() {
+    let src_tmp = TempDir::new("add-unsorted-src");
+    let src = source(&src_tmp);
+    assert!(sorts(&src).iter().all(Option::is_some));
+    let tmp = TempDir::new("add-unsorted-dst");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir, DocValuesType::Numeric);
+    w.add_indexes_merged(&[&src]).unwrap();
+    w.commit().unwrap();
+    assert_eq!(sorts(&dir), [None]);
+    w.update_numeric_doc_value(Term::new("id", "s2"), "rank", 9)
+        .unwrap();
+    w.commit().unwrap();
+    assert_eq!(committed_ids(&dir), ["s0", "s2", "s3", "s4"]);
+    assert_clean(&dir);
+}
+
+/// A merge writes the writer's own sort (`mergeInit`'s
+/// `config.getIndexSort()`): segments sorted by a writer before this one, or
+/// copied from sorted indexes, merge unsorted when it has none, so an update
+/// of their key cannot leave a segment out of the order it declares.
+#[test]
+fn an_unsorted_writer_merges_sorted_segments_unsorted() {
+    for copied in [false, true] {
+        let tmp = TempDir::new("merge-unsorted");
+        let dir = FsDirectory::open(&tmp);
+        {
+            let mut w = writer(&dir, DocValuesType::Numeric);
+            w.set_merge_policy(None);
+            w.set_index_sort(Some(&[IndexSortField::long("rank", false, None)]))
+                .unwrap();
+            w.add_document(doc("a", 1)).unwrap();
+            w.add_document(doc("b", 2)).unwrap();
+            w.commit().unwrap();
+            w.add_document(doc("c", 3)).unwrap();
+            w.commit().unwrap();
+        }
+        let copy_tmp = TempDir::new("merge-unsorted-copy");
+        let copy = FsDirectory::open(&copy_tmp);
+        let dir = if copied { &copy } else { &dir };
+        let mut w = writer(dir, DocValuesType::Numeric);
+        w.set_merge_policy(None);
+        if copied {
+            w.add_indexes(&[&FsDirectory::open(&tmp)]).unwrap();
+            w.commit().unwrap();
+        }
+        assert!(sorts(dir).iter().all(Option::is_some));
+        w.update_numeric_doc_value(Term::new("id", "a"), "rank", 9)
+            .unwrap();
+        w.commit().unwrap();
+        w.force_merge(1).unwrap();
+        w.commit().unwrap();
+        assert_eq!(sorts(dir), [None], "copied: {copied}");
+        assert_eq!(committed_ids(dir), ["a", "b", "c"]);
+        assert_clean(dir);
+    }
+}
+
+/// Sources sorted by the writer's sort and by it and a further key are both
+/// in the writer's order (`isCongruentSort`): they import and merge.
+#[test]
+fn sources_sorted_by_more_than_the_writers_sort_merge() {
+    let by_rank = IndexSortField::long("rank", false, None);
+    let mut sources = Vec::new();
+    for (name, sort, docs) in [
+        ("add-prefix-a", vec![by_rank.clone()], [("a", 1), ("c", 3)]),
+        (
+            "add-prefix-b",
+            vec![by_rank.clone(), IndexSortField::long("rank", true, None)],
+            [("b", 2), ("d", 4)],
+        ),
+    ] {
+        let tmp = TempDir::new(name);
+        let dir = FsDirectory::open(&tmp);
+        let mut w = writer(&dir, DocValuesType::Numeric);
+        w.set_index_sort(Some(&sort)).unwrap();
+        for (id, rank) in docs {
+            w.add_document(doc(id, rank)).unwrap();
+        }
+        w.commit().unwrap();
+        drop(w);
+        sources.push((dir, tmp));
+    }
+    let tmp = TempDir::new("add-prefix-dst");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir, DocValuesType::Numeric);
+    w.set_index_sort(Some(std::slice::from_ref(&by_rank)))
+        .unwrap();
+    w.add_indexes_merged(&[&sources[0].0, &sources[1].0])
+        .unwrap();
+    w.commit().unwrap();
+    assert_eq!(sorts(&dir), [Some(vec![by_rank])]);
+    assert_eq!(committed_ids(&dir), ["a", "b", "c", "d"]);
+    assert_clean(&dir);
+}
+
 /// A remap of an index-sort field is refused: the merge would order the
 /// documents by the values before the remap rewrote them.
 #[test]
@@ -807,4 +922,220 @@ fn imports_cannot_hide_persisted_vector_schema_behind_configured_capability() {
             assert!(!fields.fields[0].store_term_vectors);
         }
     }
+}
+
+/// A sorted writer over `dir` as the sources of these tests need it.
+fn sorted_writer(dir: &dyn Directory) -> IndexWriter<'_> {
+    let version = LuceneVersion {
+        major: 10,
+        minor: 5,
+        bugfix: 0,
+    };
+    let mut w =
+        IndexWriter::open(dir, fields(DocValuesType::Numeric), "Lucene104", version).unwrap();
+    w.set_postings_field(Some("id")).unwrap();
+    w.set_doc_values_field(Some("rank")).unwrap();
+    w.set_max_buffered_docs(1000).unwrap();
+    w.set_ram_buffer_size_mb(DISABLE_AUTO_FLUSH_MB).unwrap();
+    w.set_index_sort(Some(&[IndexSortField::long("rank", false, None)]))
+        .unwrap();
+    w
+}
+
+/// A failure at any step of an import adds nothing and leaves no file: the
+/// second segment's copy, its `.si`, and the checkpoint that publishes them.
+#[test]
+fn a_failed_import_leaves_nothing_behind() {
+    use crate::hook_directory::{HookDirectory, Op};
+    use std::sync::atomic::{AtomicI32, Ordering};
+    let src_tmp = TempDir::new("import-fails-src");
+    let src = source(&src_tmp);
+    for merged in [false, true] {
+        for fault in [(Op::Create, "_1.fdt"), (Op::Close, "_1.si")] {
+            let tmp = TempDir::new("import-fails-dst");
+            let armed = std::sync::Arc::new(AtomicI32::new(1));
+            let hook = armed.clone();
+            let dir = HookDirectory::new(FsDirectory::open(&tmp), move |op, name| {
+                if (op, name) == fault && hook.fetch_sub(1, Ordering::SeqCst) > 0 {
+                    return Err(std::io::Error::other("disk full"));
+                }
+                Ok(())
+            });
+            let mut w = sorted_writer(&dir);
+            let import = |w: &mut IndexWriter| {
+                if merged {
+                    w.add_indexes_merged(&[&src])
+                } else {
+                    w.add_indexes(&[&src])
+                }
+            };
+            assert!(import(&mut w).is_err());
+            assert!(w.segment_infos().segments.is_empty());
+            assert_eq!(dir.list_all().unwrap(), ["write.lock"], "{fault:?}");
+            import(&mut w).unwrap();
+            w.commit().unwrap();
+            assert_eq!(committed_ids(&dir.inner), ["s0", "s2", "s3", "s4"]);
+        }
+    }
+}
+
+/// The copies are attached only when the checkpoint has read them.
+#[test]
+fn a_failed_checkpoint_withdraws_the_copies() {
+    let src_tmp = TempDir::new("checkpoint-fails-src");
+    let src = source(&src_tmp);
+    let tmp = TempDir::new("checkpoint-fails-dst");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = sorted_writer(&dir);
+    let (copies, _) = w.copy_segments_in(&[&src], Import::Merge(None)).unwrap();
+    std::fs::remove_file(tmp.path().join(format!("{}.si", copies[1].segment_name))).unwrap();
+    assert!(w.attach_copies(copies).is_err());
+    assert!(w.segment_infos().segments.is_empty());
+    assert_eq!(dir.list_all().unwrap(), ["write.lock"]);
+    w.add_document(doc("a", 1)).unwrap();
+    w.commit().unwrap();
+    assert_eq!(committed_ids(&dir), ["a"]);
+}
+
+/// The document limit counts what a merging import brings in: a reader's
+/// live documents, not its `maxDoc`.
+#[test]
+fn a_merging_import_reserves_live_documents() {
+    let src_tmp = TempDir::new("import-limit-src");
+    let src = source(&src_tmp);
+    for (limit, fits) in [(4, true), (3, false)] {
+        let tmp = TempDir::new("import-limit-dst");
+        let dir = FsDirectory::open(&tmp);
+        let mut w = sorted_writer(&dir);
+        w.set_max_docs(limit);
+        assert_eq!(w.add_indexes_merged(&[&src]).is_ok(), fits, "{limit}");
+    }
+    let tmp = TempDir::new("import-limit-filtered");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = sorted_writer(&dir);
+    w.set_max_docs(1);
+    w.add_indexes_filtered(&[&src], &|_, segment, doc| (segment, doc) == (1, 0))
+        .unwrap();
+    // A copy brings the deleted document in too.
+    w.set_max_docs(5);
+    assert!(matches!(w.add_indexes(&[&src]), Err(Error::TooManyDocs(5))));
+}
+
+/// A source whose writer commits during the copy and deletes what the older
+/// commit named is read again from its new commit.
+#[test]
+fn an_import_follows_a_source_that_moves_on() {
+    use crate::hook_directory::{HookDirectory, Op};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let src_tmp = TempDir::new("import-moves-src");
+    drop(source(&src_tmp));
+    let path = src_tmp.path().to_path_buf();
+    let moved = AtomicBool::new(false);
+    let src = HookDirectory::new(FsDirectory::open(&src_tmp), move |op, name| {
+        if op == Op::Open && name.ends_with(".fdt") && !moved.swap(true, Ordering::SeqCst) {
+            let dir = FsDirectory::open(&path);
+            let mut w = sorted_writer(&dir);
+            w.add_document(doc("s5", 9)).unwrap();
+            w.commit().unwrap();
+            w.force_merge(1).unwrap();
+            w.commit().unwrap();
+        }
+        Ok(())
+    });
+    let tmp = TempDir::new("import-moves-dst");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = sorted_writer(&dir);
+    w.add_indexes_merged(&[&src]).unwrap();
+    w.commit().unwrap();
+    assert_eq!(committed_ids(&dir), ["s0", "s2", "s3", "s4", "s5"]);
+    assert_clean(&dir);
+}
+
+/// `mergePolicy.findMerges(CodecReader...)` decides how many segments a
+/// merging import writes, and whether it writes any.
+#[test]
+fn a_merging_import_follows_the_policys_reader_merges() {
+    use crate::merge_policy::api::{
+        MergeContext, MergePolicy, MergeSegment, MergeSpecification, MergeTrigger, OneMerge,
+        Result as PolicyResult,
+    };
+    use crate::merge_policy::CompoundFileSettings;
+    use std::collections::HashMap;
+    #[derive(Debug)]
+    struct Groups(Option<Vec<usize>>);
+    impl MergePolicy for Groups {
+        fn find_merges(
+            &self,
+            _: MergeTrigger,
+            _: &[MergeSegment],
+            _: &dyn MergeContext,
+        ) -> PolicyResult<Option<MergeSpecification>> {
+            Ok(None)
+        }
+        fn find_forced_merges(
+            &self,
+            _: &[MergeSegment],
+            _: i32,
+            _: &HashMap<String, bool>,
+            _: &dyn MergeContext,
+        ) -> PolicyResult<Option<MergeSpecification>> {
+            Ok(None)
+        }
+        fn find_forced_deletes_merges(
+            &self,
+            _: &[MergeSegment],
+            _: &dyn MergeContext,
+        ) -> PolicyResult<Option<MergeSpecification>> {
+            Ok(None)
+        }
+        fn find_merges_for_readers(&self, max_docs: &[i64]) -> Option<MergeSpecification> {
+            assert_eq!(max_docs, [3, 2]);
+            let mut spec = MergeSpecification::new();
+            for n in self.0.as_ref()? {
+                spec.add(OneMerge::from_readers(*n, 0));
+            }
+            Some(spec)
+        }
+        fn num_deletes_to_merge(&self, _: &MergeSegment, del_count: i32) -> i32 {
+            del_count - 1
+        }
+        fn compound_file_settings(&self) -> CompoundFileSettings {
+            CompoundFileSettings::new(0.0, 0)
+        }
+        fn compound_file_settings_mut(&mut self) -> &mut CompoundFileSettings {
+            unreachable!("the writer only reads the settings")
+        }
+    }
+    let src_tmp = TempDir::new("import-groups-src");
+    let src = source(&src_tmp);
+    let all = ["s0", "s2", "s3", "s4"].as_slice();
+    for (groups, segments, ids) in [
+        (Some(vec![2]), 1, all),
+        (Some(vec![1, 1]), 2, all),
+        (Some(vec![1]), 1, &["s0", "s2"]),
+        (None, 0, &[]),
+    ] {
+        let tmp = TempDir::new("import-groups-dst");
+        let dir = FsDirectory::open(&tmp);
+        let mut w = sorted_writer(&dir);
+        w.set_pluggable_merge_policy(Some(std::sync::Arc::new(Groups(groups))));
+        w.add_indexes_merged(&[&src]).unwrap();
+        assert_eq!(w.segment_infos().segments.len(), segments);
+        w.commit().unwrap();
+        assert_eq!(committed_ids(&dir), ids);
+    }
+    let tmp = TempDir::new("import-groups-many");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = sorted_writer(&dir);
+    w.set_pluggable_merge_policy(Some(std::sync::Arc::new(Groups(Some(vec![2, 1])))));
+    assert!(w.add_indexes_merged(&[&src]).is_err());
+    // The policy also has the last word on what a merge would reclaim.
+    w.add_document(doc("a", 1)).unwrap();
+    w.add_document(doc("b", 2)).unwrap();
+    w.commit().unwrap();
+    w.delete_documents_by_term(&[Term::new("id", "a")]).unwrap();
+    w.commit().unwrap();
+    let (infos, ctx) = w.merge_inputs().unwrap();
+    assert_eq!(infos[0].del_count, 1);
+    assert_eq!(ctx.num_deletes_to_merge(&infos[0]).unwrap(), 0);
 }

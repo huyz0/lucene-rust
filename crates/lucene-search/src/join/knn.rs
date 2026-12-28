@@ -51,12 +51,15 @@ impl DiversifyingChildrenFloatKnnVectorQuery {
         segments: &[OpenSegment<'_>],
         knn: &[KnnSegment<'_>],
     ) -> Result<Vec<ScoreDoc>> {
-        let bits = parent_bit_sets(&*self.parents, segments, knn)?;
-        let parents: Vec<Option<&FixedBitSet>> = bits.iter().map(|b| b.as_deref()).collect();
-        vector_query::search_diversifying_children_float_knn_multi_segment(
+        let q = &self.query;
+        search_leaves(
+            &*self.parents,
+            segments,
             knn,
-            &parents,
-            &self.query,
+            &q.field,
+            |knn, parents, docs| {
+                vector_query::search_diversifying_children_float(knn, parents, q, docs)
+            },
         )
     }
 }
@@ -72,23 +75,46 @@ impl DiversifyingChildrenByteKnnVectorQuery {
         segments: &[OpenSegment<'_>],
         knn: &[KnnSegment<'_>],
     ) -> Result<Vec<ScoreDoc>> {
-        let bits = parent_bit_sets(&*self.parents, segments, knn)?;
-        let parents: Vec<Option<&FixedBitSet>> = bits.iter().map(|b| b.as_deref()).collect();
-        vector_query::search_diversifying_children_byte_knn_multi_segment(
+        let q = &self.query;
+        search_leaves(
+            &*self.parents,
+            segments,
             knn,
-            &parents,
-            &self.query,
+            &q.field,
+            |knn, parents, docs| {
+                vector_query::search_diversifying_children_byte(knn, parents, q, docs)
+            },
         )
     }
 }
 
-/// `parentsFilter.getBitSet(context)` for every leaf, after checking the two
-/// views of the index line up.
-fn parent_bit_sets(
+/// Runs `search` over the leaves with `field`, given the whole index's
+/// document count, which each leaf's share of `k` is taken of
+/// (`getLeafResults`'s `context.parent.reader().maxDoc()`).
+fn search_leaves<'d>(
     parents: &dyn BitSetProducer,
     segments: &[OpenSegment<'_>],
-    knn: &[KnnSegment<'_>],
-) -> Result<Vec<Option<Arc<FixedBitSet>>>> {
+    knn: &[KnnSegment<'d>],
+    field: &str,
+    search: impl FnOnce(&[KnnSegment<'d>], &[Option<&FixedBitSet>], i64) -> Result<Vec<ScoreDoc>>,
+) -> Result<Vec<ScoreDoc>> {
+    let index_max_doc = knn.iter().map(|k| i64::from(k.vectors.max_doc)).sum();
+    let (knn, bits) = leaves_with_field(parents, segments, knn, field)?;
+    let parents: Vec<Option<&FixedBitSet>> = bits.iter().map(|b| b.as_deref()).collect();
+    search(&knn, &parents, index_max_doc)
+}
+
+/// The leaves with vectors of `field` -- the others have no hits
+/// (`AbstractKnnVectorQuery.getLeafResults`'s `NO_RESULTS`) -- each with its
+/// `parentsFilter.getBitSet(context)`, after checking the two views of the
+/// index line up.
+#[allow(clippy::type_complexity)]
+fn leaves_with_field<'d>(
+    parents: &dyn BitSetProducer,
+    segments: &[OpenSegment<'_>],
+    knn: &[KnnSegment<'d>],
+    field: &str,
+) -> Result<(Vec<KnnSegment<'d>>, Vec<Option<Arc<FixedBitSet>>>)> {
     if segments.len() != knn.len()
         || segments
             .iter()
@@ -100,5 +126,14 @@ fn parent_bit_sets(
         ));
     }
     parents.prepare(segments)?;
-    segments.iter().map(|s| parents.bit_set(s)).collect()
+    let mut leaves = Vec::with_capacity(knn.len()); // alloc-ok: one per segment
+    let mut bits = Vec::with_capacity(knn.len()); // alloc-ok: one per segment
+    for (s, k) in segments.iter().zip(knn) {
+        let info = k.vectors.field_infos.field_by_name(field);
+        if info.is_some_and(|f| f.vector_dimension != 0) {
+            bits.push(parents.bit_set(s)?);
+            leaves.push(k.clone());
+        }
+    }
+    Ok((leaves, bits))
 }

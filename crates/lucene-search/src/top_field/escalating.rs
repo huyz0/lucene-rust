@@ -91,6 +91,7 @@ pub fn search_sorted_escalating(
         min_score,
         similarity: None,
         scorer_only: false,
+        limit: None,
     };
     if let Some(top) = newest_n::search(&run)? {
         return Ok(top);

@@ -423,7 +423,7 @@ impl OrdinalMap {
             let live = live_ords
                 .get(src)
                 .and_then(Option::as_ref)
-                .is_none_or(|live| live.get_doc(i32::try_from(ord).unwrap_or(i32::MAX)));
+                .is_none_or(|live| ord < live.len() && live.get(ord));
             if !live {
                 segment_to_global[src].push(NO_GLOBAL_ORD);
             } else {

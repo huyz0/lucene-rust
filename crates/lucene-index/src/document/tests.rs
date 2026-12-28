@@ -1017,8 +1017,8 @@ fn vector_fields_index_through_the_explicit_path() {
         files.iter().any(|f| f.ends_with(".vec")),
         "vector files written: {files:?}"
     );
-    // The writer refuses a vector of the wrong shape.
-    let bad = KnnFloatVectorField::with_type(
+    // A vector of the wrong shape is refused by the field's constructor.
+    assert!(KnnFloatVectorField::with_type(
         "v",
         vec![1.0, 2.0, 3.0],
         KnnFloatVectorField::new("x", vec![1.0, 2.0], VectorSimilarityFunction::Euclidean)
@@ -1026,10 +1026,7 @@ fn vector_fields_index_through_the_explicit_path() {
             .field_type()
             .clone(),
     )
-    .unwrap();
-    let mut d = Document::new();
-    d.add(bad);
-    assert!(w.add_fields_document(&d).is_err());
+    .is_err());
     // A byte vector over a FLOAT32 field type is refused by the field's
     // constructor, as Java's is.
     let wrong = KnnByteVectorField::with_type(
@@ -1750,5 +1747,41 @@ fn a_shared_string_field_indexes_and_stores_the_string_it_was_given_without_copy
             .tokens
             .len(),
         owned.token_stream(&analyzer).unwrap().unwrap().tokens.len()
+    );
+}
+
+/// `new BinaryPoint(name, packed, type)` with a type that also stores the
+/// value and indexes it as a term: the packed bytes are both.
+#[test]
+fn a_packed_point_can_be_stored_and_indexed_as_a_term() {
+    let tmp = TempDir::new("document-packed-point");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = writer(&dir);
+    let mut ft = FieldType::new();
+    ft.set_dimensions(1, 4).unwrap();
+    ft.set_stored(true).unwrap();
+    ft.set_tokenized(false).unwrap();
+    ft.set_omit_norms(true).unwrap();
+    ft.set_index_options(IndexOptions::Docs).unwrap();
+    for last in [4, 5] {
+        let point = BinaryPoint::from_packed("p", vec![1, 2, 3, last], ft.clone()).unwrap();
+        w.add_fields_document(&doc(vec![Box::new(point)])).unwrap();
+    }
+    w.commit().unwrap();
+    w.delete_documents_by_term(&[crate::buffered_updates::Term::new("p", vec![1u8, 2, 3, 4])])
+        .unwrap();
+    let infos = w.commit().unwrap().clone();
+    w.close().unwrap();
+    for r in crate::check_index::check_directory(&dir).unwrap() {
+        assert!(r.all_passed(), "{:?}", r.failures());
+    }
+    let sci = &infos.segments[0];
+    assert_eq!(sci.del_count, 1, "found by its term");
+    let read = |ext: &str| dir.open(&format!("{}.{ext}", sci.segment_name)).unwrap();
+    let (fdt, fdx, fdm) = (read("fdt"), read("fdx"), read("fdm"));
+    let stored = lucene_codecs::stored_fields::open(&fdt, &fdx, &fdm, &sci.segment_id, "").unwrap();
+    assert_eq!(
+        stored.document(1).unwrap().fields[0].value,
+        StoredValue::Binary(vec![1, 2, 3, 5])
     );
 }

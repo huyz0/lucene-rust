@@ -782,3 +782,78 @@ fn binary_token_and_float_vector_columns_become_their_documents_fields() {
     });
     assert!(e.contains("title"), "{e}");
 }
+
+/// The rows of a batch are documents of their own
+/// (`DocumentsWriterPerThread.updateBatch`), not a block: an index sort
+/// orders them, each is its own parent, and the segment has no blocks.
+#[test]
+fn the_rows_of_a_batch_are_not_a_block() {
+    use crate::index_writer::segment_field_infos;
+    use crate::segment_info::{parse_for_codec, IndexSortField};
+    use lucene_codecs::doc_values::NumericReader;
+    use lucene_codecs::field_infos::{DocValuesSkipIndexType, FieldInfo};
+    use lucene_store::directory::Directory;
+
+    let version = LuceneVersion {
+        major: 10,
+        minor: 5,
+        bugfix: 0,
+    };
+    let k = long("k", numeric(), Density::Dense, vec![(0, 2), (1, 1)]);
+    let batch = Batch {
+        n: 2,
+        cols: vec![BatchColumn::Long(&k)],
+    };
+    for (sorted, parent) in [
+        (true, None),
+        (true, Some("_parent")),
+        (false, Some("_parent")),
+    ] {
+        let tmp = TempDir::new("batch-rows");
+        let dir = FsDirectory::open(tmp.path());
+        let known = FieldInfo::new("k", 0).with_doc_values(
+            DocValuesType::Numeric,
+            DocValuesSkipIndexType::None,
+            -1,
+        );
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
+        w.enable_explicit_documents().unwrap();
+        w.set_parent_field(parent).unwrap();
+        w.register_field(known).unwrap();
+        if sorted {
+            w.set_index_sort(Some(&[IndexSortField::long("k", false, None)]))
+                .unwrap();
+        }
+        w.add_batch(&batch).unwrap();
+        w.commit().unwrap();
+        let infos = w.segment_infos().clone();
+        assert_eq!(infos.segments.len(), 1);
+        let sci = &infos.segments[0];
+        let si = parse_for_codec(
+            &dir.open(&format!("{}.si", sci.segment_name)).unwrap(),
+            &sci.segment_id,
+            &sci.codec_name,
+        )
+        .unwrap();
+        assert!(!si.has_blocks, "{sorted} {parent:?}");
+        let fields = segment_field_infos(&dir, sci).unwrap();
+        let column = |name: &str| -> Vec<Option<i64>> {
+            let field = fields.fields.iter().find(|f| f.name == name).unwrap();
+            let (meta, data) = crate::check_index::open_base_column(&dir, sci, &si, &fields, field)
+                .unwrap()
+                .unwrap();
+            let mut values = NumericReader::new(&data, meta.numeric_entry(field.number).unwrap());
+            (0..si.doc_count)
+                .map(|doc| values.value(doc).unwrap())
+                .collect()
+        };
+        let in_order = if sorted { [1, 2] } else { [2, 1] };
+        assert_eq!(column("k"), in_order.map(Some), "{sorted} {parent:?}");
+        if parent.is_some() {
+            assert_eq!(column("_parent"), [Some(-1); 2], "{sorted}");
+        }
+        for result in crate::check_index::check_directory(&dir).unwrap() {
+            assert!(result.all_passed(), "{:?}", result.failures());
+        }
+    }
+}
