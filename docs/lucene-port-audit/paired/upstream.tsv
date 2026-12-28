@@ -665,7 +665,67 @@ j-99x45-skip-config	6718-6721		unresolved	Legacy writer skip levels, field confi
 j-99x45-skip-pay	6712		unresolved	skip_list:pos_state returns pay pointer but no payload byte ordinal.
 j-99x45-skip-score	6704	54945-54947	partial	Impact frequency/norm delta decode and reuse.
 j-99x45-skip-write	6722-6724		unresolved	Skip buffering, stream deltas and impact serialization absent in reader.
+j-a47-byte-knn	12792	82648	partial	vector_query:545–550,649 knn_query_impl directly constructs KnnByteVectorQuery and checks k, no field wrapper.
+j-a47-byte-set	12798		unresolved	vectors:145–191 immutable byte vector storage, no reset API found.
+j-a47-char-seq	12554	64300	partial	String projection, no separate CharSequence view.
+j-a47-date-init	12333		unresolved	Utility class private constructor, no Rust instance required.
+j-a47-date-label	12341		unresolved	Resolution lowercase name rendering absent from date_tools.rs.
+j-a47-dense-dv	13698	63944,64007	partial	Scalar next_long loop materializes adapters vs dense fill.
+j-a47-dense-points	13699-13700	63944,63993,64007	partial	Numeric cell conversion to packed point bytes rather than bulk point fill.
+j-a47-doc-label	12363		unresolved	No Java-style composite document display identified.
+j-a47-double-dv	12376-12378		unresolved	Raw double bits constructor, typed mutation and rejected long setter absent from doc_values:33–108 long_dv_field.
+j-a47-field-label	12571		unresolved	FieldType formatting exists, full Field rendering unestablished.
+j-a47-float-dv	12626-12628		unresolved	Raw float bits constructor, typed mutation and rejected long setter absent from doc_values:33–108 long_dv_field.
+j-a47-float-knn	12801	82648	partial	vector_query:545–550,648 knn_query_impl directly constructs KnnFloatVectorQuery and checks k, no field wrapper.
+j-a47-float-set	12806		unresolved	vectors:81–132 immutable float vector storage, no reset API found.
+j-a47-inet-bytes	12696		unresolved	Typed IP setter only, no throwing generic byte setter.
+j-a47-inet-label	12698,12704,12707		unresolved	Address decoding exists but field and query diagnostic formatting unresolved.
+j-a47-invert	12573	64277	partial	Token stream is the IndexableField trait default.
+j-a47-narrow-set	12561-12562		unresolved	Field numeric variants start at Int, no Byte/Short mutation.
+j-a47-numeric-range	13157,13159	73434	partial	doc_values_queries:1350–1361,1371 numeric_dv_factories dispatches inclusive range and singleton.
+j-a47-numeric-set	13158	73451	partial	doc_values_queries:1364–1366,1371 numeric_dv_factories constructs sorted numeric set.
+j-a47-packed	13637	63948,64007	partial	Scalar binary column materialization in batch_documents, no bulk packed point fill.
+j-a47-reader-set	12558		unresolved	mod:from_reader owns text and has no matching mutable Reader setter.
+j-a47-sorted-numeric-range	13301,13303	73434	partial	doc_values_queries:1350–1361,1375 numeric_dv_factories shares inclusive numeric ranges.
+j-a47-sorted-numeric-set	13302	73451	partial	doc_values_queries:1364–1366,1375 numeric_dv_factories shares set construction.
+j-a47-sorted-range	13295-13296	73460	partial	doc_values_queries:1388–1407,1417 ords_dv_factories handles bounds and exact values.
+j-a47-sorted-set	13297	73466,73485	partial	doc_values_queries:1410–1412,1417 ords_dv_factories constructs DocValuesTermInSetQuery after check_set_bytes.
+j-a47-sortedset-range	13337-13338	73460	partial	doc_values_queries:1388–1407,1421 ords_dv_factories shares byte bounds and exact values.
+j-a47-stored-base	13468	64282	partial	Raw field takes type and data directly vs protected StoredField superclass initialization.
+j-a47-stored-data	13486,13494,13501		unresolved	DataInput constructor, mutation and access absent from FieldValue.
+j-a47-stored-get	13496-13500		unresolved	Pattern matching replaces typed throwing accessors in FieldValue, no dedicated methods identified.
+j-a47-stored-input	13473		unresolved	No StoredFieldDataInput variant in codecs/stored_fields:165–178.
+j-a47-stored-set	13489-13493,13495		unresolved	Generic Field setters do not supply standalone mutable StoredValue methods.
+j-a47-stored-variants	13481-13485,13488	64287,64303	partial	StoredValue aliases FieldValue tagged variants in codecs/stored_fields:165–178, no separate type accessor.
+j-a47-text-set	13513-13514	64289,64303,64314	partial	TextField constructor returns generic Field with stored projection from current data.
+j-a47-type-eq	12625	64235-64237,64239	partial	Rust mod:182 derives PartialEq across fields including frozen, Java equality ignores freeze state.
+j-a47-type-hash	12624		unresolved	mod:182 derives PartialEq without Hash.
+j-a47-validation	13666		unresolved	Private utility constructor replaced by static Rust functions.
 j-automaton-visited	14146-14147	56973-56974,79790	partial	AutomatonTermsEnum:94-106 generation marks mirrored in specialized uniformsplit/intersect:413-426. Generic filtered_terms_enum:195 separate.
+j-b47-bounds	13240,13247-13248	64533,64545	partial	Stored bounds passed by value to root comparison replace mutable resettable rectangle.
+j-b47-cache	13382,13389		unresolved	Default leaf cache eligibility and weight forwarding.
+j-b47-center	13221-13224	64478-64480,64484-64486	partial	Concrete lat/lon and XY wrappers compute and expose centroid and bounds.
+j-b47-cost	12291,12295		unresolved	Two-phase shape match cost delegation and default 60 by 100 estimate.
+j-b47-count	13273	64536	partial	Macro shape.rs:1199 delegates triangle count to inner values.
+j-b47-cursor	13237-13238	64544	partial	Per-relation reader starts at cached header end instead of cloning or rewinding mutable state.
+j-b47-decode	13278-13279	64507-64508	partial	Coordinate decoding on shared encoding enum instead of field virtual hooks.
+j-b47-dimension	13277	64543	partial	Macro shape.rs:1214 delegates highest dimension to inner values.
+j-b47-estimate	13403-13404		unresolved	Unsupported estimate visitor document callbacks.
+j-b47-field-center	13275-13276	64479-64480,64485-64486	partial	Macro shape.rs:1204-1211 forwards centroid and bounds to concrete values.
+j-b47-field-query	13274		unresolved	Throwing geometry query placeholder on field.
+j-b47-grow	13407	73724	partial	Rust result allocation on traversal setup versus sparse builder growth callback.
+j-b47-hash	13289		unresolved	Decoded triangle Java object hash, equality alone insufficient.
+j-b47-identity	13392		unresolved	Spatial class, field, relation and geometry hash.
+j-b47-name	13269		unresolved	Generated name accessor shape.rs:1225 outside declaration census.
+j-b47-null-query	13214		unresolved	Null geometry query placeholder on shape values.
+j-b47-read	13242		unresolved	Raw bulk reader interface has no identified use in shape comparator traversal.
+j-b47-rect	13454-13455	73792,73800	partial	Inline bound construction and direct wrap flag access in encoded lat/lon query.
+j-b47-render	13467		unresolved	Field-sensitive spatial query rendering.
+j-b47-skip	13258-13259	64533,64544	partial	Decode centroid and highest dimension at construction, later start directly at saved tree offset.
+j-b47-spatial-init	13371-13373	73735,73770,73773,73801	partial	Concrete point and shape constructors allocate geometry components or encoded visitors in place of base hooks.
+j-b47-string	13271	64273	partial	IndexableField string default inherited by shape_dv_field macro.
+j-b47-tokens	13272		unresolved	Generated null stream shape.rs:1234 outside declaration census.
+j-b47-utility	13280		unresolved	Private shape namespace constructor.
 j-base42-analyzer-att	9596		unresolved	Override of stream attribute factory.
 j-base42-att-factory	23146,23148	43951	partial	Fixed core initialization vs injectable implementation factory.
 j-base42-att-iter	23149-23155	43954-43955	partial	TypeId extension registration vs interface discovery and iterators.
@@ -874,6 +934,52 @@ j-c36-9445	9445	57140	partial	Shared block writer parameters vs shared terms wri
 j-c36-9448	9448	57033,57143	partial	Serializer selection vs shared line state encoding.
 j-c36-9454	9454	57038,57051	partial	Intersection serializer factory vs state lookup and cursor initialization.
 j-c36-9459	9459-9461		unresolved	Saved-state and ordinal seek and lazy single-state read throw on shared merge cursor.
+j-c47-box-cache	12816	73542	unresolved	DocValues cache eligibility vs leaf execution only.
+j-c47-box-cost	12815	73536	unresolved	Five comparison cost vs full scan without cost publication.
+j-c47-box-hash	12810	73541	unresolved	Derived equality path only, hash unresolved.
+j-c47-box-text	12808		unresolved	Box description with field suppression.
+j-c47-distance-access	12936-12939	73698,73715	partial	Field, center and radius accessed directly in identity comparison.
+j-c47-distance-cache	12915	73716	unresolved	Explicit cacheability vs scoring hook.
+j-c47-distance-meta	12940,12943	73715	unresolved	Hash and text unresolved alongside structural equality.
+j-c47-feature-cache	12881	73533	unresolved	Explicit cache rejection vs scoring hook.
+j-c47-feature-cursor	12885-12889	73523,73533	partial	Selected numeric iterator vs doc probes and candidate list.
+j-c47-feature-explain	12882	73523-73524	unresolved	Explanation missing from matched selection and pivot scoring paths.
+j-c47-feature-id	12876-12877	73521	partial	Derived PartialEq on distance_feature.rs:29, constructor context only.
+j-c47-feature-text	12878-12879	73521	unresolved	Hash and description unresolved, Debug derive only.
+j-c47-geometry-cache	12833	73548	unresolved	DocValues cacheability vs leaf execution.
+j-c47-geometry-hash	12829	73547	unresolved	Structural equality context, hash unresolved.
+j-c47-lat-centroid	13015-13016	64478-64480	partial	Typed centroid and bounds on underlying values vs field forwarding.
+j-c47-lat-cost	13022	73807	unresolved	Comparison estimate of 6000 vs shared scoring path.
+j-c47-lat-decode	13017-13018	64507-64508	partial	Longitude and latitude dispatch in shared encoder.
+j-c47-lat-encoder	13008	64476,64505-64508	partial	ShapeEncoding LatLon variant selects longitude X and latitude Y.
+j-c47-lat-hash	12954	73740	unresolved	Geometry equality context only.
+j-c47-lat-missing	12957	73871,73877	partial	Missing infinity fixed in key and setter.
+j-c47-lat-scorer	12862	73906	partial	Empty scorer setter vs unused score argument.
+j-c47-lat-shape	12962		unresolved	Private utility constructor vs namespace.
+j-c47-lat-sort-id	12959-12961	73876	partial	PartialEq and Debug derives sort.rs:638, hash and Java formatting unresolved.
+j-c47-lat-top	12865	73901	partial	Stored search-after top vs direct comparison argument.
+j-c47-lat-visitor	13023	73805-73806,73808,73812	partial	Component matcher and doc values relation vs spatial visitor delegation.
+j-c47-nearest	12860	73676	partial	Public nearest validation, leaves and returned hits.
+j-c47-nearest-text	13141,13149		unresolved	Cell and visitor diagnostics.
+j-c47-point-range	12854	73630	unresolved	Dimension-aware range rendering vs encoded range construction only.
+j-c47-shape-component	12984	73801	partial	Constructor intentionally skips unused Java Component2D and makes encoded rectangle.
+j-c47-shape-meta	12990-12992	73801	unresolved	Stored rectangle context only, equality, hash and text unresolved.
+j-c47-xy-cache	13533	73552	unresolved	DocValues cacheability vs leaf execution.
+j-c47-xy-centroid	13614-13615	64484-64486	partial	Typed centroid and bounds on underlying values vs field forwarding.
+j-c47-xy-cost	13532	73536	unresolved	Match cost 1000 vs full scan.
+j-c47-xy-decode	13616-13617	64507-64508	partial	Shared XY decoder for both axes.
+j-c47-xy-encoder	13607	64482,64505-64508	partial	ShapeEncoding XY dispatch for both axes.
+j-c47-xy-hash	13527	73551	unresolved	Geometry equality context only.
+j-c47-xy-missing	13577	73871,73881	partial	Missing infinity fixed in key and setter.
+j-c47-xy-point-cache	13568	73752	unresolved	Cacheability vs scoring hook.
+j-c47-xy-point-fields	13569-13570	73742,73751	partial	Field and geometry collection stored and compared directly.
+j-c47-xy-point-meta	13571,13574	73751	unresolved	Hash and rendering unresolved.
+j-c47-xy-scorer	13535	73906	partial	Empty setter vs unused score argument.
+j-c47-xy-shape	13582		unresolved	Private utility constructor vs namespace.
+j-c47-xy-sort-id	13579-13581	73880	partial	PartialEq and Debug derives sort.rs:698, hash and Java formatting unresolved.
+j-c47-xy-text	13525		unresolved	Geometry query rendering.
+j-c47-xy-top	13538	73901	partial	Top passed directly to comparator.
+j-c47-xy-visitor	13621	73805-73806,73813,73817	partial	XY component matcher vs visitor delegation.
 j-capq-allocation	14436-14438		unresolved	ConcurrentApproximatePriorityQueue:33–71 derives shard count and allocates locks and queues. concurrent_writer:602 slot allocation does not create such a priority queue.
 j-capq-membership	14441-14442		unresolved	ConcurrentApproximatePriorityQueue:137–173 scans locked queues for contains and removal. Fixed concurrent_writer slots lack this queue contract.
 j-capq-scheduling	14439-14440	63708-63709	partial	ConcurrentApproximatePriorityQueue:73–134 locked add and poll under DWPT pool free list. concurrent_writer:1261–1294 reuses last slot, scans try-write guards then waits on selected slot. No priority ordering inferred.
@@ -907,6 +1013,91 @@ j-cr35-columns	14395-14396	80211-80216	partial	Java:57–64 norms and DV produce
 j-cr35-float	14416	80218	parallel	Java:245–252 dimension and float encoding guard vs reader/segment:1777–1785 before typed values access.
 j-cr35-indexed	14397-14399	73104,73107-73108,73117-73118	partial	Java:71–85 postings, points and vector producers vs concrete directory_reader file views and suffix dispatch.
 j-cr35-stored	14393-14394	73105,73120,80220-80221	partial	Java:43–50 stored and term vector readers vs directory_reader:1199–1222,1636–1644 and LeafReader methods.
+j-d47-12306	12306,12309		unresolved	Binary range and set rendering.
+j-d47-12311	12311-12316	73997-73998,74001	partial	Binary value cursor and cost vs packed value by doc scan.
+j-d47-12321	12321-12322,12324,12330	73936,73945	partial	Binary range default identity and rewrite. Cache contract open.
+j-d47-12346	12346-12348,12350		unresolved	Set identity, display and retained-byte estimate.
+j-d47-12380	12380-12382	64358	partial	Double binary, numeric and stored views numeric:444–483.
+j-d47-12383	12383		unresolved	Double field description.
+j-d47-12384	12384-12385	64358	partial	Numeric:450 typed setter only. Java rejects long mutation.
+j-d47-12386	12386-12388	73975-73977	partial	Double field query factories point_queries:416–443.
+j-d47-12396	12396,12400,12406,12409		unresolved	Double point rejected raw mutation and diagnostics.
+j-d47-12403	12403-12405,12407-12408,12410	73972,73974,73978	partial	Double point factories point_queries:226–268. Set overloads open.
+j-d47-12411	12411,12413	64383-64384	partial	Construct and mutate bounds in range:281–307 macro.
+j-d47-12415	12415-12417	64384,64387	partial	Validation and min/max packing range:308–332.
+j-d47-12420	12420-12421	64385-64386	partial	Decode dimension endpoints range:344–368.
+j-d47-12422	12422-12426	73990	partial	Numeric relation factories range_queries:304–341.
+j-d47-12427	12427-12429		unresolved	Field and query bound rendering. Debug format differs.
+j-d47-12430	12430-12432	64388-64391	partial	DV wrapper construction and getters range:403–439.
+j-d47-12433	12433-12434	73999,74002	partial	Slow intersection factory range_queries:349.
+j-d47-12436	12436,12441-12442	73999,74002	partial	Slow typed query construction and rewrite vs macro-produced binary query.
+j-d47-12437	12437-12440	73945,74000	partial	Typed identity, visitation and rendering unresolved.
+j-d47-12444	12444,12447-12450		unresolved	Feature source cache, rewrite, identity and diagnostics.
+j-d47-12465	12465-12468	73490-73491,73496	partial	Abstract score, rewrite and linear binding. Explanation open.
+j-d47-12471	12471-12473,12484-12486,12495-12497,12505-12507	73490-73491	partial	Linear, log, saturation and sigmoid bulk and explanation APIs vs scalar functions.
+j-d47-12474	12474-12476,12478-12480,12489-12491,12499-12501		unresolved	Per-function identity and diagnostic string.
+j-d47-12477	12477,12481,12487,12492,12498,12502	73490,73514-73518	partial	Nonlinear function parameters and scorer creation.
+j-d47-12519	12519-12520,12529	73945	partial	Feature query identity and display.
+j-d47-12522	12522-12523,12528		unresolved	Feature cacheability, explanation and visitation.
+j-d47-12533	12533-12535	73501	partial	Feature sort identity and representation open.
+j-d47-12630	12630-12632	64358	partial	Float binary, numeric and stored views numeric:444–483.
+j-d47-12633	12633		unresolved	Float field description.
+j-d47-12634	12634-12635	64358	partial	Numeric:450 typed setter only. Java rejects long mutation.
+j-d47-12636	12636-12638	73975-73977	partial	Float field query factories point_queries:416–443.
+j-d47-12646	12646,12650,12656,12659		unresolved	Float point rejected raw mutation and diagnostics.
+j-d47-12653	12653-12655,12657-12658,12660	73972,73974,73978	partial	Float point factories point_queries:226–268. Set overloads open.
+j-d47-12661	12661,12663	64383-64384	partial	Construct and mutate bounds in range:281–307 macro.
+j-d47-12665	12665-12667	64384,64387	partial	Validation and min/max packing range:308–332.
+j-d47-12670	12670-12671	64385-64386	partial	Decode dimension endpoints range:344–368.
+j-d47-12672	12672-12676	73990	partial	Numeric relation factories range_queries:304–341.
+j-d47-12677	12677-12679		unresolved	Field and query bound rendering. Debug format differs.
+j-d47-12680	12680-12682	64388-64391	partial	DV wrapper construction and getters range:403–439.
+j-d47-12683	12683-12684	73999,74002	partial	Slow intersection factory range_queries:349.
+j-d47-12686	12686,12691-12692	73999,74002	partial	Slow typed query construction and rewrite vs macro-produced binary query.
+j-d47-12687	12687-12690	73945,74000	partial	Typed identity, visitation and rendering unresolved.
+j-d47-12717	12717-12718		unresolved	Address range field and query display.
+j-d47-12720	12720-12722	64358	partial	Integer views and setter numeric:444–483.
+j-d47-12723	12723		unresolved	Integer description.
+j-d47-12724	12724-12726	73975-73977	partial	Integer field factories point_queries:416–443.
+j-d47-12732	12732,12736,12742,12745		unresolved	Int point rejected raw mutation and diagnostics.
+j-d47-12739	12739-12740,12746	73972,73974	partial	Int point factories point_queries:226–268.
+j-d47-12747	12747,12749	64383-64384	partial	Construct and mutate bounds in range:281–307 macro.
+j-d47-12751	12751,12753	64384,64387	partial	Validation and min/max packing range:308–332.
+j-d47-12756	12756-12757	64385-64386	partial	Decode dimension endpoints range:344–368.
+j-d47-12758	12758-12762	73990	partial	Numeric relation factories range_queries:304–341.
+j-d47-12763	12763-12765		unresolved	Field and query bound rendering. Debug format differs.
+j-d47-12766	12766-12768	64388-64391	partial	DV wrapper construction and getters range:403–439.
+j-d47-12769	12769-12770	73999,74002	partial	Slow intersection factory range_queries:349.
+j-d47-12772	12772,12777-12778	73999,74002	partial	Slow typed query construction and rewrite vs macro-produced binary query.
+j-d47-12773	12773-12776	73945,74000	partial	Typed identity, visitation and rendering unresolved.
+j-d47-13039	13039-13041,13043	73945	partial	Distance query identity and rendering.
+j-d47-13045	13045-13046		unresolved	Distance query cacheability and explanation.
+j-d47-13050	13050-13054	73404,73421	partial	Selected value movement and cost vs leaf loop.
+j-d47-13078	13078-13080	64358	partial	Long views and setter numeric:444–483.
+j-d47-13081	13081		unresolved	Long description.
+j-d47-13082	13082-13084	73975-73977	partial	Long field factories point_queries:416–443.
+j-d47-13087	13087	73401,73988	partial	Distance pivot and weight.
+j-d47-13091	13091,13096,13102,13105		unresolved	Long point rejected raw mutation and diagnostics.
+j-d47-13094	13094	64356	partial	Decode sortable packed long. Unpack wrapper open.
+j-d47-13099	13099,13106	73972,73974	partial	Long point factories point_queries:226–268.
+j-d47-13107	13107,13109	64383-64384	partial	Construct and mutate bounds in range:281–307 macro.
+j-d47-13111	13111,13113	64384,64387	partial	Validation and min/max packing range:308–332.
+j-d47-13116	13116-13117	64385-64386	partial	Decode dimension endpoints range:344–368.
+j-d47-13118	13118-13122	73990	partial	Numeric relation factories range_queries:304–341.
+j-d47-13123	13123-13125		unresolved	Field and query bound rendering. Debug format differs.
+j-d47-13126	13126-13128	64388-64391	partial	DV wrapper construction and getters range:403–439.
+j-d47-13129	13129-13130	73999,74002	partial	Slow intersection factory range_queries:349.
+j-d47-13132	13132,13137-13138	73999,74002	partial	Slow typed query construction and rewrite vs macro-produced binary query.
+j-d47-13133	13133-13136	73945,74000	partial	Typed identity, visitation and rendering unresolved.
+j-d47-13184	13184	73992	partial	Point visitor allocation hint unresolved.
+j-d47-13196	13196-13199	73945	partial	Identity fallback vs structural comparison. Cache eligibility unresolved.
+j-d47-13305	13305-13306,13308	73945	partial	Numeric range identity fallback and rendering EX238.
+j-d47-13313	13313	73437	partial	Count shortcut beyond leaf scoring unresolved.
+j-d47-13321	13321-13322,13324	73945	partial	Numeric set identity fallback and display EX238.
+j-d47-13325	13325,13328		unresolved	Numeric set RAM and cacheability.
+j-d47-13341	13341-13342,13344	73945	partial	Sorted-set identity fallback and rendering EX238.
+j-d47-13350	13350,13355	73465	partial	Count shortcut and cache eligibility unresolved beyond scoring.
+j-d47-13368	13368-13370	73475-73476	partial	Empty sorted skipper interval and cost vs empty bulk scorer.
 j-deletion-base-init	15554		unresolved	IndexDeletionPolicy protected constructor has no separate trait initialization.
 j-delta-memory	9311-9312		unresolved	Serializer memory.
 j-delta-pointers	9305-9307	57147-57148	parallel	Three base pointer getters vs crate-visible fields lines 47–51.

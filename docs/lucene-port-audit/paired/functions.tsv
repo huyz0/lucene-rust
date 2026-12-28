@@ -147,6 +147,86 @@ a46-utf16	50285	8049,8111	Java String comparison in sorted weights and answer se
 a46-vectors	50286-50288	8048,8128-8129	Per-segment term vector support for perceptron updates and vector utilities.
 a46-votes	50248,50253,50258	8067,8075	Shared ranked neighbor voting and class boosts.
 a46-weights	50323-50324	8047-8049	Mutable indexed weights and Java byte/string conversion.
+a47-analysis	64267-64270	12574,15983,16067	Materialized tokens and terminal attributes vs stream consumption.
+a47-analyzed	64279-64280,64305-64306	12574,16067	Borrowed or shared analyzer input fast path.
+a47-attrs	64258,64262	12617-12618,16007	Attribute storage.
+a47-batch	63971-63973	13642-13643,16029	Column count context, document count and typed batch iteration.
+a47-batch-rows	64007	13646-13649,13652,13660,16029,16031-16032,16034-16038	Validate features and materialize boxed row fields vs direct typed column writers and separate row pass.
+a47-batch-schema	64011	16029	Register field types including empty columns.
+a47-batch-write	64010,64012	14891,15737-15738,15740	Add or term-replace via expanded documents.
+a47-binary-col	63957-63960	13630-13633	Binary column source and stored value kind.
+a47-binary-new	64369-64372	12298-12302	Validate binary dimensions, pack or accept prepacked data.
+a47-binary-view	64373-64377	12568,12570,12572,12574	BinaryPoint field access and no token stream.
+a47-byte-adapter	63996-63997,64000-64001	13644-13645,13656-13658	Bind byte or token stream cells.
+a47-byte-check	63978-63980	13671-13672	Shared stored kind checks, binary and dictionary validation.
+a47-byte-invert	64005-64006	13664-13665	Binary or stream inversion.
+a47-byte-view	63998-63999,64002-64004	13659,13661-13663	Byte and decoded string values and stored projection.
+a47-bytes-values	63947-63948	13635-13636	Scalar byte cursor.
+a47-column	63937-63940	13638-13641	Name, schema and density.
+a47-count-check	63983,63986	13675-13676	Document bounds and dense cardinality.
+a47-decimal	64309-64311	12553	Java-compatible float and double string conversion.
+a47-dense	63970	13633,13685,13690	Default dense access error.
+a47-dictionary-col	63961-63965	13682-13686	Dictionary and ordinal streams.
+a47-display	64263-64265	12619	FieldType diagnostic text and enum names.
+a47-doc-move	64342	12352,12360	Rust consuming access to complete field list.
+a47-doc-read	64337-64341,64343-64344	12352,12356-12362	Ordered, named, binary and text access.
+a47-doc-write	64332-64336,64345	12351,12353-12355,12364	Document creation, insertion, removal and clear.
+a47-double-neighbor	64365-64366,64368	12391-12392	Adjacent double including signed zeros.
+a47-dv-custom	64058	12297	Binary doc values constructor with caller-supplied type.
+a47-dv-features	64250-64251	12620-12623,15999-16000	Doc values and skip index type, setters via mod:351–356.
+a47-dv-index	64056-64057	13292,13334	Indexed sorted and sorted set bytes.
+a47-dv-presets	64055	12297,13153-13156,13292-13294,13298-13300,13334-13336	Type and skip presets, doc_values:33–108 long_dv_field and 110–172 bytes_dv_field.
+a47-errors	64231	12547-12552,12609	Field validation exception translation.
+a47-features	64242-64249	12592-12607,15991-15998	Flags and index options, setters via mod:210,331–350.
+a47-field-api	64271-64278	15981-15985,15988-15990	Field identity, data and inversion contract.
+a47-field-data	64288	12553,12555-12556,12569-12570	Rust raw enum access vs separate typed getters.
+a47-field-new	64282-64286	12546-12552	Generic and typed constructors, reader represented as text.
+a47-field-view	64298-64303	12553,12568-12570,12572,12586	Name, type, byte, number, string and storage.
+a47-float-neighbor	64363-64364,64367	12641-12642	Adjacent float including signed zeros.
+a47-freeze	64238-64241	12589-12591	Freeze, builder form and mutation guard.
+a47-keyword-new	64059-64061	12779-12780	Keyword field schema, string and byte constructors.
+a47-keyword-set	64062-64063	12783-12784	Keyword value mutation.
+a47-keyword-view	64064-64070	12553,12568,12572,12574,12781-12782,12785	Keyword views, storage and inversion.
+a47-kind	63935-63936	13670,13692	Numeric stored variant and point width selection.
+a47-long-adapter	63989-63992,63994	13644-13645,13650-13654	Long cell adapter with owned current value vs reusable cursor.
+a47-long-col	63953-63956	13687-13691	Composition instead of Column inheritance, numeric kind and dense/sparse sources.
+a47-long-point	63993	16032,16034	Long column sortable point bytes moved to adapter.
+a47-long-stream	63995	13655,15983	No stream for numeric cells vs null inversion type.
+a47-long-tuples	63941-63942	13693-13694	Sparse doc and long traversal.
+a47-long-values	63943-63944	13696-13697	Scalar dense traversal, no bulk fill trait here.
+a47-mask	63974-63976	13667-13669	Index feature detection and diagnostics.
+a47-mutation	64289-64297	12557,12559-12560,12563-12567	Preserve field data class during value or token stream changes.
+a47-number-schema	64358	12379,12629,12719,13077	Numeric combined field presets.
+a47-numbers	64232-64234	12553,12569,13654	Number conversions and text rendering.
+a47-numeric-check	63977	13670	Numeric kind and compatible schema.
+a47-object-tuples	63945-63946	13701-13702	Object and document traversal.
+a47-ordinals	63949-63952	13704-13707	Dense and sparse ordinal cursor.
+a47-point-change	64361-64362	12394-12395,12397,12644-12645,12647,12730-12731,12733,13089-13090,13092	Stable dimensions and single numeric value checks in typed_point macro.
+a47-point-data	64359-64360	12398-12399,12648-12649,12734-12735,13093,13095	Packed point backing shared by numeric:155–253 typed_point constructors.
+a47-point-features	64252-64254,64259-64260	12608-12612,16001-16003	Point dimensions and indexed dimension validation.
+a47-point-schema	64357	12393,12643,12729,13088	Typed point schema.
+a47-row-order	64008	13675,16031	Validate sparse document order.
+a47-sortable	64353-64356	12401-12402,12651-12652,12737-12738,13097-13098,23899-23902	Sortable signed words, typed_point macro numeric:155–253 wraps floating transforms.
+a47-stored	64287	13470-13472,13474,13477-13480	Stored-only field variants.
+a47-stream	64304,64307-64308	12574-12585	Tokenized input or singleton stream including UTF16 offsets.
+a47-stream-check	63981	13673	Token stream schema validation.
+a47-stream-col	63966-63967	13708-13709	Token stream source and schema.
+a47-string	64318-64322	13503-13504	Exact string field presets and byte/string constructors.
+a47-string-set	64323-64324	13507-13508	Maintain binary representation on assignment.
+a47-string-view	64325-64331	12553,12568,12572,12574,13505-13506,13509	Inherited field access and binary inversion overrides.
+a47-subsumes	64266	15611	Index option precedence.
+a47-test-dv	64071-64073		Numeric, byte and keyword field fixtures.
+a47-text	64312-64317	13510-13512	Text presets, string, shared text, reader and token stream constructors.
+a47-type-new	64235-64237	12587-12588	Default field type and unfrozen copy.
+a47-value-check	63984-63985,63987-63988	13678-13681	Vector dimension, finite elements and cosine zero rejection.
+a47-vec-long	64013-64018	13693-13697	Slice implementations of tuple and dense long cursors.
+a47-vec-object	64019-64024	13634-13636,13701-13702	Slice implementations of object tuple and dense byte cursors.
+a47-vec-ord	64025-64030	13703-13707	Slice implementations of ordinal cursors.
+a47-vector-api	64281	12805	Vector dispatch on common trait vs concrete vector field.
+a47-vector-check	63982	13674	Vector schema validation.
+a47-vector-col	63968-63969	13710-13711	Vector source and schema.
+a47-vector-features	64255-64257,64261	12613-12616,16004-16006	Vector width, encoding and similarity.
+a47-vector-order	64009	13677-13680,16038	Strict order, dimension and value checking before dispatch.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -332,6 +412,116 @@ b46-lz4-interface	53946-53949	25122-25125	Reset, dictionary and match lookup pro
 b46-lz4-match	53941	25116	Common prefix length at candidate and current position.
 b46-lz4-slice	53931,53934-53935	25117	Specialized SliceInput decoder with local source cursor and extended lengths.
 b46-lz4-stream	53937-53938	25117	Generic DataInput token, length extension and match decoding.
+b47-bbox-cell	73788-73791	12999-13001	Decode cell bounds and compare, intersect or reject.
+b47-bbox-init	73792-73793	12993-12996	Validate longitude and encode split dateline ranges.
+b47-bbox-leaf	73802-73803	13381,13387-13388	Rectangle visitation and scoring.
+b47-bbox-range	73794-73795	12997-12998	Compare and intersect index range against wrapped bounds.
+b47-bbox-setup	73801	12983,12985	Bind rectangle and relation to encoded visitor.
+b47-bbox-visit	73796-73800	12986-12989	Cell and triangle predicates including dateline containment restriction.
+b47-dv-leaf	73807	12288-12290,12292-12293,13021,13620	Bind binary values, iterate and score matching shapes.
+b47-dv-relation	73804-73806	12287,12294,12296	Validate doc values relations, match components and invert disjoint.
+b47-geo-dv	64110,64112-64115	12569,12817-12818,12820	Lat/lon numeric value construction, update and display.
+b47-geo-dv-type	64090,64111,64117	12621,12817,13515	Sorted numeric coordinate field type.
+b47-geo-error	64088	12846,13546	Convert coordinate validation errors.
+b47-geo-halves	64092-64094	12818,12820,13516,13518	Coordinate packing and high and low extraction.
+b47-geo-pack	64091	12849,13546,23899	Pack two sortable integers.
+b47-geo-point	64095,64097-64099	12846-12847,12849-12850	Create and update lat/lon points with floor and ceiling encoding.
+b47-geo-point-get	64100-64102	12570,12848	Return packed bytes, decode and render location.
+b47-geo-point-type	64089,64096,64104	12608,12847,13547	Two-dimensional point field type.
+b47-geo-tests	64122-64125		Coordinate encoding, validation and packed numeric fixtures.
+b47-geo-xy	64103,64105-64106	13546-13547	Cartesian location creation and packing.
+b47-geo-xy-dv	64116,64118-64121	12569,13515-13516,13518	Cartesian numeric value construction, update and display.
+b47-geo-xy-get	64107-64109	12570,13548	Read, decode and render Cartesian point.
+b47-globe-add	73579,73581-73582	37850-37852	Collect contained documents singly or via ranges and bitsets.
+b47-globe-cell	73557-73558	37826-37827	Conservative coordinate floor and ceiling.
+b47-globe-check	73580,73583-73584	37853	Packed coordinate membership for individual or repeated values.
+b47-globe-classify	73577-73578	37854	Decode cell bounds and compare to shape.
+b47-globe-debug	73568	37846	Rust debug rendering separate from Java field-sensitive display.
+b47-globe-error	73555-73556	37829-37833	Convert spatial3d and coordinate errors.
+b47-globe-factories	73588-73593	37780-37784,37788	Construct explicit shape, distance, rectangle, polygon and path queries.
+b47-globe-identity	73572-73573,73576	37843-37846	Java hash, field-sensitive rendering and equality.
+b47-globe-large	73563-73564	37830,37835	Large polygon descriptions and construction.
+b47-globe-outside	73596-73600	37771-37775	Distance outside circle, box, polygon and path sorts.
+b47-globe-polygon	73561-73562	37829,37834	Polygon components and recursive holes.
+b47-globe-query	73569-73571,73586	37836,37841-37842	Bind query and expose field and shape.
+b47-globe-ram	73574-73575	37847	Estimate Java object footprint and alignment.
+b47-globe-score	73585,73587	37837-37839	Leaf visitation and point intersection scoring.
+b47-globe-simple	73565-73567	37831-37833	Path, distance and box geometry factories.
+b47-globe-sort	73594-73595	37769-37770	Distance and path sort constructors.
+b47-globe-tests	73601-73603		Factory validation and rejected cell fixtures.
+b47-globe-vertex	73559-73560	37828,37834-37835	Validate degrees and convert polygon rings.
+b47-ll-center	64478-64480	13004-13007	Compute and expose centroid and bounds.
+b47-ll-dv-access	73809-73811	13381,13390-13391	Expose query field and relation and leaf visitation.
+b47-ll-dv-query	73808	12286,13019-13020	Construct lat/lon binary shape component.
+b47-ll-dv-score	73812	12289,13021	Lat/lon binary shape scoring adapter.
+b47-ll-encode	64460-64461	12967-12970	Encode coordinates and line vertices.
+b47-ll-import	64456-64458	12971-12973,13013-13014	Doc value field from bytes, triangles or fields.
+b47-ll-inner	64481	13204	Expose composed base shape values.
+b47-ll-polygon	64448-64449	12963,12965	Polygon indexing and optional self-intersection checks.
+b47-ll-polygon-dv	64452-64453	12964,12966	Checked and unchecked polygon doc values.
+b47-ll-scorer	73771-73772	13381,13387-13388	Lat/lon query visitation and leaf scoring.
+b47-ll-simple	64450-64451	12967,12969	Index lines and points.
+b47-ll-simple-dv	64454-64455	12968,12970	Line and point doc values.
+b47-ll-value-init	64476-64477	13002-13003	Lat/lon values from bytes or decoded tessellation.
+b47-ll-values	64459	12981	Construct lat/lon shape values from bytes.
+b47-ll-visitor	73770	13024-13027,13032	Validate lat/lon geometry, construct component and select visitor.
+b47-rect-contain	73781-73783	13460-13462	Rectangle, line and triangle containment.
+b47-rect-cross	73778-73780	13457-13459	Line, triangle and rectangle intersection.
+b47-rect-edge	73786-73787	13465-13466	Edge intersection including wrapped rectangles.
+b47-rect-point	73776-73777	13456,13466	Encoded coordinate promotion and point inclusion.
+b47-rect-within	73784-73785	13463-13464	Component within line or triangle.
+b47-shape-codec	64426-64428	13284-13286	Canonical triangle packing, unpacking and degeneracy classification.
+b47-shape-debug	73765		Component visitor debug display.
+b47-shape-dv-type	64488	12621,13268,13270	Binary shape field type.
+b47-shape-errors	64422	12965,13585	Adapt geometry errors to document errors.
+b47-shape-hits	73767-73769	13029-13031,13626-13628	Shared triangle intersection, within and containment predicates.
+b47-shape-int	73761-73762	13285,23900	Convert packed bounds and validate triangle byte width.
+b47-shape-layout	64423-64425	13281-13285,13850,23900	Triangle type layout, orientation and dimension read.
+b47-shape-leaf	73764	13383,13387-13388	Bind field points and delegate spatial leaf scoring.
+b47-shape-lines	64445-64446	12967-12968,13587-13588	Build degenerate triangles for line segment index and doc values.
+b47-shape-polygons	64444	12966,13586	Shared tessellation conversion for binary shapes.
+b47-shape-recover	64447	12973	Decode indexed triangle fields into tessellation.
+b47-shape-relate	73766	13028,13625	Shared component cell relation.
+b47-shape-tree	73763	13383	Require seven shape dimensions with four indexed dimensions.
+b47-tree-build	64518-64519	13225-13226	Construct balanced tessellation, aggregate centroid, type and bounds.
+b47-tree-bytes	64534-64535	13204,13220	Encoded bytes and coordinate encoding.
+b47-tree-component	64547	13262-13265	Point, line and triangle relation dispatch.
+b47-tree-coordinates	64528-64529	13239,13261-13262	Read translated bounds and parent-relative coordinates.
+b47-tree-delta	64511-64512	13231,13233,13235	Relative component and translated header coordinates.
+b47-tree-encode	64521-64523	13233-13234,22706	Emit variable integers, components and node header.
+b47-tree-encoder	64505-64508	13009-13012,13216-13219,13608-13611	Dispatch coordinate encoding and decoding by shape family.
+b47-tree-errors	64503-64504	13202-13203	Adapt geometry and malformed binary errors.
+b47-tree-kind	64531	13244	Decode node type from header.
+b47-tree-measure	64520	13227	Component byte size.
+b47-tree-metadata	64536-64543	13205-13212,13250-13257	Expose count, bounds, centroid and highest dimension.
+b47-tree-node	64513	13228	Node bounds and centroid contributions.
+b47-tree-open	64532-64533	13202-13203,13236,13239,13249	Construct from tessellation or bytes and decode comparator metadata.
+b47-tree-read	64525-64527,64530	13241,13243,22685,22691	Read fixed byte, variable integers and skip subtree data.
+b47-tree-root	64544-64545	13215,13260	Query relation and root bounding box checks.
+b47-tree-select	64514-64517	13226,23709-23710	Median partition via axis keys, index swaps and pivot comparisons.
+b47-tree-walk	64546	13245-13246,13261	Recursive subtree pruning and traversal.
+b47-tree-width	64509-64510	13266-13267	Compute variable-width integer sizes.
+b47-tree-write	64524	13213,13229-13232,13235	Serialize preamble, root, subtree lengths and descendant bounds.
+b47-triangle-access	64438-64443	12568,12570,12572,12574	Inherited field name, bytes, type and token stream access.
+b47-triangle-field	64435-64437	13281-13283	Construct from coordinates or tessellation and update packed value.
+b47-triangle-kind	64429-64431	13231,13249,13291	Explicit Java enum ordinal conversion and name rendering.
+b47-triangle-value	64432-64434	13287-13288,13290-13291	Populate decoded vertices, equality and display.
+b47-xy-center	64484-64486	13603-13606	Compute and expose Cartesian centroid and bounds.
+b47-xy-dv-access	73814-73816	13381,13390-13391	Cartesian field, relation and leaf visitation.
+b47-xy-dv-query	73813	12286,13618-13619	Construct Cartesian binary shape component.
+b47-xy-dv-score	73817	12289,13620	Cartesian binary shape scoring adapter.
+b47-xy-encode	64474-64475	13587-13590	Encode Cartesian coordinates and lines.
+b47-xy-from-fields	64472	12973,13592	Cartesian field array conversion mirrors lat/lon overload.
+b47-xy-import	64470-64471	13591-13592,13612-13613	Cartesian value field from bytes or triangles.
+b47-xy-inner	64487	13204	Expose composed Cartesian base shape values.
+b47-xy-polygon	64462-64463	13583,13585	Cartesian polygon indexing and optional validation.
+b47-xy-polygon-dv	64466-64467	13584,13586	Cartesian polygon doc values and optional validation.
+b47-xy-scorer	73774-73775	13381,13387-13388	Cartesian query visitation and leaf scoring.
+b47-xy-simple	64464-64465	13587,13589	Cartesian line and point indexing.
+b47-xy-simple-dv	64468-64469	13588,13590	Cartesian line and point doc values.
+b47-xy-value-init	64482-64483	13601-13602	Cartesian values from bytes or decoded tessellation.
+b47-xy-values	64473	13600	Construct Cartesian values from bytes.
+b47-xy-visitor	73773	13622-13624,13629	Cartesian component and visitor selection.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -990,6 +1180,86 @@ c46-vector-chain	58919-58922	27050-27053	Vector arithmetic and operator chains.
 c46-vector-compile	58923		Build optional register program.
 c46-vector-conv	58915-58918	27036-27049	Vector type conversion and typed lowering, scalar visitors as context.
 c46-vector-run	58932-58933	26971	Scratch pool sizing and register execution vs scalar evaluate.
+c47-bits	73612-73617,73620	12923-12927,12930-12934,13398-13400	Shared bitset operations and emission.
+c47-bounds	73618-73619		Segment-bound errors after traversal.
+c47-cell	73664-73666	13139-13140,13150	Cell ordering and priority queue.
+c47-circle	73698-73701	12912,12914,12919-12920	Circle predicate and cell relation.
+c47-circle-score	73714-73716	12913,12916-12918,12941-12942	Identity and scoring selection.
+c47-collect	73870-73875	21697-21700,21708,21713,21719-21721	Standalone distance collector, hit counts and finalization.
+c47-column	73902-73904	12866,12869,13539,13542,37797,37808	Buffered value retrieval.
+c47-combine	73621-73625	12852,12858,12982,13599	Constant score Boolean union or intersection and clause equivalence.
+c47-dv-box	73538-73539	12807,12814	Encoded bounds and dateline matching.
+c47-dv-box-score	73540-73542	12809,12811-12813	Box identity and scoring.
+c47-dv-geometry	73543-73545	12826-12827,12834-12845	Geometry validation and relation quantification.
+c47-dv-geometry-score	73546-73548	12828,12830-12832	Identity and relation scoring.
+c47-dv-scan	73536-73537	12813-12814,12832,13530-13531	Iterate maxDoc vs values-backed two phase.
+c47-dv-tests	73553-73554		Dateline and relation fixtures.
+c47-dv-xy	73549-73552	13524,13526,13528-13531	XY geometry via shared scan.
+c47-errors	73604-73605,73629		Shared error adapters.
+c47-extra-collector	73912-73916		OpenSearch comparator integration outside upstream scope.
+c47-extra-distance	73909-73911		OpenSearch planar and multi-value reductions outside upstream scope.
+c47-feature	73521-73523	12874,12883-12884,12894-12895	Select nearest encoded distance.
+c47-feature-leaf	73531-73533	12875,12880,12891-12893,12896-12907	Competition and values scoring, initial maxDoc probe loop.
+c47-feature-score	73524-73525	12898-12900	Pivot score and competitive distance.
+c47-feature-tests	73534-73535		Feature and dateline fixtures.
+c47-feature-walk	73526-73530	12907-12911	Candidate collection and pruning.
+c47-fields	73833,73865	12819,13517,37767	Validate sorted numeric field.
+c47-forward	73702-73707	12921-12928	Forward circle visitor with bulk adapters.
+c47-geo-bottom	73849-73852	37793,37795	Decode XYZ and prune by bounds.
+c47-geo-field	73884-73889	21708,37790,37819-37820,37822,37825	3D field and comparator with search wrapper.
+c47-geo-key	73853-73856	37767,37797-37798,37800	Minimum arc and radius conversion.
+c47-heap	73866-73869	21699-21700,21717-21718	Competitive ordering and queue bottom.
+c47-interface	73826-73831	12864,12867-12870,12872,13537,13540-13543,13545	Distance comparator contract.
+c47-inverse	73708-73713	12929-12935	Inverse circle visitor clears documents.
+c47-lat-bottom	73836-73837	12864,12867	Competitive rectangle and pruning.
+c47-lat-box	73630	12849-12850,12852-12853	Latitude edge and dateline ranges.
+c47-lat-feature	73634	12859	Distance feature factory.
+c47-lat-field	73876-73879	12955-12956,12958,21708	LatLon field, missing policy and comparator factory.
+c47-lat-geometry	73631-73633	12855-12858	Distance, polygon and general geometry.
+c47-lat-key	73834-73835,73838-73840	12819,12861,12869-12870,12872-12873	Minimum haversine key and meters.
+c47-lat-point	73734-73735	12944-12946,12952	Geometry constraints and formatting.
+c47-lat-relation	73736-73738	12947-12951	Point cell, intersection and containment.
+c47-lat-score	73739-73741	12953,13381,13387-13388,13393-13394	Identity and spatial dispatch.
+c47-lat-slow	73636-73639	12822-12825	Slow box, circle, polygon and geometry.
+c47-lat-sort	73635	12821	LatLon sort factory.
+c47-leaf	73905-73908	12864,12867-12868,13537,13540-13541,37793,37795-37796,37804,37806-37807	Encode keys and prune against bottom.
+c47-missing	73897	12958,13578,37815,37822	Positive infinity policy.
+c47-nearest-bound	73674	13151-13152	Approximate cell distance.
+c47-nearest-hit	73667-73669	13142-13143	Worst hit and tie ordering.
+c47-nearest-search	73675-73676	13150	Segment setup and best-first traversal.
+c47-nearest-tests	73677-73681		Queue and bounds fixtures.
+c47-nearest-visit	73670-73673	13144-13148	Dynamic bounds and visitor.
+c47-order	73832,73841	12863,12872,13536,13545	Double order and minima.
+c47-outside-bottom	73857-73859	37804,37806,37811	Outside distance comparison.
+c47-outside-field	73890-73895	21708,37801,37812-37813,37815,37818	Outside field and comparator with search wrapper.
+c47-outside-key	73860-73863	37767,37808-37809,37811	Outside key and radius conversion.
+c47-point-code	73691-73692	12919-12920	Packed point coordinate halves.
+c47-point-fields	73693-73696	12851,12916,13549,13565	Field and points reader checks.
+c47-relation	73717-73723	13374-13380	Spatial inner and leaf predicate dispatch.
+c47-relation-text	73606	12952	Relation rendering.
+c47-s3d-errors	73864,73896		Spatial error conversion.
+c47-shape-box	73649-73651	12974-12975	Indexed and doc value bounding box including dateline.
+c47-shape-geometry	73652-73656	12976-12980,12982	Typed LatLon shapes and multi-geometry containment.
+c47-source	73898-73899	12869,12956,13542,13576,37797,37808,37813,37820	Common comparator and leaf setup.
+c47-spatial-score	73733	13383-13388,13396-13402,13449	Choose sparse or dense scoring.
+c47-split-must	73626-73628	12974	Dateline conjunction accumulates per-clause boost.
+c47-top	73900-73901	12863,12871,13536,13544,37799,37810	Search-after unit handling.
+c47-transpose	73697	13395	Invert inside and outside.
+c47-values	73607-73611	12813,12832,12866,12884,12890,13530	Numeric and sorted numeric access and costs.
+c47-walk	73724-73726	13402,13405-13406,13413-13414,13420-13421,13427-13428,13434-13435,13441-13442,13448-13449,13453	Unified walk modes and cell tests.
+c47-walk-docs	73727-73728,73731-73732	13408-13410,13415-13417,13422-13424,13429-13431,13436-13438,13443-13445,13450	Bulk and individual doc visits.
+c47-walk-values	73729-73730	13411-13412,13418-13419,13425-13426,13432-13433,13439-13440,13446-13447,13451-13452	Packed predicates and equal-value runs.
+c47-xy-bottom	73844-73845	13537,13540	Competitive XY bounds.
+c47-xy-field	73880-73883	13575-13576,13578,21708	XY field, missing policy and comparator factory.
+c47-xy-geometry	73640-73643	13550-13553	XY point selection.
+c47-xy-key	73842-73843,73846-73848	13517,13534,13542-13543,13545	Cartesian minimum distance.
+c47-xy-point	73742-73743	13554,13559-13563	Build geometry and decode point.
+c47-xy-score	73750-73752	13555,13564-13567,13572-13573	Identity and intersection scoring.
+c47-xy-shape-box	73657-73658	13593-13594	Indexed and doc value XY shape boxes.
+c47-xy-shape-geometry	73659-73663	13595-13599	Typed XY shapes and multi-geometry containment.
+c47-xy-slow	73645-73648	13520-13523	Slow XY geometry.
+c47-xy-sort	73644	13519	XY distance sort factory.
+c47-xy-walk	73744-73749	13556-13563	Point cells and bulk visits.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -1487,6 +1757,93 @@ d46-64601	64601-64603,64606	12802-12805	Float constructors and vector borrowing.
 d46-64604	64604-64605,64607,64611-64612,64614	12568,12572,12574	Non-tokenized field trait dispatch.
 d46-64608	64608-64610,64613	12794-12797	Byte constructors and vector borrowing.
 d46-64615	64615-64616		Vector type and validation fixtures.
+d47-64378	64378-64380	13164-13173	Per-axis packed comparisons across four range relations.
+d47-64381	64381-64382	13174-13177	Aggregate cell relation and exact packed match.
+d47-64383	64383-64384	12412,12414,12662,12664,12748,12750,13108,13110	Doubled point dimensions and argument constraints.
+d47-64385	64385-64386	12418-12419,12668-12669,12754-12755,13114-13115	Resolve and bound logical dimension.
+d47-64387	64387	12752,13112	Integral inputs skip floating NaN checks.
+d47-64388	64388-64391	12319	Binary DV range wrapper shape and packed value.
+d47-64392	64392-64395,64400-64404	12568,12570,12572,12574,12586	Field trait for binary ranges and InetAddressRange.
+d47-64396	64396-64399	12708-12711	Address range construction, mutation and encoding.
+d47-64405	64405-64409		Numeric, relation and address fixtures.
+d47-73386	73386-73389	19578-19580,19584,21870	Saturation, window choice, leapfrog and default path.
+d47-73390	73390-73393	19580-19584,21872-21876	Candidate admission, run boundaries, live docs and collection.
+d47-73394	73394-73397	14671-14677,14682,19796	Block skipping, bounds and cursor.
+d47-73398	73398-73400	19801,19804	Full match run and block end.
+d47-73401	73401-73404	13038,13047-13049,13060,13062	Pivot validation, distance overflow, closest value and scalar scoring.
+d47-73405	73405	13061	Competitive distance inversion.
+d47-73406	73406-73410	13070-13075	Competitive point visitor and hit buffer.
+d47-73411	73411-73417	23492-23495,23497-23504	Mirror builder growth and density for cost.
+d47-73418	73418	13076	Adapt skip interval.
+d47-73419	73419-73421	13042,13044,13055-13059,13063-13069	Leaf movement, min score and point filtering.
+d47-73422	73422-73423		Distance scoring and builder cost fixtures.
+d47-73424	73424-73425	14575	Column error conversion and type guard.
+d47-73426	73426-73428	14572,14574,14579	Numeric cardinality, singleton and values.
+d47-73429	73429-73431	14575-14576,14579	Resolve sorted numeric or numeric reader.
+d47-73432	73432	14671-14680	Open leaf skip metadata.
+d47-73433	73433	13319,13358	Dense first sort field eligibility and direction.
+d47-73434	73434-73436	13304,13307,13309	Numeric range construction, term access and rewrite.
+d47-73437	73437	13310,13312,13315-13318	Leaf dispatch, bounds and sorted shortcut.
+d47-73438	73438-73440	19785-19786,19806,19808	Single and multi numeric match source.
+d47-73441	73441	19787-19788,19810,19812	Single and multi ordinal match source.
+d47-73442	73442-73443	19795-19805,19807,19809,19811,19813	Decode and scan candidate blocks.
+d47-73444	73444	13318,13354	Advance until boundary predicate.
+d47-73445	73445-73448	12342-12344	Long set construction, probe, add and lookup.
+d47-73449	73449-73450	12345,12349	Set cardinality and iteration.
+d47-73451	73451-73453	13320,13323,13326	Sorted numeric set canonicalization and rewrite.
+d47-73454	73454	13327,13329-13333	Set membership over scalar or multi-valued docs.
+d47-73455	73455-73458	14571,14578,14580,17604	Term dictionary and ordinal columns.
+d47-73459	73459	17603	Seek lower and upper ordinal.
+d47-73460	73460-73464	13340,13343,13345,13356-13357	Sorted set range bounds and rewrite.
+d47-73465	73465	13346-13349,13351-13354	Ordinal scan and primary sort shortcut.
+d47-73466	73466	13339,21586-21587	Canonical terms for doc values set.
+d47-73467	73467-73468	19790-19794	Contiguous interval or sparse membership.
+d47-73469	73469		Contiguous ordinal fixture.
+d47-73470	73470-73472	19821,19827-19828,19840-19842	Term set rewrite and ordinal matching.
+d47-73473	73473-73476	13359-13367	Sorted skipper candidate bounds, refinement and cost.
+d47-73477	73477-73480	13160-13163	Contiguous doc ID interval scoring.
+d47-73481	73481-73482	12786-12787,21616-21619	Materialize postings and constant score one keyword.
+d47-73483	73483-73484	12788,21587,21600-21603	Keyword set simplification and postings union.
+d47-73485	73485-73488	12786-12790	Keyword term limits, exact and set queries, sort factory.
+d47-73489	73489-73491	12464,12469-12470,12482-12483,12493-12494,12503-12504	Feature decode and four score functions.
+d47-73492	73492-73494	12517,12521,12524-12525	Feature term selection and posting retrieval.
+d47-73495	73495-73497	12488,12514,12518	Estimate pivot and rewrite saturation.
+d47-73498	73498-73500	12521,12524-12527	Similarity term binding and leaf score.
+d47-73501	73501-73502	12530,12532	Sort field and unsupported missing value.
+d47-73503	73503-73504	12531,12536-12545	Compare EX195 and EX196 materialization with feature comparator.
+d47-73505	73505-73507	12443,12445-12446,12451	Bind double values without scores.
+d47-73508	73508-73510	12452-12453,12538	Exact advance, decode and missing default.
+d47-73511	73511-73518	12508-12513	Weight checks and feature query factories.
+d47-73519	73519-73520	12515-12516	Sort and double source factories.
+d47-73929	73929-73931,73945,73947	21087,21089	Dynamic type, downcast and identity equality.
+d47-73932	73932-73933	20234,20238	Candidate verifier vs random access branch.
+d47-73934	73934-73937	21085-21086	Field, term and rewrite hooks.
+d47-73938	73938-73944,73946	20283,21084,21863-21865	Leaf scorer contract, filter and live docs.
+d47-73948	73948	20284-20285	Iterative rewrite driver.
+d47-73949	73949	20272,20283	Top docs threshold and leaf traversal.
+d47-73950	73950-73951	20273,20283	Unbounded hit vector with doc base.
+d47-73952	73952-73959	19352,19355-19356,19358-19359,19361	Boost construction, equality, rewrite and propagation.
+d47-73960	73960-73961	20637,20639,20644	Match none identity and empty scorer.
+d47-73962	73962	20626,20628	Match all leaf traversal.
+d47-73963	73963	20046,20053-20054	Field existence route.
+d47-73964	73964-73966	15120-15121,20283	Segment reader, field lookup and live mask.
+d47-73967	73967-73969	21027,21046-21047,21070	Point metadata checks and leaf collection.
+d47-73970	73970-73972	21028-21029,21046-21047,21062-21063	Point range delegation and equality.
+d47-73973	73973-73974	20988-20994	Point set delegation.
+d47-73975	73975-73977	20225,20232,20237-20240	Index or DV requires both field structures then selects points.
+d47-73978	73978	21027	Numeric query dimension guard.
+d47-73979	73979-73982	12303-12305,12307-12308	Binary exact, packed bound and set factories.
+d47-73983	73983-73986	12701-12703,12705-12706	IP exact, prefix, range and set factories.
+d47-73987	73987	12389-12390,12639-12640,12727-12728,13085-13086	Numeric selector sort construction.
+d47-73988	73988	19352,19358	Wrap nonunit boost.
+d47-73989	73989-73990	13178-13179	Range query dimension and width checks.
+d47-73991	73991-73993	13183,13185-13190	Range visitor cell pruning and packed point admission.
+d47-73994	73994-73995	13180-13182,13191-13195	Leaf query dispatch and traversal vs scorer suppliers.
+d47-73996	73996	13200-13201	Range display.
+d47-73997	73997-73998	12310,12317-12318	Binary column packed value access.
+d47-73999	73999-74001	12320,12323,12325-12329	Binary range DV scan vs two-phase match.
+d47-74002	74002	12435,12685,12771,13131	Numeric slow query bounds helper. Macro factories at range_queries:304.
+d47-74003	74003-74007	12712-12716	Inet address relation factory and four modes.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
