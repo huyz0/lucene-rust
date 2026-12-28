@@ -5054,7 +5054,11 @@ fn claiming_si(is_compound_file: bool, files: Vec<String>) -> SegmentInfo {
         diagnostics: vec![],
         files,
         attributes: vec![],
-        index_sort: sort_asc(),
+        index_sort: Some(vec![segment_info::IndexSortField::long(
+            "everything",
+            false,
+            Some(i64::MAX),
+        )]),
     }
 }
 
@@ -6189,33 +6193,35 @@ fn a_field_declaring_a_skip_index_with_no_dvs_file_is_caught() {
     std::fs::remove_dir_all(&dst).ok();
 }
 
-/// A `.si` that declares an index sort over a field its own `.fnm` does
-/// not have. `check_index_sort`'s error arm reports it as a single failed
-/// `sort.docs_in_index_sort_order` rather than panicking on the missing
-/// field or -- worse -- skipping the sort check for a segment that
-/// claims to be sorted. It had never run.
+/// A sort field no document of the segment has is not in its `.fnm`: every
+/// document is missing it, as in `CheckIndex.testSort` over
+/// `DocValues.getNumeric`'s empty view, so any order satisfies the sort. The
+/// fields after it still have to hold.
 #[test]
-fn an_index_sort_naming_a_field_the_fnm_lacks_is_caught() {
-    let dst = tempdir();
-    let commit = write_sorted_dv_fixture(&dst, &[1, 2, 3], sort_asc(), false, 0);
-    let si_path = dst.join("_0.si");
-    let si_bytes = std::fs::read(&si_path).unwrap();
-    let mut si = segment_info::parse(&si_bytes, &commit.segment_id).unwrap();
-    for sf in si.index_sort.iter_mut().flatten() {
-        sf.field = "no-such-field".to_string();
-    }
-    std::fs::write(&si_path, segment_info::write(&si, "")).unwrap();
+fn an_index_sort_on_a_field_no_document_has_is_all_missing() {
+    for (values, passes) in [(&[1i64, 2, 3][..], true), (&[3, 1, 2], false)] {
+        let dst = tempdir();
+        let commit = write_sorted_dv_fixture(&dst, values, sort_asc(), false, 0);
+        let si_path = dst.join("_0.si");
+        let si_bytes = std::fs::read(&si_path).unwrap();
+        let mut si = segment_info::parse(&si_bytes, &commit.segment_id).unwrap();
+        let sort = si.index_sort.as_mut().unwrap();
+        sort.insert(
+            0,
+            segment_info::IndexSortField::long("no-such-field", false, None),
+        );
+        std::fs::write(&si_path, segment_info::write(&si, "")).unwrap();
 
-    let dir = FsDirectory::open(&dst);
-    let result = check_segment(&dir, &commit);
-    let check = result
-        .checks
-        .iter()
-        .find(|c| c.name == "sort.docs_in_index_sort_order")
-        .expect("the sort check must run");
-    assert!(!check.passed(), "{check:?}");
-    assert!(check.message.contains("no-such-field"), "{check:?}");
-    std::fs::remove_dir_all(&dst).ok();
+        let dir = FsDirectory::open(&dst);
+        let result = check_segment(&dir, &commit);
+        let check = result
+            .checks
+            .iter()
+            .find(|c| c.name == "sort.docs_in_index_sort_order")
+            .expect("the sort check must run");
+        assert_eq!(check.passed(), passes, "{values:?}: {check:?}");
+        std::fs::remove_dir_all(&dst).ok();
+    }
 }
 
 /// The soft-deletes count check's error arm: a segment whose `.fnm`
@@ -6671,14 +6677,10 @@ fn a_prerequisite_failure_names_every_family_it_takes_down() {
 }
 
 /// A segment that **declares an index sort** but carries no doc-values
-/// files: the one skip case where `all_passed()` must still return `false`.
-///
-/// `fnm.doc_values_vs_files` does not cover it -- a sort field that is
-/// not in `.fnm` at all leaves no field claiming doc values, so that
-/// check passes too. Without a dedicated check the segment's declared sort order
-/// (which every merge, every early-terminating query and Lucene's own
-/// `testSort` trust) would be verified by nothing whatsoever yet reported
-/// as entirely healthy.
+/// files. With the sort field in `.fnm`, its order was verified by nothing,
+/// and the check says so: `all_passed()` must be `false`. With the field
+/// absent from `.fnm`, no document has a value and there is nothing to
+/// verify.
 #[test]
 fn a_declared_index_sort_with_no_doc_values_is_reported_as_unverified() {
     let dst = tempdir();
@@ -6694,45 +6696,30 @@ fn a_declared_index_sort_with_no_doc_values_is_reported_as_unverified() {
         .iter()
         .any(|c| c.name == "sort.docs_in_index_sort_order" && c.passed()));
 
-    // Now take the doc-values files out of the `.si`'s file list *and*
-    // the field out of `.fnm`, which is what makes `fnm.doc_values_vs_files`
-    // pass and leaves nothing else to notice.
     let si_bytes = std::fs::read(dst.join("_0.si")).unwrap();
     let mut si = segment_info::parse(&si_bytes, &commit.segment_id).unwrap();
     si.files
-        .retain(|f| !f.ends_with(".dvm") && !f.ends_with(".dvd"));
+        .retain(|f| !f.ends_with(".dvm") && !f.ends_with(".dvd") && !f.ends_with(".dvs"));
     std::fs::write(dst.join("_0.si"), segment_info::write(&si, "")).unwrap();
+    let sort_outcome = || {
+        let dir = FsDirectory::open(&dst);
+        let result = check_segment(&dir, &commit);
+        let check = result
+            .checks
+            .iter()
+            .find(|c| c.name == "sort.docs_in_index_sort_order")
+            .expect("the sort check must appear in the result even when it cannot run");
+        (check.outcome, result.all_passed())
+    };
+    assert_eq!(sort_outcome(), (Outcome::Skipped, false));
+
     std::fs::write(
         dst.join("_0.fnm"),
         field_infos::write(&[], &commit.segment_id, ""),
     )
     .unwrap();
+    assert_eq!(sort_outcome(), (Outcome::Passed, true));
 
-    let dir = FsDirectory::open(&dst);
-    let result = check_segment(&dir, &commit);
-    let check = result
-        .checks
-        .iter()
-        .find(|c| c.name == "sort.docs_in_index_sort_order")
-        .expect("the sort check must appear in the result even when it cannot run");
-    assert_eq!(check.outcome, Outcome::Skipped, "{check:?}");
-    assert!(
-        !result.all_passed(),
-        "a segment whose declared sort order was verified by nothing must not report \
-             as healthy: {:?}",
-        result.checks
-    );
-    // Nothing else noticed -- which is exactly why the skip has to exist.
-    assert_eq!(
-        result
-            .checks
-            .iter()
-            .filter(|c| c.outcome == Outcome::Failed)
-            .count(),
-        0,
-        "{:?}",
-        result.failures()
-    );
     std::fs::remove_dir_all(&dst).ok();
 }
 

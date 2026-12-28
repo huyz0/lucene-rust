@@ -11273,8 +11273,9 @@ fn a_concatenating_merge_of_the_same_segments_loses_the_order_silently() {
     }
     assert_eq!(writer.segment_infos().segments.len(), 3);
 
-    // Strip the sort declaration from every source, so `execute_merge`
-    // takes the concatenating path over the very same bytes.
+    // Strip the sort declaration from every source and the writer, so
+    // `execute_merge` takes the concatenating path over the very same bytes.
+    writer.set_index_sort(None).unwrap();
     for sci in &writer.segment_infos().segments.clone() {
         let si_name = format!("{}.si", sci.segment_name);
         let si_bytes = dir.open(&si_name).unwrap().to_vec();
@@ -11849,7 +11850,45 @@ fn a_doc_values_update_on_a_sort_field_is_refused() {
         Error::DocValuesUpdateOnIndexSortField { field, .. } if field == "rank"
     ));
     // A doc-values field that is *not* part of the sort is still fine.
-    writer.update_numeric_doc_value(term, "tie", 7).unwrap();
+    writer
+        .update_numeric_doc_value(term.clone(), "tie", 7)
+        .unwrap();
+    // Clearing the writer's sort leaves the segments written under it
+    // sorted, so their key stays closed.
+    writer.add_document(sortable_doc("a", 1, 0, "x")).unwrap();
+    writer.commit().unwrap();
+    writer.set_index_sort(None).unwrap();
+    let err = writer
+        .update_numeric_doc_value(term, "rank", 7)
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        Error::DocValuesUpdateOnIndexSortField { field, .. } if field == "rank"
+    ));
+}
+
+/// `update_document_with_sources` writes stored fields alone, a segment
+/// that cannot carry the writer's index sort: refused before anything is
+/// written.
+#[test]
+fn a_replacement_outside_the_buffer_is_refused_under_an_index_sort() {
+    let tmp = tempdir("sort-replacement");
+    let dir = FsDirectory::open(&tmp);
+    let mut writer = IndexWriter::open(&dir, sortable_fields(), "Lucene104", version()).unwrap();
+    writer.set_doc_values_field(Some("rank")).unwrap();
+    let sort = [sort_field("rank", false, SortMissingValue::Last)];
+    writer.set_index_sort(Some(&sort)).unwrap();
+    let row = sortable_doc("a", 1, 0, "x");
+    let err = writer
+        .update_document_with_sources(&[], "id", b"a", row.clone())
+        .unwrap_err();
+    assert!(err.to_string().contains("index sort"), "{err}");
+    assert!(writer.segment_infos().segments.is_empty());
+    // The writer goes on as it was: the sort can be set again.
+    writer.set_index_sort(Some(&sort)).unwrap();
+    writer.add_document(row).unwrap();
+    writer.commit().unwrap();
+    writer.set_index_sort(Some(&sort)).unwrap();
 }
 
 /// Two doc-values fields land in one `.dvm`/`.dvd` pair, which is what
@@ -12123,28 +12162,41 @@ fn a_field_length_past_integer_max_value_saturates_instead_of_wrapping() {
 }
 
 #[test]
-fn a_merge_of_segments_that_disagree_about_the_index_sort_is_refused() {
+fn a_merge_of_segments_that_disagree_about_the_index_sort_follows_the_writer() {
+    for sorted_writer in [false, true] {
+        merge_with_a_disagreeing_segment(sorted_writer);
+    }
+}
+
+/// Merges three segments of which the middle one alone declares (or, for a
+/// writer with a sort, alone lacks) the index sort. A writer with a sort
+/// refuses the merge; one without writes an unsorted segment.
+fn merge_with_a_disagreeing_segment(sorted_writer: bool) {
     let tmp = tempdir("sort-merge-disagreement");
     let dir = FsDirectory::open(&tmp);
-    let fields = vec![stored_only_field("id", 0)];
-    let mut writer = IndexWriter::open(&dir, fields, "Lucene104", version()).unwrap();
+    let mut writer = IndexWriter::open(&dir, sortable_fields(), "Lucene104", version()).unwrap();
+    writer.set_doc_values_field(Some("rank")).unwrap();
+    let sort = vec![sort_field("rank", false, SortMissingValue::Last)];
+    if sorted_writer {
+        writer.set_index_sort(Some(&sort)).unwrap();
+    }
     for batch in 0..3 {
-        writer.add_document(doc(&format!("d{batch}"))).unwrap();
+        let id = format!("d{batch}");
+        writer
+            .add_document(sortable_doc(&id, 3 - batch, 0, "x"))
+            .unwrap();
         writer.commit().unwrap();
     }
-    assert_eq!(writer.segment_infos().segments.len(), 3);
-    assert_eq!(writer.segment_stats().unwrap().len(), 3);
 
-    // Declare a sort on the middle segment's `.si` only.
     let sci = writer.segment_infos().segments[1].clone();
     let si_name = format!("{}.si", sci.segment_name);
     let si_bytes = dir.open(&si_name).unwrap().to_vec();
     let mut si = segment_info::parse(&si_bytes, &sci.segment_id).unwrap();
-    si.index_sort = Some(vec![sort_field("rank", false, SortMissingValue::Last)]);
+    si.index_sort = (!sorted_writer).then_some(sort);
     dir.delete_file(&si_name).unwrap();
     write_file(&dir, &si_name, &segment_info::write(&si, "")).unwrap();
 
-    // Still a merge candidate -- the exclusion is gone.
+    // Still a merge candidate.
     let stats = writer.segment_stats().unwrap();
     assert_eq!(stats.len(), 3);
     assert!(stats.iter().any(|s| s.name == sci.segment_name));
@@ -12155,10 +12207,15 @@ fn a_merge_of_segments_that_disagree_about_the_index_sort_is_refused() {
         .iter()
         .map(|s| s.segment_name.clone())
         .collect();
-    assert!(matches!(
-        writer.execute_merge(&names),
-        Err(Error::MergeSortDisagreement { .. })
-    ));
+    let merged = writer.execute_merge(&names);
+    if sorted_writer {
+        assert!(matches!(merged, Err(Error::MergeSortDisagreement { .. })));
+        return;
+    }
+    merged.unwrap();
+    let infos = writer.segment_infos().clone();
+    assert_eq!(infos.segments.len(), 1);
+    assert!(read_index_sort(&dir, &infos.segments[0]).is_none());
 }
 
 /// Two sorted flushes from one writer produce two segments that each

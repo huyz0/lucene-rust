@@ -3714,18 +3714,19 @@ pub(crate) fn check_index_sort(
     let Some(sort_fields) = &si.index_sort else {
         return;
     };
-    if !si.files.iter().any(|f| f.ends_with(".dvm"))
-        || !si.files.iter().any(|f| f.ends_with(".dvd"))
-    {
-        // The sharpest of the skip cases, and the reason this is modelled at
-        // all: a segment that *declares* an index sort but carries no
-        // doc-values files has nothing this check can read, and the sort is
-        // then verified by nothing anywhere. Reporting it keeps `all_passed()` from
-        // calling the segment fine over a `.si` whose
-        // declared order every merge and every early-terminating query will
-        // trust. `fnm.doc_values_vs_files` does not cover it: a sort field
-        // that is not in `.fnm` at all leaves nothing to claim doc values,
-        // so that check passes too.
+    // A sort field no document of the segment has is not in `.fnm`: every
+    // document is missing it (`DocValues.getNumeric`'s empty view), which
+    // needs no column to verify.
+    let sorted_on =
+        |sf: &segment_info::IndexSortField| field_infos.fields.iter().find(|f| f.name == sf.field);
+    let needs_columns = si.has_blocks || sort_fields.iter().any(|sf| sorted_on(sf).is_some());
+    let has = |ext: &str| si.files.iter().any(|f| f.ends_with(ext));
+    if needs_columns && !(has(".dvm") && has(".dvd")) {
+        // A segment that declares an index sort on a field it has, but
+        // carries no doc-values files, has nothing this check can read.
+        // Reporting it keeps `all_passed()` from calling the segment fine
+        // over a `.si` whose declared order every merge and every
+        // early-terminating query will trust.
         checks.push(Check::skipped(
             "sort.docs_in_index_sort_order",
             "the segment's doc-values files, which the sort keys live in,",
@@ -3739,11 +3740,9 @@ pub(crate) fn check_index_sort(
         let mut per_field: Vec<(Vec<Option<i64>>, segment_info::SortKeyComparator)> =
             Vec::with_capacity(sort_fields.len());
         for sf in sort_fields {
-            let fi = field_infos
-                .fields
-                .iter()
-                .find(|f| f.name == sf.field)
-                .ok_or_else(|| format!("sort field {:?} is not in .fnm", sf.field))?;
+            let Some(fi) = sorted_on(sf) else {
+                continue;
+            };
             let cmp = segment_info::SortKeyComparator::new(sf);
             let (meta, dvd) = cached_base_column(&mut columns, dir, commit, si, field_infos, fi)
                 .map_err(|e| format!("sort field {:?}: {e}", sf.field))?;

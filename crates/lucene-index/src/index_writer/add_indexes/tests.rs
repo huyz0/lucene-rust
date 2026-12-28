@@ -505,6 +505,121 @@ fn a_failed_remapping_merge_adds_nothing() {
     assert_clean(&dir);
 }
 
+/// Every segment's declared index sort.
+fn sorts(dir: &FsDirectory) -> Vec<Option<Vec<IndexSortField>>> {
+    segment_infos::read_latest(dir)
+        .unwrap()
+        .segments
+        .iter()
+        .map(|sci| {
+            let si = dir.open(&format!("{}.si", sci.segment_name)).unwrap();
+            segment_info::parse(&si, &sci.segment_id)
+                .unwrap()
+                .index_sort
+        })
+        .collect()
+}
+
+/// `addIndexes(CodecReader...)` writes the writer's own sort, none here,
+/// even when every source shares one: this writer lets `rank` be updated, so
+/// a segment claiming to be in its order would stop being so.
+#[test]
+fn a_merged_import_into_an_unsorted_writer_is_unsorted() {
+    let src_tmp = TempDir::new("add-unsorted-src");
+    let src = source(&src_tmp);
+    assert!(sorts(&src).iter().all(Option::is_some));
+    let tmp = TempDir::new("add-unsorted-dst");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir, DocValuesType::Numeric);
+    w.add_indexes_merged(&[&src]).unwrap();
+    w.commit().unwrap();
+    assert_eq!(sorts(&dir), [None]);
+    w.update_numeric_doc_value(Term::new("id", "s2"), "rank", 9)
+        .unwrap();
+    w.commit().unwrap();
+    assert_eq!(committed_ids(&dir), ["s0", "s2", "s3", "s4"]);
+    assert_clean(&dir);
+}
+
+/// A merge writes the writer's own sort (`mergeInit`'s
+/// `config.getIndexSort()`): segments sorted by a writer before this one, or
+/// copied from sorted indexes, merge unsorted when it has none, so an update
+/// of their key cannot leave a segment out of the order it declares.
+#[test]
+fn an_unsorted_writer_merges_sorted_segments_unsorted() {
+    for copied in [false, true] {
+        let tmp = TempDir::new("merge-unsorted");
+        let dir = FsDirectory::open(&tmp);
+        {
+            let mut w = writer(&dir, DocValuesType::Numeric);
+            w.set_merge_policy(None);
+            w.set_index_sort(Some(&[IndexSortField::long("rank", false, None)]))
+                .unwrap();
+            w.add_document(doc("a", 1)).unwrap();
+            w.add_document(doc("b", 2)).unwrap();
+            w.commit().unwrap();
+            w.add_document(doc("c", 3)).unwrap();
+            w.commit().unwrap();
+        }
+        let copy_tmp = TempDir::new("merge-unsorted-copy");
+        let copy = FsDirectory::open(&copy_tmp);
+        let dir = if copied { &copy } else { &dir };
+        let mut w = writer(dir, DocValuesType::Numeric);
+        w.set_merge_policy(None);
+        if copied {
+            w.add_indexes(&[&FsDirectory::open(&tmp)]).unwrap();
+            w.commit().unwrap();
+        }
+        assert!(sorts(dir).iter().all(Option::is_some));
+        w.update_numeric_doc_value(Term::new("id", "a"), "rank", 9)
+            .unwrap();
+        w.commit().unwrap();
+        w.force_merge(1).unwrap();
+        w.commit().unwrap();
+        assert_eq!(sorts(dir), [None], "copied: {copied}");
+        assert_eq!(committed_ids(dir), ["a", "b", "c"]);
+        assert_clean(dir);
+    }
+}
+
+/// Sources sorted by the writer's sort and by it and a further key are both
+/// in the writer's order (`isCongruentSort`): they import and merge.
+#[test]
+fn sources_sorted_by_more_than_the_writers_sort_merge() {
+    let by_rank = IndexSortField::long("rank", false, None);
+    let mut sources = Vec::new();
+    for (name, sort, docs) in [
+        ("add-prefix-a", vec![by_rank.clone()], [("a", 1), ("c", 3)]),
+        (
+            "add-prefix-b",
+            vec![by_rank.clone(), IndexSortField::long("rank", true, None)],
+            [("b", 2), ("d", 4)],
+        ),
+    ] {
+        let tmp = TempDir::new(name);
+        let dir = FsDirectory::open(&tmp);
+        let mut w = writer(&dir, DocValuesType::Numeric);
+        w.set_index_sort(Some(&sort)).unwrap();
+        for (id, rank) in docs {
+            w.add_document(doc(id, rank)).unwrap();
+        }
+        w.commit().unwrap();
+        drop(w);
+        sources.push((dir, tmp));
+    }
+    let tmp = TempDir::new("add-prefix-dst");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir, DocValuesType::Numeric);
+    w.set_index_sort(Some(std::slice::from_ref(&by_rank)))
+        .unwrap();
+    w.add_indexes_merged(&[&sources[0].0, &sources[1].0])
+        .unwrap();
+    w.commit().unwrap();
+    assert_eq!(sorts(&dir), [Some(vec![by_rank])]);
+    assert_eq!(committed_ids(&dir), ["a", "b", "c", "d"]);
+    assert_clean(&dir);
+}
+
 /// A remap of an index-sort field is refused: the merge would order the
 /// documents by the values before the remap rewrote them.
 #[test]

@@ -135,72 +135,80 @@ fn combined_score_mode<'a>(modes: impl Iterator<Item = ScoreMode> + 'a) -> Optio
     mode
 }
 
-impl ScoringCollector for MultiCollector<'_> {
-    #[inline]
-    fn collect(&mut self, doc_id: i32, score: f32) {
-        for c in &mut self.collectors {
-            c.collect(doc_id, score);
+/// `MultiCollector`'s calls on its collectors, for a type with a
+/// `collectors` list and its own `score_mode`.
+macro_rules! forward_to_collectors {
+    () => {
+        #[inline]
+        fn collect(&mut self, doc_id: i32, score: f32) {
+            for c in &mut self.collectors {
+                c.collect(doc_id, score);
+            }
         }
-    }
+
+        #[inline]
+        fn collect_range(&mut self, min: i32, max: i32, score: f32) {
+            for c in &mut self.collectors {
+                c.collect_range(min, max, score);
+            }
+        }
+
+        // A lone collector is Java's unwrapped one: its batch paths stay live.
+        fn collect_many(&mut self, docs: &[i32], scores: &[f32], doc_base: i32) -> usize {
+            match self.collectors.as_mut_slice() {
+                [c] => c.collect_many(docs, scores, doc_base),
+                _ => 0,
+            }
+        }
+
+        fn count_losing_hits(&mut self, n: u64, score: f32) -> bool {
+            match self.collectors.as_mut_slice() {
+                [c] => c.count_losing_hits(n, score),
+                _ => false,
+            }
+        }
+
+        fn add_hits(&mut self, n: u64) -> bool {
+            match self.collectors.as_mut_slice() {
+                [c] => c.add_hits(n),
+                _ => false,
+            }
+        }
+
+        /// Only a `TOP_SCORES` multi-collector passes thresholds on
+        /// (`skipNonCompetitiveScores`); otherwise its `FilterScorable` swallows
+        /// them. Then the lowest of the collectors' thresholds, since a document
+        /// any of them still wants must reach it.
+        fn min_competitive_score(&self) -> Option<f32> {
+            if self.collectors.len() == 1 {
+                return self.collectors[0].min_competitive_score();
+            }
+            if self.score_mode() != ScoreMode::TopScores {
+                return None;
+            }
+            let mut min = f32::MAX;
+            for c in &self.collectors {
+                min = min.min(c.min_competitive_score()?);
+            }
+            Some(min)
+        }
+
+        fn constant_score_hits_needed(&self) -> Option<u64> {
+            if self.collectors.len() == 1 {
+                self.collectors[0].constant_score_hits_needed()
+            } else {
+                None
+            }
+        }
+    };
+}
+
+impl ScoringCollector for MultiCollector<'_> {
+    forward_to_collectors!();
 
     #[inline]
     fn score_mode(&self) -> ScoreMode {
         self.mode
-    }
-
-    #[inline]
-    fn collect_range(&mut self, min: i32, max: i32, score: f32) {
-        for c in &mut self.collectors {
-            c.collect_range(min, max, score);
-        }
-    }
-
-    // A lone collector is Java's unwrapped one: its batch paths stay live.
-    fn collect_many(&mut self, docs: &[i32], scores: &[f32], doc_base: i32) -> usize {
-        match self.collectors.as_mut_slice() {
-            [c] => c.collect_many(docs, scores, doc_base),
-            _ => 0,
-        }
-    }
-
-    fn count_losing_hits(&mut self, n: u64, score: f32) -> bool {
-        match self.collectors.as_mut_slice() {
-            [c] => c.count_losing_hits(n, score),
-            _ => false,
-        }
-    }
-
-    fn add_hits(&mut self, n: u64) -> bool {
-        match self.collectors.as_mut_slice() {
-            [c] => c.add_hits(n),
-            _ => false,
-        }
-    }
-
-    /// Only a `TOP_SCORES` multi-collector passes thresholds on
-    /// (`skipNonCompetitiveScores`); otherwise its `FilterScorable` swallows
-    /// them. Then the lowest of the collectors' thresholds, since a document
-    /// any of them still wants must reach it.
-    fn min_competitive_score(&self) -> Option<f32> {
-        if self.collectors.len() == 1 {
-            return self.collectors[0].min_competitive_score();
-        }
-        if self.score_mode() != ScoreMode::TopScores {
-            return None;
-        }
-        let mut min = f32::MAX;
-        for c in &self.collectors {
-            min = min.min(c.min_competitive_score()?);
-        }
-        Some(min)
-    }
-
-    fn constant_score_hits_needed(&self) -> Option<u64> {
-        if self.collectors.len() == 1 {
-            self.collectors[0].constant_score_hits_needed()
-        } else {
-            None
-        }
     }
 }
 
@@ -576,30 +584,11 @@ pub struct ManagedMultiCollector {
 }
 
 impl ScoringCollector for ManagedMultiCollector {
-    #[inline]
-    fn collect(&mut self, doc_id: i32, score: f32) {
-        for c in &mut self.collectors {
-            c.collect(doc_id, score);
-        }
-    }
+    forward_to_collectors!();
 
     fn score_mode(&self) -> ScoreMode {
         combined_score_mode(self.collectors.iter().map(|c| c.score_mode()))
             .unwrap_or(ScoreMode::Complete)
-    }
-
-    fn min_competitive_score(&self) -> Option<f32> {
-        if self.collectors.len() == 1 {
-            return self.collectors[0].min_competitive_score();
-        }
-        if self.score_mode() != ScoreMode::TopScores {
-            return None;
-        }
-        let mut min = f32::MAX;
-        for c in &self.collectors {
-            min = min.min(c.min_competitive_score()?);
-        }
-        Some(min)
     }
 }
 

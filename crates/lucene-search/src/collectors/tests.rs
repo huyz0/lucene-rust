@@ -332,3 +332,50 @@ fn managed_collectors_prune_only_once_both_queues_have_a_threshold() {
     assert!(second.min_competitive_score().is_some());
     assert_eq!(both.min_competitive_score(), second.min_competitive_score());
 }
+
+/// Counts the calls its hits come in.
+#[derive(Default)]
+struct RangeCounter {
+    ranges: usize,
+    docs: i32,
+}
+
+impl ScoringCollector for RangeCounter {
+    fn collect(&mut self, _doc_id: i32, _score: f32) {
+        self.docs += 1;
+    }
+    fn collect_range(&mut self, min: i32, max: i32, _score: f32) {
+        self.ranges += 1;
+        self.docs += max - min;
+    }
+    fn score_mode(&self) -> ScoreMode {
+        ScoreMode::CompleteNoScores
+    }
+}
+
+struct CountRanges;
+
+impl CollectorManager for CountRanges {
+    type Collector = RangeCounter;
+    type Output = (usize, i32);
+    fn new_collector(&self) -> Result<RangeCounter> {
+        Ok(RangeCounter::default())
+    }
+    fn reduce(&self, collectors: Vec<RangeCounter>) -> Result<(usize, i32)> {
+        Ok((
+            collectors.iter().map(|c| c.ranges).sum(),
+            collectors.iter().map(|c| c.docs).sum(),
+        ))
+    }
+}
+
+#[test]
+fn managed_collectors_receive_each_range_once() {
+    let manager = MultiCollectorManager::new(vec![&CountRanges, &CountRanges]).unwrap();
+    let mut both = manager.new_collector().unwrap();
+    both.collect_range(0, 1000, 1.0);
+    both.collect(1000, 1.0);
+    for out in manager.reduce(vec![both]).unwrap() {
+        assert_eq!(out.downcast_ref::<(usize, i32)>(), Some(&(1, 1001)));
+    }
+}

@@ -350,3 +350,50 @@ fn a_searcher_manager_from_a_writer_refreshes_near_real_time() {
     assert_eq!(manager.acquire().unwrap().num_docs(), 3);
     manager.close().unwrap();
 }
+
+/// Java's refresh lock is a `ReentrantLock`: a listener may refresh from
+/// inside a refresh, blocking or not.
+#[test]
+fn a_listener_refreshes_from_inside_a_refresh() {
+    struct Again {
+        manager: std::sync::Weak<ReferenceManager<i64>>,
+        entered: AtomicUsize,
+        refreshed: AtomicUsize,
+    }
+    impl RefreshListener for Again {
+        fn before_refresh(&self) -> Result<()> {
+            if self.entered.fetch_add(1, Ordering::SeqCst) == 0 {
+                let manager = self.manager.upgrade().expect("held by the test");
+                manager.maybe_refresh_blocking()?;
+                assert!(manager.maybe_refresh()?, "this thread holds the lock");
+                self.refreshed.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(())
+        }
+        fn after_refresh(&self, _did_refresh: bool) -> Result<()> {
+            Ok(())
+        }
+    }
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let c = counter();
+        let m = Arc::new(ReferenceManager::new(
+            Arc::new(0i64),
+            Box::new(Arc::clone(&c)),
+        ));
+        let again = Arc::new(Again {
+            manager: Arc::downgrade(&m),
+            entered: AtomicUsize::new(0),
+            refreshed: AtomicUsize::new(0),
+        });
+        m.add_listener(again.clone());
+        m.maybe_refresh_blocking().unwrap();
+        // The lock is free again for the next refresh.
+        c.change.store(true, Ordering::SeqCst);
+        assert!(m.maybe_refresh().unwrap());
+        assert_eq!(*m.acquire().unwrap(), 1);
+        done.send(again.refreshed.load(Ordering::SeqCst)).unwrap();
+    });
+    let refreshed = finished.recv_timeout(std::time::Duration::from_secs(20));
+    assert_eq!(refreshed, Ok(1), "the nested refresh returned");
+}

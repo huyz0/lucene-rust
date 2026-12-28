@@ -2097,7 +2097,7 @@ impl<'d> IndexWriter<'d> {
     pub fn add_explicit_documents(&mut self, docs: Vec<ExplicitDocument>) -> Result<super::SeqNo> {
         self.write_pending_try_changes()?;
         self.explicit_documents_check(&docs)?;
-        self.add_explicit_with_delete(None, docs, None)
+        self.add_explicit_with_delete(None, docs, None, Rows::Block)
     }
 
     /// [`Self::add_explicit_documents`] for documents the caller builds
@@ -2116,7 +2116,7 @@ impl<'d> IndexWriter<'d> {
         } else if !self.cfg.explicit {
             return Err(explicit_error("explicit documents are not enabled"));
         }
-        self.add_explicit_with_delete(None, docs, None)
+        self.add_explicit_with_delete(None, docs, None, Rows::Block)
     }
 
     /// `IndexWriter.updateDocuments(term, docs)` for explicit documents.
@@ -2131,6 +2131,7 @@ impl<'d> IndexWriter<'d> {
             Some(super::DeleteNode::Terms(vec![std::sync::Arc::new(term)])),
             docs,
             None,
+            Rows::Block,
         )
     }
 
@@ -2186,6 +2187,7 @@ impl<'d> IndexWriter<'d> {
             Some(super::DeleteNode::DocValuesUpdates(updates)),
             docs,
             None,
+            Rows::Block,
         )
     }
 
@@ -2213,6 +2215,28 @@ impl<'d> IndexWriter<'d> {
         docs: Vec<ExplicitDocument>,
         vectors: Vec<Vec<super::DocumentVector>>,
     ) -> Result<super::SeqNo> {
+        self.add_checked_explicit(delete, docs, vectors, Rows::Block)
+    }
+
+    /// [`Self::add_explicit_documents_with_vectors`] over documents that make
+    /// no block (`updateBatch`): each is its own parent.
+    pub(crate) fn add_independent_documents_with_vectors(
+        &mut self,
+        delete: Option<super::Term>,
+        docs: Vec<ExplicitDocument>,
+        vectors: Vec<Vec<super::DocumentVector>>,
+    ) -> Result<super::SeqNo> {
+        let delete = delete.map(|term| super::DeleteNode::Terms(vec![std::sync::Arc::new(term)]));
+        self.add_checked_explicit(delete, docs, vectors, Rows::Independent)
+    }
+
+    fn add_checked_explicit(
+        &mut self,
+        delete: Option<super::DeleteNode>,
+        docs: Vec<ExplicitDocument>,
+        vectors: Vec<Vec<super::DocumentVector>>,
+        rows: Rows,
+    ) -> Result<super::SeqNo> {
         self.write_pending_try_changes()?;
         // The document API builds these documents itself, from fields it has
         // just registered: they hold by construction what
@@ -2228,7 +2252,7 @@ impl<'d> IndexWriter<'d> {
         for doc_vectors in &vectors {
             self.cfg.validate_explicit_vectors(doc_vectors)?;
         }
-        self.add_explicit_with_delete(delete, docs, Some(vectors))
+        self.add_explicit_with_delete(delete, docs, Some(vectors), rows)
     }
 
     /// [`Self::soft_update_explicit_documents`] for the document API, with
@@ -2262,6 +2286,7 @@ impl<'d> IndexWriter<'d> {
             Some(super::DeleteNode::DocValuesUpdates(updates)),
             docs,
             Some(vectors),
+            Rows::Block,
         )
     }
 
@@ -2270,10 +2295,13 @@ impl<'d> IndexWriter<'d> {
         delete: Option<super::DeleteNode>,
         docs: Vec<ExplicitDocument>,
         vectors: Option<Vec<Vec<super::DocumentVector>>>,
+        rows: Rows,
     ) -> Result<super::SeqNo> {
         // `DocumentsWriterPerThread.updateDocuments`: a block in a sorted
         // index needs a parent field to keep it together.
-        self.cfg.check_block(docs.len())?;
+        if rows == Rows::Block {
+            self.cfg.check_block(docs.len())?;
+        }
         // Every fallible lookup runs before anything is buffered, so a
         // refused document cannot leave part of its block (or the block's
         // delete) behind.
@@ -2298,19 +2326,26 @@ impl<'d> IndexWriter<'d> {
         self.reserve_docs(docs.len())?;
         let mut docs = docs;
         // `IndexingChain.processDocument(docId, doc, lastDocInBlock)`: the
-        // last document of the add is the parent, `-1` in the parent field.
-        if let (Some(parent), Some(last)) = (self.register_parent_field()?, docs.last_mut()) {
-            last.fields.doc_values.push(StoredField {
-                field_number: parent,
-                value: FieldValue::Long(-1),
-            });
+        // last document of the add is the parent, `-1` in the parent field;
+        // every document of a batch is.
+        if let Some(parent) = self.register_parent_field()? {
+            let children = match rows {
+                Rows::Block => docs.len().saturating_sub(1),
+                Rows::Independent => 0,
+            };
+            for doc in docs.iter_mut().skip(children) {
+                doc.fields.doc_values.push(StoredField {
+                    field_number: parent,
+                    value: FieldValue::Long(-1),
+                });
+            }
         }
         let doc_id_upto = self.pending_doc_id_upto();
         let seq_no = match delete {
             Some(node) => self.buffer_delete_node(node, doc_id_upto),
             None => self.delete_queue.next_sequence_number(),
         };
-        if docs.len() > 1 {
+        if rows == Rows::Block && docs.len() > 1 {
             self.pending_has_blocks = true;
         }
         let mut vectors = vectors.map(Vec::into_iter);
@@ -2349,6 +2384,15 @@ impl<'d> IndexWriter<'d> {
         self.maybe_flush()?;
         Ok(seq_no)
     }
+}
+
+/// What the documents of one add are to each other.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rows {
+    /// A block: children, then their parent.
+    Block,
+    /// Documents of their own.
+    Independent,
 }
 
 /// The field numbers a flushed segment carries: a flag per number, which

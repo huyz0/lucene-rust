@@ -264,22 +264,11 @@ pub(crate) fn ordered_walk(
 /// input is a position read off a `.pos` file and the three-term subtraction is
 /// unbounded below.
 ///
-/// **One deliberate difference**: `positionsOrdered` is not a total order (two
-/// spans with the same start *and* end compare "not less" both ways), so
-/// **Java's answer for a tie is unspecified** -- which of them a binary heap
-/// makes `top()` depends on its internal array order. The clause index breaks
-/// the tie here, which makes the walk deterministic.
-///
-/// It is not a difference without consequence, and the honest statement is
-/// that no port can match an unspecified order rather than that the choice
-/// cannot matter. `top()` is also the span that gets *advanced*, so the tie
-/// selects a different continuation: clause 0 at `[(0,1), (2,3)]` and clause 1
-/// at `[(0,1), (9,10)]` with slop 1 reaches the matching `{(2,3), (0,1)}` if
-/// clause 0 moves first and never reaches it if clause 1 does. Two clauses can
-/// only tie on `(start, end)` when two *different* terms share a position (a
-/// synonym injected at `position_increment == 0`); two slots holding the *same*
-/// term share one span list, so their continuations are symmetric and the tie
-/// really is immaterial there.
+/// `positionsOrdered` is not a total order: two spans with the same start
+/// *and* end compare "not less" both ways, and which of them is `top()` --
+/// the one that gets *advanced*, so the walk's continuation -- is what
+/// `org.apache.lucene.util.PriorityQueue`'s sifting leaves on top. The queue
+/// here is that heap, filled and updated in the same order.
 pub fn for_each_unordered_match(
     clause_spans: &[&[(i32, i32)]],
     slop: i64,
@@ -310,12 +299,12 @@ pub fn for_each_unordered_match(
         .iter()
         .map(|&(start, end)| i64::from(end) - i64::from(start))
         .sum();
-    // The queue, as clause indices sorted by `(start, end, clause)`.
+    // The heap, as clause indices, each added in turn.
     let mut queue: Small<usize> = Small::filled(n, 0);
-    for (i, slot) in queue.iter_mut().enumerate() {
-        *slot = i;
+    for i in 0..n {
+        queue[i] = i;
+        sift_up(&mut queue, i, &current);
     }
-    queue.sort_by_key(|&i| (current[i].0, current[i].1, i));
 
     loop {
         let top = queue[0];
@@ -340,18 +329,55 @@ pub fn for_each_unordered_match(
             .saturating_sub(i64::from(old.1) - i64::from(old.0))
             .saturating_add(i64::from(next.1) - i64::from(next.0));
         max_end = max_end.max(next.1);
-        // `updateTop()`: the advanced clause moves from the front to its
-        // place among the others, which stay sorted.
-        let key = (next.0, next.1, top);
-        let at = queue[1..].partition_point(|&j| (current[j].0, current[j].1, j) < key);
-        queue.copy_within(1..=at, 0);
-        queue[at] = top;
+        // `updateTop()`.
+        sift_down(&mut queue, &current);
     }
 }
 
+/// `PriorityQueue.upHeap`: the clause at `at` moves above every ancestor it
+/// is less than.
+fn sift_up(heap: &mut [usize], mut at: usize, current: &[(i32, i32)]) {
+    let node = heap[at];
+    while at > 0 {
+        let parent = (at - 1) / 2;
+        if current[node] >= current[heap[parent]] {
+            break;
+        }
+        heap[at] = heap[parent];
+        at = parent;
+    }
+    heap[at] = node;
+}
+
+/// `PriorityQueue.downHeap(1)`: the top moves below every lesser child, the
+/// left one where the two tie.
+fn sift_down(heap: &mut [usize], current: &[(i32, i32)]) {
+    let node = heap[0];
+    let mut at = 0usize;
+    loop {
+        let mut child = at.saturating_mul(2).saturating_add(1);
+        let Some(&left) = heap.get(child) else {
+            break;
+        };
+        let mut least = left;
+        if let Some(&right) = heap.get(child.saturating_add(1)) {
+            if current[right] < current[left] {
+                child = child.saturating_add(1);
+                least = right;
+            }
+        }
+        if current[least] >= current[node] {
+            break;
+        }
+        heap[at] = least;
+        at = child;
+    }
+    heap[at] = node;
+}
+
 /// [`for_each_unordered_match`] for two clauses: the queue is the pair
-/// itself, its top the clause whose span is least by `(start, end)`, the
-/// first on a tie (the clause index breaking it, as the general walk does).
+/// itself, its top the clause whose span is least by `(start, end)`, and on
+/// a tie the one that already was (at first, the first clause).
 fn two_clause_unordered(
     a: &[(i32, i32)],
     b: &[(i32, i32)],
@@ -363,8 +389,11 @@ fn two_clause_unordered(
     let mut max_end = current[0].1.max(current[1].1);
     let width = |(start, end): (i32, i32)| i64::from(end) - i64::from(start);
     let mut total_length = width(current[0]).saturating_add(width(current[1]));
+    let mut top = 0usize;
     loop {
-        let top = usize::from(current[1] < current[0]);
+        if current[1 - top] < current[top] {
+            top = 1 - top;
+        }
         let start = current[top].0;
         // `atMatch()`.
         if i64::from(max_end)

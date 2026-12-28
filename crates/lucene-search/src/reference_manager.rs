@@ -33,7 +33,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, RwLock};
-use std::thread::JoinHandle;
+use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
 use lucene_index::segment_infos::{self, SegmentInfos};
@@ -81,6 +81,9 @@ pub struct ReferenceManager<G> {
     current: RwLock<Option<Arc<G>>>,
     /// `refreshLock`: one refresh at a time.
     refresh_lock: Mutex<()>,
+    /// The thread holding `refresh_lock`, which may take it again (Java's is
+    /// a `ReentrantLock`): a listener can refresh from inside a refresh.
+    refreshing: Mutex<Option<ThreadId>>,
     listeners: RwLock<Vec<Arc<dyn RefreshListener>>>,
     refresher: Box<dyn Refresher<G>>,
 }
@@ -90,6 +93,7 @@ impl<G: Send + Sync> ReferenceManager<G> {
         Self {
             current: RwLock::new(Some(initial)),
             refresh_lock: Mutex::new(()),
+            refreshing: Mutex::new(None),
             listeners: RwLock::new(Vec::new()),
             refresher,
         }
@@ -174,18 +178,35 @@ impl<G: Send + Sync> ReferenceManager<G> {
         if self.is_closed() {
             return Err(closed_error());
         }
-        match self.refresh_lock.try_lock() {
-            Ok(_guard) => {
-                self.do_maybe_refresh()?;
-                Ok(true)
-            }
-            Err(std::sync::TryLockError::Poisoned(p)) => {
-                let _guard = p.into_inner();
-                self.do_maybe_refresh()?;
-                Ok(true)
-            }
-            Err(std::sync::TryLockError::WouldBlock) => Ok(false),
+        if self.refreshing_here() {
+            self.do_maybe_refresh()?;
+            return Ok(true);
         }
+        let _guard = match self.refresh_lock.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
+        };
+        self.refresh_locked()?;
+        Ok(true)
+    }
+
+    /// `refreshLock.isHeldByCurrentThread()`.
+    fn refreshing_here(&self) -> bool {
+        *lock(&self.refreshing) == Some(std::thread::current().id())
+    }
+
+    /// [`Self::do_maybe_refresh`] as the thread that just took the lock.
+    fn refresh_locked(&self) -> Result<()> {
+        struct Holding<'m>(&'m Mutex<Option<ThreadId>>);
+        impl Drop for Holding<'_> {
+            fn drop(&mut self) {
+                *lock(self.0) = None;
+            }
+        }
+        *lock(&self.refreshing) = Some(std::thread::current().id());
+        let _holding = Holding(&self.refreshing);
+        self.do_maybe_refresh()
     }
 
     /// `maybeRefreshBlocking()`: waits for any refresh in progress, then
@@ -197,8 +218,11 @@ impl<G: Send + Sync> ReferenceManager<G> {
         if self.is_closed() {
             return Err(closed_error());
         }
+        if self.refreshing_here() {
+            return self.do_maybe_refresh();
+        }
         let _guard = lock(&self.refresh_lock);
-        self.do_maybe_refresh()
+        self.refresh_locked()
     }
 
     /// `close()`: drops the current reference (holders keep theirs); later

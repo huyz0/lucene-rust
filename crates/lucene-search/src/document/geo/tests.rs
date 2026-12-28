@@ -290,6 +290,7 @@ fn multi_valued_documents_take_the_dense_paths() {
         .leaf(crate::top_field::LeafCtx {
             reader: &r.segment_readers()[0],
             doc_base: 0,
+            terms: None,
         })
         .ok()
         .unwrap();
@@ -469,6 +470,7 @@ fn geo3d_query_schema_and_comparator_sources() {
     let ctx = || LeafCtx {
         reader: &r.segment_readers()[0],
         doc_base: 0,
+        terms: None,
     };
     let near = geo3d::geo3d_doc_values_field::new_distance_sort("p", 0.0, 0.0, 1e6, &pm)
         .unwrap()
