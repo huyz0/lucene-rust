@@ -5,8 +5,9 @@ use lucene_search::collector::TotalHitsRelation;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::index_searcher::IndexSearcher;
 use lucene_search::multi_segment::search_boolean_query_multi_segment_maxscore_counting_split as search;
-use lucene_search::query::{Clause, FuzzyQuery, MatchAllDocsQuery, PhraseQuery, PointsRangeQuery, PrefixQuery};
+use lucene_search::query::{Clause, FuzzyQuery, MatchAllDocsQuery, MultiPhraseQuery, PhraseQuery, PointsRangeQuery, PrefixQuery, SpanQuery};
 use lucene_search::extended_query::{ExtendedQuery, SynonymQuery};
+use lucene_search::intervals::{IntervalQuery, Intervals};
 use lucene_search::top_field::{search_sorted, SortField, SortType};
 use lucene_search::{BooleanQuery, TermQuery};
 use lucene_store::FsDirectory;
@@ -35,12 +36,31 @@ fn dec(s: &str) -> Vec<u8> {
     out
 }
 
+fn words(s: &str) -> Vec<Vec<u8>> {
+    s.split(',').map(dec).collect()
+}
+
 fn clause(spec: &str) -> Clause {
     let p: Vec<&str> = spec.split(':').collect();
     match p[1] {
         "all" => Clause::MatchAllDocs(MatchAllDocsQuery::new(i32::MAX)),
         "term" => Clause::Term(TermQuery::new(p[2], dec(p[3]))),
         "phrase" => Clause::Phrase(PhraseQuery::new(p[2], p[3].split(',').map(|w| dec(w)).collect::<Vec<_>>())),
+        "sloppy" => Clause::Phrase(PhraseQuery::new(p[2], words(p[3])).with_slop(p[4].parse().unwrap())),
+        "mphrase" => Clause::MultiPhrase(MultiPhraseQuery::new(p[2], p[3].split(',').map(|slot| slot.split('|').map(dec).collect()).collect::<Vec<Vec<Vec<u8>>>>())),
+        "spannear" => Clause::Span(SpanQuery::span_near(words(p[3]).into_iter().map(|w| SpanQuery::span_term(p[2], w)), p[4].parse().unwrap(), p[5] == "ordered")),
+        "spanor" => Clause::Span(SpanQuery::span_or(words(p[3]).into_iter().map(|w| SpanQuery::span_term(p[2], w)))),
+        // span_near over two span_ors, sharing the second term
+        "spannested" => {
+            let t = |i: usize| SpanQuery::span_term(p[2], words(p[3])[i].clone());
+            let near = |a, b| SpanQuery::span_near([t(a), t(b)], 2, true);
+            Clause::Span(SpanQuery::span_or([near(0, 1), near(1, 2)]))
+        }
+        "ivgap" => {
+            let ordered = Intervals::ordered(words(p[3]).into_iter().map(Intervals::term).collect());
+            let source = Intervals::maxgaps(p[4].parse().unwrap(), ordered).unwrap();
+            Clause::Extended(Box::new(ExtendedQuery::Interval(IntervalQuery::new(p[2], source))))
+        }
         "fuzzy" => Clause::Fuzzy(FuzzyQuery { field: p[2].into(), term: dec(p[3]), max_edits: 1, prefix_length: 0, transpositions: true, max_expansions: 50 }),
         "prefix" => Clause::Prefix(PrefixQuery::new(p[2], dec(p[3]))),
         "syn" => Clause::Extended(Box::new(ExtendedQuery::Synonym(SynonymQuery::new(p[2], p[3].split(',').map(|t| (dec(t), 1.0f32))).unwrap()))),

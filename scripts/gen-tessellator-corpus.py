@@ -39,6 +39,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 import zlib
@@ -79,6 +80,20 @@ def load_pins():
             SHA256[name] = digest
 
 
+def download(url):
+    """The bytes at `url`, asked for again while the host is busy or unreachable."""
+    for wait in (5, 15, 30, 60, 90, None):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                return r.read()
+        except OSError as e:
+            code = getattr(e, "code", None)
+            if wait is None or (code is not None and code < 500 and code != 429):
+                raise
+            print(f"tessellator-corpus: {e}; retrying in {wait}s", file=sys.stderr)
+            time.sleep(wait)
+
+
 def fetch(name):
     url = SOURCES[name]
     path = CACHE / name
@@ -92,8 +107,7 @@ def fetch(name):
                 check=True,
             )
         else:
-            with urllib.request.urlopen(url) as r:
-                path.write_bytes(r.read())
+            path.write_bytes(download(url))
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     if SHA256.get(name) != digest:

@@ -57,16 +57,21 @@ pub fn comps(sink: impl TokenStream + 'static) -> Sink {
     Ok(TokenStreamComponents::new(sink))
 }
 
+/// `fixtures/`, or the directory `ANALYSIS_FIXTURES` names: one laid out the
+/// same whose corpora are random and whose `data/` real Lucene wrote over them
+/// (`scripts/analysis-fuzz.py`).
+pub fn fixtures() -> String {
+    std::env::var("ANALYSIS_FIXTURES")
+        .unwrap_or_else(|_| format!("{}/../../fixtures", env!("CARGO_MANIFEST_DIR")))
+}
+
 pub fn data_dir(name: &str) -> String {
-    format!("{}/../../fixtures/data/{name}/", env!("CARGO_MANIFEST_DIR"))
+    format!("{}/data/{name}/", fixtures())
 }
 
 /// `AnalysisRows.corpus`: a corpus file's lines, split on '\n' only.
 pub fn corpus(name: &str) -> Vec<String> {
-    let path = format!(
-        "{}/../../fixtures/corpus/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let path = format!("{}/corpus/{name}", fixtures());
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
     if lines.last().is_some_and(String::is_empty) {
@@ -334,6 +339,7 @@ pub fn check_chains_over(
     build: impl Fn(&str) -> Option<Analyzer>,
 ) -> usize {
     let mut checked = 0;
+    let mut wrong = String::new();
     for name in names {
         let analyzer = build(name).unwrap_or_else(|| panic!("{dir}/{name}: no Rust chain"));
         let expected_text =
@@ -343,13 +349,25 @@ pub fn check_chains_over(
         for (ln, line) in lines.iter().enumerate() {
             analyze_line(&analyzer, ln, line, &mut actual);
         }
-        for (i, (e, a)) in expected.iter().zip(&actual).enumerate() {
-            assert_eq!(a, e, "{dir}/{name}: row {i} differs");
-        }
-        assert_eq!(actual.len(), expected.len(), "{dir}/{name}: row count");
+        wrong += &first_difference(&format!("{dir}/{name}"), &expected, &actual);
         checked += 1;
     }
+    assert!(wrong.is_empty(), "{wrong}");
     checked
+}
+
+/// One line naming the first row in which a chain differs from Lucene, empty
+/// when none does.
+pub fn first_difference(chain: &str, expected: &[String], actual: &[String]) -> String {
+    let i = expected
+        .iter()
+        .zip(actual)
+        .take_while(|(e, a)| e == a)
+        .count();
+    match (expected.get(i), actual.get(i)) {
+        (None, None) => String::new(),
+        (e, a) => format!("\n{chain}: row {i}: Lucene {e:?}, this port {a:?}"),
+    }
 }
 
 /// The WordNet graph with stop-word holes from GenAnalysisSynonym.

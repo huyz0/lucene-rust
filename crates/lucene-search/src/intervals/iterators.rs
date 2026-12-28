@@ -2519,7 +2519,8 @@ pub(crate) fn intervals<'a>(
                 }
             }
             let msm = usize::try_from(*min_should_match).unwrap_or(0);
-            if subs.len() < msm {
+            // An interval is minimised over at least one source.
+            if msm == 0 || subs.len() < msm {
                 None
             } else {
                 Some(BoxIntervals::boxed(MinimumShouldMatchIntervals::new(

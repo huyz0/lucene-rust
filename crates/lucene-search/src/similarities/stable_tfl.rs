@@ -162,7 +162,7 @@ impl Similarity for StableTflSimilarity {
         for t in terms {
             let term_length = Self::term_length(t.term.as_deref());
             term_lengths.push(term_length);
-            for (slot, &doc_length) in cache.iter_mut().zip(&lengths) {
+            for (slot, &doc_length) in cache.iter_mut().zip(lengths) {
                 *slot += rarity(probability(self.c, term_length, doc_length));
             }
         }

@@ -38,7 +38,9 @@
 //!   term's one document only when it is live); a payload-filtered term's
 //!   occurrences, payloads included, likewise.
 
+use std::collections::HashMap;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use lucene_util::automaton::Automaton;
@@ -317,8 +319,103 @@ pub enum IntervalsSource {
     },
 }
 
+/// `hashCode()`.
+fn hash_of(source: &IntervalsSource) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    source.hash(&mut h);
+    h.finish()
+}
+
+/// `Set.equals`: only sources of one hash are compared, so a difference
+/// deep in one of them is not searched for once per pair.
 fn same_set(a: &[IntervalsSource], b: &[IntervalsSource]) -> bool {
-    a.len() == b.len() && a.iter().all(|x| b.contains(x)) && b.iter().all(|x| a.contains(x))
+    fn keyed(s: &[IntervalsSource]) -> Vec<(u64, &IntervalsSource)> {
+        let mut out: Vec<_> = s.iter().map(|x| (hash_of(x), x)).collect();
+        out.sort_by_key(|k| k.0);
+        out
+    }
+    type Run<'r, 's> = &'r [(u64, &'s IntervalsSource)];
+    fn within(a: Run<'_, '_>, b: Run<'_, '_>) -> bool {
+        a.iter().all(|(_, x)| b.iter().any(|(_, y)| x == y))
+    }
+    let (a, b) = (keyed(a), keyed(b));
+    let mut a = a.chunk_by(|x, y| x.0 == y.0);
+    let mut b = b.chunk_by(|x, y| x.0 == y.0);
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => return true,
+            // Of one source each, equality one way is equality.
+            (Some(x), Some(y))
+                if x[0].0 == y[0].0
+                    && within(x, y)
+                    && ((x.len(), y.len()) == (1, 1) || within(y, x)) => {}
+            _ => return false,
+        }
+    }
+}
+
+impl Hash for IntervalsSource {
+    /// Of what equality compares.
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        use IntervalsSource as S;
+        std::mem::discriminant(self).hash(state);
+        match self {
+            S::Term(t) | S::PayloadFilteredTerm { term: t, .. } => t.hash(state),
+            S::Block(s) | S::Ordered(s) | S::Unordered(s) => s.hash(state),
+            // Whatever the order, and each source once.
+            S::Disjunction { sources, .. } => {
+                let mut hashes: Vec<u64> = sources.iter().map(hash_of).collect();
+                hashes.sort_unstable();
+                hashes.dedup();
+                hashes.hash(state);
+            }
+            S::Repeating { source, count, .. } => (count, source).hash(state),
+            S::Filtered { source, filter } => {
+                match filter {
+                    IntervalFilterKind::MaxGaps(n) => (0, n).hash(state),
+                    IntervalFilterKind::MaxWidth(n) => (1, n).hash(state),
+                    IntervalFilterKind::Script { name, .. } => (2, name).hash(state),
+                }
+                source.hash(state);
+            }
+            S::Extended {
+                source,
+                before,
+                after,
+            } => (before, after, source).hash(state),
+            S::Offset { source, before } => (before, source).hash(state),
+            S::FixedField { field, source } => (field, source).hash(state),
+            S::NoMatch(reason) => reason.hash(state),
+            S::Containing { big: a, small: b }
+            | S::ContainedBy { small: a, big: b }
+            | S::NotContaining {
+                minuend: a,
+                subtrahend: b,
+            }
+            | S::NotContainedBy {
+                minuend: a,
+                subtrahend: b,
+            }
+            | S::Overlapping {
+                source: a,
+                reference: b,
+            }
+            | S::NonOverlapping {
+                minuend: a,
+                subtrahend: b,
+            } => (a, b).hash(state),
+            S::MinimumShouldMatch {
+                sources,
+                min_should_match,
+            } => (min_should_match, sources).hash(state),
+            // The name shows the pattern.
+            S::MultiTerm {
+                max_expansions,
+                name,
+                ..
+            } => (max_expansions, name).hash(state),
+        }
+    }
 }
 
 impl PartialEq for IntervalsSource {
@@ -551,10 +648,25 @@ impl fmt::Display for IntervalsSource {
     }
 }
 
-/// Pushes `s` unless an equal source is already there (a Java `Set`'s add).
-fn push_distinct(out: &mut Vec<IntervalsSource>, s: IntervalsSource) {
-    if !out.contains(&s) {
-        out.push(s);
+/// A `LinkedHashSet` of sources.
+#[derive(Default)]
+struct Distinct {
+    sources: Vec<IntervalsSource>,
+    by_hash: HashMap<u64, Vec<usize>>,
+}
+
+impl Distinct {
+    /// `add(s)`: where `s` stands, added at the end unless an equal source is
+    /// already there.
+    fn add(&mut self, s: IntervalsSource) -> usize {
+        let same = self.by_hash.entry(hash_of(&s)).or_default();
+        if let Some(&i) = same.iter().find(|&&i| self.sources[i] == s) {
+            return i;
+        }
+        let i = self.sources.len();
+        same.push(i);
+        self.sources.push(s);
+        i
     }
 }
 
@@ -645,18 +757,15 @@ impl IntervalsSource {
                 if inner.is_empty() {
                     vec![self.clone()]
                 } else {
-                    let mut out = Vec::new();
+                    let mut out = Distinct::default();
                     for s in inner {
-                        push_distinct(
-                            &mut out,
-                            S::Extended {
-                                source: Box::new(s),
-                                before: *before,
-                                after: *after,
-                            },
-                        );
+                        out.add(S::Extended {
+                            source: Box::new(s),
+                            before: *before,
+                            after: *after,
+                        });
                     }
-                    out
+                    out.sources
                 }
             }
             S::FixedField { field, source } => {
@@ -664,17 +773,14 @@ impl IntervalsSource {
                 if inner.len() == 1 {
                     vec![self.clone()]
                 } else {
-                    let mut out = Vec::new();
+                    let mut out = Distinct::default();
                     for s in inner {
-                        push_distinct(
-                            &mut out,
-                            S::FixedField {
-                                field: field.clone(),
-                                source: Box::new(s),
-                            },
-                        );
+                        out.add(S::FixedField {
+                            field: field.clone(),
+                            source: Box::new(s),
+                        });
                     }
-                    out
+                    out.sources
                 }
             }
             S::Containing { big, small } => pull_up_one(big, |s| S::Containing {
@@ -1039,15 +1145,21 @@ impl Intervals {
                 .unwrap_or_else(|| Self::no_intervals(""));
         }
         // `deduplicate`: a `LinkedHashMap` of counts, first occurrence order.
-        let mut counts: Vec<(IntervalsSource, usize)> = Vec::new();
+        let mut distinct = Distinct::default();
+        let mut counts: Vec<usize> = Vec::new();
         for source in sources {
-            match counts.iter_mut().find(|(s, _)| *s == source) {
-                Some((_, n)) => *n = n.saturating_add(1),
-                None => counts.push((source, 1)),
+            let at = distinct.add(source);
+            match counts.get_mut(at) {
+                Some(n) => *n = n.saturating_add(1),
+                None => counts.push(1),
             }
         }
-        let mut deduplicated: Vec<IntervalsSource> =
-            counts.into_iter().map(|(s, n)| repeating(s, n)).collect();
+        let mut deduplicated: Vec<IntervalsSource> = distinct
+            .sources
+            .into_iter()
+            .zip(counts)
+            .map(|(s, n)| repeating(s, n))
+            .collect();
         name_single(&mut deduplicated, "UNORDERED");
         if deduplicated.len() == 1 {
             return deduplicated
@@ -1156,11 +1268,17 @@ impl Intervals {
         Self::or(pulled)
     }
 
-    /// `Intervals.atLeast(int, IntervalsSource...)`.
+    /// `Intervals.atLeast(int, IntervalsSource...)`. A minimum below one,
+    /// which Java's iterator has no interval for, matches nothing.
     pub fn at_least(min_should_match: i32, sources: Vec<IntervalsSource>) -> IntervalsSource {
         let n = i32::try_from(sources.len()).unwrap_or(i32::MAX);
         if min_should_match == n {
             return Self::unordered(sources);
+        }
+        if min_should_match < 1 {
+            return IntervalsSource::NoMatch(format!(
+                "No interval matches a minimum of [{min_should_match}] sources"
+            ));
         }
         if min_should_match > n {
             let listed = sources
@@ -1236,17 +1354,17 @@ fn name_single(deduplicated: &mut [IntervalsSource], label: &'static str) {
 /// `DisjunctionIntervalsSource.simplify`: nested disjunctions pulled up,
 /// duplicates dropped.
 fn simplify(sources: Vec<IntervalsSource>) -> Result<Vec<IntervalsSource>> {
-    let mut simplified = Vec::with_capacity(sources.len());
+    let mut simplified = Distinct::default();
     for source in sources {
         if matches!(source, IntervalsSource::Disjunction { .. }) {
             for s in source.pull_up_disjunctions()? {
-                push_distinct(&mut simplified, s);
+                simplified.add(s);
             }
         } else {
-            push_distinct(&mut simplified, source);
+            simplified.add(source);
         }
     }
-    Ok(simplified)
+    Ok(simplified.sources)
 }
 
 /// `IntervalScoreFunction`: how a sloppy frequency becomes a score.

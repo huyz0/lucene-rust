@@ -6,6 +6,31 @@ EX108	fixed	Keep syntax flags during indexed term enumeration and query visitati
 EX939	fixed	Keep syntax flags separate from literal pattern text in the compiled automaton cache.	lucene-codecs::regexp::tests::compiled_keys_keep_literal_text_separate_from_flags_and_case_mode, lucene-codecs::regexp::tests::merged_classes_do_not_change_indexed_compilation_by_warm_order
 EX943	fixed	Use bounded automata and oversized-pattern fallback for doc-values regexps and propagate complexity errors.	lucene-codecs::regexp::tests::dictionary_predicate_uses_lazy_states_or_reports_complexity, lucene-search::tests::regexp_rewrites_keep_syntax_flags_and_accept_late_alternatives, lucene-search::tests::doc_values_regexp_keeps_simple_hits_beyond_the_nfa_limit, lucene-codecs::regexp::tests::near_limit_branches_are_independent_of_alternative_order, lucene-codecs::regexp::tests::oversized_variable_runs_reuse_reachable_offsets
 EX949	fixed	Keep case mode separate from literal pattern text in the compiled automaton cache.	lucene-codecs::regexp::tests::compiled_keys_keep_literal_text_separate_from_flags_and_case_mode, lucene-codecs::regexp::tests::folding_twice_preserves_the_tree_and_the_compile_key
+PHR01	fixed	Count an exact phrase by its first slot in Lucene's order, not by the rarest leg.	lucene-search::positions_tests::exact_phrase_counts_the_first_terms_occurrences, lucene-search::positions_tests::exact_phrase_ties_on_position_are_led_by_the_smaller_term
+EX41	fixed	Do not treat terms at equal query positions as phrase repeats.	lucene-search::positions_tests::sloppy_phrases_share_an_occurrence_between_equal_offsets
+EX118	fixed	Do not treat terms at equal query positions as phrase repeats in the direct and matches paths.	lucene-search::positions_tests::sloppy_phrases_share_an_occurrence_between_equal_offsets
+EX23	fixed	Keep explicit query positions in the direct phrase helpers.	lucene-search::positions_tests::direct_phrase_helpers_keep_the_gap
+EX24	fixed	Score the direct multi-phrase helper from reader-wide statistics.	lucene-search::positions_tests::direct_multi_phrase_scores_equal_documents_equally_across_segments
+EX43	fixed	Count a wide phrase alternative once per lead occurrence.	lucene-search::positions_tests::wide_alternatives_count_as_their_union
+EX44	fixed	Match nothing for a multi-phrase with an empty position.	lucene-search::positions_tests::an_empty_position_matches_nothing
+EX47	fixed	Give each mention of a term under a disjunction of nears its own cursor.	lucene-search::positions_tests::span_branches_naming_one_term_do_not_share_its_cursor, lucene-search::positions_tests::shared_terms_under_disjunctions_score_as_the_span_classes
+EX48	fixed	Fall back to the terms' fields for the statistics of a mask no document has.	lucene-search::positions_tests::a_mask_without_documents_scores_from_its_terms_fields
+EX502	fixed	Collect a span mask field's statistics over the whole reader.	lucene-search::positions_tests::a_masks_statistics_are_the_readers
+EX55	fixed	Drop fusion children that rewrite to nothing before counting them.	lucene-search::positions_tests::fusion_drops_children_that_rewrite_to_nothing
+EX169	fixed	Take a span query's field from the first clause that has one.	lucene-search::positions_tests::a_leading_empty_span_disjunction_is_ignored
+EX500	fixed	Take a span query's field from the first clause that has one, for its visitor too.	lucene-search::positions_tests::a_leading_empty_span_disjunction_is_ignored
+EX179	fixed	Visit the terms of interval sources.	lucene-search::positions_tests::interval_queries_report_their_terms
+EX474	fixed	Match nothing for a minimum of no interval sources.	lucene-search::positions_tests::at_least_zero_sources_ends
+EX167	fixed	Compare interval source sets by hash.	lucene-search::positions_tests::deep_interval_disjunctions_compare_by_hash
+EX478	fixed	Deduplicate interval sources by hash.	lucene-search::positions_tests::deep_interval_disjunctions_compare_by_hash
+EX187	fixed	Confirm a span conjunction's clauses cheapest first.	lucene-search::positions_tests::span_conjunctions_confirm_the_cheapest_clause_first
+EX399	fixed	Read no positions for a span query the segment cannot match.	lucene-search::positions_tests::a_direct_near_missing_a_term_reads_nothing
+EX134	fixed	Share one norm length table between scorers.	lucene-search::similarities::tests::scorers_share_one_length_table
+EX895	fixed	Refuse an oversized flat position list before decoding it.	lucene-codecs::postings::tests::total_term_freq_is_checked_for_sign_not_capped_at_u32
+W0307-01	fixed	Start a pattern's terms with positions at the requested range.	lucene-index::concurrent_writer::live::version_buffer::tests::a_pattern_with_positions_keeps_to_its_range
+W0308-03	fixed	Fix whether a view's field has payloads when the view opens.	lucene-index::concurrent_writer::live::tests::a_later_payload_does_not_change_a_view
+W0331-01	fixed	Stop a read of buffered documents at the end of its range.	lucene-index::index_writer::pending_postings::live::tests::sealed_blocks_read_as_the_streams, lucene-index::index_writer::pending_postings::tests::live_doc_cursors_resume_after_appends_and_allow_earlier_reads
+W0331-02	fixed	Keep a cursor past a long payload, and pass payload bytes a run at a time.	lucene-index::index_writer::pending_postings::live::tests::a_long_payload_is_passed_once
 S03	fixed	Stop a sorted search at the searcher's timeout, as a scored search stops.	lucene-search::paging_sort_and_join_searches::a_sorted_search_stops_at_the_searchers_timeout
 EX60	fixed	Read a lone points range from the points; only a doc-values range pins an index-sort key.	lucene-search::paging_sort_and_join_searches::a_points_range_is_read_from_the_points_in_a_sorted_index
 EX80	fixed	Keep a document of several groups out of the missing group's place in a collapse.	lucene-search::paging_sort_and_join_searches::a_document_of_several_groups_takes_no_place_in_the_missing_one

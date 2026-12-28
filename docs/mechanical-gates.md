@@ -63,6 +63,7 @@ the installed Java writer fixture also exercises real zero-token segments.
 | [`unsafe-scoped`](#unsafe-scoped) | `check-port-invariants.py` | a crate other than `lucene-util`, `lucene-store`, `lucene-ffi` whose `src/lib.rs` lacks `#![forbid(unsafe_code)]`; a crate listed in `UNSAFE_BURNDOWN` that no longer holds `unsafe` | `unsafe` in a crate that forbids it is a compile error already; blind to an `unsafe` hidden behind a macro, and to `#![forbid]` placed outside `lib.rs` |
 | [fixture source selection](#fixture-source-selection) | `test-test-framework-fixture-selection.py` | `--only` compiling unrelated broken sources, missing source dependencies, incomplete full checks, fixture drift or changed early argument handling | runtime dependencies loaded by reflection, actual Lucene behavior or fixture determinism; the full Java fixture check covers the real generators |
 | [`preflight`](#preflight) | `preflight.sh` | a docker engine that does not answer in 30 s; under 25 GB free where Docker keeps its disk; a Docker virtual disk over 300 GB on a drive with under 150 GB free (over 300 GB with more room only warns); under 5 GB free on the repo's drive; (in the container) under 15 GB free under the target dir | a drive that fills *during* a run (it checks the start, not the trend); a second project's disk use between checks; free space that is real but fragmented |
+| [random comparison](#random-comparison-with-lucene) | `query-fuzz.py`, `analysis-fuzz.py` | a search over a random index, or an analyzer over random text, that answers differently from Lucene, by any path that serves it | a path the example does not drive (the phrase helpers, facets, grouping, joins, geo); differences on the known list; graph search beyond its recall |
 | [rustdoc links](#rustdoc) | `cargo doc` | a `[`link`]` that resolves to nothing | a symbol named in *plain backticks*, which is most of them |
 | [coverage objects](#coverage-objects) | `scripts/coverage.sh` | lucene-ffi's never-loaded cdylib standing in for the executed copy of a `#[no_mangle]` function in the line report | the same first-copy-wins rule between two *executed* copies; a file whose lines split between a crate's unit-test and integration-test builds, which the summary under-reports |
 
@@ -658,6 +659,28 @@ eight spaces (a continuation from a shallow indent); a literal spanning
 lines (it reads one line at a time, so the run must sit on the line with
 the opening quote's part of the literal); `crates/*/tests`, where column
 layouts are common; raw strings with `#` delimiters holding a `"`.
+
+## random comparison with Lucene
+
+The fixture tests hold this port to Lucene's answers for queries somebody thought of. These two
+scripts reuse their query grammar, analyzer chains and generators with inputs made up from a seed.
+
+- `scripts/query-fuzz.py` makes an index (stacked tokens and holes, keywords, numbers, points,
+  vectors, deletions, one to five segments, perhaps an index sort), lets Lucene write it, and asks
+  both engines the same searches: counts, top hits at several thresholds, pages, sorts, and nearest
+  vectors, exact and by the graph. This port answers by every path that serves a search, since the
+  mistakes found so far were in some of them and not in others. Neither side has a query cache. Graph
+  search is judged by its recall, which may fall 0.01 short of Lucene's over the same graph.
+- `scripts/analysis-fuzz.py` runs the analysis fixture generators and tests over random lines.
+
+A failing search is cut down to a few documents and clauses and kept as a folder that `--replay`
+takes. A longer hunt is a run with other seeds, bounded by time:
+`scripts/query-fuzz.py --seeds 1000..100000 --minutes 8`, or the "Random comparison with Lucene"
+workflow. CI runs fixed seeds.
+
+`scripts/query-fuzz-known.tsv` lists the differences found and not fixed yet, as patterns over cut-down
+cases. They do not fail a run unless it is `--strict`. The patterns are wide, so a listed family is
+blind to a second mistake in it: a fix takes its line out in the same change, and runs with `--strict`.
 
 ## write-path verifiers of the geo modules (M9)
 

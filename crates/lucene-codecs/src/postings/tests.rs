@@ -2018,6 +2018,20 @@ fn total_term_freq_is_checked_for_sign_not_capped_at_u32() {
         stream_len(u32::MAX as usize + 1),
         Err(Error::Unsupported(_))
     ));
+    // Nor is anything decoded for a flat result that could not hold it: the
+    // frequencies here would not agree with the count either.
+    assert!(matches!(
+        read_positions_flat(
+            &pos_in,
+            None,
+            meta,
+            &[1],
+            u32::MAX as i64 + 1,
+            IndexOptions::DocsAndFreqsAndPositions,
+            false,
+        ),
+        Err(Error::Unsupported(_))
+    ));
 }
 
 /// A tail payload whose length runs past the end of `.pos` must be a

@@ -2,6 +2,8 @@
 //! documents (and, when asked, its occurrences) decoded from its streams,
 //! and the field statistics BM25 needs.
 
+use std::ops::Range;
+
 use lucene_codecs::postings_writer::TermSource;
 
 use super::{span, Columns, Cursor, FieldRuns, PendingPostings, Result};
@@ -19,6 +21,8 @@ pub(crate) struct LiveFieldStats {
     pub(crate) sum_doc_freq: i64,
     pub(crate) sum_total_term_freq: i64,
     pub(crate) doc_count: i32,
+    /// Whether some occurrence carried a payload.
+    pub(crate) payloads: bool,
 }
 
 thread_local! {
@@ -119,6 +123,7 @@ impl FieldRuns {
             sum_doc_freq: self.sum_doc_freq,
             sum_total_term_freq: self.sum_total_term_freq,
             doc_count: self.doc_count,
+            payloads: self.payloads,
         }
     }
 
@@ -139,16 +144,17 @@ impl FieldRuns {
         (new.filter(|t| matches(t)).collect(), n)
     }
 
-    /// Whether some occurrence of the field carried a payload.
-    pub(crate) fn has_payloads(&self) -> bool {
-        self.payloads
-    }
-
-    /// `term`'s `(doc, freq)` pairs from document `from` on, doc ascending,
-    /// onto `out`; nothing when the buffer does not hold the term. A term
-    /// of [`LIVE_CURSOR_DOCS`] documents or more is read from where an
-    /// earlier read ended before `from`, when one did.
-    pub(crate) fn live_docs_of(&self, term: &[u8], from: i32, out: &mut Vec<(i32, i32)>) {
+    /// `term`'s `(doc, freq)` pairs of the documents `from..end`, doc
+    /// ascending, onto `out`; nothing when the buffer does not hold the term.
+    /// A term of [`LIVE_CURSOR_DOCS`] documents or more is read from where an
+    /// earlier read ended before `from`, when one did, and no term much past
+    /// `end`.
+    pub(crate) fn live_docs_of(
+        &self,
+        term: &[u8],
+        Range { start: from, end }: Range<i32>,
+        out: &mut Vec<(i32, i32)>,
+    ) {
         let Some(id) = self.terms.find(term) else {
             return;
         };
@@ -160,11 +166,14 @@ impl FieldRuns {
             // does not decode leaves the term to its stream.
             let at = out.len();
             let first = blocks.partition_point(|b| b.last_doc < from);
+            // The first block to reach `end` is the last with any before it.
+            let reached = blocks.partition_point(|b| b.last_doc < end);
             let decoded = DECODER.with(|d| {
                 let mut d = d.borrow_mut();
                 blocks
                     .iter()
                     .enumerate()
+                    .take(reached.saturating_add(1))
                     .skip(first)
                     .try_for_each(|(i, b)| {
                         let prev = i
@@ -175,15 +184,23 @@ impl FieldRuns {
                     })
             });
             if decoded.is_ok() {
+                if reached < blocks.len() {
+                    let keep = out[at..].partition_point(|d| d.0 < end);
+                    out.truncate(at.saturating_add(keep));
+                    return;
+                }
                 let mut r = self.pool.resume(last.end, run.docs);
                 let mut doc = last.last_doc;
                 while !r.eof() {
                     let freq = r.next_doc(&mut doc);
+                    if doc >= end {
+                        return;
+                    }
                     if doc >= from {
                         out.push((doc, if self.freqs { freq } else { 1 }));
                     }
                 }
-                if run.last_doc >= from {
+                if (from..end).contains(&run.last_doc) {
                     out.push((run.last_doc, if self.freqs { run.freq } else { 1 }));
                 }
                 return;
@@ -215,15 +232,23 @@ impl FieldRuns {
         // The document the next code is a delta from: every document
         // before where the read starts is at most it.
         let mut doc = start.map_or(0, |c| c.doc);
+        // Where the read stood after the last document it wanted.
+        let mut stop = None;
         while !r.eof() {
+            let before = (r.pos(), doc);
             let freq = r.next_doc(&mut doc);
+            if doc >= end {
+                stop = Some(before);
+                break;
+            }
             if doc >= from {
                 out.push((doc, if self.freqs { freq } else { 1 }));
             }
         }
         if cursored {
+            let (docs, doc) = stop.unwrap_or_else(|| (r.pos(), doc));
             let end = Cursor {
-                docs: r.pos(),
+                docs,
                 prox: None,
                 doc,
             };
@@ -236,29 +261,33 @@ impl FieldRuns {
                 cs.push(end);
             }
         }
-        if run.doc_count > 0 && run.last_doc >= from {
+        if stop.is_none() && run.doc_count > 0 && (from..end).contains(&run.last_doc) {
             out.push((run.last_doc, if self.freqs { run.freq } else { 1 }));
         }
     }
 
-    /// `term`'s postings as a flush would write them, documents in buffered
-    /// order; its occurrences only when `positions` is set and the field
-    /// indexes them. `None` when the buffer does not hold the term.
+    /// `term`'s postings of the documents before `docs.end` as a flush would
+    /// write them, documents in buffered order; its occurrences only when
+    /// `positions` is set and the field indexes them, and without them only
+    /// the documents in `docs`. `None` when the buffer does not hold the term.
     pub(crate) fn live_term(
         &self,
         term: &[u8],
         positions: bool,
-        from: i32,
+        docs: Range<i32>,
     ) -> Result<Option<LiveTerm>> {
         let Some(id) = self.terms.find(term) else {
             return Ok(None);
         };
         let mut cols = Columns::default();
         if positions && self.positions {
+            let end = docs.end;
             self.decode(id, &mut cols)?;
-        } else {
-            self.live_docs_of(term, from, &mut cols.docs);
+            let mut whole = LiveTerm::new(term, cols);
+            whole.truncate(end);
+            return Ok(Some(whole));
         }
+        self.live_docs_of(term, docs, &mut cols.docs);
         Ok(Some(LiveTerm::new(term, cols)))
     }
 }

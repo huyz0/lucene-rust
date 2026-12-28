@@ -52,8 +52,9 @@ pub(crate) struct PhraseTerm<'a> {
 }
 
 /// Java: `PhraseQuery.PostingsAndFreq.compareTo`, before the conjunction's
-/// stable cost sort. Equal-cost terms at the same position must use lexical
-/// order so `ExactPhraseMatcher.mergeImpacts` chooses the same lead.
+/// stable cost sort. The first of them leads `ExactPhraseMatcher`, and
+/// equal-cost terms at the same position must use lexical order so
+/// `ExactPhraseMatcher.mergeImpacts` chooses the same lead.
 pub(crate) fn sort_exact_phrase_terms(
     terms: &mut [PhraseTerm<'_>],
     query: &crate::query::PhraseQuery,
@@ -71,6 +72,9 @@ pub(crate) fn sort_exact_phrase_terms(
 pub(crate) struct PhraseScorer<'a> {
     /// Cheapest first; `terms[0]` leads the conjunction.
     terms: Vec<PhraseTerm<'a>>,
+    /// The slot `ExactPhraseMatcher` advances after a match: the first of
+    /// the terms as given.
+    lead: usize,
     positions: Vec<Vec<i32>>,
     weight: f32,
     slop: u32,
@@ -196,7 +200,8 @@ pub(crate) fn merge_impacts<L: AsRef<[Impact]>>(lists: &[L], out: &mut Vec<Impac
 }
 
 impl<'a> PhraseScorer<'a> {
-    /// `terms` in any order; `weight` is `boost * sum(idf)`.
+    /// `terms` in phrase order ([`sort_exact_phrase_terms`]' for an exact
+    /// phrase); `weight` is `boost * sum(idf)`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         mut terms: Vec<PhraseTerm<'a>>,
@@ -208,10 +213,12 @@ impl<'a> PhraseScorer<'a> {
         top_scores: bool,
         needs_scores: bool,
     ) -> Self {
+        let lead = terms.first().map_or(0, |t| t.slot);
         terms.sort_by_key(|t| t.cost);
         let n = terms.len();
         Self {
             terms,
+            lead,
             positions: vec![Vec::new(); n],
             weight,
             slop,
@@ -416,6 +423,7 @@ impl<'a> PhraseScorer<'a> {
             &mut self.terms,
             &mut self.lazy,
             |slot| offsets.map_or(slot as i32, |o| o[slot]),
+            self.lead,
             !self.needs_scores,
         )
     }

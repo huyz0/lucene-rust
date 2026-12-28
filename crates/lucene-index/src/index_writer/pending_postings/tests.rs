@@ -423,13 +423,24 @@ fn live_doc_cursors_resume_after_appends_and_allow_earlier_reads() {
     for doc in 0..32 {
         add(&mut p, 0, doc, FULL, vec![term("a", &[0, 1], &[])]);
         let mut hits = Vec::new();
-        p.live_field(0).unwrap().live_docs_of(b"a", doc, &mut hits);
+        p.live_field(0)
+            .unwrap()
+            .live_docs_of(b"a", doc..i32::MAX, &mut hits);
         assert_eq!(hits, [(doc, 2)]);
+    }
+    // Nor one that a read stopped short of the newest document left.
+    for end in [9, 20, 5, 32, 21] {
+        let mut hits = Vec::new();
+        let a = p.live_field(0).unwrap();
+        a.live_docs_of(b"a", end - 4..end, &mut hits);
+        assert_eq!(hits, (end - 4..end).map(|d| (d, 2)).collect::<Vec<_>>());
     }
     // A cursor newer than the requested lower bound must never hide a hit.
     for from in [27, 3, 31, 32, 0] {
         let mut hits = Vec::new();
-        p.live_field(0).unwrap().live_docs_of(b"a", from, &mut hits);
+        p.live_field(0)
+            .unwrap()
+            .live_docs_of(b"a", from..i32::MAX, &mut hits);
         assert_eq!(hits, (from..32).map(|d| (d, 2)).collect::<Vec<_>>());
     }
 }

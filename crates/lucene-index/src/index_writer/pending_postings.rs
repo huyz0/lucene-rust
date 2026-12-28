@@ -374,6 +374,26 @@ impl SliceReader<'_> {
         self.cur = self.pool.span(next, self.limit);
     }
 
+    /// The next `len` bytes, or those there are, a slice's run at a time.
+    #[inline]
+    fn read_run(&mut self, mut len: usize, mut run: impl FnMut(&[u8])) {
+        while len > 0 {
+            if self.cur.is_empty() {
+                if self.limit == self.end {
+                    return;
+                }
+                self.next_slice();
+            }
+            let (head, rest) = self.cur.split_at(len.min(self.cur.len()));
+            if head.is_empty() {
+                return;
+            }
+            run(head);
+            self.cur = rest;
+            len = len.saturating_sub(head.len());
+        }
+    }
+
     /// A vLong; read in place when the slice holds the longest one.
     #[inline]
     fn read_vlong(&mut self) -> u64 {
@@ -940,16 +960,8 @@ impl FieldRuns {
         if code & 1 != 0 {
             len = r.read_vlong() as u32;
             match payload {
-                Some(out) => {
-                    for _ in 0..len {
-                        out.push(r.read_byte());
-                    }
-                }
-                None => {
-                    for _ in 0..len {
-                        r.read_byte();
-                    }
-                }
+                Some(out) => r.read_run(len as usize, |run| out.extend_from_slice(run)),
+                None => r.read_run(len as usize, |_| {}),
             }
         }
         if self.offsets {

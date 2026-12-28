@@ -44,7 +44,7 @@ impl Counter {
 /// Declare in the module that owns the operation, under `#[cfg(test)]`.
 macro_rules! counter {
     ($name:ident) => {
-        const $name: $crate::work_budget::Counter = {
+        pub(crate) const $name: $crate::work_budget::Counter = {
             std::thread_local! {
                 static TOTAL: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
             }

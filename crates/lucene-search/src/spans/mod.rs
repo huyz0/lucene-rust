@@ -426,12 +426,18 @@ fn term_spans<'a>(
 // ConjunctionSpans: NearSpansOrdered, NearSpansUnordered, ContainSpans
 // ---------------------------------------------------------------------------
 
+#[cfg(test)]
+crate::work_budget::counter!(NEAR_CONFIRMS);
+
 /// `ConjunctionSpans`' doc-level half: a `ConjunctionDISI` over the
-/// sub-spans' approximations, cheapest first, each confirmed in turn.
+/// sub-spans' approximations, cheapest first, each then confirmed, cheapest
+/// to confirm first.
 struct SpansConjunction {
     lead1: usize,
     lead2: usize,
     others: Vec<usize>,
+    /// The sub-spans that need confirming.
+    two_phase: Vec<usize>,
     match_cost: f32,
 }
 
@@ -439,7 +445,10 @@ impl SpansConjunction {
     fn new<S: Spans>(subs: &[S]) -> Self {
         let mut order: Vec<usize> = (0..subs.len()).collect();
         order.sort_by_key(|&i| subs[i].cost());
+        let mut two_phase: Vec<usize> = (0..subs.len()).filter(|&i| subs[i].two_phase()).collect();
+        two_phase.sort_by(|&a, &b| subs[a].match_cost().total_cmp(&subs[b].match_cost()));
         SpansConjunction {
+            two_phase,
             lead1: order[0],
             lead2: order.get(1).copied().unwrap_or(order[0]),
             others: order.iter().skip(2).copied().collect(),
@@ -491,9 +500,9 @@ impl SpansConjunction {
     }
 
     /// `ConjunctionTwoPhaseIterator.matches()`: every sub-spans confirmed.
-    fn subs_match<S: Spans>(subs: &mut [S]) -> Result<bool> {
-        for s in subs.iter_mut() {
-            if !s.matches()? {
+    fn subs_match<S: Spans>(&self, subs: &mut [S]) -> Result<bool> {
+        for &i in &self.two_phase {
+            if !subs[i].matches()? {
                 return Ok(false);
             }
         }
@@ -646,7 +655,9 @@ impl<S: Spans> Spans for NearSpansOrdered<S> {
         self.conj.cost(&self.subs)
     }
     fn matches(&mut self) -> Result<bool> {
-        Ok(SpansConjunction::subs_match(&mut self.subs)? && self.current_doc_matches()?)
+        #[cfg(test)]
+        NEAR_CONFIRMS.add(1);
+        Ok(self.conj.subs_match(&mut self.subs)? && self.current_doc_matches()?)
     }
     fn match_cost(&self) -> f32 {
         self.conj.match_cost
@@ -825,7 +836,7 @@ impl Spans for NearSpansUnordered<'_> {
         self.conj.cost(&self.subs)
     }
     fn matches(&mut self) -> Result<bool> {
-        Ok(SpansConjunction::subs_match(&mut self.subs)? && self.current_doc_matches()?)
+        Ok(self.conj.subs_match(&mut self.subs)? && self.current_doc_matches()?)
     }
     fn match_cost(&self) -> f32 {
         self.conj.match_cost
@@ -967,7 +978,7 @@ impl Spans for ContainSpans<'_> {
         self.conj.cost(&self.subs)
     }
     fn matches(&mut self) -> Result<bool> {
-        if !SpansConjunction::subs_match(&mut self.subs)? {
+        if !self.conj.subs_match(&mut self.subs)? {
             return Ok(false);
         }
         self.one_exhausted_in_current_doc = false;
@@ -1890,6 +1901,17 @@ pub(crate) fn all_terms(q: &SpanNode, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
+/// The fields a query's masks name, for the statistics pass: none of its
+/// terms need be in them.
+pub(crate) fn mask_fields(q: &SpanNode, out: &mut Vec<String>) {
+    if let SpanNode::FieldMasking { field, .. } = q {
+        out.push(field.clone());
+    }
+    for c in q.children() {
+        mask_fields(c, out);
+    }
+}
+
 /// The query a span query's weight is created from: Java's `createWeight`
 /// hands a `FieldMaskingSpanQuery`'s to the masked query.
 pub fn weight_query(q: &SpanNode) -> &SpanNode {
@@ -2122,7 +2144,7 @@ impl SpanNode {
             | SpanNode::Gap { field, .. }
             | SpanNode::NoMatch { field } => Some(field),
             SpanNode::Near { clauses, .. } | SpanNode::Or { clauses } => {
-                clauses.first().and_then(SpanNode::field)
+                clauses.iter().find_map(SpanNode::field)
             }
             SpanNode::First { inner, .. } | SpanNode::PositionRange { inner, .. } => inner.field(),
             SpanNode::Not { include, .. } => include.field(),

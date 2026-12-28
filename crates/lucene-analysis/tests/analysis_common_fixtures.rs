@@ -19,6 +19,7 @@
 //! Java's `getBytesRef()`, the only way a term reaches an index, produces.
 //! The expected rows' `\uD800`..`\uDFFF` escapes are compared as U+FFFD.
 
+use crate::support;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -32,25 +33,11 @@ use lucene_analysis::{
 };
 
 fn dir() -> String {
-    concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/data/analysis_common/"
-    )
-    .to_string()
+    support::data_dir("analysis_common")
 }
 
 fn corpus() -> Vec<String> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/corpus/analysis-common.txt"
-    );
-    let text = std::fs::read_to_string(path).expect("the analysis-common corpus");
-    // Split on '\n' only, as the generator does: lines hold U+2028 and U+0085.
-    let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
-    if lines.last().is_some_and(String::is_empty) {
-        lines.pop();
-    }
-    lines
+    support::corpus("analysis-common.txt")
 }
 
 /// The chains the generator writes that the port does not build yet.
@@ -996,6 +983,7 @@ fn every_fixture_is_built_or_pending() {
 fn chains_match_lucene_token_for_token() {
     let lines = corpus();
     let mut checked = 0;
+    let mut wrong = String::new();
     for name in fixture_names() {
         let Some(analyzer) = build(&name) else {
             continue;
@@ -1012,12 +1000,10 @@ fn chains_match_lucene_token_for_token() {
                 &mut actual,
             );
         }
-        for (i, (e, a)) in expected.iter().zip(&actual).enumerate() {
-            assert_eq!(a, e, "{name}: row {i} differs");
-        }
-        assert_eq!(actual.len(), expected.len(), "{name}: row count");
+        wrong += &support::first_difference(&name, &expected, &actual);
         checked += 1;
     }
+    assert!(wrong.is_empty(), "{wrong}");
     assert!(checked >= 110, "only {checked} chains checked");
 }
 
