@@ -59,9 +59,9 @@ memory	port	74	3	352	310	42	150	40	6	2	1	0	3	0	2	42	0
 misc	harness	0	0	10	0	10	0	0	0	0	0	0	0	0	0	0	10
 misc	port	124	7	677	575	102	0	47	3	0	6	1	2	5	1	102	0
 monitor	harness	0	0	31	0	31	0	0	0	0	0	0	0	0	0	0	31
-monitor	port	0	0	583	0	583	0	0	0	0	0	0	0	0	0	356	227
+monitor	port	124	13	583	476	107	0	59	14	5	6	2	5	3	2	107	0
 packed	harness	0	0	64	0	64	0	0	0	0	0	0	0	0	0	0	64
-packed	port	0	0	790	7	783	0	0	0	0	0	0	0	0	0	490	293
+packed	port	127	6	790	744	46	293	100	0	0	6	0	4	7	0	46	0
 points	harness	0	0	189	0	189	0	0	0	0	0	0	0	0	0	0	189
 points	port	11	1	528	27	501	19	0	0	0	0	0	0	2	0	266	235
 queries	harness	0	0	171	0	171	0	0	0	0	0	0	0	0	0	0	171

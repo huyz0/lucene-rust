@@ -569,6 +569,77 @@ a55-stats-collector	68116-68117,68119	31538,31544-31545	Score-free stats collect
 a55-stats-hit	68118	31539,31541,31543	Cached leaf, accumulate or add missing.
 a55-stats-manager	68120-68122	31546-31548	Stats factory and reduction.
 a55-tests	68148-68149		Eviction and missing-leaf tests.
+a56-batch	68523	31686-31688,31692	Singleton MemoryIndex or multi-document batch.
+a56-cache	68577-68579	31744-31746	Purge, cache statistics and listener registration.
+a56-config-tests	68547-68549		Configuration tests.
+a56-debug	68591	31763-31766,31847	Collect presearch evidence then run selected candidates.
+a56-debug-match	68567	31846,31848	Combine selection terms and actual query result.
+a56-defaults	68530	31769,31776,31778,31780-31781,31783	Configuration defaults corresponding to Java accessors.
+a56-delete	68580-68581	31751-31753	Delete by ID or clear.
+a56-directory	68531-68532	31771-31773	Path, read-only and serializer setup.
+a56-execute	68594	31660-31665,31669,31674-31676,31695,31716,31761,31885,31893,31958	Search top maxDoc for simple and scoring, loop docs for explanations or highlights, merge errors and time runs.
+a56-finish	68569-68570	31665,31804,31808-31809	Elapsed time conversion and run metadata.
+a56-hit	68557-68560	31729-31730	Highlight hit order, equality by comparison and rendering.
+a56-hits	68597-68598	31718,31728	Extract match and submatch locations.
+a56-listeners	68535-68539	31799-31803	Index update and purge callbacks.
+a56-many	68592-68593	31754,31760-31761	Batch selection and searcher handoff.
+a56-many-results	68564-68566	31805,31807,31813	Per-document lookup, count and singleton conversion.
+a56-monitor	68573-68574,68576	31740-31743	Monitor constructors and configured presearcher.
+a56-multi	68528	31688,31690	Multi-document index construction.
+a56-one	68586-68588	31755,31813,31957	Single document plain and scoring variants.
+a56-one-results	68571-68572	31733,31735	Single document lookup and count.
+a56-parallel	68596	31832-31840	Scoped partition workers and result merge.
+a56-partition	68595	31841	Split candidate ranges.
+a56-plain	68561	31886	Base match by query ID.
+a56-prepare	68590	31754,31957,31974,31976-31977	Prepare document index, similarity and presearch filters.
+a56-queries	68582-68585	31756-31759	Query lookup, IDs and counts.
+a56-reader	68524,68527	31689,31693,31754	Reader size and scoped searcher access.
+a56-register	68575	31748-31750	Registration delegation.
+a56-resolve	68562	31663,31696,31717,31724,31884,31959	Resolve duplicate query matches across modes.
+a56-result-eq	68563,68568		Structural result equality excluding timing.
+a56-settings	68533-68534	31779,31782	Purge interval and update buffer.
+a56-slow	68541-68545	31964-31968	Slow log entries, iteration and rendering.
+a56-slow-listener	68546	31891,31964	Feed query timings into slow log.
+a56-terms	68525-68526,68529	31974,31976-31977	Batch terms and document frequencies for preselection and filter validation.
+a56-tests	68599-68611		Facade and partition tests.
+a56-timed	68589	31754,31892-31893	Match batch with timing callback.
+a56-timing	68540	31891	Per-query time listener.
+a57-block-decode	50899-50900	25919,25924-25925	Decode all blocks into a vector instead of streaming iterator.
+a57-block-encode	50901-50902	25895,25897,25900,25927-25928	Whole slice block packing with configurable size.
+a57-block-iterator	50903-50905	25919-25920,25926	Streaming block state and reset.
+a57-block-next	50907-50909	25923-25925	Scalar and batch cursor with refill.
+a57-block-skip	50906	25921-25922	Skip whole and partial blocks.
+a57-data-tests	54322-54325		Layout, alignment and malformed widths.
+a57-direct-encode	52072	26146-26147	Encode little-endian values without final writer padding.
+a57-direct-fast	52069-52071	26116-26143	Fixed-width specialization and packed fast path.
+a57-direct-format	52073-52075	26149,26151-26152,26154	Supported widths, unsigned rounding and padding.
+a57-direct-get	52063	26111,26117,26119,26121,26123,26125,26127,26129,26131,26133,26135,26137,26139,26141,26143	Width dispatch and extraction with checked bounds.
+a57-direct-width	52064-52068	26110-26111	Runtime or visitor dispatch to width-specific readers.
+a57-dm-fill	52046-52047	26096,26114-26115	Range decode over block-local packed data, distinct from buffered merge reader.
+a57-dm-get	52043-52045	26093-26096	Scalar and pre-resolved block lookup.
+a57-dm-meta	52041-52042	26091-26092	Empty and decoded direct monotonic metadata.
+a57-dm-search	52048	26097-26098	Related monotonic search, returns rightmost floor rather than Java insertion encoding.
+a57-dm-write	52049	26099-26103	Slice writer combines block buffering, metadata, residuals and finish.
+a57-input	54316-54318	26251-26253	Packed variable width read and byte alignment.
+a57-iterator	54347-54350	26295,26297-26298,26325,26368,26370	Version, buffer sizing and position.
+a57-iterator-next	54351-54352	26296,26369	Batch refill and single value cursor.
+a57-min	50895-50896	25891,25918	Block minimum variable long codec.
+a57-mono-check	54213-54214	26171-26172,26336	Validate block size and report corruption.
+a57-mono-flush	54219-54220	25900,26170,26180	Predict, adjust minimum and encode deltas.
+a57-mono-get	54224	26170,26173-26174	Prediction plus packed residual.
+a57-mono-reader	54221-54222	26171-26172,26175	Read monotonic block metadata and packed slices.
+a57-mono-tests	54225-54229		Monotonic round-trip and errors.
+a57-mono-width	54223	26177	Expose raw block widths used for average-width diagnostics.
+a57-mono-writer	54215-54218	25892,25894-25895,25897-25898,26178-26179	Monotonic writer lifecycle.
+a57-output	54319-54321	26254-26256	Packed variable width write and flush.
+a57-packed-bytes	54337	26258,26265	Packed bit length rounded to whole bytes.
+a57-packed-encode	54338	25943	Encode longs to MSB-first bytes.
+a57-packed-error	54339	26104,26368	Reject unsupported widths on reader construction.
+a57-packed-get	54336	26107-26108	MSB-first direct extraction from slice.
+a57-single	54353-54355	26104-26105,26306	Single-block reader, size and extraction.
+a57-width	50897-50898	26332-26333	Unsigned width and representable maximum.
+a57-writer	54340-54342	26317-26318,26320,26328,26371-26372	Buffered packed writer configuration and factory.
+a57-writer-stream	54343-54346	26373-26376	Add, pad, flush and track ordinal.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -1281,6 +1352,89 @@ b55-splitter	68008-68009,68016	31435-31436	Open segment metadata and list format
 b55-swap	67957	31360,31363-31364	Exchange documents and update frequencies across partition.
 b55-version	68015	17106,17149,31438-31439	Compute minimum segment version for committed metadata.
 b55-writer	67983	31424,31426,31440,31457,31462	Open output writer shared by split and rearrange.
+b56-all	68681	31883	Accept-all term predicate for full batch matching.
+b56-apply	68660-68662	32003,32014	Replace registered IDs and allocate or retire slots.
+b56-cached	68638-68640,68678	31761,31858	Cached Rust execution query conversion, access and dereference.
+b56-clear	68721	32015	Clear committed index.
+b56-commit	68720	32003,32014	Writer-based updates and deletion.
+b56-compact	68663	32003	Compact sparse slot storage after updates.
+b56-count	68722	31936,32012	Persisted live document count.
+b56-debug	68675-68677	31714,31762,31764-31767	Presearch explanations and matching field terms via local clause evaluation.
+b56-delete	68664-68666	31751-31753,31938-31939,32014-32015	Delete IDs, clear local state and enforce read-only mode.
+b56-deserialize	68749	31794,31797	Decode query and invoke parser.
+b56-display	68746		Serializer debug rendering.
+b56-document	68723-68724	31983-31984,32005	Explicit field definitions and document assembly for persisted entries.
+b56-drop	68693	31680	Automatic cleanup when Rust loader is dropped.
+b56-empty	68679	31974	Empty batch Boolean query helper.
+b56-entry	68637	31858-31859	Decompose query into cache entries.
+b56-error	68716		Index error conversion for persistence.
+b56-filter	68670-68671	31974,31976-31977	Batch filter fields and clause generation.
+b56-get	68667	31756,31865	Return registered query from local map vs persisted bytes.
+b56-hash	68641-68644	32003	Custom hash implementation for in-memory query indexing.
+b56-ids	68668-68669	31757-31759,31866,31871	Query ID enumeration and disjunct count.
+b56-index	68653-68654	31743,31928,32001,32004	Configure in-memory index and optional persistent mode.
+b56-index-tests	68683-68688	31748,31751,31753-31754,31786,31974	Query fixtures, metadata, lifecycle and batch selection.
+b56-listener	68657	31744,31876	Register update listener.
+b56-load	68719	31881,31943-31944,32004	Read persisted query IDs and source bytes.
+b56-loader	68689-68690	31677-31678	Loader queue and thread configuration.
+b56-loader-tests	68695-68699	31679-31680,31682-31683	Close, errors, disconnected queue and partial flush fixtures.
+b56-match	68682	31754,31760-31761	Match candidates via supplied document callback.
+b56-norm	68725	31984,32005	Compute length norm explicitly for writer input.
+b56-open	68717-68718	31928,32001,32004	Open store and detect existing index.
+b56-parser	68747	31796	Parser-backed serializer construction.
+b56-postings	68645-68646	32003,32006	In-memory term to slot postings replace writer and searcher route.
+b56-prepare	68659	31983,32005	Decompose, index and prepare cache entries.
+b56-purge	68655	31869-31870,31933-31934,32009-32010	Refresh cache from persisted queries.
+b56-query	68635-68636	31784-31786,31793	Monitor query construction, metadata checks and rendering.
+b56-queue	68691-68692	31679-31680	Enqueue queries and finish pending registration.
+b56-register	68658	31748-31750,31929,32002-32003	Commit query registration and enforce read-only state.
+b56-select	68672-68674	31867-31868,31930,31974,32006	Evaluate presearch clauses in memory and resolve matching entries.
+b56-serialize	68748	31795,31798	Encode source text, ID and metadata.
+b56-serializer-tests	68750-68753	31796-31798	Serializer fixtures and invalid source tests.
+b56-slots	68647-68652	31930,32006	Candidate bitset operations and iteration for in-memory presearch.
+b56-stats	68656	31745,31936-31937,31940,32012-32013,32016	Cache count, index size and last purge.
+b56-terms	68680	31974-31975	Deduplicate and order batch terms excluding filter fields.
+b56-worker	68694	31681-31683	Drain queue into registration batches.
+b57-add	95062-95064	26360-26362	Single, repeated and slice additions vs cursor input.
+b57-add-test	95072	26361-26362	Add repeated and sliced values across pages.
+b57-address	95087-95090	25907-25910	Locate page and element for reads and writes.
+b57-build	95061	26083,26088,26181,26186,26344,26356	Finalize and move pages and metadata into result.
+b57-builder	95059-95060	26086,26184,26355,26359	Configure page builder and report buffered size.
+b57-decode	95054	26085,26183,26346	Decode page and restore per-kind offsets.
+b57-dimensions	95083-95084	25905-25906	Paged array length and page size.
+b57-display	95095	25917	Paged description.
+b57-expected	95038	26170	Monotonic prediction with float product and long conversion.
+b57-factory	95044-95046	26338,26340,26342	Explicit page size builders for plain, delta and monotonic values.
+b57-fixed	95077	26382-26384	Fixed page configuration with format and width selection.
+b57-fixed-test	95096-95099	25901,25904,25909-25910,26382	Cross-page access, width, size and invalid dimension fixtures.
+b57-float-test	95073	26170	Prediction rounding fixture.
+b57-flush	95065-95067	26363-26365	Pack full and final partial buffers.
+b57-format	95078	26383-26384	Expose chosen fixed format.
+b57-get	95048,95052-95053	26084,26182,26345,26347-26348	Long index decomposition and prediction or delta restoration.
+b57-grow-test	95100	25914,26379	Independent page growth and retained widths.
+b57-growth	95093-95094	25915-25916	Grow to minimum with slack or by one.
+b57-inspect	95047,95049-95051	26083,26181,26344	Public access to kind, stored pages, minima and averages.
+b57-inspect-pages	95085-95086	25901-25902	Expose configured width and page collection.
+b57-iter	95055,95057-95058	26350-26354	Iterator setup, page refill and combined exhaustion and advance.
+b57-layout	95080-95082	25901-25902,25904	Validate dimensions, initialize pages and determine final page length.
+b57-null-test	95071	26311,26366	Null page and width checks.
+b57-pack	95068	26089-26090,26187-26188,26311,26366-26367	Prediction, minima, width selection, null pages and vector growth.
+b57-page-factory	95074-95076	25903,26379,26385	Generic page factory and fixed or growable page creation.
+b57-page-ram	95040	26316,26349	Page RAM dispatch, inline null variant.
+b57-page-read	95041-95043	26287-26289,26313-26315	Scalar, size and bulk dispatch for packed and null readers.
+b57-page-size	95091	25911-25912,26381,26387	Paged memory accounting for both variants.
+b57-page-width	95039	26299,26311	Packed width or zero for null pages.
+b57-ram	95056	26349	Result memory accounting including metadata capacity.
+b57-resize	95092	25913-25914,26380,26386	Reallocate and copy with prior per-page widths.
+b57-round-trip	95069-95070	26348,26350,26356	Round-trip and iterator fixtures across kinds.
+b57-variable	95079	26377-26378	Configure independently growable pages.
+b57-widen	94933	26162	Check mask and replace backing storage when wider values arrive.
+b57-writer	94930-94932	26156-26157,26161	Writer creation, representable mask and backing mutable access.
+b57-writer-ram	94943	26169	Writer and backing storage RAM.
+b57-writer-read	94935-94938	26158-26160,26166	Scalar and bulk reads, size and width.
+b57-writer-resize	94934	26165	Allocate and copy resized writer.
+b57-writer-test	94944-94946	26156,26162-26165,26167-26168	Growth threshold, width rounding and bulk operation fixtures.
+b57-writer-write	94939-94942	26163-26164,26167-26168	Scalar and bulk writes, fill and reset.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -2511,6 +2665,72 @@ c55-tracked	68164-68167	22819-22820,31568,31571	Tracked and plain output dispatc
 c55-tracker	68150-68151	31567-31568	Output name and close-time charge.
 c55-two	67897-67900	31644,31647-31648,31657	Two output construction and display.
 c55-values	68026-68029	31332-31333,31335,31338	Stored, text, binary and numeric access.
+c56-accept	68727-68728	31974-31975	Batch term acceptance callback.
+c56-all	68742	31842	No filtering match-all batch.
+c56-analyze	68508-68509	31849-31850,31852	Analyzer initialization and tree construction.
+c56-analyzer-tests	68521-68522		Decomposition and empty-node fixtures.
+c56-and	68505	31914-31915,31918	Conjunction construction and ordering.
+c56-any	68765	31909	Any term leaf.
+c56-boolean	68519	31863	Boolean decomposition.
+c56-boost	68518	31862	Boost decomposition.
+c56-byte	68758	31991-31992	Term-only weights.
+c56-collect	68767	31897,31906,31911,31920,31925	Collect active tree terms.
+c56-custom	68612-68613	31684-31685	Custom handler and default term stream.
+c56-debug68507	68507		Rust debug formatting.
+c56-debug68729	68729		Rust debug formatting.
+c56-debug68754	68754		Rust debug formatting.
+c56-decompose	68517,68520	31861,31863	Decompose and deduplicate query components.
+c56-display	68743		Batch clause renderer.
+c56-field	68757	31989-31990	Field-based weights.
+c56-fields	68726	31822,31985-31987	Collect and sort distinct terms by field.
+c56-filter	68739-68740	31976-31977	Metadata filter fields and constraints.
+c56-freq	68759	31995	Frequency weight.
+c56-grams	68621	31969-31971	Batch suffixing grams vs stateful token stream.
+c56-handler	68510	31851	Handler selection and fallback leaf.
+c56-handler-tests	68622-68626		Regex, exclusion and default handler fixtures.
+c56-index	68736	31821,31845,31983-31984	Index query metadata and phased terms.
+c56-init	68730-68732,68735	31972-31973	Single pass construction, handlers and filter fields.
+c56-leaf	68516	31855,31909	Leaf text for any-term fallback.
+c56-length	68760-68761	31972,31996	Length weight and default.
+c56-multi-init	68733-68734	31814-31815	Multipass count, threshold and handlers.
+c56-node	68504	31856-31857	Resolve child nodes with weightor.
+c56-or	68506	31916-31917,31923	Disjunction construction and ordering.
+c56-order	68762	31918,31923	Weight ordering for tree children.
+c56-pass	68741	31817	Per-pass field name.
+c56-phase	68768	31898,31907,31912,31921,31926	Advance tree by threshold.
+c56-pre-tests	68744-68745		Batch structure fixtures.
+c56-query	68737-68738	31816,31818-31820,31844,31974,31978-31982	Batch query construction and per-pass term sets.
+c56-reg-init	68614-68616	31946-31948	Regex handler configuration.
+c56-reg-literal	68619-68620	31955-31956	Regex extraction and longest literal.
+c56-reg-tree	68618	31950-31954	Regex query handler and query-tree output.
+c56-render	68769	31899-31901,31908,31913,31922,31927	Render tree with depth.
+c56-term	68763-68764	31902-31904	Weighted term leaves.
+c56-terms	68514-68515	31854	Collect terms in visitor order.
+c56-tree-tests	68770-68771		Ordering and phase fixtures.
+c56-tree-weight	68766	31896,31905,31910,31919,31924	Dispatch node weight.
+c56-visitor	68511-68513	31853-31855	Clause traversal and occurrence selection.
+c56-weight	68755-68756	31902,31988	Apply and combine term weightors.
+c56-wrap	68617	31949	Field exclusion and ngram dispatch.
+c57-byte-count	94897-94898	25935-25936,26067,26069	Bytes and values per iteration.
+c57-byte-dispatch	94905	25938,25940,26070,26076,26078	Byte decode branches including big endian single-block input.
+c57-byte-output	94911	25930,25943-25944,26081-26082	Generic byte packing and single-block big endian writes.
+c57-decode-int	94902-94903	25939-25940,26077-26078	Word or byte source to int values with width checks.
+c57-decode-long	94900-94901	25937-25938,26075-26076	Word or byte source to long values.
+c57-factory	94892	25929,25932,25945,25950,25955,25960,25965,25970,25975,25980,25985,25990,25995,26000,26005,26010,26015,26020,26025,26030,26035,26040,26045,26050,26055,26060,26065	Format and width selection, packed geometry and single-block support.
+c57-int-encode	94908-94909	25942,25944,26080,26082	Int value encoders.
+c57-iterations	94899	25931	RAM budget and iteration calculation.
+c57-long-count	94895-94896	25933-25934,26066,26068	Words and values per iteration.
+c57-long-encode	94906-94907	25941,25943,26079,26081	Long value encoders.
+c57-properties	94893-94894	25929	Format and width introspection on operation.
+c57-single-decode	94912	26071-26072	Single word low bits first decode.
+c57-single-encode	94913	26073-26074	Single word low bits first encode.
+c57-tests	94923-94929		Geometry, iteration, invalid width, round trip and bit order fixtures.
+c57-value	94914-94919	25937-25944	Generic value conversions shared across int and long overloads.
+c57-wide	94921	25938	Wide byte decode above 57 bits.
+c57-window	94920	25938,25940,25947,25949,25952,25954,25957,25959,25962,25964,25967,25969,25972,25974,25977,25979,25982,25984,25987,25989,25992,25994,25997,25999,26002,26004,26007,26009,26012,26014,26017,26019,26022,26024,26027,26029,26032,26034,26037,26039,26042,26044,26047,26049,26052,26054,26057,26059,26062,26064	Broadword byte windows through 57 bits including constant widths 1-24.
+c57-word-dispatch	94904	25937,25939,26075,26077	Word decode branches for packed or single blocks.
+c57-word-output	94910	25941-25942,26079-26080	Generic word packing and single-block dispatch.
+c57-words	94922	25937,25939,25946,25948,25951,25953,25956,25958,25961,25963,25966,25968,25971,25973,25976,25978,25981,25983,25986,25988,25991,25993,25996,25998,26001,26003,26006,26008,26011,26013,26016,26018,26021,26023,26026,26028,26031,26033,26036,26038,26041,26043,26046,26048,26051,26053,26056,26058,26061,26063	Word extraction including constant widths 1-24.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -3232,6 +3452,37 @@ d53-unscored-leaf	77716-77718	29382-29385,29387	Bind ordinals and collect matchi
 d53-weighted	77655,77657-77659	29610,29614-29616,29620-29621	Scored collector setup, slot initialization and growth.
 d53-weighted-identity	77730-77731	29453-29454,29456	Scored global query equality and debug display.
 d53-zero	77636	29616,29618	Positive zero test for single-valued score initialization.
+d57-blocks	94961-94962	26336-26337	Block constraints and counts.
+d57-bytes	94988	26195,26203	Delegate storage estimates.
+d57-copy	94991-94992	26334-26335	Bounded copy.
+d57-factory	94989-94990	26326-26327	Select or force layout.
+d57-fill	95011-95012,95014	26196-26198	Repeated patterns and zeroing.
+d57-format	94949-94950	26262-26264	Format IDs.
+d57-get	94980-94982	26287-26289	Dispatch reads by layout.
+d57-layout	94978-94979	26327	Mutable storage inspection.
+d57-length	94951-94952	26258-26259,26265-26266	Byte and word counts.
+d57-memory	95013	26195	Retained size.
+d57-mutable	94966-94970,94972-94973	26299-26303,26307-26309	Mutable write and fill defaults.
+d57-null	94974-94977	26311-26315	Zero reader.
+d57-packed	95002-95004	26189-26190,26192	Continuous packed words and offsets.
+d57-ptests	95015-95018		Continuous packed word tests.
+d57-ram	94971	26195,26203,26316	Memory accounting contract.
+d57-read	95005-95007	26190-26191,26309	Reads spanning words.
+d57-reader	94963-94965	26287-26289,26304-26306	Reader defaults.
+d57-select	94956	26270	Format selection.
+d57-set	94983-94987	26299-26303	Dispatch writes by layout.
+d57-single	95019,95021-95022	26199-26201,26208-26209,26212,26215,26218,26221,26224,26227,26230,26233,26236,26239,26242,26245,26248	Supported widths, capacity and constructor dispatch.
+d57-singlebulk	95026,95029	26204-26205	Aligned bulk read and write.
+d57-singlefill	95030-95031	26202,26206	Fill and clear.
+d57-singleget	95020,95023-95025	26210,26213,26216,26219,26222,26225,26228,26231,26234,26237,26240,26243,26246,26249,26309	Reciprocal position vs generated constant division and extraction.
+d57-singleput	95027-95028	26211,26214,26217,26220,26223,26226,26229,26232,26235,26238,26241,26244,26247,26250,26308	Masked single word insertion.
+d57-singlesize	95032	26203	Single block RAM estimate.
+d57-stests	95033-95037		Widths, layout and reciprocal tests.
+d57-support	94953-94955	26260-26261,26267-26269	Supported widths and overhead.
+d57-tests	94993-95001		Format and copy tests.
+d57-version	94947-94948	26257	Version and argument error.
+d57-width	94957-94960	26329-26333	Required bits and max value.
+d57-write	95008-95010	26192-26193,26308	Scalar and bulk writes.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

@@ -2091,6 +2091,53 @@ j-mo43-factory	3646	49181	partial	Typed construction vs no-arg SPI throw.
 j-mo43-tags-copy	3659-3660	43928,43930,43946	partial	Dynamic attribute clone and copy vs rebuilding tag builders.
 j-mo43-tags-get	3650	49195	partial	Public tags field filter context. No getter declaration.
 j-mo43-tags-state	3653,3655-3657	43929,49195	partial	filter:15–18 derived Option<Vec<String>> equality vs Java list of StringBuilder. Element identity and hash semantics open.
+j-monitor56a-builder	31879	68672,68737	partial	Query builder receives term acceptor during selection.
+j-monitor56a-cache	31880	68654-68655,68719	partial	Load and reconstruct cached entries from persisted data.
+j-monitor56a-cache-text	31860		unresolved	Derived Debug lacks the Java cache entry rendering method.
+j-monitor56a-commit	31864	68658,68720	partial	Registration and optional store commit.
+j-monitor56a-delete	31873-31874	68665-68666	partial	Unified index deletion and clear.
+j-monitor56a-filter	31882		unresolved	No dedicated per-reader filter construction, facade passes AcceptAll.
+j-monitor56a-match-id	31887-31888	68561	partial	Unified match with public query_id and derived PartialEq.
+j-monitor56a-match-meta	31889-31890		unresolved	No equivalent match hash and display located.
+j-monitor56a-matcher	31877	68593-68594	partial	Selected entries run directly without QueryCollector data values.
+j-monitor56a-mode	31878		unresolved	No query index collector score mode on direct slot evaluation.
+j-monitor56a-no-filter	31843		unresolved	No empty-document indexing hook for no filtering, only match-all query factory.
+j-monitor56a-ro-close	31935		unresolved	No corresponding refresh executor and manager close hook located.
+j-monitor56a-ro-collector	31931-31932,31941	68654,68672-68673	partial	Eager reload and direct slot selection replace lazy per-search collector creation and reduction.
+j-monitor56a-ro-weight	31942,31945		unresolved	No scorer weight or collector mode callback on slot path.
+j-monitor56a-rw-close	32011		unresolved	No matching long-lived purge executor, manager and writer shutdown located.
+j-monitor56a-rw-collect	32019-32020	68661,68673	partial	Paired cached slot lookup bypasses leaf doc values and cache ID decoding.
+j-monitor56a-rw-collector	32007-32008,32017	68672-68674	partial	Direct selection over indexed and cached slot pairs replaces single collector lifecycle.
+j-monitor56a-rw-score	32018,32021		unresolved	No query index weight injection or score callback in slot selection.
+j-monitor56a-score	31960-31962	68561,68594	partial	Simple match gains public optional score during collection and derives PartialEq.
+j-monitor56a-score-hash	31963		unresolved	No matching score-aware hash located.
+j-monitor56a-stats	31872,31875	68656	partial	Live cache size and purge timestamp in combined statistics.
+j-monitor56a-stream	31997-31998	68726,68736,68738	partial	Direct term vectors replace token stream in presearch and index construction.
+j-monitor56a-term-field	31993-31994		unresolved	Separate byte and field predicates do not encode arbitrary paired term membership.
+j-monitor56a-terms-cache	31999-32000		unresolved	No per-reader searcher factory, term hash cache or close listener located.
+j-monitor56a-timing	31894-31895	68562,68589,68594	partial	Timed loop resolves duplicates directly and returns accumulated results without wrapper copy.
+j-monitor56c-31666	31666-31667	68596	partial	Partition result merge instead of generic finish hook and match copy.
+j-monitor56c-31668	31668,31670-31671	68594	unresolved	Single-collector manager guard absent from direct candidate execution.
+j-monitor56c-31672	31672-31673	68594	partial	Match construction inline in execution loop.
+j-monitor56c-31691	31691,31694	68523,68527	unresolved	Batch reader close vs Rust ownership and callback lifetime.
+j-monitor56c-31697	31697-31698	68594	partial	Optional public explanation on common match.
+j-monitor56c-31699	31699-31700	68562	unresolved	Derived match equality, no separate explanation hash located.
+j-monitor56c-31701	31701,31703-31706,31715	68675-68677	unresolved	Local debug evaluation has no forwarding query wrapper API.
+j-monitor56c-31708	31708-31713	68675-68677	parallel	Direct clause evaluation bypasses weight delegation and forced doc-by-doc bulk scorer.
+j-monitor56c-31719	31719-31723	68597-68598	partial	Hit generation and public hit map instead of dedicated accessors.
+j-monitor56c-31725	31725-31727	68557-68560	unresolved	Individual hit traits vs full highlighted match equality, hash and display.
+j-monitor56c-31731	31731	68594	partial	Execution switches on match mode vs pluggable factory.
+j-monitor56c-31732	31732,31734,31736-31739	68566	partial	MatchingQueries constructed by singleton conversion with public result fields.
+j-monitor56c-31747	31747	68573-68574	unresolved	Explicit index close vs owned monitor state.
+j-monitor56c-31768	31768,31774-31775	68530	unresolved	Writer configuration, merge policy and writer builder missing from configuration surface.
+j-monitor56c-31770	31770	68531-68532	partial	Directory configuration instead of provider getter.
+j-monitor56c-31777	31777	68637	unresolved	Fixed decomposition route vs configurable decomposer.
+j-monitor56c-31787	31787-31790	68635-68636	partial	Public id, query, source and metadata fields.
+j-monitor56c-31791	31791-31792	68635	unresolved	Derived structural PartialEq, no MonitorQuery hash method located.
+j-monitor56c-31806	31806,31810-31812	68564-68566,68594	partial	Public per-document matches, counts, batch size and errors.
+j-monitor56c-31823	31823-31824,31826-31828	68596	parallel	Static partition workers and merge instead of streaming queue and end markers.
+j-monitor56c-31825	31825	68562	partial	Direct match resolution instead of delegation.
+j-monitor56c-31829	31829-31831	68596	unresolved	Partition entry point lacks parallel matcher factory and queue options.
 j-mp-abort-check	16283	65888,66986,67006,67059	parallel	MergePolicy:406 abort check vs run_merge_with_progress, scheduled status and output check_aborted.
 j-mp-completion	16285-16287,16295-16297,16329-16334	63668,67096-67097	partial	MergePolicy:425,520,956 per-merge futures and observer counts, sync and async waits. Rust scheduler sync and concurrent wait cover a set of workers, no matching spec future found.
 j-mp-display	16277,16293-16294,16335	66681,67054	partial	MergePolicy:349,504,1024 merge, specification and observer strings vs segment names and scheduled merge formatting only.
@@ -2361,6 +2408,29 @@ j-ords-output-debug	8296,8305,8307		unresolved	Display and memory estimates.
 j-ords-skip	8303	51471	parallel	Final output delegates to skipOutput vs reverse reader skip_output.
 j-osndv-cost	16673		unresolved	OverlaySortedNumericDocValues:71 delegates layer cost. Eager reconstruction does not expose layer estimates.
 j-osndv-layer	16666-16672,16674	64636	partial	OverlaySortedNumericDocValues:35–69,76 delegates iterator and values to winner or singleton optimization. overlay:192–217 takes first nonempty values per doc then re-encodes. No matching singleton iterator dispatch established.
+j-packed57-25893	25893	54215-54218	partial	Writer lifecycle, explicit reset path open.
+j-packed57-25896	25896	50901-50902	partial	Packed zero block encoding vs dedicated writer shortcut.
+j-packed57-25899	25899	50901-50902,54215-54218	partial	Abstract flush vs concrete block writes.
+j-packed57-26087	26087	95056,95059	partial	Delta builder base accounting open.
+j-packed57-26106	26106		unresolved	Single-block direct reader RAM.
+j-packed57-26109	26109		unresolved	Direct packed reader RAM.
+j-packed57-26112	26112-26113	52046-52047,52063	partial	Merge instance caching vs bulk range and scalar reads.
+j-packed57-26144	26144	52072,56718	partial	Direct writer construction vs slice packing and specialized consumers.
+j-packed57-26155	26155	52075,56718	partial	Length with trailing padding and field-specific packing.
+j-packed57-26176	26176		unresolved	Monotonic reader memory reporting.
+j-packed57-26185	26185	95056,95059	partial	Monotonic builder base accounting open.
+j-packed57-26194	26194		unresolved	Packed64 display.
+j-packed57-26207	26207		unresolved	Single block display.
+j-packed57-26271	26271-26274	94895-94898	parallel	Decoder counts per block.
+j-packed57-26275	26275-26278	94900-94903	parallel	Decoding signatures for both input and output widths.
+j-packed57-26279	26279-26282	94895-94898	parallel	Encoder counts per block.
+j-packed57-26283	26283-26286	94906-94909	parallel	Encoding signatures for both input and output widths.
+j-packed57-26290	26290-26294	54348-54352	parallel	Iterator metadata and cursor contract.
+j-packed57-26310	26310		unresolved	Mutable display.
+j-packed57-26319	26319,26321-26322	54343-54344,54346	parallel	Writer stream operations.
+j-packed57-26323	26323-26324	94892	partial	Shared bulk operation factory.
+j-packed57-26339	26339,26341,26343	95044-95046	partial	Default page overloads vs explicit size.
+j-packed57-26357	26357-26358	95056,95059	partial	Builder retained RAM vs final pages. No dedicated count located.
 j-parallel-composite-close	16679,16682	80081-80082	partial	ParallelCompositeReader:134,169 child no-op and composite shutdown vs reader/parallel:334-407 Arc handles.
 j-pct35-content	16858,16871	62882-62884	partial	Java:42,175 compressed content and count vs frozen sorted vector of Arc terms and limits, buffered_updates:471–493.
 j-pct35-identity	16872-16873		unresolved	Java:179–end hashes compressed buffers and delGen and compares content. No matching compressed term key located.
