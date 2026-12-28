@@ -309,10 +309,25 @@ Rb06463a282			sort38-ends,sort38-treeprobe,sort38-treeset
 R8f7ce62540			val38-batch,val38-byte,val38-cell,val38-column,val38-constant,val38-context,val38-debug,val38-double,val38-field,val38-filter,val38-float,val38-full,val38-introspect,val38-late,val38-latecompare,val38-long,val38-longconst,val38-longfield,val38-longsource,val38-numlong,val38-payload,val38-querybind,val38-querycursor,val38-scores,val38-sort,val38-sortleaf,val38-sortrewrite,val38-sortsource,val38-source,val38-tests,val38-todouble,val38-tolong,val38-vector
 R040bf38093			util38-count-all,util38-count-dense,util38-count-exists,util38-count-multiterm,util38-count-pairs,util38-count-plan,util38-count-planes,util38-count-term
 R5c19986178			sort38-work
+R92a4d8255c			fs40-align,fs40-align-tests
+R9201d22e49			mem40-bb-delete,mem40-bb-entry,mem40-bb-hook,mem40-bb-init,mem40-bb-label,mem40-bb-length,mem40-bb-list,mem40-bb-lock,mem40-bb-map,mem40-bb-open,mem40-bb-output,mem40-bb-pending,mem40-bb-register,mem40-bb-remove,mem40-bb-rename,mem40-bb-sized,mem40-bb-sync,mem40-bb-temp
+R3403b5205e			mem40-sized-alloc,mem40-sized-mut,mem40-sized-name,mem40-sized-publish,mem40-sized-writer
 Rd77842dd92			cu-crc,cu-footer-structure,cu-footer-verify,cu-footer-write,cu-header-peek,cu-header-read,cu-header-size,cu-header-write,cu-index-read,cu-whole-file
+Rd68cd50ae8			fs40-crash-clock,fs40-crash-io,fs40-crash-loss,fs40-crash-state
 Rc3930f784d			io39-be-in,io39-group-in,io39-le-in,io39-reader,io39-slice-bulk,io39-slice-group,io39-slice-le,io39-slice-pos,io39-slice-text,io39-slice-var,io39-slice-view,io39-text-in,io39-var-read
 R36c32419d5			io39-be-out,io39-group-write,io39-spread,io39-text-out,io39-var-write,io39-vec-out,io39-vec-var,io39-write
+Rf1a34e3023			dir40-aligned,dir40-base,dir40-close,dir40-commit,dir40-copy,dir40-copy-open,dir40-create,dir40-decode,dir40-defer,dir40-delete,dir40-dir-delete,dir40-dir-lock,dir40-dir-output,dir40-dir-publish,dir40-dir-read,dir40-dir-sized,dir40-drop,dir40-est-delete,dir40-est-extra,dir40-est-lock,dir40-est-out,dir40-est-publish,dir40-est-read,dir40-estimate,dir40-external,dir40-factory,dir40-faults,dir40-fs-path,dir40-generation,dir40-last,dir40-length,dir40-list,dir40-local,dir40-member,dir40-mmap-new,dir40-mmap-open,dir40-mmap-threshold,dir40-names,dir40-pending,dir40-pos,dir40-prefetch,dir40-random,dir40-readable,dir40-rename,dir40-residency,dir40-retry,dir40-root,dir40-root-get,dir40-slice,dir40-sync,dir40-temp,dir40-temp-name,dir40-tracked,dir40-unsupported,dir40-view,dir40-virus,dir40-warm
+R96e79b647f			lock40-capacity,lock40-error-tests,lock40-exists,lock40-missing
+R1f29e72f1c			mem40-switch-aligned,mem40-switch-delete,mem40-switch-init,mem40-switch-list,mem40-switch-lock,mem40-switch-member,mem40-switch-path,mem40-switch-pending,mem40-switch-read,mem40-switch-release,mem40-switch-rename,mem40-switch-route,mem40-switch-sync,mem40-switch-temp,mem40-switch-write
+R7ccd6af130			lock40-fs-entry,lock40-fs-held,lock40-fs-time,lock40-native-close,lock40-native-name,lock40-native-open,lock40-native-os,lock40-native-valid,lock40-simple-close,lock40-simple-name,lock40-simple-open,lock40-simple-valid
 R93bb91e957			io39-bounce,io39-buffer,io39-close,io39-crc,io39-dir-sync,io39-fault,io39-file-contract,io39-file-var,io39-limit,io39-memory,io39-open,io39-rename,io39-sync,io39-whole
+Rec47f71568			fs40-loaded,fs40-pin,fs40-prefetch
+R0274d1914e			lock40-api,lock40-local-close,lock40-local-init,lock40-local-name,lock40-local-tests,lock40-local-valid,lock40-mutex,lock40-noop,lock40-verify-close,lock40-verify-name,lock40-verify-tests,lock40-verify-wire,lock40-verify-wrap
+R6ce43e73fa			lock40-delegate,lock40-input-close,lock40-path,lock40-sleep-init,lock40-sleep-loop,lock40-validate-copy,lock40-validate-estimate,lock40-validate-file,lock40-validate-init,lock40-validate-sync,lock40-virus
+R15ba61c937			mem40-nrt-aligned,mem40-nrt-budget,mem40-nrt-close,mem40-nrt-create,mem40-nrt-delegate,mem40-nrt-delete,mem40-nrt-drain,mem40-nrt-exists,mem40-nrt-init,mem40-nrt-list,mem40-nrt-member,mem40-nrt-monitor,mem40-nrt-pass,mem40-nrt-path,mem40-nrt-read,mem40-nrt-rename,mem40-nrt-sync,mem40-nrt-temp,mem40-nrt-virus
+R6cc827e795			lock40-limit-abort,lock40-limit-api,lock40-limit-bytes,lock40-limit-check,lock40-limit-meta,lock40-limit-numeric,lock40-limit-settings,lock40-limit-sleep,lock40-limit-start,lock40-limit-tests,lock40-limit-wrap
+R1777451f03			fs40-advice-auto,fs40-advice-config,fs40-advice-tests
+Ra3e685142b			fs40-fault-check,fs40-fault-log,fs40-fault-tests,fs40-fault-thread
 Jf833f47560	4210-4229		
 J64f837b8f0	4279-4298		
 J216e7f2e82	4299-4301,4303-4306		post-format-routing
@@ -560,6 +575,7 @@ J3ba26aef3f	14392-14399,14416,14420		dr-exists-dv,dr-integrity,dr-leaf-norms,dr-
 J4a25ef6e06	14422-14423		rf-directory-leaves,rm-children,rm-flatten
 J11e18919f6	14427-14429,14432		dr-children,dr-query-bind,dr-reuse,rm-children,rm-flatten,rm-reader-context
 J3c402a8a2a	14455,14460,14464,14475-14476,14483-14486		cw-merge-exec,cw-merge-stop,cw-plan,iw-merge-run,mrate-wrap,mrate-write,ms-auto-rate,ms-backlog,ms-backpressure,ms-construct,ms-description,ms-dispatch,ms-engine-stall,ms-fixed-rate,ms-launch,ms-limits,ms-liveness,ms-observability,ms-panic,ms-state-lock,ms-sync,ms-thread-rates,ms-throttle,ms-units,ms-worker
+J20fb8fa145	14487-14494		
 J717a118af7	14495-14496		
 Jdaa3ed2bcd	14505-14506,14516-14524,14527		delp-list-commits,dr-commit-list,dr-lean,dr-open,dr-ordering,dr-refresh,entry38-lifetime-record,entry38-refresh-commit,entry38-refresh-writer,entry38-search-current,ix31-manager-refresh,ix31-nrt-change,ix31-nrt-open,ix31-nrt-order,ix31-retained-check,rf-directory-reopen
 J6934c87850	14528-14529,14531-14535		mrg-concat,mrg-doc-map,mrg-range-merge,mrg-run-order
@@ -609,9 +625,10 @@ J45e4d85b46			post-impact-views,post-shallow-inline,rm-impacts-interface
 J89967ad2a4	15543,15548-15549,15552-15553		dp-commit-view,dp-delete-flag
 J0fcbde32b6	15554		delp-open,delp-policy,delp-policy-choice,dp-callbacks,iw-deletion-policy
 J9e38d3680f	15557,15560-15561,15564-15565,15568,15576,15580		delp-checkpoint,delp-commit-views,delp-count-mutations,delp-delete-new,delp-drop-by-generation,delp-generation,delp-holds,delp-name-filter,delp-open,delp-parse-generation,delp-policy,delp-policy-choice,delp-ref-query,delp-refresh,delp-unreferenced,iw-deletion-policy,iw-pins,nrtpin-hold,nrtpin-live,ph38-text-retire
-Jbc5a74e835	15585,15588		cfsread-generation,cfsread-member,delp-parse-generation,delp-segment-name,dr-file-names,fu-filenames,iw-codec-names,stcfs-names,stutil-names
+Jbc5a74e835	15585,15588		cfsread-generation,cfsread-member,delp-parse-generation,delp-segment-name,dir40-names,dr-file-names,fu-filenames,iw-codec-names,stcfs-names,stutil-names
 Je031b7f6f5	15595,15597-15600		cu-header-read
 Ja67c5eedd1	15601-15603,15605-15609		cu-header-read
+Jeffcb7a7da			dir40-commit
 J5612cca410			mrg-field-schema
 J790b8fe241	15612,15617,15619-15620,15622,15624-15626,15633-15634		coll38-positional,dr-clone,entry38-construct,ix31-multi-leaves,par-composite-leaves,par-leaf-stats,rf-directory-cache,rf-directory-leaves,rf-leaf-cache,rf-leaf-context,rm-cache-identity,rm-cache-lifetime,rm-handles,rm-leaf-count,rm-reader-context,rm-reader-counts,rm-reader-field-stats,rm-reader-terms,rm-stored-route,rm-vector-route,rx32-directory,slow-composite-context,slow-leaf-context,sortview-shape
 J77d8793647	15643-15647		
@@ -634,7 +651,7 @@ J69a066c26a	16232		mp-log-complete,mp-log-concurrency,mp-log-count,mp-log-expung
 J4ae3b047e5	16237-16240,16242-16243		mrg-postings-plan,mrg-range-merge,mrg-run-append,mrg-run-views,mrg-term-cursors
 J56834c040d	16251,16257		mrg-range-merge,mrg-run-append,mrg-run-order,mrg-run-views
 J9c66b32872	16264,16268,16270,16274-16280,16283,16285-16287,16290,16293-16301,16320-16322,16325,16327-16335		iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-merge-config,iw-merge-events,iw-merge-execute,iw-merge-selection,iw-merge-sizing,iw-retention,ix31-plug-compound,ix31-plug-context,ix31-plug-force,ix31-plug-full,ix31-tier-prorate,ix31-upgrade-merged,mp-cfs-decision,mp-cfs-settings,mp-context,mp-deletes,mp-full-flush,mp-hooks,mp-log-custom,mp-log-settings,mp-one,mp-readers,mp-segment,mp-select,mp-size,mp-spec,mp-tier-init,mp-tier-retain,mp-tier-spec,mrate-pause,mrate-progress,mrate-progress-access,mrate-wait,mread-hooks,mread-postings-mask,mread-source,mrg-reorder,ms-merge-request,ms-progress,rd33-merge-hooks,rd33-merge-prepare,tmpmerge-cfs
-Jb884bb369f			mrate-clock,mrate-config,mrate-pause,mrate-progress-access,mrate-stats
+Jb884bb369f			lock40-limit-abort,mrate-clock,mrate-config,mrate-pause,mrate-progress-access,mrate-stats
 Jf8864c4029	16345,16347-16348,16350-16352		cw-source,ms-scheduler,ms-source
 Ja4363803fd	16360,16364		mread-norms,mread-orchestration,mread-points,mread-postings-reader,mread-sort-check,mread-term-vectors,mread-vectors,mrg-concat,mrg-doc-map,mrg-sort,mrg-stored-facades,mrg-stored-source,mwrite-live,mwrite-order
 J394a51747b			
@@ -681,7 +698,7 @@ J6f7328d7ba	17036-17037		chkidx-inputs,chkidx-posting-files,chkidx-posting-handl
 J00a1fa28df	17039,17041		fu-layer,rd33-core-values,rd33-open-dv
 J7de8ee3c44	17054-17055		chkidx-dv-base,chkidx-dv-open,dr-dv-suffix,dr-exists-dv,dr-integrity,fu-current-column,fu-layer,mread-dv,overlay-open,overlay-verify,rd33-core-values,rd33-dv-access,rd33-open-dv,rd33-skipper
 J01cb5cbde9	17057,17060-17061,17063-17067,17069-17074,17082-17084		delp-cache,delp-files,delp-self-list,dr-file-names,dr-identity,dr-parents,mversion-fold,mwrite-segment,rm-metadata,si-binary-read,si-diagnostics,si-files,si-simple-write,st-si-name
-Je77045ed8c	17087,17090-17091,17095,17107-17113,17118-17120,17126-17128,17131,17136-17147,17149-17150		chkidx-commit-invariants,chkidx-directory,chkidx-inputs,crcverify-enumerate,delp-files,delp-generation,delp-list-commits,delp-open,delp-sync,dr-find-commit,entry38-refresh-commit,idxrepair-commit,iw-capacity,iw-commit,iw-commit-data,iw-merge-publish,iw-open,iw-rollback,iw-segment-versions,ix31-retained-check,nrtpin-version,ph38-native-helpers,ph38-text-commit-hooks,ph38-text-copy,ph38-text-mirror,ph38-text-open,ph38-text-publish,sinfos-commit,sinfos-encode,sinfos-finish,sinfos-gen-guard,sinfos-latest,sinfos-names,sinfos-parse,sinfos-prepare,sinfos-rollback,sinfos-version-read,sinfos-version-write
+Je77045ed8c	17087,17091,17095,17107-17113,17118-17120,17126-17128,17131,17136-17147,17149-17150		chkidx-commit-invariants,chkidx-directory,chkidx-inputs,crcverify-enumerate,delp-files,delp-generation,delp-list-commits,delp-open,delp-sync,dir40-commit,dir40-generation,dir40-last,dir40-names,dr-find-commit,entry38-refresh-commit,idxrepair-commit,iw-capacity,iw-commit,iw-commit-data,iw-merge-publish,iw-open,iw-rollback,iw-segment-versions,ix31-retained-check,nrtpin-version,ph38-native-helpers,ph38-text-commit-hooks,ph38-text-copy,ph38-text-mirror,ph38-text-open,ph38-text-publish,sinfos-commit,sinfos-encode,sinfos-finish,sinfos-gen-guard,sinfos-latest,sinfos-names,sinfos-parse,sinfos-prepare,sinfos-rollback,sinfos-version-read,sinfos-version-write
 Ja5f9476c05	17164-17165		mattrs-routing,mread-field-schema,mread-orchestration,mread-settings,mrg-dv-route,mrg-entry,mrg-field-reconcile,mrg-point-merge,mrg-postings-plan,mrg-postings-route,mrg-reverse-fields,mrg-stored-facades,mrg-stored-installed,mrg-stored-native,mrg-tv-installed,mrg-tv-native,mrg-vector-plan,mversion-fold,mwrite-dv-groups,mwrite-fields,mwrite-format,mwrite-norms,mwrite-pipeline,mwrite-points,mwrite-postings,mwrite-stored,mwrite-term-vectors,mwrite-vector-files,post33-installed,pts33-merge,pts33-open
 Jf3e7930afc	17174-17175		ix31-order-apply,ix31-order-value
 Jc4a0f28dac	17180-17184		
@@ -984,25 +1001,48 @@ J28117ba871	22397-22398,22401		iw-norms,ix31-norm-value,sim38-axiomatic-factory,
 J48d2dedffe	22408-22409		sim38-axiomatic-factory,sim38-base-api,sim38-base-build,sim38-base-score,sim38-lengths
 Jd3cc529ca5	22429-22430		sim38-tfl-explain,sim38-tfl-length,sim38-tfl-options,sim38-tfl-score
 J6bfb691647			m38-aggregate-idf,m38-tfidf,sim38-bm25-idf,sim38-classic-explain,sim38-classic-options,sim38-classic-score,sim38-tfidf-api,sim38-tfidf-dispatch
+J28396b9567	22455		dir40-base,dir40-factory,mem40-bb-label,mem40-bb-lock
 Jb46441e883	22457-22464,22466		io39-crc
 Jaf0b97c901	22469-22474,22476-22480		cu-crc
+J135f777dcc	22481-22515		
 J539341e260	22519-22520,22523		io39-slice-le,io39-slice-pos,io39-slice-var
 J1e44ece93c	22537-22538,22542-22544		io39-vec-out
 J22422e91f2	22545-22559,22561-22565,22567-22574		io39-slice-bulk,io39-slice-view
 J32aa71fefc	22575-22580,22583-22585,22587-22588,22590-22591,22593-22607	22586	io39-vec-out
+J8483db317d	22622		mem40-bb-delete,mem40-bb-entry,mem40-bb-hook,mem40-bb-init,mem40-bb-length,mem40-bb-list,mem40-bb-map,mem40-bb-open,mem40-bb-output,mem40-bb-pending,mem40-bb-register,mem40-bb-remove,mem40-bb-rename,mem40-bb-sync,mem40-bb-temp
 J75fb421755	22628-22639,22641-22642,22646-22654,22656-22657		io39-slice-bulk,io39-slice-text,io39-slice-var
 Jeab86742d0	22661,22663-22674		io39-close,io39-crc,io39-memory
 Jdec21c4754	22675-22678		
 Jd43e0d1d23	22690,22694		bt-slice-input,io39-group-in,io39-le-in,io39-reader,io39-slice-bulk,io39-slice-text,io39-text-in,io39-var-read,pp32-varints,sf-read-numeric,sf-slice-input
 J7e6a1bea6c	22710		io39-file-var,io39-group-write,io39-spread,io39-text-out,io39-var-write,io39-vec-var,io39-write,sf-write-numeric
-J4574b4f87f	22739-22740,22742-22745,22747-22748,22752-22754,22756-22763	22741	io39-dir-sync,io39-open,io39-rename,io39-sync,io39-whole
-Jfd9191e87d	22784,22797,22801		cwtrack-delegates,cwtrack-reads,mrate-delegate,mrate-extra-writes,mrate-reads,mrate-wrap,mrate-write,outown-delegate,outown-reads,ph38-text-commit-hooks,ph38-text-copy,ph38-text-delegate,ph38-text-published,ph38-text-store-errors
-J38a887f175	22843-22844,22849-22850,22853,22855-22862,22864-22866		io39-slice-pos,io39-slice-view,sort38-prefetch
-J33f9a85b7c	22873-22874		io39-file-contract
+J0da01ae0de	22731,22733,22735-22736		dir40-aligned,dir40-copy,dir40-dir-delete,dir40-dir-lock,dir40-dir-output,dir40-dir-publish,dir40-dir-read,dir40-temp-name
+J4574b4f87f	22754,22762		dir40-create,dir40-delete,dir40-drop,dir40-fs-path,dir40-length,dir40-list,dir40-pending,dir40-readable,dir40-rename,dir40-retry,dir40-root,dir40-root-get,dir40-sync,dir40-temp,io39-dir-sync,io39-open,io39-rename,io39-sync,io39-whole
+J3e11a62cf3			lock40-fs-entry,lock40-path
+J7eb8c85043	22771		mem40-switch-delete,mem40-switch-init,mem40-switch-list,mem40-switch-lock,mem40-switch-pending,mem40-switch-read,mem40-switch-rename,mem40-switch-route,mem40-switch-sync,mem40-switch-temp,mem40-switch-write
+Jfd9191e87d	22784,22797,22801		cwtrack-delegates,cwtrack-reads,dir40-est-delete,dir40-est-lock,dir40-est-out,dir40-est-publish,dir40-est-read,lock40-delegate,mem40-nrt-delegate,mem40-nrt-pass,mrate-delegate,mrate-extra-writes,mrate-reads,mrate-wrap,mrate-write,outown-delegate,outown-reads,ph38-text-commit-hooks,ph38-text-copy,ph38-text-delegate,ph38-text-published,ph38-text-store-errors
+J0520fd503c	22813-22814,22816,22819-22820		lock40-limit-meta,lock40-limit-wrap
+Jf0164fa9e5	22824-22828,22831-22836,22839-22842		dir40-dir-output,dir40-est-out,dir40-estimate
+J38a887f175	22843,22850,22853,22855-22856,22858-22862,22864-22865		dir40-close,dir40-pos,dir40-prefetch,dir40-residency,dir40-slice,dir40-view,io39-slice-pos,io39-slice-view,sort38-prefetch
+J33f9a85b7c			fs40-align,io39-file-contract,lock40-limit-meta
+J8484a357f0			lock40-api
+J377f844cfd			lock40-api
+J62ed4ed05e			lock40-sleep-loop
+J99f8ed8bc1			lock40-simple-close
+J75ba88f2c1			lock40-validate-copy,lock40-validate-estimate,lock40-validate-file,lock40-validate-init,lock40-validate-sync
+J8b6f5843e9	22906-22907,22910-22915		dir40-mmap-new,dir40-mmap-open,dir40-mmap-threshold,dir40-random,dir40-warm,fs40-advice-config
+Jea52cc17f9	22920-22924,22926		dir40-copy-open,dir40-root
+J6f957f3ba7	22928		mem40-bb-hook,mem40-bb-remove,mem40-nrt-budget,mem40-nrt-close,mem40-nrt-create,mem40-nrt-delete,mem40-nrt-drain,mem40-nrt-exists,mem40-nrt-init,mem40-nrt-list,mem40-nrt-monitor,mem40-nrt-read,mem40-nrt-rename,mem40-nrt-sync,mem40-nrt-temp
+J302865e2dc	22944		lock40-fs-held,lock40-fs-time,lock40-native-close,lock40-native-name,lock40-native-open,lock40-native-os,lock40-native-valid
+J76482c092c	22951,22955		lock40-noop
 J3d1c6aa7d5	22963-22965,22971-22973		io39-bounce,io39-buffer,io39-close,io39-crc,io39-file-contract,io39-open,io39-whole
 J1988ad4b1b	22976-22983		
-J7901e5ed84	22987-22989		io39-limit,mrate-wrap
+J7901e5ed84			io39-limit,lock40-limit-bytes,lock40-limit-check,lock40-limit-meta,lock40-limit-numeric,lock40-limit-wrap,mrate-wrap
+J5a12e8ba0a			lock40-limit-api,lock40-limit-settings,lock40-limit-sleep,lock40-limit-start
+J762d317e8f	23000		lock40-fs-time,lock40-simple-close,lock40-simple-name,lock40-simple-open,lock40-simple-valid
+Jc32ca7d7a0			lock40-local-close,lock40-local-init,lock40-local-name,lock40-local-valid
+J99724d0101	23014		lock40-sleep-init,lock40-sleep-loop
 J5dd737fbb3	23022		cw-merge-exec,cwtrack-delegates,cwtrack-history,fu-rollback,outown-copy,outown-create,outown-rename,outown-state
+J6fa300740a			lock40-verify-close,lock40-verify-wire,lock40-verify-wrap
 J4f08443ba4	23180		util38-cached-access,util38-cached-density
 J7ebcd7fb88	23197-23198,23200-23201		cache37-bits,cache37-replay,rng37-bit-interval,rng37-document-set,util38-bit-scan
 J98efc4f8eb	23228-23237,23239-23245		pp32-pool
@@ -1038,6 +1078,10 @@ J3071f39ae0	25838,25840-25842		bufflush-score,bufgraph-scoring
 Jf042dfe245	26144,26146-26147,26151,26154-26155		tv-direct-packing
 J1582aedb07	26624		for-split
 J28657f6fd8	26629-26632		
+J6ac8f1b422	26726		dir40-view
+J5378226242	26727-26745,26747,26750-26757,26759,26762-26772,26774-26784		dir40-prefetch,dir40-random,dir40-residency,dir40-slice,dir40-warm,fs40-advice-auto,fs40-loaded,fs40-pin,fs40-prefetch
+J4ba22c1519	26786,26788-26789,26791-26794		dir40-mmap-open
+Jd13f6938ee	26809-26820		
 Jc8a1dc875e	27590-27603,27607-27615,27619-27621		rng37-document,rng37-verified
 J2eea73ae22	27648-27660,27664-27672,27676-27678		rng37-document,rng37-verified
 Ja7471df070	27899-27903,27905-27906,27908-27909		mrg-facet-remap

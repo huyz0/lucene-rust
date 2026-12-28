@@ -656,6 +656,63 @@ delp-self-list	64890	17079	801-807 add missing .si to older Rust lists. Java add
 delp-sync	64885	15868,17123	729-742 sync unsynced files then cache successes. index_writer:7970 versus Java startCommit:6119-6120 syncing files(false).
 delp-sync-query	64886		746-748 public membership query for local durability cache.
 delp-unreferenced	64896	15558,23518	895-904 collect sorted zero-reference names during startup.
+dir40-aligned	86502	22730	631–634 alignment hint checked before ordinary open.
+dir40-base	86551-86553	22453-22454	1150–1163 store, expose and invoke lock factory.
+dir40-close	86525	22844	859–863 test-util explicit close fault hook vs IndexInput.close.
+dir40-commit	86622-86623	15610,17096-17097,17102-17104,17115-17116	1799–1811 single listing then open latest raw input. Java discovery retry, missing-index exception and parsing cross into Index.
+dir40-copy	86526	22734	867–881 copy and failure cleanup.
+dir40-copy-open	86584	22918-22919,22925	1491–1494 fs::read into owned bytes vs NIO buffered channel reads.
+dir40-create	86565-86566,86586,86606	22739,22746,22760-22761	1274–1301,1500,1665 retry pending names and create root on demand before exclusive output.
+dir40-decode	86520-86522		807–836 decoded input and whole-file prefetch hooks.
+dir40-defer	86470-86474,86504-86505		directory:92–152,658–676 optional deferred locals, spill reservation and pair loading.
+dir40-delete	86571,86574,86590,86610	22756,22759	1351–1359,1392–1423,1516,1681 remove or retain pending state on failure.
+dir40-dir-delete	86515,86518	22723,22737	772–789 deletion and default empty pending set.
+dir40-dir-lock	86517	22732	782 lock acquisition contract.
+dir40-dir-output	86507-86508,86511-86512	22725-22726,22837-22838	687–702,740–755 file and temp creation with optional flush or merge estimates.
+dir40-dir-publish	86513-86514,86516	22727-22729	761–777 named sync, rename and metadata sync.
+dir40-dir-read	86500-86501,86506	22722,22724,22730	623–626,680–682 enumeration, whole input and fallback length by open.
+dir40-dir-sized	86509-86510		714–731 explicit sized output fallback and sized file capability.
+dir40-drop	86576	22752	1435–1437 Drop retries pending deletes ignoring errors vs explicit close.
+dir40-est-delete	86540,86543	22788,22800	1089–1100 delegate delete and pending set.
+dir40-est-extra	86532,86545-86549		1052–1054,1105–1127 delegate aligned, path, positional, decoded and prefetch additions.
+dir40-est-lock	86542	22796	1095–1097 delegated lock.
+dir40-est-out	86534-86537	22790-22791,22837-22838	1058–1082 inject estimate into ordinary outputs and relay explicit estimates.
+dir40-est-publish	86538-86539,86541	22792-22794	1083–1094 delegate sync and rename.
+dir40-est-read	86530-86531,86533	22787,22789,22795	1046–1057 EstimatedWrites delegates list, open and size like FilterDirectory.
+dir40-estimate	86528-86529	22821-22823,22829-22830,22837-22838	1032–1042 wrapper injecting one output size estimate in place of flush or merge IOContext.
+dir40-external	86479-86484		219–259 external byte ownership, local range and prefetch hooks.
+dir40-factory	86580,86592,86612	22453-22454	1468,1524,1689 factory accessor and lock delegation on copying and mapped directories.
+dir40-faults	86554-86555,86559,86582,86602		1196–1198,1227–1233,1480,1622 fault injection for rename and deletion.
+dir40-fs-path	86523,86595,86615	22753	841–843,1536–1538,1701–1703 optional filesystem path on generic interface vs FS accessor.
+dir40-generation	86617	17093	1715–1736 parse commit suffix and reject legacy segments.gen.
+dir40-last	86618-86619	17088	1747–1763 candidate filtering and maximum generation.
+dir40-length	86563,86585,86605	22745	1254–1261,1496,1661 pending-aware metadata length.
+dir40-list	86562,86583,86603,86616	22742-22744	1244–1251,1487,1629,1706–1712 lossy path conversion, sorting and pending exclusion.
+dir40-local	86486		298–332 local slice with offset folding and external localization.
+dir40-member	86503		645–654 optional compound member access hook for paging.
+dir40-mmap-new	86596,86598	22900-22903	1576,1596 root and lock selection for mapped backend.
+dir40-mmap-open	86604	22908-22909,26787,26790	1633–1659 read small files from existing descriptor or map whole file vs provider mapping chunks.
+dir40-mmap-threshold	86597	22908	1588–1593 configure owned small-file threshold for open.
+dir40-names	86620-86621	15586,17090,17092,17105	1766–1795 generation to final and pending filenames, sentinel cases.
+dir40-pending	86560-86561,86575,86593,86613	22763	1235–1241,1427,1528,1693 pending membership, guard and exposed snapshot.
+dir40-pos	86519	22854,22857	794–801 read-at via open and checked range vs positional read from slice.
+dir40-prefetch	86485,86497-86498	22863,26746,26773,26785	266–290,552–587 clamp range, dispatch by backing, OS advice or no-op vs single and multi-segment prefetch.
+dir40-random	86488,86490-86492	22905,26748	363–365,390–433 random and ranged access hints vs Java read advice.
+dir40-readable	86564,86599	22748	1264–1271,1605 guard read of pending names.
+dir40-rename	86569,86589,86609	22750	1326–1342,1512,1677 rename and pending name handling.
+dir40-residency	86487,86496	22866,26749	337–352,514–547 range residency via bounded page vectors vs mapped segment loaded state.
+dir40-retry	86572-86573,86581,86601	22757-22758	1362–1389,1473,1615 explicit retry and operation-count amortization.
+dir40-root	86558,86577-86578	22739-22741,22916-22917	1213–1223,1451–1460 store root and choose lock factory. Copying backend chosen explicitly, path creation deferred.
+dir40-root-get	86579,86600	22753	1463,1610 concrete directory paths.
+dir40-slice	86493	22851-22852,26758,26760-26761	443–459 checked Arc-backed subrange vs IndexInput slicing.
+dir40-sync	86568,86570,86588,86591,86608,86611	22749,22751,22755	1320,1345,1508,1520,1673,1685 file and parent directory durability calls.
+dir40-temp	86567,86587,86607	22747	1304–1317,1504,1669 atomic counter and collision retry.
+dir40-temp-name	86550	22738	1133–1136 prefix, suffix and base36 counter naming.
+dir40-tracked	86475-86476		168–178 test-util input with Drop bookkeeping guard.
+dir40-unsupported	86527		886–891 unsupported directory operation error.
+dir40-view	86477-86478,86499	22849,26725	184–214,601 exposes contiguous bytes across backing kinds plus debug formatting. Java segment availability conditional.
+dir40-virus	86524,86544,86556-86557,86594,86614		848–850,1102,1200–1211,1533,1698 test checker disable and forwarding.
+dir40-warm	86489,86494-86495	22904,26746	375–381,466–509 conditional warming with host and cgroup memory estimates.
 disiloc-handle	52076-52079		15–35 shared slice or stageable Input handle and diagnostics.
 disiloc-probe	52084		87–107 input staging harness.
 disiloc-select	52080-52083		50–78 embedded bytes vs separately attached sparse index. Check separate storage routing.
@@ -1144,6 +1201,22 @@ fp-notify	64726		R:130 take_pending_changes. Take changed slot IDs for external 
 fp-pending	64723,64727,64731	14831,14856	R:93 set_flush_pending / DocumentsWriterFlushControl:363 setFlushPending. Mark and count pending writers. Queued flush count contextual only.
 fp-threshold	64733	15394-15396,15398-15399	R:188 on_change / FlushByRamOrCountsPolicy:33 onChange. Doc threshold first, then memory and deletes in unified callback introduced in 9ac0078db.
 fp-transfer	64724-64725	14828,14834-14835	R:109 checkout_for_flush / DocumentsWriterFlushControl:288 doAfterFlush. Checkout and completion transfer RAM and slot ownership.
+fs40-advice-auto	87375-87376,87379-87380	26748	Memory fraction and warm-random policy vs segment advice application.
+fs40-advice-config	87373-87374,87377-87378	22905	Extension table and process configuration vs mmap read advice callback.
+fs40-advice-tests	87381		Parse and restore defaults.
+fs40-align	85880-85882	22873-22874	Validate reader hints and choose page size vs output alignment. Distinct contracts.
+fs40-align-tests	85883-85884		Hint validity and page size checks.
+fs40-crash-clock	86215-86220		Deterministic crash steps, state snapshots and injected error.
+fs40-crash-io	86230-86237		Harness directory interception and delegated locking.
+fs40-crash-loss	86228-86229		Model damage to unsynced contents and unpublished names.
+fs40-crash-state	86221-86227		Arm crash and inspect operation count and publication ledger.
+fs40-fault-check	87395		Match recorded pager failures by root and epoch for callers.
+fs40-fault-log	87382-87388		Demand pager failure epochs, cleared record retention and owner cleanup.
+fs40-fault-tests	87396-87398		Failure lifetime, isolation and recording tests.
+fs40-fault-thread	87389-87394		Thread registration and checked-call scope.
+fs40-loaded	86801-86802	26749	External and Linux pager residency and fetch eligibility vs optional segment loaded state.
+fs40-pin	86798-86799	26746	Retained prefetch hold or platform stub. Java hint context only.
+fs40-prefetch	86797,86800	26746,26773,26785	Range announcement and platform-dependent read ahead vs segment hint.
 fst50-arcs	54147-54149	8686-8688	821–892 expand, next and ceiling transitions with copied arc outputs vs Java:637–688.
 fst50-display	54103,54112,54114,54140	8647,8676,8700	55–60,293–299,338–344,640–645 Rust Debug views vs Java string diagnostics. Frame display contextual.
 fst50-field	54105,54107	8704,8706-8709	91–117,142–161 compile from per-field data, clone metadata and save compiled bytes vs Java:154–186,262–285 streaming terms and docsSeen bitmap.
@@ -1476,6 +1549,57 @@ live-write-contract	53888	10429,11625	live_docs_writer:13–37 fixed bits plus p
 live90-decode	53885	10428,11621-11624	47–103 words, ghost check, checksum and deletion count. Java 113 selects sparse deleted bits below threshold. Dense only here.
 live90-fixed	53886	10429,11625-11626	124–159 direct FixedBitSet words and generation suffix vs generic mask. File naming outside.
 live90-mask	53887	10429,11625-11626	170–205 apply_mask in 1024-bit batches clear tail then cardinality vs 196–216. Check offset limits.
+lock40-api	86803-86805	22880-22882	Lock lifetime checks and acquisition.
+lock40-capacity	86624-86628		Local input capacity marker and recoverable shortfall queries.
+lock40-delegate	86849,86855	22786	Both directory wrappers expose delegate.
+lock40-error-tests	86632-86633		Capacity and file error fixtures.
+lock40-exists	86631		AlreadyExists creation vs JDK FileAlreadyExistsException outside declaration inventory.
+lock40-fs-entry	86705-86707,86712,86720	22764-22766	Default native factory and path vs type gate.
+lock40-fs-held	86709-86711	22945-22946,22948	Process lock registry insert, check and removal.
+lock40-fs-time	86708	22945,22948,23001,23003	Shared creation stamp with Rust modification time fallback.
+lock40-input-close	86850,86856		Forward explicit input close through both wrappers.
+lock40-limit-abort	87348	16343	Abort hook default false vs Java merge progress check inside maybePause.
+lock40-limit-api	87344-87347	22991-22994	Rate updates, reads, pause and byte threshold.
+lock40-limit-bytes	87358-87359	22985-22986	Charge byte or slice before delegation.
+lock40-limit-check	87357	22990	Saturating byte count and threshold refresh after pause.
+lock40-limit-meta	87363-87365	22817-22818,22868,22984	Forward pointer, checksum and name. Java captures name at construction.
+lock40-limit-numeric	87360-87362	22987-22989	Charge widths and forward typed writes.
+lock40-limit-settings	87351-87353	22996-22998	Rate and threshold via atomics vs volatile fields.
+lock40-limit-sleep	87354	22999	Serialize target reservation, reset on idle and retry sleep. Duration saturation and interruption open.
+lock40-limit-start	87349-87350	22995,22999	Initialize simple limiter and relative clock vs nanoTime.
+lock40-limit-tests	87366-87372		Recording limiter and elapsed-rate cases.
+lock40-limit-wrap	87355-87356	22815,22984	Capture threshold and return owned output vs delegate accessor.
+lock40-local-close	86814-86815	23009	Atomic swap before name removal and Drop fallback vs synchronized close.
+lock40-local-init	86810-86811	23006-23007	Acquire name in factory-local set.
+lock40-local-name	86812	23010	Single-instance display.
+lock40-local-tests	86823-86825		No-op, exclusion and invalidation cases.
+lock40-local-valid	86813	23008	Closed flag and set membership.
+lock40-missing	86629-86630		NotFound creation and detection vs JDK NoSuchFileException outside declaration inventory.
+lock40-mutex	86806		Recover poisoned mutex guard.
+lock40-native-close	86716-86717	22946,22949	Atomic swap, descriptor drop and registry release vs synchronized close.
+lock40-native-name	86714	22950	Native display.
+lock40-native-open	86713	22945,22947	Creation, canonicalization, path reservation and descriptor ownership.
+lock40-native-os	86718-86719	22945	Linux/Android OFD, other Unix record locks or File::try_lock vs FileChannel.tryLock.
+lock40-native-valid	86715	22948	Closed state, registry, descriptor size and path stamp. Java FileLock validity separate.
+lock40-noop	86807-86809	22952-22954	No-op validation and close with boxed lock.
+lock40-path	86853,86865	22765	No direct FS path on wrappers vs FS type gate.
+lock40-simple-close	86724-86725	22885-22886,23004	Validate and unlink between load and store vs synchronized close. Drop ignores errors.
+lock40-simple-name	86722	23005	Simple lock display.
+lock40-simple-open	86721	23001-23002	Create exclusive file and retain timestamp.
+lock40-simple-valid	86723	23003	Closed state and path timestamp.
+lock40-sleep-init	86847-86848	23011-23012	Timeout and poll interval validation.
+lock40-sleep-loop	86851	22883-22884,23013	Retry acquisition, retain first failure, sleep and cap attempts. Zero poll and interrupts open.
+lock40-validate-copy	86860-86861	22893-22894	Validate before copying and renaming.
+lock40-validate-estimate	86859	22892	Estimated output size variant also validates write lock.
+lock40-validate-file	86857-86858	22891-22892	Validate before deletion and output creation.
+lock40-validate-init	86854	22890	Pair delegate and shared write lock.
+lock40-validate-sync	86862-86863	22895-22896	Validate before metadata and file sync.
+lock40-verify-close	86821-86822	23024-23025	Validate, report release and close on failure too.
+lock40-verify-name	86816,86820		Factory and checked handle debug output.
+lock40-verify-tests	86826-86830		Protocol recorder and response fixtures.
+lock40-verify-wire	86819	23026	Send, flush and compare response under mutex.
+lock40-verify-wrap	86817-86818	23023,23027-23028	Wrap delegate and verify acquisition.
+lock40-virus	86852,86864		Forward virus checker controls.
 m38-aggregate-idf	75886	22189,22443	explain:1150 Single explanation passthrough or sum of multiple IDFs.
 m38-bm25	75885,75888-75889	22188,22196-22198	explain:1100 Decode norm and field-length label, IDF, TF and constant factors.
 m38-boolean	78239	19339,20659	matches:1029 Check required, optional and prohibited child matches and combine survivors.
@@ -1580,6 +1704,63 @@ mdv-set-test	66341		663-676 cfg(test) single document sorted-set decoding.
 mdv-shape	66329	10203-10207	26-41 adapt merged numeric or streamed columns to wire writer input versus Java typed add callbacks.
 mdv-sorted	66339	10258-10265,10269-10271	498-580 merged sorted dictionary and per-doc remap through live ordinals.
 mdv-sorted-numeric	66340	10234-10238,10241,10243	590-654 per-doc multi-value numeric merge. Optional value remap local.
+mem40-bb-delete	85997	22613	Missing entry and removal.
+mem40-bb-entry	85974-85975	22624-22626	Mutex-protected shared bytes and derived length vs cached length and cloneable input.
+mem40-bb-hook	85980	22611,22627,22943	NRTCachingDirectory:71-82 publication hook for closed byte accounting.
+mem40-bb-init	85977-85979	22609-22611	Single instance lock default, configurable lock and file map. Java output customization separate.
+mem40-bb-label	85976	22456	Lock factory in directory display.
+mem40-bb-length	85990	22614,22625	Name lookup and entry length.
+mem40-bb-list	85988	22612	Keys in tree order vs sorted snapshot.
+mem40-bb-lock	85999	22454	Base directory lock delegation.
+mem40-bb-map	85981-85982	22615	Existence under map lock vs concurrent map.
+mem40-bb-open	85989	22621,22626	Shared bytes vs cloned input after checking publication.
+mem40-bb-output	85984,85987	22627	Entry contents published on close. Rust hook conditional on same name and entry.
+mem40-bb-pending	86000	22623	Empty pending set.
+mem40-bb-register	85986,85991	22616,22624	Register empty entry with duplicate check before output.
+mem40-bb-remove	85983	22613-22614,22930	Combined removal and length for cache accounting.
+mem40-bb-rename	85996	22618	Move under map lock vs conditional insertion and removal.
+mem40-bb-sized	85985,85992-85993		Sized output and direct exact-length file reservation.
+mem40-bb-sync	85995,85998	22619-22620	Memory-only data and metadata sync.
+mem40-bb-temp	85994	22608,22617	Counter and collision retry for generated names.
+mem40-nrt-aligned	86893		Alignment-aware input forwarded to selected side.
+mem40-nrt-budget	86886	22938	Optional estimate vs flush or merge IOContext. Saturating sum against total.
+mem40-nrt-close	86888-86889	22937	Drain remaining cached files on explicit close and best effort Drop. Delegate lifetime separate.
+mem40-nrt-create	86896,86898	22933,22938	Route output by optional estimate or no estimate.
+mem40-nrt-delegate	86883	22786	Access wrapped directory.
+mem40-nrt-delete	86902	22930	Remove from cache with byte adjustment or delegate.
+mem40-nrt-drain	86887	22941-22942	Serialized copy to delegate then eviction and byte adjustment.
+mem40-nrt-exists	86890	22940	File length probe distinguishes missing from other errors.
+mem40-nrt-init	86881-86882	22927	Megabyte budgets and byte counter hook vs cache initializer at Java lines 68-82.
+mem40-nrt-list	86891	22929	Guarded union of sorted names.
+mem40-nrt-member	86894		Compound member shortcut declined for cached container.
+mem40-nrt-monitor	86884-86885	22932,22943	Closed bytes and names in RAM directory.
+mem40-nrt-pass	86903-86905	22794,22796,22800	Inherited metadata sync, locking and pending deletions.
+mem40-nrt-path	86907		No direct filesystem path through caching wrapper.
+mem40-nrt-read	86892,86895	22931,22936,22941	Guarded cache membership selects length and input provider.
+mem40-nrt-rename	86901	22935	Drain source and check cached target before delegate rename.
+mem40-nrt-sync	86900	22934	Drain specified entries before underlying sync.
+mem40-nrt-temp	86897,86899	22939-22940	Choose candidate side then check other side for collisions.
+mem40-nrt-virus	86906		Forward virus checker disabling hook.
+mem40-sized-alloc	85944,85951-85952		Size cap and zeroed shared buffer with publication callback.
+mem40-sized-mut	85946-85947		Borrow unique bytes for direct fill, optionally with name.
+mem40-sized-name	85943,85945		Fixed file name and display.
+mem40-sized-publish	85948		Transfer exact-sized allocation to callback once.
+mem40-sized-writer	85949-85950,85953-85954		Cursor over fixed bytes, reject overflow and incomplete close before publication.
+mem40-switch-aligned	86679		Route alignment request by name.
+mem40-switch-delete	86689	22775	Route removal by name.
+mem40-switch-init	86671-86673	22767-22769	Reserve tmp and expose both directories. Close ownership separate.
+mem40-switch-list	86677	22772	Filter each listing by ownership and handle absent sides.
+mem40-switch-lock	86691	22770	Route lock by name.
+mem40-switch-member	86680		Route member optimization by container.
+mem40-switch-path	86693		No single filesystem path across sides.
+mem40-switch-pending	86692	22783	Union of both pending sets.
+mem40-switch-read	86678,86682	22776,22782	Route input and length by name.
+mem40-switch-release	86681		Directory-level input release routing.
+mem40-switch-rename	86688	22780	Reject cross-side rename vs delegate identity check.
+mem40-switch-route	86674-86676	22773-22774	Choose by last extension with embedded temporary extension extraction.
+mem40-switch-sync	86687,86690	22779,22781	Partition names for data sync and sync both metadata stores.
+mem40-switch-temp	86685-86686	22778	Route by sample temp name with optional estimate.
+mem40-switch-write	86683-86684	22777	Route ordinary or estimated writes by name vs IOContext.
 mfst-adapter	54170-54174		memory/mod:180–260 erased dictionary adapter and full enumeration to posting fields.
 mfst-algebra	54096-54098	8629-8631,8637-8638	fst_term_outputs:54–83 compare full term data, subtract matching output and select payload. Java equality helpers separate.
 mfst-empty	54094-54095	8621,8635	fst_term_outputs:33–51 no bytes and empty statistics sentinel.

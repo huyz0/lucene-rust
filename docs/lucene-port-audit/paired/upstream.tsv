@@ -396,6 +396,111 @@ j-39d-updateable	22045-22046	82259-82261	partial	Competitive cursor context. Bit
 j-39d-vector-collect	21812-21815	77816-77817,77823-77824	partial	Threshold updates, accumulated hits and early termination flag vs TopDocs.
 j-39d-vector-init	21810-21811	77815	partial	Decay and visit limit. Strategy-bearing overload open.
 j-39d-weight-hook	19433		unresolved	Collector weight setter lifecycle and downstream consumers.
+j-40a-bdi-block	22568-22570,22574	86337-86338	partial	Byte subrange vs block indexing, offset and slice list.
+j-40a-bdi-fixed	22550-22552	86346,86348-86349	partial	Fixed width decode without cross-block fallback.
+j-40a-bdi-float	22559,22561		unresolved	Float view reuse and bulk reads.
+j-40a-bdi-init	22545,22571-22573	86329	partial	Contiguous slice vs block geometry validation and initial page selection.
+j-40a-bdi-len	22553	86333	partial	Logical byte count.
+j-40a-bdi-long	22562	86353	partial	Direct long array decode vs cached block view.
+j-40a-bdi-pos	22563-22565	86330,86335,86355	partial	Cursor, seek and skip. EOF state open.
+j-40a-bdi-random	22554-22558	86337,86346,86348-86350	partial	Checked subrange and cursor primitives vs absolute block reads.
+j-40a-bdi-read	22547-22549	86341,86350	partial	Sequential byte and bulk reads without block transitions.
+j-40a-bdi-stats	22546,22567		unresolved	RAM usage and block diagnostics.
+j-40a-bdo-block	22603-22606	86391,86396	partial	Contiguous vector growth vs block sizing, allocation and rewrite.
+j-40a-bdo-copy	22590-22591	86350,86396	partial	Read and append primitives only. Streamed copy hooks open.
+j-40a-bdo-dict	22598-22599	86388-86389	parallel	Count and emit string pairs or members.
+j-40a-bdo-fixed	22594-22596	86384-86386	partial	LE scalar write via byte trait vs block-tail checks.
+j-40a-bdo-init	22578-22580	86391,86770	partial	Vec storage for stand-alone or directory sink vs configurable blocks.
+j-40a-bdo-pool	22575-22577,22601-22602		unresolved	Block recycling and resettable instances.
+j-40a-bdo-stats	22593,22600		unresolved	Block reporting and RAM accounting.
+j-40a-bdo-str	22597,22607	86387	partial	UTF8 length and bytes vs long string chunking.
+j-40a-bdo-view	22587-22588	86329,86392	partial	Transfer Vec and borrow slice vs writable list or input views.
+j-40a-bdo-write	22583-22585	86396,86781-86783	partial	Append byte slice vs array and buffer overloads.
+j-40a-bii-bytes	22634-22635,22637	86341,86350	partial	Delegate read and buffer flag vs contiguous bytes.
+j-40a-bii-clone	22656	86335,86338	partial	Full range and cursor restoration context only.
+j-40a-bii-dict	22646-22647	86327-86328	partial	String map and set decoding.
+j-40a-bii-float	22654		unresolved	Bulk float delegation.
+j-40a-bii-num	22638-22639,22641-22642	86311,86346,86348-86349	partial	Zigzag and LE primitive readers vs delegates.
+j-40a-bii-open	22628-22629,22657	85989,86525	partial	Shared input and drop vs closed delegate guard. 86525 is a test-util hook only. Production lifetime open.
+j-40a-bii-pos	22630-22632,22648	86330,86333,86335,86355	partial	Slice cursor, length, seek and skip.
+j-40a-bii-random	22649-22653	86337,86346,86348-86350	partial	Checked range and cursor primitives vs positional delegation.
+j-40a-bii-slice	22633,22636	86338,86493	partial	Wrapped byte range and random-access views.
+j-40a-bio-array	22674	86392	partial	Standalone vector extraction vs snapshot copy from index output.
+j-40a-bio-byte	22663-22665	86770,86778,86781-86783	partial	Memory sink byte and slice writes vs data output delegate.
+j-40a-bio-copy	22670	86350,86781	partial	Byte read and write context only. Delegated stream copy unresolved.
+j-40a-bio-count	22661	86791	parallel	Byte cursor from written length.
+j-40a-bio-fixed	22666-22668	86384-86386	partial	LE primitives via trait.
+j-40a-bio-open	22673	86772	partial	Consuming close vs explicit closed check.
+j-40a-bio-string	22669,22671-22672	86387-86389	partial	String and map or set serialization via trait.
+j-40a-buf-bytes	22481,22487-22488	86341,86350	partial	Byte and bulk slice reads vs buffer bypass and refill.
+j-40a-buf-clone	22506,22511	86329,86335	partial	Independent cursor context only. Buffer clone reset open.
+j-40a-buf-close	22514	86525	partial	Base input close vs drop. 86525 is a test-util hook only. Production lifetime open.
+j-40a-buf-float	22492		unresolved	Float array buffer bulk decode.
+j-40a-buf-init	22482-22486,22508	86584,86597,86604	partial	Read-all and small-file threshold vs context-specific buffer sizing.
+j-40a-buf-int	22493-22494	86352-86353	partial	Array reads over contiguous data vs buffer remainder.
+j-40a-buf-num	22489-22491	86346,86348-86349	partial	LE primitives without refill.
+j-40a-buf-random	22495-22500	86337,86346,86348-86350	partial	Position resolution and random reads vs checked byte ranges and cursor primitives.
+j-40a-buf-refill	22501-22502	86584,86604	partial	Whole-file access context only. Refill and backend read hook open.
+j-40a-buf-seek	22503-22505	86330,86335	partial	Cursor positioning without backend seek.
+j-40a-buf-slice	22507,22509-22510,22512-22513,22515	86333,86338,86493	partial	Bounded slice length and addressing vs wrapper redirecting internal reads.
+j-40a-ctx-hints	22827-22828,22834-22835,22839-22842	86490,86502	partial	Advice and alignment context. Typed hint filtering and union open.
+j-40a-ctx-kind	22824-22826,22831-22833,22836	86528-86529,86886	partial	Single estimate in place of typed merge and flush info.
+j-40a-ii-clone	22850	86329,86335	partial	Independent cursor context only.
+j-40a-ii-context	22864-22865	86490,86492	partial	Advice routes vs default update and suitability hooks.
+j-40a-ii-name	22843,22853	86338	partial	Slice description ignored. Naming lifecycle open.
+j-40a-ii-prefetch	22861	86336,86797	partial	Offset hint or range prefetch vs wrapper delegation.
+j-40a-ii-random	22855-22856,22858-22860	86333,86335,86341,86346,86348-86349	partial	Slice length and seek plus read fallback for positional input.
+j-40a-ii-text	22862		unresolved	Random access wrapper description.
+j-40a-ms-advice	26747	86490,86492	partial	Advice application only. Context suitability check unresolved.
+j-40a-ms-bounds	26731,26762,26775	86337,86340	partial	Checked ranges and EOF vs positional exception handling.
+j-40a-ms-byte	26733-26735	86341,86350	partial	Contiguous reads vs segment boundary copy.
+j-40a-ms-clone	26757	86329,86335	partial	Independent cursor context only. Resource ownership open.
+j-40a-ms-float	26738		unresolved	Float vector decode on segment.
+j-40a-ms-int	26736-26737	86352-86353	partial	Little endian arrays from contiguous bytes vs segment fallback.
+j-40a-ms-length	26756	86333	partial	Length from contiguous slice.
+j-40a-ms-new	26727-26728,26764,26774	86604	partial	Whole map or owned file vs single or multiple memory segments.
+j-40a-ms-number	26739-26740,26743	86346,86348-86349	partial	Fixed LE reads on slice vs segment boundary paths.
+j-40a-ms-open	26729-26730,26732,26763	86525	partial	Explicit input drop vs arena accessibility and closed checks. 86525 is a test-util hook only. Production lifetime open.
+j-40a-ms-pos	26744-26745,26752,26765-26766,26776-26777	86330,86335	partial	Segment-relative and logical file cursor vs single offset.
+j-40a-ms-random	26750-26751,26753-26755,26767-26771,26778-26782	86337,86346,86348-86350	partial	Slice range plus fixed readers vs positional reads including spanning segments.
+j-40a-ms-slice	26759,26772,26783-26784	86337-86338,86492-86493	partial	Backed subrange and range advice vs segment slice eligibility and construction.
+j-40a-ms-var	26741-26742	86342-86343	partial	Delegated variable integers vs slice specialization.
+j-40b-arena	26809-26820	86604	partial	Arena permits, scope and identity vs whole-file mapping. Ownership unresolved.
+j-40b-array-in	22519-22520,22523	86329,86335	partial	Slice construction and seek vs reset and rewind.
+j-40b-array-le	22537-22538,22542-22544	86384-86386	partial	Fixed array typed stores vs output defaults. Retarget and reset open.
+j-40b-base-open	22455		unresolved	Shared open-state guard.
+j-40b-check-seek	22675-22678	86196	partial	Forward-only read-through seek vs slice CRC.
+j-40b-checksum-read	22469-22474,22476-22480	86196	partial	Per-read updates vs slice CRC. Stream lifecycle and view restrictions open.
+j-40b-closed	22451-22452		unresolved	Already-closed error construction and chained cause.
+j-40b-context	22715-22721		unresolved	Hint validation, merge and flush metadata and context derivation.
+j-40b-copy	22710	86526	partial	Directory copy caller vs generic stream copy.
+j-40b-crc-buf	22457-22464,22466	86196,86792	partial	Buffered updates and reset vs slice checksum and pending output tail.
+j-40b-dir	22731,22733,22735-22736	86196,86501,86576	partial	Open and slice CRC vs checksum wrapper. Explicit close and open state vs Drop.
+j-40b-dir-filter	22784,22797,22801		unresolved	Unwrapping and close-state propagation.
+j-40b-float-read	22690,22694		unresolved	Bulk float decode and independent clone contract.
+j-40b-fs-write	22754,22762	86786-86787	partial	Java chunk cap vs file write loop and EFAULT-only bounce. Description open.
+j-40b-in-filter	22802-22812		unresolved	Unwrap, delegate construction and input forwarding.
+j-40b-in-stream	22875-22879		unresolved	Stream adaptation, bounded reads and skip handling.
+j-40b-mmap	22906-22907,22910-22915	86604	partial	Grouping and chunk configuration vs whole-file mapping. Provider selection and errors open.
+j-40b-native	26795-26798	86490,86497	partial	Advice hooks. Page size and implementation lookup unresolved.
+j-40b-native-ctor	22944	86712	partial	Native singleton vs factory acquisition.
+j-40b-nio	22920-22924,22926	86493,86584	partial	Channel, slices and seek vs owned file and shared views.
+j-40b-no-lock	22951,22955	86809	partial	No-lock construction and display vs acquisition context.
+j-40b-nrt-str	22928		unresolved	Cache wrapper description.
+j-40b-out-filter	22813-22814,22816,22819-22820		unresolved	Output peeling, lifetime and byte forwarding.
+j-40b-out-stream	22956-22959	86759-86760,86786	partial	Sink trait and stream dispatch vs DataOutput adapter.
+j-40b-posix	26799-26808	86490,86497	partial	Advice mapping and WILLNEED. Native symbol lookup and page size open.
+j-40b-provider	26786,26788-26789,26791-26794	86604	partial	Mapping capabilities and attachment. Permit settings and shared arena lookup open.
+j-40b-ram-close	22622		unresolved	Explicit invalidation and file map clearing.
+j-40b-random	22976-22983	86337,86345,86348-86350,86485,86801	partial	Positional reads vs view and cursor. Compare range hints and optional residency.
+j-40b-segment-clone	26726		unresolved	Covariant segment input clone.
+j-40b-simple-ctor	23000	86720	partial	Simple singleton vs factory acquisition.
+j-40b-sleep-str	23014		unresolved	Sleeping wrapper description.
+j-40b-stream-le	22963-22965,22971-22973	86384-86386,86781	partial	Typed buffered writes vs default little-endian dispatch.
+j-40b-stress	22887-22889		unresolved	Stress driver and reflective lock factory selection.
+j-40b-switch-close	22771		unresolved	Conditional ownership and closing both delegates.
+j-40b-tracking	23022		unresolved	Clear created-name tracking.
+j-40b-verify	22897-22899		unresolved	Verification server protocol and command entry.
 j-90points-factory	11680-11683	54648,54761	partial	Versioned factories vs open and writing.
 j-90points-version	11684	54650,54752	partial	BKD version map vs bounds and write constants.
 j-automaton-visited	14146-14147	56973-56974,79790	partial	AutomatonTermsEnum:94-106 generation marks mirrored in specialized uniformsplit/intersect:413-426. Generic filtered_terms_enum:195 separate.

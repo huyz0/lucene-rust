@@ -656,6 +656,63 @@ delp-self-list	2	0	s74ac1e622249		sb5bd46d7b46d,sb6fe0d49e206	s47d33bb4dfc5
 delp-sync	3	0		s0f6f90e1f91e,sff222ed1a67e	s08468348eb73,s47d33bb4dfc5	
 delp-sync-query	1	0				
 delp-unreferenced	2	1			s60be9c01da27,sba4f9c4a0884	s2a62e3f0b843
+dir40-aligned	1	1				
+dir40-base	3	2		s1aab778ec238		
+dir40-close	1	1				
+dir40-commit	9	1		s0c82c2021d72,s6d6f016e57b8,sca1b792d2963	s75c2a3ed8ad5	
+dir40-copy	1	1				s85417f98bba2
+dir40-copy-open	0	3				
+dir40-create	4	4				
+dir40-decode	3	0				
+dir40-defer	7	0				
+dir40-delete	4	2				sda6d1354801b
+dir40-dir-delete	2	2				s41264709cfe0
+dir40-dir-lock	1	1				
+dir40-dir-output	4	4				s518ba6118885,sd4078f87512c
+dir40-dir-publish	3	3				
+dir40-dir-read	3	3				sd6197b7aca58
+dir40-dir-sized	2	0				
+dir40-drop	1	1				
+dir40-est-delete	2	2				
+dir40-est-extra	6	0				sd4078f87512c
+dir40-est-lock	1	1				
+dir40-est-out	4	4				sd4078f87512c
+dir40-est-publish	3	3				
+dir40-est-read	3	3				sd4078f87512c
+dir40-estimate	2	7				sd4078f87512c
+dir40-external	6	0				
+dir40-factory	3	2		s1aab778ec238		
+dir40-faults	5	0				
+dir40-fs-path	3	1				s1aab778ec238
+dir40-generation	2	0	sca1b792d2963			
+dir40-last	3	0	sca1b792d2963			
+dir40-length	3	1				
+dir40-list	4	3				s6d6f016e57b8
+dir40-local	1	0				
+dir40-member	1	0				
+dir40-mmap-new	2	4				
+dir40-mmap-open	1	4				
+dir40-mmap-threshold	1	1				
+dir40-names	5	1		sca1b792d2963	s0f6f90e1f91e	
+dir40-pending	5	1				s1aab778ec238
+dir40-pos	1	2				
+dir40-prefetch	3	4				
+dir40-random	4	2				
+dir40-readable	2	1				
+dir40-rename	3	1				
+dir40-residency	2	2				
+dir40-retry	4	2				sf408c22dd99e
+dir40-root	3	4		s1aab778ec238		
+dir40-root-get	2	1				
+dir40-slice	1	5				
+dir40-sync	6	3		sf408c22dd99e		
+dir40-temp	3	1				
+dir40-temp-name	1	1				
+dir40-tracked	2	0				
+dir40-unsupported	1	0				
+dir40-view	3	2				
+dir40-virus	6	0				s1aab778ec238
+dir40-warm	3	2				
 disiloc-handle	4	0				
 disiloc-probe	1	0				
 disiloc-select	4	0				
@@ -1144,6 +1201,22 @@ fp-notify	1	0				sbf57cd60c19f
 fp-pending	5	0		sbf57cd60c19f		
 fp-threshold	6	0	s6cba765dab14			s65d64ff1b4c3
 fp-transfer	5	0	sbf57cd60c19f			
+fs40-advice-auto	4	1				
+fs40-advice-config	4	1				s3c59c2daf95c
+fs40-advice-tests	1	0				
+fs40-align	3	2				
+fs40-align-tests	2	0				
+fs40-crash-clock	6	0				
+fs40-crash-io	8	0				
+fs40-crash-loss	2	0				
+fs40-crash-state	7	0				
+fs40-fault-check	1	0				
+fs40-fault-log	7	0				
+fs40-fault-tests	3	0				
+fs40-fault-thread	6	0				
+fs40-loaded	2	1				s7d0526480ce2
+fs40-pin	2	1				
+fs40-prefetch	2	3				s7d0526480ce2
 fst50-arcs	6	0	s4e48f02ee574			s6decc5806337
 fst50-display	7	0		s0c33875ab0f4,s4e48f02ee574		s6decc5806337,sfe9b0bb20c07
 fst50-field	7	0	sfe9b0bb20c07			s4e48f02ee574,s6decc5806337
@@ -1274,7 +1347,7 @@ io39-bounce	4	2
 io39-buffer	7	6				
 io39-close	1	2				
 io39-crc	1	4				
-io39-dir-sync	1	1				
+io39-dir-sync	1	1	sf408c22dd99e			
 io39-fault	4	0				
 io39-file-contract	8	7				
 io39-file-var	2	2			se43cacb37031	
@@ -1321,7 +1394,7 @@ iw-codec-names	5	1			s4adb80f673d7,s599691150b98,s69f144cd5e40,s75ea7c3a1887,sba
 iw-codec-postings	13	0			s4adb80f673d7,s599691150b98,s69f144cd5e40,s75ea7c3a1887,sa110633f79f3,sba16a83437ad,sbf12545d9607,sd040e1aaae88,sed574d43a14d	
 iw-codec-vectors	10	0		s6233678d892e,sbbdb29e8e6fa	s3280d5834305,sbdc41dd90b18	sf0beceb78980
 iw-column-input	5	5		s55d7c39b40fe	s036ec0da641c,s2ac02a6743b0,s3a7207642c95,s4fa1dcfa4eaf,s56b0ba81d06a,sadd65cb32178,sb08d27ce0eb9,sb3704690dacd,se4178bcd5c76	s49e6e3993074,sec51d95ee94f,sf7e4aff98879
-iw-commit	14	0		s08468348eb73,s2ad5fe587c29,sc6278cfd0f80,se8fae4e2bce2	s0f6f90e1f91e,s617ad85d0e6d,s661345df24f1,sac38dfae6c0b,sff222ed1a67e	s2752db129876,s2a62e3f0b843,s50e3f63855b4,s7fb3233fa63a,s86579c92c1ae,sc0b36f780549
+iw-commit	14	0		s08468348eb73,s2ad5fe587c29,sc6278cfd0f80,se8fae4e2bce2	s0f6f90e1f91e,s617ad85d0e6d,s661345df24f1,sac38dfae6c0b,sf408c22dd99e,sff222ed1a67e	s2752db129876,s2a62e3f0b843,s50e3f63855b4,s7fb3233fa63a,s86579c92c1ae,sc0b36f780549
 iw-commit-data	9	1		s2752db129876,sc6278cfd0f80		
 iw-compression	3	0				
 iw-concurrent-eligibility	1	0				
@@ -1476,6 +1549,57 @@ live-write-contract	3	0			s042df241f1af,s472dfd2aa891
 live90-decode	6	0	s472dfd2aa891	se7617f392b08		sf9915b6f0b9b
 live90-fixed	4	0	s472dfd2aa891	s042df241f1af		sf9915b6f0b9b
 live90-mask	4	0	s472dfd2aa891	s042df241f1af		sf9915b6f0b9b
+lock40-api	3	3				s1aab778ec238
+lock40-capacity	5	0				
+lock40-delegate	2	1				
+lock40-error-tests	2	0				
+lock40-exists	1	0				
+lock40-fs-entry	5	3		s1aab778ec238		
+lock40-fs-held	3	3				
+lock40-fs-time	1	4			s1aab778ec238	
+lock40-input-close	2	0				
+lock40-limit-abort	1	1			s8a89c361b3a6	
+lock40-limit-api	4	4				
+lock40-limit-bytes	2	2				
+lock40-limit-check	1	1				
+lock40-limit-meta	3	4				
+lock40-limit-numeric	3	3				
+lock40-limit-settings	3	3				
+lock40-limit-sleep	1	1				
+lock40-limit-start	2	2				
+lock40-limit-tests	7	0				
+lock40-limit-wrap	2	2				
+lock40-local-close	2	1				
+lock40-local-init	2	2				
+lock40-local-name	1	1				
+lock40-local-tests	3	0				
+lock40-local-valid	1	1				
+lock40-missing	2	0				
+lock40-mutex	1	0				
+lock40-native-close	2	2				s1aab778ec238
+lock40-native-name	1	1				
+lock40-native-open	1	2				
+lock40-native-os	2	1				
+lock40-native-valid	1	1				
+lock40-noop	3	3				
+lock40-path	2	1			s1aab778ec238	
+lock40-simple-close	2	3		s1aab778ec238		
+lock40-simple-name	1	1				
+lock40-simple-open	1	2		s1aab778ec238		
+lock40-simple-valid	1	1	s1aab778ec238			
+lock40-sleep-init	2	2				
+lock40-sleep-loop	1	3				
+lock40-validate-copy	2	2				
+lock40-validate-estimate	1	1				
+lock40-validate-file	2	2				
+lock40-validate-init	1	1				
+lock40-validate-sync	2	2				
+lock40-verify-close	2	2				
+lock40-verify-name	2	0				
+lock40-verify-tests	5	0				
+lock40-verify-wire	1	1				
+lock40-verify-wrap	2	3				
+lock40-virus	2	0				
 m38-aggregate-idf	2	0				
 m38-bm25	7	0				
 m38-boolean	3	0				
@@ -1580,6 +1704,63 @@ mdv-set-test	1	0				sd8e4085dc70b
 mdv-shape	6	0			s435d143e5a58	
 mdv-sorted	12	0	s9afef225cffb	sd8e4085dc70b		s7782412beb0f
 mdv-sorted-numeric	8	0	s72be05980f3c	sd8e4085dc70b		sb4f86bbff1df
+mem40-bb-delete	1	1				
+mem40-bb-entry	2	2				
+mem40-bb-hook	1	3				
+mem40-bb-init	3	3				
+mem40-bb-label	1	1				
+mem40-bb-length	1	2				
+mem40-bb-list	1	1				
+mem40-bb-lock	1	1			s1aab778ec238	
+mem40-bb-map	2	1				
+mem40-bb-open	1	1				
+mem40-bb-output	1	1				
+mem40-bb-pending	1	1				
+mem40-bb-register	1	2				s86634f4e8bd2
+mem40-bb-remove	1	3				
+mem40-bb-rename	1	1				
+mem40-bb-sized	2	0				
+mem40-bb-sync	2	2				
+mem40-bb-temp	1	2				
+mem40-nrt-aligned	1	0				
+mem40-nrt-budget	1	1				
+mem40-nrt-close	2	1				
+mem40-nrt-create	1	2				
+mem40-nrt-delegate	1	1				
+mem40-nrt-delete	1	1				
+mem40-nrt-drain	1	2				
+mem40-nrt-exists	1	1				
+mem40-nrt-init	2	1				
+mem40-nrt-list	1	1				
+mem40-nrt-member	1	0				
+mem40-nrt-monitor	2	2				
+mem40-nrt-pass	3	3				
+mem40-nrt-path	1	0				
+mem40-nrt-read	2	3				
+mem40-nrt-rename	1	1				
+mem40-nrt-sync	1	1				
+mem40-nrt-temp	2	2				
+mem40-nrt-virus	1	0				
+mem40-sized-alloc	3	0				
+mem40-sized-mut	2	0				
+mem40-sized-name	2	0				
+mem40-sized-publish	1	0				
+mem40-sized-writer	4	0				
+mem40-switch-aligned	1	0				
+mem40-switch-delete	1	1				
+mem40-switch-init	3	3				
+mem40-switch-list	1	1				
+mem40-switch-lock	1	1				
+mem40-switch-member	1	0				
+mem40-switch-path	1	0				
+mem40-switch-pending	1	1				
+mem40-switch-read	2	2				
+mem40-switch-release	1	0				
+mem40-switch-rename	1	1				
+mem40-switch-route	3	2				
+mem40-switch-sync	2	2				
+mem40-switch-temp	2	1				
+mem40-switch-write	2	1				
 mfst-adapter	5	0				s0c33875ab0f4,sfe9b0bb20c07
 mfst-algebra	8	0	saab4e549dfaa			
 mfst-empty	4	0	saab4e549dfaa			
@@ -1946,7 +2127,7 @@ ph38-simple-term	6	0		sb1548788f6eb	s2d73eb164b1b,s366bcf72d8a1,sa30d2dc3c856
 ph38-skip-policy	8	0				
 ph38-sloppy-buffer	3	0				
 ph38-text-columns	7	1		s0b6b28f6a9d9,sdf6c65a63298	s069ef4302ca4,s86d93f093f13,sa213d763ecc8,sf7e4aff98879	
-ph38-text-commit-hooks	5	4			s0f6f90e1f91e	
+ph38-text-commit-hooks	5	4			s0f6f90e1f91e,sf408c22dd99e	
 ph38-text-copy	5	1			s0f6f90e1f91e,s47d33bb4dfc5,sca1b792d2963	
 ph38-text-delegate	8	7				
 ph38-text-encode	31	0		s40abc12ae7f9,s4710cd7315c4,s5a2a3e3163d9,s6b7a48e004e8,s7e5114bc7620,sb3e3589e248f,sd096d44a5dfb,sff1c2f581918	sa71e1cd3986a	s03956c9aecaa,s21e796ebace6,s73b85ed7e687,s86d93f093f13,sc01b538e0d89,sf900c4111def
@@ -1957,7 +2138,7 @@ ph38-text-open	5	1			s40abc12ae7f9,sa71e1cd3986a,sca1b792d2963
 ph38-text-order	1	3			s03956c9aecaa,s069ef4302ca4,s58803e53232f,sb40a05a480b9,sbbdb29e8e6fa,sd7ffb66931d3,sf7e4aff98879	
 ph38-text-points	7	0			s03956c9aecaa,sc01b538e0d89	
 ph38-text-postings	5	0			s31a592b250ac	sf900c4111def
-ph38-text-publish	6	0			s0f6f90e1f91e,s2ad5fe587c29,sac38dfae6c0b,sc0b36f780549,sc6278cfd0f80	s6b7a48e004e8,sf900c4111def,sff1c2f581918
+ph38-text-publish	6	0			s0f6f90e1f91e,s2ad5fe587c29,sac38dfae6c0b,sc0b36f780549,sc6278cfd0f80,sf408c22dd99e	s6b7a48e004e8,sf900c4111def,sff1c2f581918
 ph38-text-published	2	1				
 ph38-text-retire	3	0			s1893870c38a9,s47d33bb4dfc5	
 ph38-text-store-errors	2	1				
@@ -2696,7 +2877,7 @@ sinfos-commit	2	0	s0f6f90e1f91e
 sinfos-default	2	0	sf93cb759fd8e			
 sinfos-encode	2	0	sc0b36f780549			s68d182c34050
 sinfos-files	2	0	s47d33bb4dfc5,sf93cb759fd8e			s0f6f90e1f91e,s472dfd2aa891,s74ac1e622249,sae8b6dd7c112,sb513d061bb44,scc9ee8f3581a
-sinfos-finish	2	0	s0f6f90e1f91e			
+sinfos-finish	2	0	s0f6f90e1f91e,sf408c22dd99e			
 sinfos-gen-delete	3	0	sf93cb759fd8e			sae8b6dd7c112
 sinfos-gen-dv	4	0	sf93cb759fd8e			
 sinfos-gen-fields	4	0	sf93cb759fd8e			
@@ -2705,9 +2886,9 @@ sinfos-gen-next	8	0	sf93cb759fd8e
 sinfos-gen-set	6	0	sf93cb759fd8e			
 sinfos-id	2	0	s86634f4e8bd2			
 sinfos-latest	8	0		s6d6f016e57b8,sca1b792d2963	s75c2a3ed8ad5	
-sinfos-names	6	0		s0f6f90e1f91e	sca1b792d2963	
+sinfos-names	6	0		s0f6f90e1f91e	sca1b792d2963,sf408c22dd99e	
 sinfos-parse	7	0		s0c82c2021d72,sae2c24e45dbe	s62bccf92ac6f,s75c2a3ed8ad5,s9acc8492dddb,sb3e3589e248f,sfb741fd7dc75	s68d182c34050
-sinfos-prepare	3	0	s0f6f90e1f91e			sc0b36f780549
+sinfos-prepare	3	0	s0f6f90e1f91e	sf408c22dd99e		sc0b36f780549
 sinfos-rollback	2	0	s0f6f90e1f91e			s08468348eb73
 sinfos-update-files	2	0	sf93cb759fd8e			
 sinfos-version-read	4	0		s0c82c2021d72	s62bccf92ac6f,s75c2a3ed8ad5,s9acc8492dddb,sae2c24e45dbe,sb3e3589e248f,sfb741fd7dc75	
