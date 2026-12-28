@@ -171,6 +171,19 @@ the repository's 10 GB cache quota with their own. It caches dependencies, not
 the workspace's own crates: a fresh checkout's mtimes make cargo rebuild those
 regardless.
 
+In CI, sccache reuses eligible Rust library compilations across fresh
+checkouts. Only main writes compiler outputs. Check the sccache post-job
+statistics for hits and misses. Test executables and final linking still
+run locally on the runner. Fuzz builds keep their separate nightly cache.
+
+The OpenSearch plugin enables Gradle's build cache. Look for `FROM-CACHE`
+on compilation tasks. On main, `plugin-java-cache` runs
+`compileJava` on a cache miss without building Rust. The plugin jobs restore
+that cache across PRs. Gradle checks the sources, compiler and classpath
+before reuse. Rust changes alone leave Java compilation inputs unchanged.
+The plugin ZIP still takes the current native library as an input.
+Native-backed unit tests always run, as do the engine and YAML tests.
+
 ## The test runner: nextest
 
 `cargo test` runs the workspace's test binaries one after another, each using
@@ -187,10 +200,6 @@ does.
 
 ## Not done, and why
 
-- **sccache** across jobs would let unchanged crates skip compiling, but the
-  test binaries (the expensive part: lucene-search's unit tests alone take
-  ~9 minutes to build in release) are executables, which sccache does not
-  cache. Worth measuring once the rest has settled.
 - **Committing `Cargo.lock`.** It is gitignored, so every job resolves the
   newest compatible dependency versions itself ("Locking 112 packages"). A
   committed lock file would make runs reproducible and give the cache a

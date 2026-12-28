@@ -1,0 +1,13 @@
+name: Set up Rust compiler cache
+description: Reuse Rust compilation outputs from main through GitHub Actions.
+runs:
+  using: composite
+  steps:
+    - uses: mozilla-actions/sccache-action@v0.0.10
+    - shell: bash
+      run: |
+        {
+          echo 'SCCACHE_GHA_ENABLED=on'
+          echo "SCCACHE_GHA_RW_MODE=${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}"
+          echo 'RUSTC_WRAPPER=sccache'
+        } >> "$GITHUB_ENV"
