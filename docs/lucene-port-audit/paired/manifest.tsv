@@ -528,3 +528,7 @@ fp84	quant69	DWPT pool lock and flush policy
 dw84	codec69	DWPT resources and abort locks
 del84	graph69	File deleter ownership and error propagation
 iw85	primary	Writer cleanup merge source and accounting
+writer86	primary	Writer updates merge middle and bridges
+open86	open86	Writer startup and metadata
+update86	update86	Writer batch replacement and direct changes
+merge86	merge86	Writer forced and planned merges
