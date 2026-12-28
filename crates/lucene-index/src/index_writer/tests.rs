@@ -8562,6 +8562,7 @@ fn a_source_without_the_sort_field_sorts_as_missing() {
     let columns = SourceDocValueColumns {
         columns: Vec::new(),
         per_field: Vec::new(),
+        unverified: Vec::new(),
     };
     let numeric = sort_field("rank", false, SortMissingValue::Last);
     assert_eq!(
