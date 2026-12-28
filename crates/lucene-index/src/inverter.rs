@@ -183,7 +183,8 @@ impl TermHash {
 
     /// [`Self::add`] for bytes whose [`hash_bytes`] is already known -- a
     /// term moving from one table to another keeps its hash.
-    #[inline]
+    // Run once per token, by few callers.
+    #[inline(always)]
     pub(crate) fn add_hashed(&mut self, bytes: &[u8], h: u64) -> (u32, bool) {
         // `table.len()` is a power of two, at least 1024.
         let mask = self.table.len().wrapping_sub(1);

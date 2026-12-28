@@ -1369,3 +1369,40 @@ fn bytes_pushed_for_a_replaced_object_are_dropped() {
     store.set("_0.si", new.clone(), "v2");
     assert_eq!(&d.open("_0.si").unwrap()[..], &new[..]);
 }
+
+/// A refused duplicate create leaves the file's deferred readers protected:
+/// a delete still waits for them.
+#[cfg(unix)]
+#[test]
+fn a_refused_create_keeps_deferred_readers_protected() {
+    let config = PageCacheConfig {
+        page_size: 4096,
+        local_input_budget: 8192,
+        ..PageCacheConfig::default()
+    };
+    let (dir, _store, _tmp) = spill_dir("cached-blob-refused-create", config);
+    let dir = dir.with_deferred_local_inputs();
+    let bytes = data(8192, 17);
+    put(&dir, "_0.dhn", &bytes);
+    let loader = dir.defer_local("_0.dhn", None).unwrap().unwrap();
+    assert!(dir.create_output("_0.dhn").is_err());
+    dir.delete_file("_0.dhn").unwrap();
+    assert!(dir.pending_deletions().unwrap().contains("_0.dhn"));
+    assert_eq!(&loader.load().unwrap()[..], bytes.as_slice());
+}
+
+/// A file moved onto a name still pending delete is not deleted with it.
+#[test]
+fn a_file_moved_onto_a_pending_name_stays() {
+    let (dir, _store, _tmp) = dir("cached-blob-pending-name", 64 * 1024);
+    let dir = dir.with_open_bundle(false);
+    put(&dir, "_0.doc", b"old");
+    put(&dir, "_0.tmp", b"new");
+    let open = dir.open("_0.doc").unwrap();
+    dir.delete_file("_0.doc").unwrap();
+    assert!(dir.pending_deletions().unwrap().contains("_0.doc"));
+    dir.rename("_0.tmp", "_0.doc").unwrap();
+    drop(open);
+    assert!(dir.pending_deletions().unwrap().is_empty());
+    assert_eq!(&*dir.open("_0.doc").unwrap(), b"new");
+}

@@ -638,14 +638,16 @@ impl ConcurrentHnswGraph {
         p.limit = limit;
     }
 
-    /// A copy of the graph's first `n` ordinals as an on-heap graph, the
-    /// graph an `HnswGraphBuilder` that added the same ordinals in order
-    /// holds: what a flush writes while searches may still read this one.
+    /// A copy of the graph's `n` ordinals as an on-heap graph, the graph an
+    /// `HnswGraphBuilder` that added the same ordinals in order holds: what a
+    /// flush writes while searches may still read this one.
     ///
     /// # Errors
-    /// When fewer than `n` ordinals are published.
+    /// When not exactly `n` ordinals are published: the lists of a graph
+    /// that has grown past `n` link to later nodes, and have dropped links
+    /// for them.
     pub fn to_graph(&self, n: i32) -> Result<OnHeapHnswGraph> {
-        let published = self.published_upto(n);
+        let published = self.published();
         if published.len() != n {
             return Err(Error::InvalidGraphParameter(format!(
                 "{n} ordinals of a graph that has published {}",

@@ -328,7 +328,7 @@ fn flush_next_buffer_flushes_only_when_something_is_buffered() {
 }
 
 /// `close()` commits by default, and rolls back with `commitOnClose`
-/// off -- including a prepared commit.
+/// off -- a prepared commit included, which the default close refuses.
 #[test]
 fn close_commits_or_rolls_back() {
     let tmp = TempDir::new("close-commit");
@@ -342,6 +342,13 @@ fn close_commits_or_rolls_back() {
     let mut w = writer(&dir);
     w.add_document(doc(1)).unwrap();
     w.prepare_commit().unwrap();
+    assert!(matches!(w.close(), Err(Error::PreparedCommitPending(_))));
+    assert_eq!(committed_segments(&dir), 1);
+
+    let mut w = writer(&dir);
+    w.add_document(doc(1)).unwrap();
+    w.prepare_commit().unwrap();
+    w.finish_commit().unwrap();
     w.close().unwrap();
     assert_eq!(committed_segments(&dir), 2);
 
@@ -349,6 +356,7 @@ fn close_commits_or_rolls_back() {
     w.set_commit_on_close(false);
     assert!(!w.commit_on_close());
     w.add_document(doc(2)).unwrap();
+    w.prepare_commit().unwrap();
     w.close().unwrap();
     assert_eq!(committed_segments(&dir), 2);
 }

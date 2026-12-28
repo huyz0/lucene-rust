@@ -4,10 +4,10 @@
 use super::IndexWriter;
 
 impl IndexWriter<'_> {
-    /// Call before the live segment list is replaced in place: a rollback,
-    /// `deleteAll`, a fully deleted segment dropped, or a merge published
-    /// without a commit. The next add sums
-    /// the new list's documents, and the committed segments a rollback
+    /// Call before the live segment list is changed in place: a rollback,
+    /// `deleteAll`, another index imported, a fully deleted segment dropped,
+    /// or a merge published without a commit. The next add sums the new
+    /// list's documents, and the committed segments a rollback
     /// restores keep the generations written since: a generation given out
     /// twice would make two different sets of deletes or doc values equal to
     /// everything that identifies them by it (the soft-delete counts, an NRT

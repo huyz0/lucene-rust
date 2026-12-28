@@ -9,8 +9,8 @@
 //! standalone primitive:
 //! - [`crate::segment_writer::flush_stored_only_segment`] -- flush a batch
 //!   of buffered documents to a new segment.
-//! - [`crate::update_document::update_document`] -- atomic delete-by-term +
-//!   add-document, committed as one `segments_N`.
+//! - [`crate::update_document::update_segments`] -- delete-by-term +
+//!   add-document, published as one `segments_N`.
 //! - [`crate::term_delete::resolve_and_apply_term_delete`] -- resolve a term
 //!   to live doc IDs in one segment and apply the delete.
 //! - [`crate::segment_infos::write`]/[`crate::segment_infos::read_latest`] --
@@ -131,6 +131,7 @@ use crate::buffered_updates::{
     Term, UpdateValue,
 };
 use crate::compound_reader::CompoundReader;
+use crate::created_outputs::CreatedOutputs;
 use crate::deletes;
 use crate::index_file_deleter::{self, DeletionPolicy, IndexFileDeleter};
 use crate::indexing_chain::{
@@ -549,6 +550,10 @@ pub enum Error {
     /// `IllegalArgumentException("at least one soft delete must be present")`.
     #[error("soft_update_document: at least one soft delete must be present")]
     NoSoftDeletesSupplied,
+    /// [`IndexWriter::update_document_with_sources`] on a writer that indexes
+    /// more than stored fields.
+    #[error("update_document_with_sources writes stored fields only, but this writer indexes")]
+    StoredOnlyUpdate,
     /// `IndexWriter.tooManyDocs`' `IllegalArgumentException`: the documents
     /// already in the index -- deleted ones included, until a merge drops
     /// them -- plus the ones being added would exceed the writer's limit
@@ -1352,9 +1357,7 @@ fn apply_soft_deletes_retention(
     columns: &SourceDocValueColumns,
     retention: &SoftDeletesRetention,
 ) -> Result<(Option<FixedBitSet>, Option<FixedBitSet>)> {
-    let Some((soft_data, soft_entry, _)) =
-        numeric_column(infos, columns, &|f| f.soft_deletes_field)
-    else {
+    let Some((soft_data, soft_entry, _)) = soft_deletes::marker_column(infos, columns) else {
         return Ok((live, None));
     };
     let seq = numeric_column(infos, columns, &|f| f.name == retention.seq_no_field);
@@ -1861,26 +1864,6 @@ impl IndexingConfig {
             total = total.saturating_add(live);
         }
         total
-    }
-
-    /// `IndexWriter.updateNumericDocValue`/`updateBinaryDocValue`/
-    /// `buildDocValuesUpdate`: `if (config.getIndexSortFields().contains(field))
-    /// throw new IllegalArgumentException("cannot update docvalues field
-    /// involved in the index sort, ...")`. The segment's *physical* order is
-    /// defined by this column, and a doc-values update rewrites the column
-    /// without moving any document, so the segment would keep claiming a sort
-    /// it no longer satisfies -- silently, since nothing re-checks the order
-    /// after an update.
-    pub(crate) fn verify_not_index_sort_field(&self, field: &str) -> Result<()> {
-        if let Some(sort) = &self.index_sort {
-            if sort.iter().any(|sf| sf.field == field) {
-                return Err(Error::DocValuesUpdateOnIndexSortField {
-                    field: field.to_string(),
-                    sort: segment_info::describe_index_sort(Some(sort)),
-                });
-            }
-        }
-        Ok(())
     }
 
     /// [`IndexWriter::update_doc_values`]'s validation, as the node it would
@@ -5927,11 +5910,17 @@ impl<'d> IndexWriter<'d> {
                 ));
             }
         }
-        self.cfg_mut().doc_values_fields.clear();
-        match field_name {
+        // A refused replacement leaves the list as it was: buffered documents
+        // may already hold values for its columns.
+        let previous = std::mem::take(&mut self.cfg_mut().doc_values_fields);
+        let set = match field_name {
             None => Ok(()),
             Some(name) => self.add_doc_values_field(name),
+        };
+        if set.is_err() {
+            self.cfg_mut().doc_values_fields = previous;
         }
+        set
     }
 
     /// Adds one more field to this writer's doc-values field list without
@@ -6228,11 +6217,13 @@ impl<'d> IndexWriter<'d> {
     /// `IndexedDISI` + `DirectMonotonicWriter` pair), not an error -- exactly
     /// as in Lucene, where a `Document` need not carry every field.
     pub fn set_vector_field(&mut self, field_name: Option<&str>) -> Result<()> {
-        self.cfg_mut().vector_fields.clear();
-        match field_name {
-            None => Ok(()),
-            Some(name) => self.add_vector_field(name),
-        }
+        let before = std::mem::take(&mut self.cfg_mut().vector_fields);
+        let Some(name) = field_name else {
+            return Ok(());
+        };
+        // A refused field leaves the ones buffered vectors are for.
+        self.add_vector_field(name)
+            .inspect_err(|_| self.cfg_mut().vector_fields = before)
     }
 
     /// Adds one more field to this writer's vector-field list without
@@ -6452,7 +6443,7 @@ impl<'d> IndexWriter<'d> {
     /// `addDocument` throws `IOException` in Java for the same reason.
     pub fn add_document(&mut self, doc: Document) -> Result<SeqNo> {
         self.write_pending_try_changes()?;
-        self.cfg.check_positions(&doc)?;
+        self.cfg.check_document(&doc)?;
         // Not `add_documents(vec![doc])`: the single-document add is the hot
         // path of the whole write side, and wrapping every document in a
         // one-element `Vec` puts a heap allocation and a move in front of it
@@ -6617,7 +6608,8 @@ impl<'d> IndexWriter<'d> {
         self.write_pending_try_changes()?;
         self.cfg
             .validate_document_vectors(self.pending_docs.len(), &vectors)?;
-        self.cfg.check_positions(&doc)?;
+        self.cfg.check_document(&doc)?;
+        self.reserve_docs(1)?;
         let seq_no = self.delete_queue.next_sequence_number();
         // ARITH: see [`VectorValue::ram_bytes`].
         #[allow(clippy::arithmetic_side_effects)]
@@ -6820,7 +6812,7 @@ impl IndexWriter<'_> {
         // or buffers anything; a buffered one could never be flushed.
         self.cfg.check_block(docs.len())?;
         for doc in &docs {
-            self.cfg.check_positions(doc)?;
+            self.cfg.check_document(doc)?;
         }
         self.reserve_docs(docs.len())?;
         let doc_id_upto = self.pending_doc_id_upto();
@@ -7205,7 +7197,8 @@ impl IndexWriter<'_> {
     ) -> Result<SeqNo> {
         self.write_pending_try_changes()?;
         summed_custom_freq_terms(&terms)?;
-        self.cfg.check_positions(&doc)?;
+        self.cfg.check_document(&doc)?;
+        self.reserve_docs(1)?;
         let seq_no = self.delete_queue.next_sequence_number();
         // ARITH: see [`VectorValue::ram_bytes`].
         #[allow(clippy::arithmetic_side_effects)]
@@ -7327,15 +7320,12 @@ impl IndexWriter<'_> {
         // `buildDocValuesUpdate` also runs `verifyOrCreateDvOnlyField` on each
         // one: an index-sort or wrong-typed field is refused here rather than
         // at apply time, where the failure would be restored and fail every
-        // later flush. A field a fixed field list does not name stays
-        // accepted, as it always was here -- the soft-deletes field of a
-        // caller that never declared it (the FFI's soft updates do this).
+        // later flush. A fixed field list creates none: a marker it does not
+        // name would never be written, so it is refused.
         self.create_doc_values_only_fields(soft_deletes)?;
         let mut updates: Vec<DocValuesUpdate> = Vec::with_capacity(soft_deletes.len());
         for u in soft_deletes {
-            if self.cfg.field_by_name(u.field()).is_some() {
-                self.cfg.verify_doc_values_update_field(u)?;
-            }
+            self.cfg.verify_doc_values_update_field(u)?;
             updates.push(retarget_update(u, &term));
         }
         self.add_documents_with_delete(Some(DeleteNode::DocValuesUpdates(updates)), docs)
@@ -7457,162 +7447,6 @@ impl IndexWriter<'_> {
         self.update_existing_doc_values(term, std::slice::from_ref(&update))
     }
 
-    /// The atomic delete-by-term + add-document real Lucene calls
-    /// `updateDocument`, committed at once: the term delete is resolved
-    /// against every segment `delete_sources` supplies an opened source for
-    /// and `doc` is flushed as a brand-new segment
-    /// ([`update_document::update_segments`]), then both publish in one
-    /// `segments_N` through the same commit tail as
-    /// [`IndexWriter::delete_documents_with_sources`] (version above every NRT
-    /// snapshot, minimum segment version and soft-delete counts stamped).
-    /// Unlike [`IndexWriter::add_document`], this is **not** buffered.
-    ///
-    /// Live docs in `delete_sources` must be current: a source whose live
-    /// docs disagree with the commit's delete count is refused
-    /// ([`term_delete::Error::StaleLiveDocs`]).
-    ///
-    /// On `Err` nothing is published: the segment list, version and commit id
-    /// are unchanged. The segment name this attempt claimed is burned, as
-    /// `IndexWriter.newSegmentName()` burns it, and a failed `segments_N`
-    /// write still advances the generation (`startCommit`), so a retry never
-    /// writes over files the failed attempt may have left.
-    #[allow(clippy::too_many_arguments)]
-    pub fn update_document_with_sources(
-        &mut self,
-        delete_sources: &[SegmentDeleteSource],
-        field: &str,
-        term: &[u8],
-        new_doc: Document,
-    ) -> Result<&SegmentInfos> {
-        self.write_pending_try_changes()?;
-        if self.prepared_commit.is_some() {
-            return Err(Error::PreparedCommitPending("update_document"));
-        }
-        let new_segment_name = self.new_segment_name();
-        let new_segment_id = generate_segment_id(self.segment_infos.counter);
-
-        // `new_segment_name` bumped `segment_infos.counter`, so the commit
-        // below carries a counter past the new segment and a fresh writer
-        // never hands out its name again.
-        let updated_segments = update_document::update_segments(
-            self.dir,
-            &self.segment_infos,
-            delete_sources,
-            field,
-            term,
-            update_document::NewSegment {
-                name: &new_segment_name,
-                id: new_segment_id,
-                codec_name: &self.cfg.codec_name,
-                lucene_version: self.cfg.lucene_version,
-                fields: &self.cfg.fields,
-                docs: std::slice::from_ref(&new_doc),
-                use_compound_file: self.cfg.use_compound_file,
-            },
-        )?;
-        self.commit_updated_segments(updated_segments)
-    }
-
-    /// Deletes every live doc matching `(field, term)` in whichever of this
-    /// writer's current segments `delete_sources` supplies an opened source
-    /// for -- delegates to
-    /// [`term_delete::resolve_and_apply_term_delete`] per matching segment,
-    /// then commits the whole updated segment list as one new `segments_N`
-    /// generation (same atomicity shape as
-    /// [`IndexWriter::update_document`]: either every targeted segment's
-    /// `.liv` update lands in the same commit, or -- on the first failure --
-    /// nothing commits and this writer's state is unchanged).
-    ///
-    /// A segment with no matching entry in `delete_sources` is left
-    /// untouched (same "caller supplies whatever it has open" scope as
-    /// [`update_document::SegmentDeleteSource`]'s own doc comment).
-    pub fn delete_documents_with_sources(
-        &mut self,
-        delete_sources: &[SegmentDeleteSource],
-        field: &str,
-        term: &[u8],
-    ) -> Result<&SegmentInfos> {
-        self.write_pending_try_changes()?;
-        if self.prepared_commit.is_some() {
-            return Err(Error::PreparedCommitPending("delete_documents"));
-        }
-        let mut updated_segments = Vec::with_capacity(self.segment_infos.segments.len());
-        for sci in &self.segment_infos.segments {
-            match delete_sources
-                .iter()
-                .find(|src| src.segment_name == sci.segment_name)
-            {
-                Some(src) => {
-                    let updated = term_delete::resolve_and_apply_term_delete(
-                        self.dir,
-                        sci,
-                        src.fields,
-                        src.doc_in,
-                        src.live_docs,
-                        src.max_doc,
-                        field,
-                        term,
-                    )?;
-                    updated_segments.push(updated);
-                }
-                None => updated_segments.push(sci.clone()),
-            }
-        }
-
-        self.commit_updated_segments(updated_segments)
-    }
-
-    /// The commit tail of the with-sources update and delete: publishes
-    /// `updated_segments` as the next generation, with the version kept above
-    /// every NRT snapshot's, the minimum segment version and soft-delete
-    /// counts stamped, and the generation advanced on error as on success.
-    fn commit_updated_segments(
-        &mut self,
-        updated_segments: Vec<SegmentCommitInfo>,
-    ) -> Result<&SegmentInfos> {
-        let mut new_segment_infos = self.segment_infos.clone();
-        // ARITH: `segment_infos::parse` rejects any generation, version or
-        // counter outside `-1..=MAX_GENERATION` (`i64::MAX / 2`), and
-        // `segment_infos::write` refuses to persist one, so every value this
-        // writer can be holding is at most `i64::MAX / 2` -- climbing from
-        // there to `i64::MAX` would take 2^62 further commits. See
-        // `segment_infos::MAX_GENERATION`.
-        #[allow(clippy::arithmetic_side_effects)]
-        {
-            new_segment_infos.generation += 1;
-            new_segment_infos.version += 1;
-        }
-        // Above every version an NRT snapshot was given, so `getVersion`
-        // stays monotonic across snapshots and commits (see `crate::nrt`).
-        // Never used with NRT readers, `max_version` is -1 and this is a
-        // no-op.
-        new_segment_infos.version = new_segment_infos
-            .version
-            .max(self.nrt.max_version.saturating_add(1));
-        new_segment_infos.id = generate_segment_id(new_segment_infos.generation);
-        new_segment_infos.segments = updated_segments;
-        self.stamp_min_segment_version(&mut new_segment_infos)?;
-        self.stamp_soft_delete_counts(&mut new_segment_infos)?;
-        // This commits on its own: sync what the commit names first
-        // (`startCommit`).
-        self.deleter.sync_commit_files(&new_segment_infos)?;
-        new_segment_infos.format_version = self.segment_infos_format_version();
-        let written = segment_infos::write(&new_segment_infos, self.dir);
-        // `updateGeneration` on error as on success (`startCommit`).
-        self.segment_infos.generation = new_segment_infos.generation;
-        written?;
-        self.last_commit_change_count = self.change_count;
-
-        self.segment_infos = new_segment_infos;
-        // `finishCommit`: `rollbackSegments =
-        // pendingCommit.createBackupSegmentInfos()`. This is the one place a
-        // commit becomes durable, so it is the one place the rollback snapshot
-        // moves forward.
-        self.rollback_segments = self.segment_infos.segments.clone();
-        self.checkpoint_committed()?;
-        Ok(&self.segment_infos)
-    }
-
     /// Flushes every currently-buffered [`IndexWriter::add_document`] call (if
     /// any) to a brand-new segment via
     /// [`flush_stored_only_segment`](crate::segment_writer::flush_stored_only_segment),
@@ -7690,18 +7524,7 @@ impl IndexWriter<'_> {
         };
         let soft_name = soft.name.clone();
         for sci in &mut infos.segments {
-            let key = soft_delete_key(sci);
-            if let Some(&(k, count)) = self.soft_delete_counts.get(&sci.segment_name) {
-                if k == key {
-                    sci.soft_del_count = count;
-                    continue;
-                }
-            }
-            let count =
-                count_soft_deletes(self.dir, sci, &soft_name, None)?.unwrap_or(sci.soft_del_count);
-            sci.soft_del_count = count;
-            self.soft_delete_counts
-                .insert(sci.segment_name.clone(), (key, count));
+            self.stamp_soft_delete_count(&soft_name, sci)?;
         }
         let names: std::collections::HashSet<&str> = infos
             .segments
@@ -8312,7 +8135,8 @@ impl IndexWriter<'_> {
         // superseded commit points -- which is what finally reclaims the
         // previous `segments_N`, the `.liv` generation it superseded, and every
         // segment this commit no longer names.
-        self.segment_infos = new_segment_infos;
+        let live_commit_data =
+            std::mem::replace(&mut self.segment_infos, new_segment_infos).user_data;
         self.flushed_segments.clear();
         // `finishCommit`: `lastCommitChangeCount = pendingCommitChangeCount`.
         self.last_commit_change_count = self.pending_commit_change_count;
@@ -8321,13 +8145,16 @@ impl IndexWriter<'_> {
         // commit becomes durable, so it is the one place the rollback snapshot
         // moves forward.
         self.rollback_segments = self.segment_infos.segments.clone();
-        self.checkpoint_committed()?;
+        let checkpointed = self.checkpoint_committed();
+        // Commit data set since the prepare belongs to the next commit.
+        self.segment_infos.user_data = live_commit_data;
+        checkpointed?;
 
         if (self.merge_policy.is_some() || self.pluggable_merge_policy.is_some())
             && !self.merges_by_caller
             && !self.has_pending_try_changes()
         {
-            self.auto_merge()?;
+            self.auto_merge(merge_policy::MergeTrigger::FullFlush)?;
         }
 
         Ok(&self.segment_infos)
@@ -8728,7 +8555,7 @@ impl IndexWriter<'_> {
     /// during inversion, rather than by walking every term's postings again.
     ///
     /// Which documents get a norm is decided exactly as there: a document
-    /// whose first value for the field is a string has one (length counted
+    /// with a string value for the field has one (length counted
     /// from its tokens), any other has none.
     fn build_norms_output_from_lengths(
         docs: &[Document],
@@ -8749,12 +8576,10 @@ impl IndexWriter<'_> {
                     .iter()
                     .enumerate()
                     .map(|(doc_id, doc)| {
-                        let first_is_string = doc
-                            .fields
-                            .iter()
-                            .find(|f| f.field_number == config.field_number)
-                            .is_some_and(|f| f.value.as_text().is_some());
-                        if !first_is_string {
+                        let has_text = doc.fields.iter().any(|f| {
+                            f.field_number == config.field_number && f.value.as_text().is_some()
+                        });
+                        if !has_text {
                             return Ok(None);
                         }
                         // No inverter: no tokens, so `norm_value`'s `0`
@@ -9013,13 +8838,10 @@ impl IndexWriter<'_> {
                     .map(|doc| {
                         doc.fields
                             .iter()
-                            .find(|f| f.field_number == config.field_number)
-                            .and_then(|f| match &f.value {
-                                FieldValue::String(_) | FieldValue::Shared(_) => {
-                                    Some((0u32, 0u32, 0u32))
-                                }
-                                _ => None,
+                            .any(|f| {
+                                f.field_number == config.field_number && f.value.as_text().is_some()
                             })
+                            .then_some((0u32, 0u32, 0u32))
                     })
                     .collect();
                 // Only this field's keys: `(field, term)` sorts by field
@@ -10127,9 +9949,9 @@ impl IndexWriter<'_> {
     /// and folds the result in via [`IndexWriter::apply_merge`], until
     /// `find_merges` proposes nothing further. Publication defers this work
     /// when doc-ID changes are queued so they reach the next commit.
-    fn auto_merge(&mut self) -> Result<()> {
+    fn auto_merge(&mut self, trigger: merge_policy::MergeTrigger) -> Result<()> {
         if let Some(policy) = self.pluggable_merge_policy.clone() {
-            return self.auto_merge_pluggable(&policy);
+            return self.auto_merge_pluggable(&policy, trigger);
         }
         self.auto_merge_tiered(|_, _| Ok(Some(())))
     }
@@ -10414,12 +10236,21 @@ impl IndexWriter<'_> {
         merged
     }
 
-    /// `MergePolicy.numDeletesToMerge` under this writer's retention policy:
-    /// the segment's hard deletes plus the soft-deleted documents
+    /// `IndexWriter.numDeletesToMerge(info)`: what the installed pluggable
+    /// policy makes of [`Self::reclaimable_deletes`].
+    fn num_deletes_to_merge(&self, stat: &merge_policy::SegmentStat) -> Result<i32> {
+        let count = self.reclaimable_deletes(stat)?;
+        Ok(match &self.pluggable_merge_policy {
+            Some(policy) => policy.num_deletes_to_merge(&stat.into(), count),
+            None => count,
+        })
+    }
+
+    /// The segment's hard deletes plus the soft-deleted documents
     /// [`IndexWriter::set_soft_deletes_retention`] no longer keeps. Without a
     /// retention policy a merge keeps every soft-deleted document, so only
     /// the hard deletes count.
-    fn num_deletes_to_merge(&self, stat: &merge_policy::SegmentStat) -> Result<i32> {
+    fn reclaimable_deletes(&self, stat: &merge_policy::SegmentStat) -> Result<i32> {
         let (Some(retention), Some(soft)) = (
             &self.soft_deletes_retention,
             self.cfg.fields.iter().find(|f| f.soft_deletes_field),
@@ -10447,7 +10278,8 @@ impl IndexWriter<'_> {
     /// deletes -- [`IndexWriter::num_deletes_to_merge`], so soft deletes
     /// retention still keeps do not count -- exceed
     /// [`FORCE_MERGE_DELETES_PCT_ALLOWED`]% of its documents is merged, in one
-    /// merge. A no-op, writing no commit, when no segment qualifies.
+    /// merge (one per partition of a writer that partitions its segments). A
+    /// no-op, writing no commit, when no segment qualifies.
     pub fn force_merge_deletes(&mut self) -> Result<()> {
         self.write_pending_try_changes()?;
         if let Some(policy) = self.pluggable_merge_policy.clone() {
@@ -10458,7 +10290,7 @@ impl IndexWriter<'_> {
                 merge_policy::find_forced_delete_merges(stats, &config)
             });
         }
-        let mut names: Vec<String> = Vec::new();
+        let mut qualifying = Vec::new();
         for stat in self.segment_stats()? {
             let reclaimable = i64::from(self.num_deletes_to_merge(&stat)?);
             // `100 * numDeletesToMerge / maxDoc > forceMergeDeletesPctAllowed`,
@@ -10466,13 +10298,16 @@ impl IndexWriter<'_> {
             if reclaimable.saturating_mul(100)
                 > i64::from(stat.doc_count).saturating_mul(FORCE_MERGE_DELETES_PCT_ALLOWED)
             {
-                names.push(stat.name);
+                qualifying.push(stat);
             }
         }
-        if names.is_empty() {
-            return Ok(());
+        let groups = self.per_partition_stats(&qualifying, |part| {
+            vec![part.iter().map(|s| s.name.clone()).collect::<Vec<_>>()]
+        })?;
+        for names in groups.iter().filter(|names| !names.is_empty()) {
+            self.execute_merge(names)?;
         }
-        self.execute_merge(&names)
+        Ok(())
     }
 
     /// The start of a merge, `IndexWriter.mergeInit`: claim the merged
@@ -10952,11 +10787,7 @@ impl IndexWriter<'_> {
     /// [`Self::segments_replaced`]'s recount; `readerPool.drop` is the
     /// caller's, before its checkpoint.
     fn drop_fully_deleted_segments(&mut self, committed: &[bool], flushed: &[bool]) {
-        if self
-            .merge_policy
-            .as_ref()
-            .is_some_and(|c| c.keep_fully_deleted_segments)
-        {
+        if self.policy_keeps_fully_deleted() {
             return;
         }
         if committed.contains(&true) {
@@ -11527,7 +11358,7 @@ impl IndexWriter<'_> {
         &mut self,
         caller: &'static str,
         source_segment_names: &[&str],
-        merged: Option<SegmentCommitInfo>,
+        mut merged: Option<SegmentCommitInfo>,
     ) -> Result<&SegmentInfos> {
         if self.prepared_commit.is_some() {
             return Err(Error::PreparedCommitPending(caller));
@@ -11552,6 +11383,10 @@ impl IndexWriter<'_> {
             // `commit()` makes it durable. The last commit still names the
             // sources, so the deleter keeps their files until then.
             self.segments_replaced();
+            let soft = self.cfg.soft_deletes_field().map(|f| f.name.clone());
+            if let (Some(merged), Some(soft)) = (merged.as_mut(), soft) {
+                self.stamp_soft_delete_count(&soft, merged)?;
+            }
             apply_merge_changes(
                 &mut self.segment_infos.segments,
                 source_segment_names,

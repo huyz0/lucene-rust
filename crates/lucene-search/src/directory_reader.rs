@@ -3023,14 +3023,14 @@ impl DirectoryReader {
     }
 
     /// `DirectoryReader.openIfChanged(reader, IndexCommit)`: the index as of
-    /// `commit`, reusing every unchanged segment of `self`; `None` when
-    /// `self` was opened from that very commit.
+    /// `commit`, reusing every unchanged segment of `self`; `None` when `self`,
+    /// not near-real-time (it may show more), was opened from that commit.
     pub fn open_if_changed_to_commit(
         &self,
         dir: &dyn Directory,
         commit: &IndexCommit,
     ) -> Result<Option<Self>> {
-        if commit.generation() == self.segment_infos.generation {
+        if !self.is_nrt() && commit.generation() == self.segment_infos.generation {
             return Ok(None);
         }
         let bytes = dir.open(commit.segments_file_name())?.to_vec();

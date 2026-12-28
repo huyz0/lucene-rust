@@ -53,6 +53,37 @@ fn a_document_restored_by_a_rollback_counts_again() {
 }
 
 #[test]
+fn documents_imported_from_another_index_are_counted() {
+    let other = TempDir::new("max-docs-import-source");
+    let source = FsDirectory::open(other.path());
+    let mut from = open(&source);
+    add(&mut from, "x").unwrap();
+    add(&mut from, "y").unwrap();
+    from.commit().unwrap();
+    drop(from);
+    for merged in [false, true] {
+        let tmp = TempDir::new("max-docs-import");
+        let dir = FsDirectory::open(tmp.path());
+        let mut w = open(&dir);
+        add(&mut w, "a").unwrap();
+        w.commit().unwrap();
+        w.set_max_docs(1);
+        // Counts the documents before the import.
+        assert!(matches!(add(&mut w, "c"), Err(Error::TooManyDocs(1))));
+        w.set_max_docs(3);
+        if merged {
+            w.add_indexes_merged(&[&source]).unwrap();
+        } else {
+            w.add_indexes(&[&source]).unwrap();
+        }
+        assert!(
+            matches!(add(&mut w, "c"), Err(Error::TooManyDocs(3))),
+            "merged {merged}"
+        );
+    }
+}
+
+#[test]
 fn a_fully_deleted_segment_leaves_room_and_keeps_its_generations() {
     let tmp = TempDir::new("max-docs-dropped");
     let dir = FsDirectory::open(tmp.path());
