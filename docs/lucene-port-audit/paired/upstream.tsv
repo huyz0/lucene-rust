@@ -4622,6 +4622,366 @@ j-u68c-24476	24476-24482		unresolved	Weak identity key lookup, mutation, clear a
 j-u68c-24483	24483-24488		unresolved	Live key and value iteration with stale entry removal.
 j-u68c-24489	24489		unresolved	Reference queue reap.
 j-u68c-24490	24490-24492		unresolved	Weak identity holder, identity hash and equality.
+j-u70a-10095	10095		unresolved	Abstract buffering writer construction.
+j-u70a-10096	10096-10099,10116-10118	55959-55960,65838,66035	partial	Index input and SimpleText field writers split buffering, copying and flush. Shared base unlocated.
+j-u70a-10100	10100-10111	65838	partial	Reordered document accumulation instead of sorted float and byte view objects.
+j-u70a-10112	10112,10119		unresolved	Per-field and buffering writer heap estimates.
+j-u70a-10113	10113	57324-57325	partial	Concrete merged flat fields only. Generic buffered merge unlocated.
+j-u70a-10114	10114-10115	55959-55960	parallel	SimpleText concrete field emission for both encodings.
+j-u70a-10120	10120-10132	57329-57333,65838	partial	Field buffers and dimensions, no corresponding iterator and copy wrappers found.
+j-u70a-10344	10344		unresolved	Abstract single-field writer constructor.
+j-u70a-10347	10347,10349,10353	54389,54392-54393	partial	Named format lookup and wrappers. SPI holder and enumeration unlocated.
+j-u70a-10354	10354-10355	65840,73060-73061	partial	Format-routed writer and reader creation outside shared base.
+j-u70a-10356	10356		unresolved	Base maximum dimension hook.
+j-u70a-10357	10357-10367		unresolved	EMPTY format writer, reader, search, counts and limits.
+j-u70a-10368	10368		unresolved	Abstract reader constructor.
+j-u70a-10369	10369	57279	partial	Flat data integrity only.
+j-u70a-10370	10370-10372	57286-57287	parallel	Typed vector views.
+j-u70a-10373	10373-10374	53651,82673	partial	Leaf search dispatch with external scorer selection.
+j-u70a-10375	10375-10376		unresolved	Reusable merge instance lifecycle.
+j-u70a-10377	10377	53638,55499,57284	parallel	Per-format vector counts.
+j-u70a-10378	10378-10379		unresolved	Per-file off-heap accounting and aggregation.
+j-u70a-10380	10380		unresolved	Abstract writer constructor.
+j-u70a-10383	10383	55491,57326	parallel	Format-specific finalization.
+j-u70a-10386	10386-10393	57325	partial	Mapped live ordinal slots replace sub iterators. Bitset and index hooks unresolved.
+j-u70a-10395	10395,10401-10410,10414-10423	57325,57329-57333	partial	Merged slot plan and raw runs replace float and byte merged views. Check sorted interleaving.
+j-u70a-10412	10412-10413,10425-10426		unresolved	Merged value scorer and copy contracts.
+j-u70a-10652	10652-10654,10656,10662,10668,10670	57352,57354-57356	parallel	Float and byte query and ordinal scorer factories.
+j-u70a-10655	10655,10660-10661,10666-10667		unresolved	Debug strings and scoring supplier copies.
+j-u70a-10672	10672-10674	65838	partial	Materialized docs and components. Shared field accessors unlocated.
+j-u70a-10675	10675-10676		unresolved	Per-field completion state.
+j-u70a-10677	10677-10679	50692,57352,57355	partial	Concrete scorer choices. Shared provider selection unresolved.
+j-u70a-10680	10680,10683		unresolved	Flat format construction and dimension limits.
+j-u70a-10681	10681-10682	57274,57317	parallel	Flat writer creation and reader opening.
+j-u70a-10684	10684,10687-10688	57352,57355	partial	Scorer factories on typed views.
+j-u70a-10685	10685-10686		unresolved	Base flat no-op searches.
+j-u70a-10689	10689		unresolved	Flat merge instance.
+j-u70a-10690	10690-10693	57352,57354-57356	parallel	Concrete factories and query dimension checks.
+j-u70a-10694	10694-10696	57317,57354,57356,65838	partial	Split construction, field setup and ordinal scoring.
+j-u70a-10697	10697-10698	57324-57325	parallel	Flat merged field emission.
+j-u70a-10699	10699-10700	55543,66540	partial	Graph merge obtains scorer in group orchestration.
+j-u70a-10702	10702-10705,10707-10708,10710,10717	57352,57354-57356	partial	Prefetch integrated into typed scorers instead of delegate wrappers.
+j-u70a-10706	10706,10709		unresolved	Prefetch wrapper diagnostics and copy.
+j-u70a-10711	10711-10713,10718-10721	57340-57344,57347-57350	partial	Typed score, bulk and prefetch plus ordinal reset. Check byte bulk fallback.
+j-u70a-10714	10714-10716,10722-10724	57300,82653	partial	Ordinal translation and acceptance external to wrappers.
+j-u70a-10726	10726,10730	50692,57355	partial	Scalar float scorer and separate raw byte path.
+j-u70a-10731	10731,10737-10738		unresolved	Legacy supplier copy and diagnostics.
+j-u70a-10967	10967-10968	54385	partial	Explicit scalar graph configuration. Defaults unresolved.
+j-u70a-10972	10972-10973	53631,55494,65840	partial	Combined quantized and graph routing.
+j-u70a-10974	10974-10975		unresolved	Maximum dimensions and diagnostics.
+j-u70a-11057	11057-11058	55537-55538,55543	parallel	Symmetric and asymmetric ordinal scoring suppliers.
+j-u70a-11061	11061	57355	partial	Raw byte route outside quantized scorer.
+j-u70a-11063	11063,11068,11073		unresolved	Supplier copy and diagnostics.
+j-u70a-11076	11076	55536	partial	Query codes and corrections retained in memory instead of serialized records.
+j-u70a-11077	11077	54386	partial	Explicit encoding. Default unresolved.
+j-u70a-11081	11081-11082		unresolved	Dimension limit and description.
+j-u70a-11083	11083-11084		unresolved	NoReuseHint for raw rescore streams.
+j-u70a-11086	11086-11088		unresolved	Merge reader copy and finish lifecycle.
+j-u70a-11091	11091,11093,11098	55524,57287,57355	partial	Typed scalar and byte scorer routing.
+j-u70a-11095	11095-11097	55501,55517,57286	partial	Raw, quantized and reconstructed float paths. Composite wrapper unresolved.
+j-u70a-11099	11099	55544	parallel	Exhaustive scalar query.
+j-u70a-11101	11101-11103		unresolved	Reader close and heap and file size reporting.
+j-u70a-11109	11109		unresolved	Null quantizer state contract.
+j-u70a-11110	11110		unresolved	Temporary query stream context.
+j-u70a-11114	11114	55502	parallel	Field metadata creation.
+j-u70a-11115	11115-11122	55504-55505,55515-55517,57305,82653	partial	Typed access, ordinal mapping and acceptance. Composite iterator and copy unresolved.
+j-u70a-11123	11123-11125	55501,55524,57352	partial	Split scoring, raw rescore and code access.
+j-u70a-11127	11127	55487,65838	partial	Field selection and validation.
+j-u70a-11131	11131-11132	55488,65838	partial	Field order supplied by flush. No sorted scalar writer identified.
+j-u70a-11140	11140,11144,11147		unresolved	Query temp stream hints and resource close paths.
+j-u70a-11141	11141-11143	55489,55536,55543,66540	partial	Separate merge vectors and RAM query codes versus Java staged query records.
+j-u70a-11148	11148	55500	parallel	Per-field centroid.
+j-u70a-11151	11151,11160-11161		unresolved	Quantizer and writer RAM estimates.
+j-u70a-11152	11152-11153,11155,11159	55488,65838	partial	Component and doc collection outside scalar writer.
+j-u70a-11156	11156-11157		unresolved	Per-field finish state.
+j-u70a-11162	11162-11172	55504-55512,55524	partial	Stored code views expose encoding, centroid and correction data. Writer-side lazy view and copy unresolved.
+j-u70a-11174	11174-11175	55515	partial	Ordinal to document only, iterator unresolved.
+j-u70a-11183	11183-11185,11187-11190	55501,55504-55505,55510,55512,55517	partial	Quantized view with dequantization. Slice accessor unresolved.
+j-u70a-11191	11191-11193,11196,11198	55501,55515,82654	partial	Dense value dispatch and identity acceptance, copy and iterator unresolved.
+j-u70a-11194	11194-11195,11197	55517,57352	partial	Reconstructed floats and raw scorers separate. Dense bulk integration unclear.
+j-u70a-11199	11199-11205,11208	55501,55515-55516,82653	partial	Sparse ordinal mapping and accept bits, iterator and copy unresolved.
+j-u70a-11206	11206-11207,11209	55517,57352	partial	Sparse dequantized scoring and bulk dispatch unresolved.
+j-u70a-11210	11210-11214		unresolved	Empty reconstructed values specialization.
+j-u70a-11215	11215-11216,11220,11223,11226	55501,55506,55510	partial	Quantized value record view. Slice and quantizer object hooks unresolved.
+j-u70a-11230	11230-11233,11236,11238	55501,55515,82654	partial	Dense values and identity acceptance. Iterator and copy unresolved.
+j-u70a-11234	11234-11235,11237	55524,55527,55544	partial	Dense scalar and exhaustive scoring. Bulk scorer specialization unresolved.
+j-u70a-11239	11239-11240,11243-11244,11248	55501,55515,82653	partial	Sparse acceptance. Iterator and copy unresolved.
+j-u70a-11246	11246-11247,11249	55524,55527,55544	partial	Sparse scalar and exhaustive scoring. Bulk specialization unresolved.
+j-u70a-11250	11250-11254		unresolved	Empty quantized values specialization.
+j-u70a-12005	12005,12008		unresolved	Flat format descriptor and diagnostic string.
+j-u70a-12006	12006-12007	57274,57317	parallel	Flat stream writer and reader.
+j-u70a-12010	12010	57281-57282	partial	Reader metadata reuse without explicit merge copy.
+j-u70a-12012	12012,12017	57274,57279	parallel	Open vector data and check integrity.
+j-u70a-12014	12014-12015		unresolved	Flat RAM and off-heap byte accounting.
+j-u70a-12018	12018-12023		unresolved	Merge and sequential input caching, reopening, hints and lifecycle.
+j-u70a-12024	12024	57285	parallel	Typed field lookup.
+j-u70a-12030	12030-12032	57352,57355	partial	Typed scorers instead of common factory handle.
+j-u70a-12033	12033		unresolved	Explicit reader close.
+j-u70a-12034	12034-12035	57289	parallel	Field record parsing.
+j-u70a-12036	12036-12037	57317-57318	parallel	Writer allocation and streamed output.
+j-u70a-12038	12038,12054-12058,12060-12061	65838,65840	partial	Field collection and components copied in flush orchestration.
+j-u70a-12041	12041,12059		unresolved	Writer and field heap accounting.
+j-u70a-12042	12042	57327	parallel	Output alignment.
+j-u70a-12044	12044-12045,12051-12052	57322-57323,57325	parallel	Component serialization and merged runs.
+j-u70a-12046	12046-12048	57323,65838	partial	Order passed into writer, explicit sorting adapters unlocated.
+j-u70a-12050	12050	57328	parallel	Flat metadata emission.
+j-u70a-12053	12053,12062-12063		unresolved	Explicit close and per-field finish state.
+j-u70a-12066	12066-12068	53625,54382	partial	Graph parameters and concurrent merge handled separately.
+j-u70a-12070	12070-12071	53631,65840	partial	Field-group output and graph opening.
+j-u70a-12072	12072-12073		unresolved	Dimension cap and description.
+j-u70a-12075	12075-12077	53635-53636	partial	Detached graph metadata, merge instance lifecycle unresolved.
+j-u70a-12085	12085,12097,12099		unresolved	RAM, off-heap and close hooks.
+j-u70a-12087	12087-12089	57286-57287,73108	partial	Flat access separate from graph reader.
+j-u70a-12102	12102	55543,66540	parallel	Merge scoring supplier selection.
+j-u70a-12113	12113-12116	53622,65838,65840	partial	Graph fields collected and emitted as a group.
+j-u70a-12119	12119,12139		unresolved	Explicit close and heap accounting.
+j-u70a-12121	12121,12123-12130	53431,65839	partial	Renumbered graph replaces sorted cursor view. Check reuse conditions.
+j-u70a-12135	12135	66540	partial	Merged flat input opened in caller.
+j-u70a-12140	12140	57294	parallel	Similarity ordinal.
+j-u70a-12141	12141	65840	partial	Graph selection by group.
+j-u70a-12149	12149	65838	partial	Component ownership during flush.
+j-u70a-12153	12153,12156	50692,57355	partial	Legacy scalar float and separate byte route.
+j-u70a-12157	12157,12174-12175		unresolved	Legacy supplier copy and diagnostics.
+j-u70a-12210	12210-12212,12215	54396,65838,73054	partial	Format instance grouping and per-field routing.
+j-u70a-12213	12213		unresolved	Format-specific maximum dimensions.
+j-u70a-12219	12219	57326,65840	partial	Group finalization outside per-field writer.
+j-u70a-12220	12220,12222,12234,12236,12239		unresolved	Per-field resource close and memory accounting.
+j-u70a-12224	12224,12226		unresolved	Merge reader copy and completion.
+j-u70a-12228	12228	57279	partial	Flat integrity only. Per-format fanout unresolved.
+j-u70a-12229	12229-12231	57286-57287,73108	partial	Field instance and typed values.
+j-u70a-12232	12232-12233	53651,82673	partial	Leaf search outside per-field reader.
+j-u70b-25555	25555-25560		unresolved	Closeable scorer supplier count, ownership, closing and copy contract unlocated.
+j-u70b-25561	25561-25562	53530,53625	partial	Concurrent merge parameters enter functions, no equivalent abort callback identified.
+j-u70b-25567	25567-25568	53443,53451-53452	partial	Filtered visited storage uses dense words rather than sparse selection.
+j-u70b-25589	25589		unresolved	HasKnnVectorValues and scorer values exposure unresolved.
+j-u70b-25589-1	25825		unresolved	HasKnnVectorValues and scorer values exposure unresolved.
+j-u70b-25589-2	25842		unresolved	HasKnnVectorValues and scorer values exposure unresolved.
+j-u70b-25593	25593		unresolved	Merge timing, progress output and worker info stream hooks unresolved.
+j-u70b-25593-1	25603		unresolved	Merge timing, progress output and worker info stream hooks unresolved.
+j-u70b-25593-2	25651-25652,25660,25670		unresolved	Merge timing, progress output and worker info stream hooks unresolved.
+j-u70b-25594	25594		unresolved	Per-node cancellation setup and polling unlocated in graph builders.
+j-u70b-25594-1	25604		unresolved	Per-node cancellation setup and polling unlocated in graph builders.
+j-u70b-25594-2	25661-25662		unresolved	Per-node cancellation setup and polling unlocated in graph builders.
+j-u70b-25596	25596	53462,53485,53530	partial	Graph returned by ownership transfer. No explicit frozen finish stage identified.
+j-u70b-25596-1	25606	53462,53485,53530	partial	Graph returned by ownership transfer. No explicit frozen finish stage identified.
+j-u70b-25596-2	25678	53462,53485,53530	partial	Graph returned by ownership transfer. No explicit frozen finish stage identified.
+j-u70b-25600	25600	53481-53482,53625	partial	Repair on initialized base. Java parallel level barriers need review.
+j-u70b-25601	25601-25602		unresolved	Merge-only builder rejects ordinary and seeded insertion. No matching callable interface located.
+j-u70b-25613	25613	53448,53524,53526	partial	Worker search scratch and locked adjacency separated.
+j-u70b-25616	25616		unresolved	Abstract graph constructor has no named trait constructor.
+j-u70b-25626	25626-25633	53639	partial	Empty graph handled by absence at field graph lookup. Dedicated sentinel contract unresolved.
+j-u70b-25635	25635-25650	53424,53441,53525,53649	partial	Bulk sorted level materialization instead of array, dense and collection iterators.
+j-u70b-25674	25674	53469-53470	parallel	Inline membership checks for repair and diversity.
+j-u70b-25679	25679-25681		unresolved	Component repair and linking not located. Java finish comments out connectComponents.
+j-u70b-25697	25697-25698	53385,53393	partial	Builder uses shared collector. Java throws on topDocs and returns null strategy.
+j-u70b-25699	25699-25700	53624-53628	partial	Reader selection, ordinal mapping and merge use function inputs rather than accumulated merger interface.
+j-u70b-25704	25704,25706	53448-53449,53651	partial	Search dispatch and scratch in separate functions. Cardinality hints and sparse convenience overload need review.
+j-u70b-25714	25714-25716	53439,53448	partial	On-heap search via shared scratch and bulk adjacency copy instead of typed cursor.
+j-u70b-25717	25717,25720	53507,53524	partial	Per-node locking in chunks replaces lock construction and hash striping.
+j-u70b-25721	25721		unresolved	Static HnswUtil constructor unlocated.
+j-u70b-25727	25727	53551,53639	partial	Per-graph rooted check and field retrieval only. Reader-wide traversal unresolved.
+j-u70b-25728	25728-25729	53624	partial	Sequential merger configured via function. Abort wiring unresolved.
+j-u70b-25735	25735-25736,25739	53461,53478-53479	partial	Initialized builder created through existing graph and initializer routines.
+j-u70b-25740	25740-25742	53435,53480	partial	Prune produces repair state without identified standalone PrunedGraph accessors.
+j-u70b-25747	25747	53484	partial	Reinsert only uncovered ordinals during merge. Standalone initialized builder skip guard unresolved.
+j-u70b-25748	25748	82672	partial	Integer mapping closure at leaf hit translation.
+j-u70b-25749	25749	53484	partial	Merge builder inputs borrowed by merge function.
+j-u70b-25758	25758		unresolved	Neighbor resize accounting and graph retained-byte API unlocated.
+j-u70b-25758-1	25811		unresolved	Neighbor resize accounting and graph retained-byte API unlocated.
+j-u70b-25762	25762	53412	partial	Internal sorted insertion located. Distinct public wrapper unresolved.
+j-u70b-25767	25767	53409	partial	Indexed removal only. Dedicated last-element operation unresolved.
+j-u70b-25769	25769		unresolved	Array, queue and graph diagnostic formatting unresolved.
+j-u70b-25769-1	25794		unresolved	Array, queue and graph diagnostic formatting unresolved.
+j-u70b-25769-2	25812		unresolved	Array, queue and graph diagnostic formatting unresolved.
+j-u70b-25790	25790-25793	53375-53378	partial	Visit and early termination state on collector. Independent queue flags unresolved.
+j-u70b-25813	25813-25815	82672,82731-82732,82738	partial	Normal translation after ordinal collection, diversifying translation during collection. Total hits exposure needs review.
+j-u70b-25819	25819	55515,57300,57332,82672	partial	Document translation through vector values and leaf closure instead of generic scorer.
+j-u70b-25819-1	25840	55515,57300,57332,82672	partial	Document translation through vector values and leaf closure instead of generic scorer.
+j-u70b-25820	25820,25824	82653-82656	partial	Acceptance projected to ordinals at search layer, including dense identity.
+j-u70b-25820-1	25841	82653-82656	partial	Acceptance projected to ordinals at search layer, including dense identity.
+j-u70b-25821	25821	55537,57352,57354	partial	Concrete scorer setup instead of abstract values-bound constructor.
+j-u70b-25821-1	25838	55537,57352,57354	partial	Concrete scorer setup instead of abstract values-bound constructor.
+j-u70b-25826	25826-25827	53530,55543	partial	Merge-specific supplier and worker inputs. Generic scorer copy contract unresolved.
+j-u70b-26388	26388-26389		unresolved	Base unsupported scorer and nullable slice defaults unlocated.
+j-u70b-26392	26392		unresolved	Independent cursor copy contract for legacy and modern quantized values unresolved.
+j-u70b-26392-1	26427		unresolved	Independent cursor copy contract for legacy and modern quantized values unresolved.
+j-u70b-26407	26407-26408	95149-95150	parallel	Asymmetric dibit dimension rounding and striped stored length.
+j-u70b-26410	26410-26411	95141,95144-95147	partial	Encoding enum exposes wire and bit parameters through methods.
+j-u70b-26423	26423		unresolved	Optimized quantizer getter on modern values unlocated.
+j-u70b-26429	26429	50689	partial	Legacy quantization state by field number. General reader-by-name accessor unresolved.
+j-u70c-26467	26467-26468	57355	partial	Byte query setup on borrowed vectors instead of segment eligibility and delegate.
+j-u70c-26467-1	26511	57355	partial	Byte query setup on borrowed vectors instead of segment eligibility and delegate.
+j-u70c-26469	26469-26471	57290,57298,57311	partial	Byte region and ordinal checks via reader and slice access rather than two segments.
+j-u70c-26469-1	26482-26485	57290,57298,57311	partial	Byte region and ordinal checks via reader and slice access rather than two segments.
+j-u70c-26472	26472-26473	57258,57264,57346	partial	Byte cosine through one scorer for both query kinds.
+j-u70c-26472-1	26486-26488	57258,57264,57346	partial	Byte cosine through one scorer for both query kinds.
+j-u70c-26474	26474-26475	57257,57262,57264,57346	partial	Byte dot normalization through shared similarity.
+j-u70c-26474-1	26491-26493	57257,57262,57264,57346	partial	Byte dot normalization through shared similarity.
+j-u70c-26476	26476-26477	57256,57264,57346	partial	Byte squared distance and score.
+j-u70c-26476-1	26496-26498	57256,57264,57346	partial	Byte squared distance and score.
+j-u70c-26478	26478-26479	57257,57259,57264,57346	partial	Byte max inner product rescaling.
+j-u70c-26478-1	26501-26503	57257,57259,57264,57346	partial	Byte max inner product rescaling.
+j-u70c-26480	26480-26481	57356	partial	Byte ordinal scorer factory without distinct supplier.
+j-u70c-26480-1	26509	57356	partial	Byte ordinal scorer factory without distinct supplier.
+j-u70c-26489	26489,26494,26499,26504	57350	partial	Shared byte query copied from source ordinal.
+j-u70c-26490	26490,26495,26500,26505	57356	partial	New byte scorer clones value handle, no separate supplier copy.
+j-u70c-26506	26506,26512		unresolved	Delegate wrapper construction and diagnostic identity unlocated.
+j-u70c-26507	26507-26508	57354,57356	partial	Typed ordinal constructors replace type dispatch and float eligibility path.
+j-u70c-26510	26510	57352	partial	Float query construction without segment availability branch.
+j-u70c-26510-1	26513-26514	57352	partial	Float query construction without segment availability branch.
+j-u70c-26515	26515-26516	57290,57298,57306	partial	Float data region and ordinal bounds at read and lookup.
+j-u70c-26515-1	26538,26564	57290,57298,57306	partial	Float data region and ordinal bounds at read and lookup.
+j-u70c-26517	26517	57341	partial	Float bulk scorer prefetches then calls score per node. No multi-row kernel in this loop.
+j-u70c-26517-1	26569	57341	partial	Float bulk scorer prefetches then calls score per node. No multi-row kernel in this loop.
+j-u70c-26518	26518-26519	57263,57340	partial	Similarity dispatch combines operation and normalization.
+j-u70c-26518-1	26565-26568	57263,57340	partial	Similarity dispatch combines operation and normalization.
+j-u70c-26520	26520-26523	57254-57255,57260,57337,57340	partial	Cosine with query norm and shared float scorer.
+j-u70c-26520-1	26539-26543	57254-57255,57260,57337,57340	partial	Cosine with query norm and shared float scorer.
+j-u70c-26524	26524-26527	57253,57260,57263,57340	partial	Float dot and unit interval conversion.
+j-u70c-26524-1	26545-26549	57253,57260,57263,57340	partial	Float dot and unit interval conversion.
+j-u70c-26528	26528-26531	57252,57261,57263,57340	partial	Float squared distance and conversion.
+j-u70c-26528-1	26551-26555	57252,57261,57263,57340	partial	Float squared distance and conversion.
+j-u70c-26532	26532-26535	57253,57259,57263,57340	partial	Float inner product rescaling.
+j-u70c-26532-1	26557-26561	57253,57259,57263,57340	partial	Float inner product rescaling.
+j-u70c-26536	26536-26537,26544,26550,26556,26562-26563	57354	partial	Float ordinal scorer clones values, separate supplier copy unlocated.
+j-u70c-26570	26570	57344	partial	Sets query ordinal by loading values and computing norm.
+j-u70c-26571	26571,26575		unresolved	Legacy quantized segment scorer wrapper and name unlocated.
+j-u70c-26572	26572,26597-26599	50717	partial	Legacy quantized ordinal scorer setup without separate supplier copy.
+j-u70c-26573	26573,26589	50692,50708,50712	partial	Legacy float query quantized once without segment dispatch.
+j-u70c-26574	26574	57355	partial	Byte query delegate operation only, legacy wrapper unlocated.
+j-u70c-26576	26576-26580	50697,50701-50704	partial	Legacy quantizer and record bounds plus packed vector and correction reads.
+j-u70c-26581	26581,26588,26590,26601	50710,50715,50718	partial	Legacy shared kernel with per-query and ordinal entry points.
+j-u70c-26582	26582-26584,26591-26593,26602-26604	50703,50710,95702	partial	Legacy Euclidean decompresses codes for unsigned distance including packed int4.
+j-u70c-26585	26585-26587,26594-26596,26605-26607	50702-50703,50710,95683,95689-95690	partial	Legacy dot uses single packed or unpacked inputs after loading query.
+j-u70c-26600	26600	50711,50720	partial	Legacy ordinal update loads codes and correction.
+j-u70c-26608	26608		unresolved	Static bulk operations container unlocated.
+j-u70c-26609	26609-26613	57341,95339,95346,95353	partial	Float dot per row via SIMD dispatch. Segment bulk variants unresolved.
+j-u70c-26614	26614-26618	57340-57341,95344,95348,95356	partial	Float cosine per row with cached norm. Segment bulk variants unresolved.
+j-u70c-26619	26619-26623	57341,95341,95347,95354	partial	Float squared distance per row. Segment bulk variants unresolved.
+j-u70c-26624	26624	52679	partial	FOR decoder state constructor only. Segment specialization unresolved.
+j-u70c-26627	26627		unresolved	Singleton or static constructors for Java vector support unlocated.
+j-u70c-26627-1	26629		unresolved	Singleton or static constructors for Java vector support unlocated.
+j-u70c-26627-2	26633		unresolved	Singleton or static constructors for Java vector support unlocated.
+j-u70c-26628	26628	95105-95107	partial	Packed range decode overlaps aligned widths. Panama byte widening dispatch unlocated.
+j-u70c-26630	26630	73291	partial	Scalar numeric collector route. SIMD range to bitset unlocated here.
+j-u70c-26631	26631	73300	partial	Sorted numeric any-value collector route. Fixed cardinality vector batching unlocated here.
+j-u70c-26632	26632		unresolved	No corresponding vector lane collapse helper located.
+j-u70c-26642	26642-26650	95681,95685	partial	Rust byte slices and direct loads replace loader interface in signed dot. Other callers require separate tracking.
+j-u70c-26653	26653-26654	95681-95682,95685-95686	partial	Signed byte dot on slices rather than segment overloads.
+j-u70c-26655	26655-26656	95683-95685,95687	partial	Unsigned byte dot on slices.
+j-u70c-26662	26662-26665	95689	partial	Unpacked int4 dot operation without separate segment body.
+j-u70c-26666	26666	50694,95173	partial	High and low nibble expansion. Compare layouts and odd tails per caller.
+j-u70c-26668	26668,26670	95690-95692	partial	One packed int4 dot with scalar and AVX2 paths.
+j-u70c-26672	26672-26674	95693	partial	Two packed int4 dot on slices.
+j-u70c-26676	26676-26677	57258,95696-95698	partial	Byte cosine combining signed sums with normalization.
+j-u70c-26684	26684-26685	95688,95694-95695	partial	Signed byte distance through slice kernels.
+j-u70c-26686	26686-26687	95688,95702-95703	partial	Unsigned byte distance through slice kernels.
+j-u70c-26692	26692-26695	95699	partial	Unpacked int4 distance on slices.
+j-u70c-26697	26697-26699	95700	partial	One packed int4 distance on slices.
+j-u70c-26701	26701-26703	95701	partial	Two packed int4 distance on slices.
+j-u70c-26716	26716,26718		unresolved	JVM privilege and incubator logging outside native dispatch.
+j-u70c-26719	26719	95339,95681	partial	Representative local float and byte dispatch only. Central provider unlocated.
+j-u70c-26720	26720	57352,57355	partial	Typed flat query factories without global provider.
+j-u70c-26721	26721	50712,50717	partial	Legacy query and ordinal constructors without global provider.
+j-u70c-26722	26722	52679-52680	partial	FOR constructor and decode only. Segment provider switch unlocated.
+j-u70c-26723	26723-26724		unresolved	Panama doc values provider accessors unlocated. Range and decode operations tracked separately.
+j-u70d-18958	18958		unresolved	Default provider and support construction lacks direct object boundary.
+j-u70d-18958-1	18968		unresolved	Default provider and support construction lacks direct object boundary.
+j-u70d-18958-2	18970		unresolved	Default provider and support construction lacks direct object boundary.
+j-u70d-18958-3	19000		unresolved	Default provider and support construction lacks direct object boundary.
+j-u70d-18959	18959-18967	95105-95107	partial	Packed range extraction by width. Check byte alignment, endian and output offsets separately.
+j-u70d-18959-1	19006	95105-95107	partial	Packed range extraction by width. Check byte alignment, endian and output offsets separately.
+j-u70d-18969	18969	73291-73292	partial	Numeric range results. Bitset destination and lower bound dispatch unresolved.
+j-u70d-18969-1	19007	73291-73292	partial	Numeric range results. Bitset destination and lower bound dispatch unresolved.
+j-u70d-18979	18979	95690-95692	partial	Nibble extraction fused into dot kernel. Standalone output buffer API unresolved.
+j-u70d-18979-1	19018	95690-95692	partial	Nibble extraction fused into dot kernel. Standalone output buffer API unresolved.
+j-u70d-18979-2	24436	95690-95692	partial	Nibble extraction fused into dot kernel. Standalone output buffer API unresolved.
+j-u70d-18995	18995	95715,95718	partial	Quantizer parameters consumed by functions.
+j-u70d-19001	19001	95339,95681	partial	Kernel dispatch rather than vector support instance.
+j-u70d-19001-1	19035	95339,95681	partial	Kernel dispatch rather than vector support instance.
+j-u70d-19002	19002	57352,57355	partial	Flat random scorer construction. Provider selection separate.
+j-u70d-19002-1	19036	57352,57355	partial	Flat random scorer construction. Provider selection separate.
+j-u70d-19003	19003	82636	partial	Scalar quantized scorer selection in query layer.
+j-u70d-19003-1	19037	82636	partial	Scalar quantized scorer selection in query layer.
+j-u70d-19004	19004	52660	partial	Posting split function takes input directly.
+j-u70d-19004-1	19009	52660	partial	Posting split function takes input directly.
+j-u70d-19004-2	19038	52660	partial	Posting split function takes input directly.
+j-u70d-19005	19005	95105	partial	Packed decode entry without provider getter.
+j-u70d-19005-1	19040	95105	partial	Packed decode entry without provider getter.
+j-u70d-19008	19008	73300	partial	Sorted numeric search vs bulk range bitmap.
+j-u70d-19032	19032,19034,19043-19044		unresolved	Java runtime version gating, service construction, caller checks and holder.
+j-u70d-19039	19039	73291	partial	Range evaluation without support object.
+j-u70d-19055	19055	77817,77827	partial	Collected counts on concrete similarity collectors.
+j-u70d-19057	19057	53385	partial	Top docs via concrete collector.
+j-u70d-19057-1	20398	53385	partial	Top docs via concrete collector.
+j-u70d-19058	19058	82644,82658	partial	Strategy options enter via query and leaf plan.
+j-u70d-19058-1	20399	82644,82658	partial	Strategy options enter via query and leaf plan.
+j-u70d-19059	19059	82638-82644,82648	partial	Macro-generated vector queries use owned targets and separate filters. Constructor IDs absent.
+j-u70d-19059-1	20382-20384	82638-82644,82648	partial	Macro-generated vector queries use owned targets and separate filters. Constructor IDs absent.
+j-u70d-19059-2	20410-20412	82638-82644,82648	partial	Macro-generated vector queries use owned targets and separate filters. Constructor IDs absent.
+j-u70d-19060	19060	82687,82693,82697	partial	Leaf planning, merge and hit clause materialization vs rewrite.
+j-u70d-19061	19061-19062		unresolved	No-match and uncollected explanation path unresolved.
+j-u70d-19063	19063	82688,82694	partial	Live and filter checks outside explanation.
+j-u70d-19067	19067-19069	82687,82693	partial	Per-leaf plan replaces manager factory. Check nonoptimistic delegates.
+j-u70d-19067-1	22047-22049	82687,82693	partial	Per-leaf plan replaces manager factory. Check nonoptimistic delegates.
+j-u70d-19067-2	22075-22078	82687,82693	partial	Per-leaf plan replaces manager factory. Check nonoptimistic delegates.
+j-u70d-19070	19070	82627	parallel	Proportional leaf budget.
+j-u70d-19072	19072	82651,82657	partial	Field resolution and exact scoring instead of vector scorer factory.
+j-u70d-19072-1	20386	82651,82657	partial	Field resolution and exact scoring instead of vector scorer factory.
+j-u70d-19072-2	20414	82651,82657	partial	Field resolution and exact scoring instead of vector scorer factory.
+j-u70d-19073	19073	82657,82677	partial	Exact filtered scan and float specialization.
+j-u70d-19074	19074	82689	parallel	Merge leaf hits.
+j-u70d-19075	19075-19076	82690-82691	partial	Second pass selection and full budget.
+j-u70d-19077	19077-19079		unresolved	Query visitation, rendering and identity unresolved for typed queries.
+j-u70d-19077-1	20387-20389		unresolved	Query visitation, rendering and identity unresolved for typed queries.
+j-u70d-19077-2	20415-20417		unresolved	Query visitation, rendering and identity unresolved for typed queries.
+j-u70d-19080	19080-19081	82638-82639	parallel	Query field and k accessors.
+j-u70d-19082	19082	82708	partial	Filter bitsets supplied externally.
+j-u70d-19083	19083	82644	partial	Threshold option only.
+j-u70d-20212	20212-20214	77835,77840,77844	parallel	Saturation collector construction, early exit and collect.
+j-u70d-20215	20215	77837-77838	partial	Partial flag and inner collector extraction.
+j-u70d-20216	20216	77836	parallel	Next candidate accounting.
+j-u70d-20217	20217	77846	partial	Strategy block callback only.
+j-u70d-20385	20385	82664,82673	partial	Shared approximate search dispatch.
+j-u70d-20385-1	20413	82664,82673	partial	Shared approximate search dispatch.
+j-u70d-20390	20390	82640	partial	Borrowed target vs defensive copy.
+j-u70d-20390-1	20418	82640	partial	Borrowed target vs defensive copy.
+j-u70d-20400	20400-20407	77839-77845,77850-77856	partial	Forwarding by individual wrappers.
+j-u70d-20408	20408-20409	77838,77846,77849,77857	partial	Inner results and block forwarding without generic decorator.
+j-u70d-20881	20881-20884,20887-20890	82700,82702-82703	partial	Generic patience options and typed defaults.
+j-u70d-20885	20885-20886	82693	partial	Shared driver accepts seeds and patience. Combined public constructor unresolved.
+j-u70d-20891	20891	82701	parallel	Default patience.
+j-u70d-20892	20892,20897-20899		unresolved	Patience rendering visit equality and hashing.
+j-u70d-20893	20893,20904-20907	77835,82693,82704-82705	partial	Saturation wrapper and multileaf plan vs manager.
+j-u70d-20894	20894	82664,82704-82705	partial	Patience approximate path.
+j-u70d-20895	20895	82657	partial	Shared exact fallback.
+j-u70d-20895-1	21285	82657	partial	Shared exact fallback.
+j-u70d-20896	20896	82689	partial	Shared leaf merge.
+j-u70d-20896-1	21286	82689	partial	Shared leaf merge.
+j-u70d-20900	20900-20902	82638-82639,82708	partial	Underlying k and field plus external filters.
+j-u70d-20900-1	21290-21292	82638-82639,82708	partial	Underlying k and field plus external filters.
+j-u70d-20903	20903	82651,82657	partial	Underlying scorer setup.
+j-u70d-20903-1	21293	82651,82657	partial	Underlying scorer setup.
+j-u70d-20908	20908	82704-82705	partial	Preconstructed patience entry points vs rewrite.
+j-u70d-21275	21275-21279	82706-82707,82709	partial	Typed search with seed lists vs wrapper constructor.
+j-u70d-21280	21280,21287-21289		unresolved	Seeded rendering visitor and identity.
+j-u70d-21284	21284,21304-21305	82587,82695,82706-82707	partial	Seed slices supplied directly.
+j-u70d-21296	21296-21297,21299-21303	82587,82709	partial	Seed hit lists and ordinal conversion instead of DISI cursor.
+j-u70d-21665	21665-21668	77847-77849,82698-82699	partial	Deadline wrapping without manager.
+j-u70d-21669	21669	77851	parallel	Timeout termination predicate.
+j-u70d-21670	21670	77848-77849	partial	Report timeout separately from inner hits.
+j-u70d-21736	21736		unresolved	Collector display unresolved.
+j-u70d-22050	22050-22051,22056-22057,22063-22064,22067-22068		unresolved	Strategy equality and hash contracts.
+j-u70d-22053	22053-22054	82644,82658	partial	HNSW threshold configured directly.
+j-u70d-22059	22059	82587,82695	partial	Seeds as per-leaf data.
+j-u70d-22065	22065,22069	77846,77857	partial	Block notification through collector wrappers.
+j-u70d-22066	22066	77835,82700	partial	Saturation and patience parameters.
+j-u70d-22070	22070-22073	77900-77901,77908-77909	parallel	Multi-leaf construction collection and competitive bound.
+j-u70d-22074	22074		unresolved	Multi-leaf collector display.
+j-u70d-24418	24418		unresolved	Static utility class constructor.
+j-u70d-24443	24443	57262	parallel	Byte dot score conversion.
+j-u70d-24445	24445-24446	57260-57261	parallel	Unit interval score conversions.
+j-u70d-24447	24447	64599	partial	Float finite guard in vector document construction.
 j-uniform-docset	9327	56951	partial	Seen-doc set vs final count only.
 j-uniform-impacts	9286	56929	partial	Postings retrieval only. Impact support uncertain.
 j-uniform-pointers	9334,9336,9338-9339	56945,56952-56956	partial	Pointer and last term setters vs stored fields, getters and serialization.

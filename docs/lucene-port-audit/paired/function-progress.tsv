@@ -77,7 +77,7 @@ scripting	harness	0	0	376	0	376	0	0	0	0	0	0	0	0	0	0	376
 scripting	integration	0	0	1228	0	1228	0	0	0	0	0	0	0	0	0	0	1228
 search	extension	0	0	145	0	145	0	0	0	0	0	0	0	0	0	0	145
 search	harness	0	0	1542	0	1542	0	0	0	0	0	0	0	0	0	0	1542
-search	port	837	64	5724	4670	1054	4670	822	197	10	40	12	60	7	14	1054	0
+search	port	837	64	5724	4681	1043	4681	822	197	10	40	12	60	7	14	1043	0
 search	unresolved	190	18	621	621	0	621	0	13	5	4	7	20	0	15	0	0
 spatial-extras	harness	0	0	51	0	51	0	0	0	0	0	0	0	0	0	0	51
 spatial-extras	port	389	36	1682	1542	140	0	115	15	5	2	29	3	0	16	140	0
@@ -99,7 +99,7 @@ util	harness	0	0	119	0	119	0	0	0	0	0	0	0	0	0	0	119
 util	port	295	77	3069	1428	1641	743	193	9	21	30	26	5	0	23	1641	0
 vector-search	extension	0	0	1037	0	1037	0	0	0	0	0	0	0	0	0	0	1037
 vector-search	harness	0	0	464	0	464	0	0	0	0	0	0	0	0	0	0	464
-vector-search	port	197	26	1576	901	675	640	131	8	12	4	10	2	0	8	675	0
-vector-search	unresolved	0	0	406	0	406	0	0	0	0	0	0	0	0	0	0	406
+vector-search	port	197	26	1576	922	654	661	148	8	12	4	10	2	0	8	654	0
+vector-search	unresolved	28	3	406	95	311	95	0	0	3	0	0	0	0	0	0	311
 vectorization	harness	0	0	43	0	43	0	0	0	0	0	0	0	0	0	0	43
 vectorization	port	53	11	524	270	254	143	18	0	6	2	3	4	0	2	254	0

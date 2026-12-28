@@ -32,7 +32,7 @@ queries	port	2062	1644	77	309	32	0	0
 queryparser	port	1455	881	11	339	224	0	0
 replicator	port	95	92	2	1	0	0	0
 sandbox	port	1260	719	75	111	355	0	0
-search	port	3145	2091	19	697	338	0	104
+search	port	3145	2102	19	686	338	0	115
 spatial-extras	port	792	652	19	33	88	0	0
 spatial3d	port	1307	1123	45	83	56	0	0
 store	port	671	310	3	297	61	0	2
@@ -40,5 +40,5 @@ suggest	port	625	526	0	42	57	0	0
 test-framework	harness	3549	68	0	0	0	3481	0
 tools	tool	1463	0	0	0	0	1463	0
 util	port	2257	616	3	357	1281	0	0
-vector-search	port	1169	494	0	0	0	675	0
-vectorization	port	381	127	0	0	0	254	0
+vector-search	port	1169	515	52	425	177	0	21
+vectorization	port	381	127	3	229	22	0	0

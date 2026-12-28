@@ -7066,6 +7066,34 @@ dvup-numeric	52524-52525		114–207 standalone numeric delta serialization. Sepa
 dvup-numeric-generation	52534-52535	11348-11349,11363,11367,16973	524–581 dense or sparse numeric generation and skip index route. Separate overlay eligibility.
 dvup-numeric-lookup	52526-52527		220–267 resolve numeric value against local update lists.
 dvup-numeric-merge	52532	16934,16943,16964-16971	450–478 stage optional slot per doc and overwrite ordered updates vs merged numeric cursor. EX658.
+e70-77815	77815	21810-21811	Similarity threshold setup.
+e70-77816	77816-77817	21814-21815	Materialize and count similarity hits.
+e70-77818	77818-77822,77828-77832	19049-19053	Shared k and visit budget semantics on both collectors.
+e70-77823	77823-77824	21812-21813	Similarity collection and competitive bound.
+e70-77825	77825	20004	Explicit threshold configuration.
+e70-77826	77826-77827	20007-20008	Explicit results and count.
+e70-77833	77833-77834	20005-20006	Explicit collection and bound.
+e70-77835	77835	20212	Saturation decorator setup.
+e70-77836	77836	20216	Candidate notification.
+e70-77837	77837-77838	20215	Partial marker and result extraction.
+e70-77839	77839,77841-77843,77845,77850,77852-77856	20402-20407	Delegate visit and competitive operations.
+e70-77840	77840	20213	Saturation early exit.
+e70-77844	77844	20214	Collect with saturation accounting.
+e70-77846	77846,77857	22065,22069	Forward strategy block events.
+e70-77847	77847	21668	Deadline wrapper.
+e70-77848	77848-77849	21670	Timeout reporting and inner results.
+e70-77851	77851	21669	Timeout termination.
+e70-77858	77858-77868		Filtered walk fallback collector and callback forwarding.
+e70-77869	77869-77870		Adaptive beam score ordering.
+e70-77871	77871-77881		Adaptive beam threshold and wrapped collection.
+e70-77882	77882-77892	25578-25588	Float heap storage offer removal and sift.
+e70-77893	77893-77894	25545	Blocking heap construction and mutex access.
+e70-77895	77895-77896	25546-25547	Single and sorted batch offer.
+e70-77897	77897-77899	25548-25550	Shared heap peek poll and size. Java internal sift delegated to float heap in Rust.
+e70-77900	77900-77901	22070-22071	Multi-leaf shared heap setup.
+e70-77902	77902	20408	Extract inner results.
+e70-77903	77903-77907	20402-20405	Delegate visits and k.
+e70-77908	77908-77909	22072-22073	Local and shared competitive score update.
 entry38-bool-dispatch	78070	19101-19103,19344,20283,21872	lib:2548-2738 dedicated fuzzy, phrase and constant expansion routes before generic bulk Boolean execution.
 entry38-bool-ids	78022-78024	19344,20283,21872-21873	lib:1159-1210 no-score Boolean leaf execution and ID collection.
 entry38-bool-scores	78052-78055,78071-78072	19337,19344,20282-20283	lib:2103-2207,2754-2792 scoring entry points with optional stats, reader and similarity, maxscore forwards.
