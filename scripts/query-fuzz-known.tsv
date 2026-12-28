@@ -1,9 +1,10 @@
 # Differences scripts/query-fuzz.py has found and nobody has fixed yet: a name, a regular
 # expression a cut-down case matches (`kind mode: query`), and what goes wrong. A fix takes its
-# line out, and the case it leaves behind becomes a test.
-top-terms	\bFX |\bt(ts|tb|tbf):|topprefix	top-terms rewrites pick their terms segment by segment when nothing scores or a clause wraps them
-negative-scores	\bBT 	a blended term can score below zero: such hits are dropped, or the scoring loop never ends
+# line out, and the case it leaves behind becomes a test. A `lucene-` line is Lucene's own mistake: it stays.
 stacked-phrase	\bPP \w+ 0 	an exact phrase counts too few matches where one term is stacked twice on a position
 multi-phrase	\bMP 	a multi-phrase with a term repeated in or between positions matches or counts differently
 lower-bound-total	^total top .*\bBQ \d+ [1-9]	a total past the threshold can exceed the number of matches
-wildcard-runs	\b(WC|W) \S+ \S*(\*\?|\?\*)	a `?` beside a `*` matches part of a character longer than one byte
+merged-terms	\b(BQ|DM) .*(\bFX |\bBT |\bt(ts|tb|tbf):|\bsb\b)	a term two scoring clauses share is scored once a clause, where Lucene merges the clauses and adds their boosts
+lucene-blended-skip	^(hits|scores) top \d+ \d{1,6}: .*\bBT 	Lucene's top hits miss matches of a blended query once it stops counting; counting every match, it returns them
+lucene-blended-field	^no-error .*\bBT 	Lucene throws a NullPointerException when no document has one of a blended query's fields
+min-should-none	\bBQ [1-9]\d* \d+ \d+ 0 	a required number of optional clauses with no optional clause still matches when a match-all is required beside a filter
