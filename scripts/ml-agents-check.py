@@ -152,7 +152,13 @@ def registry(c, ours, stock):
         c.same(f"agents update upper case agent to {body['type']}", got["ours"], got["stock"])
     got = {side: answer(n, "PUT", "/_plugins/_ml/agents/nope", {"description": "x"}, ids[side])
            for side, n in (("ours", ours), ("stock", stock))}
-    c.same("agents update missing", got["ours"], got["stock"])
+    # Stock answers 404, then goes on to parse the missing agent and answers again with a null pointer error.
+    # Both use one output buffer, so the second can overwrite the first before it is sent: a 404 whose body is
+    # the start of the second answer.
+    missing = {"status": 404, "body": "Failed to get agent with ID nope"}
+    c.same("agents update missing", got["ours"], missing)
+    overwritten = got["stock"]["status"] == 404 and str(got["stock"]["body"]).startswith('{"error":')
+    c.true("stock agents update missing", got["stock"] == missing or overwritten, f"{got['stock']}")
     got = {side: answer(n, "GET", "/_plugins/_ml/agents/nope", None, ids[side]) for side, n in (("ours", ours), ("stock", stock))}
     c.same("agents get missing", got["ours"], got["stock"])
     for label, q in {"all": {"query": {"match_all": {}}, "size": 100, "sort": [{"name.keyword": "asc"}]},
