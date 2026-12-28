@@ -1050,6 +1050,124 @@ a64-taxonomy-children	71931-71932	36260-36261	Filter direct taxonomy children.
 a64-taxonomy-label	71946-71950	36276-36280	Taxonomy conversion in both directions including batches.
 a64-top	71935-71937	36262-36268	Rank bounded ordinal set by priority queue.
 a64-tracker	72007-72012	36183-36194	Bit tracker, range presence, freeze and iteration.
+a65-cmp	85130	37246	Unsigned lexical token order.
+a65-cursor	85103-85106,85109	37184,37187	Iterator lookahead and current ownership including detached next.
+a65-debug	85119		Tree iterator debugging.
+a65-descend	85122-85124	37187,37448	Traversal lookahead and preservation of current cell across stack transitions.
+a65-distance	85076-85077	37434-37435	Distance and level conversion.
+a65-downcast	85083,85100-85102		Trait object cloning and downcasts.
+a65-factory	85129	37210-37211,37337,37374-37375,37396-37397,37439-37440,37442,37445-37446	Built-in factory dispatch, levels and geo distance defaults. No dynamic class loading.
+a65-filter	85110-85111	37208-37209	Shape filtered cell lookahead.
+a65-filtered-next	85112-85114	37184,37187	Filtered current and detached consume.
+a65-geo-any	84985		Dynamic grid downcast.
+a65-geo-build	84965-84966	37212-37213	Construction and maximum precision.
+a65-geo-child	84972-84974	37223-37224	Subhashes, lazy alphabet and fanout.
+a65-geo-core	84977-84978	37431-37432	Tree context and depth.
+a65-geo-distance	84979-84980	37215,37251	Precision selection and diagonal.
+a65-geo-grid	84968-84970	37220-37221,37431	Cell grid, precision and context.
+a65-geo-path	84984	37254	Point ancestor path or fallback.
+a65-geo-point	84967,84971	37216-37217	Latitude then longitude encoding to cell bytes.
+a65-geo-read	84982-84983	37222,37253	Decode including reusable cell.
+a65-geo-root	84981	37214	Empty root token.
+a65-geo-shape	84975	37226-37227	Decode geohash rectangle.
+a65-geo-show	84976	37433	Grid display.
+a65-geometry	85094-85096	37180	Shape and direct relation or bounds shortcuts.
+a65-grid	85074-85075	37431-37432	Grid context and depth.
+a65-iterator	85081,85084	37438	Default traversal with depth guard.
+a65-leaf	85087-85088	37174-37175	Leaf state.
+a65-legacy-box	85058-85059		Cell trait object clone and downcast.
+a65-legacy-build	85034-85035	37228	Legacy construction and bytes.
+a65-legacy-bytes	85039,85048-85049	37238	Bare bytes view and reusable output.
+a65-legacy-children	85027-85029	37183,37242	Children, fanout and lazy label alternative.
+a65-legacy-consume	85062-85064	37184,37187	Lazy child iterator consumption.
+a65-legacy-depth	85050	37239	Level from bare token.
+a65-legacy-distance	85065	37251	Cell diagonal distance.
+a65-legacy-geom	85052-85054	37180	Grid shape dispatch with bounds shortcut.
+a65-legacy-grid	85024-85025	37232,37431	Grid level and context.
+a65-legacy-lazy	85060-85061	37208-37209,37240,37242	Lazy label mutation and shape filtering replace eager children.
+a65-legacy-leaf	85047	37237	Leaf marker output.
+a65-legacy-next	85051	37240	Point, lazy labels or filtered children.
+a65-legacy-order	85042,85055-85056	37243-37246	Prefix and byte comparison.
+a65-legacy-point	85066	37254	Point path from one encoded token.
+a65-legacy-read	85036-85038	37229-37230,37253	Scratch reset and explicit or maximum-depth leaf.
+a65-legacy-select	85026,85040	37241,37252	Point cell and child dispatch.
+a65-legacy-shape	85030-85032	37180	Shape, bounds and direct relation.
+a65-legacy-show	85033,85041	37249	Display token.
+a65-legacy-size	85057	37183	Child count.
+a65-legacy-state	85043-85046	37233-37236	Shape relation and leaf state.
+a65-legacy-storage	85067-85072	37228-37230,37238,37242	Inline or heap token storage with append, mutation and marker removal.
+a65-level	85092-85093	37178-37179	Level and child iteration.
+a65-order	85097-85098	37181-37182	Prefix and ordering.
+a65-packed-box	85259-85260,85273		Dynamic type and clone support.
+a65-packed-build	85232	37338	Packed grid setup.
+a65-packed-bytes	85251-85252	37355-37356,37366	Packed encoding with or without leaf.
+a65-packed-cell	85238-85239	37348-37349,37354	Cell creation and leaf adjustment.
+a65-packed-child	85243,85254	37240,37359-37360	Point specialization and filtered children.
+a65-packed-distance	85268-85269	37251,37381	Inherited level and distance logic.
+a65-packed-grid	85266-85267	37431-37432	Context and depth.
+a65-packed-iter	85262-85264	37184,37370,37372	Packed iterator lookahead and consume.
+a65-packed-level	85253	37358	Depth bits.
+a65-packed-option	85233-85234	37346-37347	Leafy pruning option.
+a65-packed-order	85256-85257	37357,37361-37362	Prefix mask and comparison.
+a65-packed-point	85235-85236	37341	Packed quadrant bits and depth.
+a65-packed-print	85246	37368	Binary cell display.
+a65-packed-prune	85261	37371	Four intersecting leaves check.
+a65-packed-read	85271	37344,37350,37365,37367	Read packed cell bytes.
+a65-packed-shape	85244,85255	37364	Decode cell geometry.
+a65-packed-show	85237,85265	37339	Tree display.
+a65-packed-size	85258	37392	Quad fanout.
+a65-packed-start	85272	37345,37369	Traversal setup and detail guard.
+a65-packed-state	85247-85250	37233-37236	Relation and leaf access.
+a65-packed-step	85240-85242	37351-37353	Packed traversal shift, exhaustion and next term.
+a65-packed-term	85245		Expose packed integer.
+a65-packed-world	85270	37340	Root term.
+a65-prune	85099	37183	Pruning cardinality.
+a65-quad-any	85313		Dynamic grid downcast.
+a65-quad-build	85274,85280-85281	37376-37378	Grid bounds and per-level geometry.
+a65-quad-child	85297-85299	37390-37392	Child materialization, label alternative and cardinality.
+a65-quad-core	85304-85305	37431-37432	Context and depth.
+a65-quad-debug	85288		Relation helper display.
+a65-quad-display	85303	37433	Tree display.
+a65-quad-distance	85307	37251	Legacy diagonal distance.
+a65-quad-fast	85289-85290,85292-85293,85302,85311	37394-37395	Reusable relation helper computes cell bounds directly with rectangle shortcut.
+a65-quad-grid	85283,85294-85295	37388-37389,37431	Grid, depth and context delegation.
+a65-quad-hook	85082	37180	Quad relation shortcut bypasses cell shape allocation.
+a65-quad-level	85275,85306	37381	Level selection from distance.
+a65-quad-path	85312	37254	Point ancestor path or fallback.
+a65-quad-point	85276-85277,85282,85296	37382,37385	Iterative point quadrants and token construction.
+a65-quad-read	85309-85310	37253	Legacy decode including scratch.
+a65-quad-root	85308	37379	World cell.
+a65-quad-shape	85278-85279,85284-85287,85300-85301	37394-37395	Bounds, level indexing errors and rectangle construction.
+a65-quad-split	85291	37230	Token leaf marker and depth check in relation helper.
+a65-read	85079-85080	37437	Term decode and scratch reuse.
+a65-relation	85085-85086	37172-37173	Cell relation access.
+a65-s2-box	85339-85340,85349		Dynamic type and clone support.
+a65-s2-build	85316-85317	37398-37400	Arity, depth and construction.
+a65-s2-cell	85318,85320	37406	Cell creation from optional id.
+a65-s2-child	85334,85338	37416,37423	Child traversal and arity fanout.
+a65-s2-distance	85344-85345	37401-37402	Distance and level conversion.
+a65-s2-face	85314-85315	37416,37421	Pixel decoding and world faces.
+a65-s2-grid	85342-85343	37431-37432	Context and depth.
+a65-s2-id	85325		Direct backing id accessor.
+a65-s2-level	85321,85333	37414-37415	Derive and expose depth.
+a65-s2-order	85336-85337	37418-37419	Prefix and ordering.
+a65-s2-path	85348	37405	Point ancestors and general fallback.
+a65-s2-read	85322-85323	37407,37420-37421	Decode S2 token and leaf.
+a65-s2-shape	85335	37417	Shape generation.
+a65-s2-show	85319,85341	37433	Tree display.
+a65-s2-state	85327-85330	37408-37411	Relation and leaf state.
+a65-s2-string	85326	37426	Cell display.
+a65-s2-token	85324,85331-85332	37412-37413,37422	Encode id with optional marker.
+a65-s2-world	85346-85347	37403-37404	Root and read dispatch.
+a65-seek	85107-85108	37185-37186	Advance from cell and default remove.
+a65-shape	85073	37427	S2 shape factory hook.
+a65-single	85115-85116	37428-37429	Singleton iterator.
+a65-single-next	85117-85118	37184,37187	Singleton consume and current.
+a65-skip	85128	37449	Skip subtree.
+a65-stack	85120-85121	37447	Tree stack setup and top.
+a65-token	85089-85091	37176-37177	Leaf and bare token including buffer reuse.
+a65-tree-next	85125-85127	37184,37187	Tree cursor consumption including detached next.
+a65-world	85078	37436	Root cell.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -2193,6 +2311,77 @@ b64-tests	72094-72099		Payload fixtures and query conversion and reset tests.
 b64-util	72086-72087	35655-35656	Bind searcher and collect query payloads.
 b64-version	53657-53658	35910-35911	Eight-byte version payload encoding.
 b64-write	53785	35908,35920,35922,36005,36008	Initialize file pair and dispatch fields to postings writer.
+b65-args	85382	37450,37455-37458	Construct arguments with public operation and shape fields.
+b65-base	85134,85140-85142	37290,37432	Compute and expose term lengths, level widths and maximum depth.
+b65-bounds	85156-85158	37258-37260	Normalize endpoints and build unit or span.
+b65-branch	85154-85155	37298	Get child count for cell or strict prefix.
+b65-calendar	84936,84943	37199-37200,37261	Reconstruct calendar from unit path.
+b65-calendar-debug	84995		Rust calendar debug rendering.
+b65-calendar-tests	85021-85023		Cutover, rollover and month length fixtures.
+b65-cell	85203-85205	37310,37313-37314	Cell shape, prefix and token ordering.
+b65-children	85202,85209-85210	37315-37317	Initialize filtered child bounds and step matching cells.
+b65-chronology	84986-84994	37188,37191-37192	GregorianCalendar fixed dates, leap rules and month arithmetic.
+b65-comparison	85143-85146	37313-37314	Compare cell prefixes and order using encoded level widths.
+b65-context	85149,85162	37290,37431	Shared planar dummy context.
+b65-copy	85178,85207	37270,37324	Clone numeric unit and boxed cell.
+b65-cutover	84996-84999	37188,37190	Calendar construction and Gregorian cutover access.
+b65-date	84927-84928	37188-37189	Calendar-derived branching layout and date tree initialization.
+b65-date-base	84929,84950	37188	Expose composed numeric base and tree.
+b65-date-count	84941,84944-84945,84951	37190-37192	Child counts using extrema, fast calendar rules and fallback.
+b65-date-delegate	84957-84963	37431-37432,37434-37438	Delegate prefix tree context, levels, cell decoding and iteration.
+b65-date-name	84954,84956	37291	Date tree name and rendering.
+b65-date-parse	84938,84947,84953	37204-37207	Parse date units, delimiters and components.
+b65-date-shape	84939-84940	37258,37264	Delegate shape parsing and range construction.
+b65-date-text	84937,84946,84948,84952	37201-37203	Format units and calendar components with padding.
+b65-date-type	84955,84964		Downcast hooks for composed date tree.
+b65-date-unit	84934-84935,84942	37197-37198,37257	Map calendar fields or epoch milliseconds to numeric levels.
+b65-debug	85172,85214		Rust debug formatting for unit and span.
+b65-decode	85148,85167	37297,37301,37303	Read cell level, leaf marker and numeric path eagerly.
+b65-depth	85163-85165	37292-37293,37432	Maximum level and unsupported distance conversions.
+b65-detached	85213	37187	Transfer next cell without retaining current slot.
+b65-display	85390	37454,37463	Render spatial operation and argument string.
+b65-distance	85383-85385	37451-37453	Determine distance tolerance and validate settings.
+b65-encode	85147,85199-85200	37302,37311-37312	Encode numeric path and optional leaf suffix.
+b65-errors	85386-85389	37459-37462	Absolute and relative error accessors.
+b65-fields	85000-85004	37193-37196,37198,37200	Emulate Java mutable field values and precision flags.
+b65-flags	85195-85198	37306-37309	Cell relation cache and leaf flags.
+b65-guard	85133	37278,37321	Restore thread-local transpose recursion guard.
+b65-handle	85151-85152,85180	37290	Shared numeric tree handle and access through cells.
+b65-index	85131		Adapt Java array bounds errors.
+b65-integer	84949	37207	Java integer parsing adapter.
+b65-iteration	85211-85212	37184,37187	Next and current cell access.
+b65-level	85173-85174,85176-85177,85201	37266-37269,37305,37318-37320	Retrieve level values, parent shapes and rounded units.
+b65-limits	85012-85020	37189,37192	Java field extrema, normalization and cutover month handling.
+b65-millis	85005-85011	37188,37197-37198,37200	Lenient UTC conversion between field values and epoch milliseconds.
+b65-name	85138,85161	37291	Display tree implementation name.
+b65-operation	85376-85378,85381	37479-37482,37485-37486	Enum names, aliases and case-insensitive lookup replace registration.
+b65-order	85179	37325	Numeric shape ordering.
+b65-params	85393-85394	37468,37470	Parse numeric and map parameters.
+b65-parse	85392	37464-37467	Parse operation, WKT and name-value settings into arguments.
+b65-precision	84930-84933	37193-37196	Clone calendar template, identify precision and clear finer fields.
+b65-predicate	85379	37471-37478,37484	Dispatch spatial operation predicate by enum.
+b65-prefix	85150	37271	Compare numeric values through shared prefix.
+b65-query-tests	85395-85396		Operation aliases and argument fixtures.
+b65-round	85170-85171	37255-37256	Generic numeric shape rounding and display dispatch.
+b65-shape-object	85169		Convert numeric shape enum to shared shape trait object.
+b65-shape-parser	85159-85160	37263-37264	Parse numeric shape syntax and render raw unit path.
+b65-size	85206		Optional child count hint absent.
+b65-span	85215-85218	37272,37274-37276	Endpoints and shared prefix depth.
+b65-span-display	85221	37287	Render span bounds.
+b65-span-relation	85220,85222	37278-37279	Span dispatch and interval comparison.
+b65-span-round	85219	37277	Round endpoints and reconstruct range.
+b65-span-shape	85223-85230	37273,37280-37285,37288	Span geometry operations, emptiness, equality and context.
+b65-transpose	85132	37278,37321	Delegate inverse shape relation.
+b65-tree-hooks	85135-85137	37262,37265,37298	Abstract branching, unit rendering and parsing.
+b65-trim	85391	37464	Emulate Java String trim.
+b65-type	85139,85168,85194,85208,85231		Trait object downcasting hooks.
+b65-unit	85153	37294,37296,37299	Build unit shape with owned level vector instead of shared cell stack.
+b65-unit-display	85184	37335	Tree-specific unit display.
+b65-unit-relation	85181-85182,85185	37321-37323	Unit relation dispatch and prefix and interval checks.
+b65-unit-shape	85183,85186-85193	37326-37333	Unsupported geometry operations, area flags, emptiness, equality and context.
+b65-unsupported	85380	37487	Unsupported operation error.
+b65-values	85175	37318	Whole numeric value path accessor.
+b65-world	85166	37295	Root cell.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -3939,6 +4128,118 @@ c64-wild-pos	80850	36681	Require positions.
 c64-wild-resolve	80849	36660,36662-36665,36674-36677,36700-36701,36708,36712-36715,36717-36718,36723-36727	Resolve terms and segment eligibility, budget expansions and collect stats.
 c64-wild-scorer	80852	36668-36670,36719	Resolve leaf alternatives and build phrase scorer.
 c64-wild-term	80841-80842	36684-36685,36697	Add literal term bytes or typed field term.
+c65-accept	83100-83101	37114-37115,37123	Top-level or leaf live document masks.
+c65-aligned	83154	37154	Intersects query for aligned shape or exact point term.
+c65-all-intersect	83240	37170	Check all descendants for intersection.
+c65-area	83308-83311	37654,37656-37658	Resolve shape area with configured geometry and multiplier.
+c65-area-info	83312-83314	37655,37659-37660	Area scoring requirements, caching and text.
+c65-at-level	83151-83152	37133-37134	Resolve explicit error distance or detail level for indexing.
+c65-bool-bits	83060,83062-83063	36960,36965,37705-37706	Materialize and combine bitsets with per-doc counts vs normal BooleanQuery execution.
+c65-bool-build	83061	36965,37706	Drop absent predicates and assemble spatial Boolean clauses.
+c65-bool-collect	83064	36960,37705	Emit constant-score matches.
+c65-bool-docs	83065		Convert selected bits to a document list for spatial callers.
+c65-buffer	83237-83239	37163	Expand query buffer with Java min/max handling.
+c65-build-cache	83345	37679	Build from terms and postings per call vs Java per-reader reuse.
+c65-cache	83331-83334	37621,37623-37625	Global doc ID cache and lookup on delegated values.
+c65-cache-info	83335-83338	37622,37626-37628	Cache source scoring, cacheability, rendering and explanation.
+c65-cell-list	83156-83159	37150	Replay materialized cells as iterator after pruning.
+c65-collect	83226	37022-37023	Constant-score bitset collection.
+c65-contains	83254-83255	37055,37059-37060	Contains query and per-leaf visitor setup.
+c65-contains-docs	83251-83253	37063-37064,37067	Collect accepted documents for cell and leaf.
+c65-contains-score	83256	37023,37075	Enumerate surviving containment documents.
+c65-contains-visit	83249-83250	37061-37062	Recursive containment and term seeking.
+c65-count-docs	83103-83104	37123-37124	Count accepted postings or check for one.
+c65-count-leaf	83102	37116,37118,37120	Per-leaf visiting query and finish.
+c65-count-visit	83105-83107	37119,37121-37122	Initialize segment and count prefix and leaf cells.
+c65-current	83195-83197,83200,83203	37026,37035	Current term, lazy cell decoding and mutable cell access.
+c65-date	83179	37097	Date tree convenience initialization.
+c65-default	83299-83301	19848-19850,37634,37656,37669	Default missing-value wrapper for distance and area.
+c65-default-cells	83137	37138	Default cell iterator.
+c65-distance	83315-83318	37632,37634-37636	Shape distance and default for missing documents.
+c65-distance-info	83319-83321	37633,37637-37638	Shape distance scoring requirements, caching and text.
+c65-doc-check	83208		Postings traversal validation.
+c65-docs	83204-83207	37027-37028,37067	Posting frequency, document walk and bitset collection.
+c65-facet-display	83118	37107	Number range facet display.
+c65-facet-parent	83119-83121	37105	Clone unit and prepare current parent counts.
+c65-facet-range	83124	37103,37106	Create range facets and execute counting.
+c65-facet-run	83099	37113	Compute facets over leaves.
+c65-facet-unit	83122-83123	37104	Number cell conversion and counts at each depth.
+c65-facet-visitor	83097-83098	37110-37111	Facet segment and cell callbacks.
+c65-field	83136	37050-37054,37134-37137,37156-37157	Materialize cell tokens and optional leaf markers vs token stream adapter.
+c65-field-type	83125	37134-37136	Index field configuration vs static Java field type.
+c65-heat-dimension	83116-83117	37088	Grid dimension and rounding.
+c65-heat-grid	83110-83111	37081,37084	Rectangle shape conversion, heatmap grid and traversal.
+c65-heat-increment	83115	37087	Increment heatmap rectangle.
+c65-heat-intersect	83114	37086	Clip axis intervals.
+c65-heat-visit	83112-83113	37085	Cell counts and rounded grid coordinates.
+c65-heatmap	83108-83109	37082-37083	Heatmap count and rendering.
+c65-intersects	83227-83228	37090-37091,37093	Construct and return intersects document set.
+c65-intersects-results	83229-83230	37092	Initialize and access result bits.
+c65-intersects-score	83234	37023,37091	Collect intersects results for leaf.
+c65-intersects-visit	83231-83233	37044,37094-37095	Intersecting prefix, leaf and specialized scanned cell acceptance.
+c65-matcher	83305-83307	37682-37683,37687	Build matcher and evaluate spatial predicate and cacheability.
+c65-nearest	83346-83349	37667,37669-37671	Acquire cache and compute nearest point distance per document.
+c65-nearest-info	83350-83352	37668,37672-37673	Distance scoring requirements, caching and description.
+c65-next	83198,83201	37035,37065	Advance raw term and refresh decoded cell.
+c65-number	83178	37097	Configure recursive strategy for number ranges.
+c65-number-base	83180-83181	37097	Expose embedded recursive strategy.
+c65-number-distance	83189	37101	Distance routed to recursive unsupported branch.
+c65-number-facets	83183-83184	37102-37103	Unit endpoints or explicit facet shape and level.
+c65-number-index	83188	37132,37150	Recursive index delegation.
+c65-number-info	83185-83187	36924-36925,37149	Number strategy delegates display and accessors.
+c65-number-query	83190	37152	Recursive number query delegation.
+c65-number-tree	83182	37098	Number grid accessor.
+c65-number-view	83191		Expose number strategy as prefix tree.
+c65-point-set	83260	37158	Leaf term set collection vs TermInSetQuery.
+c65-point-term	83257-83259	37154	Exact point term scoring and statistics in local DocumentQuery vs TermQuery.
+c65-predicate	83302-83304	37680-37681	Initialize and render shape comparison.
+c65-prefix	83127-83130	36923-36925,37125-37126	Grid, field and spatial context.
+c65-prefix-config	83131-83135	37127-37131	Default array length, distance error and points-only settings.
+c65-prefix-debug	83126		Prefix strategy diagnostics.
+c65-prefix-distance	83138	37139	Construct point cache provider and distance source.
+c65-prefix-facets	83139	37140	Heatmap facade.
+c65-provider	83343-83344	37108-37109,37677-37678	Point provider construction and cell term extraction.
+c65-provider-text	83342		Provider formatting.
+c65-prune	83153,83155	37150-37151	Recursive indexing and leafy branch pruning.
+c65-quad-child	83223	37037-37038	Quad child cursor.
+c65-quad-hooks	83214-83215	37044	Select specialized quad visitor or generic fallback.
+c65-quad-scan	83220-83222	37034,37044	Quad prefix byte scan and relation evaluation.
+c65-quad-visit	83224-83225	37031-37032,37047-37048	Specialized quad traversal and child selection.
+c65-query-text	83192	37096,37162	Prefix query diagnostics.
+c65-recip	83322-83326	37642-37646	Construct and apply reciprocal transform.
+c65-recip-info	83327-83330	37647-37649,37653	Reciprocal scoring, caching, rendering and explanation.
+c65-recursive	83140	37142	Recursive strategy construction.
+c65-recursive-base	83141-83142	37125	Access embedded base in place of inheritance.
+c65-recursive-config	83143-83148	37143-37148	Scan level, overlapping shapes and pruning settings.
+c65-recursive-distance	83164	37101,37139	Base distance delegation with number range refusal.
+c65-recursive-index	83163	37132	Default recursive field generation.
+c65-recursive-info	83160-83162	36924-36925,37149	Strategy rendering and field/context delegates.
+c65-recursive-query	83165	37152	Dispatch recursive query by spatial operation.
+c65-recursive-view	83166		Expose recursive strategy as prefix tree.
+c65-scan	83219	37034	Scan terms beneath prefix.
+c65-seek	83199,83202	37031,37062	Seek ceiling with cell refresh.
+c65-shape	83295-83296	36920-36921	Advance to document and return shape.
+c65-shape-source	83297-83298	36922,37687	Shape lookup and predicate cacheability dependency.
+c65-shape-tests	83149-83150	37099-37100,37141,37153	Point and aligned shape predicates including number-range specializations.
+c65-shapes	83339-83341	37664-37666	Allocate per-document shape lists and add or retrieve values.
+c65-term	83167	37155	Term strategy construction.
+c65-term-base	83168-83169	37125	Access embedded base for term strategy.
+c65-term-distance	83175	37139	Term strategy distance delegate.
+c65-term-index	83174	37132	Term strategy field generation.
+c65-term-info	83171-83173	36924-36925,36931	Term strategy text, context and field.
+c65-term-level	83170	37134,37156-37157	Index term tokens without leaf marker.
+c65-term-query	83176	37158	Intersects via cell term set.
+c65-term-view	83177		Expose term strategy as prefix tree.
+c65-traverse	83193-83194	37026	Leaf term traversal and availability.
+c65-union	83248	37066,37073	Merge sorted small doc vectors vs set union.
+c65-visit	83217	37030-37031,37047-37048	Traverse intersecting terms and dispatch visitor.
+c65-visit-children	83218	37032,37036-37038	Select intersecting children and descend.
+c65-visiting	83209	37017,37029	Visiting query field, shape, detail and scan level.
+c65-visitor	83210-83213,83216	37033,37040,37042-37044	Visitor contract for selection, leaves and scans.
+c65-within	83235-83236	37159,37164,37166	Within query and accepted minus excluded result.
+c65-within-scan	83245-83246	37171	Custom within scan semantics.
+c65-within-score	83247	37023,37164	Collect within results.
+c65-within-visit	83241-83244	37165,37167-37169	Initialize sets, choose subcells and classify prefix or leaf.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -4959,6 +5260,94 @@ d64-72175	72175-72178	36648-36650	Tree pruning and membership.
 d64-72179	72179-72181	36644-36647,36651,36653	Single or tree dispatch.
 d64-72182	72182	36648,36651-36652	Median selection and bounds.
 d64-72183	72183-72188		Tree and malformed clause probes.
+d65-83016	83016,83019-83021	36952-36954	Default fields and strategy.
+d65-83017	83017	37487	Unsupported operations.
+d65-83018	83018		Strategy debug.
+d65-83022	83022,83038	36955-36956	Bounding fields.
+d65-83023	83023-83024	36957,36959,36971	Shape and overlap factories.
+d65-83025	83025-83026	36969-36970	Numeric ranges.
+d65-83027	83027-83029	36967-36968	Dateline clauses.
+d65-83030	83030-83034	36961-36966	Rectangle predicates.
+d65-83035	83035-83037	36924-36925,36931	Strategy metadata.
+d65-83039	83039-83040	36958,36960	Distance and query.
+d65-83041	83041	36972	Source display.
+d65-83042	83042-83047	36973-36975	Assemble coordinates.
+d65-83048	83048	36976	Cacheability.
+d65-83049	83049-83050	36932-36933,36939	Overlap options.
+d65-83051	83051-83052	36937-36938,36946	Area and score.
+d65-83053	83053-83055	36943-36945	Score cursor.
+d65-83056	83056-83059	36936,36941-36942,36949-36951	Dependencies, display and explanation.
+d65-83066	83066		Composite debug.
+d65-83067	83067-83071	36979-36983	Strategies and flags.
+d65-83072	83072-83074	36924-36925,36931	Strategy metadata.
+d65-83075	83075-83076	36984-36985	Fields and distance.
+d65-83077	83077	36986-36987,36997,37008	Verification selection.
+d65-83078	83078-83080	36988,36994-36995	Rewrite, materialize and verify.
+d65-83081	83081-83083	37010-37011,37013-37014	Exact vs candidate cells.
+d65-83084	83084	37003-37005,37009,37012,37015	Combine and verify.
+d65-83085	83085-83089	36924-36926,36928-36929	Strategy interface.
+d65-83090	83090		Prefix projection.
+d65-83091	83091-83092	36923,36931	Field validation and rendering.
+d65-83093	83093-83094	36927,36930	Default and reciprocal distances.
+d65-83095	83095-83096		Class diagnostics.
+d65-83261	83261		Serialized debug.
+d65-83262	83262-83263	37488,37493,37502	Strategy and shape source.
+d65-83264	83264-83266	36924-36925,36931	Strategy metadata.
+d65-83267	83267	37489-37490	Encode bytes.
+d65-83268	83268-83269	37491-37492,37494	Distance and predicate factory.
+d65-83270	83270	37495-37496	All-doc verification.
+d65-83271	83271	37509	Source display.
+d65-83272	83272-83275	37503-37506	Decode and cache.
+d65-83353	83353	37487	Unsupported operations.
+d65-83354	83354		Vector strategy debug.
+d65-83355	83355-83357	37698-37699,37703	Coordinate field configuration.
+d65-83358	83358-83359	37706-37707	Within ranges.
+d65-83360	83360-83362	36924-36925,36931	Strategy metadata.
+d65-83363	83363-83365	37702,37704-37705,37708	Index fields, distance and query.
+d65-83366	83366	37711-37713	Candidate distance verification.
+d65-83367	83367-83370	37688,37690-37692	Distance cursor.
+d65-83371	83371-83373	37689,37693-37694	Distance metadata.
+d65-85397	85397-85398		Debug and Arc clone.
+d65-85399	85399	37569	Java class label.
+d65-85400	85400-85404	37521,37534,37541-37543,37557	Create typed wrappers and rectangle bounds.
+d65-85405	85405-85408	37557	Expose geo3d internals and class tags.
+d65-85409	85409-85410	37560-37561	Relate rectangle and point.
+d65-85411	85411-85412	37558	Shape trait downcast helpers.
+d65-85413	85413,85422	37570	Compare serialized shape plus context pointer.
+d65-85414	85414	37569	Shape display.
+d65-85415	85415	37558-37559	Relationship dispatch.
+d65-85416	85416	37538,37546,37562	Typed bounding box.
+d65-85417	85417-85418	37540,37563-37564	Area and dimensionality.
+d65-85419	85419	37524,37544,37565	Center by specialization.
+d65-85420	85420-85421,85423	37539,37556,37566-37568	Buffer, emptiness and context.
+d65-85424	85424-85427	37558	Trait projection for shape types.
+d65-85428	85428-85429	37536-37537	Coordinates.
+d65-85430	85430-85434	37543,37549-37552	Rectangle bounds.
+d65-85435	85435-85439	37547-37548,37553-37555	Dimensions, dateline and axis relations.
+d65-85440	85440	37523	Circle radius.
+d65-85441	85441-85442	37525-37526	Calculator setup and point extraction.
+d65-85443	85443		Calculator debugging.
+d65-85444	85444-85446	37526-37528	Distance and containment.
+d65-85447	85447-85449	37529-37531	Bearing, box and horizontal axis.
+d65-85450	85450-85451	37532-37533	Unsupported area operations.
+d65-85452	85452-85453		Calculator equality and downcast.
+d65-85454	85454-85457	37510-37512	Area shape codec and object conversion.
+d65-85458	85458-85460	37572,37574	Factory setup and model.
+d65-85461	85461	37598	Geo point conversion.
+d65-85462	85462-85463	37575-37576	Longitude normalization.
+d65-85464	85464-85466	37580-37584	Point verification and creation.
+d65-85467	85467-85469	37585-37588	Rectangle and circle.
+d65-85470	85470-85471	37589-37590	Line and multi-shape.
+d65-85472	85472-85477	37591-37596	Builder factories.
+d65-85478	85478-85479	37597	S2 projection and cells.
+d65-85480	85480-85482	37599-37600	Shared vertex accumulator.
+d65-85483	85483-85487	37599-37602	Line vertices, buffer and build.
+d65-85488	85488,85495,85499,85503		Generic points builder projections.
+d65-85489	85489-85494,85496-85498	37599-37600,37603-37606	Polygon vertices, holes and build.
+d65-85500	85500-85502	37599-37600,37607	Multi-point assembly.
+d65-85504	85504-85506	37608-37610	Multi-line assembly.
+d65-85507	85507-85509	37611-37613	Multi-polygon assembly.
+d65-85510	85510-85511	37614-37615	Generic shape collection.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

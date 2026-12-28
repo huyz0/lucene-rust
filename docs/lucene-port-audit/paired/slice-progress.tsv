@@ -13,6 +13,7 @@ queries	0	1	0	0	0	0
 queryparser	0	1	0	0	0	0
 sandbox	0	1	0	0	0	0
 search	0	0	0	3	0	0
+spatial-extras	0	1	0	0	0	0
 store	0	1	0	0	0	0
 test-framework	2	0	0	0	0	0
 util	2	0	0	0	0	0

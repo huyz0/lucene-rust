@@ -113,6 +113,13 @@ def main():
     challenges=list(read(P/'challenges.tsv'))
     external=list(read(P/'external.tsv'))
     labels={r['slice']:r['area'] for r in legacy}
+    mapped=list(read(P/'mapping-observations.tsv'))
+    assert len({r['claim'] for r in mapped})==len(mapped)
+    for r in mapped:
+        assert None not in r and all(r.values()) and r['status']=='pending',r
+        assert labels[r['slice']].startswith(r['claim']+' '),r
+        reviews=[c for c in challenges if c['claim']==r['claim']]
+        assert reviews and all(c['slice']==r['slice'] and c['reviewer']!=r['author'] for c in reviews),r
     assert len({(r['claim'],r['reviewer']) for r in external})==len(external)
     assert {r['claim'] for r in external}.isdisjoint(r['claim'] for r in challenges)
     for r in external:

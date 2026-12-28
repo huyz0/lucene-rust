@@ -3621,6 +3621,86 @@ j-sp60b-33821	33821	81496,81498	partial	Heap vector length used internally.
 j-sp60b-33827	33827		unresolved	Pop on span document heap, distinct from positional heap.
 j-sp60b-33829	33829	81498,81505-81506	partial	Update top document and sift, no separate replacement overload identified.
 j-sp60b-33832	33832		unresolved	Iteration over span document heap.
+j-sp65c-37018	37018-37020	83209	unresolved	Prefix query base state without Java structural identity and hash.
+j-sp65c-37021	37021	79474	partial	Generic document clause visit vs prefix query field-filtered leaf visit.
+j-sp65c-37024	37024	80887	partial	Generic document cacheability dispatch vs always cacheable prefix weight.
+j-sp65c-37025	37025	83228,83236,83255	partial	Concrete doc set methods rather than abstract weight hook.
+j-sp65c-37039	37039	83218	parallel	Internal child consumption instead of explicit no-op remove.
+j-sp65c-37041	37041	83228,83236	partial	Concrete visitors return result sets at traversal end.
+j-sp65c-37045	37045-37046	83217	unresolved	No pre or post sibling customization hooks identified.
+j-sp65c-37049	37049	83136	parallel	Direct cell token materialization instead of iterator getter.
+j-sp65c-37056	37056-37057	83254	unresolved	No Contains query structural equality or hash including overlap flag.
+j-sp65c-37058	37058	83192	partial	Base field, shape and level display vs full Contains rendering.
+j-sp65c-37068	37068-37072,37074	83248,83251-83253	parallel	Sorted document vectors and filtering instead of sentinel set and optional Bits view.
+j-sp65c-37076	37076-37079	83256	parallel	Vector iteration in leaf collector instead of document iterator cursor.
+j-sp65c-37080	37080		unresolved	SmallDocSet memory accounting.
+j-sp65c-37089	37089		unresolved	Private heatmap utility constructor.
+j-sp65c-37112	37112		unresolved	Private facet counter constructor.
+j-sp65c-37117	37117	83102	unresolved	Anonymous facet query display absent in visiting function.
+j-sp65c-37160	37160-37161	83235	unresolved	Within query identity including buffered shape.
+j-sp65c-37218	37218-37219	84971,84982,85034-85035	partial	Geohash point and encoded bytes via shared LegacyCell constructors.
+j-sp65c-37225	37225	84971,85040	partial	Next-level point lookup through shared legacy grid.
+j-sp65c-37231	37231	85034-85035	partial	Grid stored directly in shared cell.
+j-sp65c-37247	37247-37248	85047,85056	unresolved	Token serialization and no-leaf comparison do not establish Cell equality or hash.
+j-sp65c-37250	37250	84965,85280-85281	partial	Concrete legacy tree initialization replaces superclass constructor.
+j-sp65c-37286	37286	85215-85217	partial	Derived Clone over stored endpoint pair.
+j-sp65c-37289	37289	85229	unresolved	Range shape equality without identified matching hash.
+j-sp65c-37300	37300	85147-85148,85167	parallel	Encode and decode unit values instead of reclaiming borrowed term buffer.
+j-sp65c-37304	37304	85148,85174	parallel	Decoded unit access instead of lazy cell assertion.
+j-sp65c-37334	37334	85192,85199	unresolved	Unit shape equality and token encoding, no corresponding hash identified.
+j-sp65c-37336	37336	85171-85172,85184	partial	Unit formatting vs decoded cell diagnostic.
+j-sp65c-37342	37342-37343	85235-85236	unresolved	Packed point lookup present, alternative non-robust recursion unlocated.
+j-sp65c-37363	37363	85240,85242-85243	unresolved	Shift and next-cell traversal vs explicit packed postfix concatenation.
+j-sp65c-37373	37373	85108	partial	Inherit no-op iterator removal.
+j-sp65c-37380	37380		unresolved	Quad grid info printing omitted.
+j-sp65c-37383	37383-37384	85276-85277	unresolved	Robust point subdivision only, alternative recursion documented as omitted.
+j-sp65c-37386	37386-37387	85034-85035,85044,85309	partial	Shared LegacyCell byte construction and shape relation.
+j-sp65c-37393	37393	85040,85296	partial	Shared child point lookup through quad grid.
+j-sp65c-37424	37424-37425	85325,85337	unresolved	Cell ID and ordering available, S2 identity and hash not established.
+j-sp65c-37430	37430	84965,85232,85280-85281,85316	partial	Context and level setup in concrete prefix trees.
+j-sp65c-37441	37441,37443-37444	85129	unresolved	Factory does not expose Java version parsing, validation or version accessors.
+j-sp65c-37629	37629	82402,83331,83334	unresolved	Trait default leaves source as is vs rewrap rewritten child in fresh cache.
+j-sp65c-37630	37630-37631	83337	unresolved	Caching source description only, structural identity not established.
+j-sp65c-37639	37639	82402	partial	Unchanged distance source through default rewrite.
+j-sp65c-37640	37640-37641	83321	unresolved	Distance description vs structural equality and hash.
+j-sp65c-37650	37650	82402,83322,83326	unresolved	Trait default unchanged vs reciprocal wrapper rebuilding rewritten input.
+j-sp65c-37651	37651-37652	83329	unresolved	Reciprocal description vs structural equality and hash.
+j-sp65c-37661	37661	82402	partial	Unchanged area source through default rewrite.
+j-sp65c-37662	37662-37663	83314	unresolved	Area description vs structural equality and hash.
+j-sp65c-37674	37674	82402	partial	Unchanged cache distance source through default rewrite.
+j-sp65c-37675	37675-37676	83352	unresolved	Point cache distance description vs structural equality and hash.
+j-sp65c-37684	37684	83305,83307	unresolved	Direct predicate matcher without Java fixed two-phase match cost.
+j-sp65c-37685	37685-37686	83303-83304	unresolved	Shape predicate construction and rendering without structural identity.
+j-sp65d-36934	36934-36935		unresolved	Overlap ratio source identity.
+j-sp65d-36940	36940	82402	partial	Generic double source rewrite default.
+j-sp65d-36947	36947-36948		unresolved	Similarity equality and hash.
+j-sp65d-36977	36977-36978		unresolved	Bounding source equality and hash.
+j-sp65d-36989	36989-36992		unresolved	Composite identity and rendering.
+j-sp65d-36993	36993,36996		unresolved	Child visitation and weight cacheability.
+j-sp65d-36998	36998-37002		unresolved	Differentiated query display, identity and visitation.
+j-sp65d-37006	37006-37007		unresolved	Match cost and cache policy.
+j-sp65d-37016	37016		unresolved	Differentiating query diagnostics.
+j-sp65d-37469	37469		unresolved	Optional Boolean parameter helper.
+j-sp65d-37483	37483		unresolved	Spatial operation membership helper.
+j-sp65d-37497	37497-37501		unresolved	Predicate query cache, visitor, identity and rendering.
+j-sp65d-37507	37507-37508		unresolved	Serialized values source equality and hash.
+j-sp65d-37513	37513,37515,37517	85456	partial	Generic shape decode vs typed wrappers.
+j-sp65d-37514	37514,37516,37518	85457	partial	Typed writes delegate to generic shape codec.
+j-sp65d-37519	37519-37520		unresolved	Dedicated Geo3d collection API.
+j-sp65d-37522	37522		unresolved	Mutable circle reset.
+j-sp65d-37535	37535		unresolved	Mutable point reset.
+j-sp65d-37545	37545		unresolved	Mutable rectangle reset.
+j-sp65d-37571	37571		unresolved	Shape hash method.
+j-sp65d-37573	37573		unresolved	Geo3d factory context accessor.
+j-sp65d-37577	37577-37579	84784-84786	parallel	Identity normalization via inherited factory defaults.
+j-sp65d-37616	37616-37617	84588,84594	parallel	Geo3d factory and context creation.
+j-sp65d-37618	37618-37620	84590,84592-84593	partial	Shared factory initialization including planet model and distance calculator.
+j-sp65d-37695	37695	82402	partial	Generic double source rewrite default.
+j-sp65d-37696	37696-37697		unresolved	Vector distance source identity.
+j-sp65d-37700	37700-37701	83356	partial	Derived coordinate field names vs getters.
+j-sp65d-37709	37709-37710		unresolved	Distance query rewrite and visitation.
+j-sp65d-37714	37714-37715		unresolved	Match cost and cacheability.
+j-sp65d-37716	37716-37718		unresolved	Distance query rendering and identity.
 j-sr35-close	17191	79927	partial	Java:219 core and DV ref release vs automatic ownership and last cache handle drop at reader/mod:799. No explicit segment close.
 j-sr35-ident	17194,17203	79935	partial	Java:245,304 maxDoc and segment name vs directory_reader:173–175 public fields and reader/segment:1533 macro implementation of IndexReader.max_doc.
 j-sr35-info	17202,17205,17214,17217		unresolved	Java:296,314,384,410 description, directory, original SCI and core object. Rust segment ID and cache helper do not expose those objects.

@@ -77,10 +77,10 @@ scripting	harness	0	0	0	0	376	0	0	0	0	0
 scripting	integration	0	0	0	0	1228	0	0	0	0	0
 search	extension	0	0	50	82	13	0	0	50	82	13
 search	harness	0	0	0	1510	32	0	0	0	1510	32
-search	port	4666	31	78	815	134	4666	31	78	815	134
+search	port	4669	31	78	812	134	4669	31	78	812	134
 search	unresolved	621	0	0	0	0	621	0	0	0	0
 spatial-extras	harness	0	0	0	0	51	0	0	0	0	0
-spatial-extras	port	0	1	0	0	1681	0	0	0	0	0
+spatial-extras	port	1542	0	0	0	140	0	0	0	0	0
 spatial3d	harness	0	0	0	0	30	0	0	0	0	0
 spatial3d	port	64	0	0	54	2270	0	0	0	29	0
 spatial4j	harness	0	0	0	0	21	0	0	0	0	0

@@ -1,0 +1,2 @@
+claim	author	slice	status	followup
+SX01	java2	s2bff4773bed3	pending	Adjudicate BMP decimal support in dates and maxLevels, retaining UTF-16 width, sign and overflow semantics.
