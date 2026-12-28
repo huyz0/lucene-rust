@@ -2327,7 +2327,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         self.update_ram(|c| c.flush_done(ram_bytes));
         let _ = self
             .buffered_docs
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 Some(n.saturating_sub(doc_count))
             });
         match outcome {

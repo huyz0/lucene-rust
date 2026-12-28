@@ -247,7 +247,7 @@ fn bit_planes_dot(query: &[u8], doc: &[u8]) -> u32 {
     let mut sum = 0u32;
     for (p, plane) in doc.chunks_exact(plane_len.max(1)).enumerate() {
         let mut s = 0u32;
-        for (q8, &bits) in query.chunks_exact(8).zip(plane) {
+        for (q8, &bits) in query.as_chunks::<8>().0.iter().zip(plane) {
             for (k, &q) in q8.iter().enumerate() {
                 s += u32::from(q) * u32::from((bits >> (7 - k)) & 1);
             }
@@ -597,9 +597,9 @@ impl OsqQueryScorer<'_> {
             let mut t = [[0u32; FAST_SCAN_BLOCK]; 4];
             for (row, bytes) in t
                 .iter_mut()
-                .zip(term_bytes.chunks_exact(4 * FAST_SCAN_BLOCK))
+                .zip(term_bytes.as_chunks::<{ 4 * FAST_SCAN_BLOCK }>().0)
             {
-                for (x, b) in row.iter_mut().zip(bytes.chunks_exact(4)) {
+                for (x, b) in row.iter_mut().zip(bytes.as_chunks::<4>().0) {
                     *x = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
                 }
             }

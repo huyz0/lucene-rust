@@ -1123,7 +1123,7 @@ fn slot_docs(vectors: &dyn RangeSource, f: &IvfField) -> Result<Vec<i32>> {
     let (docs, slots) = bytes.split_at(len / 2);
     let mut out = vec![-1i32; f.count];
     let mut previous = -1i32;
-    for (d, s) in docs.chunks_exact(4).zip(slots.chunks_exact(4)) {
+    for (d, s) in docs.as_chunks::<4>().0.iter().zip(slots.as_chunks::<4>().0) {
         let doc = le_i32(d, 0);
         let slot = u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize;
         if doc <= previous {
@@ -1782,7 +1782,9 @@ impl IvfReader {
         let (slots, codes) = block.split_at(f.cluster_size(c) * 4);
         let slot_docs = f.docs();
         let docs = slots
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|b| {
                 let slot = le_i32(b, 0) as u32 as usize;
                 slot_docs
@@ -1870,7 +1872,7 @@ impl IvfReader {
         let bytes = self.postings.read(f.postings_offset, len)?;
         for c in 0..f.clusters() {
             let from = f.block_starts[c];
-            for s in bytes[from..from + f.cluster_size(c) * 4].chunks_exact(4) {
+            for s in bytes[from..from + f.cluster_size(c) * 4].as_chunks::<4>().0 {
                 let slot = le_i32(s, 0) as u32 as usize;
                 let Some(entry) = out.get_mut(slot) else {
                     return corrupt(format!("slot {slot} out of range"));
@@ -1902,7 +1904,7 @@ impl IvfReader {
         #[allow(clippy::arithmetic_side_effects)]
         let (docs, slots) = bytes.split_at(f.count * 4);
         let mut out = Vec::with_capacity(f.count);
-        for (d, s) in docs.chunks_exact(4).zip(slots.chunks_exact(4)) {
+        for (d, s) in docs.as_chunks::<4>().0.iter().zip(slots.as_chunks::<4>().0) {
             let slot = u32::from_le_bytes([s[0], s[1], s[2], s[3]]);
             if slot as usize >= f.count {
                 return corrupt(format!("slot {slot} out of range"));

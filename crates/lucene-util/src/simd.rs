@@ -663,7 +663,12 @@ pub fn nibble_luts(query: &[u8], out: &mut [u8]) {
 #[allow(clippy::arithmetic_side_effects)]
 pub fn nibble_luts_scalar(query: &[u8], out: &mut [u8]) {
     assert!(query.len().is_multiple_of(4) && out.len() == query.len() * 4);
-    for (q, lut) in query.chunks_exact(4).zip(out.chunks_exact_mut(16)) {
+    for (q, lut) in query
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(out.as_chunks_mut::<16>().0)
+    {
         for (v, e) in lut.iter_mut().enumerate() {
             *e = (0..4).filter(|k| v >> k & 1 == 1).map(|k| q[k]).sum();
         }
@@ -767,7 +772,7 @@ pub fn f16_le_to_f32(bytes: &[u8], out: &mut [f32]) {
 
 /// The specification [`f16_le_to_f32`] must match.
 pub fn f16_le_to_f32_scalar(bytes: &[u8], out: &mut [f32]) {
-    for (slot, h) in out.iter_mut().zip(bytes.chunks_exact(2)) {
+    for (slot, h) in out.iter_mut().zip(bytes.as_chunks::<2>().0) {
         *slot = crate::max_sim::f16_to_f32(u16::from_le_bytes([h[0], h[1]]));
     }
 }
@@ -1548,7 +1553,7 @@ unsafe fn nibble_luts_neon(query: &[u8], out: &mut [u8]) {
         ]
     };
     let po = out.as_mut_ptr();
-    for (g, q) in query.chunks_exact(4).enumerate() {
+    for (g, q) in query.as_chunks::<4>().0.iter().enumerate() {
         let mut lut = vandq_u8(vdupq_n_u8(q[0]), m[0]);
         for k in 1..4 {
             lut = vaddq_u8(lut, vandq_u8(vdupq_n_u8(q[k]), m[k]));
@@ -1724,7 +1729,12 @@ fn lut16_accumulate32_at(
 /// As [`lut16_accumulate32`].
 pub fn lut16_accumulate32_scalar(luts: &[u8], codes: &[u8], out: &mut [u32; FAST_SCAN_BLOCK]) {
     assert!(luts.len() == codes.len() && luts.len().is_multiple_of(16));
-    for (lut, group) in luts.chunks_exact(16).zip(codes.chunks_exact(16)) {
+    for (lut, group) in luts
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .zip(codes.as_chunks::<16>().0)
+    {
         for (j, &b) in group.iter().enumerate() {
             out[j] += u32::from(lut[usize::from(b & 15)]);
             out[j + 16] += u32::from(lut[usize::from(b >> 4)]);

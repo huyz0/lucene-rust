@@ -234,7 +234,7 @@ impl MergeRateLimiter {
         let mut cur_pause_ns = 0i64;
         let _ = self
             .last_ns
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |last| {
                 let cur_ns = self.now_ns();
                 let target_ns = last.saturating_add(pause_ns);
                 let pause = target_ns.saturating_sub(cur_ns);

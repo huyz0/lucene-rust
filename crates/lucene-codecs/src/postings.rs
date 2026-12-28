@@ -4112,7 +4112,7 @@ fn decode_full_block_body(
                 offset: r.position(),
             })
         })?;
-        for (w, b) in words.iter_mut().zip(bytes.chunks_exact(8)) {
+        for (w, b) in words.iter_mut().zip(bytes.as_chunks::<8>().0) {
             *w = u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
         }
         r.skip(byte_len)?;

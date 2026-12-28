@@ -537,6 +537,10 @@ impl DefValues<'_> {
                 "def() has no sources: index -1 out of bounds for length 0".into(),
             ));
         };
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for i in 0..upto {
             if self.values[i].exists(doc)? {
                 return Ok(i);

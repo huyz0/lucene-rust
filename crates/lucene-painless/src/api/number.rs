@@ -219,7 +219,7 @@ pub fn static_lookup(class: &str, name: &str, arity: usize) -> Option<ApiFn> {
         },
         ("Integer", "lowestOneBit", 1) => |_vm, a| {
             let v = int_arg(&a[0])?;
-            Ok(Value::Int(v & v.wrapping_neg()))
+            Ok(Value::Int(v.isolate_lowest_one()))
         },
         ("Integer", "numberOfLeadingZeros", 1) => {
             |_vm, a| Ok(Value::Int(int_arg(&a[0])?.leading_zeros() as i32))

@@ -60,7 +60,15 @@ impl Sq8 {
     /// L2 or inner product, in eight lanes like the plain float kernels.
     pub(crate) fn distance(&self, metric: Metric, q: &[f32], code: &[u8]) -> f32 {
         let mut acc = [0f32; 8];
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let (cq, cc) = (q.chunks_exact(8), code.chunks_exact(8));
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let (cl, cd) = (self.vmin.chunks_exact(8), self.vdiff.chunks_exact(8));
         let (rq, rc) = (cq.remainder(), cc.remainder());
         let tail = q.len() - rq.len();

@@ -1850,7 +1850,7 @@ impl Problems {
 /// writer that never checked.
 ///
 /// Re-exported from the **writer's** definition rather than duplicated. The two
-/// halves of one rule -- what [`crate::indexing_chain::advance_position`]
+/// halves of one rule -- what `indexing_chain::advance_position`
 /// clamps to and what `postings.positions_valid` rejects -- must move together,
 /// and a verifier with its own copy of the writer's ceiling is a verifier that
 /// can silently stop agreeing with the writer it verifies.

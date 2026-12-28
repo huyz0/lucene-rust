@@ -22,7 +22,7 @@ pub fn apply(dest: &mut Vec<u16>, diff: &[u16]) {
     let Ok(mut pos) = i64::try_from(last) else {
         return;
     };
-    for pair in diff.chunks_exact(2) {
+    for pair in diff.as_chunks::<2>().0 {
         let (cmd, param) = (pair[0], pair[1]);
         // ARITH: param is a u16 and the edits move pos by at most 65,536
         // per pair over at most 32,768 pairs, far inside i64.

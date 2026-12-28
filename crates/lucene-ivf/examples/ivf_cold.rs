@@ -110,8 +110,10 @@ mod bench {
             n,
             d,
             b[8..]
-                .chunks_exact(4)
-                .map(|v| decode(v.try_into().unwrap()))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|v| decode(*v))
                 .collect(),
         )
     }

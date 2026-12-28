@@ -78,6 +78,10 @@ impl ChunkedIntArray {
         let chunks = (size >> CHUNK_SIZE_BITS).saturating_add(1);
         let old_chunks = old.values.len();
         let mut values = Vec::with_capacity(chunks);
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for i in 0..chunks {
             if i.saturating_add(1) < old_chunks {
                 values.push(Arc::clone(&old.values[i]));

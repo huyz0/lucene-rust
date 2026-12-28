@@ -95,6 +95,10 @@ pub(super) fn read_delta_bpv16(
     let (base, bytes) = delta16_bytes(input, count)?;
     out.resize(count, 0);
     let (high, low) = out.split_at_mut(count >> 1);
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let mut chunks = bytes.chunks_exact(4);
     for ((hi, lo), pair) in high.iter_mut().zip(low.iter_mut()).zip(&mut chunks) {
         let word = le_u32(pair);
@@ -150,14 +154,14 @@ pub(super) fn read_bpv21(input: &mut SliceInput, count: usize, out: &mut Vec<i32
     // `num_ints + i`.
     out.resize(count, 0);
     let (high, low) = out.split_at_mut(num_ints);
-    for (slot, w) in high.iter_mut().zip(words.chunks_exact(4)) {
+    for (slot, w) in high.iter_mut().zip(words.as_chunks::<4>().0) {
         *slot = (le_u32(w) >> 11) as i32;
     }
     let (first, second) = words.split_at(one_third.saturating_mul(4));
     for ((slot, a), b) in low
         .iter_mut()
-        .zip(first.chunks_exact(4))
-        .zip(second.chunks_exact(4))
+        .zip(first.as_chunks::<4>().0)
+        .zip(second.as_chunks::<4>().0)
     {
         *slot = bpv21_low(le_u32(a), le_u32(b));
     }

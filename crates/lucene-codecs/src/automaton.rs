@@ -48,6 +48,10 @@ pub(crate) struct SetHasher(u64);
 impl Hasher for SetHasher {
     // `[u32]` hashes as one `write` of its bytes: eight at a time.
     fn write(&mut self, bytes: &[u8]) {
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "Keep the iterator and its remainder together."
+        )]
         let mut chunks = bytes.chunks_exact(8);
         for c in &mut chunks {
             self.write_u64(u64::from_le_bytes(c.try_into().expect("eight bytes")));

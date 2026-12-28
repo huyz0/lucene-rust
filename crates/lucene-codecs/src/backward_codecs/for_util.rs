@@ -212,12 +212,12 @@ fn decode_packed<R: DataInput>(
     let mut tmp = [0u64; BLOCK_SIZE];
     // `Word::Long` (`readLongs`) or `Word::Int` (`readInts`).
     if word_bits == 64 {
-        for (t, b) in tmp.iter_mut().zip(packed.chunks_exact(8)) {
-            *t = u64::from_le_bytes(b.try_into().expect("8 bytes"));
+        for (t, b) in tmp.iter_mut().zip(packed.as_chunks::<8>().0) {
+            *t = u64::from_le_bytes(*b);
         }
     } else {
-        for (t, b) in tmp.iter_mut().zip(packed.chunks_exact(4)) {
-            *t = u64::from(u32::from_le_bytes(b.try_into().expect("4 bytes")));
+        for (t, b) in tmp.iter_mut().zip(packed.as_chunks::<4>().0) {
+            *t = u64::from(u32::from_le_bytes(*b));
         }
     }
     let tmp = &tmp[..num_words_per_shift];

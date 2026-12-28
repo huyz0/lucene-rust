@@ -1443,8 +1443,8 @@ impl GeoStandardPath {
             }
             last_point = Some(end);
         }
-        let edge_points;
-        if parts.segments.is_empty() {
+
+        let edge_points = if parts.segments.is_empty() {
             // Simple circle
             let point = &points[0];
             let lat = point.latitude();
@@ -1489,7 +1489,7 @@ impl GeoStandardPath {
                 .sample_intersection_point(pm, &normal_plane)
                 .ok_or_else(|| illegal("no edge point (null edge point in Java)"))?;
             parts.endpoints.push(only_endpoint);
-            edge_points = vec![sample];
+            vec![sample]
         } else {
             // Create segment endpoints.  Use an appropriate constructor for
             // the start and end of the path.
@@ -1537,8 +1537,8 @@ impl GeoStandardPath {
             );
             let e = e?;
             parts.endpoints.push(e);
-            edge_points = first_edge.into_iter().collect();
-        }
+            first_edge.into_iter().collect()
+        };
         // Java builds the tree next, and its bounds dereference a null
         // circle plane.
         if parts.endpoints.iter().any(|e| e.missing_plane) {

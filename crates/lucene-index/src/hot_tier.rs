@@ -405,7 +405,7 @@ fn node_take(n: usize, limit: usize) -> bool {
         return true;
     }
     NODE.used
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |u| {
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |u| {
             (u.saturating_add(n) <= limit).then_some(u.saturating_add(n))
         })
         .is_ok()
@@ -585,7 +585,7 @@ impl HotTier {
     fn docs_down(&self, n: usize) {
         let _ = self
             .held_docs
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |d| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |d| {
                 Some(d.saturating_sub(n))
             });
     }
@@ -598,7 +598,7 @@ impl HotTier {
     fn rows_down(&self) {
         let _ = self
             .rows
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |r| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |r| {
                 Some(r.saturating_sub(1))
             });
     }
@@ -606,7 +606,7 @@ impl HotTier {
     fn release(&self, n: usize) {
         if let Ok(prev) = self
             .bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |b| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |b| {
                 Some(b.saturating_sub(n))
             })
         {

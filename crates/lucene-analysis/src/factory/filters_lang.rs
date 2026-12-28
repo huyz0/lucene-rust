@@ -67,411 +67,545 @@ macro_rules! simple_filter_factory {
 
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.ar.ArabicNormalizationFilterFactory`.
-    ArabicNormalizationFilterFactory, "arabicNormalization",
+    ArabicNormalizationFilterFactory,
+    "arabicNormalization",
     "org.apache.lucene.analysis.ar.ArabicNormalizationFilterFactory",
-    |input| ar::ArabicNormalizationFilter::new(input), normalize = true
+    |input| ar::ArabicNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.ar.ArabicStemFilterFactory`.
-    ArabicStemFilterFactory, "arabicStem",
+    ArabicStemFilterFactory,
+    "arabicStem",
     "org.apache.lucene.analysis.ar.ArabicStemFilterFactory",
-    |input| ar::ArabicStemFilter::new(input), normalize = false
+    |input| ar::ArabicStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.bg.BulgarianStemFilterFactory`.
-    BulgarianStemFilterFactory, "bulgarianStem",
+    BulgarianStemFilterFactory,
+    "bulgarianStem",
     "org.apache.lucene.analysis.bg.BulgarianStemFilterFactory",
-    |input| bg::BulgarianStemFilter::new(input), normalize = false
+    |input| bg::BulgarianStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.bn.BengaliNormalizationFilterFactory`.
-    BengaliNormalizationFilterFactory, "bengaliNormalization",
+    BengaliNormalizationFilterFactory,
+    "bengaliNormalization",
     "org.apache.lucene.analysis.bn.BengaliNormalizationFilterFactory",
-    |input| bn::BengaliNormalizationFilter::new(input), normalize = true
+    |input| bn::BengaliNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.bn.BengaliStemFilterFactory`.
-    BengaliStemFilterFactory, "bengaliStem",
+    BengaliStemFilterFactory,
+    "bengaliStem",
     "org.apache.lucene.analysis.bn.BengaliStemFilterFactory",
-    |input| bn::BengaliStemFilter::new(input), normalize = false
+    |input| bn::BengaliStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.br.BrazilianStemFilterFactory`.
-    BrazilianStemFilterFactory, "brazilianStem",
+    BrazilianStemFilterFactory,
+    "brazilianStem",
     "org.apache.lucene.analysis.br.BrazilianStemFilterFactory",
-    |input| br::BrazilianStemFilter::new(input), normalize = false
+    |input| br::BrazilianStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.cjk.CJKWidthFilterFactory`.
-    CJKWidthFilterFactory, "cjkWidth",
+    CJKWidthFilterFactory,
+    "cjkWidth",
     "org.apache.lucene.analysis.cjk.CJKWidthFilterFactory",
-    |input| crate::cjk::CJKWidthFilter::new(input), normalize = true
+    |input| crate::cjk::CJKWidthFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.ckb.SoraniNormalizationFilterFactory`.
-    SoraniNormalizationFilterFactory, "soraniNormalization",
+    SoraniNormalizationFilterFactory,
+    "soraniNormalization",
     "org.apache.lucene.analysis.ckb.SoraniNormalizationFilterFactory",
-    |input| ckb::SoraniNormalizationFilter::new(input), normalize = true
+    |input| ckb::SoraniNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.ckb.SoraniStemFilterFactory`.
-    SoraniStemFilterFactory, "soraniStem",
+    SoraniStemFilterFactory,
+    "soraniStem",
     "org.apache.lucene.analysis.ckb.SoraniStemFilterFactory",
-    |input| ckb::SoraniStemFilter::new(input), normalize = false
+    |input| ckb::SoraniStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.classic.ClassicFilterFactory`.
-    ClassicFilterFactory, "classic",
+    ClassicFilterFactory,
+    "classic",
     "org.apache.lucene.analysis.classic.ClassicFilterFactory",
-    |input| crate::classic::ClassicFilter::new(input), normalize = false
+    |input| crate::classic::ClassicFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.core.CaseFoldingFilterFactory` (Lucene
     /// 10.6, #16371).
-    CaseFoldingFilterFactory, "caseFolding",
+    CaseFoldingFilterFactory,
+    "caseFolding",
     "org.apache.lucene.analysis.core.CaseFoldingFilterFactory",
-    |input| crate::core_analysis::CaseFoldingFilter::new(input), normalize = true
+    |input| crate::core_analysis::CaseFoldingFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.core.DecimalDigitFilterFactory`.
-    DecimalDigitFilterFactory, "decimalDigit",
+    DecimalDigitFilterFactory,
+    "decimalDigit",
     "org.apache.lucene.analysis.core.DecimalDigitFilterFactory",
-    |input| crate::core_analysis::DecimalDigitFilter::new(input), normalize = true
+    |input| crate::core_analysis::DecimalDigitFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.core.FlattenGraphFilterFactory`.
-    FlattenGraphFilterFactory, "flattenGraph",
+    FlattenGraphFilterFactory,
+    "flattenGraph",
     "org.apache.lucene.analysis.core.FlattenGraphFilterFactory",
-    |input| crate::core_analysis::FlattenGraphFilter::new(input), normalize = false
+    |input| crate::core_analysis::FlattenGraphFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.core.LowerCaseFilterFactory`.
-    LowerCaseFilterFactory, "lowercase",
+    LowerCaseFilterFactory,
+    "lowercase",
     "org.apache.lucene.analysis.core.LowerCaseFilterFactory",
-    |input| crate::LowerCaseFilter::new(input), normalize = true
+    |input| crate::LowerCaseFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.core.UpperCaseFilterFactory`.
-    UpperCaseFilterFactory, "uppercase",
+    UpperCaseFilterFactory,
+    "uppercase",
     "org.apache.lucene.analysis.core.UpperCaseFilterFactory",
-    |input| crate::core_analysis::UpperCaseFilter::new(input), normalize = true
+    |input| crate::core_analysis::UpperCaseFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.cz.CzechStemFilterFactory`.
-    CzechStemFilterFactory, "czechStem",
+    CzechStemFilterFactory,
+    "czechStem",
     "org.apache.lucene.analysis.cz.CzechStemFilterFactory",
-    |input| cz::CzechStemFilter::new(input), normalize = false
+    |input| cz::CzechStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.de.GermanLightStemFilterFactory`.
-    GermanLightStemFilterFactory, "germanLightStem",
+    GermanLightStemFilterFactory,
+    "germanLightStem",
     "org.apache.lucene.analysis.de.GermanLightStemFilterFactory",
-    |input| de::GermanLightStemFilter::new(input), normalize = false
+    |input| de::GermanLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.de.GermanMinimalStemFilterFactory`.
-    GermanMinimalStemFilterFactory, "germanMinimalStem",
+    GermanMinimalStemFilterFactory,
+    "germanMinimalStem",
     "org.apache.lucene.analysis.de.GermanMinimalStemFilterFactory",
-    |input| de::GermanMinimalStemFilter::new(input), normalize = false
+    |input| de::GermanMinimalStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.de.GermanNormalizationFilterFactory`.
-    GermanNormalizationFilterFactory, "germanNormalization",
+    GermanNormalizationFilterFactory,
+    "germanNormalization",
     "org.apache.lucene.analysis.de.GermanNormalizationFilterFactory",
-    |input| de::GermanNormalizationFilter::new(input), normalize = true
+    |input| de::GermanNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.de.GermanStemFilterFactory`.
-    GermanStemFilterFactory, "germanStem",
+    GermanStemFilterFactory,
+    "germanStem",
     "org.apache.lucene.analysis.de.GermanStemFilterFactory",
-    |input| de::GermanStemFilter::new(input), normalize = false
+    |input| de::GermanStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.el.GreekLowerCaseFilterFactory`.
-    GreekLowerCaseFilterFactory, "greekLowercase",
+    GreekLowerCaseFilterFactory,
+    "greekLowercase",
     "org.apache.lucene.analysis.el.GreekLowerCaseFilterFactory",
-    |input| el::GreekLowerCaseFilter::new(input), normalize = true
+    |input| el::GreekLowerCaseFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.el.GreekStemFilterFactory`.
-    GreekStemFilterFactory, "greekStem",
+    GreekStemFilterFactory,
+    "greekStem",
     "org.apache.lucene.analysis.el.GreekStemFilterFactory",
-    |input| el::GreekStemFilter::new(input), normalize = false
+    |input| el::GreekStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.en.EnglishMinimalStemFilterFactory`.
-    EnglishMinimalStemFilterFactory, "englishMinimalStem",
+    EnglishMinimalStemFilterFactory,
+    "englishMinimalStem",
     "org.apache.lucene.analysis.en.EnglishMinimalStemFilterFactory",
-    |input| crate::en::EnglishMinimalStemFilter::new(input), normalize = false
+    |input| crate::en::EnglishMinimalStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.en.EnglishPossessiveFilterFactory`.
-    EnglishPossessiveFilterFactory, "englishPossessive",
+    EnglishPossessiveFilterFactory,
+    "englishPossessive",
     "org.apache.lucene.analysis.en.EnglishPossessiveFilterFactory",
-    |input| crate::en::EnglishPossessiveFilter::new(input), normalize = false
+    |input| crate::en::EnglishPossessiveFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.en.KStemFilterFactory`.
-    KStemFilterFactory, "kStem",
+    KStemFilterFactory,
+    "kStem",
     "org.apache.lucene.analysis.en.KStemFilterFactory",
-    |input| crate::en::KStemFilter::new(input), normalize = false
+    |input| crate::en::KStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.en.PorterStemFilterFactory`.
-    PorterStemFilterFactory, "porterStem",
+    PorterStemFilterFactory,
+    "porterStem",
     "org.apache.lucene.analysis.en.PorterStemFilterFactory",
-    |input| crate::en::PorterStemFilter::new(input), normalize = false
+    |input| crate::en::PorterStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.es.SpanishLightStemFilterFactory`.
-    SpanishLightStemFilterFactory, "spanishLightStem",
+    SpanishLightStemFilterFactory,
+    "spanishLightStem",
     "org.apache.lucene.analysis.es.SpanishLightStemFilterFactory",
-    |input| es::SpanishLightStemFilter::new(input), normalize = false
+    |input| es::SpanishLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.es.SpanishMinimalStemFilterFactory`.
-    SpanishMinimalStemFilterFactory, "spanishMinimalStem",
+    SpanishMinimalStemFilterFactory,
+    "spanishMinimalStem",
     "org.apache.lucene.analysis.es.SpanishMinimalStemFilterFactory",
-    |input| es::SpanishMinimalStemFilter::new(input), normalize = false
+    |input| es::SpanishMinimalStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.es.SpanishPluralStemFilterFactory`.
-    SpanishPluralStemFilterFactory, "spanishPluralStem",
+    SpanishPluralStemFilterFactory,
+    "spanishPluralStem",
     "org.apache.lucene.analysis.es.SpanishPluralStemFilterFactory",
-    |input| es::SpanishPluralStemFilter::new(input), normalize = false
+    |input| es::SpanishPluralStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.fa.PersianNormalizationFilterFactory`.
-    PersianNormalizationFilterFactory, "persianNormalization",
+    PersianNormalizationFilterFactory,
+    "persianNormalization",
     "org.apache.lucene.analysis.fa.PersianNormalizationFilterFactory",
-    |input| fa::PersianNormalizationFilter::new(input), normalize = true
+    |input| fa::PersianNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.fa.PersianStemFilterFactory`.
-    PersianStemFilterFactory, "persianStem",
+    PersianStemFilterFactory,
+    "persianStem",
     "org.apache.lucene.analysis.fa.PersianStemFilterFactory",
-    |input| fa::PersianStemFilter::new(input), normalize = false
+    |input| fa::PersianStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.fi.FinnishLightStemFilterFactory`.
-    FinnishLightStemFilterFactory, "finnishLightStem",
+    FinnishLightStemFilterFactory,
+    "finnishLightStem",
     "org.apache.lucene.analysis.fi.FinnishLightStemFilterFactory",
-    |input| fi::FinnishLightStemFilter::new(input), normalize = false
+    |input| fi::FinnishLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.fr.FrenchLightStemFilterFactory`.
-    FrenchLightStemFilterFactory, "frenchLightStem",
+    FrenchLightStemFilterFactory,
+    "frenchLightStem",
     "org.apache.lucene.analysis.fr.FrenchLightStemFilterFactory",
-    |input| fr::FrenchLightStemFilter::new(input), normalize = false
+    |input| fr::FrenchLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.fr.FrenchMinimalStemFilterFactory`.
-    FrenchMinimalStemFilterFactory, "frenchMinimalStem",
+    FrenchMinimalStemFilterFactory,
+    "frenchMinimalStem",
     "org.apache.lucene.analysis.fr.FrenchMinimalStemFilterFactory",
-    |input| fr::FrenchMinimalStemFilter::new(input), normalize = false
+    |input| fr::FrenchMinimalStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.ga.IrishLowerCaseFilterFactory`.
-    IrishLowerCaseFilterFactory, "irishLowercase",
+    IrishLowerCaseFilterFactory,
+    "irishLowercase",
     "org.apache.lucene.analysis.ga.IrishLowerCaseFilterFactory",
-    |input| ga::IrishLowerCaseFilter::new(input), normalize = true
+    |input| ga::IrishLowerCaseFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.gl.GalicianMinimalStemFilterFactory`.
-    GalicianMinimalStemFilterFactory, "galicianMinimalStem",
+    GalicianMinimalStemFilterFactory,
+    "galicianMinimalStem",
     "org.apache.lucene.analysis.gl.GalicianMinimalStemFilterFactory",
-    |input| gl::GalicianMinimalStemFilter::new(input), normalize = false
+    |input| gl::GalicianMinimalStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.gl.GalicianStemFilterFactory`.
-    GalicianStemFilterFactory, "galicianStem",
+    GalicianStemFilterFactory,
+    "galicianStem",
     "org.apache.lucene.analysis.gl.GalicianStemFilterFactory",
-    |input| gl::GalicianStemFilter::new(input), normalize = false
+    |input| gl::GalicianStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.hi.HindiNormalizationFilterFactory`.
-    HindiNormalizationFilterFactory, "hindiNormalization",
+    HindiNormalizationFilterFactory,
+    "hindiNormalization",
     "org.apache.lucene.analysis.hi.HindiNormalizationFilterFactory",
-    |input| hi::HindiNormalizationFilter::new(input), normalize = true
+    |input| hi::HindiNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.hi.HindiStemFilterFactory`.
-    HindiStemFilterFactory, "hindiStem",
+    HindiStemFilterFactory,
+    "hindiStem",
     "org.apache.lucene.analysis.hi.HindiStemFilterFactory",
-    |input| hi::HindiStemFilter::new(input), normalize = false
+    |input| hi::HindiStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.hu.HungarianLightStemFilterFactory`.
-    HungarianLightStemFilterFactory, "hungarianLightStem",
+    HungarianLightStemFilterFactory,
+    "hungarianLightStem",
     "org.apache.lucene.analysis.hu.HungarianLightStemFilterFactory",
-    |input| hu::HungarianLightStemFilter::new(input), normalize = false
+    |input| hu::HungarianLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.in.IndicNormalizationFilterFactory`.
-    IndicNormalizationFilterFactory, "indicNormalization",
+    IndicNormalizationFilterFactory,
+    "indicNormalization",
     "org.apache.lucene.analysis.in.IndicNormalizationFilterFactory",
-    |input| in_::IndicNormalizationFilter::new(input), normalize = true
+    |input| in_::IndicNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.it.ItalianLightStemFilterFactory`.
-    ItalianLightStemFilterFactory, "italianLightStem",
+    ItalianLightStemFilterFactory,
+    "italianLightStem",
     "org.apache.lucene.analysis.it.ItalianLightStemFilterFactory",
-    |input| it::ItalianLightStemFilter::new(input), normalize = false
+    |input| it::ItalianLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.lv.LatvianStemFilterFactory`.
-    LatvianStemFilterFactory, "latvianStem",
+    LatvianStemFilterFactory,
+    "latvianStem",
     "org.apache.lucene.analysis.lv.LatvianStemFilterFactory",
-    |input| lv::LatvianStemFilter::new(input), normalize = false
+    |input| lv::LatvianStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.miscellaneous.HyphenatedWordsFilterFactory`.
-    HyphenatedWordsFilterFactory, "hyphenatedWords",
+    HyphenatedWordsFilterFactory,
+    "hyphenatedWords",
     "org.apache.lucene.analysis.miscellaneous.HyphenatedWordsFilterFactory",
-    |input| crate::miscellaneous::HyphenatedWordsFilter::new(input), normalize = false
+    |input| crate::miscellaneous::HyphenatedWordsFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.miscellaneous.KeywordRepeatFilterFactory`.
-    KeywordRepeatFilterFactory, "keywordRepeat",
+    KeywordRepeatFilterFactory,
+    "keywordRepeat",
     "org.apache.lucene.analysis.miscellaneous.KeywordRepeatFilterFactory",
-    |input| crate::miscellaneous::KeywordRepeatFilter::new(input), normalize = false
+    |input| crate::miscellaneous::KeywordRepeatFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.miscellaneous.RemoveDuplicatesTokenFilterFactory`.
-    RemoveDuplicatesTokenFilterFactory, "removeDuplicates",
+    RemoveDuplicatesTokenFilterFactory,
+    "removeDuplicates",
     "org.apache.lucene.analysis.miscellaneous.RemoveDuplicatesTokenFilterFactory",
-    |input| crate::miscellaneous::RemoveDuplicatesTokenFilter::new(input), normalize = false
+    |input| crate::miscellaneous::RemoveDuplicatesTokenFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.miscellaneous.ScandinavianFoldingFilterFactory`.
-    ScandinavianFoldingFilterFactory, "scandinavianFolding",
+    ScandinavianFoldingFilterFactory,
+    "scandinavianFolding",
     "org.apache.lucene.analysis.miscellaneous.ScandinavianFoldingFilterFactory",
-    |input| crate::miscellaneous::ScandinavianFoldingFilter::new(input), normalize = true
+    |input| crate::miscellaneous::ScandinavianFoldingFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.miscellaneous.ScandinavianNormalizationFilterFactory`.
-    ScandinavianNormalizationFilterFactory, "scandinavianNormalization",
+    ScandinavianNormalizationFilterFactory,
+    "scandinavianNormalization",
     "org.apache.lucene.analysis.miscellaneous.ScandinavianNormalizationFilterFactory",
-    |input| crate::miscellaneous::ScandinavianNormalizationFilter::new(input), normalize = true
+    |input| crate::miscellaneous::ScandinavianNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.miscellaneous.TrimFilterFactory`.
-    TrimFilterFactory, "trim",
+    TrimFilterFactory,
+    "trim",
     "org.apache.lucene.analysis.miscellaneous.TrimFilterFactory",
-    |input| crate::miscellaneous::TrimFilter::new(input), normalize = true
+    |input| crate::miscellaneous::TrimFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.miscellaneous.FixBrokenOffsetsFilterFactory`
     /// (Java does not check for unknown arguments).
-    FixBrokenOffsetsFilterFactory, "fixBrokenOffsets",
+    FixBrokenOffsetsFilterFactory,
+    "fixBrokenOffsets",
     "org.apache.lucene.analysis.miscellaneous.FixBrokenOffsetsFilterFactory",
-    |input| crate::miscellaneous::FixBrokenOffsetsFilter::new(input), normalize = false,
+    |input| crate::miscellaneous::FixBrokenOffsetsFilter::new(input),
+    normalize = false,
     unknown = "none"
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.no.NorwegianNormalizationFilterFactory`.
-    NorwegianNormalizationFilterFactory, "norwegianNormalization",
+    NorwegianNormalizationFilterFactory,
+    "norwegianNormalization",
     "org.apache.lucene.analysis.no.NorwegianNormalizationFilterFactory",
-    |input| no::NorwegianNormalizationFilter::new(input), normalize = true
+    |input| no::NorwegianNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.payloads.TokenOffsetPayloadTokenFilterFactory`.
-    TokenOffsetPayloadTokenFilterFactory, "tokenOffsetPayload",
+    TokenOffsetPayloadTokenFilterFactory,
+    "tokenOffsetPayload",
     "org.apache.lucene.analysis.payloads.TokenOffsetPayloadTokenFilterFactory",
-    |input| crate::payloads::TokenOffsetPayloadTokenFilter::new(input), normalize = false
+    |input| crate::payloads::TokenOffsetPayloadTokenFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.payloads.TypeAsPayloadTokenFilterFactory`.
-    TypeAsPayloadTokenFilterFactory, "typeAsPayload",
+    TypeAsPayloadTokenFilterFactory,
+    "typeAsPayload",
     "org.apache.lucene.analysis.payloads.TypeAsPayloadTokenFilterFactory",
-    |input| crate::payloads::TypeAsPayloadTokenFilter::new(input), normalize = false
+    |input| crate::payloads::TypeAsPayloadTokenFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.pt.PortugueseLightStemFilterFactory`.
-    PortugueseLightStemFilterFactory, "portugueseLightStem",
+    PortugueseLightStemFilterFactory,
+    "portugueseLightStem",
     "org.apache.lucene.analysis.pt.PortugueseLightStemFilterFactory",
-    |input| pt::PortugueseLightStemFilter::new(input), normalize = false
+    |input| pt::PortugueseLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.pt.PortugueseMinimalStemFilterFactory`.
-    PortugueseMinimalStemFilterFactory, "portugueseMinimalStem",
+    PortugueseMinimalStemFilterFactory,
+    "portugueseMinimalStem",
     "org.apache.lucene.analysis.pt.PortugueseMinimalStemFilterFactory",
-    |input| pt::PortugueseMinimalStemFilter::new(input), normalize = false
+    |input| pt::PortugueseMinimalStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.pt.PortugueseStemFilterFactory`.
-    PortugueseStemFilterFactory, "portugueseStem",
+    PortugueseStemFilterFactory,
+    "portugueseStem",
     "org.apache.lucene.analysis.pt.PortugueseStemFilterFactory",
-    |input| pt::PortugueseStemFilter::new(input), normalize = false
+    |input| pt::PortugueseStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.reverse.ReverseStringFilterFactory`.
-    ReverseStringFilterFactory, "reverseString",
+    ReverseStringFilterFactory,
+    "reverseString",
     "org.apache.lucene.analysis.reverse.ReverseStringFilterFactory",
-    |input| crate::reverse::ReverseStringFilter::new(input), normalize = false
+    |input| crate::reverse::ReverseStringFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.ro.RomanianNormalizationFilterFactory`.
-    RomanianNormalizationFilterFactory, "romanianNormalization",
+    RomanianNormalizationFilterFactory,
+    "romanianNormalization",
     "org.apache.lucene.analysis.ro.RomanianNormalizationFilterFactory",
-    |input| ro::RomanianNormalizationFilter::new(input), normalize = true
+    |input| ro::RomanianNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.ru.RussianLightStemFilterFactory`.
-    RussianLightStemFilterFactory, "russianLightStem",
+    RussianLightStemFilterFactory,
+    "russianLightStem",
     "org.apache.lucene.analysis.ru.RussianLightStemFilterFactory",
-    |input| ru::RussianLightStemFilter::new(input), normalize = false
+    |input| ru::RussianLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.sv.SwedishLightStemFilterFactory`.
-    SwedishLightStemFilterFactory, "swedishLightStem",
+    SwedishLightStemFilterFactory,
+    "swedishLightStem",
     "org.apache.lucene.analysis.sv.SwedishLightStemFilterFactory",
-    |input| sv::SwedishLightStemFilter::new(input), normalize = false
+    |input| sv::SwedishLightStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.sv.SwedishMinimalStemFilterFactory`.
-    SwedishMinimalStemFilterFactory, "swedishMinimalStem",
+    SwedishMinimalStemFilterFactory,
+    "swedishMinimalStem",
     "org.apache.lucene.analysis.sv.SwedishMinimalStemFilterFactory",
-    |input| sv::SwedishMinimalStemFilter::new(input), normalize = false
+    |input| sv::SwedishMinimalStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.te.TeluguNormalizationFilterFactory`.
-    TeluguNormalizationFilterFactory, "teluguNormalization",
+    TeluguNormalizationFilterFactory,
+    "teluguNormalization",
     "org.apache.lucene.analysis.te.TeluguNormalizationFilterFactory",
-    |input| te::TeluguNormalizationFilter::new(input), normalize = true
+    |input| te::TeluguNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.te.TeluguStemFilterFactory`.
-    TeluguStemFilterFactory, "teluguStem",
+    TeluguStemFilterFactory,
+    "teluguStem",
     "org.apache.lucene.analysis.te.TeluguStemFilterFactory",
-    |input| te::TeluguStemFilter::new(input), normalize = false
+    |input| te::TeluguStemFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.th.ThaiNormalizationFilterFactory`
     /// (Lucene 10.6, #16717).
-    ThaiNormalizationFilterFactory, "thaiNormalization",
+    ThaiNormalizationFilterFactory,
+    "thaiNormalization",
     "org.apache.lucene.analysis.th.ThaiNormalizationFilterFactory",
-    |input| th::ThaiNormalizationFilter::new(input), normalize = true
+    |input| th::ThaiNormalizationFilter::new(input),
+    normalize = true
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.th.ThaiRepeatFilterFactory` (Lucene
     /// 10.6, #16720).
-    ThaiRepeatFilterFactory, "thaiRepeat",
+    ThaiRepeatFilterFactory,
+    "thaiRepeat",
     "org.apache.lucene.analysis.th.ThaiRepeatFilterFactory",
-    |input| th::ThaiRepeatFilter::new(input), normalize = false
+    |input| th::ThaiRepeatFilter::new(input),
+    normalize = false
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.tr.ApostropheFilterFactory`.
-    ApostropheFilterFactory, "apostrophe",
+    ApostropheFilterFactory,
+    "apostrophe",
     "org.apache.lucene.analysis.tr.ApostropheFilterFactory",
-    |input| tr::ApostropheFilter::new(input), normalize = false,
+    |input| tr::ApostropheFilter::new(input),
+    normalize = false,
     unknown = "Unknown parameter(s): "
 );
 simple_filter_factory!(
     /// `org.apache.lucene.analysis.tr.TurkishLowerCaseFilterFactory`.
-    TurkishLowerCaseFilterFactory, "turkishLowercase",
+    TurkishLowerCaseFilterFactory,
+    "turkishLowercase",
     "org.apache.lucene.analysis.tr.TurkishLowerCaseFilterFactory",
-    |input| tr::TurkishLowerCaseFilter::new(input), normalize = true
+    |input| tr::TurkishLowerCaseFilter::new(input),
+    normalize = true
 );
 
 /// `org.apache.lucene.analysis.id.IndonesianStemFilterFactory` (`indonesianStem`).

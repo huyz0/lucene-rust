@@ -853,7 +853,7 @@ impl Drop for File {
         let _ = self
             .pager
             .resident_bytes
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |r| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |r| {
                 Some(r.saturating_sub(bytes))
             });
     }
@@ -1413,11 +1413,11 @@ impl Pager {
             // resident over some of the zeros: it is dropped all the same.
             if file.live[index].swap(false, Ordering::AcqRel) {
                 file.live_count.fetch_sub(1, Ordering::Relaxed);
-                let _ =
-                    self.resident_bytes
-                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |r| {
-                            Some(r.saturating_sub(file.page as u64))
-                        });
+                let _ = self
+                    .resident_bytes
+                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |r| {
+                        Some(r.saturating_sub(file.page as u64))
+                    });
             }
             let start = file.base.saturating_add(index.saturating_mul(file.page));
             let len = file
@@ -1844,7 +1844,7 @@ impl Pager {
             let mut q = lock_ignoring_poison(&self.resident);
             let _ = self
                 .resident_bytes
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |r| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |r| {
                     Some(r.saturating_sub(pending))
                 });
             q.pending_bytes = q.pending_bytes.saturating_sub(pending);

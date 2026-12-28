@@ -44,8 +44,10 @@ fn read_bin(path: &str) -> (usize, usize, Vec<f32>) {
         n,
         d,
         bytes[8..]
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
             .collect(),
     )
 }
@@ -136,8 +138,10 @@ fn main() {
     }
     let groups: Vec<u32> = std::fs::read(&groups_file)
         .unwrap()
-        .chunks_exact(4)
-        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| u32::from_le_bytes(*c))
         .collect();
     assert_eq!(groups.len(), n, "one group per row");
     let distinct = groups

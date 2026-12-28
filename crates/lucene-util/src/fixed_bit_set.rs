@@ -916,6 +916,10 @@ impl FixedBitSet {
         }
         let (first, last) = (from >> 6, (to - 1) >> 6);
         let tail = u64::MAX >> (63 - ((to - 1) & 63));
+        #[expect(
+            clippy::needless_range_loop,
+            reason = "Keep the absolute index and the original range bounds."
+        )]
         for w in first..=last {
             let mut bits = self.words[w];
             if w == first {

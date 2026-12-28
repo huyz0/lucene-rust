@@ -252,7 +252,7 @@ fn the_pick_follows_the_cost_of_a_rerank() {
     assert_eq!(memory, "osq");
     // The picked codes search as any other.
     let mut found = 0;
-    for q in data.chunks_exact(128).step_by(997).take(10) {
+    for q in data.as_chunks::<128>().0.iter().step_by(997).take(10) {
         let truth = reader.exact_search(1, q, 10, None).unwrap();
         let hits = reader
             .search(1, q, &SearchParams::new(10, 16, 50), None)

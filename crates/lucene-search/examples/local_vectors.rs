@@ -121,8 +121,10 @@ fn gen_queries(path: &str, nq: usize) {
 fn load_queries(path: &str, dim: usize, nq: usize) -> Vec<f32> {
     let bytes = std::fs::read(format!("{path}/queries.f32")).expect("run gen-queries first");
     let qs: Vec<f32> = bytes
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect();
     assert!(qs.len() >= nq * dim, "fewer queries written than asked for");
     qs

@@ -11,6 +11,10 @@
 pub(crate) mod builders;
 pub(crate) mod constants;
 pub(crate) mod escape;
+#[expect(
+    clippy::needless_bool,
+    reason = "Generated JavaCC lookahead control flow."
+)]
 pub(crate) mod lookahead;
 pub(crate) mod nodes;
 pub(crate) mod parser;

@@ -58,20 +58,28 @@ macro_rules! multi_range_builder {
 
 multi_range_builder!(
     /// `IntPointMultiRangeBuilder`.
-    IntPointMultiRangeBuilder, IntPoint, i32
+    IntPointMultiRangeBuilder,
+    IntPoint,
+    i32
 );
 multi_range_builder!(
     /// `LongPointMultiRangeBuilder`.
-    LongPointMultiRangeBuilder, LongPoint, i64
+    LongPointMultiRangeBuilder,
+    LongPoint,
+    i64
 );
 multi_range_builder!(
     /// `FloatPointMultiRangeBuilder` (`upper < lower` is `false` for `NaN`,
     /// so a `NaN` bound passes the check, as in Java).
-    FloatPointMultiRangeBuilder, FloatPoint, f32
+    FloatPointMultiRangeBuilder,
+    FloatPoint,
+    f32
 );
 multi_range_builder!(
     /// `DoublePointMultiRangeBuilder`.
-    DoublePointMultiRangeBuilder, DoublePoint, f64
+    DoublePointMultiRangeBuilder,
+    DoublePoint,
+    f64
 );
 
 #[cfg(test)]

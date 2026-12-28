@@ -3830,10 +3830,8 @@ pub fn decode_ints_key(bytes: &[u8]) -> Result<Vec<i32>> {
             bytes.len()
         )));
     }
-    Ok(bytes
-        .chunks_exact(4)
-        .map(|c| i32::from_be_bytes([c[0], c[1], c[2], c[3]]))
-        .collect())
+    let (ints, _) = bytes.as_chunks::<4>();
+    Ok(ints.iter().copied().map(i32::from_be_bytes).collect())
 }
 
 /// `IntsRef`-keyed equivalent of `build_fst_typed`: each entry's key is a

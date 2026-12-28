@@ -63,7 +63,7 @@ fn same_seed_same_centroids_and_cap_changes_the_sample() {
 fn inner_product_centroids_are_unit_length() {
     let x = blobs(3, 40, 4);
     let c = cluster(&x, 4, 3, Metric::InnerProduct, 256, 1).unwrap();
-    for v in c.data.chunks_exact(4) {
+    for v in c.data.as_chunks::<4>().0 {
         let n: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
         assert!((n - 1.0).abs() < 1e-4);
     }

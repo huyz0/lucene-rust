@@ -299,7 +299,7 @@ fn variable_contexts_equal_lucenes() {
                     format!(
                         "{}:{}:{}",
                         kind(v.kind),
-                        v.text.clone().map_or("null".to_string(), |t| t),
+                        v.text.clone().unwrap_or("null".to_string()),
                         v.integer
                     )
                 })

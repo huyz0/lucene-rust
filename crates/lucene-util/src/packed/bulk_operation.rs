@@ -200,10 +200,12 @@ impl BulkOperation {
             Format::PackedSingleBlock => {
                 let vpb = self.long_value_count;
                 for (chunk, out) in blocks[..iterations * 8]
-                    .chunks_exact(8)
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
                     .zip(values[..iterations * vpb].chunks_exact_mut(vpb))
                 {
-                    let block = u64::from_be_bytes(chunk.try_into().expect("8 bytes"));
+                    let block = u64::from_be_bytes(*chunk);
                     self.decode_single(block, out);
                 }
             }

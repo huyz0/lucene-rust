@@ -500,7 +500,9 @@ fn read_field(
         "mean vector",
     )?;
     let centroid: Vec<f32> = centroid_bytes
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         .collect();
     let prepared = quantizer
@@ -995,7 +997,7 @@ impl DiskHnswReader {
                 exact.push((node, score));
                 let neighbors = &record[layout.neighbors_start()..layout.codes_start()];
                 fresh.clear();
-                for (i, nb) in neighbors.chunks_exact(4).take(degree).enumerate() {
+                for (i, nb) in neighbors.as_chunks::<4>().0.iter().take(degree).enumerate() {
                     let nb = u32::from_le_bytes([nb[0], nb[1], nb[2], nb[3]]);
                     if nb as usize >= f.count {
                         return corrupt(format!("node {node}: neighbour {nb} of {}", f.count));

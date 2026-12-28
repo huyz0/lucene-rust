@@ -95,6 +95,10 @@ const QUERY_PLANES: usize = 6;
 
 /// The number of bits set in both `a` and `b`, over their common length.
 fn and_popcount(a: &[u8], b: &[u8]) -> u32 {
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "Keep the iterator and its remainder together."
+    )]
     let (mut wa, mut wb) = (a.chunks_exact(8), b.chunks_exact(8));
     let mut count = 0u32;
     for (x, y) in (&mut wa).zip(&mut wb) {
@@ -575,7 +579,7 @@ impl Quantizer for ExRabitqQuantizer {
             if self.planes() {
                 packed.fill(0);
                 for (p, plane) in packed.chunks_exact_mut(n / 8).enumerate() {
-                    for (byte, u8s) in plane.iter_mut().zip(s.levels.chunks_exact(8)) {
+                    for (byte, u8s) in plane.iter_mut().zip(s.levels.as_chunks::<8>().0) {
                         for (b, &u) in u8s.iter().enumerate() {
                             *byte |= ((u >> p) & 1) << b;
                         }
@@ -755,7 +759,7 @@ impl QueryScorer for ExRabitqQueryScorer<'_> {
             let plane_len = self.q.dims / 8;
             self.query_planes.fill(0);
             for (j, plane) in self.query_planes.chunks_exact_mut(plane_len).enumerate() {
-                for (byte, v8) in plane.iter_mut().zip(self.values.chunks_exact(8)) {
+                for (byte, v8) in plane.iter_mut().zip(self.values.as_chunks::<8>().0) {
                     for (b, &v) in v8.iter().enumerate() {
                         *byte |= ((v >> j) & 1) << b;
                     }
@@ -964,8 +968,8 @@ impl ExRabitqQueryScorer<'_> {
                 }
             }
             let mut t = [[0f32; BLOCK]; 3];
-            for (row, bytes) in t.iter_mut().zip(terms.chunks_exact(4 * BLOCK)) {
-                for (x, b) in row.iter_mut().zip(bytes.chunks_exact(4)) {
+            for (row, bytes) in t.iter_mut().zip(terms.as_chunks::<{ 4 * BLOCK }>().0) {
+                for (x, b) in row.iter_mut().zip(bytes.as_chunks::<4>().0) {
                     *x = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
                 }
             }

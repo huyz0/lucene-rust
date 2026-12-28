@@ -703,8 +703,8 @@ fn quad_children_match_the_filtered_sub_cell_list() {
                     };
                     assert_eq!(describe(&*g), describe(&*w), "{parent} child {n}");
                     assert_eq!(
-                        got.this_cell().map(&describe),
-                        want.this_cell().map(&describe),
+                        got.this_cell().map(describe),
+                        want.this_cell().map(describe),
                         "{parent} thisCell {n}"
                     );
                     n += 1;

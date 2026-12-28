@@ -186,7 +186,9 @@ pub fn decode_into_blocks(value: &[u8], out: &mut Vec<f32>) -> Result<(usize, us
         Blocks::F16(b) => {
             out.clear();
             out.extend(
-                b.chunks_exact(2)
+                b.as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|h| f16_to_f32(u16::from_le_bytes([h[0], h[1]]))),
             );
         }
@@ -223,7 +225,7 @@ pub fn blocks_of<'v>(
         #[allow(clippy::arithmetic_side_effects)]
         for (i, token) in body.chunks_exact(width).enumerate() {
             let base = (i / LANES) * dim * LANES + i % LANES;
-            for (k, f) in token.chunks_exact(4).enumerate() {
+            for (k, f) in token.as_chunks::<4>().0.iter().enumerate() {
                 scratch[base + k * LANES] = f32::from_le_bytes([f[0], f[1], f[2], f[3]]);
             }
         }
@@ -274,7 +276,12 @@ pub fn blocks_of<'v>(
                         scales[at + 3],
                     ]);
                 }
-                for (row_src, row_dst) in src.chunks_exact(LANES).zip(dst.chunks_exact_mut(LANES)) {
+                for (row_src, row_dst) in src
+                    .as_chunks::<LANES>()
+                    .0
+                    .iter()
+                    .zip(dst.as_chunks_mut::<LANES>().0)
+                {
                     for l in 0..LANES {
                         row_dst[l] = f32::from(row_src[l] as i8) * lane_scale[l];
                     }

@@ -265,9 +265,9 @@ impl<'a> BytesTrie<'a> {
             pos += 1;
             if in_byte == unit {
                 let mut node = self.at(pos);
-                let result;
-                if node & b::VALUE_IS_FINAL != 0 {
-                    result = TrieResult::FinalValue;
+
+                let result = if node & b::VALUE_IS_FINAL != 0 {
+                    TrieResult::FinalValue
                 } else {
                     pos += 1;
                     node >>= 1;
@@ -294,12 +294,12 @@ impl<'a> BytesTrie<'a> {
                     }
                     pos = pos.wrapping_add(delta);
                     node = self.at(pos);
-                    result = if node >= b::MIN_VALUE_LEAD {
+                    if node >= b::MIN_VALUE_LEAD {
                         Self::value_result(node)
                     } else {
                         TrieResult::NoValue
-                    };
-                }
+                    }
+                };
                 self.pos = pos;
                 return result;
             }
@@ -629,9 +629,9 @@ impl<'a> CharsTrie<'a> {
             pos += 1;
             if in_unit == unit {
                 let mut node = self.at(pos);
-                let result;
-                if node & c::VALUE_IS_FINAL != 0 {
-                    result = TrieResult::FinalValue;
+
+                let result = if node & c::VALUE_IS_FINAL != 0 {
+                    TrieResult::FinalValue
                 } else {
                     pos += 1;
                     let delta;
@@ -646,12 +646,12 @@ impl<'a> CharsTrie<'a> {
                     }
                     pos = pos.wrapping_add(delta);
                     node = self.at(pos);
-                    result = if node >= c::MIN_VALUE_LEAD {
+                    if node >= c::MIN_VALUE_LEAD {
                         Self::value_result(node)
                     } else {
                         TrieResult::NoValue
-                    };
-                }
+                    }
+                };
                 self.pos = pos;
                 return result;
             }

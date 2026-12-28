@@ -160,7 +160,7 @@ struct Level {
 
 impl Level {
     fn mean(&self) -> Option<f64> {
-        (self.weight >= MIN_SAMPLES).then(|| self.recall / self.weight)
+        (self.weight >= MIN_SAMPLES).then_some(self.recall / self.weight)
     }
 
     /// The mean less [`CONFIDENCE`] standard errors: what the level is

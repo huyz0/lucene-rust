@@ -2662,11 +2662,8 @@ fn input_doc_ids_shape(
             }
             let bytes = take_bytes(input, long_len.saturating_mul(8), "bitset doc ids")?;
             words.clear();
-            words.extend(
-                bytes
-                    .chunks_exact(8)
-                    .map(|w| u64::from_le_bytes([w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]])),
-            );
+            let (chunks, _) = bytes.as_chunks::<8>();
+            words.extend(chunks.iter().copied().map(u64::from_le_bytes));
             let set: u64 = words.iter().map(|w| u64::from(w.count_ones())).sum();
             if set != count as u64 {
                 return Ok(DocIdsShape::List);
@@ -2704,11 +2701,8 @@ fn read_doc_ids_into(
         BPV_24 => read_bpv24(input, count, out),
         BPV_32 => {
             let bytes = take_bytes(input, count.saturating_mul(4), "BPV_32 doc ids")?;
-            out.extend(
-                bytes
-                    .chunks_exact(4)
-                    .map(|w| i32::from_le_bytes([w[0], w[1], w[2], w[3]])),
-            );
+            let (chunks, _) = bytes.as_chunks::<4>();
+            out.extend(chunks.iter().copied().map(i32::from_le_bytes));
             Ok(())
         }
         LEGACY_DELTA_VINT => read_legacy_delta_vint(input, count, out),
@@ -2831,9 +2825,8 @@ pub struct BitWords<'a>(&'a [u8]);
 impl BitWords<'_> {
     /// The words in order.
     pub fn iter(&self) -> impl Iterator<Item = u64> + '_ {
-        self.0
-            .chunks_exact(8)
-            .map(|w| u64::from_le_bytes([w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]]))
+        let (chunks, _) = self.0.as_chunks::<8>();
+        chunks.iter().copied().map(u64::from_le_bytes)
     }
 
     /// How many words there are.
@@ -2884,7 +2877,7 @@ fn read_scalar_bpv24(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -
         b.copy_from_slice(&c[i..i + 8]);
         u64::from_le_bytes(b)
     };
-    for c in longs.chunks_exact(24) {
+    for c in longs.as_chunks::<24>().0 {
         let (l1, l2, l3) = (long_at(c, 0), long_at(c, 8), long_at(c, 16));
         // Every value is masked (or shifted) down to at most 24 bits before
         // the narrowing cast, so none of these can change sign.
@@ -2935,16 +2928,16 @@ fn read_bpv24(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -> Resul
     // and `i + 2 * quarter` make id `num_ints + i`.
     out.resize(count, 0);
     let (high, low) = out.split_at_mut(num_ints);
-    for (slot, w) in high.iter_mut().zip(words.chunks_exact(4)) {
+    for (slot, w) in high.iter_mut().zip(words.as_chunks::<4>().0) {
         *slot = (le_u32(w) >> 8) as i32;
     }
     let (first, rest) = words.split_at(quarter.saturating_mul(4));
     let (second, third) = rest.split_at(quarter.saturating_mul(4));
     for (((slot, a), b), c) in low
         .iter_mut()
-        .zip(first.chunks_exact(4))
-        .zip(second.chunks_exact(4))
-        .zip(third.chunks_exact(4))
+        .zip(first.as_chunks::<4>().0)
+        .zip(second.as_chunks::<4>().0)
+        .zip(third.as_chunks::<4>().0)
     {
         *slot =
             ((le_u32(a) & 0xFF) | ((le_u32(b) & 0xFF) << 8) | ((le_u32(c) & 0xFF) << 16)) as i32;

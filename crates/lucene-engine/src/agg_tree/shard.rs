@@ -1143,7 +1143,7 @@ mod tests {
             assert_eq!(&out[..8], &2_u64.to_le_bytes());
             assert!(out.windows(5).any(|s| s == b"child"));
             let mut tied = scored.clone();
-            for pair in tied[8..].chunks_exact_mut(8) {
+            for pair in tied[8..].as_chunks_mut::<8>().0 {
                 pair[4..].copy_from_slice(&1_f32.to_le_bytes());
             }
             let first = run(&request, r, None, &tied).unwrap();
