@@ -10,7 +10,7 @@
 //! searcher over all three segments does (scores bit for bit, under BM25 and
 //! a non-default similarity), and the plain per-segment searcher must not.
 
-mod extended_support;
+use crate::extended_support;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};

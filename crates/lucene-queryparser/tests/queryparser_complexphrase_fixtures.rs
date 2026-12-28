@@ -23,7 +23,7 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/queryparser_complexphrase")
 }
 
-mod common;
+use crate::common;
 
 fn unesc(s: &str) -> String {
     common::decode(s, None)

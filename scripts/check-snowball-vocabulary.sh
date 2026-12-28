@@ -109,4 +109,4 @@ for entry in "${FILES[@]}"; do
     fi
 done
 echo "check-snowball-vocabulary: ${#FILES[@]} files of snowball-data ${DATA_COMMIT:0:8} match their pins"
-SNOWBALL_DATA="$work" cargo test --release -p lucene-analysis --test snowball_vocabulary -- --nocapture
+SNOWBALL_DATA="$work" cargo test --release -p lucene-analysis --test integration -- snowball_vocabulary:: --nocapture

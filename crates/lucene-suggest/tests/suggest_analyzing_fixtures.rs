@@ -3,7 +3,7 @@
 //! phrase corpus (stop words, case variants of one analyzed form, a synonym
 //! graph, non-ASCII), write Lucene's bytes, and read them back.
 
-mod support;
+use crate::support;
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs;

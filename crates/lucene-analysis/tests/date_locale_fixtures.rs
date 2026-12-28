@@ -4,7 +4,7 @@
 //! answers, in all 1,151 of the table's (`dates_jdk25.txt`, no text left out
 //! for its spaces; `scripts/check-date-locales-jdk25.sh`).
 
-mod support;
+use crate::support;
 
 use lucene_analysis::miscellaneous::{DateLocale, SimpleDateFormat};
 use support::unesc;

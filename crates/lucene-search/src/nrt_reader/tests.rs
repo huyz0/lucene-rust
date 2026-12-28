@@ -211,3 +211,22 @@ fn a_leaf_sorter_orders_the_segments_of_a_reader() {
     assert!(sorted.is_nrt());
     assert_eq!(sorted.num_docs(), reader.num_docs());
 }
+
+/// Two writers can hand out the same version for different segments: a
+/// reader of one, refreshed from the other, shows the other's documents.
+#[test]
+fn a_reader_refreshed_from_another_writer_shows_that_writer() {
+    let (tmp_a, tmp_b) = (TempDir::new("nrt-two-a"), TempDir::new("nrt-two-b"));
+    let (dir_a, dir_b) = (FsDirectory::open(&tmp_a), FsDirectory::open(&tmp_b));
+    let (a, b) = (Mutex::new(writer(&dir_a)), Mutex::new(writer(&dir_b)));
+    a.lock().unwrap().add_document(doc("a")).unwrap();
+    b.lock().unwrap().add_document(doc("b")).unwrap();
+    let reader = DirectoryReader::open_nrt(&a, true, false).unwrap();
+    let other = reader
+        .open_if_changed_nrt(&b)
+        .unwrap()
+        .expect("another writer's documents");
+    assert_eq!(other.segment_infos.version, reader.segment_infos.version);
+    assert_eq!(ids(&other), ["b"]);
+    assert!(other.open_if_changed_nrt(&b).unwrap().is_none());
+}

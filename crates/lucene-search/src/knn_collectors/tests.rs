@@ -279,3 +279,32 @@ fn multi_leaf_collector_shares_the_global_bar() {
     );
     assert_eq!(c.into_inner().size(), 2);
 }
+
+/// With no slack the bound is the k-th score itself, and no slack rounds a
+/// bound above it: a better vector must still beat it.
+#[test]
+fn an_adaptive_bound_never_rounds_above_the_kth_score() {
+    let u = 2f32.powi(-24);
+    let beam = |slack, similarity| {
+        AdaptiveBeamCollector::new(KnnCollector::new(1, u64::MAX), 1, slack, similarity).unwrap()
+    };
+    let mut c = beam(0.0, VectorSimilarityFunction::DotProduct);
+    c.collect(0, 1.5 * u);
+    assert_eq!(c.min_competitive_similarity(), 1.5 * u);
+    for similarity in [
+        VectorSimilarityFunction::DotProduct,
+        VectorSimilarityFunction::Euclidean,
+    ] {
+        for slack in [0.0, f32::MIN_POSITIVE, 1e-7] {
+            for step in 1..2000u16 {
+                let score = f32::from(step) * 1.5 * u + f32::from(step % 7) * 0.1;
+                let mut c = beam(slack, similarity);
+                c.collect(0, score);
+                assert!(
+                    c.min_competitive_similarity() <= score,
+                    "{similarity:?}: slack {slack}, score {score}"
+                );
+            }
+        }
+    }
+}

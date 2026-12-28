@@ -3,7 +3,7 @@
 //! queries), over the random tests the base ports; and `GeoTestUtil`'s
 //! generators.
 
-mod geo_point_case;
+use crate::geo_point_case;
 use geo_point_case::{keyed, quantize_lat, quantize_lon, rect, PointCase::Indexed};
 
 use lucene_index::document::{Document, LatLonDocValuesField};

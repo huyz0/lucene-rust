@@ -254,3 +254,40 @@ fn distance_bulk_visits_set_and_clear_only_the_requested_documents() {
         [62, 65]
     );
 }
+
+/// `BooleanQuery.Builder.add` counts a clause per geometry; a geometry a
+/// `CONTAINS` cannot hold still answers before the limit is reached.
+#[test]
+fn contains_refuses_more_geometries_than_clauses() {
+    use crate::document::geo::{lat_lon_point, lat_lon_shape, xy_shape};
+    use lucene_util::geo::{Point, XYPoint};
+    let points = |n: u16| -> Vec<LatLonGeometry> {
+        (0..n)
+            .map(|i| LatLonGeometry::Point(Point::new(0.0, f64::from(i) / 1024.0).unwrap()))
+            .collect()
+    };
+    let xy = |n: u16| -> Vec<XYGeometry> {
+        (0..n)
+            .map(|i| XYGeometry::Point(XYPoint::new(0.0, f32::from(i)).unwrap()))
+            .collect()
+    };
+    let contains = QueryRelation::Contains;
+    for (n, fits) in [(1024, true), (1025, false)] {
+        for got in [
+            lat_lon_point::new_geometry_query("f", contains, &points(n)),
+            lat_lon_shape::new_geometry_query("f", contains, &points(n)),
+            xy_shape::new_geometry_query("f", contains, &xy(n)),
+        ] {
+            match got {
+                Ok(_) => assert!(fits),
+                Err(e) => {
+                    assert!(!fits);
+                    assert!(e.to_string().contains("maxClauseCount is set to 1024"));
+                }
+            }
+        }
+    }
+    let mut mixed = points(1025);
+    mixed[5] = LatLonGeometry::Rectangle(Rectangle::new(0.0, 1.0, 0.0, 1.0).unwrap());
+    assert!(lat_lon_point::new_geometry_query("f", contains, &mixed).is_ok());
+}

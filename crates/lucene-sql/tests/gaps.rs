@@ -1,6 +1,6 @@
 //! Refusals, accessors and the shapes the router must leave alone.
 
-mod common;
+use crate::common;
 
 use common::*;
 use datafusion::catalog::Session;
