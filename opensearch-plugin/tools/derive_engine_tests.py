@@ -239,6 +239,26 @@ COMMIT_MODEL: dict[str, tuple[str, str]] = {
 }
 
 
+# testForceMergeWithSoftDeletesRetentionAndRecoverySource counts what its last forced merge
+# leaves, and adds a segment first so that the merge has something to do. With merge-on-flush,
+# on by default, the flush in between can merge that segment away: its merge runs inside the
+# commit, before the deletion policy moves the retention limit, so it keeps the recovery sources
+# and leaves the forced merge nothing to rewrite. InternalEngine does the same and fails its own
+# test at the same rate (4 of 600 runs with a TieredMergePolicy, 0 of 500 without
+# merge-on-flush), so the test runs without it. Seed: 38DEF074CF83962E.
+# Test name -> (code in its body, what replaces it).
+MERGE_ON_FLUSH_OFF: dict[str, tuple[str, str]] = {
+    "testForceMergeWithSoftDeletesRetentionAndRecoverySource": (
+        """            .put(IndexSettings.INDEX_SOFT_DELETES_RETENTION_OPERATIONS_SETTING.getKey(), retainedExtraOps);
+""",
+        """            .put(IndexSettings.INDEX_SOFT_DELETES_RETENTION_OPERATIONS_SETTING.getKey(), retainedExtraOps)
+            // derive_engine_tests.py, MERGE_ON_FLUSH_OFF.
+            .put(IndexSettings.INDEX_MERGE_ON_FLUSH_ENABLED.getKey(), false);
+""",
+    ),
+}
+
+
 def patch_method(text: str, name: str, old: str, new: str) -> str:
     """Replaces `old` with `new` once, inside test `name`'s body only."""
     start = text.index(f"    public void {name}(")
@@ -253,7 +273,7 @@ def derive_tests(src: str) -> str:
     p = Patcher(filesystem_stores(reach_package_private(rename(relocate(src)))))
     for name, reason in SKIPPED.items():
         p.sub(f"    public void {name}(", f'    @org.junit.Ignore("{reason}")\n    public void {name}(')
-    for name, (old, new) in COMMIT_MODEL.items():
+    for name, (old, new) in (COMMIT_MODEL | MERGE_ON_FLUSH_OFF).items():
         p.text = patch_method(p.text, name, old, new)
     return NOTICE + p.text
 
