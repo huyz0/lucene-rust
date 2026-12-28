@@ -443,3 +443,14 @@ fn a_regexp_reads_its_operators_under_the_syntax_flags_it_is_given() {
         .unwrap()
         .matches(b"abxyz", &mut Vec::new()));
 }
+
+/// A default block buffer holds no block, not the first one.
+#[test]
+fn a_default_block_holds_nothing() {
+    let (data, entry) = build(&[Some("x")], 5);
+    let index = SubstringIndex::new(&data, &entry).unwrap();
+    assert_eq!(
+        index.value(0, &mut Block::default()).unwrap(),
+        Some(&b"x"[..])
+    );
+}

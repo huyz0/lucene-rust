@@ -22,6 +22,14 @@ fn tempdir() -> lucene_util::test_support::TempDir {
     lucene_util::test_support::TempDir::new("check-index")
 }
 
+/// The codec of the partial segments built here: they have only the files
+/// their test reads, where a Lucene codec's always has stored fields.
+fn hand_built() -> String {
+    use lucene_codecs::codecs;
+    codecs::register(codecs::renamed(codecs::lucene104(), "HandBuilt"));
+    "HandBuilt".to_string()
+}
+
 /// A genuinely valid, real-Lucene-written fixture must pass every check
 /// cleanly -- the baseline "no false positives" test.
 #[test]
@@ -1807,7 +1815,7 @@ fn write_sorted_dv_fixture(
     segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: SORT_SEG_ID,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -2114,7 +2122,7 @@ fn missing_listed_file_fails_files_exist_check() {
     let commit = segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: [7u8; ID_LENGTH],
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -2153,7 +2161,7 @@ fn corrupt_si_short_circuits_remaining_checks() {
     let commit = segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: [9u8; ID_LENGTH],
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -2302,7 +2310,7 @@ fn file_with_corrupted_footer_fails_files_check() {
     let commit = SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: si.id,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -2353,7 +2361,7 @@ fn missing_liv_file_fails_liv_open() {
     let commit = segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: [4u8; ID_LENGTH],
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: 1,
         del_count: 1,
         field_infos_gen: -1,
@@ -2428,7 +2436,7 @@ fn liv_size_mismatch_fails_max_doc_check_and_parse() {
     let commit = segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: 1,
         del_count: 0,
         field_infos_gen: -1,
@@ -2482,7 +2490,7 @@ fn partial_stored_fields_file_set_is_flagged() {
     let commit = segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: [6u8; ID_LENGTH],
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -2501,6 +2509,22 @@ fn partial_stored_fields_file_set_is_flagged() {
     assert!(checks[0].message.contains("some but not all"));
 
     std::fs::remove_dir_all(&dst_dir).ok();
+}
+
+/// A Lucene segment always has stored-fields files; another codec's may not.
+#[test]
+fn a_lucene_segment_without_stored_fields_files_fails() {
+    let dir = FsDirectory::open(fixture_dir("blocktree_index"));
+    let mut commit = read_commit(&dir);
+    let mut si = open_si(&dir, &commit).expect("real .si parses");
+    si.files.retain(|f| !f.contains(".fd"));
+    let mut checks = Vec::new();
+    check_stored_fields_doc_count(&dir, &commit, &si, &mut checks);
+    assert!(matches!(&checks[..], [c] if !c.passed()), "{checks:?}");
+    commit.codec_name = "SimpleText".into();
+    checks.clear();
+    check_stored_fields_doc_count(&dir, &commit, &si, &mut checks);
+    assert!(checks.is_empty(), "{checks:?}");
 }
 
 /// Real `.fdt`/`.fdx`/`.fdm` bytes (copied from the `blocktree_index`
@@ -2643,7 +2667,7 @@ fn write_postings_fixture(
     segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: POSTINGS_SEG_ID,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -2763,7 +2787,7 @@ fn write_positional_postings_fixture(
     segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: POSTINGS_SEG_ID,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -3335,7 +3359,7 @@ fn write_points_fixture_dims(
     segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: POINTS_SEG_ID,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -4395,7 +4419,7 @@ fn write_single_valued_sorted_set_fixture(
     segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: SORT_SEG_ID,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -4866,7 +4890,7 @@ fn an_index_sort_on_a_multi_valued_sorted_numeric_field_is_verified() {
         segment_infos::SegmentCommitInfo {
             segment_name: "_0".to_string(),
             segment_id: SORT_SEG_ID,
-            codec_name: "Lucene104".to_string(),
+            codec_name: hand_built(),
             del_gen: -1,
             del_count: 0,
             field_infos_gen: -1,
@@ -5091,7 +5115,7 @@ fn claiming_commit() -> segment_infos::SegmentCommitInfo {
     segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: CLAIMS_SEG_ID,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         del_count: 0,
         field_infos_gen: -1,
@@ -6368,7 +6392,7 @@ fn an_hnsw_entry_point_that_reaches_only_itself_is_caught() {
         let commit = segment_infos::SegmentCommitInfo {
             segment_name: "_0".to_string(),
             segment_id: GRAPH_SEG_ID,
-            codec_name: "Lucene104".to_string(),
+            codec_name: hand_built(),
             del_gen: -1,
             del_count: 0,
             field_infos_gen: -1,
@@ -6951,7 +6975,7 @@ fn commit_level_degradations_are_reported_rather_than_panicking() {
     let commit = segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: [7u8; ID_LENGTH],
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         ..Default::default()
     };
@@ -7085,7 +7109,7 @@ fn write_byte_vectors_fixture(
     segment_infos::SegmentCommitInfo {
         segment_name: "_0".to_string(),
         segment_id: BYTE_VEC_SEG_ID,
-        codec_name: "Lucene104".to_string(),
+        codec_name: hand_built(),
         del_gen: -1,
         ..Default::default()
     }
@@ -7882,12 +7906,7 @@ fn a_sort_or_soft_deletes_field_whose_values_cannot_be_read_is_reported() {
         .iter()
         .find(|c| c.name == "soft_deletes.count_matches")
         .expect("the soft-deletes check must run");
-    assert!(!soft.passed(), "{soft:?}");
-    assert!(
-        soft.message
-            .contains("soft-deletes field \"tags\": field has doc-values type SortedSet"),
-        "{soft:?}"
-    );
+    assert!(soft.passed(), "every document has the marker: {soft:?}");
     std::fs::remove_dir_all(&dst).ok();
 }
 

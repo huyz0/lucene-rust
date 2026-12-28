@@ -252,7 +252,6 @@ impl DocumentQuery for BinaryRangeFieldRangeQuery {
             return Ok(());
         };
         match info.doc_values_type {
-            DocValuesType::None => return Ok(()),
             DocValuesType::Binary => {}
             other => {
                 return Err(illegal(format!(

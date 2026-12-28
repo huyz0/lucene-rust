@@ -454,7 +454,7 @@ impl<'d> TermVectorsReader<'d> {
     }
 
     /// Java's `checkIntegrity()` (`CodecUtil.checksumEntireFile`) over
-    /// `.tvd`.
+    /// `.tvx` and `.tvd`.
     ///
     /// [`open`] deliberately only calls `retrieve_checksum`, which validates
     /// the footer's *shape* and not the CRC -- the right trade for a
@@ -466,6 +466,8 @@ impl<'d> TermVectorsReader<'d> {
     /// source before it picks a merge strategy, and so must every caller
     /// here.
     pub fn check_integrity(&self) -> Result<()> {
+        let index_end = self.tvx.len().saturating_sub(codec_util::FOOTER_LENGTH);
+        codec_util::check_whole_file_footer(self.tvx, index_end)?;
         codec_util::check_whole_file_footer(self.tvd, self.max_pointer as usize)?;
         Ok(())
     }
@@ -1216,10 +1218,13 @@ impl DecodedChunk {
 
 /// The decoded chunk the last read came from, reused for every further
 /// document that falls inside it -- the term-vectors twin of
-/// [`crate::stored_fields::ChunkCursor`].
+/// [`crate::stored_fields::ChunkCursor`]. A read from another `.tvd` than the
+/// last one's decodes its own chunk.
 #[derive(Debug, Default)]
 pub struct ChunkCursor {
     chunk: Option<DecodedChunk>,
+    /// The `.tvd` bytes `chunk` came from: their address and length.
+    source: (usize, usize),
 }
 
 impl ChunkCursor {
@@ -1235,10 +1240,21 @@ impl ChunkCursor {
         reader: &TermVectorsReader<'_>,
         doc_id: i32,
     ) -> Result<Option<TermVectorsDocument>> {
-        if !self.chunk.as_ref().is_some_and(|c| c.contains(doc_id)) {
-            self.chunk = Some(reader.read_chunk(doc_id)?);
-        }
-        self.chunk.as_ref().expect("just loaded").document(doc_id)
+        self.chunk(reader, doc_id)?.document(doc_id)
+    }
+
+    fn chunk(&mut self, reader: &TermVectorsReader<'_>, doc_id: i32) -> Result<&DecodedChunk> {
+        let source = (reader.tvd.as_ptr().addr(), reader.tvd.len());
+        let held = self
+            .chunk
+            .take()
+            .filter(|c| self.source == source && c.contains(doc_id));
+        let chunk = match held {
+            Some(chunk) => chunk,
+            None => reader.read_chunk(doc_id)?,
+        };
+        self.source = source;
+        Ok(self.chunk.insert(chunk))
     }
 
     /// `doc_id`'s term vector of field `field_number` alone, as
@@ -1249,13 +1265,7 @@ impl ChunkCursor {
         doc_id: i32,
         field_number: i32,
     ) -> Result<Option<TermVectorField>> {
-        if !self.chunk.as_ref().is_some_and(|c| c.contains(doc_id)) {
-            self.chunk = Some(reader.read_chunk(doc_id)?);
-        }
-        self.chunk
-            .as_ref()
-            .expect("just loaded")
-            .field(doc_id, field_number)
+        self.chunk(reader, doc_id)?.field(doc_id, field_number)
     }
 
     /// Drops the held chunk.

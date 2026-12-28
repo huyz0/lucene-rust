@@ -230,3 +230,30 @@ fn a_reader_refreshed_from_another_writer_shows_that_writer() {
     assert_eq!(ids(&other), ["b"]);
     assert!(other.open_if_changed_nrt(&b).unwrap().is_none());
 }
+
+/// `DirectoryReader.openIfChanged(reader, commit)` on a near-real-time
+/// reader always opens the commit: the reader shows more than the commit
+/// its generation names.
+#[test]
+fn an_nrt_reader_can_go_back_to_its_commit() {
+    let tmp = TempDir::new("nrt-to-commit");
+    let dir = FsDirectory::open(&tmp);
+    let w = Mutex::new(writer(&dir));
+    w.lock().unwrap().add_document(doc("a")).unwrap();
+    w.lock().unwrap().commit().unwrap();
+    let commit = DirectoryReader::list_commits(&dir).unwrap().remove(0);
+    w.lock().unwrap().add_document(doc("b")).unwrap();
+    let nrt = DirectoryReader::open_from_writer(&w).unwrap();
+    assert_eq!(ids(&nrt), ["a", "b"]);
+    let committed = nrt
+        .open_if_changed_to_commit(&dir, &commit)
+        .unwrap()
+        .expect("the commit alone");
+    assert_eq!(ids(&committed), ["a"]);
+    assert!(!committed.is_nrt());
+    assert_eq!(ids(&nrt), ["a", "b"]);
+    assert!(committed
+        .open_if_changed_to_commit(&dir, &commit)
+        .unwrap()
+        .is_none());
+}

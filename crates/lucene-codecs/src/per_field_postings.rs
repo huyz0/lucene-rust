@@ -283,7 +283,8 @@ impl Lucene104PostingsFormat {
     /// `PerFieldPostingsFormat` routes fields to: every field is written in
     /// one group whose files have no codec suffix (`_0.tim`) and no field
     /// records the per-field attributes. Every field of a segment must get
-    /// the same direct format.
+    /// the same direct format, and only the block-tree ones can be: a reader
+    /// knows another dictionary by the name its files carry.
     pub fn direct(self) -> Self {
         Lucene104PostingsFormat {
             direct: true,
@@ -683,10 +684,19 @@ fn group_codec_suffix(format: &Lucene104PostingsFormat, suffix: u32) -> String {
 }
 
 /// A direct format is the codec's only postings format: a segment cannot
-/// mix it with another, or two groups would share the unsuffixed files.
+/// mix it with another, or two groups would share the unsuffixed files. A
+/// dictionary read by its format's name cannot do without the suffix.
 fn check_direct(
     groups: &[(Lucene104PostingsFormat, u32, Vec<usize>)],
 ) -> postings_writer::Result<()> {
+    if groups
+        .iter()
+        .any(|(f, _, _)| f.direct && matches!(f.kind, PostingsFormatKind::Dictionary(_)))
+    {
+        return Err(postings_writer::Error::Dictionary(
+            "only a block-tree postings format can be direct".to_string(),
+        ));
+    }
     if groups.len() > 1 && groups.iter().any(|(f, _, _)| f.direct) {
         return Err(postings_writer::Error::Dictionary(
             "a direct postings format must be every field's format".to_string(),

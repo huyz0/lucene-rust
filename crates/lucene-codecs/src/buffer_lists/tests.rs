@@ -316,3 +316,19 @@ fn a_failed_routing_worker_leaves_the_unassigned_tail_searchable() {
         .unwrap();
     assert_eq!(hits, [(7, 1.0)]);
 }
+
+/// A batch of zero still routes what is pending.
+#[test]
+fn an_empty_batch_size_routes_everything() {
+    let l = lists(
+        &vectors(3, 4, 2),
+        Brute {
+            centroids: unit_means(4, 2),
+            outlier: -1.0,
+            nprobe: 1,
+        },
+    );
+    assert!(l.schedule());
+    l.assign_pending(0);
+    assert_eq!(l.assigned(), 3);
+}

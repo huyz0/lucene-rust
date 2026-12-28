@@ -2304,8 +2304,8 @@ unsafe fn dot_u7_i8_neon(q: &[u8], c: &[u8]) -> i32 {
 }
 
 /// [`dot_u7_i8`] of one query against four code rows at once, sharing the
-/// query loads and the final horizontal sums. Each row uses its common
-/// prefix with `q`.
+/// query loads and the final horizontal sums, over the prefix common to `q`
+/// and all four rows.
 #[inline]
 pub fn dot_u7_i8_x4(q: &[u8], c: [&[u8]; 4]) -> [i32; 4] {
     let n = c.iter().fold(q.len(), |n, r| n.min(r.len()));

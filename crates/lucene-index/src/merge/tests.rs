@@ -10990,3 +10990,29 @@ fn ranges_merged_like_one(
     assert_eq!(none.views().count(), 0);
     ranges.len()
 }
+
+#[test]
+fn a_displaced_field_finds_a_free_number_below_the_largest() {
+    let fields0 = vec![field("a", i32::MAX), field("b", 0)];
+    let fields1 = vec![field("c", i32::MAX)];
+    let sources: Vec<&[FieldInfo]> = vec![&fields0, &fields1];
+    let (merged, maps) = reconcile_field_numbers(&sources).unwrap();
+    let numbered: Vec<(&str, i32)> = merged.iter().map(|f| (f.name.as_str(), f.number)).collect();
+    assert_eq!(numbered, [("b", 0), ("c", 1), ("a", i32::MAX)]);
+    assert_eq!(maps[1][&i32::MAX], 1);
+}
+
+#[test]
+fn sources_marking_different_fields_are_refused() {
+    let mark: [fn(FieldInfo) -> FieldInfo; 2] = [
+        |f| f.with_soft_deletes_field(true),
+        |f| f.with_parent_field(true),
+    ];
+    for marked in mark {
+        let fields0 = vec![marked(field("a", 0))];
+        let fields1 = vec![marked(field("b", 1))];
+        reconcile_field_numbers(&[&fields0, &fields0]).unwrap();
+        let refused = reconcile_field_numbers(&[&fields0, &fields1]).unwrap_err();
+        assert!(refused.to_string().contains("different"), "{refused}");
+    }
+}

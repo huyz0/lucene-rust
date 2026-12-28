@@ -502,8 +502,9 @@ fn region(data: &[u8], offset: i64, length: i64) -> Result<&[u8]> {
 }
 
 /// One decompressed block: its documents and their values.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct Block {
+    /// -1 while it holds none.
     id: i64,
     docs: Vec<i32>,
     /// Value `k` is `raw[ends[k] - len_k .. ends[k]]`; `starts[k]` is its
@@ -514,13 +515,23 @@ pub struct Block {
     raw: Vec<u8>,
 }
 
+impl Default for Block {
+    fn default() -> Self {
+        Block {
+            id: -1,
+            docs: Vec::new(),
+            starts: Vec::new(),
+            ends: Vec::new(),
+            values_start: 0,
+            raw: Vec::new(),
+        }
+    }
+}
+
 impl Block {
     /// An empty block buffer.
     pub fn new() -> Self {
-        Block {
-            id: -1,
-            ..Block::default()
-        }
+        Self::default()
     }
 
     /// The block's documents with a value, ascending.

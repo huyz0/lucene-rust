@@ -759,6 +759,11 @@ fn what_the_buffers_cannot_answer_is_refused() {
         matches!(w.enable_live_search(), Err(Error::LiveSearch(_))),
         "too late once a document is buffered"
     );
+    w.flush().unwrap();
+    assert!(
+        w.enable_live_search().is_err(),
+        "no view would find the flushed document"
+    );
     assert!(matches!(
         w.live_snapshot(&body(false, &["common"]), None),
         Err(Error::LiveSearch(_))
@@ -2418,4 +2423,242 @@ fn a_later_payload_does_not_change_a_view() {
     let newer = read(&newer);
     assert!(newer.info.store_payloads);
     assert_eq!(newer.terms[0].payload_bytes, b"xy");
+}
+
+/// A pending update that takes a mark back shows in an ID lookup as it does
+/// in a view, before and after the buffer applies it; a document added with
+/// its mark stays deleted.
+#[test]
+fn a_pending_reset_reads_the_same_everywhere() {
+    let tmp = TempDir::new("live-reset");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 1, true);
+    let [version, seq, primary] = ["_version", "_seq_no", "_primary_term"].map(|name| {
+        w.register_field(FieldInfo::new(name, 0).with_doc_values(
+            DocValuesType::Numeric,
+            DocValuesSkipIndexType::None,
+            -1,
+        ))
+        .unwrap()
+    });
+    let make = |i: i64, dead: bool| {
+        let mut d = doc(&f, i);
+        let mut values = vec![(version, 1), (seq, i), (primary, 1)];
+        if dead {
+            values.push((f.soft, 1));
+        }
+        for (field_number, value) in values {
+            d.fields.doc_values.push(StoredField {
+                field_number,
+                value: FieldValue::Long(value),
+            });
+        }
+        d
+    };
+    let reset = |i: i64| {
+        let DocValuesUpdate::Numeric { term, field, .. } = soft_delete(i) else {
+            unreachable!()
+        };
+        w.update_doc_values(
+            id(i),
+            &[DocValuesUpdate::Numeric {
+                term,
+                field,
+                value: None,
+            }],
+        )
+        .unwrap();
+    };
+    let deleted = || deleted_ids(&w.live_snapshot(&body(false, &["common"]), None).unwrap());
+    let found = |i: i64| {
+        let id = format!("d{i}");
+        w.live_id(id.as_bytes(), false, None).unwrap().is_some()
+    };
+    w.add_explicit_documents(vec![make(0, true), make(1, false)])
+        .unwrap();
+    w.update_doc_values(id(1), &[soft_delete(1)]).unwrap();
+    // This add applies the mark to the buffer.
+    w.add_explicit_documents(vec![make(2, false)]).unwrap();
+    assert_eq!(deleted(), [vec![0, 1]]);
+    assert_eq!([found(0), found(1), found(2)], [false, false, true]);
+    reset(0);
+    reset(1);
+    for _ in 0..2 {
+        assert_eq!(deleted(), [vec![0]]);
+        assert_eq!([found(0), found(1)], [false, true]);
+        w.add_explicit_documents(vec![make(3, false)]).unwrap();
+    }
+    w.commit().unwrap();
+    assert_eq!(
+        crate::segment_infos::read_latest(&dir).unwrap().segments[0].soft_del_count,
+        1
+    );
+}
+
+/// Closing a view, or a clone of it, again releases nothing more: another
+/// view of the same buffer still reads it.
+#[test]
+fn a_second_close_of_a_view_does_nothing() {
+    let tmp = TempDir::new("live-closed-twice");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 1, true);
+    w.add_explicit_documents(vec![doc(&f, 0)]).unwrap();
+    let (a, b) = (
+        w.open_live_view(None).unwrap(),
+        w.open_live_view(None).unwrap(),
+    );
+    w.commit().unwrap();
+    w.release_live(w.with_writer(|iw| iw.segment_infos().version))
+        .unwrap();
+    w.close_live_view(&a);
+    w.close_live_view(&a);
+    w.close_live_view(&a.clone());
+    assert_eq!(
+        deleted_ids(&w.live_view_snapshot(&b, &body(false, &["common"])).unwrap()),
+        [Vec::<i32>::new()]
+    );
+    w.close_live_view(&b);
+    assert!(w.live_flushes().retained.is_empty());
+}
+
+/// Once a flush gives its charge back, the columns a view keeps for chunks
+/// are live search's to report.
+#[test]
+fn published_chunk_columns_are_counted() {
+    let tmp = TempDir::new("live-chunk-bytes");
+    let dir = FsDirectory::open(tmp.path());
+    let w = columns_writer(&dir);
+    let view = w.open_live_view(None).unwrap();
+    flush(&w);
+    let columns = || {
+        w.live_flushes()
+            .retained
+            .values()
+            .map(|f| f.columns.chunk_ram_bytes())
+            .sum::<usize>()
+    };
+    let (bytes, kept) = (w.live_bytes(), columns());
+    w.close_live_view(&view);
+    let freed = kept - columns();
+    assert!(freed > 0);
+    assert_eq!(bytes - w.live_bytes(), freed);
+}
+
+/// A range past the buffer's end is refused before anything is sized by it.
+#[test]
+fn a_chunk_past_the_buffer_is_refused_unread() {
+    let tmp = TempDir::new("live-chunk-range");
+    let dir = FsDirectory::open(tmp.path());
+    let w = columns_writer(&dir);
+    let id = w.live_slot_buffers()[0].id;
+    let chunk = |range| w.live_buffer_segment(id, range, HashMap::new(), &[], false, &dir, "_c");
+    for range in [0..i32::MAX, 400..401, 5..5] {
+        let e = chunk(range).unwrap_err().to_string();
+        assert!(e.contains("of a buffer of 400"), "{e}");
+    }
+    chunk(0..400).unwrap();
+}
+
+/// The writer handed back holds no files for live search: a segment it
+/// merges away is deleted with the commit that had it.
+#[test]
+fn the_writer_handed_back_keeps_no_files_for_views() {
+    let tmp = TempDir::new("live-into-writer");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 1, true);
+    for i in 0..2 {
+        w.add_explicit_documents(vec![doc(&f, i)]).unwrap();
+        w.commit().unwrap();
+    }
+    let mut w = w.into_writer().unwrap();
+    let names: Vec<String> = w
+        .segment_infos()
+        .segments
+        .iter()
+        .map(|s| format!("{}.", s.segment_name))
+        .collect();
+    assert_eq!(names.len(), 2);
+    w.force_merge(1).unwrap();
+    w.commit().unwrap();
+    let left: Vec<String> = std::fs::read_dir(tmp.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|f| names.iter().any(|n| f.starts_with(n.as_str())))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// What the hot tier acknowledged keeps its room under the document limit: a
+/// plain add cannot take it, and applying what is held is never refused.
+#[test]
+fn held_documents_keep_their_room_under_the_limit() {
+    let tmp = TempDir::new("hot-tier-limit");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f, ids) = history_writer(&dir, true, Some(3));
+    w.enable_hot_tier(crate::hot_tier::HotTierConfig::with_budget(1 << 20));
+    for seq in 0..3 {
+        w.soft_update_explicit_documents(
+            id(1),
+            vec![history_doc(&f, &ids, 1, seq)],
+            &[soft_delete(1)],
+        )
+        .unwrap();
+    }
+    assert_eq!(w.hot_tier_stats().unwrap().held_rows, 1);
+    assert!(matches!(
+        w.add_explicit_documents(vec![history_doc(&f, &ids, 2, 9)]),
+        Err(crate::index_writer::Error::TooManyDocs(3))
+    ));
+    w.commit().unwrap();
+    assert_eq!(w.hot_tier_stats().unwrap().held_rows, 0);
+}
+
+/// Live search switched on while an add waits for its slot: the document the
+/// add buffers next is kept as live search reads it.
+#[test]
+fn an_add_waiting_for_its_slot_sees_live_search_switched_on() {
+    let tmp = TempDir::new("live-switched-on");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 1, false);
+    let slot = super::write_slot(&w.slots[0]);
+    std::thread::scope(|s| {
+        let add = s.spawn(|| w.add_explicit_documents(vec![doc(&f, 0)]).unwrap());
+        // Long enough for the add to reach the slot; it passes either way.
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        // What `enable_live_search` does with every slot held.
+        w.live_flushes().keep_history(0);
+        w.live.store(true, Ordering::Release);
+        drop(slot);
+        add.join().unwrap();
+    });
+    let snap = w.live_snapshot(&body(false, &["common"]), None).unwrap();
+    assert_eq!(snap.buffers[0].max_doc, 1);
+    let view = w.open_live_view(None).unwrap();
+    assert_eq!(w.live_document(&view, 0, 0).unwrap().len(), 2);
+    w.close_live_view(&view);
+}
+
+/// A no-op needs every copied field from one document of the dropped
+/// update: a document with some of them is not it.
+#[test]
+fn a_no_op_copies_from_a_document_with_every_field() {
+    let tmp = TempDir::new("hot-tier-history-partial");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f, ids) = history_writer(&dir, true, None);
+    let whole = history_doc(&f, &ids, 5, 77);
+    let mut partial = whole.clone();
+    partial
+        .fields
+        .doc_values
+        .retain(|v| v.field_number != ids[0]);
+    let held = |docs| crate::hot_tier::HeldOp::new(None, id(5), docs, None, vec![soft_delete(5)]);
+    let stub = w
+        .history_stub(&history(), &held(vec![whole, partial.clone()]))
+        .unwrap();
+    assert!(stub
+        .fields
+        .doc_values
+        .iter()
+        .any(|v| v.field_number == ids[0]));
+    assert!(w.history_stub(&history(), &held(vec![partial])).is_none());
 }

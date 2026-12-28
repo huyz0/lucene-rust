@@ -19,8 +19,8 @@ use std::borrow::Cow;
 use lucene_analysis::Analyzer;
 
 use super::{
-    illegal, DocValuesType, FieldTokens, FieldType, IndexableField, Number, Result, Store,
-    StoredValue,
+    illegal, DocValuesType, FieldTokens, FieldType, IndexableField, InvertableType, Number, Result,
+    Store, StoredValue,
 };
 
 /// `NumericUtils.intToSortableBytes`.
@@ -420,6 +420,20 @@ impl IndexableField for BinaryPoint {
     }
     fn binary_value(&self) -> Option<Cow<'_, [u8]>> {
         Some(Cow::Borrowed(&self.0.packed))
+    }
+    fn stored_value(&self) -> Option<StoredValue> {
+        self.0
+            .field_type
+            .stored()
+            .then(|| StoredValue::Binary(self.0.packed.clone()))
+    }
+    fn invertable_type(&self) -> InvertableType {
+        // `Field.tokenStream`'s `BinaryTokenStream`: the value is the token.
+        if self.0.field_type.tokenized() {
+            InvertableType::TokenStream
+        } else {
+            InvertableType::Binary
+        }
     }
     fn token_stream(&self, _analyzer: &Analyzer) -> Result<Option<FieldTokens>> {
         Ok(None)
