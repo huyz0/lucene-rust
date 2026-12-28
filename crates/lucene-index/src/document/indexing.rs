@@ -924,13 +924,17 @@ impl IndexWriter<'_> {
         docs: &[Document],
         delete: Option<Term>,
     ) -> Result<SeqNo> {
-        self.add_fields_documents_registering(docs, delete, Vec::new())
+        self.enable_explicit_documents()?;
+        self.buffer_inverted_block(docs, Vec::new(), |w, explicit, vectors| {
+            w.add_explicit_documents_with_vectors(delete, explicit, vectors)
+        })
     }
 
-    /// [`Self::add_fields_documents_with_vectors`], with `registered` field
-    /// numbers put in the segment's `FieldInfos` even when no document
-    /// carries a value for them (a column batch's empty columns).
-    pub(crate) fn add_fields_documents_registering(
+    /// `DocumentsWriterPerThread.updateBatch`: `docs` as independent
+    /// documents of one add, not a block, with `registered` field numbers put
+    /// in the segment's `FieldInfos` even when no document carries a value
+    /// for them (a column batch's empty columns).
+    pub(crate) fn add_batch_documents(
         &mut self,
         docs: &[Document],
         delete: Option<Term>,
@@ -938,7 +942,7 @@ impl IndexWriter<'_> {
     ) -> Result<SeqNo> {
         self.enable_explicit_documents()?;
         self.buffer_inverted_block(docs, registered, |w, explicit, vectors| {
-            w.add_explicit_documents_with_vectors(delete, explicit, vectors)
+            w.add_independent_documents_with_vectors(delete, explicit, vectors)
         })
     }
 

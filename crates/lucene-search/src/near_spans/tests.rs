@@ -265,3 +265,13 @@ fn three_ordered_clauses_advance_independently() {
         vec![(0, 5), (6, 10)]
     );
 }
+
+/// Sub-spans that start and end together stay in the order the heap holds
+/// them, not their clauses': `PriorityQueue` sifts the last clause down past
+/// its left child, so the second clause advances first and `(2, 3)` of the
+/// first is met twice.
+#[test]
+fn equal_sub_spans_keep_the_heaps_order() {
+    let clauses: [&[(i32, i32)]; 3] = [&[(2, 3)], &[(2, 3), (3, 4)], &[(1, 2), (6, 7)]];
+    assert_eq!(unordered_extents(&clauses, 2), vec![(1, 3), (2, 7), (2, 7)]);
+}

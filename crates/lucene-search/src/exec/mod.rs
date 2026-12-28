@@ -492,6 +492,91 @@ impl Scorer for Below<'_> {
     }
 }
 
+/// A scorer that ends once its searcher's timeout says so, asked at the
+/// start of windows of documents that grow as `TimeLimitingBulkScorer`'s do.
+/// Its documents come one at a time: no run or membership shortcut passes a
+/// window without the question.
+pub(crate) struct TimeLimited<'a> {
+    inner: BoxScorer<'a>,
+    limit: crate::reader::exitable::TimeLimit<'a>,
+    window_end: i32,
+    interval: i32,
+    done: bool,
+}
+
+impl<'a> TimeLimited<'a> {
+    pub(crate) fn new(inner: BoxScorer<'a>, limit: crate::reader::exitable::TimeLimit<'a>) -> Self {
+        Self {
+            inner,
+            limit,
+            window_end: 0,
+            interval: bulk::TIME_LIMIT_INTERVAL,
+            done: false,
+        }
+    }
+
+    /// Whether the documents from `target` on may be visited.
+    fn open(&mut self, target: i32) -> bool {
+        if !self.done && target >= self.window_end {
+            self.done = self.limit.expired();
+            self.window_end = target.saturating_add(self.interval);
+            self.interval = self.interval.saturating_add(self.interval >> 1);
+        }
+        !self.done
+    }
+}
+
+impl Scorer for TimeLimited<'_> {
+    fn doc_id(&self) -> i32 {
+        if self.done {
+            NO_MORE_DOCS
+        } else {
+            self.inner.doc_id()
+        }
+    }
+    fn next_doc(&mut self) -> Result<i32> {
+        if self.open(self.inner.doc_id().saturating_add(1)) {
+            self.inner.next_doc()
+        } else {
+            Ok(NO_MORE_DOCS)
+        }
+    }
+    fn advance(&mut self, target: i32) -> Result<i32> {
+        if self.open(target) {
+            self.inner.advance(target)
+        } else {
+            Ok(NO_MORE_DOCS)
+        }
+    }
+    fn cost(&self) -> i64 {
+        self.inner.cost()
+    }
+    fn two_phase(&self) -> bool {
+        self.inner.two_phase()
+    }
+    fn matches(&mut self) -> Result<bool> {
+        self.inner.matches()
+    }
+    fn match_cost(&self) -> f32 {
+        self.inner.match_cost()
+    }
+    fn score(&mut self) -> Result<f32> {
+        self.inner.score()
+    }
+    fn advance_shallow(&mut self, target: i32) -> Result<i32> {
+        self.inner.advance_shallow(target)
+    }
+    fn max_score(&mut self, up_to: i32) -> Result<f32> {
+        self.inner.max_score(up_to)
+    }
+    fn max_score_unbounded(&self) -> bool {
+        self.inner.max_score_unbounded()
+    }
+    fn set_min_competitive_score(&mut self, min: f32) -> Result<()> {
+        self.inner.set_min_competitive_score(min)
+    }
+}
+
 /// `TwoPhaseIterator.asDocIdSetIterator(...).advance(target)`.
 pub(crate) fn exact_advance(s: &mut dyn Scorer, target: i32) -> Result<i32> {
     let doc = s.advance(target)?;

@@ -1007,6 +1007,14 @@ impl ValueSource for FromDoubleValuesSource {
     fn queries(&self) -> Vec<&Clause> {
         self.inner.queries()
     }
+    /// `in.getSortField(reverse)`.
+    fn native_sort_field(&self, reverse: bool) -> Option<crate::top_field::SortField> {
+        Some(crate::values_source::double_sort_field(
+            Arc::clone(&self.inner),
+            reverse,
+            0.0,
+        ))
+    }
 }
 
 /// `ValueSource.fromDoubleValuesSource(in)`: the wrapped value source when

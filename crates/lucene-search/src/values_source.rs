@@ -150,6 +150,8 @@ pub struct ValuesContext<'c> {
     /// leaf `0`, and its postings and statistics, which a query-backed
     /// source scores through as `weight.scorer(ctx)` does.
     leaf: Option<crate::exec::LeafContext<'c>>,
+    /// The terms of a context of one reader, when its caller opened them.
+    terms: Option<crate::top_field::LeafTerms<'c>>,
 }
 
 impl<'c> ValuesContext<'c> {
@@ -159,6 +161,7 @@ impl<'c> ValuesContext<'c> {
             reader: None,
             vectors: &[],
             leaf: None,
+            terms: None,
         }
     }
 
@@ -170,6 +173,7 @@ impl<'c> ValuesContext<'c> {
             reader: Some(reader),
             vectors: &[],
             leaf: None,
+            terms: None,
         }
     }
 
@@ -180,7 +184,37 @@ impl<'c> ValuesContext<'c> {
             reader: ctx.reader,
             vectors: &[],
             leaf: Some(ctx),
+            terms: None,
         }
+    }
+
+    /// The segment a sort's comparator reads.
+    pub fn for_sort(leaf: crate::top_field::LeafCtx<'c>) -> Self {
+        Self {
+            terms: leaf.terms,
+            ..Self::for_reader(leaf.reader)
+        }
+    }
+
+    /// Leaf `leaf`'s terms.
+    ///
+    /// # Errors
+    /// [`Error::IllegalState`] when the context has none for `leaf`.
+    pub(crate) fn terms(&self, leaf: usize) -> Result<crate::top_field::LeafTerms<'c>> {
+        if let Some(lc) = self.leaf {
+            return Ok(crate::top_field::LeafTerms {
+                fields: lc.fields,
+                doc_in: lc.doc_in,
+            });
+        }
+        if let Some(terms) = self.terms {
+            return Ok(terms);
+        }
+        self.searcher()?
+            .segments()
+            .get(leaf)
+            .map(crate::top_field::LeafTerms::of)
+            .ok_or_else(|| Error::IllegalArgument(format!("leaf {leaf} is not a segment")))
     }
 
     /// The running search's segment, for a context of one.
@@ -1937,7 +1971,7 @@ impl crate::top_field::FieldComparator for ValuesSortComparator {
         &self,
         ctx: crate::top_field::LeafCtx<'a>,
     ) -> Result<Box<dyn crate::top_field::LeafFieldComparator + 'a>> {
-        let vctx = ValuesContext::for_reader(ctx.reader);
+        let vctx = ValuesContext::for_sort(ctx);
         let score = std::rc::Rc::new(std::cell::Cell::new(0f32));
         let scores = || -> Option<BoxDoubleValues<'a>> {
             Some(Box::new(ScoreCell(std::rc::Rc::clone(&score))))

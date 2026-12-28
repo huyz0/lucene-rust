@@ -152,7 +152,8 @@ fn ordered_pair_matches_lazy_spans() {
                 .unwrap()
                 .unwrap();
             let pair =
-                super::super::span::node_pair(&ctx, &compact_pair(&q).unwrap(), 2.0).unwrap();
+                super::super::span::span(&ctx, &compact_pair(&q).unwrap(), 2.0, Mode::Complete)
+                    .unwrap();
             let expected = collect(lazy);
             if slop == 20 {
                 assert!(!expected.is_empty());

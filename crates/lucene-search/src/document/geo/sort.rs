@@ -955,6 +955,18 @@ impl FieldComparator for Comparator {
         }
     }
 
+    /// `LatLonPointDistanceComparator.value(slot)`: metres. The geo3d
+    /// comparators keep the arc they compare the top value with, which
+    /// Java's multiply by the planet's radius on the way out only.
+    fn hit_value(&self, value: i64) -> i64 {
+        match &self.source {
+            Source::LatLon(_) => double_to_sortable_long(haversin2(
+                lucene_util::numeric_utils::sortable_long_to_double(value),
+            )),
+            _ => value,
+        }
+    }
+
     /// `LatLonPointDistanceComparator.compareTop`: the top value is a
     /// distance in metres (the sort values a hit reports), compared with the
     /// document's `haversin2` of its key.

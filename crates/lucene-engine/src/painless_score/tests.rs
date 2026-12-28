@@ -175,6 +175,7 @@ fn expression_scores_use_the_scorer_only_in_the_score_context() {
         .leaf(LeafCtx {
             reader: segment,
             doc_base: 0,
+            terms: None,
         })
         .unwrap();
     let v = key.value(0, 3.5).unwrap();
@@ -731,6 +732,7 @@ fn a_failed_sort_window_replays_the_requested_document_alone() {
         .leaf(LeafCtx {
             reader: segment,
             doc_base: 0,
+            terms: None,
         })
         .unwrap();
     // Document 7 lacks a price, so a speculative window containing it

@@ -627,17 +627,22 @@ fn slot(g: i32) -> usize {
     usize::try_from(i64::from(g).saturating_add(1)).unwrap_or(0)
 }
 
-/// Every group's documents, by a counting sort of `ids` (each `-1` or
-/// more): the starts, indexed by id plus one, and the documents.
+/// Every group's documents, by a counting sort of `ids` (documents of
+/// [`MULTI`] left out): the starts, indexed by id plus one, and the documents.
 fn group_members(ids: &[i32]) -> (Vec<u32>, Vec<i32>) {
-    let slots = ids
-        .iter()
-        .map(|&g| slot(g))
+    let grouped = || {
+        ids.iter()
+            .enumerate()
+            .filter(|&(_, &g)| g != MULTI)
+            .map(|(doc, &g)| (doc, slot(g)))
+    };
+    let slots = grouped()
+        .map(|(_, at)| at)
         .max()
         .map_or(0, |m| m.saturating_add(1));
     let mut counts = vec![0u32; slots];
-    for &g in ids {
-        counts[slot(g)] = counts[slot(g)].saturating_add(1);
+    for (_, at) in grouped() {
+        counts[at] = counts[at].saturating_add(1);
     }
     let mut starts = Vec::with_capacity(slots.saturating_add(1));
     let mut sum = 0u32;
@@ -647,9 +652,9 @@ fn group_members(ids: &[i32]) -> (Vec<u32>, Vec<i32>) {
         starts.push(sum);
     }
     let mut next = starts.clone();
-    let mut members = vec![0i32; ids.len()];
-    for (doc, &g) in ids.iter().enumerate().filter(|&(_, &g)| g != MULTI) {
-        let at = &mut next[slot(g)];
+    let mut members = vec![0i32; sum as usize];
+    for (doc, slot) in grouped() {
+        let at = &mut next[slot];
         members[*at as usize] = i32::try_from(doc).unwrap_or(i32::MAX);
         *at = at.saturating_add(1);
     }
@@ -989,7 +994,7 @@ fn collapse_segments(
             max_doc: seg.max_doc,
             cache: seg.cache,
             reader: seg.reader,
-            similarity: None,
+            similarity: seg.similarity,
         };
         let Some(mut bulk) = leaf_bulk(&ctx, run.query, mode, false)? else {
             continue;

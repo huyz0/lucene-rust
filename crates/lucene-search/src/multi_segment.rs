@@ -2042,6 +2042,7 @@ pub(crate) fn maxscore_counting_with_statistics(
     top_n: usize,
     total_hits_threshold: u64,
     source: &dyn crate::index_searcher::StatisticsSource,
+    limit: Option<crate::reader::exitable::TimeLimit<'_>>,
 ) -> Result<(Vec<ScoreDoc>, TotalHits)> {
     let rewritten = rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
@@ -2061,6 +2062,18 @@ pub(crate) fn maxscore_counting_with_statistics(
             return Ok(());
         };
         let seg_norms = norms.get(i).copied().flatten();
+        if let Some(limit) = limit {
+            return crate::search_boolean_query_scored_segment_time_limited(
+                seg,
+                query,
+                seg_norms,
+                &global,
+                None,
+                local,
+                || limit.expired(),
+            )
+            .map(|_| ());
+        }
         crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
     })
 }
