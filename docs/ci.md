@@ -177,8 +177,11 @@ statistics for hits and misses. Test executables and final linking still
 run locally on the runner. Fuzz builds keep their separate nightly cache.
 
 The OpenSearch plugin enables Gradle's build cache. Look for `FROM-CACHE`
-on compilation tasks. The x64 plugin job can save Gradle state for reruns
-of the same PR, since normal main pushes skip the heavy plugin suite.
+on compilation tasks. On main, `plugin-java-cache` runs
+`compileJava` on a cache miss without building Rust. The plugin jobs restore
+that cache across PRs. Gradle checks the sources, compiler and classpath
+before reuse. Rust changes alone leave Java compilation inputs unchanged.
+The plugin ZIP still takes the current native library as an input.
 Native-backed unit tests always run, as do the engine and YAML tests.
 
 ## The test runner: nextest
