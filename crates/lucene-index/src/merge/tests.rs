@@ -10991,6 +10991,43 @@ fn ranges_merged_like_one(
     ranges.len()
 }
 
+/// The documents are ordered by the sort keys before a remap rewrites the
+/// values, so a remap of a key would leave a segment out of its own order.
+#[test]
+fn a_remap_of_a_sort_key_is_refused() {
+    let tmp = tempdir();
+    let dir = FsDirectory::open(&tmp);
+    let sort = IndexSortField::long("rank", false, None);
+    let merge = |remapped: &str| {
+        let options = MergeOptions {
+            sorted_numeric_remap: Some(std::sync::Arc::new(SortedNumericRemap {
+                fields: vec![remapped.to_string()],
+                map: vec![1, 0],
+            })),
+            ..MergeOptions::default()
+        };
+        merge_segments(
+            &dir,
+            &[],
+            Some(&[MergeSortKeySpec {
+                sort: &sort,
+                per_source_keys: &[],
+            }]),
+            &options,
+            "_merged_remap",
+            [9u8; ID_LENGTH],
+            "Lucene104",
+            version(),
+        )
+    };
+    let err = merge("rank").unwrap_err();
+    assert!(
+        matches!(&err, Error::InvalidRemap(m) if m.contains("\"rank\"")),
+        "{err:?}"
+    );
+    assert!(!matches!(merge("other"), Err(Error::InvalidRemap(_))));
+}
+
 #[test]
 fn a_displaced_field_finds_a_free_number_below_the_largest() {
     let fields0 = vec![field("a", i32::MAX), field("b", 0)];

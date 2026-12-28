@@ -38,11 +38,13 @@ env:
   # A CI build is never rebuilt incrementally: the incremental state costs
   # build time and disk, and nothing reuses it.
   CARGO_INCREMENTAL: '0'
-  # Line tables keep a test failure's backtrace readable at a fraction of full
-  # debug info's size and link time. The coverage step turns debug info off
-  # altogether (see there).
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
-  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  # No debug info in CI builds: debug sections were three quarters of every
+  # test executable. A cold workspace test build took 8m10 and 5.9 GB of
+  # target instead of 9-10.5 min and 17 GB with line tables (docs/ci.md). A
+  # failing assertion still names its file and line; only a backtrace's
+  # frames lose theirs.
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
   NEXTEST_PROFILE: ci
   # The plugin jobs build liblucene_ffi with the release profile, not the
   # whole-program-LTO `dist` profile a shipped zip uses: same code and float
@@ -341,6 +343,15 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    # Test temp directories (TempDir, std::env::temp_dir) on tmpfs: every
+    # commit's fsync is then free. On a 4-core box this cut the summed test
+    # time 8-10% (one engine-writer test 9.8 s -> 2.0 s); the suite's temp
+    # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
+    env:
+      TMPDIR: /dev/shm
+      # The heaviest seeded stress loops run a slice on a pull request and
+      # their full size on main and in a manual run (docs/ci.md#stress-tests).
+      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -482,6 +493,15 @@ jobs:
     if: needs.changes.outputs.rust == 'true' && contains(needs.changes.outputs.arches, 'arm64')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 75
+    # Test temp directories (TempDir, std::env::temp_dir) on tmpfs: every
+    # commit's fsync is then free. On a 4-core box this cut the summed test
+    # time 8-10% (one engine-writer test 9.8 s -> 2.0 s); the suite's temp
+    # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
+    env:
+      TMPDIR: /dev/shm
+      # The heaviest seeded stress loops run a slice on a pull request and
+      # their full size on main and in a manual run (docs/ci.md#stress-tests).
+      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
       - name: Free runner disk space (in the background)
@@ -555,6 +575,15 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.arches) }}
+    # Test temp directories (TempDir, std::env::temp_dir) on tmpfs: every
+    # commit's fsync is then free. On a 4-core box this cut the summed test
+    # time 8-10% (one engine-writer test 9.8 s -> 2.0 s); the suite's temp
+    # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
+    env:
+      TMPDIR: /dev/shm
+      # The heaviest seeded stress loops run a slice on a pull request and
+      # their full size on main and in a manual run (docs/ci.md#stress-tests).
+      TESTS_STRESS: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2

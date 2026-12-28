@@ -1023,7 +1023,7 @@ impl IndexWriter<'_> {
     pub fn add_batch(&mut self, batch: &dyn ColumnBatch) -> crate::index_writer::Result<SeqNo> {
         let docs = batch_documents(batch)?;
         let registered = self.register_batch(batch)?;
-        self.add_fields_documents_registering(&docs, None, registered)
+        self.add_batch_documents(&docs, None, registered)
     }
 
     /// The batch's fields, numbered in column order: the numbers of every
@@ -1047,7 +1047,7 @@ impl IndexWriter<'_> {
     ) -> crate::index_writer::Result<SeqNo> {
         let docs = batch_documents(batch)?;
         let registered = self.register_batch(batch)?;
-        self.add_fields_documents_registering(&docs, Some(term), registered)
+        self.add_batch_documents(&docs, Some(term), registered)
     }
 }
 

@@ -971,14 +971,15 @@ fn bridges_sorts_and_scorer_edges() {
     assert!(searcher
         .search_sorted(readers, &all, 5, &sort, None)
         .is_ok());
-    assert!(searcher
+    let unrewritten = searcher
         .search_sorted(readers, &all, 5, &csort, None)
-        .is_err());
+        .unwrap();
     let rewritten = crate::top_field::rewrite_sort(&csort, &vctx).unwrap();
     let hits = searcher
         .search_sorted(readers, &all, 5, &rewritten, None)
         .unwrap();
     assert_eq!(hits.hits.len(), 5);
+    assert_eq!(unrewritten.hits, hits.hits, "the searcher rewrites a sort");
 
     // The scorers' remaining paths, over the function queries' reader-wide
     // preparation.

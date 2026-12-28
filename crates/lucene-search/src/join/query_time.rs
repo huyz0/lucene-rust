@@ -1816,13 +1816,13 @@ impl<'a> SegmentCollector<'a> for GlobalOrdinalsWithScoreCollector<'a> {
 #[derive(Clone)]
 pub struct GlobalOrdinalsQuery {
     pub(crate) found_ords: Arc<FixedBitSet>,
-    pub join_field: String,
+    pub(crate) join_field: String,
     pub(crate) ordinal_map: Option<Arc<OrdinalMap>>,
     /// Each segment's position in the searcher the map was built over
     /// (`context.ord`), by segment core.
     pub(crate) leaves: Arc<LeafOrds>,
-    pub to_query: Box<Clause>,
-    pub from_query: Arc<Clause>,
+    pub(crate) to_query: Box<Clause>,
+    pub(crate) from_query: Arc<Clause>,
 }
 
 impl fmt::Debug for GlobalOrdinalsQuery {
@@ -1859,17 +1859,20 @@ impl PartialEq for GlobalOrdinalsQuery {
 /// ordinal's combined score times the boost (`1` for `None`). Without
 /// scores and bounds it runs as the [`GlobalOrdinalsQuery`] of the same
 /// ordinals.
+///
+/// What the from side collected depends on every field here, so none can be
+/// changed from outside once it is resolved.
 #[derive(Clone)]
 pub struct GlobalOrdinalsWithScoreQuery {
     pub(crate) collected: Arc<CollectedOrdinals>,
-    pub score_mode: ScoreMode,
-    pub join_field: String,
+    pub(crate) score_mode: ScoreMode,
+    pub(crate) join_field: String,
     pub(crate) ordinal_map: Option<Arc<OrdinalMap>>,
     pub(crate) leaves: Arc<LeafOrds>,
-    pub to_query: Box<Clause>,
-    pub from_query: Arc<Clause>,
-    pub min: i32,
-    pub max: i32,
+    pub(crate) to_query: Box<Clause>,
+    pub(crate) from_query: Arc<Clause>,
+    pub(crate) min: i32,
+    pub(crate) max: i32,
 }
 
 impl GlobalOrdinalsWithScoreQuery {

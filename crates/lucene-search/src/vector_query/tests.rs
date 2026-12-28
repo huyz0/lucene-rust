@@ -48,6 +48,7 @@ fn identity_accept_ords_is_live_and_filter_bit_for_bit() {
     }
 }
 
+use super::diversify::{diversified_exact_search, DiversifyingCollector, WorstFirst};
 use super::*;
 
 #[test]
@@ -905,6 +906,39 @@ fn filtered_graphs_defer_to_exact_search_when_passing_docs_lack_vectors() {
             assert!(search(&input, &resolved, &impatient).is_none());
         }
     }
+}
+
+/// `perLeafTopKCalculation` divides by the whole reader's `maxDoc`, the
+/// leaves without the field included.
+#[test]
+fn a_leafs_share_of_k_is_taken_of_the_whole_index() {
+    use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+    let reader = sparse_graph_reader(KnnVectorsFormat::hnsw_disk(0, 16, 100).unwrap());
+    let segment = &reader.segment_readers()[0];
+    let number = segment.field_infos().field_by_name("v").unwrap().number;
+    let leaves = [KnnSegment {
+        vectors: VectorsInput {
+            flat: segment.flat_vectors_reader_for(number).unwrap().unwrap(),
+            field_infos: segment.field_infos(),
+            max_doc: segment.max_doc,
+            filter: None,
+            live_docs: None,
+            hnsw: None,
+        },
+        doc_base: 0,
+    }];
+    let query = KnnFloatVectorQuery::new("v", vec![0.5; 16], 100).unwrap();
+    let share = |index_max_doc| {
+        let extras = LeafExtras {
+            index_max_doc,
+            ..LeafExtras::default()
+        };
+        plan_leaves(&leaves, &query, extras).unwrap().1[0].per_leaf_top_k
+    };
+    let docs = i64::from(segment.max_doc);
+    assert_eq!(share(Some(docs * 10)), per_leaf_top_k(100, 0.1));
+    assert_eq!(share(None), per_leaf_top_k(100, 1.0));
+    assert!(share(Some(docs * 10)) < share(None));
 }
 
 /// `VectorUtil.checkFinite`: a target that is not finite is refused where

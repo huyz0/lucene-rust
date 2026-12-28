@@ -967,7 +967,8 @@ fn run(seed: u64) {
 
 #[test]
 fn random_histories_answer_as_the_model() {
-    for seed in 1..=40 {
+    // 40 seeds on main and in manual runs, 10 on a pull request.
+    for seed in 1..=lucene_util::test_support::stress(10, 40) as u64 {
         println!("seed {seed}");
         run(seed);
     }
@@ -2264,7 +2265,10 @@ fn run_nodes(seed: u64, built: bool) {
 
 #[test]
 fn nodes_that_take_over_each_others_segments_answer_as_the_model() {
-    let seeds = std::env::var("MVCC_SEEDS").map_or(40, |s| s.parse().unwrap());
+    let seeds = std::env::var("MVCC_SEEDS")
+        .map_or(lucene_util::test_support::stress(10, 40) as u64, |s| {
+            s.parse().unwrap()
+        });
     for seed in 0..seeds {
         run_nodes(seed, false);
     }
@@ -2272,7 +2276,10 @@ fn nodes_that_take_over_each_others_segments_answer_as_the_model() {
 
 #[test]
 fn an_index_built_from_rows_while_commits_go_on_answers_as_the_model() {
-    let seeds = std::env::var("MVCC_SEEDS").map_or(40, |s| s.parse().unwrap());
+    let seeds = std::env::var("MVCC_SEEDS")
+        .map_or(lucene_util::test_support::stress(10, 40) as u64, |s| {
+            s.parse().unwrap()
+        });
     for seed in 0..seeds {
         println!("seed {seed}");
         run_nodes(seed, true);

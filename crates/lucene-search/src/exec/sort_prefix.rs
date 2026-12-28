@@ -18,20 +18,21 @@
 //! a segment at its first non-competitive hit ([`pinned_sort_keys`]).
 //!
 //! A key is a keyword (a `STRING` or single-valued `SortedSetSortField`
-//! sort), pinned by a term, or a `LONG` sort, pinned by a one-dimensional
-//! long points range (`long` and `date` fields) or a doc-values range. The
-//! first key's term run is proved from the term's postings alone
-//! ([`super::build::sorted_term_run`]); the runs of the keys after it are
-//! found in the doc values and checked against the clause at both ends.
+//! sort), pinned by a term, or a `LONG` sort, pinned by a doc-values range
+//! (an `IndexOrDocValuesQuery`'s, as OpenSearch ranges over `long` and
+//! `date` fields are). A points range alone is read from the points: nothing
+//! says the field's doc values hold the same. The first key's term run is
+//! proved from the term's postings alone ([`super::build::sorted_term_run`]);
+//! the runs of the keys after it are found in the doc values and checked
+//! against the clause at both ends.
 //!
 //! Like Lucene's `IndexSortSortedNumericDocValuesRangeQuery`, which
 //! OpenSearch puts in front of a sorted field's range, this answers a
 //! clause from the sort key's doc values, so it relies on the field's
-//! terms or points holding the same values as its doc values -- as a
-//! keyword, `long` or `date` field indexes them. The folded clauses are not
-//! looked up in the query cache: the run costs two binary searches a key.
-//! This is no Lucene class; Lucene matches only a range on the first key
-//! this way.
+//! terms holding the same values as its doc values -- as a keyword field
+//! indexes them. The folded clauses are not looked up in the query cache:
+//! the run costs two binary searches a key. This is no Lucene class; Lucene
+//! matches only a range on the first key this way.
 
 use lucene_codecs::doc_values::{self, NumericEntry, SortedNumericEntry, SortedSetKind};
 use lucene_codecs::postings::PostingsFlags;
@@ -83,19 +84,9 @@ fn is_keyword_key(sort: &IndexSortField) -> bool {
 
 /// The bound `clause` sets on `sort`'s key, when it sets one this module
 /// can match as a run.
-fn bound<'q>(
-    reader: &SegmentReader,
-    clause: &'q Clause,
-    sort: &IndexSortField,
-) -> Option<Bound<'q>> {
+fn bound<'q>(clause: &'q Clause, sort: &IndexSortField) -> Option<Bound<'q>> {
     match clause {
         Clause::Term(t) if t.field == sort.field && is_keyword_key(sort) => Some(Bound::Term(t)),
-        Clause::PointsRange(p) if p.field == sort.field && is_long_key(sort) => {
-            // A range over a long's points: one dimension of eight bytes.
-            let fi = reader.field_infos().field_by_name(&p.field)?;
-            (fi.point_dimension_count == 1 && fi.point_num_bytes == 8)
-                .then_some(Bound::Longs(p.min, p.max))
-        }
         Clause::Extended(e) => match e.as_ref() {
             ExtendedQuery::NumericDocValuesRange(r)
                 if r.field == sort.field && is_long_key(sort) =>
@@ -105,7 +96,7 @@ fn bound<'q>(
             ExtendedQuery::IndexSortRange(r) if r.field == sort.field && is_long_key(sort) => {
                 Some(Bound::Longs(r.lower, r.upper))
             }
-            ExtendedQuery::IndexOrDocValues(q) => bound(reader, &q.dv_query, sort),
+            ExtendedQuery::IndexOrDocValues(q) => bound(&q.dv_query, sort),
             _ => None,
         },
         _ => None,
@@ -346,7 +337,7 @@ pub(crate) fn sort_prefix_run<'r>(
             .iter()
             .enumerate()
             .filter(|(i, _)| !used.contains(i))
-            .find_map(|(i, c)| bound(reader, c, key).map(|b| (i, b)))
+            .find_map(|(i, c)| bound(c, key).map(|b| (i, b)))
         else {
             break;
         };

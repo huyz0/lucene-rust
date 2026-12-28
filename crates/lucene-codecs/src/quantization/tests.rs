@@ -166,3 +166,31 @@ fn normalization_leaves_zero_and_unit_centroids_alone() {
         .unwrap();
     assert_eq!(res.centroids, vec![vec![0.6, 0.8]]);
 }
+
+/// Forgy's `IntHashSet` iterates ordinal 0 last whatever its seed, and a
+/// vector as near two centroids joins the first: with the generator's first
+/// draws 0 and 118, the 198 ties go to vector 118.
+#[test]
+fn forgy_takes_the_first_vector_last() {
+    let vectors: Vec<Vec<f32>> = (0..200)
+        .map(|i| {
+            vec![match i {
+                0 => 0.0,
+                118 => 2.0,
+                _ => 1.0,
+            }]
+        })
+        .collect();
+    let options = ClusterOptions {
+        seed: 25_214_903_917,
+        restarts: 1,
+        iters: 1,
+        ..opts(KmeansInitializationMethod::Forgy)
+    };
+    let result = cluster_with(&InMemoryFloatVectors::new(&vectors, 1), 2, &options)
+        .unwrap()
+        .unwrap();
+    let assigned = result.vector_centroids.unwrap();
+    assert_eq!(assigned[118], assigned[1], "{:?}", result.centroids);
+    assert_ne!(assigned[0], assigned[1]);
+}

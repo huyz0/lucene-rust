@@ -18,6 +18,7 @@ lucene-search = { path = "../lucene-search" }
 
 [dev-dependencies]
 lucene-store = { path = "../lucene-store", features = ["test-util"] }
+lucene-util = { path = "../lucene-util", features = ["test-support"] }
 criterion.workspace = true
 
 [[bench]]

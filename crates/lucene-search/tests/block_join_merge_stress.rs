@@ -219,7 +219,8 @@ macro_rules! seeded {
         $(
             #[test]
             fn $name() {
-                run($seed, $sorted, 700);
+                // 700 operations on main and in manual runs, 200 on a pull request.
+                run($seed, $sorted, lucene_util::test_support::stress(200, 700));
             }
         )*
     };

@@ -2694,7 +2694,7 @@ impl<C: ScoringCollector + ?Sized> ScoringCollector for AsDyn<'_, C> {
 }
 
 /// `TimeLimitingBulkScorer.INTERVAL`: the first window's width in documents.
-const TIME_LIMIT_INTERVAL: i32 = 100;
+pub(super) const TIME_LIMIT_INTERVAL: i32 = 100;
 
 /// `TimeLimitingBulkScorer.score`: [`score_segment`] a window of documents
 /// at a time, the window growing by half each step, the deadline checked

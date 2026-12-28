@@ -263,8 +263,13 @@ fn t(field: &str, value: &str) -> Clause {
     Clause::Term(TermQuery::new(field, value.as_bytes()))
 }
 
-fn points(field: &str, min: i64, max: i64) -> Clause {
-    Clause::PointsRange(PointsRangeQuery::new(field, min, max))
+/// A range as OpenSearch builds it over a `long` field with doc values.
+fn range(field: &str, min: i64, max: i64) -> Clause {
+    IndexOrDocValuesQuery::new(
+        Clause::PointsRange(PointsRangeQuery::new(field, min, max)),
+        NumericDocValuesRangeQuery::new(field, min, max),
+    )
+    .into()
 }
 
 /// Each hit's document number and score, by document number.
@@ -312,19 +317,19 @@ fn queries() -> Vec<BooleanQuery> {
         filters.push(vec![t("tenant", tenant)]);
         for s in ["s0", "s1", "s2", "s7"] {
             filters.push(vec![t("sub", s), t("tenant", tenant)]);
-            filters.push(vec![t("tenant", tenant), t("sub", s), points("ts", 0, 200)]);
-            filters.push(vec![t("tenant", tenant), t("sub", s), points("ts", 90, 90)]);
+            filters.push(vec![t("tenant", tenant), t("sub", s), range("ts", 0, 200)]);
+            filters.push(vec![t("tenant", tenant), t("sub", s), range("ts", 90, 90)]);
             filters.push(vec![
                 t("tenant", tenant),
                 t("sub", s),
-                points("ts", 300, 100),
+                range("ts", 300, 100),
             ]);
         }
-        filters.push(vec![t("tenant", tenant), points("ts", -50, 150)]);
-        filters.push(vec![t("tenant", tenant), points("ts", 0, 0)]);
+        filters.push(vec![t("tenant", tenant), range("ts", -50, 150)]);
+        filters.push(vec![t("tenant", tenant), range("ts", 0, 0)]);
         filters.push(vec![
             t("tenant", tenant),
-            points("ts", -100, 100),
+            range("ts", -100, 100),
             t("sub", "s1"),
         ]);
         filters.push(vec![
@@ -333,13 +338,13 @@ fn queries() -> Vec<BooleanQuery> {
         ]);
         filters.push(vec![
             t("tenant", tenant),
-            IndexSortSortedNumericDocValuesRangeQuery::new("ts", 20, 260, points("ts", 20, 260))
+            IndexSortSortedNumericDocValuesRangeQuery::new("ts", 20, 260, range("ts", 20, 260))
                 .into(),
         ]);
         filters.push(vec![
             t("tenant", tenant),
             IndexOrDocValuesQuery::new(
-                points("ts", 40, 300),
+                PointsRangeQuery::new("ts", 40, 300),
                 NumericDocValuesRangeQuery::new("ts", 40, 300),
             )
             .into(),
@@ -349,8 +354,8 @@ fn queries() -> Vec<BooleanQuery> {
             NumericDocValuesRangeQuery::new("ts_multi", 0, 1200).into(),
         ]);
     }
-    filters.push(vec![points("ts", 0, 200)]);
-    filters.push(vec![points("ts", 0, 200), t("sub", "s1")]);
+    filters.push(vec![range("ts", 0, 200)]);
+    filters.push(vec![range("ts", 0, 200), t("sub", "s1")]);
     let mut out = Vec::new();
     for f in filters {
         out.push(BooleanQuery {
@@ -573,12 +578,8 @@ fn pinned_sort_keys_follow_the_point_clauses() {
         filter: vec![t("body", "b1")],
         ..BooleanQuery::default()
     };
-    let ranged = q(vec![t("tenant", "t1"), points("ts", 0, 100)]);
-    let point = q(vec![
-        t("tenant", "t1"),
-        t("sub", "s0"),
-        points("ts", 90, 90),
-    ]);
+    let ranged = q(vec![t("tenant", "t1"), range("ts", 0, 100)]);
+    let point = q(vec![t("tenant", "t1"), t("sub", "s0"), range("ts", 90, 90)]);
     // A document with two tenants: no key order inside the tenant's run in
     // its segment.
     let flat = pinned(Shape::Flat, &tenant);
@@ -686,7 +687,7 @@ fn missing_should_keeps_the_sort_run_without_opening_points() {
     }
     let norms = vec![None; segments.len()];
     let q = BooleanQuery {
-        filter: vec![points("ts", 0, 200)],
+        filter: vec![range("ts", 0, 200)],
         minimum_should_match: 1,
         ..BooleanQuery::new().with_should([TermQuery::new("body", "absent")])
     };

@@ -178,7 +178,9 @@ fn run(seed: u64, hot: bool) -> (i64, i64) {
     let (w, f) = open(&dir, hot);
     let mut rng = Rng(seed | 1);
     let mut live = [false; 6];
-    for seq in 0..600i64 {
+    // 600 operations on main and in manual runs, 200 on a pull request.
+    let ops = lucene_util::test_support::stress(200, 600) as i64;
+    for seq in 0..ops {
         let i = rng.next(6) as u32;
         match rng.next(20) {
             0 => {

@@ -12,20 +12,17 @@
 //! docs as `in.get(newToOld(i))`, vectors re-ordered by new doc.
 //!
 //! [`sort_doc_map`] is `Sorter.sort(reader)` over this layer's doc values,
-//! for every sort kind whose key is one number per document (`NUMERIC`,
-//! `SORTED_NUMERIC`, `SORTED`, `SORTED_SET`); a `BinarySortField` is refused
-//! with [`Error::Unsupported`]. It returns `None` for a reader already in
-//! order, and [`SortingCodecReader::wrap`] then only relabels the reader's
-//! sort, as Java does.
-//!
-//! # What differs from Java
+//! for every sort kind. It returns `None` for a reader already in order, and
+//! [`SortingCodecReader::wrap`] then only relabels the reader's sort, as Java
+//! does.
 //!
 //! The view materializes each field's doc values, and each term's postings,
-//! when they are asked for -- which is what Java's sorting wrappers do too
-//! (they buffer a field in new-doc order on first use); the difference is
-//! only that nothing is cached between two requests for the same field.
+//! when they are asked for, and keeps the last doc-values field and the last
+//! norms field it laid out (`cachedDVs`, `cachedNorms`): asking for the same
+//! one again shares it.
 
-use std::sync::Arc;
+use std::any::Any;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use lucene_codecs::field_infos::FieldInfos;
 use lucene_index::index_sorter::rank_terms;
@@ -37,6 +34,7 @@ use lucene_util::fixed_bit_set::FixedBitSet;
 use crate::multi_terms::drain_into;
 use crate::{Error, Result};
 
+use super::doc_values::{get_binary, get_numeric, get_sorted, get_sorted_numeric, get_sorted_set};
 use super::{
     BinaryDocValues, ByteVectorValues, CacheHelper, CodecReader, DocIdSetIterator,
     DocValuesIterator, FloatVectorValues, ImpactsEnum, IndexReader, IntersectVisitor, LeafReader,
@@ -96,65 +94,60 @@ impl DocMap {
     }
 }
 
-/// One document's key for one sort field, `None` when it has no value.
+/// One document's key for one sort field, `None` when it has no value. Read
+/// as Java's sorters read it (`DocValues.getSortedNumeric` and its siblings):
+/// a single-valued column stands in for a multi-valued one, and an existing
+/// field without the doc values asked for is an error.
 fn sort_keys(reader: &dyn LeafReader, sort: &IndexSortField) -> Result<Vec<Option<i64>>> {
     let n = reader.max_doc().max(0) as usize;
+    let field = &sort.field;
     let pairs: Vec<(i32, Option<i64>)> = match &sort.kind {
-        IndexSortKind::Numeric(_) => match reader.numeric_doc_values(&sort.field)? {
-            Some(mut v) => collect(&mut *v, |v| Ok(Some(v.long_value())))?,
-            None => Vec::new(),
-        },
+        IndexSortKind::Numeric(_) => collect(&mut *get_numeric(reader, field)?, |v| {
+            Ok(Some(v.long_value()))
+        })?,
         IndexSortKind::SortedNumeric { selector, .. } => {
-            match reader.sorted_numeric_doc_values(&sort.field)? {
-                Some(mut v) => collect(&mut *v, |v| {
-                    let values = (0..v.doc_value_count())
-                        .map(|_| v.next_value())
-                        .collect::<Result<Vec<_>>>()?;
-                    Ok(match selector {
-                        SortedNumericSelector::Min => values.first().copied(),
-                        SortedNumericSelector::Max => values.last().copied(),
-                    })
-                })?,
-                None => Vec::new(),
-            }
+            collect(&mut *get_sorted_numeric(reader, field)?, |v| {
+                let values = (0..v.doc_value_count())
+                    .map(|_| v.next_value())
+                    .collect::<Result<Vec<_>>>()?;
+                Ok(match selector {
+                    SortedNumericSelector::Min => values.first().copied(),
+                    SortedNumericSelector::Max => values.last().copied(),
+                })
+            })?
         }
-        IndexSortKind::String(_) => match reader.sorted_doc_values(&sort.field)? {
-            Some(mut v) => collect(&mut *v, |v| Ok(Some(i64::from(v.ord_value()))))?,
-            None => Vec::new(),
-        },
+        IndexSortKind::String(_) => collect(&mut *get_sorted(reader, field)?, |v| {
+            Ok(Some(i64::from(v.ord_value())))
+        })?,
         IndexSortKind::SortedSet { selector, .. } => {
-            match reader.sorted_set_doc_values(&sort.field)? {
-                Some(mut v) => collect(&mut *v, |v| {
-                    let ords = (0..v.doc_value_count())
-                        .map(|_| v.next_ord())
-                        .collect::<Result<Vec<_>>>()?;
-                    let count = ords.len();
-                    Ok(match selector {
-                        SortedSetSelector::Min => ords.first(),
-                        SortedSetSelector::Max => ords.last(),
-                        SortedSetSelector::MiddleMin => ords.get(count.saturating_sub(1) / 2),
-                        SortedSetSelector::MiddleMax => ords.get(count / 2),
-                    }
-                    .copied())
-                })?,
-                None => Vec::new(),
-            }
+            collect(&mut *get_sorted_set(reader, field)?, |v| {
+                let ords = (0..v.doc_value_count())
+                    .map(|_| v.next_ord())
+                    .collect::<Result<Vec<_>>>()?;
+                let count = ords.len();
+                Ok(match selector {
+                    SortedSetSelector::Min => ords.first(),
+                    SortedSetSelector::Max => ords.last(),
+                    SortedSetSelector::MiddleMin => ords.get(count.saturating_sub(1) / 2),
+                    SortedSetSelector::MiddleMax => ords.get(count / 2),
+                }
+                .copied())
+            })?
         }
         // Bytes compare by rank among the segment's distinct values, the key
         // the writer sorts a binary-sorted segment by (`index_sorter`).
-        IndexSortKind::Binary(_) => match reader.binary_doc_values(&sort.field)? {
-            Some(mut v) => {
-                let values = collect(&mut *v, |v| Ok(v.binary_value().to_vec()))?;
-                let mut bytes = vec![None; n];
-                for (d, b) in values {
-                    if let Some(slot) = usize::try_from(d).ok().and_then(|d| bytes.get_mut(d)) {
-                        *slot = Some(b);
-                    }
+        IndexSortKind::Binary(_) => {
+            let values = collect(&mut *get_binary(reader, field)?, |v| {
+                Ok(v.binary_value().to_vec())
+            })?;
+            let mut bytes = vec![None; n];
+            for (d, b) in values {
+                if let Some(slot) = usize::try_from(d).ok().and_then(|d| bytes.get_mut(d)) {
+                    *slot = Some(b);
                 }
-                return Ok(rank_terms(&[bytes]).pop().unwrap_or_default());
             }
-            None => Vec::new(),
-        },
+            return Ok(rank_terms(&[bytes]).pop().unwrap_or_default());
+        }
     };
     let mut keys = vec![None; n];
     for (d, k) in pairs {
@@ -165,23 +158,61 @@ fn sort_keys(reader: &dyn LeafReader, sort: &IndexSortField) -> Result<Vec<Optio
     Ok(keys)
 }
 
+/// `Sorter.sort`'s `comparatorWrapper`: for a reader of document blocks, the
+/// document whose keys each document sorts by -- the block's parent, the next
+/// document carrying the parent field.
+fn block_parents(reader: &dyn LeafReader) -> Result<Option<Vec<usize>>> {
+    let meta = reader.metadata();
+    if !meta.has_blocks {
+        return Ok(None);
+    }
+    let Some(field) = reader.field_infos().parent_field() else {
+        return match meta.created_version_major {
+            Some(major) if major >= 10 => Err(Error::IllegalState(format!(
+                "parent field is not set but the index has blocks. indexCreatedVersionMajor: \
+                 {major}"
+            ))),
+            _ => Ok(None),
+        };
+    };
+    let n = reader.max_doc().max(0) as usize;
+    let mut parents: Vec<usize> = (0..n).collect();
+    let mut from = 0;
+    for (doc, ()) in collect(&mut *get_numeric(reader, field)?, |_| Ok(()))? {
+        let parent = doc.max(0) as usize;
+        if let Some(block) = parents.get_mut(from..=parent) {
+            block.fill(parent);
+        }
+        from = parent.saturating_add(1);
+    }
+    Ok(Some(parents))
+}
+
 /// `Sorter.sort(reader)`: the documents of `reader` ordered by `sort`, ties
-/// by doc id; `None` when they already are in that order.
+/// by doc id; `None` when they already are in that order. A document of a
+/// block sorts by its parent's keys, so blocks move whole.
 ///
 /// # Errors
-/// Doc-values read errors.
+/// Doc-values read errors, [`Error::IllegalState`] for a sort field without
+/// the doc values it sorts by or an index of blocks without a parent field.
 pub fn sort_doc_map(reader: &dyn LeafReader, sort: &[IndexSortField]) -> Result<Option<DocMap>> {
     let mut columns = Vec::with_capacity(sort.len());
     for field in sort {
         columns.push((SortKeyComparator::new(field), sort_keys(reader, field)?));
     }
+    let parents = block_parents(reader)?;
+    let key_doc = |doc: i32| {
+        let doc = doc as usize;
+        parents.as_ref().map_or(doc, |p| p[doc])
+    };
     let n = reader.max_doc().max(0) as usize;
     let mut order: Vec<i32> = (0..n as i32).collect();
     order.sort_by(|&a, &b| {
+        let (ka, kb) = (key_doc(a), key_doc(b));
         columns
             .iter()
             .fold(std::cmp::Ordering::Equal, |acc, (cmp, keys)| {
-                acc.then_with(|| cmp.compare(keys[a as usize], keys[b as usize]))
+                acc.then_with(|| cmp.compare(keys[ka], keys[kb]))
             })
             .then(a.cmp(&b))
     });
@@ -198,6 +229,39 @@ pub struct SortingCodecReader {
     map: Option<DocMap>,
     sort: Vec<IndexSortField>,
     live_docs: Option<FixedBitSet>,
+    last_values: LastColumn,
+    last_norms: LastColumn,
+}
+
+/// The last column a view laid out by new doc id, and its field.
+#[derive(Default)]
+struct LastColumn(Mutex<Option<(String, Arc<dyn Any + Send + Sync>)>>);
+
+/// A column by new doc id.
+type ByNewDoc<V> = Arc<Vec<Option<V>>>;
+
+impl LastColumn {
+    /// `getOrCreateDV(field, supplier)`: `field`'s column, laid out by
+    /// `build` unless it is the last one.
+    fn get<V: Send + Sync + 'static>(
+        &self,
+        field: &str,
+        build: impl FnOnce() -> Result<Vec<Option<V>>>,
+    ) -> Result<ByNewDoc<V>> {
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((name, column)) = &*last {
+            if name == field {
+                if let Ok(column) = Arc::clone(column).downcast() {
+                    return Ok(column);
+                }
+            }
+        }
+        // The one it replaces is freed before the new one is laid out.
+        *last = None;
+        let column = Arc::new(build()?);
+        *last = Some((field.to_string(), Arc::clone(&column) as _));
+        Ok(column)
+    }
 }
 
 impl SortingCodecReader {
@@ -246,6 +310,8 @@ impl SortingCodecReader {
             map: doc_map,
             sort,
             live_docs,
+            last_values: LastColumn::default(),
+            last_norms: LastColumn::default(),
         })
     }
 
@@ -325,8 +391,10 @@ impl LeafReader for SortingCodecReader {
         if self.map.is_none() {
             return Ok(Some(v));
         }
-        let pairs = collect(&mut *v, |v| Ok(v.long_value()))?;
-        Ok(Some(Box::new(ArrayDv::new(self.by_new_doc(pairs)))))
+        let column = self.last_values.get(field, || {
+            Ok(self.by_new_doc(collect(&mut *v, |v| Ok(v.long_value()))?))
+        })?;
+        Ok(Some(Box::new(ArrayDv::new(column))))
     }
     fn binary_doc_values(&self, field: &str) -> Result<Option<Box<dyn BinaryDocValues + '_>>> {
         let Some(mut v) = self.in_.binary_doc_values(field)? else {
@@ -335,8 +403,10 @@ impl LeafReader for SortingCodecReader {
         if self.map.is_none() {
             return Ok(Some(v));
         }
-        let pairs = collect(&mut *v, |v| Ok(v.binary_value().to_vec()))?;
-        Ok(Some(Box::new(ArrayDv::new(self.by_new_doc(pairs)))))
+        let column = self.last_values.get(field, || {
+            Ok(self.by_new_doc(collect(&mut *v, |v| Ok(v.binary_value().to_vec()))?))
+        })?;
+        Ok(Some(Box::new(ArrayDv::new(column))))
     }
     fn sorted_doc_values(&self, field: &str) -> Result<Option<Box<dyn SortedDocValues + '_>>> {
         let Some(mut v) = self.in_.sorted_doc_values(field)? else {
@@ -345,9 +415,11 @@ impl LeafReader for SortingCodecReader {
         if self.map.is_none() {
             return Ok(Some(v));
         }
-        let pairs = collect(&mut *v, |v| Ok(v.ord_value()))?;
+        let column = self.last_values.get(field, || {
+            Ok(self.by_new_doc(collect(&mut *v, |v| Ok(v.ord_value()))?))
+        })?;
         Ok(Some(Box::new(SortingSorted {
-            dv: ArrayDv::new(self.by_new_doc(pairs)),
+            dv: ArrayDv::new(column),
             lookup: v,
         })))
     }
@@ -361,10 +433,12 @@ impl LeafReader for SortingCodecReader {
         if self.map.is_none() {
             return Ok(Some(v));
         }
-        let pairs = collect(&mut *v, |v| {
-            (0..v.doc_value_count()).map(|_| v.next_value()).collect()
+        let column = self.last_values.get(field, || {
+            Ok(self.by_new_doc(collect(&mut *v, |v| {
+                (0..v.doc_value_count()).map(|_| v.next_value()).collect()
+            })?))
         })?;
-        Ok(Some(Box::new(ArrayDv::new(self.by_new_doc(pairs)))))
+        Ok(Some(Box::new(ArrayDv::new(column))))
     }
     fn sorted_set_doc_values(
         &self,
@@ -376,11 +450,13 @@ impl LeafReader for SortingCodecReader {
         if self.map.is_none() {
             return Ok(Some(v));
         }
-        let pairs = collect(&mut *v, |v| {
-            (0..v.doc_value_count()).map(|_| v.next_ord()).collect()
+        let column = self.last_values.get(field, || {
+            Ok(self.by_new_doc(collect(&mut *v, |v| {
+                (0..v.doc_value_count()).map(|_| v.next_ord()).collect()
+            })?))
         })?;
         Ok(Some(Box::new(SortingSortedSet {
-            dv: ArrayDv::new(self.by_new_doc(pairs)),
+            dv: ArrayDv::new(column),
             lookup: v,
         })))
     }
@@ -391,8 +467,10 @@ impl LeafReader for SortingCodecReader {
         if self.map.is_none() {
             return Ok(Some(v));
         }
-        let pairs = collect(&mut *v, |v| Ok(v.long_value()))?;
-        Ok(Some(Box::new(ArrayDv::new(self.by_new_doc(pairs)))))
+        let column = self.last_norms.get(field, || {
+            Ok(self.by_new_doc(collect(&mut *v, |v| Ok(v.long_value()))?))
+        })?;
+        Ok(Some(Box::new(ArrayDv::new(column))))
     }
     fn point_values(&self, field: &str) -> Result<Option<Box<dyn PointValues + '_>>> {
         let Some(v) = self.in_.point_values(field)? else {
@@ -451,6 +529,26 @@ impl LeafReader for SortingCodecReader {
     }
     fn check_integrity(&self) -> Result<()> {
         self.in_.check_integrity()
+    }
+    /// A view that moves no document searches the reader it views.
+    fn search_nearest_vectors_with_limit(
+        &self,
+        field: &str,
+        target: crate::knn_search::KnnTarget,
+        k: usize,
+        accept: Option<&FixedBitSet>,
+        visited_limit: u64,
+    ) -> Result<(Vec<crate::collector::ScoreDoc>, bool)> {
+        if self.map.is_none() {
+            return self.in_.search_nearest_vectors_with_limit(
+                field,
+                target,
+                k,
+                accept,
+                visited_limit,
+            );
+        }
+        crate::knn_search::nearest_in_leaf(self, field, target, k, accept, visited_limit)
     }
 }
 
@@ -603,14 +701,14 @@ impl TermsEnum for SortingTermsEnum<'_> {
 
 /// A doc-values iterator over values already laid out by (new) doc id.
 struct ArrayDv<V> {
-    values: Vec<Option<V>>,
+    values: ByNewDoc<V>,
     doc: i32,
     /// For multi-valued values: the next one to hand out.
     upto: usize,
 }
 
 impl<V> ArrayDv<V> {
-    fn new(values: Vec<Option<V>>) -> Self {
+    fn new(values: ByNewDoc<V>) -> Self {
         Self {
             values,
             doc: -1,
@@ -902,5 +1000,32 @@ impl<'a> ByteVectorValues for SortingVectors<dyn ByteVectorValues + 'a> {
     }
     fn vector_value(&self, ord: i32) -> Result<Vec<u8>> {
         self.in_.vector_value(self.get(ord)?.1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    /// `SortingCodecReader.getOrCreateDV`: the last field's column is laid
+    /// out once, and another field takes its place.
+    #[test]
+    fn the_last_column_is_laid_out_once() {
+        let last = LastColumn::default();
+        let built = Cell::new(0);
+        let get = |field: &str, value: i64| {
+            last.get(field, || {
+                built.set(built.get() + 1);
+                Ok(vec![Some(value)])
+            })
+            .unwrap()
+        };
+        let first = get("a", 1);
+        assert!(Arc::ptr_eq(&first, &get("a", 9)));
+        assert_eq!(built.get(), 1);
+        assert_eq!(*get("b", 2), [Some(2)]);
+        assert_eq!(*get("a", 3), [Some(3)]);
+        assert_eq!(built.get(), 3);
     }
 }

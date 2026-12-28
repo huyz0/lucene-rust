@@ -225,6 +225,7 @@ fn opensearch_geo_distance_comparator_reads_the_segment() {
         .leaf(LeafCtx {
             reader: seg,
             doc_base: 0,
+            terms: None,
         })
         .unwrap();
     let got: Vec<SortValue> = (0..3).map(|d| leaf.value(d, 0.0).unwrap()).collect();
@@ -243,6 +244,7 @@ fn opensearch_geo_distance_comparator_reads_the_segment() {
         .leaf(LeafCtx {
             reader: seg,
             doc_base: 0,
+            terms: None,
         })
         .unwrap();
     assert_eq!(none.value(0, 0.0).unwrap(), SortValue::Long(missing));
@@ -252,6 +254,7 @@ fn opensearch_geo_distance_comparator_reads_the_segment() {
         .leaf(LeafCtx {
             reader: seg,
             doc_base: 0,
+            terms: None,
         })
         .is_err());
 }
@@ -295,6 +298,7 @@ fn decoded_points_column_reads_as_the_doc_values() {
     let ctx = LeafCtx {
         reader: seg,
         doc_base: 0,
+        terms: None,
     };
     let lucene = LatLonPointSortField::new("loc", 10.0, 20.0)
         .unwrap()
