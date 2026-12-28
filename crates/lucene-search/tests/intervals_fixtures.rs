@@ -13,9 +13,7 @@
 // Test fixtures' own arithmetic -- see `docs/arithmetic-gate.md`'s "Test code".
 #![allow(clippy::arithmetic_side_effects)]
 
-mod interval_grammar;
-
-use interval_grammar::source;
+use crate::extended_grammar::interval_grammar::source;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::index_searcher::{IndexSearcher, SegmentNorms};
 use lucene_search::intervals::iterators::root_shape_counts;

@@ -25,8 +25,7 @@
 // Test fixtures' own arithmetic -- see `docs/arithmetic-gate.md`'s "Test code".
 #![allow(clippy::arithmetic_side_effects)]
 
-mod span_grammar;
-
+use crate::extended_grammar::span_grammar;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::extended_query::ExtendedQuery;
 use lucene_search::index_searcher::{IndexSearcher, SegmentNorms};

@@ -19,8 +19,7 @@
 //! Java's `getBytesRef()`, the only way a term reaches an index, produces.
 //! The expected rows' `\uD800`..`\uDFFF` escapes are compared as U+FFFD.
 
-mod support;
-
+use crate::support;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 

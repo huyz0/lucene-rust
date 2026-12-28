@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# Generator, its corpus, the test binary and the test that reads its chains.
+# Generator, its corpus, the test module and the test in it that reads its chains.
 SUITES = [
     ("GenAnalysisCommon", "analysis-common.txt", "analysis_common_fixtures",
      "chains_match_lucene_token_for_token"),
@@ -114,24 +114,22 @@ def main():
         cwd=ROOT, check=True, stderr=subprocess.DEVNULL)
     built = subprocess.run(
         ["cargo", "test", "--quiet", "--no-run", "--message-format=json", "-p", "lucene-analysis",
-         *(a for s in SUITES for a in ("--test", s[2]))],
+         "--test", "integration"],
         cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
-    tests = {}
-    for message in map(json.loads, filter(None, built.splitlines())):
-        if message.get("executable"):
-            tests[message["target"]["name"]] = message["executable"]
+    tests = next(m["executable"] for m in map(json.loads, filter(None, built.splitlines()))
+                 if m.get("executable"))
 
     def run(suite):
-        generator, _, binary, test = suite
+        generator, _, module, test = suite
         subprocess.run(
             ["java", "-cp", f"{classes}:{cp}", generator, str(data)], cwd=ROOT, check=True,
             env={**os.environ, "FIXTURES_CORPUS": str(corpus)}, stderr=subprocess.DEVNULL)
         done = subprocess.run(
-            [tests[binary], "--exact", test], cwd=ROOT / "crates/lucene-analysis",
+            [tests, "--exact", f"{module}::{test}"], cwd=ROOT / "crates/lucene-analysis",
             env={**os.environ, "ANALYSIS_FIXTURES": str(work)},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if done.returncode == 0 and "1 passed" not in done.stdout:
-            raise SystemExit(f"analysis-fuzz: {binary} has no test {test}")
+            raise SystemExit(f"analysis-fuzz: {module} has no test {test}")
         return suite, done
 
     failed = 0

@@ -7,9 +7,9 @@
 #![allow(dead_code, clippy::arithmetic_side_effects)]
 
 #[path = "../interval_grammar/mod.rs"]
-mod interval_grammar;
+pub mod interval_grammar;
 #[path = "../span_grammar/mod.rs"]
-mod span_grammar;
+pub mod span_grammar;
 
 use std::collections::HashMap;
 use std::net::IpAddr;
