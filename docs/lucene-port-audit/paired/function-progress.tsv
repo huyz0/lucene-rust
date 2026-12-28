@@ -90,13 +90,13 @@ store	extension	0	0	585	0	585	0	0	0	0	0	0	0	0	0	0	585
 store	harness	0	0	490	0	490	0	0	0	0	0	0	0	0	0	0	490
 store	port	216	47	1210	849	361	539	88	7	23	17	2	11	2	0	361	0
 suggest	harness	0	0	84	0	84	0	0	0	0	0	0	0	0	0	0	84
-suggest	port	0	0	1292	14	1278	0	1	0	0	0	0	0	0	0	611	667
+suggest	port	313	28	1292	1193	99	32	97	9	0	10	18	3	5	4	99	0
 test-framework	harness	0	0	8326	68	8258	0	6	0	0	0	0	0	0	0	3481	4777
 tools	harness	0	0	23	0	23	0	0	0	0	0	0	0	0	0	0	23
 tools	tool	0	0	1763	0	1763	0	0	0	0	0	0	0	0	0	1463	300
 unknown	unresolved	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
 util	harness	0	0	119	0	119	0	0	0	0	0	0	0	0	0	0	119
-util	port	0	0	3069	341	2728	0	109	5	0	0	0	0	0	0	1916	812
+util	port	0	0	3069	341	2728	0	110	5	0	0	0	0	0	0	1916	812
 vector-search	extension	0	0	1037	0	1037	0	0	0	0	0	0	0	0	0	0	1037
 vector-search	harness	0	0	464	0	464	0	0	0	0	0	0	0	0	0	0	464
 vector-search	port	0	0	1576	133	1443	111	49	0	0	0	0	0	0	0	1036	407

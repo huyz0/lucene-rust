@@ -373,6 +373,7 @@ Rbd05f9c42c			bufivf-append,bufivf-assign,bufivf-budget,bufivf-interface,bufivf-
 Rd21a9f4ccb			bufflush-accounting,bufflush-add,bufflush-debug,bufflush-graph,bufflush-lock,bufflush-open,bufflush-prefetch,bufflush-score,bufflush-shape,bufgraph-append,bufgraph-chunks,bufgraph-insert,bufgraph-interface,bufgraph-prefetch,bufgraph-query,bufgraph-scoring,bufgraph-shape,bufgraph-snapshot,bufgraph-state,bufgraph-values
 Rbc6ff4e480			codec104-compressing,codec104-direct-vectors,codec104-dv-hook,codec104-failure-hook,codec104-forward-routing,codec104-forward-writers,codec104-identity,codec104-mode,codec104-named,codec104-other-writers,codec104-routing,codec104-sidecars,codec104-stored,codec104-tests,codec104-zstd,codec104-zstd-paged
 Rba7199da08			codec-alias,codec-current,codec-fixtures,codec-register,codec-select
+R8ebca0d6a6			b67-builder,b67-codec-errors,b67-consumer,b67-cost,b67-debug,b67-dedup,b67-load,b67-offer,b67-order,b67-payload,b67-producer,b67-store,b67-suggester,b67-term-writer
 Rdf9d8a44fe			cfsfmt-data,cfsfmt-entries,cfsfmt-pack,cfsfmt-placement,cfsfmt-slice,cfsfmt-verify
 R11049f6c8d			cmode-bound,cmode-deflate-unit,cmode-length,cmode-lz4-toggle,cmode-lz4-unit,cmode-name,cmode-paged,cmode-preset,cmode-preset-range,cmode-range,cmode-scratch,cmode-select,cmode-tests,cmode-zstd-input,cmode-zstd-options,cmode-zstd-output
 R4927a16168			cmode-inflate
@@ -459,6 +460,7 @@ R4175642831			sf-add-document,sf-captured-view,sf-chunk-cache,sf-chunk-encode,sf
 Rdfbbc6a481			sfheader-pool
 Rabc58784c4			sfvisit-collect,sfvisit-create,sfvisit-defer,sfvisit-filter,sfvisit-result,sfvisit-select,sfvisit-size,sfvisit-types
 R6d541cacac			sfnative-driver,sfnative-factory,sfnative-input,sfnative-interface,sfnative-value
+R942a97ede1			b67-wfst-build,b67-wfst-cost,b67-wfst-lookup
 R32e9713aa7			tv-bulk-copy,tv-bulk-eligibility,tv-chunk-cursor,tv-chunk-decode,tv-chunk-lookup,tv-direct-packing,tv-document-view,tv-field-table,tv-flags-counts,tv-literal-fixture,tv-occurrence-columns,tv-reader-integrity,tv-reader-open,tv-reader-properties,tv-reader-rebind,tv-speed-wrapper,tv-term-columns,tv-term-reconstruction,tv-writer-buffer,tv-writer-config,tv-writer-finish,tv-writer-flush,tv-writer-prefix
 R5af36c0444			tvnative-close,tvnative-close-api,tvnative-document,tvnative-driver,tvnative-factory,tvnative-field,tvnative-finish,tvnative-guards,tvnative-interface,tvnative-open,tvnative-position,tvnative-ram,tvnative-recycle,tvnative-term
 R626d844708			td-ceil,td-cursor,td-expand,td-first,td-insertion,td-lookup,td-metadata,td-next,td-reverse,td-state
@@ -1011,6 +1013,29 @@ R15ba61c937			mem40-nrt-aligned,mem40-nrt-budget,mem40-nrt-close,mem40-nrt-creat
 R6cc827e795			lock40-limit-abort,lock40-limit-api,lock40-limit-bytes,lock40-limit-check,lock40-limit-meta,lock40-limit-numeric,lock40-limit-settings,lock40-limit-sleep,lock40-limit-start,lock40-limit-tests,lock40-limit-wrap
 R1777451f03			fs40-advice-auto,fs40-advice-config,fs40-advice-tests
 Ra3e685142b			fs40-fault-check,fs40-fault-log,fs40-fault-tests,fs40-fault-thread
+R81681f7f83			c67-ana-build,c67-ana-convert,c67-ana-count,c67-ana-errors,c67-ana-get,c67-ana-graph,c67-ana-io,c67-ana-lookup,c67-ana-new,c67-ana-prefix,c67-ana-result,c67-ana-sep,c67-ana-stream,c67-ana-weight,c67-fuzzy-build,c67-fuzzy-get,c67-fuzzy-io,c67-fuzzy-lev,c67-fuzzy-lookup,c67-fuzzy-new,c67-stop-input,c67-stop-life,c67-stop-new,c67-stop-skipped
+R69a75703ae			b67-access,b67-analyzer,b67-automaton,b67-base,b67-bits,b67-boost,b67-context-weight,b67-contexts,b67-dispatch,b67-field-lookup,b67-fuzzy,b67-graph-limit,b67-illegal,b67-levenshtein,b67-plain,b67-prefix,b67-regex,b67-rewrite,b67-search,b67-searcher
+R80f9bb041a			d67-87644,d67-87651,d67-87655,d67-87657,d67-87659,d67-87660,d67-87661,d67-87665,d67-87667,d67-87671,d67-87675
+R35a5790202			b67-collect,b67-collector,b67-finish,b67-float,b67-heap,b67-lookup,b67-match,b67-merge,b67-queue,b67-queue-limit,b67-results,b67-score,b67-surface
+R158f11e5b8			c67-free-build,c67-free-count,c67-free-error,c67-free-get,c67-free-grams,c67-free-io,c67-free-lookup,c67-free-new,c67-free-prefix,c67-free-weight,c67-free-wrap
+R16b2ed98ee			d67-87739,d67-87741,d67-87743,d67-87747,d67-87750,d67-87753,d67-87754,d67-87756,d67-87758,d67-87760,d67-87763,d67-87765,d67-87769,d67-87772,d67-87775,d67-87776,d67-87777,d67-87778
+Rf61d7132ae			c67-fst-error,c67-fst-intersect,c67-fst-tests
+Rd4872e1a17			c67-blend-access,c67-blend-build,c67-blend-count,c67-blend-custom,c67-blend-io,c67-blend-new,c67-blend-options,c67-blend-query,c67-blend-rank,c67-blend-results,c67-blend-weight,c67-infix-analyze,c67-infix-build,c67-infix-close,c67-infix-commit,c67-infix-compact,c67-infix-count,c67-infix-delete,c67-infix-doc,c67-infix-error,c67-infix-highlight,c67-infix-invert,c67-infix-io,c67-infix-live,c67-infix-lookup,c67-infix-match,c67-infix-new,c67-infix-occur,c67-infix-open,c67-infix-options,c67-infix-order,c67-infix-prefix,c67-infix-push,c67-infix-query,c67-infix-refresh,c67-infix-results,c67-infix-set,c67-infix-top,c67-infix-write
+Rc6c55a1079			d67-87895,d67-87901,d67-87908,d67-87909,d67-87910,d67-87917,d67-87919,d67-87925,d67-87929,d67-87932
+R1e174f3cec			d67-87938,d67-87939,d67-87941,d67-87944,d67-87947,d67-87950,d67-87954,d67-87956,d67-87958,d67-87960,d67-87962
+Re0bc83542d			a67-dictionary
+R3b066b5a7b			a67-direct,a67-direct-debug,a67-direct-default,a67-direct-metric,a67-direct-tests,a67-edits,a67-entry,a67-frequency,a67-inspect,a67-length,a67-lower,a67-lowercase,a67-maxfreq,a67-rank,a67-sort,a67-strategy,a67-threshold,a67-walk
+R268fc57e36			a67-bonus,a67-cell,a67-contract,a67-lev,a67-lev-display,a67-lucene-lev,a67-matches,a67-metric-tests,a67-minimum,a67-ngram,a67-ngram-cost,a67-ngram-show,a67-scratch,a67-utf,a67-winkler,a67-winkler-id
+R54e0e7070d			a67-reference-codepoint,a67-reference-jaro,a67-reference-lev,a67-reference-ngram,a67-reference-tests,a67-reference-utf
+R1cdcb582a3			a67-high,a67-high-entries,a67-high-extra,a67-high-next,a67-lucene,a67-lucene-entries,a67-terms
+R208de72669			a67-text,a67-text-lines
+R6e949cd650			a67-clear,a67-close,a67-document,a67-error,a67-exist,a67-exists,a67-gram-size,a67-grams,a67-index,a67-open,a67-reader,a67-search,a67-spell,a67-spell-config,a67-spell-debug,a67-spell-default,a67-spell-entry,a67-stored,a67-swap
+Reb194d4bcc			a67-cmp,a67-debug,a67-freq,a67-head,a67-heap,a67-pop,a67-push,a67-queue,a67-queue-tests,a67-score,a67-word
+R86c8fe7f2a			a67-break,a67-break-compare,a67-break-default,a67-break-get,a67-break-max,a67-break-queue,a67-break-read,a67-break-set,a67-break-sum,a67-break-summary,a67-break-tests,a67-combine,a67-combine-sort,a67-separator,a67-split,a67-suggestion
+Rcd9f531d43			b67-attributes,b67-context-attributes,b67-context-field,b67-context-options,b67-context-stream,b67-field,b67-field-options,b67-field-payload,b67-input,b67-prefix-filter,b67-tests,b67-tokens
+R74df3baa84			c67-factory-access,c67-factory-base,c67-factory-create,c67-factory-load,c67-factory-new,c67-factory-register
+Re3d9b0bd62			c67-tst-add,c67-tst-balance,c67-tst-count,c67-tst-get,c67-tst-insert,c67-tst-key,c67-tst-new,c67-tst-node,c67-tst-order,c67-tst-prefix,c67-tst-query,c67-tst-read,c67-tst-tests,c67-tst-write
+R8a53b6b24e			d67-88238,d67-88239,d67-88241,d67-88244,d67-88246,d67-88247,d67-88248,d67-88250
 R64335282cc			c44-auto-any,c44-auto-anychar,c44-auto-bin,c44-auto-byteunion,c44-auto-case,c44-auto-class,c44-auto-dec,c44-auto-digits,c44-auto-empty,c44-auto-limits,c44-auto-one,c44-auto-seq,c44-auto-tests,c44-auto-text,c44-auto-union
 R39dd94a43a			a44-access,a44-builder-add,a44-builder-copy,a44-builder-new,a44-builder-sort,a44-builder-states,a44-copy,a44-counts,a44-dot,a44-edges,a44-iterate,a44-merge,a44-pair,a44-points,a44-sorted,a44-states,a44-step,a44-storage,a44-test-graph,a44-transition
 Ra4a0b62661			b44-case-convert,b44-case-expand,b44-case-index,b44-case-tests
@@ -2054,7 +2079,7 @@ J8ea7c0e7fb	12444,12447-12450		d47-73505,d47-73508
 J68a76945db	12465-12468,12471-12481,12484-12487,12489-12492,12495-12502,12505-12507		d46-64074,d46-64077,d46-64080,d46-64085,d47-73489,d47-73495,d47-73511,d47-73519
 J83c68db1c3	12519-12520,12522-12523,12528-12529		d47-73492,d47-73495,d47-73498
 J4faba3baf1	12533-12535		d47-73501,d47-73503,d47-73508
-J9d361e46dc	12554,12558,12561-12562,12571,12573		a47-analysis,a47-analyzed,a47-binary-view,a47-decimal,a47-errors,a47-field-data,a47-field-new,a47-field-view,a47-keyword-view,a47-mutation,a47-numbers,a47-stream,a47-string-view,b47-geo-dv,b47-geo-point-get,b47-geo-xy-dv,b47-geo-xy-get,b47-triangle-access,d46-64077,d46-64082,d46-64211,d46-64225,d46-64604,d47-64392
+J9d361e46dc	12554,12558,12561-12562,12571,12573		a47-analysis,a47-analyzed,a47-binary-view,a47-decimal,a47-errors,a47-field-data,a47-field-new,a47-field-view,a47-keyword-view,a47-mutation,a47-numbers,a47-stream,a47-string-view,b47-geo-dv,b47-geo-point-get,b47-geo-xy-dv,b47-geo-xy-get,b47-triangle-access,b67-attributes,b67-context-attributes,d46-64077,d46-64082,d46-64211,d46-64225,d46-64604,d47-64392
 J879087411d	12624-12625		a47-attrs,a47-display,a47-dv-features,a47-errors,a47-features,a47-freeze,a47-point-features,a47-type-new,a47-vector-features,b47-geo-dv-type,b47-geo-point-type,b47-shape-dv-type
 J1ed80d9128	12626-12628		
 J17d087e53a	12630-12638		a47-number-schema,d47-73987
@@ -2676,7 +2701,7 @@ J6327f8faca	23702-23708,23711		b47-tree-select
 J83d3626897	23845		c46-math,dv-numeric-cost,dv37-bulk37-cap,dv37-bulk37-rounding,stsk-levels
 Ja585690ac3	23890-23898,23903-23904		a47-sortable,b47-geo-pack,b47-shape-int,b47-shape-layout
 J1b005770bd	23906-23907,23909,23913-23914,23928,23931-23932,23935		offline-config,offline-load,offline-merge,offline-names,offline-order,offline-part,offline-read,offline-sort,offline-write
-Jd7521ee62a	23975-23976,23986,23991-23992		a59-heap-add,a59-heap-adjust,a59-heap-state,b51-block-heap,b52-heap,coll38-merge-heap,d48-60394,d48-60396,d48-60400,d48-60404,d48-60411,d48-60415,m38-disjoin-heap,m38-queue,query38-mlt-heap,sort38-heap,sort38-heaporder,sort38-overflow,sort38-pq
+Jd7521ee62a	23975-23976,23986,23991-23992		a59-heap-add,a59-heap-adjust,a59-heap-state,a67-head,a67-heap,a67-pop,a67-push,b51-block-heap,b52-heap,b67-heap,coll38-merge-heap,d48-60394,d48-60396,d48-60400,d48-60404,d48-60411,d48-60415,d67-87944,d67-87947,d67-87950,m38-disjoin-heap,m38-queue,query38-mlt-heap,sort38-heap,sort38-heaporder,sort38-overflow,sort38-pq
 Jebe237dd0e			b62-context,b62-graph,b62-simple-builder,b62-simple-default,b62-simple-expansion,query38-analysis-cache,query38-analysis-entry,query38-analysis-graph,query38-analysis-groups,query38-analysis-options,query38-analysis-phrase,query38-analysis-route
 Jc8f34c62ca			fac41-loader-api,fac41-spi-analyzer,fac41-spi-class
 J9e8cb29030			fac41-aware,fac41-word-load
@@ -3773,16 +3798,78 @@ J9df64e7788	39037-39038,39041-39043		a66-solid-corners,a66-solid-double,a66-soli
 J977371a015	39044,39046-39048,39050-39052		a66-solid-double,a66-solid-rel
 J8c5cec5d5d	39053,39055-39057,39059-39061		a66-solid-double,a66-solid-rel
 J5797f0c813	39064-39065,39068-39070		a66-solid-double,a66-solid-point,a66-solid-point-member,a66-solid-point-rel
-J851fb4d8df	39128,39130-39132		aux38-fuzzy-distance
+J4dfed8ac45			
+J590b3896ba			a67-dictionary
+Jdab401b14e	39099,39101		a67-direct,a67-direct-default,a67-direct-metric,a67-edits,a67-entry,a67-frequency,a67-inspect,a67-length,a67-lower,a67-lowercase,a67-maxfreq,a67-rank,a67-sort,a67-strategy,a67-threshold,a67-walk
+J665249df0c			a67-high,a67-high-entries,a67-high-extra,a67-high-next,a67-terms
+Jc123995fc3	39118		a67-bonus,a67-matches,a67-minimum,a67-reference-jaro,a67-reference-utf,a67-scratch,a67-utf,a67-winkler,a67-winkler-id
+Jf456156fde	39123-39124		a67-cell,a67-lev,a67-lev-display,a67-reference-lev,a67-reference-utf,a67-scratch,a67-utf
+Jbbf2ea4c83			a67-lucene,a67-lucene-entries,a67-terms
+J851fb4d8df	39131-39132		a67-cell,a67-lucene-lev,a67-reference-codepoint,a67-scratch,aux38-fuzzy-distance
+J2b2ba333ab	39136-39137		a67-minimum,a67-ngram,a67-ngram-cost,a67-ngram-show,a67-reference-ngram,a67-reference-utf,a67-scratch,a67-utf
+J8a2f01e380			a67-text,a67-text-lines
+Jca05552fcf			a67-clear,a67-close,a67-document,a67-exist,a67-exists,a67-gram-size,a67-grams,a67-index,a67-open,a67-reader,a67-search,a67-spell,a67-spell-config,a67-spell-default,a67-spell-entry,a67-stored,a67-swap
+Jc0286a605b			a67-contract
+J0484671608			
+Jecfafe7fcd			a67-word
+J78e7bc5174			a67-cmp,a67-freq
+J80967a703a			a67-queue
+J6c4bb6ba55			a67-cmp,a67-score
+J296315271f			a67-break,a67-break-compare,a67-break-default,a67-break-get,a67-break-max,a67-break-queue,a67-break-read,a67-break-set,a67-break-sum,a67-break-summary,a67-combine,a67-combine-sort,a67-separator,a67-split,a67-suggestion
+J531f33ca50	39206		b67-bits
+Jfce3f7bf18			d67-87909,d67-87910
+Jcc44fce450			d67-87644,d67-87660,d67-87661,d67-87665,d67-87667
+Jfb7672ec68			d67-87665,d67-87671
+Je445a9f250			d67-87644,d67-87651,d67-87655,d67-87657,d67-87659
+J4dee7d36e5	39250		d67-87743
+Jd8076a6283			d67-87895,d67-87901,d67-87908
+J73c07b0f66	39269,39275-39278,39283		d67-87938,d67-87939,d67-87941,d67-87944,d67-87947,d67-87950,d67-87956,d67-87958,d67-87960
+J5fce8b494c	39296-39300		d67-87917,d67-87919
+J1df3e1b618			d67-87925,d67-87929,d67-87932
+J5b6bf35daf	39312,39342		c67-blend-build,c67-blend-count,c67-blend-io,c67-infix-analyze,c67-infix-build,c67-infix-close,c67-infix-commit,c67-infix-compact,c67-infix-count,c67-infix-delete,c67-infix-doc,c67-infix-highlight,c67-infix-invert,c67-infix-io,c67-infix-live,c67-infix-lookup,c67-infix-match,c67-infix-new,c67-infix-occur,c67-infix-open,c67-infix-options,c67-infix-order,c67-infix-prefix,c67-infix-push,c67-infix-query,c67-infix-refresh,c67-infix-results,c67-infix-set,c67-infix-top,c67-infix-write
+Je1a5052dbc	39347-39348		c67-ana-build,c67-ana-convert,c67-ana-count,c67-ana-get,c67-ana-graph,c67-ana-io,c67-ana-lookup,c67-ana-new,c67-ana-prefix,c67-ana-result,c67-ana-sep,c67-ana-stream,c67-ana-weight,c67-fuzzy-build,c67-fuzzy-get,c67-fuzzy-io,c67-fuzzy-lookup
+Jb5bc3f0332			c67-blend-build,c67-blend-custom,c67-blend-new,c67-blend-options,c67-blend-query,c67-blend-rank,c67-blend-results,c67-blend-weight,c67-infix-analyze
+J8191c702ed	39382		c67-fst-intersect
+J097566f1d1	39388-39389		c67-free-build,c67-free-count,c67-free-get,c67-free-grams,c67-free-io,c67-free-lookup,c67-free-new,c67-free-prefix,c67-free-weight,c67-free-wrap
+J366a05b9a6			c67-ana-convert,c67-ana-prefix,c67-ana-stream,c67-fuzzy-lev,c67-fuzzy-lookup,c67-fuzzy-new
+Jf59f24b645			c67-stop-life,c67-stop-new,c67-stop-skipped
+J3c4752180d	39421		c67-factory-access,c67-factory-create,c67-factory-load,c67-factory-new
 J05d34510af	39426-39427		
 J23e05f6c91			pp-completion-name
 J63f29429f9	39434-39435		
 J7647efbcb6	39436-39437		
 J33bd083d67	39438-39439		
-Jc1c84aaa07	39448,39451-39452		pp-completion-write
-J98b4fbdedd	39454,39456-39463		rd33-open-completion
+J173db641d3			b67-analyzer,b67-automaton,b67-graph-limit
+Jc1c84aaa07			b67-consumer,b67-order,b67-term-writer,pp-completion-write
+J98b4fbdedd	39454,39456-39461,39463		b67-field-lookup,b67-producer,b67-suggester,rd33-open-completion
 J0144bb56b5	39464		pp-completion-name,pp-completion-write,pp-open,rd33-open-completion
+Jf4384ecad4	39473		b67-access,b67-base,b67-rewrite
+Jef0f358bf0	39477		b67-score,b67-search
 Jf7448b65f2	39480		dr-suggest
+J2e99f17674			b67-automaton,b67-context-options,b67-field-options,b67-tokens
+Jfadb78070c	39497,39499-39501		b67-boost,b67-field-lookup,b67-match,b67-plain,b67-search
+J811af2df40	39504-39505		b67-field-lookup,b67-producer,b67-suggester
+Jaf5a48d4fc	39507,39512,39521-39524		b67-boost,b67-context-weight,b67-contexts,b67-dispatch
+J03213e3e5b			b67-context-field,b67-context-stream,b67-input,b67-prefix-filter
+Jd3be90318d	39543-39544		b67-boost,b67-dispatch,b67-fuzzy,b67-levenshtein
+J05b2b26473	39549-39550		b67-cost,b67-float,b67-load,b67-lookup,b67-payload,b67-queue-limit,b67-surface
+Jae2669f3e4			b67-builder,b67-dedup,b67-offer,b67-store
+J7832cd332c	39572,39574-39575		b67-dispatch,b67-prefix
+Jb0ad1f068c	39583-39585		b67-dispatch,b67-regex
+J4548a6eb81			b67-context-stream,b67-field,b67-field-payload,b67-tokens
+J1c2f35a67d			b67-search,b67-searcher
+J2edda3419f			b67-queue,b67-results
+Jd2c9a1f59d	39599-39602		b67-collect,b67-finish,b67-merge
+Jfb6d723498	39613-39614		b67-collect,b67-collector,b67-finish,b67-float
+Ja0f2f3bf7f	39617		d67-87741
+J0ccfb7d2ad	39621-39626		d67-87776
+J1d93c2e9df	39640-39642		d67-87747,d67-87750,d67-87753,d67-87754,d67-87756,d67-87758,d67-87760
+J62c73f4672			d67-87763,d67-87765
+Jf9c2de8d53	39662-39663		d67-87769,d67-87772,d67-87775,d67-87776,d67-87777,d67-87778
+J027badda3a	39678-39679		b67-wfst-build,b67-wfst-cost,b67-wfst-lookup,d67-88239,d67-88241,d67-88244,d67-88246,d67-88247,d67-88248,d67-88250
+Jd62b5f66f8	39681		c67-tst-balance,c67-tst-insert,c67-tst-key,c67-tst-prefix
+Jd870d0eead	39696		c67-tst-add,c67-tst-count,c67-tst-get,c67-tst-new,c67-tst-order,c67-tst-query,c67-tst-read,c67-tst-write
+J1c24163b45	39699		c67-tst-node
 J482aa2f033	39949,39951,39959-39969		codec104-dv-hook
 Jcd5cc3e835	40119-40122,40127		codec104-compressing
 J17cdf70828	40147,40150-40152,40154-40155,40157-40158		codec104-failure-hook

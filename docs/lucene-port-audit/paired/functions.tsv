@@ -1419,6 +1419,102 @@ a66-world-plane	84055	38689	GeoWorld Plane intersection with notable points and 
 a66-world-relation	84056	38692	GeoWorld Area relationship classification.
 a66-world-shape	84057	38690	GeoWorld Shape intersection.
 a66-world-within	84049	38687	GeoWorld Point membership.
+a67-bonus	88046-88047	39115	Jaro similarity and threshold bonus.
+a67-break	88149	39186	Split suggestion selection and output.
+a67-break-compare	88138	39202-39204	Wrapping comparator subtraction.
+a67-break-default	88144,88148	39185	Word break defaults.
+a67-break-get	88154-88158	39192-39196	Read frequency, length and work bounds.
+a67-break-max	88141	39202	Length then maximum frequency.
+a67-break-queue	88134-88137	39186-39188	Java util queue emulation for bounded split and combination candidates.
+a67-break-read	88146-88147	39186-39188,39191	Term text and frequency lookup.
+a67-break-set	88159-88163	39197-39201	Configure frequency, length and work bounds.
+a67-break-sum	88142	39203	Length then sum of frequencies.
+a67-break-summary	88139-88140	39202-39203,39205	Wrapped length, frequency sum and maximum.
+a67-break-tests	88164-88165		Heap ties and comparison wrapping tests.
+a67-cell	88036	39122,39129	Integer row cell conversion.
+a67-clear	88103	39161	Clear and reopen index.
+a67-close	88106-88108	39170-39171,39174	Close state and validation.
+a67-cmp	88113	39179,39184	Shared partial numeric comparison.
+a67-combine	88150	39187	Combination enumeration with original term indexes.
+a67-combine-sort	88143	39204	Combination count then frequency.
+a67-contract	88031	39175	String distance interface.
+a67-debug	88118		Heap debug rendering.
+a67-dictionary	88166	39071	Dictionary entry iterator contract.
+a67-direct	88003	39097	Length and frequency gates, staged candidate search, ranking.
+a67-direct-debug	87976		Checker debug rendering.
+a67-direct-default	87977-87978	39072	Default direct checker parameters.
+a67-direct-metric	87970	39072,39098	Internal Levenshtein singleton for identity fast path.
+a67-direct-tests	88008-88010		Comparator and sort tests.
+a67-document	88083	39166-39167	Spell document and gram fields.
+a67-edits	87979-87982	39073-39076	Edit and prefix controls.
+a67-entry	88001-88002	39095-39096	Default mode and accuracy overloads.
+a67-error	88079		Index error conversion.
+a67-exist	88104	39162	Word existence.
+a67-exists	88084	39147	Spell index existence check.
+a67-freq	88115,88117	39178-39179	Frequency then score ordering and factory.
+a67-frequency	88005	39082,39088	Reject fractional absolute frequencies.
+a67-gram-size	88080-88081	39164-39165	Gram length limits.
+a67-grams	88082	39160	Gram generation.
+a67-head	88122-88124	23980,23984	Inherited queue size and top.
+a67-heap	88129-88130	23987-23988	Heap restoration.
+a67-high	88068	39103	High frequency dictionary configuration.
+a67-high-entries	88075	39104-39106,39108	Compute threshold and eagerly filter before iteration.
+a67-high-extra	88071-88074	39109-39112	No payload or contexts.
+a67-high-next	88069-88070	39107-39108	Consume prefiltered records and retain current weight.
+a67-index	88105	39163	Dictionary ingestion, duplicate check and optional merge with internal writer configuration.
+a67-inspect	87983-87986	39077-39080	Candidate inspections and accuracy.
+a67-length	87989-87992	39083-39086	Query length bounds.
+a67-lev	88037-88039	39121-39122	Levenshtein initialization and rolling rows.
+a67-lev-display	88040	39125	Levenshtein rendering.
+a67-lower	87971	39097	Root locale lowercasing.
+a67-lowercase	87995-87996	39089-39090	Lowercasing option.
+a67-lucene	88065	39126	Field and reader selection.
+a67-lucene-entries	88067	39127	Wrap materialized terms after dropping frequencies.
+a67-lucene-lev	88056-88058	39128-39130	Codepoint edit similarity with transpositions and three rolling columns.
+a67-matches	88045	39114	Jaro match window and flags.
+a67-maxfreq	87993-87994	39087-39088	Maximum query frequency.
+a67-metric-tests	88059-88064		Float semantics, rendering, identity and differential tests.
+a67-minimum	88032	39115,39135	Floating minimum for Winkler bonus and n-gram costs.
+a67-ngram	88050-88052	39133-39134	Ngram size and default.
+a67-ngram-cost	88053-88054	39135	Padded gram substitution and rolling costs.
+a67-ngram-show	88055	39138	Ngram rendering.
+a67-open	88089-88090	39147	Set, initialize and reopen spell index.
+a67-pop	88127-88128	23981,23985	Remove root and clear.
+a67-push	88125-88126	23978-23979	Add and bounded replacement.
+a67-queue	88119-88121	39180-39182	Queue construction and comparator hook.
+a67-queue-tests	88131-88133		Queue edge and combination record tests.
+a67-rank	87972-87975	39100,39102	Score term equality and boost then reverse term order.
+a67-reader	88109	39168-39169	Borrow active reader instead of explicit acquire and release.
+a67-reference-codepoint	88028-88029	39128-39130	Codepoint transposition test reference.
+a67-reference-jaro	88015-88022	39113-39117,39119-39120	Jaro test reference including threshold, match and equality.
+a67-reference-lev	88012-88014	39121-39122,39125	Levenshtein test reference and label.
+a67-reference-ngram	88023-88027	39133-39135,39138	Ngram test reference.
+a67-reference-tests	88030		Test reference names and float semantics.
+a67-reference-utf	88011	39114-39115,39122,39135	Test reference UTF16 conversion.
+a67-score	88114,88116	39183-39184	Score then frequency ordering and factory.
+a67-scratch	88034	39114,39122,39129,39135	Stack or heap scratch for match flags and dynamic programming.
+a67-search	88101	39157	Search rewritten gram query and gather top hits.
+a67-separator	88145	39187	Separator term halts concatenation.
+a67-sort	88006-88007	39097	Final comparator ordering with index permutation and merge fallback.
+a67-spell	88100	39157-39159	Generate boosted gram clauses, verify and rank results.
+a67-spell-config	88091-88096	39148-39153	Comparator, distance and accuracy properties.
+a67-spell-debug	88085		SpellChecker debug rendering.
+a67-spell-default	88086-88088	39144-39146	Default and configured distance and comparator.
+a67-spell-entry	88097-88099	39154-39156	Accuracy and user index overloads.
+a67-split	88151	39188-39189	Recursive codepoint splitting, evaluation budget and prefix extension.
+a67-stored	88102	39157	Retrieve stored suggestion word.
+a67-strategy	87997-88000	39091-39094	Comparator and metric selection.
+a67-suggestion	88152-88153	39190-39191	Build and score suggestion arrays and words.
+a67-swap	88110	39172-39173	Open and replace active directory reader.
+a67-terms	88066	39105,39108,39127	Shared eager materialization of terms and document frequencies replaces iterator traversal.
+a67-text	88076-88077	39139-39141	Owned string or UTF8 bytes in place of file or reader input.
+a67-text-lines	88078	39142-39143	Precollect lines as bytes instead of readLine iteration.
+a67-threshold	87987-87988	39081-39082	Threshold frequency.
+a67-utf	88033,88035	39114-39115,39122,39135	ASCII byte shortcut and UTF16 conversion.
+a67-walk	88004	39098	Fuzzy enumeration, competitive boost and distance filtering.
+a67-winkler	88041-88044	39113,39116-39117	Jaro Winkler default and threshold access.
+a67-winkler-id	88048-88049	39119-39120	Threshold identity and rendering.
+a67-word	88111-88112	39176-39177	Populated word construction and Java rendering.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -2728,6 +2824,68 @@ b66-tile	83815-83816	38345,38348,38384	Tiling attempt and failure routing.
 b66-traverse	83426-83428	37990,37995-37996	Point and range query traversal.
 b66-tree	83975-83977	38502,38590-38593	Build balanced component hierarchy by merging stack nodes.
 b66-visitor	83420-83422	37986-37988	Edge matching and crossing counter contracts.
+b67-access	87628-87631	39469-39471	Field, text and filter access across variants.
+b67-analyzer	87596-87599,87601	39440-39446	Analyzer options, wrapped analyzer and separator settings.
+b67-attributes	88175-88177	12553,12568,12572	Implement inherited name, field type and string value access.
+b67-automaton	87602	39447,39489-39490	Token graph to completion automaton with Unicode mode.
+b67-base	87604-87605	39468,39474	Shared term validation and filter storage.
+b67-bits	87603	39207	Segment filter bits contract.
+b67-boost	87636-87639	39493-39495,39517-39520,39546-39547	Update match state, delegate inner context and expose boosts.
+b67-builder	51866-51869	39562-39564	Begin analyzed term and enqueue weighted payloads.
+b67-codec-errors	51858-51859		Convert codec argument and corruption failures.
+b67-collect	87703-87704	39598,39611	Insert score documents and signal leaf collection termination.
+b67-collector	87699-87702	39606-39609	Collector setup, counting, deduplication option and reader base.
+b67-consumer	51877-51879	39448-39450	Write lookup file and field table with headers and footers.
+b67-context-attributes	88184-88186	12553,12568,12572	Forward inherited field accessors.
+b67-context-field	88179,88181-88183	39525-39526,39528,39532	Context validation, context access and typed payload.
+b67-context-options	88180	39486	Set graph options on wrapped field.
+b67-context-stream	88187	39527,39529,39587	Wrap analyzed stream in prefix filter before completion concatenation.
+b67-context-weight	87626-87627	39513-39516	Context automaton composition, length ordering and weight construction.
+b67-contexts	87623-87625	39506,39508-39511	Context wrapper, additions and match-all setting.
+b67-cost	51860-51861	39558-39559	Convert completion weight and FST cost.
+b67-debug	51865		Rust builder diagnostics.
+b67-dedup	51864,51871	39565,39567	Distinguish repeated analyzed keys with extra arc bytes.
+b67-dispatch	87632	39513,39536,39571,39580	Dispatch weight construction by variant.
+b67-field	88168-88169	39586,39591	Suggest field type, value and reserved character validation.
+b67-field-lookup	87643	39462,39498,39503	Resolve segment completion field and suggester.
+b67-field-options	88167,88170-88171	39485-39486	Per-field graph options and defaults.
+b67-field-payload	88172-88173	39589-39590	Construct typed suggestion payload.
+b67-finish	87705-87706	39603-39604,39610,39612	Finish segment and return ranked hits with optional surface deduplication.
+b67-float	87690	39554,39612	Float ordering for result and path comparisons.
+b67-fuzzy	87614-87620	39533-39535,39538-39542	Fuzzy options, constructors and inspection.
+b67-graph-limit	87600	39443	Expose graph expansion limit.
+b67-heap	87694-87697	23979,23981,23987-23988	Inlined priority queue insertion with overflow, removal and heap repair.
+b67-illegal	87595		Map errors into suggest argument failures.
+b67-input	88188-88189	39529	Access wrapped token stream through Rust filter interface.
+b67-levenshtein	87621-87622	39536-39537,39545	Construct edit automata and retain boost references.
+b67-load	51881	39548,39557	Load weighted FST and its metadata.
+b67-lookup	87716-87717	39551-39554,39556	Intersect automaton and FST, rank paths, account for live ratio, accept partial and final results.
+b67-match	87710-87715	39493-39495	Match callbacks and default no-boost implementation.
+b67-merge	87707	39605	Merge shard suggestions into bounded result queue.
+b67-offer	51870	39564,39568	Weight comparison and heap insertion for pending entries.
+b67-order	51880	39450	Reproduce Java HashMap iteration for field table output.
+b67-payload	51862-51863	39560-39561	Build surface and document payload and locate separator.
+b67-plain	87634-87635	39491-39492	Plain weight and automaton access.
+b67-prefix	87606-87608	39569-39571,39573	Prefix completion setup and weight creation.
+b67-prefix-filter	88190-88191	39530-39531	Emit context prefixes and reset filter state.
+b67-producer	51882	39455,39502	Open dictionary and read per-field completion metadata.
+b67-queue	87691-87693	39595-39596	Queue construction and key and document tie breaks.
+b67-queue-limit	87718	39555	Bound path queue using document ratio, filter and path multiplicity.
+b67-regex	87609-87613	39576-39582	Regex flags, determinization limit and query automaton.
+b67-results	87698	39597	Drain priority queue in rank order.
+b67-rewrite	87633	39472	Check field completion types across segments and rewrite context query.
+b67-score	87708	39479	Combine index weight and query boost.
+b67-search	87642	39475-39476,39478,39496,39498,39594	Rewrite, build weight, apply segment filters and live docs and run lookup directly.
+b67-searcher	87640-87641	39592-39593	Reader-backed searcher and top suggestions overload.
+b67-store	51872	39566	Write completion FST and lookup metadata.
+b67-suggester	51883	39462,39503	Lookup field number and lazily resolve suggester.
+b67-surface	87709	39560	Decode surface form bytes.
+b67-term-writer	51873-51876	39451-39453	Consume postings payloads, track field metadata and finish field.
+b67-tests	88192-88198		Field payload, validation, token graph and context fixtures.
+b67-tokens	88174,88178	39485-39488,39587-39588	Concatenate token graph and emit payload-bearing field tokens.
+b67-wfst-build	56611	39667	Low-level sorted in-memory entry build separate from suggest crate lookup implementation.
+b67-wfst-cost	56609-56610	39673-39674	Low-level weighted FST cost conversion.
+b67-wfst-lookup	56612-56614	39670-39671	Low-level prefix enumeration with bounded heap and exact-first option versus Java shortest paths.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -4693,6 +4851,103 @@ c66-vector-radius	84385-84386	38964-38965	Desired ellipsoid magnitude.
 c66-widen	84403-84404	38985	Merge extrema into supplied bounds.
 c66-xyz-init	84389-84395	38969-38975	Initialize and read extrema.
 c66-xyz-limit	84396-84401	38976-38981	Detect planet limits per axis.
+c67-ana-build	87575	39352-39354	In-memory entry sort and FST construction vs offline sorter.
+c67-ana-convert	87565	39350,39413	Automaton conversion including Unicode fuzzy mode.
+c67-ana-count	87574	39361	Suggestion count.
+c67-ana-errors	87557-87558		Argument and FST error adapters.
+c67-ana-get	87562	39365	Exact get contract.
+c67-ana-graph	87566-87567	39363-39364	Build and query graph construction.
+c67-ana-io	87576-87577	39355-39356	Analyzing FST persistence.
+c67-ana-lookup	87578	39359-39360,39368	Exact-first top paths and duplicate handling.
+c67-ana-new	87559-87561	39344-39346	Analyzer and graph options.
+c67-ana-prefix	87569	39362,39412	Exact and fuzzy full prefix paths.
+c67-ana-result	87570-87571	39357-39358	Surface payload extraction and comparison.
+c67-ana-sep	87564	39349	Separator and hole rewriting.
+c67-ana-stream	87563	39351,39414	Token stream automaton configuration.
+c67-ana-weight	87572-87573	39366-39367	Cost encoding and decoding.
+c67-blend-access	87860		Expose inner suggester by mutable borrow.
+c67-blend-build	87865	39313,39376	Delegate build for position-aware lookup.
+c67-blend-count	87864	39343	Delegate visible count.
+c67-blend-custom	87859	39380	Custom coefficient hook.
+c67-blend-io	87867-87868	39339-39340	Delegate persistence contract.
+c67-blend-new	87856-87858	39369-39371	Blended options.
+c67-blend-options	87861	39371,39375	Carry blend configuration into search.
+c67-blend-query	87862-87863,87866	39372-39375	Expanded candidate count and context lookup.
+c67-blend-rank	87849-87850	39378,39381	Compare and retain bounded results.
+c67-blend-results	87846	39377	Rescore matching documents.
+c67-blend-weight	87847-87848	39379-39380	Earliest position and weighting function.
+c67-factory-access	88199-88200	39423-39424	Case flag and word set.
+c67-factory-base	88202-88204		Factory base and loader capability.
+c67-factory-create	88206	39425	Wrap stream with stop filter.
+c67-factory-load	88205	39422	Load snowball, wordset or default English stops.
+c67-factory-new	88201	39420	Parse stop factory options.
+c67-factory-register	88207		Rust factory registration.
+c67-free-build	87733,87735	39393-39394	Count analyzed terms in BTreeMap vs temporary index and compile FST.
+c67-free-count	87734	39400	Input count.
+c67-free-error	87719-87721		FST and analyzer errors and bytes diagnostic rendering.
+c67-free-get	87728	39408	Exact get contract.
+c67-free-grams	87729	39401	Gram count by separators.
+c67-free-io	87736-87737	39395-39396	Model persistence.
+c67-free-lookup	87738	39397-39399,39402-39404	Backoff and competitive path filtering.
+c67-free-new	87724-87726	39384-39387	Gram and separator options.
+c67-free-prefix	87732	39407	FST prefix traversal.
+c67-free-weight	87730-87731	39405-39406	Weight inversion.
+c67-free-wrap	87722-87723,87727	39390-39392	Analyzer shingle chain.
+c67-fst-error	87780		Corrupt FST errors.
+c67-fst-intersect	87781-87782	39383	Automaton and prefix path arc traversal.
+c67-fst-tests	87783-87787		Prefix intersection fixtures and cases.
+c67-fuzzy-build	87584	39354	Inherited analyzing build.
+c67-fuzzy-get	87582-87583	39361,39365	Delegate inherited get and count.
+c67-fuzzy-io	87585-87586	39355-39356	Inherited store and load.
+c67-fuzzy-lev	87568	39415	Levenshtein expansion.
+c67-fuzzy-lookup	87587	39359,39412	Delegate lookup with fuzzy prefix expansion.
+c67-fuzzy-new	87579-87581	39409-39411	Fuzzy options and inner analyzer construction.
+c67-infix-analyze	87830	39315-39317,39321,39323,39376	Analyze text, grams and term positions.
+c67-infix-build	87852	39313	Replace index from iterator.
+c67-infix-close	87836	39341	Close index state.
+c67-infix-commit	87832	39314	Commit behavior without Java directory backing.
+c67-infix-compact	87825-87826	39313,39322	In-memory reclamation and rebuild lifecycle.
+c67-infix-count	87851	39343	Visible count.
+c67-infix-delete	87824,87829	39320	Hash-based text selection for update.
+c67-infix-doc	87822	39321	Document materialization.
+c67-infix-error	87804		Analyzer error conversion.
+c67-infix-highlight	87845	39335-39338	Highlight matched ranges and prefixes.
+c67-infix-invert	87806-87809	39311,39313,39322	In-memory postings partitions and merge replace index writer and refresh.
+c67-infix-io	87854-87855	39339-39340	Store and load contract.
+c67-infix-live	87817-87818	39322,39343	Live document snapshot rebuild and accounting.
+c67-infix-lookup	87853	39324	Lookup defaults.
+c67-infix-match	87810-87812,87814-87816	39327,39332	Term and prefix postings intersection with clause checks vs index search.
+c67-infix-new	87820-87821	39306-39309	Construct in-memory view with analyzer and visibility controls.
+c67-infix-occur	87841	39329,39331	Context occurrence mapping.
+c67-infix-open	87831	39318	Initialize writer state.
+c67-infix-options	87839-87840	39325-39326,39328	Lookup with context and highlight controls.
+c67-infix-order	87805	39311,39332	Weight ordering of in-memory documents.
+c67-infix-prefix	87837	39327	Last token gram or prefix.
+c67-infix-push	87823	39319-39320	Insert document into pending state.
+c67-infix-query	87842	39332,39334	Analyze query and execute against view.
+c67-infix-refresh	87827-87828,87835	39310,39322	Snapshot visibility and refresh.
+c67-infix-results	87843-87844	39333	Payload and result retrieval.
+c67-infix-set	87838	39330-39331	Optional context clauses.
+c67-infix-top	87813,87819	39332	Per-segment and combined top matches.
+c67-infix-write	87833-87834	39319-39320	Add and update.
+c67-stop-input	87590-87591		TokenFilter input borrowing.
+c67-stop-life	87592-87593	39417-39418	Reset and end token state.
+c67-stop-new	87588	39416	Stop token wrapper.
+c67-stop-skipped	87589,87594	39419	Preserve trailing token and skipped positions.
+c67-tst-add	88216	39688	Incremental insertion.
+c67-tst-balance	88210	39682	Balanced insertion order.
+c67-tst-count	88220	39697	Input count.
+c67-tst-get	88217	39689-39690	Exact key lookup.
+c67-tst-insert	88209	39683	Ternary insertion.
+c67-tst-key	88213	39683-39684	UTF-16 key traversal input.
+c67-tst-new	88214-88215	39685-39686	Empty lookup state.
+c67-tst-node	88208	39698	UTF-16 split node.
+c67-tst-order	88212,88221	39687	Build with UTF-16-compatible sort.
+c67-tst-prefix	88211	39684	Enumerate prefix descendants.
+c67-tst-query	88222	39691	Prefix and popularity lookup.
+c67-tst-read	88219,88224	39692,39695	Recursive node loading.
+c67-tst-tests	88225-88237		Ternary tree fixtures, ordering and persistence cases.
+c67-tst-write	88218,88223	39693-39694	Recursive node serialization.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -5865,6 +6120,64 @@ d66-84325	84325-84326	38887-38889	Heterogeneous arrays.
 d66-84327	84327-84328	38881-38883	Polygon arrays.
 d66-84352	84352	38933	Clamped inverse cosine.
 d66-84353	84353		Clamp probes.
+d67-87644	87644-87650	39219-39223,39226-39227,39239-39243,39245-39246	Replay collected entries vs streaming fields.
+d67-87651	87651-87654	39234-39237	Text or UTF8 construction with delimiter.
+d67-87655	87655-87656	39239,39241	Line split and literal delimiter vs regex.
+d67-87657	87657-87658	39244	Numeric weight parsing.
+d67-87659	87659	39238-39239,39241	First row payload rule and eager load.
+d67-87660	87660	39224	Numeric conversions for stored weights.
+d67-87661	87661-87664	39221-39222,39226	Field representation and floating strings.
+d67-87665	87665-87666	39219,39221,39224-39225,39232-39233	Stored field selection and weight resolution.
+d67-87667	87667-87670	39215-39218	Document dictionary variants and iterator.
+d67-87671	87671-87674	39228-39231	Value source variants and iterator.
+d67-87675	87675-87677		Dictionary probes.
+d67-87739	87739-87740		Error conversion.
+d67-87741	87741-87742	39615-39616	Sorter interface, full vector returned.
+d67-87743	87743-87746	39247-39249	In-memory add, natural comparator and sort.
+d67-87747	87747-87749	39627-39629	Completion rendering and key order.
+d67-87750	87750-87752	39630-39632	Options and cached root arcs.
+d67-87753	87753,87762	39646	FST borrowing and shared ownership.
+d67-87754	87754-87755	39633,39643	Prefix descent and exact root match.
+d67-87756	87756-87757	39634-39635	Bounded and all completions.
+d67-87758	87758-87759	39636-39639	Weight order and completion traversal.
+d67-87760	87760-87761	39644-39645	Bucket count and key lookup.
+d67-87763	87763-87764,87768	39647-39648	Builder and custom sorter.
+d67-87765	87765-87767	39649-39651	Bucket prefix, dedup and compilation.
+d67-87769	87769-87771,87774	39652-39655	Lookup options and shared completion.
+d67-87772	87772-87773	39657,39659	Score encoding and exact lookup.
+d67-87775	87775	39664	Count.
+d67-87776	87776	39618-39620,39656	Two in-memory sorts vs offline score sort and external bucket sort.
+d67-87777	87777	39658	Lookup result conversion.
+d67-87778	87778-87779	39660-39661	Completion persistence.
+d67-87895	87895-87900	39251-39255	Input contract with byte iteration.
+d67-87901	87901-87907	39256-39262	Byte iterator wrapper and defaults.
+d67-87908	87908	39256	Empty iterator wrapper.
+d67-87909	87909	39208	Buffer all inputs.
+d67-87910	87910-87916	39209-39214	Buffered cursor and metadata.
+d67-87917	87917-87918	39286-39287,39294-39295	In-memory record ordering vs offline sort.
+d67-87919	87919-87924	39288-39293	Sorted cursor.
+d67-87925	87925-87928	39301	Emulate Java random bit sequence.
+d67-87929	87929-87931	39301	Shuffle and ordinal indirection.
+d67-87932	87932-87937	39302-39305	Shuffled cursor and metadata.
+d67-87938	87938	39271	UTF16 ordering.
+d67-87939	87939-87940	39263-39268	Lookup result fields.
+d67-87941	87941-87943	39270	Key order and equality.
+d67-87944	87944-87946	23984,39272	Queue initialization and length.
+d67-87947	87947-87949	23979,23981,39274	Overflow, pop and reverse output.
+d67-87950	87950-87953	23978,23987-23988,39273	Heap insertion and ordering.
+d67-87954	87954-87955		Lookup exceptions.
+d67-87956	87956-87957	39279-39280	Count and build contract.
+d67-87958	87958-87959	39281-39282	Context and contextless lookup.
+d67-87960	87960-87961	39284-39285	Binary storage API.
+d67-87962	87962-87969		Comparison and heap fixtures.
+d67-88238	88238		Weighted FST error mapping.
+d67-88239	88239-88240,88243	39665-39666	Exact first option.
+d67-88241	88241-88242	39671-39672	Weighted prefix and exact lookup.
+d67-88244	88244-88245	39673-39674	Inverted weight codec.
+d67-88246	88246	39680	Unique count.
+d67-88247	88247	39667,39675-39677	In-memory key and cost sort vs specialized external iterator.
+d67-88248	88248-88249	39668-39669	FST persistence.
+d67-88250	88250	39670	Weighted shortest paths.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

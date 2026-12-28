@@ -3471,6 +3471,71 @@ j-segment-merger-actions	17164-17165	66543,66546,66549	partial	SegmentMerger:280
 j-segment-producer-lifecycle	17054-17055		unresolved	SegmentDocValuesProducer:244 close/display. No corresponding aggregate producer API identified in reader/segment.
 j-serial-merge-shutdown	17226	67067,67069	parallel	SerialMergeScheduler empty close corresponds to inherited success default merge_scheduler:153,172.
 j-set-dictionary-impacts	17616	79533,79542,79865	partial	SortedSetDocValuesTermsEnum rejects impacts directly. reader/mod:481 default reaches unsupported dictionary postings:146.
+j-sg67c-39426	39426-39427	51882,54415	partial	open_segment.rs:793 recognizes suffix and reads delegate metadata, Java explicitly selects Lucene103. No legacy writer mapped.
+j-sg67c-39430	39430-39431	54415	unresolved	Legacy name outside completion suffix list in open_completion, no delegate mapped.
+j-sg67c-39432	39432-39433	54415	unresolved	Legacy name outside completion suffix list in open_completion, no delegate mapped.
+j-sg67c-39434	39434-39435	51882,54415	partial	open_segment.rs:793 recognizes suffix and reads delegate metadata, Java explicitly selects Lucene90. No legacy writer mapped.
+j-sg67c-39436	39436-39437	51882,54415	partial	open_segment.rs:793 recognizes suffix and reads delegate metadata, Java explicitly selects Lucene912. No legacy writer mapped.
+j-sg67c-39438	39438-39439	51882,54415	partial	open_segment.rs:793 recognizes suffix and reads delegate metadata, Java explicitly selects Lucene99. No legacy writer mapped.
+j-sg67c-39454	39454,39458	51882	unresolved	Arc field tables from open_segment.rs:825, merge-specific shared reader constructor unlocated.
+j-sg67c-39456	39456	51882	partial	Owned completion buffers and Arc lifecycle replace producer close.
+j-sg67c-39457	39457	51882,73116	partial	Segment checks postings files, completion header and footer handling at open.
+j-sg67c-39459	39459-39460		unresolved	Fields producer reader accounting and child resources.
+j-sg67c-39461	39461,39463	51882	partial	Fields stored in vector without separate producer iterator and size API.
+j-sg67c-39464	39464	54415-54416,54421	partial	Format name constants and suffix recognition with concrete Completion104 writer.
+j-sg67c-39473	39473	87629-87631	unresolved	Field, text and filter access only. Query string rendering unresolved.
+j-sg67c-39477	39477	87642	unresolved	Direct suggest_into bypasses bulk scorer zero cost contract.
+j-sg67c-39480	39480	73130-73132,87643	partial	Segment-level suggester, type and weight access replaces terms wrapper.
+j-sg67c-39497	39497,39499	87642	partial	Direct lookup bypasses unsupported supplier get and cost methods.
+j-sg67c-39500	39500-39501	87642	unresolved	Dedicated suggest search lacks generic weight cacheability and explain hooks.
+j-sg67c-39504	39504-39505		unresolved	Terms reader accounting and child resources.
+j-sg67c-39507	39507,39524		unresolved	Context entry memory tracking and total accounting.
+j-sg67c-39512	39512		unresolved	Context query string rendering.
+j-sg67c-39521	39521-39522		unresolved	Java equality and hashing explicitly unsupported. Dedicated Rust query has no mapped hooks.
+j-sg67c-39523	39523	87626,87632	unresolved	Completion query weight dispatch without generic leaf visitor.
+j-sg67c-39543	39543	87615,87621-87622	unresolved	Fuzzy determinization limit stored and consumed, accessor 87612 belongs to regex.
+j-sg67c-39544	39544		unresolved	Fuzzy query string rendering.
+j-sg67c-39549	39549-39550		unresolved	NRT FST accounting and child resources.
+j-sg67c-39572	39572	87608,87632	unresolved	Completion query weight dispatch without generic leaf visitor.
+j-sg67c-39574	39574-39575		unresolved	Java equality and hashing explicitly unsupported. Dedicated Rust query has no mapped hooks.
+j-sg67c-39583	39583-39584		unresolved	Java equality and hashing explicitly unsupported. Dedicated Rust query has no mapped hooks.
+j-sg67c-39585	39585	87613,87632	unresolved	Completion query weight dispatch without generic leaf visitor.
+j-sg67c-39599	39599	87691,87706	partial	UTF-16 key comparisons embedded in queue and result ordering.
+j-sg67c-39600	39600-39601	87706	partial	Dedup by key in collector. Derived SuggestScoreDoc PartialEq spans all fields, no key-only Hash mapped.
+j-sg67c-39602	39602		unresolved	Derived Debug only, Java score doc text rendering unresolved.
+j-sg67c-39613	39613	87703	partial	Specialized collection bypasses Java no-op doc-only overload.
+j-sg67c-39614	39614	87642,87717	partial	Explicit weighted lookup outside ScoreMode dispatch.
+j-sg67d-39099	39099	87972-87975,88004	partial	Inline score term and ranking.
+j-sg67d-39101	39101		unresolved	Score term hash.
+j-sg67d-39118	39118		unresolved	Threshold hash.
+j-sg67d-39123	39123-39124	88037	partial	Derived Eq and Hash on unit Levenshtein.
+j-sg67d-39131	39131-39132	88056	partial	Derived Eq and Hash on unit Lucene distance.
+j-sg67d-39136	39136-39137	88050	partial	Derived Eq and Hash on gram size.
+j-sg67d-39206	39206		unresolved	Abstract bits producer constructor.
+j-sg67d-39250	39250	87743,87746	partial	Comparator stored internally.
+j-sg67d-39269	39269		unresolved	Result rendering.
+j-sg67d-39275	39275		unresolved	Abstract lookup constructor.
+j-sg67d-39276	39276	87957	partial	Iterator vs dictionary overload.
+j-sg67d-39277	39277-39278	87960-87961	partial	Persistence vs stream wrappers.
+j-sg67d-39283	39283		unresolved	Nullable Boolean-filter overload.
+j-sg67d-39296	39296		unresolved	External iterator close.
+j-sg67d-39297	39297-39300	87918-87924	partial	Owned metadata vs encoded sort files.
+j-sg67d-39312	39312	87806-87809	partial	In-memory index vs directory hook.
+j-sg67d-39342	39342		unresolved	Infix memory accounting.
+j-sg67d-39347	39347-39348		unresolved	Analyzing memory accounting.
+j-sg67d-39382	39382		unresolved	FST utility constructor.
+j-sg67d-39388	39388-39389		unresolved	Free text memory accounting.
+j-sg67d-39421	39421	88201,88207	partial	Registration vs SPI constructor.
+j-sg67d-39617	39617	87741-87742	partial	No comparator getter in sorter interface.
+j-sg67d-39621	39621-39622		unresolved	Temporary file cleanup.
+j-sg67d-39623	39623-39625	87742,87746	partial	Vector vs file iterator.
+j-sg67d-39626	39626		unresolved	External comparator accessor.
+j-sg67d-39640	39640-39642		unresolved	Spliterator controls.
+j-sg67d-39662	39662-39663		unresolved	Bucketed memory accounting.
+j-sg67d-39678	39678-39679		unresolved	Weighted memory accounting.
+j-sg67d-39681	39681		unresolved	TST utility constructor.
+j-sg67d-39696	39696		unresolved	TST memory accounting.
+j-sg67d-39699	39699		unresolved	Per-node footprint.
 j-shared-index-scratch	17227-17229		unresolved	SharedIndexingScratch:42 lazy shared byte/int buffers. Per-field pending_postings scratch does not identify a common owner.
 j-simple-close	8977		unresolved	Input close.
 j-simple-fieldcount	8976	55837	partial	Java unknown size -1 vs field names.
