@@ -14,7 +14,7 @@ harness	analysis-smartcn	1	1	5	0	0	5	0	0	1	0	0
 harness	analysis-stempel	1	1	13	0	0	13	0	0	1	0	0
 harness	automaton	2	2	91	0	91	0	91	0	2	0	0
 harness	backward-codecs	7	7	71	0	71	0	71	0	7	1	0
-harness	benchmark	173	173	1155	3	0	1155	0	0	173	0	103
+harness	benchmark	173	173	1155	3	0	1155	0	0	173	5	103
 harness	bindings	29	29	518	0	0	518	0	0	29	0	0
 harness	codecs	42	42	1448	0	1448	0	1448	0	42	5	0
 harness	compression	3	3	63	0	56	7	56	0	3	0	0

@@ -5132,6 +5132,438 @@ j-u76e-42681	42681-42684		unresolved	Serial checksum and ordinary input instrume
 j-u76e-42685	42685-42688		unresolved	Per-read serial accounting and prefetch tracking unlocated.
 j-u76e-42689	42689-42696		unresolved	Counting wrapper seek, slice, clone, residency and close forwarding unlocated.
 j-u76e-42697	42697	92612,92620	partial	Open sets a slow-close flag and input drop delays release. No separate subclass constructor.
+j-u77a-40538	40538	91816	partial	Constant drink factor table consumed at size selection instead of enum constructor.
+j-u77a-40541	40541	79975,91961	parallel	num_docs_of over all-clear view mask in impl_view_leaf yields zero.
+j-u77a-40542	40542	91957,91960	parallel	Shared core helper through default LeafView forwarding.
+j-u77a-40553	40553-40554	90871	partial	Direct stored document delegation. No distinct asserting stored fields prefetch.
+j-u77a-40556	40556-40557,40559-40561	90872	partial	Decoded term vector documents rather than asserting prefetched Fields and wrapped Terms.
+j-u77a-40570	40570,40585		unresolved	Asserting Terms and TermsEnum diagnostic string overrides unlocated.
+j-u77a-40582	40582	90898	partial	Eager exact seek assertions only, deferred supplier and two-phase state absent.
+j-u77a-40586	40586,40599	90893,90907-90908	partial	Fresh enum initialization in place of wrapper reset and reuse.
+j-u77a-40596	40596,40598	79817,79824,90913-90914	partial	Underlying iterator bulk defaults, no specialized assertion wrapper for bitset or posting batches.
+j-u77a-40597	40597		unresolved	Asserting postings run-end validation unlocated.
+j-u77a-40612	40612-40615	90932	partial	Owned impacts validated on retrieval. No stale borrowed impact level accessor guards.
+j-u77a-40621	40621,40632,40643,40656,40667	79817,90933-90939	partial	Iterator default and scalar movement checks rather than individual doc value bitset overrides.
+j-u77a-40622	40622,40633,40644,40657,40668		unresolved	Doc value run-end assertion overrides unlocated for all five variants.
+j-u77a-40625	40625	79884,90943	partial	Numeric bulk trait default and scalar value checks, no dedicated asserting bulk call.
+j-u77a-40626	40626,40637		unresolved	Asserting numeric and binary diagnostic string overrides unlocated.
+j-u77a-40636	40636	90945	partial	Binary scalar read only. Matching bulk wrapper unlocated.
+j-u77a-40699	40699	90977-90980	partial	Asserting intersect visitor instead of stateful point tree wrapper.
+j-u77a-40722	40722-40724	90860	partial	Fixed bit set returned, no AssertingBits length and access wrapper.
+j-u77a-40726	40726-40727	90869-90870	partial	Float and byte vectors exposed without search-level AssertingAcceptDocs.
+j-u77a-40730	40730-40733	90850,90860	partial	Leaf construction and live bitset checks only, no dedicated asserting deletion count or iterator wrapper.
+j-u77a-40763	40763		unresolved	Java compound merge stability override performs no checks. Dedicated Rust override unlocated.
+j-u77a-40859	40859-40860	91130	partial	Fixed field type generator without separate skip index and custom frequency capability overrides.
+j-u77a-40872	40872	91130	partial	Random vector field generator uses fixed format limits.
+j-u77a-40874	40874		unresolved	Empty field attribute customization hook unlocated.
+j-u77a-40880	40880-40882		unresolved	RamUsageTester accumulator excludes shared references and counts heap arrays. JVM object walk unlocated.
+j-u77a-40883	40883-40887	91137	partial	Fixed writer codec and creation version, no default codec save or restore.
+j-u77a-40893	40893-40899		unresolved	Multi-close scenario and empty fields and norms producer stubs explicitly omitted from base file suite.
+j-u77a-40900	40900-40915		unresolved	Multi-close numeric and norms iterator lifecycle stubs unlocated.
+j-u77a-40918	40918-40919		unresolved	Optional merging directory reader path omitted across format suites.
+j-u77a-40920	40920-40924	91158-91159	partial	File accounting by extension without tracking wrapper for created renamed and deleted files.
+j-u77a-40925	40925-40929	91165	partial	Random corruption check substitutes for tracked IndexInput clones slices and reads.
+j-u77a-40930	40930-40942	91165	partial	Whole-file reads preclude direct verification of wrapper read coverage and checksum input operations.
+j-u77a-40945	40945-40947		unresolved	Float fallback capability codec and quantization test hooks absent from default HNSW suite.
+j-u77a-40949	40949	91226	partial	Dimension test over fixed codec without per-field configurable limit helper.
+j-u77a-40952	40952		unresolved	Immutable vector fields leave setter test without corresponding operation.
+j-u77a-40957	40957,40959-40961	91213-91215	partial	Merge scenarios present without Java custom format writer hooks for merge and close.
+j-u77a-40983	40983-40984	73113	partial	Production vector_count available. Dedicated count and invalid field tests unlocated in base suite.
+j-u77a-40985	40985	91185	partial	Random insertion for other vector cases, count-specific input helper unlocated.
+j-u77a-41014	41014-41018		unresolved	Empty raw vector fallback simulation and unchanged quantized scores case unlocated.
+j-u77a-41020	41020,41028	89031,89047,89104	partial	Asserting codec exposes off-heap sizes separately, base suite byte accounting and merge map test absent.
+j-u77a-41021	41021-41025	91189-91196,91253	partial	Flat vector reads and doc correspondence without complete vector count helper suite.
+j-u77a-41026	41026-41027		unresolved	Quantized and HNSW presence detection for accounting tests unlocated.
+j-u77a-41029	41029-41031	91260-91261	partial	Fixed live docs format IO without configurable codec lifecycle.
+j-u77a-41043	41043	91289	partial	Forced merge assertion checks resulting segments without intercepting scheduler.
+j-u77a-41045	41045,41049		unresolved	Simulated merge context logging and info stream hooks unlocated.
+j-u77a-41053	41053-41054,41056-41064		unresolved	Fake directory operations omitted as simulated merge segments carry sizes directly.
+j-u77a-41072	41072	91309-91310	partial	Norms density generator without per-codec sparsity toggle.
+j-u77a-41123	41123		unresolved	Canned norm similarity scorer stub unlocated.
+j-u77a-41125	41125		unresolved	Java always skips norms merge stability, no matching override located.
+j-u77a-41184	41184-41185,41192,41200-41201	91403-91405	partial	Point count estimation exercises three direct inputs including single node size and doc count.
+j-u77a-41186	41186-41191,41193-41199		unresolved	Navigation clone bounds and visit stubs of synthetic one-node point tree omitted.
+j-u77a-41209	41209-41210	91414,91421,91926	partial	Per-test tester creation rather than class setup and teardown.
+j-u77a-41218	41218,41236	91423,91436-91437	partial	Independent enums checked instead of testing implementation capability and asserting reuse.
+j-u77a-41235	41235		unresolved	Inverted write fieldsProducer hook unresolved. Rust inverted_write wraps a PostingsWriterFactory without corresponding reader factory override.
+j-u77a-41250	41250,41272	91466	partial	Versions test uses latest release, configurable minimum version and set of supported versions unlocated.
+j-u77a-41258	41258-41259	91459,91468	partial	Block and sort cases without overridable capability flags.
+j-u77a-41286	41286-41288	91493	partial	Merge filter case omits stored field document reversal because merge reads source files directly.
+j-u77a-41289	41289-41294		unresolved	Dummy filter leaf cache helpers and directory wrapper reopen and cache protocol absent.
+j-u77a-41302	41302	91502,91521	partial	Vector options enum and random draw instead of separate overridable valid options.
+j-u77a-41306	41306-41313	91508	partial	FieldTokens supply unchecked offsets, without permissive attribute lifecycle equality copy and reflection.
+j-u77a-41332	41332		unresolved	Read-past-last-position exception class customization unlocated.
+j-u77a-41381	41381-41386	91964,91975	parallel	FieldFilterLeafReader keep predicate gates terms binary sorted sorted numeric sorted set and norms via impl_view_leaf.
+j-u77a-41388	41388,41390-41392	91964,91977	partial	Filter term vector data in place rather than wrapping Fields iteration and lookup.
+j-u77a-41389	41389		unresolved	Filtered Fields unknown size sentinel unlocated.
+j-u77a-41528	41528	91667-91668	partial	Large binary cases present without codec-specific opt-out.
+j-u77a-41529	41529-41530		unresolved	MergeReaderWrapper construction and merge-only terms instance absent.
+j-u77a-41531	41531-41537		unresolved	Merge-specific doc values skipper and norms reader delegation unlocated.
+j-u77a-41538	41538-41542		unresolved	Merge-specific field info live docs integrity term vector and points routing unlocated.
+j-u77a-41543	41543-41546		unresolved	Merge wrapper vector access and nearest search overrides unlocated.
+j-u77a-41547	41547-41554		unresolved	Merge-only wrapper counts stored field access lifecycle cache helper metadata and rendering unlocated.
+j-u77a-41555	41555-41558		unresolved	MergingCodecReader construction and thread-local merge instances unlocated.
+j-u77a-41559	41559-41563		unresolved	Per-thread fields norms and doc value producer access plus merging reader cache routing unlocated.
+j-u77a-41564	41564-41567		unresolved	Merging directory reader wrapper reopen leaf wrapping and cache sharing unlocated.
+j-u77a-41570	41570-41571	91957-91958,91997	parallel	Macro delegates both cache helpers to inner mismatched codec reader.
+j-u77a-41573	41573-41576	91989,91999	partial	Stored fields renumbered at document read, no cloned producer lifecycle.
+j-u77a-41578	41578-41588	91997-91998	partial	Codec wrapper uses names for doc values and skipper rather than shuffled producer and field number remapping.
+j-u77a-41589	41589-41594	91997-91998	partial	Name-based norms reads through inner reader without producer wrapper.
+j-u77a-41599	41599	79710,79720,92001-92002	partial	Java forwards inner helper, mismatched Rust directory wrapper inherits non-sharing default.
+j-u77a-41604	41604-41605	91957-91958,91992	parallel	LeafView default delegation to inner reader via impl_view_leaf.
+j-u77a-41616	41616-41618		unresolved	Mock full flush event begin end and recorded state listener unlocated.
+j-u77a-41628	41628-41629	91830	partial	Identity or mismatched reader instead of Java filter wrapping a merge reader and explicitly sharing cache helpers.
+j-u77a-41636	41636,41639	79927,79934,92003,92008	partial	Own cache key registration and drop on last handle rather than explicit reader close notification.
+j-u77a-41654	41654	73104,91867	partial	Random codec selects points options and segment reader opens points separately, no corresponding codec reader override.
+j-u77a-41667	41667,41704-41707,41709	91871-91872	partial	Test point choice consumed without Java yield callback and info stream interception.
+j-u77a-41674	41674-41677	91882-91883	partial	Rust document and batch paths omit Java randomized iterator wrapper and removal trap.
+j-u77a-41693	41693	91878,92069	partial	Added operation count and final committed count only. No RandomIndexWriter DocStats forwarding method.
+j-u77a-41722	41722		unresolved	Seed postings cost override unlocated.
+j-u77a-41723	41723-41724	91927	partial	Seed and ordinal construction held in native tester structures.
+j-u77a-41725	41725-41730	91927-91928	partial	Native field and term iteration feeds explicit documents instead of SeedFields and SeedTerms adapters.
+j-u77a-41731	41731-41738	91928	partial	Index options and payloads assigned by writer setup, aggregate seed term metadata interface unlocated.
+j-u77a-41739	41739-41745	91927-91928	partial	Seed term traversal from collections without a seekable mutable SeedTermsEnum.
+j-u77a-41746	41746-41749	91916,91928	partial	Seed postings generation transposed into documents, no equivalent seed term frequency or impacts accessors.
+j-u77a-41751	41751,41759		unresolved	Synthetic norms producer close and checkIntegrity hooks unlocated.
+j-u77a-41753	41753-41757	91910,91928	partial	Document norm generated inline instead of fake numeric norms iteration.
+j-u77a-41761	41761	91935	partial	Owned impact snapshots in place of copying FreqAndNormBuffer lists.
+j-u77a-41762	41762-41763	91930-91931	partial	Scoped workers use independent shuffled terms rather than Java thread instances sharing a list.
+j-u77a-41773	41773	92045,92065	partial	Scoped searcher lifetimes in place of release hook.
+j-u77a-41775	41775	92069	partial	Test runner directory handling, overridable getter unlocated.
+j-u77a-41781	41781,41787		unresolved	After-indexing-thread and shutdown customization hooks unlocated.
+j-u77a-41789	41789		unresolved	Threaded suite logging callback unlocated.
+j-u77b-40062	40062		unresolved	Stored reader wrapper exposes merge acquisition but no explicit finishMerge forwarding located.
+j-u77b-40138	40138-40139	51926,51934,89828	partial	Installed Dummy mode dispatch replaces Java singleton factories.
+j-u77b-40141	40141	51934	partial	Dummy branch copies requested range. Rust advances originalLength vs Java offset plus length. Recheck callers before any impact claim.
+j-u77b-40142	40142		unresolved	Java returns the same stateless decompressor on clone. No clone operation identified.
+j-u77b-40143	40143	51926	parallel	Dummy compression forwards unmodified payload bytes.
+j-u77b-40144	40144		unresolved	Java no-op compressor close has no identified method counterpart.
+j-u77b-40269	40269,40286		unresolved	RAM-only producer and consumer no-op close replaced by drop per ramonly.rs lines 11-12.
+j-u77b-40271	40271,40281-40282	90561	partial	Field, term and posting records initialized inline during materialization.
+j-u77b-40283	40283		unresolved	RAMDoc JVM-array memory accounting explicitly excluded in ramonly.rs line 19.
+j-u77b-40298	40298-40299		unresolved	Unsupported ordinal seeking and ordinal lookup not exposed in RAM-only test cursor.
+j-u77b-40304	40304	90577	partial	Basic postings available, Java SlowImpactsEnum wrapping not located.
+j-u77b-42700	42700-42703		unresolved	JUnit lifecycle wrapping and before or after exception handling unlocated.
+j-u77b-42728	42728-42729		unresolved	Reference JavaUtilBitSet accounting and child resources unlocated.
+j-u77b-42750	42750		unresolved	Static English namespace lacks named constructor.
+j-u77b-42754	42754	92839-92840	partial	Integer spelling and long append available separately. Dedicated integer append overload unresolved.
+j-u77b-42755	42755-42757		unresolved	FailOnNonBulkMergesInfoStream omitted per threaded_indexing_and_searching.rs line 41.
+j-u77b-42758	42758-42761		unresolved	JUnit failure listener and global count reset unlocated.
+j-u77b-42762	42762	92870,92878	partial	Line reader stores date text directly. ISO or Wikipedia LocalDateTime conversion unlocated.
+j-u77b-42765	42765		unresolved	Owned line buffer and reset path, no explicit close method found.
+j-u77b-42771	42771		unresolved	JUnit3 method discovery unlocated.
+j-u77b-42772	42772-42778		unresolved	Suite configuration and suppression annotation members unlocated.
+j-u77b-42780	42780-42781		unresolved	Test default query cache policy hooks unlocated.
+j-u77b-42782	42782-42783		unresolved	Max-failure rule replacement and setup override verifier unlocated.
+j-u77b-42784	42784	91584,91590	partial	Live flush mode selected and passed explicitly rather than a static suite setter.
+j-u77b-42785	42785-42786		unresolved	Chained LuceneTestCase per-test setup and teardown unlocated.
+j-u77b-42787	42787-42788		unresolved	Test writer maximum-document override and restore unlocated.
+j-u77b-42790	42790-42791	92832-92834	partial	Directory guard checks closure on drop. General per-test or suite close registration unresolved.
+j-u77b-42792	42792,42795		unresolved	Runner test class and thread discovery unlocated.
+j-u77b-42802	42802-42804		unresolved	Assumption-based test skipping and exception helpers unlocated.
+j-u77b-42805	42805-42806	93010-93011	partial	ULP predicates available but assertion wrappers unlocated.
+j-u77b-42807	42807-42809		unresolved	Generic set builder and iterator or array diagnostics unlocated.
+j-u77b-42810	42810	91585	partial	Random writer configuration only. SnapshotDeletionPolicy wrapping over NoDeletionPolicy unresolved.
+j-u77b-42814	42814		unresolved	Anonymous concurrent scheduler stall override unlocated.
+j-u77b-42841	42841	92648,92650-92651	partial	Virus choice on temporary path and explicit-path FS builder separate. Combined Java helper unresolved.
+j-u77b-42856	42856-42858		unresolved	Randomized locale, timezone and locale tag helpers unlocated.
+j-u77b-42862	42862-42863	92257	partial	Rare wrap decision recorded without actual slow, parallel or filter reader composition.
+j-u77b-42864	42864-42865		unresolved	Randomized IOContext construction unlocated.
+j-u77b-42866	42866-42868		unresolved	Test searcher default cache install and restoration unlocated.
+j-u77b-42869	42869-42870		unresolved	Override and restore suite CPU count unlocated.
+j-u77b-42871	42871-42872	92257-92258	partial	Scoped slices with executor coin draw. Shared executor construction and shutdown unresolved.
+j-u77b-42878	42878-42881	92255,92257-92258	partial	Whole-segment slicing at construction. Java first-search draw and segment partition cases unresolved.
+j-u77b-42882	42882-42883		unresolved	General classpath data path and stream lookup unlocated.
+j-u77b-42884	42884-42885		unresolved	Matcher-based assertion overloads unlocated.
+j-u77b-42886	42886-42887		unresolved	Pairwise reader equality and statistics unlocated. Single-reader verification does not compare two indexes.
+j-u77b-42888	42888-42891,42896-42897		unresolved	Pairwise term sets, enumeration, seek and statistics checks unlocated.
+j-u77b-42892	42892-42895		unresolved	Pairwise document, position and skipping comparisons unlocated.
+j-u77b-42898	42898-42901		unresolved	Cross-reader norms, stored fields and term vector equality unlocated.
+j-u77b-42902	42902-42904		unresolved	Collect merged doc-value fields and compare values across readers unlocated.
+j-u77b-42905	42905-42906		unresolved	Cross-reader deletions and field metadata comparisons unlocated.
+j-u77b-42907	42907-42911		unresolved	Uninvert points by document and compare independent readers unlocated.
+j-u77b-42912	42912-42914		unresolved	Test stack frame search helpers unlocated.
+j-u77b-42915	42915-42916		unresolved	Throwing runnable and consumer interfaces unlocated.
+j-u77b-42917	42917-42922		unresolved	Test exception assertions with type and alternative matching unlocated.
+j-u77b-42923	42923		unresolved	READONCE open-and-close file presence test helper unlocated.
+j-u77b-42924	42924-42925	95642	partial	Temporary directory construction via prefix guard without suite ownership.
+j-u77b-42926	42926-42927		unresolved	Suite-managed temporary file helpers unlocated.
+j-u77b-42928	42928-42929		unresolved	JVM fork argument capture and restricted-permission execution unlocated.
+j-u77b-42930	42930		unresolved	Collator result and sort-key sign validation unlocated.
+j-u77b-42932	42932-42937		unresolved	BytesRef construction overloads with randomized backing offsets unlocated.
+j-u77b-42938	42938-42940		unresolved	Random vector format registry selection filtered for encoding and search support unlocated.
+j-u77b-42941	42941		unresolved	Test scheduler forced intra-merge executor accessor unlocated.
+j-u77b-42942	42942-42944		unresolved	NullInfoStream message policy and close unlocated.
+j-u77b-42945	42945		unresolved	QuickPatch test thread filter unlocated.
+j-u77b-42946	42946-42947		unresolved	Extendable object and array memory accumulators unlocated.
+j-u77b-42948	42948-42950	92756,92759	partial	Collection-specific measured RAM helpers only. Generic graph measurement and formatting unresolved.
+j-u77b-42951	42951-42957		unresolved	Reflective object traversal, deferred elements and collection adapters unlocated.
+j-u77b-42958	42958-42960		unresolved	Character and byte array sizing and reflection field cache unlocated.
+j-u77b-42961	42961-42962	95642,95649	partial	TempDir owner performs scoped cleanup. Suite registration of arbitrary paths unresolved.
+j-u77b-42963	42963-42965		unresolved	Checked exception rethrow bridge unlocated.
+j-u77b-42966	42966-42967,42971		unresolved	Run and test start or end listener callbacks unlocated.
+j-u77b-42970	42970,42972,42974	92906-92908	partial	Failure reproduction uses Cargo command and panic guard. Name stripping, JVM options and debug reporting unresolved.
+j-u77b-42976	42976		unresolved	StringMockResourceLoader supplies streams only. Java class lookup unlocated.
+j-u77b-42978	42978-42979		unresolved	Java serialization input filter and Gradle stack dispatch unlocated.
+j-u77b-42980	42980-42981		unresolved	JUnit assertion status rule unlocated.
+j-u77b-42982	42982-42984		unresolved	Replaceable JUnit rule delegate and factory unlocated.
+j-u77b-42985	42985-42987		unresolved	Suite skip after configurable failure threshold unlocated.
+j-u77b-42988	42988-42990		unresolved	Ignore nested test suite rule and state detection unlocated.
+j-u77b-42991	42991-42993		unresolved	Output limits annotation members and validation unlocated.
+j-u77b-42994	42994-42999		unresolved	Counted output stream wrapper, writes, flush and close unlocated.
+j-u77b-43000	43000-43005		unresolved	Suite output capture setup, limit checks and enforcement selection unlocated.
+j-u77b-43006	43006-43008		unresolved	Successful-run checks, unconditional cleanup and capture reset unlocated.
+j-u77b-43009	43009-43011		unresolved	Linked failure marker construction and rule evaluation unlocated.
+j-u77b-43012	43012-43014		unresolved	Assumption handling and nested failure expansion unlocated.
+j-u77b-43015	43015-43017		unresolved	Propagated failure state and success queries unlocated.
+j-u77b-43018	43018-43020		unresolved	JVM system property capture and restoration rule unlocated.
+j-u77b-43021	43021-43022		unresolved	InfoStream thread-name normalization and printing unlocated.
+j-u77b-43023	43023-43024,43029		unresolved	Suite environment initialization and restoration unlocated.
+j-u77b-43025	43025-43027	93046-93048	partial	Field format overrides exist on test codec. Suite-specific anonymous codec and rendering unresolved.
+j-u77b-43028	43028,43030	88668,88710	partial	Codec object suppression only. Environment restriction checks and skip decision unresolved.
+j-u77b-43031	43031-43032		unresolved	Instance environment capture and restore rule unlocated.
+j-u77b-43033	43033-43034		unresolved	Rule asserting chained fixture setup and teardown unlocated.
+j-u77b-43035	43035-43037		unresolved	Runner class-name recording and retrieval unlocated.
+j-u77b-43038	43038-43041		unresolved	Temporary path registry, class setup and wrapper allowlist unlocated.
+j-u77b-43043	43043-43046	95642-95645,95649	partial	Scoped TempDir creation, keep and drop instead of per-class temp root and cleanup rule.
+j-u77b-43047	43047		unresolved	Suite temporary file creation unlocated.
+j-u77b-43048	43048-43049		unresolved	Thread and test-name association rule unlocated.
+j-u77b-43050	43050-43052		unresolved	Java SecurityManager test exit handling unlocated.
+j-u77b-43053	43053		unresolved	Static TestUtil namespace constructor unlocated.
+j-u77b-43103	43103	93036-93037	partial	Doc-values format name lookup only. Legacy huge binary capability check unlocated.
+j-u77b-43108	43108		unresolved	Attribute reflection assertion helper unlocated.
+j-u77b-43115	43115		unresolved	Java test executor shutdown helper unlocated.
+j-u77b-43121	43121-43122	92084,92096	partial	MockFs configuration and Windows deletion checks only. Recursive WindowsFS provider detection unresolved.
+j-u77b-43137	43137		unresolved	TimeUnits namespace constructor unlocated.
+j-u77b-43138	43138-43139		unresolved	Test class naming convention rule unlocated.
+j-u77b-43163	43163-43165		unresolved	FST input diagnostic text and IntsRef byte reconstruction unlocated.
+j-u77b-43172	43172	92864	partial	Input tuple ordering used inline for binary search. Standalone Comparable contract unresolved.
+j-u77b-43176	43176	92863,92865-92866	partial	Equality via direct assertions in enumeration and seek paths. Overridable outputsEqual unresolved.
+j-u77c-6959	6959,6961-6964		unresolved	Benchmark entry, algorithm construction and run-data access. bf7f37638 retains quality tools and chooses paired microbenchmarks instead of byTask.
+j-u77c-6965	6965-6968		unresolved	Run state lifecycle and configured directory construction.
+j-u77c-6969	6969-6973		unresolved	Shared benchmark objects, start timing and statistics.
+j-u77c-6974	6974-6980		unresolved	Primary and taxonomy directory and reader or writer slots.
+j-u77c-6981	6981-6987		unresolved	Benchmark reader, searcher, writer and analyzer replacement.
+j-u77c-6988	6988-6996		unresolved	Content, document, facet, query and analyzer factory contexts and input reset.
+j-u77c-6997	6997		unresolved	Explicit runtime finalization hook.
+j-u77c-6998	6998-7004		unresolved	Prepared query rotation, printing and size-constrained query factory.
+j-u77c-7005	7005-7009		unresolved	Item accounting, recursive input discovery and progress reporting threshold.
+j-u77c-7010	7010-7018		unresolved	Input lifecycle, per-round and cumulative counters and statistics output.
+j-u77c-7019	7019		unresolved	Content feed contract for next benchmark record.
+j-u77c-7020	7020-7025		unresolved	Demo HTML SAX events, body extraction and external entity handling.
+j-u77c-7026	7026-7027		unresolved	HTML feed conversion to benchmark document records.
+j-u77c-7028	7028-7036		unresolved	Directory traversal ordering, recursive stack and file count.
+j-u77c-7037	7037-7042		unresolved	Date parsing, input stream lifecycle and next directory record.
+j-u77c-7043	7043-7056		unresolved	Mutable corpus record fields and reset for reuse.
+j-u77c-7057	7057-7061		unresolved	Reusable benchmark fields, numeric state and date setup.
+j-u77c-7062	7062-7067		unresolved	Build indexed document, split content and retain leftovers.
+j-u77c-7068	7068-7069		unresolved	Reset maker and configure reuse and field policies.
+j-u77c-7070	7070-7077		unresolved	Enwiki background XML event loop, timestamp handling and shutdown.
+j-u77c-7078	7078-7082		unresolved	Enwiki input supply, stream reset and configuration.
+j-u77c-7083	7083-7085		unresolved	Enwiki prebuilt and parsed benchmark query set.
+j-u77c-7086	7086-7088		unresolved	Facet generation, reconfiguration and round reset.
+j-u77c-7089	7089		unresolved	Query file parsing into benchmark inputs, separate from TREC quality topics.
+j-u77c-7090	7090-7091		unresolved	GeoNames line parser and document population.
+j-u77c-7092	7092		unresolved	HTML benchmark parser contract.
+j-u77c-7093	7093-7099		unresolved	Simple and header-based line parsing into document fields.
+j-u77c-7100	7100-7105		unresolved	Line reader factory, file iteration, restart and configuration.
+j-u77c-7106	7106-7108		unresolved	Sequential English number document feed.
+j-u77c-7109	7109-7114		unresolved	Matching English number query sequence, reset and printing.
+j-u77c-7115	7115-7119		unresolved	Query source sizing, configuration and replay contract.
+j-u77c-7120	7120-7123		unresolved	Random hierarchical facet generation and setup.
+j-u77c-7124	7124-7130		unresolved	Reuters directory records, date handling and repeat counters.
+j-u77c-7131	7131-7133		unresolved	Reuters prebuilt and parsed queries.
+j-u77c-7134	7134		unresolved	Simple benchmark term, phrase and combined workload construction.
+j-u77c-7135	7135		unresolved	Sloppy phrase workload generation.
+j-u77c-7136	7136-7139		unresolved	Repeated single document feed and id reset.
+j-u77c-7140	7140-7142		unresolved	Repeated document plus generated sort fields.
+j-u77c-7143	7143-7150		unresolved	Spatial strategy selection and per-round strategy configuration map.
+j-u77c-7151	7151-7154		unresolved	Configure shape conversion and optional expansion.
+j-u77c-7155	7155-7157		unresolved	Spatial input record parsing and document creation.
+j-u77c-7158	7158-7160		unresolved	Spatial query file preparation and shape-to-query conversion.
+j-u77c-7161	7161-7165		unresolved	TREC corpus buffer and tagged record stream traversal. Rust quality TREC reads topics and judgments instead.
+j-u77c-7166	7166-7170		unresolved	TREC date parsing, document dispatch and reset.
+j-u77c-7171	7171-7175		unresolved	Corpus subtype detection and tagged field extraction.
+j-u77c-7176	7176		unresolved	FBIS corpus record parser.
+j-u77c-7177	7177		unresolved	Federal Register corpus record parser.
+j-u77c-7178	7178		unresolved	Financial Times corpus record parser.
+j-u77c-7179	7179		unresolved	GOV2 corpus and HTML record parser.
+j-u77c-7180	7180		unresolved	LA Times corpus record parser.
+j-u77c-7181	7181		unresolved	Dispatch TREC records by path subtype.
+j-u77c-7182	7182-7183		unresolved	Programmatic byTask sequence example and default properties.
+j-u77c-7184	7184-7190		unresolved	Per-run task statistics collection, sequence numbering and reset.
+j-u77c-7191	7191-7195		unresolved	Rendered byTask report and included task counts.
+j-u77c-7196	7196-7200		unresolved	Per-task timing and time-sliced counts.
+j-u77c-7201	7201-7209		unresolved	Run identity, elapsed time, concurrency and memory reporting.
+j-u77c-7210	7210-7212		unresolved	Aggregate and copy task statistics by round.
+j-u77c-7213	7213-7219		unresolved	Setup document outside timed add, logging and size parameters.
+j-u77c-7220	7220-7223		unresolved	Faceted document preparation and measured add task.
+j-u77c-7224	7224-7229		unresolved	Benchmark source directory setup and addIndexes mode selection.
+j-u77c-7230	7230-7236		unresolved	Task parameter grammar for named analysis pipelines and component lookup.
+j-u77c-7237	7237-7239		unresolved	Clear run statistics without recording the cleanup task.
+j-u77c-7240	7240-7243		unresolved	Benchmark writer close and optional wait policy.
+j-u77c-7244	7244-7245		unresolved	Release current run reader.
+j-u77c-7246	7246-7247		unresolved	Close taxonomy writer in run state.
+j-u77c-7248	7248-7249		unresolved	Close taxonomy reader in run state.
+j-u77c-7250	7250-7253		unresolved	Commit task with optional benchmark user data.
+j-u77c-7254	7254-7255		unresolved	Commit taxonomy task.
+j-u77c-7256	7256-7258		unresolved	Timed content source consumption without indexing.
+j-u77c-7259	7259-7261		unresolved	Run-state index creation and deletion policy lookup.
+j-u77c-7262	7262-7264		unresolved	Writer configuration from round properties and codec overrides.
+j-u77c-7265	7265-7266		unresolved	Initialize taxonomy writer task.
+j-u77c-7267	7267-7268		unresolved	Explicit writer flush task.
+j-u77c-7269	7269-7272		unresolved	Parameterized force merge task, separate from merge implementation.
+j-u77c-7273	7273-7277		unresolved	Timed near-real-time reader reopen loop, pause and reporting.
+j-u77c-7278	7278-7282		unresolved	Analyzer rotation and instantiation by name.
+j-u77c-7283	7283-7288		unresolved	Collation implementation and locale-driven analyzer task.
+j-u77c-7289	7289-7293		unresolved	Parse locale parameters and install run locale.
+j-u77c-7294	7294-7296		unresolved	Advance benchmark round without measuring transition.
+j-u77c-7297	7297-7300		unresolved	Open writer on configured existing commit.
+j-u77c-7301	7301-7305		unresolved	Open reader and select benchmark commit by user data.
+j-u77c-7306	7306-7307		unresolved	Open taxonomy writer task.
+j-u77c-7308	7308-7309		unresolved	Open taxonomy reader task.
+j-u77c-7310	7310-7317		unresolved	Perf task initialization, background execution, cancellation, clone and close.
+j-u77c-7318	7318-7319		unresolved	Conditional task statistics wrapper and timed operation hook.
+j-u77c-7320	7320-7330		unresolved	Task identity, nesting and logging policies.
+j-u77c-7331	7331-7339		unresolved	Setup, teardown, parameter handling, count flags and algorithm source location.
+j-u77c-7340	7340-7343		unresolved	Select commit and print reader statistics.
+j-u77c-7344	7344-7348		unresolved	Benchmark read orchestration, collector creation, top hits and retrieval.
+j-u77c-7349	7349-7359		unresolved	Query source and switches for warming, sorting, counting, traversal and loading.
+j-u77c-7360	7360-7364		unresolved	Timed token consumption and task lifecycle.
+j-u77c-7365	7365-7367		unresolved	Reusable benchmark text reader input and close.
+j-u77c-7368	7368-7369		unresolved	Run-state reader refresh.
+j-u77c-7370	7370-7372		unresolved	Report all recorded tasks.
+j-u77c-7373	7373-7375		unresolved	Select report entries by operation prefix.
+j-u77c-7376	7376-7378		unresolved	Aggregate report by task name and round.
+j-u77c-7379	7379-7381		unresolved	Aggregate report by task name.
+j-u77c-7382	7382-7384		unresolved	Aggregate report by prefix and round.
+j-u77c-7385	7385-7389		unresolved	Prefix report control, grouping and task display.
+j-u77c-7390	7390-7396		unresolved	Report layout and per-task or partial report formatting.
+j-u77c-7397	7397-7399		unresolved	Reset benchmark input streams outside statistics.
+j-u77c-7400	7400-7401		unresolved	Reinitialize run state and erase index.
+j-u77c-7402	7402-7403		unresolved	Reinitialize run state preserving index.
+j-u77c-7404	7404-7405		unresolved	Roll back benchmark writer and release run reference.
+j-u77c-7406	7406-7411		unresolved	Search-only workload switches and query generator.
+j-u77c-7412	7412-7416		unresolved	Configure highlight workload and dispatch top results.
+j-u77c-7417	7417-7420		unresolved	Highlight delegates and doc id ordering for benchmark traversal.
+j-u77c-7421	7421-7425		unresolved	Unified highlight workload setup, offset source choice and traversal.
+j-u77c-7426	7426-7430		unresolved	Search and traverse with stored field selection parameters.
+j-u77c-7431	7431-7432		unresolved	Enable document retrieval during traversal.
+j-u77c-7433	7433-7441		unresolved	Query traversal workload with configurable result limit.
+j-u77c-7442	7442-7450		unresolved	Benchmark custom collector manager and retrieval switches.
+j-u77c-7451	7451-7459		unresolved	Parse sort options and select sorted search workload.
+j-u77c-7460	7460-7463		unresolved	Set algorithm property from task parameters.
+j-u77c-7464	7464-7471		unresolved	Sequence lifecycle, task array, parent and repetition or time limits.
+j-u77c-7472	7472-7476		unresolved	Dispatch sequence and manage background task cancellation and counts.
+j-u77c-7477	7477-7479		unresolved	Serial and rate-limited execution and exhaustion handling.
+j-u77c-7480	7480-7485		unresolved	Parallel task wrappers and thread start rate control.
+j-u77c-7486	7486-7495		unresolved	Sequence assembly, child reporting, rate, names and cloning.
+j-u77c-7496	7496-7502		unresolved	Update task document preparation, timed update and logging parameters.
+j-u77c-7503	7503-7506		unresolved	Parse delay and wait within task sequence.
+j-u77c-7507	7507-7512		unresolved	Reader warming workload switches.
+j-u77c-7513	7513-7516		unresolved	Split Enwiki article and category line outputs.
+j-u77c-7517	7517-7524		unresolved	Line document serialization, header, target and field parameters.
+j-u77c-7525	7525-7528		unresolved	Algorithm-file DSL, task package lookup and sequence display.
+j-u77c-7529	7529-7532		unresolved	Execute sequence, recursively enumerate tasks and close.
+j-u77c-7533	7533-7536		unresolved	Named analysis factory and position or offset configuration.
+j-u77c-7537	7537-7542		unresolved	Build configured analyzer, initialize readers, chain components and expose gaps.
+j-u77c-7543	7543-7552		unresolved	Load benchmark properties, set thread counts and access typed values.
+j-u77c-7553	7553-7557		unresolved	Round advancement and per-round typed property conversion.
+j-u77c-7558	7558-7561		unresolved	Round table headings and values, round id and algorithm text.
+j-u77c-7562	7562-7568		unresolved	Benchmark table number formatting and padding.
+j-u77c-7569	7569-7574		unresolved	Benchmark data stream compression detection and input or output wrappers.
+j-u77d-18928	18928	92015-92017	partial	Scheduler exception handling vs test-access toggle.
+j-u77d-18929	18929		unresolved	Register test filter input type.
+j-u77d-18930	18930		unresolved	Test package cache key factory.
+j-u77d-18931	18931	66033	partial	Writer-specific clamped limit vs global test bridge.
+j-u77d-18932	18932,18934-18935		unresolved	Internal field info builder creation add and finish access.
+j-u77d-18933	18933	63160	partial	Direct impacts validation vs test package bridge.
+j-u77d-18936	18936		unresolved	Writer segment description test access.
+j-u77d-18937	18937	66156	parallel	Writer segment count exposed directly.
+j-u77d-18938	18938		unresolved	Writer closed-state bridge.
+j-u77d-18939	18939	91899,91904,91906	partial	Reader acquisition via random writer instead of writer access bridge.
+j-u77d-18940	18940-18942		unresolved	Thread pool size deleter closure and newest segment probes.
+j-u77d-18943	18943		unresolved	Segment core test bridge.
+j-u77d-18944	18944-18945		unresolved	Test access registry initialization.
+j-u77d-18946	18946-18955		unresolved	Internal Java package-access getters and setters.
+j-u77d-18956	18956-18957		unresolved	Caller restrictions on package bridge.
+j-u77d-26821	26821		unresolved	Empty Java test reference constructor.
+j-u77d-37719	37719,37721-37727		unresolved	Spatial test fixture construction planet and shape family choices.
+j-u77d-37728	37728-37733		unresolved	Constrained random points areas and shape dispatch.
+j-u77d-37734	37734-37740		unresolved	Point circle rectangle line path and collection generators.
+j-u77d-37741	37741-37748		unresolved	Convex concave complex and holed polygon generators.
+j-u77d-37749	37749-37753		unresolved	Point ordering convexity and random cutoff.
+j-u77d-37754	37754-37761		unresolved	Shape validation and containment overlap disjoint constraints.
+j-u77d-7591	7591-7593	93082,93092	partial	Recall points as struct fields and slice instead of getters.
+j-u77d-7611	7611	93139-93140	partial	Stateless topic reader entry functions.
+j-u77d-7611-1	7621	93139-93140	partial	Stateless topic reader entry functions.
+j-u77d-7628	7628	93124-93125,93127	partial	Query finder takes its data through helpers rather than constructor.
+j-u77d-7633	7633	93117,93119	partial	Queue entry representation instead of TermDf class.
+j-u77d-7637	7637	93112	partial	Parser accepts a slice including one field.
+j-u77d-7643	7643-7645		unresolved	ExtractWikipedia directory layout and file creation.
+j-u77d-7646	7646-7648		unresolved	ExtractWikipedia export command and usage.
+j-u77d-7649	7649-7653		unresolved	Advance JMH input and binary or branchless search.
+j-u77d-7654	7654-7659		unresolved	Linear and vector advance alternatives correctness and entry.
+j-u77d-7660	7660-7665		unresolved	Binary DV per-document vs batched reads.
+j-u77d-7666	7666-7670,7678-7680		unresolved	Bitset expansion setup and loop baselines.
+j-u77d-7671	7671-7677,7681-7688		unresolved	Dense branchless inversion and hybrid bitset expansion.
+j-u77d-7689	7689-7694		unresolved	String write workload across scripts. Store output_write.rs covers varints and file output separately.
+j-u77d-7695	7695-7700		unresolved	Cache policy and conjunction counting. Related off-queue search/benches/conjunction_count.rs compares window and leapfrog.
+j-u77d-7701	7701-7711		unresolved	Cached filter score routes bulk validation and collector.
+j-u77d-7712	7712-7715		unresolved	Case folding benchmark token and buffer setup.
+j-u77d-7716	7716-7724		unresolved	Multilingual folding input distributions.
+j-u77d-7725	7725-7731		unresolved	Competitive comparison baseline branchless and vector trials.
+j-u77d-7732	7732-7738		unresolved	Default bulk scorer variants and count checks.
+j-u77d-7739	7739-7746		unresolved	Per-document baseline and collection callbacks.
+j-u77d-7747	7747-7756		unresolved	Dense filter run-end workload and counting collector.
+j-u77d-7757	7757-7766		unresolved	Expression evaluation and synthetic value iterator.
+j-u77d-7767	7767-7774		unresolved	Filtered vector query cache and unit vector corpus.
+j-u77d-7775	7775-7782		unresolved	GCD delta bitmap range provider comparison.
+j-u77d-7783	7783-7787		unresolved	GroupVInt input backends and data setup.
+j-u77d-7788	7788-7797		unresolved	Mmap byte array NIO buffers and grouped write comparisons.
+j-u77d-7798	7798-7799		unresolved	Hamming XOR benchmark.
+j-u77d-7800	7800-7804		unresolved	Histogram collection over all hits and point range.
+j-u77d-7805	7805-7810		unresolved	Index sorting natural and forced merge runs.
+j-u77d-7811	7811-7816		unresolved	Sort benchmark mutable field providers.
+j-u77d-7817	7817-7821		unresolved	Sparse and dense live-doc setup and random access.
+j-u77d-7822	7822-7827		unresolved	Iterate live deleted and bounded document windows.
+j-u77d-7828	7828-7834		unresolved	Specialized and default live masks and metrics.
+j-u77d-7835	7835-7837		unresolved	Pathological deleted iteration.
+j-u77d-7838	7838-7841,7846-7848		unresolved	Lowercase input mixtures and buffer setup.
+j-u77d-7842	7842-7845		unresolved	ASCII fast path vs default lowercase.
+j-u77d-7849	7849		unresolved	JMH suite entry.
+j-u77d-7850	7850-7854		unresolved	Filtered max score bulk collection.
+j-u77d-7855	7855-7861		unresolved	Multi field single and sparse range searches.
+j-u77d-7862	7862-7867		unresolved	MUST_NOT JMH. Off-queue lucene-search/benches/req_excl.rs:9-12 explicitly borrows dense and sparse shapes only.
+j-u77d-7868	7868-7870		unresolved	Nearest neighbor workload.
+j-u77d-7871	7871-7875		unresolved	Default vs Panama numeric DV batch reads.
+j-u77d-7876	7876-7879		unresolved	Numeric add subtract benchmarks.
+j-u77d-7880	7880-7885		unresolved	Leaf partition methods on unsorted keys and ordinals.
+j-u77d-7886	7886-7889		unresolved	Intro sort comparison and pivot hooks.
+j-u77d-7890	7890-7893		unresolved	Sorted partition linear packed parallel or binary.
+j-u77d-7894	7894-7899		unresolved	Phrase conjunctions with filters terms and ranges.
+j-u77d-7900	7900-7905		unresolved	Exact and sloppy phrase by score mode.
+j-u77d-7906	7906-7922		unresolved	Polymorphic value access and summation strategies.
+j-u77d-7923	7923-7926		unresolved	Default delegated and specialized invocation trials.
+j-u77d-7927	7927-7930		unresolved	Postings input scalar and vector decode.
+j-u77d-7931	7931-7933		unresolved	Rectangle distance bounds using approximate vs standard sine.
+j-u77d-7934	7934-7935		unresolved	Sine comparison harness.
+j-u77d-7936	7936-7940		unresolved	Clustered sorted numeric range workload.
+j-u77d-7941	7941-7948		unresolved	Sorted numeric GCD range bitset provider comparison.
+j-u77d-7949	7949-7954		unresolved	Sorted set range data generation and route assertion.
+j-u77d-7955	7955-7960		unresolved	Byte and float vector dot scorer provider comparison.
+j-u77d-7961	7961-7965		unresolved	Memory segment vector values and scorer suppliers.
+j-u77d-7966	7966-7969		unresolved	Float scorer lifecycle and cache pollution.
+j-u77d-7970	7970-7977		unresolved	Dot and Euclidean default optimized and bulk workloads.
+j-u77d-7978	7978-7985		unresolved	Cosine and MIP default optimized and bulk workloads.
+j-u77d-7986	7986-7990		unresolved	Random vector values and scorer factories.
+j-u77d-7991	7991-7996		unresolved	Byte packing and binary cosine and distance kernels.
+j-u77d-7997	7997-8002		unresolved	Packed int4 distance variants.
+j-u77d-8003	8003-8010		unresolved	Signed unsigned and int4 dot and unsigned distance.
+j-u77d-8011	8011-8016		unresolved	Unpack and single or double packed int4 dot.
+j-u77d-8017	8017-8022		unresolved	Float scalar vs vector kernel harness. Off-queue lucene-util/benches/vector_kernels.rs:31 tests similar operations under Criterion.
+j-u77d-8023	8023-8027		unresolved	Mixed signed and unsigned operation warmup.
+j-u77d-8028	8028-8036		unresolved	Individual and mixed calls with separate invocation wrappers.
 j-uniform-docset	9327	56951	partial	Seen-doc set vs final count only.
 j-uniform-impacts	9286	56929	partial	Postings retrieval only. Impact support uncertain.
 j-uniform-pointers	9334,9336,9338-9339	56945,56952-56956	partial	Pointer and last term setters vs stored fields, getters and serialization.

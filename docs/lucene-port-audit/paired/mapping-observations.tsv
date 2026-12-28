@@ -1,3 +1,4 @@
 claim	author	slice	status	followup
 SX01	java2	s2bff4773bed3	pending	Adjudicate BMP decimal support in dates and maxLevels, retaining UTF-16 width, sign and overflow semantics.
 UT01	java1	s98052e52c009	pending	Adjudicate low priority malformed mask API difference only.
+BQ01	primary	se868d7b3b194	pending	Adjudicate benchmark-only extraction cost separately from search timers.

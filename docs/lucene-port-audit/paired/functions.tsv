@@ -10162,6 +10162,39 @@ d76-92061	92061-92065	41774,41788	Join workers retry reopens and scoped searcher
 d76-92066	92066-92067	41790-41791	Execute query and smoke test.
 d76-92068	92068-92069	41788	Final verification and test lifecycle.
 d76-92070	92070-92075		Worker failure reopen and final state fixtures.
+d77-93069	93069-93073	7585-7589	Quality query names fields ID and ordering
+d77-93074	93074	7589	Sort using query comparator
+d77-93075	93075-93077	7575-7577	Judgment interface relevance validation and recall
+d77-93078	93078	7590	Parser contract
+d77-93079	93079-93080	7579-7580	Search and stored name adapter
+d77-93081	93081-93082	7594-7595	Initialize stats and incorporate result
+d77-93083	93083-93086	7596-7598,7608	Precision average precision recall and reciprocal rank
+d77-93087	93087-93092	7603-7607,7609	Totals timing and recall points
+d77-93093	93093	7599	Stats log
+d77-93094	93094	7602	Average query statistics
+d77-93095	93095-93098	7600-7601	Padding fractions and grouped number rendering
+d77-93099	93099	7578	Quality benchmark setup
+d77-93100	93100-93103	7581-7584	Query and result limits
+d77-93104	93104-93105	7579-7580	Execute and analyze query results
+d77-93106	93106	7579	Clock adapter
+d77-93107	93107-93109		Number format rank and query sorting fixtures
+d77-93110	93110	7624	Document name extractor
+d77-93111	93111	7625-7627	Resolve segment scan field metadata load whole document and keep matching string vs visitor
+d77-93112	93112-93113	7636,7638	Multi field parser and query conversion
+d77-93114	93114-93116	7639-7642	Submission output and flush with shared padding
+d77-93117	93117-93119	7634-7635	Term frequency queue and ordering
+d77-93120	93120-93123	7634	Bounded heap mechanics
+d77-93124	93124	7632	Candidate query terms
+d77-93125	93125-93126	7630-7631	Build queries and render TREC topics
+d77-93127	93127	7629	Query finder CLI
+d77-93128	93128-93131		Queue topic usage and missing field tests
+d77-93132	93132	7613,7615-7616	Parse topic judgments and retain relevant docs
+d77-93133	93133-93135	7614,7617-7620	Judge relevance validation and recall
+d77-93136	93136-93138	7619	Hash iteration emulation for copied map
+d77-93139	93139	7622-7623	TREC topic parsing
+d77-93140	93140	7612	One million query reader
+d77-93141	93141-93142	7610	Query driver and output
+d77-93143	93143-93148		Topic qrels map order and CLI fixtures
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
