@@ -215,6 +215,12 @@ attribution: no `Co-Authored-By` for an agent, no `Claude-Session` or session li
 "Generated with" footer, in commits or PR bodies (the owner's rule). Work on a branch and open a pull request against `main`. See the
 **git-workflow** skill.
 
+**Keep cargo output small.** Pass `-q` to `cargo test`, `cargo build`,
+`cargo check` and `cargo clippy` when you only need the result: failures and
+warnings still print in full, but the per-test lines go. On `lucene-util` a
+passing `cargo test -q` prints 772 bytes against 29 KB without it. Search the
+saved output of a long run rather than reading all of it.
+
 ## Finding code (cheapest first)
 
 Each tool gives the answer to a different kind of lookup for the fewest
