@@ -81,6 +81,17 @@ bt-tim-access	4	1			s1b03486c421c
 bt-trie-child	3	0	s41b94e518884,s79a9a1fd7870			
 bt-trie-read	8	0	s79a9a1fd7870			s41b94e518884
 bt-zstd-extension	1	0				s1b03486c421c,s6bc11fc3c889
+bterms-close	2	0	s88c228deb9ed			
+bterms-debug	1	0				s88c228deb9ed
+bterms-dir	3	0		s7ab63ce3be98	s0ae64311abaa	
+bterms-errors	2	0				s7ab63ce3be98
+bterms-field	7	0	s88c228deb9ed			
+bterms-finish	3	0	s88c228deb9ed			
+bterms-flush	5	0	s88c228deb9ed			
+bterms-index	8	0	s88c228deb9ed			
+bterms-open	2	0	s88c228deb9ed			
+bterms-state	2	0	sc9c2c90bb70a			
+bterms-write	4	0	s88c228deb9ed			
 bti-debug	1	0				s1c54bc7bdbaa
 bti-descent	8	0	s1c54bc7bdbaa			
 bti-floor	5	0	s1c54bc7bdbaa			
@@ -124,6 +135,20 @@ bto-state-seek	4	0	s6ca99fb56fc9
 bto-statistics	9	0	s6ca99fb56fc9			
 bto-term-buffer	8	6		s6ca99fb56fc9		
 bto-term-ord	4	0	s6ca99fb56fc9			
+btord-adapter	7	0				s51a7c8c1a22a,sf8b0aa6036e5
+btord-algebra	7	0	s5ef90bfdb7b9			
+btord-compile	5	0	sf8b0aa6036e5			
+btord-config	8	0	s51a7c8c1a22a			
+btord-errors	1	0				s51a7c8c1a22a
+btord-floor	5	0	sf8b0aa6036e5			
+btord-format	4	0	s51a7c8c1a22a			
+btord-frame	8	0		s1c54bc7bdbaa	s6ca99fb56fc9	s51a7c8c1a22a
+btord-output	5	0	s5ef90bfdb7b9			
+btord-prefix	7	0	sf8b0aa6036e5			
+btord-root	2	0	sf8b0aa6036e5			
+btord-upper	2	0			s6ca99fb56fc9	s5ef90bfdb7b9
+btord-wire	6	0	s5ef90bfdb7b9			
+btord-writer	9	0	sf8b0aa6036e5			
 btr-block	2	0	s32e3c37a944d			
 btr-byte-cursor	10	0	s32e3c37a944d			
 btr-display	2	0	s7ab63ce3be98			
@@ -237,6 +262,23 @@ chkidx-termvectors	5	0	s9f445331f40a	sd5e0143bf287	s24f2f9ad317b,s7d9aa48fa867,s
 chkidx-test-si	1	0				
 chkidx-vector-ords	6	0	s92bb01534943		s4ef00333c5ff	
 chkidx-vectors	5	0	s92bb01534943		s4ef00333c5ff	
+cmode-bound	1	0				s768c47c643ae
+cmode-deflate-unit	2	0	sc44dcde9df90			s768c47c643ae
+cmode-inflate	5	0		s768c47c643ae,sc9832f93202c	s733dc1a2af53	
+cmode-length	4	0		s768c47c643ae	s80f459a71e76,sc9832f93202c	
+cmode-lz4-toggle	4	0	s768c47c643ae			s3c11bad8a9ca,sae4b1a66cc6f
+cmode-lz4-unit	2	0	sae4b1a66cc6f			s3c11bad8a9ca,s768c47c643ae
+cmode-name	6	0		s733dc1a2af53,s768c47c643ae		
+cmode-paged	1	0				s768c47c643ae
+cmode-preset	3	0		sae4b1a66cc6f,sc44dcde9df90		s768c47c643ae
+cmode-preset-range	5	0		s80f459a71e76,sc9832f93202c		s768c47c643ae
+cmode-range	11	0		s733dc1a2af53,s768c47c643ae	s9abb24b93c12	sf487f364bec0
+cmode-scratch	4	0				s733dc1a2af53,s768c47c643ae
+cmode-select	11	0		s733dc1a2af53,s768c47c643ae		
+cmode-tests	8	0				s768c47c643ae
+cmode-zstd-input	2	0				s768c47c643ae
+cmode-zstd-options	2	0				s768c47c643ae
+cmode-zstd-output	2	0				s768c47c643ae
 codec-alias	2	0	s6b269400049b			sb179acc84b23
 codec-current	4	0		sb179acc84b23	s218f527cd1a7,s6233678d892e	s6b269400049b
 codec-fixtures	4	0				
@@ -631,6 +673,23 @@ gap-variable-open	2	0	sa41967fa91db
 gap-variable-output	4	0	sa41967fa91db			
 gap-variable-policy	4	0	sa41967fa91db			
 gap-variable-prefix	2	0	sa41967fa91db			
+idisi-dense	2	0	sf055a584d0a4		s10cd7d591468	
+idisi-doc	2	0			s10cd7d591468	s1e7dcc162e2d,s7354f04ed632,sf055a584d0a4
+idisi-exact	6	0		sf055a584d0a4	s10cd7d591468	s1e7dcc162e2d
+idisi-expand	7	0		s10cd7d591468	sf055a584d0a4	
+idisi-header	2	0	sf055a584d0a4			
+idisi-jump	2	0	sf055a584d0a4			
+idisi-jumps	2	0	scb5906ff0184			
+idisi-local	3	0		sf055a584d0a4	s10cd7d591468	
+idisi-or	6	0	s10cd7d591468	sf055a584d0a4		s1e7dcc162e2d,s7354f04ed632,s9696cab0a786
+idisi-rank	3	0		sf055a584d0a4		
+idisi-read	5	0		sf055a584d0a4		
+idisi-reset	1	0				s1e7dcc162e2d,s7354f04ed632,sf055a584d0a4
+idisi-samples	2	0	scb5906ff0184			
+idisi-slices	7	0	sf055a584d0a4		s4e873b9afd64	s1e7dcc162e2d,s7354f04ed632
+idisi-sparse	2	0	sf055a584d0a4		s10cd7d591468	s7354f04ed632
+idisi-window	4	0	s10cd7d591468		sf055a584d0a4	
+idisi-write	6	0	scb5906ff0184			
 inv-arena	5	6				
 inv-finish	3	1			s0551638f0a86,s1c48ab3d1438,s31a592b250ac,s594d31f6e312,sbb44f2a53f5c,scc9ee8f3581a	
 inv-grow	2	1				
@@ -725,6 +784,69 @@ iw-update-schema	5	5		s6257186cb5cf,sca65bf40b2ff		s781da66a3470,sb513d061bb44,s
 iw-vector-flush	7	0			s244899ef163c,s3280d5834305,sbbdb29e8e6fa,se8414c1a729c	
 iw-vector-input	27	1		se8414c1a729c	s244899ef163c,sbbdb29e8e6fa,sfe3e3391cac9	sacd803c5a696,sde9252893f5b
 iw-writer-config	7	4				
+ix31-bits-build	3	3				
+ix31-bits-lookup	2	2			s27ab02b5ff64,sfd1ae5e33cc4	
+ix31-bits-tests	2	0				
+ix31-delete-mask	3	0	s042df241f1af		s5bb5d32701f3	sae8b6dd7c112,scaafdb8ca4c9
+ix31-delete-write	6	0		s042df241f1af,s472dfd2aa891,s5880c15ff739,s5bb5d32701f3,s6ee064a262a1,sae8b6dd7c112,sb513d061bb44	s00d0c72058d8,s86579c92c1ae	s8c6a90301b15,s94e9265411db,scaafdb8ca4c9,scc9ee8f3581a
+ix31-manager-deref	1	0				
+ix31-manager-init	4	4				s2e417f4e9369
+ix31-manager-refresh	4	1		s6c19b25c40b6		s2e417f4e9369
+ix31-multi-cache	1	1				s27ab02b5ff64,s36f64304df1a,s947df627149e,sfd1ae5e33cc4
+ix31-multi-init	3	3		s27ab02b5ff64	s7fdd8cfd9e5f,sb8c257d4c54f	s13f7bc142bde,s99e52245bb82
+ix31-multi-leaves	2	1	s36f64304df1a			s1552fccb799e,s27ab02b5ff64,s947df627149e,s99e52245bb82,sfd1ae5e33cc4
+ix31-multi-lookup	11	0	s27ab02b5ff64			s13f7bc142bde,s36f64304df1a,s947df627149e,s99e52245bb82,sfd1ae5e33cc4
+ix31-norm-end	1	1				
+ix31-norm-tests	3	0				
+ix31-norm-value	5	4				
+ix31-nrt-change	7	0	s6c19b25c40b6		sca1b792d2963	s1466990cee49,s2e417f4e9369,s86634f4e8bd2,sa68292341a9a
+ix31-nrt-hold	5	0			s2e417f4e9369,s6c19b25c40b6,sa9a68216e9a2,sc5de9b50cb2d	
+ix31-nrt-open	6	0		s2e417f4e9369,s6c19b25c40b6,sa68292341a9a	s617ad85d0e6d,sc5de9b50cb2d	s095d30182189,s56de1ec06996,s86634f4e8bd2
+ix31-nrt-order	3	0		sb8c257d4c54f	s75c2a3ed8ad5	
+ix31-order-apply	9	0		s7fdd8cfd9e5f,sc5a1ccaf6c12		
+ix31-order-tests	2	0				
+ix31-order-value	4	0	sc5a1ccaf6c12			
+ix31-plug-compound	3	2		s61a240908c1e	s1345582bacaa,s2a19f0811dd6,s44bb22469f82,s575b88ce26d0,s5b5f7979dd1c,s6a5e60c44a55,s8e886a48475f,s99e52245bb82,sa106e3bbda49,sa3bec21531b0,sbcd375058024,sca8422cf820b,sdbf31c26e884,sf13068c2c776,sf55991fe13f9,sfb741fd7dc75,sfd4fed5d9dfc	
+ix31-plug-config	2	3				s61a240908c1e
+ix31-plug-context	4	5		s13b918101a4c,s3da04f41e402		s1bfc8b55c3b1,s34819ceb2483,s61a240908c1e,s6c1bbcb9c5b1,s6dab57e4d299,s72c3e31bdc94,sc5de9b50cb2d
+ix31-plug-error	1	0				s61a240908c1e
+ix31-plug-flush-override	1	0				s61a240908c1e
+ix31-plug-fold	1	1			s00d0c72058d8,s0551638f0a86,s920d2985daf5,scc9ee8f3581a,sf2afaff68983	s34819ceb2483,s61a240908c1e
+ix31-plug-force	2	4				s61a240908c1e,se90204a045e1
+ix31-plug-full	5	1		s34819ceb2483,s61a240908c1e,s661345df24f1	s2ad5fe587c29,s2e417f4e9369,s617ad85d0e6d,s7e2ceaac752b,sa68292341a9a	s13b918101a4c,s9319fc48ca37
+ix31-plug-schedule	4	2		s1bfc8b55c3b1,s34819ceb2483,s6dab57e4d299	sac3218b6cdce,se90204a045e1	s13b918101a4c,s61a240908c1e,s6c1bbcb9c5b1
+ix31-plug-wait	4	0	s9319fc48ca37			s61a240908c1e
+ix31-pool-acquire	4	1		s56de1ec06996		
+ix31-pool-debug	5	0				s56de1ec06996
+ix31-pool-enable	4	0		s56de1ec06996		
+ix31-pool-evict	4	1				s56de1ec06996
+ix31-pool-internal	3	0				s56de1ec06996,s74ac1e622249
+ix31-retained-check	8	0			s0c82c2021d72,s5d10349b3636,s6c7f993e9ff0,sca1b792d2963	s0edfe6bc3e41,s62bccf92ac6f,s6a29e47009e8
+ix31-retained-errors	1	0				s62bccf92ac6f,s6a29e47009e8
+ix31-sort-ordinals	5	0			s683c2acdfde2	
+ix31-sort-rank	1	4				
+ix31-sort-read	3	4			s5e8e2a881d87,s683c2acdfde2	
+ix31-sort-selector	4	0			s683c2acdfde2	
+ix31-stall-gate	8	0	sbf57cd60c19f			
+ix31-stall-state	10	0	sbf57cd60c19f			
+ix31-stall-tests	4	0				
+ix31-tier-budget	4	0	s6c1bbcb9c5b1		se90204a045e1	
+ix31-tier-config	8	0	s6c1bbcb9c5b1			
+ix31-tier-expunge	3	0	se90204a045e1			
+ix31-tier-files	4	0			sf93cb759fd8e	s6c1bbcb9c5b1
+ix31-tier-force	2	0	se90204a045e1			
+ix31-tier-input	10	0		s6c1bbcb9c5b1		
+ix31-tier-prorate	5	1		s6c1bbcb9c5b1	s61a240908c1e,se90204a045e1	
+ix31-tier-score	3	0	s6c1bbcb9c5b1			
+ix31-tier-select	3	0		s6c1bbcb9c5b1		
+ix31-tier-sort	2	0	s6c1bbcb9c5b1			
+ix31-upgrade-choice	6	0	s838ae03ba3ee			
+ix31-upgrade-delegate	4	0		s838ae03ba3ee	s61a240908c1e	
+ix31-upgrade-forward	22	0			s61a240908c1e	s838ae03ba3ee
+ix31-upgrade-merged	1	1			s61a240908c1e	
+ix31-upgrader-init	2	4				
+ix31-upgrader-run	1	1				s838ae03ba3ee
+ix31-upgrader-tests	6	0				
 live-write-contract	3	0			s042df241f1af,s472dfd2aa891	
 live90-decode	6	0	s472dfd2aa891	se7617f392b08		sf9915b6f0b9b
 live90-fixed	4	0	s472dfd2aa891	s042df241f1af		sf9915b6f0b9b
@@ -755,6 +877,12 @@ mdirect-skips	6	0	sc26cda4d4b7f
 mdirect-stats	6	0			s4642dd12dea9,sc26cda4d4b7f	s7eeffb6a06d4
 mdirect-term-bytes	6	0	sc26cda4d4b7f			
 mdirect-write	2	0	sed6469444405			
+mfst-adapter	5	0				s0c33875ab0f4,sfe9b0bb20c07
+mfst-algebra	8	0	saab4e549dfaa			
+mfst-empty	4	0	saab4e549dfaa			
+mfst-error	1	0				s0c33875ab0f4
+mfst-format	7	0	s0c33875ab0f4			sfe9b0bb20c07
+mfst-wire	7	0	saab4e549dfaa			
 mp-cfs-decision	2	2	s61a240908c1e			
 mp-cfs-settings	7	6		s61a240908c1e		
 mp-context	7	3				s3da04f41e402,s72c3e31bdc94
@@ -962,6 +1090,10 @@ par-singleton	1	0				s789c97d481f5
 par-spatial	3	3				
 par-stored	1	2				
 par-term-vectors	1	7				
+pfdv-find	2	0	s069ef4302ca4,sf7e4aff98879		s3a91d9c7aa47,s89501bd334cb,sc59937f16126	s2dc042f28551
+pfdv-group	3	0	sf7e4aff98879	s069ef4302ca4	s3a91d9c7aa47,s89501bd334cb,sc59937f16126	s2dc042f28551
+pfdv-suffix	4	0	sf7e4aff98879		s89501bd334cb	s069ef4302ca4,s2dc042f28551
+pfdv-tests	2	0				s069ef4302ca4,sf7e4aff98879
 post-batch	5	1			se53a480bb7f9	
 post-bit-window	5	4		se53a480bb7f9	s4c24a9713c1c	
 post-decode-instrumentation	3	0				
@@ -1007,6 +1139,17 @@ pp-streaming	2	0	sed574d43a14d		sa110633f79f3,sd040e1aaae88	s25a26d8dcf5a,s389e7
 pp-suffix	8	0		sbf12545d9607		sd4078f87512c
 pp-transcode	2	0				s0c33875ab0f4,s51a7c8c1a22a,s530277013bda,s58339006082a,s9b86663f927c,sa110633f79f3,sd4078f87512c
 pp-zstd	1	0				s9b86663f927c,sbf12545d9607,sd4078f87512c
+ptnative-api	8	0		s15c666ef377f	s4bb9c97f0cdf	
+ptnative-close	2	0	s4bb9c97f0cdf			s15c666ef377f
+ptnative-factory	4	0		s15c666ef377f	s4bb9c97f0cdf	
+ptnative-field	2	0	s57523279c3d9		s58803e53232f,sd7ffb66931d3	s15c666ef377f
+ptnative-finish	3	0		s15c666ef377f,s4bb9c97f0cdf		s57523279c3d9
+ptnative-merge	3	0		s15c666ef377f	s76f8a16d9987,seec059e620ea	s57523279c3d9
+ptnative-open	5	0	s6b2d600b720a		s58803e53232f	s15c666ef377f
+ptnative-publish	1	0				s15c666ef377f,s4bb9c97f0cdf
+ptnative-random-policy	3	5				s15c666ef377f
+ptnative-random-write	2	5				s15c666ef377f,s6b2d600b720a
+ptnative-state	3	0		s4bb9c97f0cdf		s15c666ef377f
 pw-batch-entry	10	0		s389e7881dbee	s4d64fc60df61,sdaa09689647c	
 pw-borrowed-input	9	0				
 pw-dictionary-field	5	0		s389e7881dbee,s81ca5b45e8f8	s348098083804,sba306d5f7ec7,sf900c4111def	
@@ -1040,6 +1183,29 @@ pw-term-input	19	5			s4c473177ad03,sd68407fb8603,sfe9b0bb20c07
 pw-term-window	12	0		s348098083804	s389e7881dbee	
 pw-validation	2	0	sd68407fb8603	s7f5cc2f714fb	sfe9b0bb20c07	
 pw-window-metadata	4	0		s348098083804	s7f5cc2f714fb,s81ca5b45e8f8,sd68407fb8603,sdaa09689647c	
+rawdef-bits	2	0				
+rawdef-buffer	4	0				
+rawdef-build	3	0				
+rawdef-choose	1	0				
+rawdef-codes	2	0				
+rawdef-dictionary	2	0	sc44dcde9df90			s768c47c643ae
+rawdef-emit	2	0				
+rawdef-hash	2	0				
+rawdef-header	2	0				
+rawdef-heap	2	0				
+rawdef-input	2	0				
+rawdef-lazy	1	0				
+rawdef-lengths	1	0				
+rawdef-match	1	0				
+rawdef-new	3	0		s768c47c643ae	sc44dcde9df90	
+rawdef-prefix	1	0				
+rawdef-probes	4	0				
+rawdef-repeat	3	0				
+rawdef-reset	3	0		s768c47c643ae	sc44dcde9df90	
+rawdef-run	3	0		s768c47c643ae	sc44dcde9df90	
+rawdef-tables	2	0				
+rawdef-tree	3	0				
+rawdef-window	2	0				
 rf-directory-cache	2	4			s02b7f4f532d0	s27ab02b5ff64,s36f64304df1a,s947df627149e
 rf-directory-counts	4	0	s27ab02b5ff64			
 rf-directory-delegate	2	2				
@@ -1302,6 +1468,33 @@ sortview-wrap	5	0	s5b5f7979dd1c	s72806234d328,sf13068c2c776		s617ab54e9dae
 st-si-name	7	0		sb3e3589e248f	s602623ea11ee,s74ac1e622249,sb5bd46d7b46d,sb6fe0d49e206	
 st-si-read	5	0	sb3e3589e248f	s602623ea11ee		
 st-si-write	4	0	sb3e3589e248f			
+stbkdr-estimate	4	0			s2d86234891e2,s6ba41f224a11,sdf175675abb7	sd6cf0b66adc9
+stbkdr-ids	4	0	sd6cf0b66adc9			
+stbkdr-intersect	2	0			s7d5b84f6197e,sdf175675abb7	sd6cf0b66adc9
+stbkdr-layout	4	0	sd6cf0b66adc9			
+stbkdr-leaf	9	0	sd6cf0b66adc9			
+stbkdr-navigation	11	0	sd6cf0b66adc9			
+stbkdr-node	6	0	sd6cf0b66adc9			
+stbkdr-open	2	0	sd6cf0b66adc9			
+stbkdr-rebind	1	0				sd6cf0b66adc9
+stbkdr-root	7	0	sd6cf0b66adc9			
+stbkdr-size	6	0	sd6cf0b66adc9			
+stbkdr-stats	14	0	sd6cf0b66adc9			
+stbkdr-tests	9	0				sd6cf0b66adc9
+stbkdr-values	3	0	sd6cf0b66adc9			
+stbkdw-add	4	0	sc01b538e0d89			
+stbkdw-build	4	0	sc01b538e0d89			
+stbkdw-cleanup	2	0	sc01b538e0d89			
+stbkdw-finish	4	0	sc01b538e0d89			
+stbkdw-index	8	0	sc01b538e0d89			
+stbkdw-init	3	0	sc01b538e0d89			
+stbkdw-leaf	7	0	sc01b538e0d89			
+stbkdw-tests	4	0				sc01b538e0d89
+stcfs-member	8	0	s7e5114bc7620			
+stcfs-names	6	1		s7e5114bc7620		
+stcfs-open	3	0	s7e5114bc7620			
+stcfs-tests	6	0				
+stcfs-write	2	0	s7e5114bc7620			
 stcodec-compound	2	0	s40abc12ae7f9			
 stcodec-dv	2	0	s40abc12ae7f9			
 stcodec-identity	2	0	s40abc12ae7f9		sa71e1cd3986a	
@@ -1375,6 +1568,11 @@ stdvw-shape	5	0		s0b6b28f6a9d9,sdf6c65a63298	sa213d763ecc8
 stdvw-single	2	0	sdf6c65a63298		sa213d763ecc8	
 stdvw-skip	2	0	sa213d763ecc8			
 stdvw-terms	3	0	sdf6c65a63298		sa213d763ecc8	
+stfi-enums	11	0	sa71e1cd3986a			
+stfi-name	3	0	sa71e1cd3986a			
+stfi-names	8	0	sa71e1cd3986a			
+stfi-read	3	0	sa71e1cd3986a			
+stfi-write	2	0	sa71e1cd3986a			
 stfr-debug	1	0				s2d73eb164b1b,sb1548788f6eb
 stfr-dispatch	4	0	s2d73eb164b1b			sb1548788f6eb
 stfr-display	6	0	s2d73eb164b1b			sb1548788f6eb
@@ -1394,6 +1592,36 @@ stfr-postings	27	0	sb1548788f6eb			s2d73eb164b1b
 stfr-slow	4	0	s2d73eb164b1b			sb1548788f6eb
 stfr-statistics	16	0	s2d73eb164b1b			sb1548788f6eb
 stfr-term-stats	8	0	s2d73eb164b1b			sb1548788f6eb
+stknnr-access	12	0	s63caa5a4a253			
+stknnr-decode	8	0	s63caa5a4a253			
+stknnr-elements	9	0		s63caa5a4a253		s5e0ccee69b6e
+stknnr-entry	2	0	s5e0ccee69b6e			
+stknnr-export	3	0				s5e0ccee69b6e
+stknnr-integrity	2	0	s5e0ccee69b6e			
+stknnr-iterator	8	6		s63caa5a4a253		
+stknnr-open	10	0	s5e0ccee69b6e			
+stknnr-scorer	9	0	s63caa5a4a253			
+stknnr-search	1	0		s63caa5a4a253		s5e0ccee69b6e
+stknnr-stats	4	0	s5e0ccee69b6e			scbef112c00aa
+stknnr-values	4	0		s63caa5a4a253		s5e0ccee69b6e
+stknnr-zero	3	0				s5e0ccee69b6e,s63caa5a4a253
+stknnw-array	5	0	s5a2a3e3163d9	s4710cd7315c4,s6b7a48e004e8		
+stknnw-byte	3	0	s4710cd7315c4,s5a2a3e3163d9,s6b7a48e004e8			s21e796ebace6
+stknnw-dimension	3	0	s5a2a3e3163d9		s4710cd7315c4,s6b7a48e004e8	
+stknnw-encoding	1	0				s5a2a3e3163d9
+stknnw-finish	2	0	s5a2a3e3163d9			s4710cd7315c4
+stknnw-float	3	0	s4710cd7315c4,s5a2a3e3163d9,s6b7a48e004e8			s21e796ebace6
+stknnw-meta	11	0	s5a2a3e3163d9			s4710cd7315c4,s6b7a48e004e8
+stknnw-open	4	0	s5a2a3e3163d9			s21e796ebace6
+stknnw-tests	5	0				s5a2a3e3163d9
+stlive-name	4	0	s73b85ed7e687			
+stlive-read	5	0	s73b85ed7e687			
+stlive-tests	4	0				s73b85ed7e687
+stlive-write	2	0	s73b85ed7e687			
+stnorm-name	3	0	s86d93f093f13			
+stnorm-read	7	0	s86d93f093f13			
+stnorm-test	1	0				
+stnorm-write	8	0	s86d93f093f13			
 stpost-close	2	0	s31a592b250ac			
 stpost-emit	2	0	s31a592b250ac			se93e327960bd
 stpost-lines	6	0	s31a592b250ac			
@@ -1459,6 +1687,15 @@ sttv-rebind	3	0	s60ae5e6ac427
 sttv-runs	2	0	s60ae5e6ac427			
 sttv-select	4	0	sb439fc045375			
 sttv-term	2	0	sff1c2f581918			
+stutil-bool	4	0			sa71e1cd3986a	
+stutil-checksum	5	0	s44c808d319ac			
+stutil-hex	3	1		s44c808d319ac		
+stutil-integrity	2	0			s03956c9aecaa	s44c808d319ac,sdf51bb28c605
+stutil-lines	8	0	s44c808d319ac			
+stutil-map	4	0		sb3e3589e248f	s602623ea11ee,sa71e1cd3986a	
+stutil-number	9	0			s03956c9aecaa,s5e0ccee69b6e	
+stutil-prefix	8	0		sa71e1cd3986a	s44c808d319ac,s5e0ccee69b6e	s602623ea11ee
+stutil-write	7	0		s44c808d319ac	s5a2a3e3163d9	
 td-ceil	5	0	sfa4c9b4d4621			
 td-cursor	5	0		s8fbe0ebbd494		sb6888e4b1bf0
 td-expand	2	0			s8fbe0ebbd494	
@@ -1527,6 +1764,17 @@ usplit-block-buffer	10	0	s156fef3a6a61			sf807ad7c66c8
 usplit-block-cut	2	0	s156fef3a6a61			
 usplit-block-flush	5	0	s156fef3a6a61			sf807ad7c66c8
 usplit-block-ops	9	0		s156fef3a6a61	s025c1b805baf,sf807ad7c66c8	
+usplit-br-access	10	0	sb54a0ecef229			
+usplit-br-debug	1	0				sb54a0ecef229
+usplit-br-errors	4	0	sb54a0ecef229			
+usplit-br-forced	6	0	sb54a0ecef229			
+usplit-br-header	7	0	sb54a0ecef229			
+usplit-br-lines	8	0	sb54a0ecef229			sd55f4b9b4bbf
+usplit-br-merge	2	0			sea15418a869e	sb54a0ecef229,sd55f4b9b4bbf
+usplit-br-next	4	0	sb54a0ecef229			sd55f4b9b4bbf
+usplit-br-seek	10	0		sb54a0ecef229,sd55f4b9b4bbf		
+usplit-br-setup	4	0	sb54a0ecef229			s494b9d2a01aa
+usplit-br-state	9	0		sb54a0ecef229,sd55f4b9b4bbf		
 usplit-field-access	18	0	s8d729538a311			
 usplit-field-stats	7	0	s8d729538a311			
 usplit-field-wire	4	0	s8d729538a311			

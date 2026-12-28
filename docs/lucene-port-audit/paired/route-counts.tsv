@@ -25,10 +25,10 @@ bindings	integration	0	1	0	0	407	0	0	0	0	0
 classification	port	0	0	0	0	233	0	0	0	0	0
 codecs	extension	0	0	0	100	23	0	0	0	100	23
 codecs	harness	50	23	0	1273	102	50	23	0	1273	102
-codecs	port	3851	1685	0	197	5	3851	1685	0	197	5
+codecs	port	4460	1096	0	181	1	4460	1096	0	181	1
 compression	harness	0	0	0	38	25	0	0	0	38	18
 compression	integration	0	0	0	0	39	0	0	0	0	0
-compression	port	1	38	0	80	58	0	38	0	51	40
+compression	port	77	2	0	80	18	76	2	0	51	0
 document	extension	0	0	0	0	43	0	0	0	0	0
 document	harness	0	3	0	158	43	0	3	0	158	43
 document	port	78	2326	0	160	16	78	2326	0	160	16
@@ -48,7 +48,7 @@ highlighter	harness	0	0	0	0	164	0	0	0	0	0
 highlighter	port	0	0	0	14	1672	0	0	0	0	0
 index	extension	0	25	0	339	333	0	25	0	339	3
 index	harness	12	2	0	1936	36	12	2	0	1936	17
-index	port	4243	1919	0	667	511	3362	1861	0	486	10
+index	port	4481	1772	0	583	504	3564	1716	0	429	10
 inference	harness	0	0	0	0	62	0	0	0	0	0
 inference	integration	0	0	0	0	230	0	0	0	0	0
 join	harness	0	0	0	53	2	0	0	0	53	2
@@ -63,7 +63,7 @@ monitor	port	0	0	0	0	583	0	0	0	0	0
 packed	harness	0	0	0	64	0	0	0	0	64	0
 packed	port	6	8	0	570	206	0	4	0	289	0
 points	harness	0	0	0	189	0	0	0	0	189	0
-points	port	0	133	0	294	101	0	108	0	146	0
+points	port	19	114	0	294	101	19	89	0	146	0
 queries	harness	0	0	0	151	20	0	0	0	151	20
 queries	port	0	23	13	3518	18	0	23	13	3518	18
 queries	unresolved	0	0	0	267	0	0	0	0	267	0
@@ -77,7 +77,7 @@ scripting	harness	0	0	0	0	376	0	0	0	0	0
 scripting	integration	0	0	0	0	1228	0	0	0	0	0
 search	extension	0	0	50	82	13	0	0	50	82	13
 search	harness	0	0	0	1510	32	0	0	0	1510	32
-search	port	52	240	855	4049	528	52	240	855	4049	528
+search	port	61	234	855	4046	528	61	234	855	4046	528
 search	unresolved	0	77	25	496	23	0	77	25	496	23
 spatial-extras	harness	0	0	0	0	51	0	0	0	0	0
 spatial-extras	port	0	1	0	0	1681	0	0	0	0	0
@@ -91,7 +91,7 @@ store	harness	0	1	0	466	23	0	1	0	466	10
 store	port	24	69	0	737	380	0	52	0	482	5
 suggest	harness	0	0	0	30	54	0	0	0	30	0
 suggest	port	12	1	0	57	1222	0	1	0	31	0
-test-framework	harness	0	34	0	157	8135	0	0	0	0	0
+test-framework	harness	8	34	0	157	8127	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
