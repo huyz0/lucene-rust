@@ -657,6 +657,9 @@ final class AcceleratedIndexWriter implements DocumentIndexWriter {
         docsSinceCommit.addAndGet(-counted);
         reconcileBreaker();
         onNewCommits();
+        // The deletion policy moved the safe commit, and with it what the merges below still retain.
+        applyRetention();
+        check(NativeWriter.writerMergeAfterCommit(handle), "starting merges");
         return out[0];
     }
 
