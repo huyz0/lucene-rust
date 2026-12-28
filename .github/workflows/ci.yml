@@ -341,6 +341,12 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    # Test temp directories (TempDir, std::env::temp_dir) on tmpfs: every
+    # commit's fsync is then free. On a 4-core box this cut the summed test
+    # time 8-10% (one engine-writer test 9.8 s -> 2.0 s); the suite's temp
+    # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
+    env:
+      TMPDIR: /dev/shm
     steps:
       - uses: actions/checkout@v5
 
@@ -482,6 +488,12 @@ jobs:
     if: needs.changes.outputs.rust == 'true' && contains(needs.changes.outputs.arches, 'arm64')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 75
+    # Test temp directories (TempDir, std::env::temp_dir) on tmpfs: every
+    # commit's fsync is then free. On a 4-core box this cut the summed test
+    # time 8-10% (one engine-writer test 9.8 s -> 2.0 s); the suite's temp
+    # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
+    env:
+      TMPDIR: /dev/shm
     steps:
       - uses: actions/checkout@v5
       - name: Free runner disk space (in the background)
@@ -555,6 +567,12 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.arches) }}
+    # Test temp directories (TempDir, std::env::temp_dir) on tmpfs: every
+    # commit's fsync is then free. On a 4-core box this cut the summed test
+    # time 8-10% (one engine-writer test 9.8 s -> 2.0 s); the suite's temp
+    # files peak at ~25 MB. See docs/ci.md#test-temp-directories.
+    env:
+      TMPDIR: /dev/shm
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2

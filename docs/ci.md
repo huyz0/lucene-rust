@@ -209,6 +209,23 @@ run the suite, and `scripts/ci-slowest-tests.py target/nextest/ci/junit.xml`
 (after `--profile ci`) lists the slowest tests, as every CI test job's summary
 does.
 
+Each test runs in its own process under nextest, so a fixture shared through
+a `static` is built again by every test: one-time fixtures only pay off under
+plain `cargo test`.
+
+## Test temp directories
+
+The Rust test jobs set `TMPDIR=/dev/shm`, so `TempDir` and every other
+`std::env::temp_dir()` user writes to tmpfs, where `fsync` costs nothing. Our
+tests commit and flush on real directories (one hot-tier stream issues 9,142
+`fsync` calls); Lucene's test framework skips most of its syncs instead
+(`MockDirectoryWrapper`). On a 4-core box the summed test time fell from
+1,436 s to 1,292-1,326 s, and the engine writer's NRT refresh test from 9.8 s
+to 2.0 s. The temp files peak at about 25 MB, so the runner's RAM is not at
+risk. Locally, `TMPDIR=/dev/shm cargo nextest run --workspace` does the same.
+Crash and power-loss tests simulate the lost writes in `CrashingDirectory`, so
+they do not depend on the operating system's `fsync`.
+
 ## Not done, and why
 
 - **Committing `Cargo.lock`.** It is gitignored, so every job resolves the
