@@ -52,6 +52,8 @@ impl CompoundFileDecider {
 /// per consultation.
 pub(super) struct WriterContext {
     deletes_to_merge: HashMap<String, i32>,
+    /// `getDelCount(softDeletesEnabled)` of the segments with soft deletes.
+    deleted_docs: HashMap<String, i32>,
     merging: HashSet<String>,
 }
 
@@ -65,7 +67,10 @@ impl MergeContext for WriterContext {
     }
 
     fn num_deleted_docs(&self, info: &MergeSegment) -> i32 {
-        info.del_count
+        self.deleted_docs
+            .get(&info.name)
+            .copied()
+            .unwrap_or(info.del_count)
     }
 
     fn merging_segments(&self) -> &HashSet<String> {
@@ -176,6 +181,8 @@ impl IndexWriter<'_> {
     pub(super) fn merge_inputs(&self) -> Result<(Vec<MergeSegment>, WriterContext)> {
         let mut infos = Vec::with_capacity(self.segment_infos.segments.len());
         let mut deletes_to_merge = HashMap::new();
+        let mut deleted_docs = HashMap::new();
+        let soft_deletes = self.cfg.soft_deletes_field().is_some();
         for sci in &self.segment_infos.segments {
             let si = self.cfg.reader_pool.segment_info(self.dir, sci)?;
             // `SegmentCommitInfo.sizeInBytes`: the live-docs and generational
@@ -188,6 +195,10 @@ impl IndexWriter<'_> {
                 size_bytes: size,
             };
             deletes_to_merge.insert(stat.name.clone(), self.num_deletes_to_merge(&stat)?);
+            if soft_deletes && sci.soft_del_count > 0 {
+                let all = sci.del_count.saturating_add(sci.soft_del_count);
+                deleted_docs.insert(stat.name.clone(), all);
+            }
             infos.push(
                 MergeSegment::from(&stat)
                     .with_compound_file(si.is_compound_file)
@@ -198,6 +209,7 @@ impl IndexWriter<'_> {
             infos,
             WriterContext {
                 deletes_to_merge,
+                deleted_docs,
                 merging: HashSet::new(),
             },
         ))
@@ -244,19 +256,22 @@ impl IndexWriter<'_> {
         Ok(Some(CompoundFileDecider { policy, infos, ctx }))
     }
 
-    /// `IndexWriter.maybeMerge(FULL_FLUSH)` under a pluggable policy: runs
-    /// every merge it specifies, then asks again, until it specifies none.
+    /// `IndexWriter.maybeMerge(trigger)` under a pluggable policy: runs
+    /// every merge it specifies, then asks again with
+    /// [`MergeTrigger::MergeFinished`], until it specifies none.
     /// Stops as well when a round merged nothing new (a policy proposing a
     /// single-segment merge of a delete-free segment would otherwise repeat
     /// it forever -- Java's writer ends that loop by marking it merging).
-    pub(super) fn auto_merge_pluggable(&mut self, policy: &Arc<dyn MergePolicy>) -> Result<()> {
+    pub(super) fn auto_merge_pluggable(
+        &mut self,
+        policy: &Arc<dyn MergePolicy>,
+        mut trigger: MergeTrigger,
+    ) -> Result<()> {
         let mut last: Option<Vec<Vec<String>>> = None;
         loop {
             let (infos, ctx) = self.merge_inputs()?;
             let Some(spec) = self
-                .per_partition_spec(&infos, |part| {
-                    policy.find_merges(MergeTrigger::FullFlush, part, &ctx)
-                })?
+                .per_partition_spec(&infos, |part| policy.find_merges(trigger, part, &ctx))?
                 .map_err(policy_error)?
             else {
                 return Ok(());
@@ -269,6 +284,7 @@ impl IndexWriter<'_> {
                 self.execute_merge_hooked(&group, hooks)?;
             }
             last = Some(groups);
+            trigger = MergeTrigger::MergeFinished;
         }
     }
 

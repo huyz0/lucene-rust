@@ -174,6 +174,9 @@ impl IndexingConfig {
         let mut numeric_updates: Vec<PerFieldNumericUpdates> = Vec::new();
         let mut binary_updates: Vec<PerFieldBinaryUpdates> = Vec::new();
 
+        let soft_field = self.soft_deletes_field().map(|f| f.name.as_str());
+        let mut soft_mask = soft_deletes::SoftMask::default();
+
         for packet in &applicable {
             for (term, entry_limit) in &packet.delete_terms {
                 let limit = packet.limit_for(seg_gen, *entry_limit);
@@ -250,6 +253,17 @@ impl IndexingConfig {
                             matched.push(d);
                         }
                     }
+                    if let Some(soft) = soft_field.filter(|_| !matched.is_empty()) {
+                        if !soft_mask.is_open() {
+                            let si = self.reader_pool.segment_info(dir, sci)?;
+                            soft_mask.open(soft, dir, sci, &si)?;
+                        }
+                        soft_mask.retain_live(&mut matched)?;
+                        if field.as_str() == soft && applicable.len() > 1 {
+                            let on = !matches!(update.value, UpdateValue::None);
+                            soft_mask.mark(&matched, on);
+                        }
+                    }
                     if matched.is_empty() {
                         continue;
                     }
@@ -271,6 +285,7 @@ impl IndexingConfig {
                     }
                 }
             }
+            soft_mask.end_packet();
         }
 
         if any_deleted {

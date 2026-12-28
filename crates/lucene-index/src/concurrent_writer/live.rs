@@ -159,6 +159,12 @@ impl Bits {
         }
     }
 
+    fn get(&self, doc: usize) -> bool {
+        self.0
+            .get(doc / 64)
+            .is_some_and(|w| w & (1 << (doc % 64)) != 0)
+    }
+
     fn ram_bytes(&self) -> usize {
         self.0.capacity().saturating_mul(8)
     }
@@ -272,8 +278,9 @@ fn buffer_vector(
 struct Deletes {
     /// Deleted by term.
     hard: Bits,
-    /// Soft-deleted: added with a soft-deletes value, or given one by an
-    /// update.
+    /// Added with a soft-deletes value: no later update reaches the document.
+    added_soft: Bits,
+    /// Given a soft-deletes value by an update, the last one deciding.
     soft: Bits,
     /// A delete by query reached the buffer: its documents cannot be told
     /// apart from the postings alone.
@@ -493,7 +500,7 @@ impl LiveColumns {
         }
         if let Some(soft) = soft {
             if fields.doc_values.iter().any(|v| v.field_number == soft) {
-                self.deletes.soft.set(at, true);
+                self.deletes.added_soft.set(at, true);
             }
         }
     }
@@ -582,6 +589,7 @@ impl LiveColumns {
             .map(NormColumn::ram_bytes)
             .fold(self.deletes.hard.ram_bytes(), usize::saturating_add)
             .saturating_add(self.deletes.soft.ram_bytes())
+            .saturating_add(self.deletes.added_soft.ram_bytes())
             .saturating_add(self.stored.ram_bytes())
             .saturating_add(
                 self.lists
@@ -654,12 +662,13 @@ impl Deletes {
 
     /// The deleted documents below `max_doc`, ascending.
     fn docs(&self, max_doc: i32) -> Vec<i32> {
-        let words = self.hard.0.len().max(self.soft.0.len());
+        let sets = [&self.hard, &self.added_soft, &self.soft];
+        let words = sets.iter().map(|b| b.0.len()).max().unwrap_or(0);
         let mut out = Vec::new();
         for w in 0..words {
-            let h = self.hard.0.get(w).copied().unwrap_or(0);
-            let s = self.soft.0.get(w).copied().unwrap_or(0);
-            let mut bits = h | s;
+            let mut bits = sets
+                .iter()
+                .fold(0, |all, b| all | b.0.get(w).copied().unwrap_or(0));
             while bits != 0 {
                 let b = bits.trailing_zeros() as usize;
                 bits &= bits.wrapping_sub(1);

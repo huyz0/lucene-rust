@@ -37,6 +37,7 @@ mod feature;
 mod geo;
 pub mod geo3d;
 mod indexing;
+pub(crate) use indexing::check_dictionary_value;
 mod inet_address;
 mod late_interaction;
 mod numeric;

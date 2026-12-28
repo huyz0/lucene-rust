@@ -2389,3 +2389,73 @@ fn incompatible_vectors_disable_the_index_for_the_rest_of_the_buffer() {
         assert_eq!(columns.no_graph, [number]);
     }
 }
+
+/// A pending update that takes a mark back shows in an ID lookup as it does
+/// in a view, before and after the buffer applies it; a document added with
+/// its mark stays deleted.
+#[test]
+fn a_pending_reset_reads_the_same_everywhere() {
+    let tmp = TempDir::new("live-reset");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 1, true);
+    let [version, seq, primary] = ["_version", "_seq_no", "_primary_term"].map(|name| {
+        w.register_field(FieldInfo::new(name, 0).with_doc_values(
+            DocValuesType::Numeric,
+            DocValuesSkipIndexType::None,
+            -1,
+        ))
+        .unwrap()
+    });
+    let make = |i: i64, dead: bool| {
+        let mut d = doc(&f, i);
+        let mut values = vec![(version, 1), (seq, i), (primary, 1)];
+        if dead {
+            values.push((f.soft, 1));
+        }
+        for (field_number, value) in values {
+            d.fields.doc_values.push(StoredField {
+                field_number,
+                value: FieldValue::Long(value),
+            });
+        }
+        d
+    };
+    let reset = |i: i64| {
+        let DocValuesUpdate::Numeric { term, field, .. } = soft_delete(i) else {
+            unreachable!()
+        };
+        w.update_doc_values(
+            id(i),
+            &[DocValuesUpdate::Numeric {
+                term,
+                field,
+                value: None,
+            }],
+        )
+        .unwrap();
+    };
+    let deleted = || deleted_ids(&w.live_snapshot(&body(false, &["common"]), None).unwrap());
+    let found = |i: i64| {
+        let id = format!("d{i}");
+        w.live_id(id.as_bytes(), false, None).unwrap().is_some()
+    };
+    w.add_explicit_documents(vec![make(0, true), make(1, false)])
+        .unwrap();
+    w.update_doc_values(id(1), &[soft_delete(1)]).unwrap();
+    // This add applies the mark to the buffer.
+    w.add_explicit_documents(vec![make(2, false)]).unwrap();
+    assert_eq!(deleted(), [vec![0, 1]]);
+    assert_eq!([found(0), found(1), found(2)], [false, false, true]);
+    reset(0);
+    reset(1);
+    for _ in 0..2 {
+        assert_eq!(deleted(), [vec![0]]);
+        assert_eq!([found(0), found(1)], [false, true]);
+        w.add_explicit_documents(vec![make(3, false)]).unwrap();
+    }
+    w.commit().unwrap();
+    assert_eq!(
+        crate::segment_infos::read_latest(&dir).unwrap().segments[0].soft_del_count,
+        1
+    );
+}
