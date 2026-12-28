@@ -135,6 +135,7 @@ impl Entry {
             + 2 * (size_of::<(CacheKey, Entry)>() + 1);
         set.ram_bytes()
             .saturating_add(key.text.len())
+            .saturating_add(key.predicates.as_ref().map_or(0, |p| p.bytes))
             .saturating_add(OVERHEAD)
     }
 }
@@ -449,6 +450,108 @@ impl std::fmt::Debug for SegmentQueryCache {
     }
 }
 
+/// FunctionMatchQuery.equals includes the predicate. Its debug text only
+/// describes the source. A weak reference keeps the allocation identity
+/// unique until eviction, without keeping the closure's captures alive.
+#[derive(Debug)]
+struct PredicateKey {
+    filter: std::sync::Weak<crate::function::DoublePredicate>,
+    source: String,
+}
+
+impl PartialEq for PredicateKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.filter.ptr_eq(&other.filter) && self.source == other.source
+    }
+}
+
+#[derive(Debug, Default)]
+struct Predicates {
+    keys: Vec<PredicateKey>,
+    bytes: usize,
+}
+
+// Visit in clause order, including negative clauses. Two Boolean queries
+// can print alike even when the predicates have exchanged positions.
+// Return false when a policy-only walk encounters a permanently
+// ineligible compound. Result keys always traverse the whole clause.
+fn visit_predicates(
+    clause: &Clause,
+    limit: usize,
+    visit: &mut impl FnMut(&crate::function::FunctionMatchQuery),
+) -> bool {
+    use crate::extended_query::ExtendedQuery;
+    match clause {
+        Clause::Boolean(b) => {
+            let widths = [
+                b.must.len(),
+                b.filter.len(),
+                b.should.len(),
+                b.must_not.len(),
+            ];
+            widths.iter().sum::<usize>() <= limit
+                && b.must
+                    .iter()
+                    .chain(&b.filter)
+                    .chain(&b.should)
+                    .chain(&b.must_not)
+                    .all(|c| visit_predicates(c, limit, visit))
+        }
+        Clause::DisjunctionMax(d) => {
+            d.disjuncts.len() <= limit
+                && d.disjuncts
+                    .iter()
+                    .all(|c| visit_predicates(c, limit, visit))
+        }
+        Clause::ConstantScore(c) => visit_predicates(&c.inner, limit, visit),
+        Clause::Boost(b) => visit_predicates(&b.inner, limit, visit),
+        Clause::Extended(e) => {
+            if let ExtendedQuery::FunctionMatch(q) = e.as_ref() {
+                visit(q);
+                true
+            } else {
+                e.children()
+                    .into_iter()
+                    .all(|c| visit_predicates(c, limit, visit))
+            }
+        }
+        _ => true,
+    }
+}
+
+/// Ineligible uses occupy a policy history slot, but a script's source
+/// may serialize its entire IR. Keep predicate samples approximate and
+/// separate from admission, which always uses the complete result key.
+fn uncacheable_hash(clause: &Clause) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let widths = match clause {
+        Clause::Boolean(b) => [
+            b.must.len(),
+            b.filter.len(),
+            b.should.len(),
+            b.must_not.len(),
+        ],
+        Clause::DisjunctionMax(d) => [0, 0, d.disjuncts.len(), 0],
+        _ => [0; 4],
+    };
+    std::mem::discriminant(clause).hash(&mut h);
+    widths.hash(&mut h);
+    let mut found = false;
+    let complete = visit_predicates(
+        clause,
+        crate::segment_cacheable::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD,
+        &mut |q| {
+            Arc::as_ptr(&q.filter).cast::<()>().hash(&mut h);
+            found = true;
+        },
+    );
+    if found || !complete {
+        return h.finish();
+    }
+    // Keep ordinary clauses' existing samples across eligibility changes.
+    clause_key(clause).hash
+}
+
 /// A clause's cache key: its formatted text and that text's hash, taken
 /// once when the key is made. Every segment's cache and the usage policy
 /// take the stored hash, so a search hashes each clause once, not once a
@@ -457,6 +560,7 @@ impl std::fmt::Debug for SegmentQueryCache {
 struct CacheKey {
     text: Arc<str>,
     hash: u64,
+    predicates: Option<Arc<Predicates>>,
 }
 
 impl CacheKey {
@@ -466,7 +570,46 @@ impl CacheKey {
         CacheKey {
             text,
             hash: h.finish(),
+            predicates: None,
         }
+    }
+
+    fn for_clause(clause: &Clause) -> Self {
+        let mut key = Self::new(format!("{clause:?}").into());
+        let mut predicates = Predicates::default();
+        visit_predicates(clause, usize::MAX, &mut |q| {
+            let source = q.source.equality_key();
+            // A Weak still reserves the inline allocation after drop.
+            predicates.bytes = predicates
+                .bytes
+                .saturating_add(size_of_val(q.filter.as_ref()))
+                .saturating_add(2 * size_of::<usize>())
+                .saturating_add(source.capacity());
+            predicates.keys.push(PredicateKey {
+                filter: Arc::downgrade(&q.filter),
+                source,
+            });
+        });
+        if !predicates.keys.is_empty() {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            key.hash.hash(&mut h);
+            for p in &predicates.keys {
+                p.filter.as_ptr().cast::<()>().hash(&mut h);
+                p.source.hash(&mut h);
+            }
+            key.hash = h.finish();
+            predicates.bytes = predicates
+                .bytes
+                .saturating_add(size_of::<Predicates>() + 2 * size_of::<usize>())
+                .saturating_add(
+                    predicates
+                        .keys
+                        .capacity()
+                        .saturating_mul(size_of::<PredicateKey>()),
+                );
+            key.predicates = Some(Arc::new(predicates));
+        }
+        key
     }
 }
 
@@ -491,7 +634,10 @@ impl std::ops::Deref for CacheKey {
 
 impl PartialEq for CacheKey {
     fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash && self.text == other.text
+        self.hash == other.hash
+            && self.text == other.text
+            && self.predicates.as_ref().map(|p| &p.keys)
+                == other.predicates.as_ref().map(|p| &p.keys)
     }
 }
 
@@ -534,7 +680,7 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// `clause`'s cache key, its `Debug` form (`Query.equals` and `hashCode`
+/// `clause`'s debug text and predicate identities (`Query.equals` and `hashCode`
 /// for the cache's map). Formatted once per clause a search asks about,
 /// not once per segment: a clause at the same address and equal to one
 /// keyed before takes that key. Equal clauses format alike but for a float
@@ -551,7 +697,7 @@ fn clause_key(clause: &Clause) -> CacheKey {
     if let Some(key) = found {
         return key;
     }
-    let key = CacheKey::new(format!("{clause:?}").into());
+    let key = CacheKey::for_clause(clause);
     KEYS.with(|k| {
         let mut k = k.borrow_mut();
         if k.len() >= KEY_MEMO {
@@ -563,20 +709,20 @@ fn clause_key(clause: &Clause) -> CacheKey {
 }
 
 /// What the policy is asked about: the clause's identity and shape.
-struct PolicyKey<'k> {
-    key: &'k CacheKey,
+struct PolicyKey {
+    hash: u64,
     costly: bool,
     composite: bool,
     never: bool,
 }
 
-impl Hash for PolicyKey<'_> {
+impl Hash for PolicyKey {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.key.hash(state);
+        state.write_u64(self.hash);
     }
 }
 
-impl CachingCost for PolicyKey<'_> {
+impl CachingCost for PolicyKey {
     fn never_cache(&self) -> bool {
         self.never
     }
@@ -772,20 +918,24 @@ impl SegmentQueryCache {
         if self.query_results_disabled() || never || max_doc < MIN_SEGMENT_SIZE {
             return Ok(None);
         }
-        let key = clause_key(clause);
+        // CachingWrapperWeight.onUse also counts uncacheable leaves. Skip
+        // memoization for ineligible predicates and wide compounds.
+        let key = cacheable.then(|| clause_key(clause));
         let policy_key = PolicyKey {
-            key: &key,
+            hash: key
+                .as_ref()
+                .map_or_else(|| uncacheable_hash(clause), |k| k.hash),
             costly,
             composite,
             never,
         };
-        let cache = {
+        let (key, cache) = {
             let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let now = CLOCK.fetch_add(1, Relaxed);
             inner.policy.on_use(&policy_key);
-            if !cacheable {
+            let Some(key) = key else {
                 return Ok(None);
-            }
+            };
             if let Some(entry) = inner.entries.get_mut(&key) {
                 entry.last_used = now;
                 if entry.set.is_empty() {
@@ -793,7 +943,7 @@ impl SegmentQueryCache {
                 }
                 return Ok(Some((CacheResult::Hit(Arc::clone(&entry.set)), entry.cost)));
             }
-            inner.policy.should_cache(&policy_key)
+            (key, inner.policy.should_cache(&policy_key))
         };
         if !cache {
             return Ok(None);

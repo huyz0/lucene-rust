@@ -1,0 +1,3 @@
+id	status	change	regression
+S25	fixed	Apply MUST_NOT to the batched two-phase term scorer through the common exclusion path.	lucene-search::function::tests::batches::function_filter_keeps_prohibited_terms_in_complete_scoring, lucene-search::exec::tests::a_lone_scoring_clause_with_filters_builds_each_filter_once
+S36	fixed	Include predicate identity and source equality in filter and compound result keys.	lucene-search::function::tests::batches::function_filter_cache_separates_opposite_predicates, lucene-search::exec::cache::tests::uncacheable_predicates_sample_without_source_keys_or_memo_retention, lucene-search::exec::cache::tests::compound_admission_counts_each_sibling_of_a_shared_predicate_separately

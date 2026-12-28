@@ -801,3 +801,195 @@ fn an_exact_count_over_constant_bits_counts_past_a_full_queue_by_popcount() {
         assert_eq!(top, matches[..10]);
     }
 }
+
+#[test]
+fn predicate_keys_keep_identity_without_retaining_captures() {
+    use crate::function::FunctionMatchQuery;
+    use crate::query::{BooleanQuery, BoostQuery, ConstantScoreQuery, DisjunctionMaxQuery};
+    let capture = Arc::new(1.0);
+    let weak = Arc::downgrade(&capture);
+    let a = Clause::from(FunctionMatchQuery::new(
+        crate::values_source::constant(1.0),
+        Arc::new(move |v| v == *capture),
+    ));
+    let b = Clause::from(FunctionMatchQuery::new(
+        crate::values_source::constant(1.0),
+        Arc::new(|v| v < 0.0),
+    ));
+    let nested = |x: Clause, y: Clause| {
+        let disj = Clause::from(DisjunctionMaxQuery::new(vec![x], 0.0));
+        let boost = Clause::from(BoostQuery::new(disj, 2.0));
+        let must = Clause::from(ConstantScoreQuery::new(boost, 1.0));
+        Clause::from(BooleanQuery::new().with_must([must]).with_must_not([y]))
+    };
+    let key = clause_key(&nested(a.clone(), b.clone()));
+    assert_eq!(key, CacheKey::for_clause(&nested(a.clone(), b.clone())));
+    let mut swapped = CacheKey::for_clause(&nested(b, a));
+    assert_eq!(key.text, swapped.text);
+    swapped.hash = key.hash;
+    assert_ne!(key, swapped);
+    // Evict the cloned query from the per-thread memo. The segment key
+    // alone must neither retain captures nor let the address be reused.
+    for i in 0..KEY_MEMO {
+        clause_key(&Clause::Prefix(PrefixQuery::new(
+            "field",
+            format!("evict{i}"),
+        )));
+    }
+    assert!(weak.upgrade().is_none());
+    let set = CachedSet::Docs(Vec::new());
+    assert!(Entry::charge(&key, &set) > Entry::charge(&CacheKey::new(key.text.clone()), &set));
+}
+
+#[test]
+fn uncacheable_predicates_sample_without_source_keys_or_memo_retention() {
+    use crate::function::FunctionMatchQuery;
+    use crate::values_source::{BoxDoubleValues, DoubleValuesSource, ValuesContext};
+    use std::sync::atomic::AtomicUsize;
+
+    #[derive(Default)]
+    struct Calls {
+        describe: AtomicUsize,
+        equality: AtomicUsize,
+    }
+    struct Source(Arc<Calls>, &'static str);
+    impl DoubleValuesSource for Source {
+        fn get_values<'c>(
+            &self,
+            _: &ValuesContext<'c>,
+            _: usize,
+            _: Option<BoxDoubleValues<'c>>,
+        ) -> Result<BoxDoubleValues<'c>> {
+            unreachable!()
+        }
+        fn needs_scores(&self) -> bool {
+            false
+        }
+        fn is_cacheable(&self, _: &ValuesContext<'_>, _: usize) -> bool {
+            false
+        }
+        fn describe(&self) -> String {
+            self.0.describe.fetch_add(1, Relaxed);
+            "script".into()
+        }
+        fn equality_key(&self) -> String {
+            self.0.equality.fetch_add(1, Relaxed);
+            self.1.into()
+        }
+    }
+
+    let calls = Arc::new(Calls::default());
+    let counts = || (calls.describe.load(Relaxed), calls.equality.load(Relaxed));
+    let source = |name| Arc::new(Source(calls.clone(), name));
+    let filter = Arc::new(|v: f64| v > 0.0);
+    let clause = Clause::from(FunctionMatchQuery::new(source("one"), filter.clone()));
+    let cache = SegmentQueryCache::default();
+    let sample = |q: &Clause| {
+        assert!(cache
+            .scorer_if_cacheable(q, 20_000, false, || Ok(false), || panic!("uncacheable"))
+            .unwrap()
+            .is_none());
+    };
+
+    let wide = Clause::from(BooleanQuery::new().with_filter(vec![clause.clone(); 64]));
+    let dismax = Clause::from(DisjunctionMaxQuery::new(vec![clause.clone(); 64], 0.0));
+    let narrow = Clause::from(BooleanQuery::new().with_filter([clause.clone()]));
+    // Wide clauses only sample shape. No predicate or other child is read.
+    let terms = vec![Clause::Term(TermQuery::new("f", "x")); 64];
+    let plain = Clause::from(BooleanQuery::new().with_filter(terms.clone()));
+    let plain_dismax = Clause::from(DisjunctionMaxQuery::new(terms, 0.0));
+    assert_eq!(uncacheable_hash(&wide), uncacheable_hash(&plain));
+    assert_eq!(uncacheable_hash(&dismax), uncacheable_hash(&plain_dismax));
+    assert_ne!(uncacheable_hash(&wide), uncacheable_hash(&dismax));
+    let owners = Arc::strong_count(&filter);
+    for _ in 0..4 {
+        sample(&clause);
+        sample(&wide);
+        sample(&dismax);
+        sample(&narrow);
+    }
+    assert_eq!(counts(), (0, 0));
+    assert_eq!(Arc::strong_count(&filter), owners);
+    assert_eq!(cache.stats(), (0, 0));
+
+    // Approximate samples must never admit a result. Two sources with
+    // the same description and predicate each need five eligible uses.
+    let other = Clause::from(FunctionMatchQuery::new(source("two"), filter));
+    for _ in 0..4 {
+        for q in [&clause, &other] {
+            assert!(cache
+                .scorer(q, 20_000, || panic!("cold"))
+                .unwrap()
+                .is_none());
+        }
+    }
+    let mut first = hit(cache.scorer(&clause, 20_000, || list(vec![3])).unwrap());
+    assert_eq!(first.next_doc().unwrap(), 3);
+    let mut second = hit(cache.scorer(&other, 20_000, || list(vec![7])).unwrap());
+    assert_eq!(second.next_doc().unwrap(), 7);
+
+    // Once memoized, a subsequent uncacheable leaf must bypass even the
+    // memo's equality comparison and the existing cached hit.
+    let before = counts();
+    assert!(before.0 > 0 && before.1 > 0);
+    sample(&clause);
+    assert_eq!(counts(), before);
+    let mut again = hit(cache.scorer(&clause, 20_000, || panic!("cached")).unwrap());
+    assert_eq!(again.next_doc().unwrap(), 3);
+    assert_eq!(cache.stats().0, 2);
+}
+
+#[test]
+fn compound_admission_counts_each_sibling_of_a_shared_predicate_separately() {
+    let cache = SegmentQueryCache::default();
+    let shared = Clause::from(crate::function::FunctionMatchQuery::new(
+        crate::values_source::constant(1.0),
+        Arc::new(|v| v > 0.0),
+    ));
+    let query = |tenant| {
+        Clause::from(BooleanQuery::new().with_filter([
+            shared.clone(),
+            Clause::Term(TermQuery::new("tenant", format!("tenant_{tenant}"))),
+        ]))
+    };
+    let cold = |q: &Clause| {
+        assert!(cache
+            .scorer(q, 20_000, || panic!("cold"))
+            .unwrap()
+            .is_none());
+    };
+    for tenant in 0..16 {
+        cold(&query(tenant));
+    }
+    // Composite admission needs four uses of the same full query.
+    let first = query(0);
+    cold(&first);
+    cold(&first);
+    let mut scorer = hit(cache.scorer(&first, 20_000, || list(vec![5])).unwrap());
+    assert_eq!(scorer.next_doc().unwrap(), 5);
+    cold(&query(1));
+    assert_eq!(cache.stats().0, 1);
+}
+
+#[test]
+fn ineligible_ordinary_clauses_reuse_keys_and_nested_wide_filters_skip_them() {
+    KEYS.with(|keys| keys.borrow_mut().clear());
+    let term = Clause::Term(TermQuery::new("tenant", "a"));
+    let ordinary = Clause::from(BooleanQuery::new().with_filter([term.clone()]));
+    let nested = Clause::from(
+        BooleanQuery::new()
+            .with_filter([Clause::from(DisjunctionMaxQuery::new(vec![term; 64], 0.0))]),
+    );
+    let hash = uncacheable_hash(&ordinary);
+    let first = KEYS.with(|keys| keys.borrow()[0].2.clone());
+    assert_eq!(hash, first.hash);
+    for _ in 0..9 {
+        assert_eq!(uncacheable_hash(&ordinary), hash);
+        uncacheable_hash(&nested);
+    }
+    KEYS.with(|keys| {
+        let keys = keys.borrow();
+        assert_eq!(keys.len(), 1);
+        assert!(Arc::ptr_eq(&first.text, &keys[0].2.text));
+    });
+}

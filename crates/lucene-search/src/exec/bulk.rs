@@ -313,7 +313,7 @@ impl<'a> Bulk<'a> {
                     leg,
                     &mut **filter,
                     run,
-                    live_docs,
+                    |doc| live_docs.is_none_or(|live| live.get_doc(doc)),
                     collector,
                     min,
                     max,
@@ -1347,6 +1347,33 @@ fn bit_filtered_term<C: ScoringCollector + ?Sized>(
     }
 }
 
+/// Exact exclusions can decode postings in batches. Two-phase
+/// exclusions need confirmation on each candidate before it is marked.
+fn mark_excluded(
+    excl: &mut dyn super::Scorer,
+    end: i32,
+    batch: &mut DocScores,
+    mut mark: impl FnMut(usize),
+) -> Result<()> {
+    if excl.two_phase() {
+        let mut doc = excl.doc_id();
+        while doc < end {
+            if excl.matches()? {
+                mark(doc as usize);
+            }
+            doc = excl.next_doc()?;
+        }
+    } else {
+        while excl.doc_id() < end {
+            excl.next_docs_unscored(end, None, batch)?;
+            for &doc in &batch.docs {
+                mark(doc as usize);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `ReqExclBulkScorer.score` (Lucene 10.6): windows of 4096 documents, each
 /// with the excluded clause's matches bulk-loaded and inverted into the mask
 /// (and-ed with the live documents) the required bulk scorer collects
@@ -1411,30 +1438,41 @@ fn req_excl_score<C: ScoringCollector + ?Sized>(
                 }
             }
         }
+        // WindowBits: the batched term can test a window-relative mask
+        // directly. A late exclusion must not allocate a segment-sized mask.
+        if let Bulk::TwoPhaseTerm(leg, filter, run) = req {
+            let base = lo >> 6;
+            if !marked {
+                mark_excluded(excl, window_max, &mut excluded, |d| {
+                    prohibited[(d >> 6) - base] |= 1 << (d & 63);
+                })?;
+            }
+            up_to = crate::bulk_scorer::score_term_two_phase_window(
+                leg,
+                &mut **filter,
+                run,
+                |doc| {
+                    let d = doc as usize;
+                    prohibited[(d >> 6) - base] & (1 << (d & 63)) == 0
+                        && live_docs.is_none_or(|live| live.get_doc(doc))
+                },
+                collector,
+                window_min,
+                window_max,
+            )?;
+            continue;
+        }
         window.clear_range(previous.0, previous.1.min(window.len()));
         if window.len() < hi {
             *window = FixedBitSet::new(hi.max(window.len().saturating_mul(2)));
         }
-        // An exact iterator can decode a postings block at a time. A
-        // two-phase iterator first needs confirmation on the current doc.
         if marked {
             window.or_words_at(lo >> 6, &prohibited);
-        } else if !excl.two_phase() {
-            while excl.doc_id() < window_max {
-                excl.next_docs_unscored(window_max, None, &mut excluded)?;
-                for &doc in &excluded.docs {
-                    // FBS: the batch ends before window_max, covered by window.
-                    window.set(doc as usize);
-                }
-            }
         } else {
-            let mut d = excl.doc_id();
-            while d < window_max {
-                if excl.matches()? {
-                    window.set(d as usize);
-                }
-                d = excl.next_doc()?;
-            }
+            mark_excluded(excl, window_max, &mut excluded, |doc| {
+                // FBS: the batch ends before window_max, covered by window.
+                window.set(doc);
+            })?;
         }
         let length = hi - lo;
         let valid = live_docs.map_or(length, |l| length.min(l.len().saturating_sub(lo)));
@@ -1757,6 +1795,9 @@ pub(crate) fn bulk_boolean_own<'a>(
     // `booleanScorer()`: the positive clauses' bulk scorer, if there is one.
     let required = must.len() + filter.len();
     let all_legs = |v: &[(Child<'a>, &Clause)]| v.iter().all(|(c, _)| c.is_leg());
+    // `BooleanScorerSupplier.booleanScorer` uses the scorer tree when the
+    // positive side visits at most 0.3% of documents and has exclusions.
+    let sparse_limit = ctx.max_doc.map(|max| 3 * i64::from(max) / 1000);
     let positive: Option<Bulk<'a>> = if required == 0 {
         if should.len() == 1 {
             let (c, clause) = should.pop().expect("one optional clause");
@@ -1929,6 +1970,23 @@ pub(crate) fn bulk_boolean_own<'a>(
             // a range, a prefix): Lucene's `ConjunctionScorer` under
             // `DefaultBulkScorer`, a batch at a time.
             let (c, _) = must.pop().expect("one scoring clause");
+            // Decide before consuming the children, even after a two-phase
+            // filter warms into a cached set. A rebuild would sample the
+            // same clauses twice and repeat expensive range walks.
+            if !must_not.is_empty()
+                && sparse_limit.is_some_and(|limit| {
+                    c.cost() <= limit || filter.iter().any(|(child, _)| child.cost() <= limit)
+                })
+            {
+                return bulk_tree_of(
+                    vec![c],
+                    children(filter),
+                    children(should),
+                    must_not,
+                    msm,
+                    mode,
+                );
+            }
             let filter_scorer = filter_of(std::mem::take(&mut filter));
             if filter_scorer.two_phase() {
                 if !filter_scorer.batch_matches() || !super::batches_on() {
@@ -1941,17 +1999,20 @@ pub(crate) fn bulk_boolean_own<'a>(
                         mode,
                     );
                 }
-                return Ok(Some(Bulk::TwoPhaseTerm(
+                // Like FilteredTerm, the positive side still needs the
+                // common MUST_NOT handling below.
+                Some(Bulk::TwoPhaseTerm(
                     Box::new(c.into_leg()),
                     filter_scorer,
                     Box::default(),
-                )));
+                ))
+            } else {
+                Some(Bulk::FilteredTerm(
+                    Box::new(c.into_leg()),
+                    filter_scorer,
+                    DocScores::default(),
+                ))
             }
-            Some(Bulk::FilteredTerm(
-                Box::new(c.into_leg()),
-                filter_scorer,
-                DocScores::default(),
-            ))
         } else if mode.needs_scores()
             && must.len() == 1
             && filter.iter().all(|(c, _)| !c.is_leg())
@@ -2277,13 +2338,8 @@ pub(crate) fn bulk_boolean_own<'a>(
         if must_not.is_empty() {
             return Ok(Some(positive));
         }
-        // `booleanScorer()` declines a required side matching at most 0.3% of
-        // the documents: `ReqExclScorer` avoids bulk-loading the prohibited
-        // matches.
-        if let Some(max_doc) = ctx.max_doc {
-            if positive.cost() <= 3 * i64::from(max_doc) / 1000 {
-                return bulk_boolean_tree(ctx, q, boost, mode);
-            }
+        if sparse_limit.is_some_and(|limit| positive.cost() <= limit) {
+            return bulk_boolean_tree(ctx, q, boost, mode);
         }
         let mut excluded: Vec<BoxScorer<'a>> = must_not
             .into_iter()
