@@ -1656,6 +1656,181 @@ gap-variable-open	51040	8263	285–349 validate file positions and load field FS
 gap-variable-output	51034,51039	8282,8289	167–192,261–270 tiv and tmv initialization, sentinel and footers vs writer:178,304. Memory buffers.
 gap-variable-policy	51024-51025	8274-8275	37–39 selector and field reset contract vs variable writer:77–80.
 gap-variable-prefix	51032	8284	120–129 mismatch plus one capped by key length vs writer:221–235.
+hun42-affix-entries	44982	1371	hunspell/dictionary:655 Traversal list for generator affix map.
+hun42-affix-meta	44995-44997	1075-1077	hunspell/dictionary:947 Rule data, cross product and condition access.
+hun42-affix-new	44942-44944	1009-1010,1013	hunspell/affixed_word:14 Recover encoded flag and format affix.
+hun42-affix-render	44945-44946	1008	hunspell/affixed_word:47 Format affixed word and affix lists.
+hun42-affix-second	45001-45002	1129-1130	hunspell/dictionary:984 Second stage prefix and suffix flags.
+hun42-affix-step	44983-44985	1053-1054,1309	hunspell/dictionary:660 Start, binary child search and terminal IDs vs arc outputs.
+hun42-affix-trie	44981	1073	hunspell/dictionary:623 Build explicit nodes and entries from ordered map vs affix FST.
+hun42-alias-array	44988-44990	1104-1106	hunspell/dictionary:804 Declared alias counts, push and one-based reads.
+hun42-breaks	44966-44967	1134-1135	hunspell/dictionary:310 Default delimiters and nonempty test.
+hun42-case-class	45239-45240,45243-45244	1362-1366	hunspell/word_case:30 Classify UTF16 units and whole words.
+hun42-case-convert	45241-45242	1091-1092,1094	hunspell/word_case:41 Per-unit upper and lower mapping.
+hun42-compound-base	44228	283-285	compound/mod:284 Own decomposer and queued subword spans.
+hun42-compound-config	44225-44226	290-292	compound/mod:228 Default or explicit dictionary filter options.
+hun42-compound-constraint	44975-44978	1014,1016-1018,1021	hunspell/dictionary:496 Compound boundary text, affix and flag checks.
+hun42-compound-dict	44223	293	compound/mod:91 Dictionary scan and longest candidate modes.
+hun42-compound-emit	44230-44231	286,288-289	compound/mod:309 Replay saved state, emit spans and reset queue.
+hun42-compound-expand	44979-44980	1019-1020	hunspell/dictionary:580 Expand replacement and end length.
+hun42-compound-hyp	44224	305	compound/mod:138 Hyphenation point pairs, dictionary and overlap options.
+hun42-compound-match	44972-44974	1023-1025	hunspell/dictionary:434 Partial or complete flag sequence matching.
+hun42-compound-point	44227	298-302	compound/mod:258 Hyphenation filter controls.
+hun42-compound-rule	44971	1022,1071	hunspell/dictionary:408 Compile flag sequence.
+hun42-compound-size	44220	283-285	compound/mod:46 Compound sizing defaults.
+hun42-compound-trait	44221-44222	287,293,305	compound/mod:71 Subword membership and decompose interface.
+hun42-compound-version	44229	286	compound/mod:299 Host-dependent typed subword selection.
+hun42-compress-api	45050	1202,1388	hunspell/entry_suggestion:172 Public compression with forbidden set.
+hun42-compress-flags	45057	1403	hunspell/entry_suggestion:311 Render flags.
+hun42-compress-generated	45055-45056	1400-1402	hunspell/entry_suggestion:279 Cache single stem expansions and collect generated words across stems.
+hun42-compress-index	45051-45054	1391-1394	hunspell/entry_suggestion:189 Register candidate stems and find forms using ordered vector.
+hun42-compress-key	45044-45045	1394,1404	hunspell/entry_suggestion:59 Sort and deduplicate flag sets and canonicalize state.
+hun42-compress-queue	45046-45049	1394	hunspell/entry_suggestion:92 Fitness comparator and Java-style heap for compressor frontier.
+hun42-compress-result	45060-45061	1137,1395-1396	hunspell/entry_suggestion:413 Convert selected state to edits, additions and extras.
+hun42-compress-search	45058-45059	1394,1397-1399	hunspell/entry_suggestion:315 Stem ordering, state expansion and generated coverage.
+hun42-condition-compile	44935-44937	993,998-1000	hunspell/affix_condition:118 Strip compatibility, dash escapes and compiled variant.
+hun42-condition-count	44932-44934	994-996	hunspell/affix_condition:82 Skip character classes and count stem requirement.
+hun42-condition-key	44928-44931	992,997	hunspell/affix_condition:48 Literal vs regex recognition and condition cache key.
+hun42-condition-run	44938	986-991	hunspell/affix_condition:220 Accept stem under selected variant.
+hun42-conversion	44947	1027	hunspell/conv_table:29 Build ordered conversion table and character filters.
+hun42-dict-affix	45031	1074	hunspell/dictionary:1557 Parse prefix and suffix rules and conditions.
+hun42-dict-aliases	45028-45030	1104-1106	hunspell/dictionary:1508 Affix and morphology aliases.
+hun42-dict-arguments	45015-45019	1066-1070	hunspell/dictionary:1148 Argument counts, numbers and parse diagnostics.
+hun42-dict-boundary	45040	1086-1087	hunspell/dictionary:1931 Morph boundary and whitespace detection.
+hun42-dict-breaks	45026	1072	hunspell/dictionary:1458 Parse break table.
+hun42-dict-charset	44960-44963	1081-1082,1227-1228	hunspell/dictionary:170 Charset validation, mapping and decoding including ISO8859-14.
+hun42-dict-clean	45008-45011	1125-1127,1132	hunspell/dictionary:1039 Clean input gates, conversion and ignore case.
+hun42-dict-config	45022	1065,1079-1080	hunspell/dictionary:1200 Language, encoding and critical prologue directives.
+hun42-dict-conversions	45027	1078	hunspell/dictionary:1485 Input and output mapping tables.
+hun42-dict-directives	45023-45024	1055-1056,1071	hunspell/dictionary:1232 Affix dispatcher and directive consistency.
+hun42-dict-entries	45012-45013	1059-1064	hunspell/dictionary:1099 Materialize matching entries vs indexed access to flags and morphology.
+hun42-dict-fields	45037-45038	1100-1102	hunspell/dictionary:1874 Morph fields and phonetic replacements.
+hun42-dict-flags	44998-45000	1108-1109,1124	hunspell/dictionary:962 Single ID, form array and appended flags.
+hun42-dict-fold	45003-45005	1091-1092,1094,1131	hunspell/dictionary:994 Case fold, lowercase and title transformation.
+hun42-dict-init	44991-44992	1045-1047,1088,1093	hunspell/dictionary:838 Read prologue, merge all normalized lines into Vec, sort and finalize flags.
+hun42-dict-lang	45006-45007	1058,1103	hunspell/dictionary:1022 Language checks and dotted I.
+hun42-dict-lines	44964-44965	1055,1088	hunspell/dictionary:269 Owned decoded buffer and line state vs readers.
+hun42-dict-lookup	44993-44994	1049-1050	hunspell/dictionary:933 Form stride and exact lookup.
+hun42-dict-map	45025	1057	hunspell/dictionary:1431 MAP groups.
+hun42-dict-merge	45033-45034	1088-1090	hunspell/dictionary:1713 Dictionary line filtering, normalization and hidden capitals.
+hun42-dict-next	45020-45021	1055,1110	hunspell/dictionary:1188 Read directive body and parse flag.
+hun42-dict-number	44959	1066	hunspell/dictionary:140 Decimal parsing.
+hun42-dict-reverse	45039	1074	hunspell/dictionary:1916 Reverse suffix code points.
+hun42-dict-search	44957-44958	1089,1102	hunspell/dictionary:118 Unit and substring search in normalized and phonetic entries.
+hun42-dict-sorted	45036	1093	hunspell/dictionary:1814 Consume sorted UTF16 lines into word storage and morphology indexes.
+hun42-dict-split	44952-44956	1055,1069-1070,1088	hunspell/dictionary:61 Whitespace, line filtering and split semantics.
+hun42-dict-split-morph	45035	1107	hunspell/dictionary:1776 Split morphology aliases and tokens.
+hun42-dict-strategy	45041	1083	hunspell/dictionary:1965 Select flag encoding.
+hun42-dict-suggest	45014	1099	hunspell/dictionary:1130 Derive non-suggestible flags.
+hun42-dict-text	44950-44951		hunspell/dictionary:51 String and UTF16 conversions across parser and lookup.
+hun42-dict-unescape	45032	1084-1085	hunspell/dictionary:1685 Escaped separators.
+hun42-entry-display	44987	1035	hunspell/dictionary:765 Render stem flags and morphology.
+hun42-entry-morph	44986	1033,1041	hunspell/dictionary:752 Extract per-key morphology.
+hun42-entry-render	45042-45043	1141-1142	hunspell/entry_suggestion:31 Suggestion and list rendering.
+hun42-filter-init	45077-45078	1218-1220	hunspell/mod:112 Default and configured stemming filter.
+hun42-filter-stream	45079-45080	1221-1222	hunspell/mod:138 Buffer generated stems and reset.
+hun42-flags-enum	45070-45072	1143-1145,1147	hunspell/flags:152 Intern sorted flag lists into length-prefixed data and finalize.
+hun42-flags-format	45067-45069	1112-1113,1116,1118,1121,1123	hunspell/flags:108 Print encoded and grouped flags.
+hun42-flags-parse	45064-45066	1110-1111,1114-1115,1117,1119-1120,1122	hunspell/flags:31 Flag strategy dispatch for single, multiple and UTF inputs.
+hun42-flags-read	45073-45076	1146,1148,1150	hunspell/flags:188 Membership by borrowed sorted slice and copied list export.
+hun42-forms-enumerate	45250	1387	hunspell/word_form_generator:133 Clone all roots and form lists before consumer loop vs Java per-entry callback with cancellation.
+hun42-forms-expand	45253-45254	1373-1374,1383,1389	hunspell/word_form_generator:191 Recursive expansion and affix application.
+hun42-forms-flags	45247-45249	1376-1379	hunspell/word_form_generator:87 Expand supplied flags after sorting and deduplication.
+hun42-forms-gates	45255-45257	1384-1386,1390	hunspell/word_form_generator:271 Compatibility, eligibility and flag propagation.
+hun42-forms-new	45245	1370-1371	hunspell/word_form_generator:37 Affix map construction from trie entries.
+hun42-forms-root	45246	1201,1375	hunspell/word_form_generator:76 Expand dictionary entries by root.
+hun42-forms-validate	45251-45252	1380-1382	hunspell/word_form_generator:160 Reverse stem validation and forbidden word check.
+hun42-fragment-api	45258-45259	1156	hunspell/word_form_generator:328 Fragment checker contract and permissive path.
+hun42-fragment-buffer	45261,45263	1251-1252,1255,1257	hunspell/word_form_generator:357 Vec<bool> byte slots rounded to 64 vs packed BitSet, occupancy and n validation.
+hun42-fragment-generated	45265	1255,1258-1263	hunspell/word_form_generator:405 Overgenerate simple forms and case variants for hash construction.
+hun42-fragment-hash	45260,45262	1254,1256	hunspell/word_form_generator:350 Low collision hash and slot marking.
+hun42-fragment-probe	45266	1253	hunspell/word_form_generator:440 Probe grams around candidate edit.
+hun42-fragment-words	45264	1257,1263	hunspell/word_form_generator:384 Explicit word collection and n-gram hashing.
+hun42-generate-check	45201-45203	1168-1170	hunspell/suggester:1136 Flag, condition and strip length checks.
+hun42-generate-expand	45198-45200	1162,1164-1167	hunspell/suggester:1024 Expand roots into ordered set and enumerate candidate affixes.
+hun42-generate-flow	45196	1158	hunspell/suggester:961 Select roots, expand, rank and filter.
+hun42-generate-heap	45190-45195	1159	hunspell/suggester:897 Java-style reverse heap used for bounded admission.
+hun42-generate-order	45185-45189	1181,1269	hunspell/suggester:851 Order by descending score then word, compare roots by spelling.
+hun42-generate-rank	45204	1171	hunspell/suggester:1171 Weighted similarity and ordered set.
+hun42-generate-result	45140,45205	1172	hunspell/suggester:55 Select relevant candidates excluding prior substrings.
+hun42-generate-select	45197	1159-1161	hunspell/suggester:968 Length-filtered suggestible word scan, per-entry lowercase and root admission. Cache path open.
+hun42-hyp-find	44193	344	compound/hyphenation:231 Map lookup and digit rendering.
+hun42-hyp-init	44184-44186	303-304,340,343	compound/hyphenation:124 UTF16 key conversion and XML tree construction.
+hun42-hyp-result	44180-44182	338-339	compound/hyphenation:71 Point slice, length and emptiness.
+hun42-hyp-rules	44187-44188	350-351,354-355	compound/hyphenation:143 Character equivalences and exception word table.
+hun42-hyp-search	44194	345,347	compound/hyphenation:248 Walk matching prefixes and maximize interletter weights.
+hun42-hyp-trie	44183,44189	352,356,374-376	compound/hyphenation:117 Sorted child vectors with binary search, expanded weights cloned into trie and pattern map vs packed value offsets in ternary tree.
+hun42-hyp-weights	44190-44192	341-342,346	compound/hyphenation:183 Pack then decode nibbles on insertion.
+hun42-hyp-word	44195	337,348-349	compound/hyphenation:274 Normalize, resolve exception or patterns, restrict positions.
+hun42-mapping	44948-44949	1028-1030	hunspell/conv_table:62 Input substitution and character prefilter.
+hun42-modify-check	45173,45183	1240,1250	hunspell/suggester:693 Check changed fragments and accept candidate.
+hun42-modify-edit	45175-45179	1242-1246	hunspell/suggester:715 Remove, add, move, replace and duplicate edits.
+hun42-modify-map	45169-45170	1235-1236	hunspell/suggester:605 MAP substitutions and simple word test.
+hun42-modify-order	45167	1233	hunspell/suggester:535 Variation order and early termination.
+hun42-modify-rep	45168,45184	1234	hunspell/suggester:574 Dictionary replacements and space-split validation.
+hun42-modify-split	45180-45182	1247-1249	hunspell/suggester:782 Dictionary and dash split controls.
+hun42-modify-start	45164-45166	1230-1232	hunspell/suggester:456 Build, suggest and capitalize after space.
+hun42-modify-swap	45171-45172,45174	1237-1239,1241	hunspell/suggester:646 Swap, short double swaps, keyboard neighbors and long swaps.
+hun42-rep	44968-44970	1264-1266	hunspell/dictionary:335 Replacement anchors, middle test and substitution.
+hun42-similarity-grams	45208-45212	1173-1177	hunspell/suggester:1283 Prefix, grams, mismatch and substring helpers.
+hun42-similarity-position	45213-45214	1178-1179	hunspell/suggester:1351 LCS and character position score.
+hun42-spell-breaks	45108-45110	1213-1215	hunspell/speller:587 Break occurrence cap and split acceptance.
+hun42-spell-compounds	45094	1190	hunspell/speller:233 Select rule and ordinary compound checks.
+hun42-spell-debug	45081		hunspell/speller:28 Hunspell debug metadata.
+hun42-spell-gates	45101-45104	1198,1205-1207	hunspell/speller:440 Case, previous part, simple word and break checks.
+hun42-spell-new	45082-45084	1182-1183,1191	hunspell/speller:41 Initialize speller, timeout policy and cancel gate.
+hun42-spell-number	45111	1211-1212	hunspell/speller:650 Numeric recognition and digit predicate.
+hun42-spell-parts	45087	1195,1203	hunspell/speller:121 Borrow current compound span.
+hun42-spell-recursion	45098-45100	1195-1197	hunspell/speller:305 Recursive decomposition and boundary replacement.
+hun42-spell-roots	45085-45086	1199-1200	hunspell/speller:68 Distinct roots and simple word affix analysis.
+hun42-spell-rules	45105-45107	1208-1210	hunspell/speller:534 Compound rule search, viability and last component.
+hun42-spell-simple	45092-45093	1187-1189	hunspell/speller:211 Simple lookup and fallback to compounds.
+hun42-spell-stem	45095-45097	1191-1194,1328-1329	hunspell/speller:250 Accept stem by case, context and suggestion flags.
+hun42-spell-word	45088-45091	1184-1186	hunspell/speller:144 Clean word and handle terminal dots.
+hun42-stem-adapter	45124-45125	1309,1313-1314,1381,1392	hunspell/stemmer:299 Candidate callbacks for reverse validation and compression.
+hun42-stem-analyze	45120	1293-1294	hunspell/stemmer:167 Analyze cleaned units and feed root processor.
+hun42-stem-call	45116,45118	1291-1292	hunspell/stemmer:103 String and UTF16 stem collection.
+hun42-stem-candidate	45123,45126	1303-1304,1306	hunspell/stemmer:243 Root and affix candidates through callback.
+hun42-stem-case	45121-45122	1295-1298	hunspell/stemmer:190 Classify and generate case variants.
+hun42-stem-context	45112-45114	1367-1369	hunspell/stemmer:26 Context compound status and affix permissions.
+hun42-stem-distinct	45117,45119	1305	hunspell/stemmer:113 Distinct stems.
+hun42-stem-new	45115	1290	hunspell/stemmer:95 Stemmer initialization.
+hun42-stem-output	45127-45128	1307-1308	hunspell/stemmer:378 Morphological stem exception and output conversion.
+hun42-stem-root	45133-45135	1315-1317	hunspell/stemmer:682 Context, morphology stride and further affix requirement.
+hun42-stem-special	45136-45138	1299-1302	hunspell/stemmer:736 Apostrophe capitalization and recursive sharp S substitutions.
+hun42-stem-strip	45129-45132	1309-1312	hunspell/stemmer:406 Traverse affixes, strip and check compatibility.
+hun42-storage-add	45272	1418	hunspell/word_storage:157 Group forms for current entry.
+hun42-storage-finish	45274	1406,1419	hunspell/word_storage:230 Flush last entry and initialize empty hash table sentinel.
+hun42-storage-flush	45273	1417,1419-1422	hunspell/word_storage:185 Hidden and excluded flags, collision limits and owned word/form vectors vs byte writes.
+hun42-storage-lookup	45267,45269	1407-1408,1414-1415	hunspell/word_storage:20 Java string hash and linked entry indices vs encoded collision records.
+hun42-storage-new	45271	1095,1416	hunspell/word_storage:132 Hash capacity and builder state.
+hun42-storage-walk	45268,45270	1153,1155,1410-1413,1429,1431	hunspell/word_storage:58 Length and suggestibility gates, borrowed root and strided forms vs flyweight.
+hun42-suggest-api	45150-45151	1216-1217	hunspell/suggester:162 Hunspell default and explicit time limits.
+hun42-suggest-case	45139,45141-45143	1348,1351-1352	hunspell/suggester:41 Adjust case and convert output.
+hun42-suggest-config	45153-45156	1318-1319,1321-1323	hunspell/suggester:215 Initialize provider, fragment checker and REP policy.
+hun42-suggest-dash	45161	1335	hunspell/suggester:384 Modify chunks between dashes.
+hun42-suggest-hook	45152	1136	hunspell/suggester:193 Custom dictionary suggestion provider.
+hun42-suggest-orchestrate	45160	1157,1229,1327	hunspell/suggester:298 Clean input, modifying suggestions and dictionary fallback.
+hun42-suggest-results	45162-45163	1334,1350	hunspell/suggester:417 Flatten, deduplicate by output scan and convert UTF16 vs stream distinct.
+hun42-suggest-set	45144-45149	1325-1327,1353-1354	hunspell/suggester:116 Ordered suggestions plus cloned hash keys, mutation frozen on cancellation vs LinkedHashSet.
+hun42-suggest-time	45157-45159	1324-1326	hunspell/suggester:251 Untimed and timed dispatch, cancellation and partial results.
+hun42-test-compound	44232-44235		compound/mod:360 Dictionary and empty longest match fixtures.
+hun42-test-condition	44939-44941		hunspell/affix_condition:261 Bracket and stem length fixtures.
+hun42-test-entry	45062-45063		hunspell/entry_suggestion:460 Heap and suggestion formatting fixtures.
+hun42-test-hyp	44214-44219		compound/hyphenation:793 XML, weight and hyphenation fixtures.
+hun42-test-timeout	45237-45238		hunspell/timeout:165 Poll and timeout payload fixtures.
+hun42-threshold	45215	1163	hunspell/suggester:1394 Perturbed word score threshold.
+hun42-timeout-check	45233-45235	1325-1326,1331-1333	hunspell/timeout:103 Deadline, callback and latched termination.
+hun42-timeout-debug	45236		hunspell/timeout:151 Canceler debug representation.
+hun42-timeout-error	45229-45232	1356-1357	hunspell/timeout:51 Exception message and owned or borrowed partial results.
+hun42-trigram-build	45206	1358-1359	hunspell/suggester:1255 Count UTF16 substrings in hash map vs compiled trigram automaton.
+hun42-trigram-score	45207	1360-1361	hunspell/suggester:1265 Per-candidate substring hash set vs reusable state bitset.
+hun42-xml-events	44201,44203-44204	357-362	compound/hyphenation:413 Materialize event vector before dispatch vs SAX consumer.
+hun42-xml-exception	44208-44210	334-335,365-366,370-371	compound/hyphenation:643 Normalize and register exception tokens.
+hun42-xml-handlers	44211-44213	369-371	compound/hyphenation:692 Element and text callbacks.
+hun42-xml-pattern	44206-44207	364,367	compound/hyphenation:620 Pattern letters and interletter digits.
+hun42-xml-text	44196-44200	361-362,368	compound/hyphenation:348 XML errors, space, namespace and entity handling vs parser service and resolver.
+hun42-xml-token	44202,44205	363	compound/hyphenation:565 Whitespace and token buffering.
 ic32-access	66214-66215,66217-66219	15420,15448,15452-15455	indexing_chain:132–160,218–234 inspect payloads, term frequencies, positions and offsets on materialized lists vs FreqProxFields iterators.
 ic32-end	66220	16067	indexing_chain:308 field end positions and offsets retained for index_writer:9104 vs IndexingChain:2058–2059 updates invert state.
 ic32-field-hash	66227-66228	16023,16042,16055	indexing_chain:669–709 reproduce Java bucket insertion, lookup and doubling for field traversal vs IndexingChain:547–565,1460–1479.
@@ -2365,6 +2540,462 @@ moflush-settings	66805-66809	36472-36474,36477-36478	22-55 sandbox policy constr
 moflush-size	66816-66818	15311-15312,15321	119-134 wrapped compound decision, segment size and maximum full flush size.
 moflush-tests	66823-66827		160-269 sandbox policy selection, threshold and forwarding fixtures.
 moflush-window	66815	36475	98-117 full flush groups at least two non-merging segments strictly below threshold.
+morph42-char-fixture	46076	1865	Test-only definition encoder.
+morph42-char-flags	46073-46075	1857-1859	Class lookup and invoke or group predicates.
+morph42-char-load	46072	1856	Load class map and flags.
+morph42-char-tests	46077-46078		Valid and corrupt definitions.
+morph42-cost-fixture	46083	1871	Test-only cost matrix encoder.
+morph42-cost-load	46079	1866	Read dimensions and delta-coded costs.
+morph42-cost-row	46080-46081	1867	Backward-major row access and lookup.
+morph42-cost-size	46082	1866	Loaded dimensions exposed explicitly.
+morph42-cost-tests	46084-46085		Lookup and hostile dimensions.
+morph42-dict-fields	46066-46067	1846-1847	Access loaded map and entry bytes.
+morph42-dict-fixture	46068-46069	1853,1855	Test-only map and buffer encoders.
+morph42-dict-load	46062-46064	1846-1847	Decode target map and dictionary buffer with malformed resource checks.
+morph42-dict-lookup	46065	1848	Return target word IDs as borrowed slice.
+morph42-dict-tests	46070-46071		Roundtrip and invalid map examples.
+morph42-env-among	46901	2739-2740,2755	Forward among table lookup and predicate callbacks.
+morph42-env-among-b	46902	2739-2740,2756	Backward among table lookup and predicate callbacks.
+morph42-env-edited	46883	2345	Dirty flag skips decoding unchanged terms in filter.
+morph42-env-equal	46890-46891	2753-2754	Literal forward and backward matching.
+morph42-env-groups	46885-46889	2749-2752	Group bitset membership and forward and backward cursor tests.
+morph42-env-hop	46894-46895	2844,2854	Checked multiunit moves vs inline generated English jumps.
+morph42-env-init	46880-46882,46884	2742-2746	UTF16 load, position conversion, active units and string retrieval.
+morph42-env-move	46892-46893	3131,3169	UTF16 unit movement in generated routines vs inline Turkish cursor shifts.
+morph42-env-replace	46896	2757	Buffer growth, length, edit tracking and cursor adjustment.
+morph42-env-slice	46897-46900	2758-2762	Slice replacement, deletion, insertion and extraction.
+morph42-fst-address	46148	25258-25261	Fixed slot from reverse byte address.
+morph42-fst-arc	46133-46139	25210-25212,25214-25216,25218	Specialized arc flags, target, label and positive outputs.
+morph42-fst-bits	46161-46163	25160-25162,25226-25228	Packed bit tests and rank over reverse bytes.
+morph42-fst-cache	46166	1906-1907	Validate range and populate root arcs.
+morph42-fst-decode	46157-46158	25265,25268,25469	Decode outputs and next target including adjacent node skip.
+morph42-fst-direct	46156	25260-25261	Direct addressing via presence table.
+morph42-fst-empty	46170	25240	Empty key result for both backends.
+morph42-fst-find	46159	25258-25259,25266-25267	Target lookup with final, fixed and variable arc cases.
+morph42-fst-first	46167	1909,25249	Start dictionary traversal.
+morph42-fst-label	46151	25245	Input-type directed label decode.
+morph42-fst-load	46164	1906,3542,3811	Wrap serialized dictionary with language cache bounds.
+morph42-fst-meta	46149	25234,25236,25244	Metadata and serialized FST bytes from dictionary resource.
+morph42-fst-node	46154	25253	First arc layout metadata.
+morph42-fst-reader	46150	1910,25269,25487	Construct local reverse bytes reader.
+morph42-fst-real	46155	25264	Read next real arc.
+morph42-fst-reverse	46140-46143	22682,25488,25490	Backwards byte, skip and short with local bounds errors.
+morph42-fst-start	46152	25249	Synthetic entry arc.
+morph42-fst-table	46153,46160	25247-25248	Presence table size and offset.
+morph42-fst-transition	46168-46169	1908,25267	Root cache lookup and fallback to serialized FST or user trie.
+morph42-fst-user	46165	3586,3847	Build UTF16 trie with ordinal outputs instead of Japanese and Korean user dictionary FST compilation.
+morph42-fst-var	46144-46147	22685,22691,25469	Reverse stream primitive and positive output variable integers.
+morph42-graph-best	46090-46091	1884-1885	Backtrace observer and best path map.
+morph42-graph-frame	46088-46089	1882-1883,1887-1888	Header and trailer at construction and finish.
+morph42-graph-id	46086-46087	1886,1889	Node label and numeric index helper for fragment formatting.
+morph42-graph-nodes	46092	1886,1890	Format lattice nodes and edges.
+morph42-nb-best	46253-46254	1978-1979	Mark equal spans and return best path.
+morph42-nb-build	46246-46247	1969-1973	Dynamic node records and position wiring vs reserved node arrays.
+morph42-nb-costs	46250-46252	1975-1977	Connection, forward and reverse costs.
+morph42-nb-fix	46237	1950	Pending token sort, dedup and position fixup.
+morph42-nb-links	46248-46249	1974-1977	Bound link steps and remove unreachable paths before costs.
+morph42-nb-more	46255-46257	1980-1982	Candidate cost, next node list and best cost.
+morph42-nb-node	46238-46244	1963-1967	Checked node fields and lattice base.
+morph42-nb-probe	46258	1983	Probe span cost difference.
+morph42-nb-register	46235	1949	Register node hook.
+morph42-nb-root	46245	1968	Root arrays by fragment span.
+morph42-nb-state	46230-46234	1947,1951-1954	Cost limit, root base and delta probe through language state.
+morph42-nb-trace	46236	1948	Cost-bounded path emission.
+morph42-res-fixtures	46105-46106	10155,22706	Test-only header and vlong writers.
+morph42-res-header	46104	10159-10160	Header magic, codec and version bounds.
+morph42-res-input	46093-46096	1846,22679-22680	Local dictionary byte cursor and exception adaptation.
+morph42-res-raw	46097-46099	10179,22679-22680	Single byte, byte slices and big endian header integer.
+morph42-res-tests	46107-46110		Scalar, error and header checks.
+morph42-res-text	46103	22693	Decode resource string.
+morph42-res-var	46100-46102	22685-22686,22691	VInt, VLong and zigzag signed value decode.
+morph42-sb-current	46868,46870	2742-2743	Set and read direct stemmer string.
+morph42-sb-dispatch	46869	2764	Invoke per-language function pointer vs abstract stem.
+morph42-sb-filter-new	46872-46873	2343-2344	Provided or named stemmer with German2 alias.
+morph42-sb-info	46866-46867		Expose shipped name iterator and selected name.
+morph42-sb-name	46865	2344	Static generated stem table vs reflective lookup.
+morph42-sb-tests	46875-46879		Run helper, keyword, aliases and direct API examples.
+morph42-sb-token	46871,46874	2345	Keyword gate, UTF16 buffer and conditional writeback after edits.
+morph42-snow-arabic-r-checks1	46509	2767	Generated arabic r_Checks1 routine in paired Snowball backends.
+morph42-snow-arabic-r-normalize-post	46508	2766	Generated arabic r_Normalize_post routine in paired Snowball backends.
+morph42-snow-arabic-r-normalize-pre	46507	2765	Generated arabic r_Normalize_pre routine in paired Snowball backends.
+morph42-snow-arabic-r-prefix-step1	46510	2768	Generated arabic r_Prefix_Step1 routine in paired Snowball backends.
+morph42-snow-arabic-r-prefix-step2	46511	2769	Generated arabic r_Prefix_Step2 routine in paired Snowball backends.
+morph42-snow-arabic-r-prefix-step3-verb	46514	2772	Generated arabic r_Prefix_Step3_Verb routine in paired Snowball backends.
+morph42-snow-arabic-r-prefix-step3a-noun	46512	2770	Generated arabic r_Prefix_Step3a_Noun routine in paired Snowball backends.
+morph42-snow-arabic-r-prefix-step3b-noun	46513	2771	Generated arabic r_Prefix_Step3b_Noun routine in paired Snowball backends.
+morph42-snow-arabic-r-prefix-step4-verb	46515	2773	Generated arabic r_Prefix_Step4_Verb routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-all-alef-maqsura	46527	2785	Generated arabic r_Suffix_All_alef_maqsura routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-noun-step1a	46516	2774	Generated arabic r_Suffix_Noun_Step1a routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-noun-step1b	46517	2775	Generated arabic r_Suffix_Noun_Step1b routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-noun-step2a	46518	2776	Generated arabic r_Suffix_Noun_Step2a routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-noun-step2b	46519	2777	Generated arabic r_Suffix_Noun_Step2b routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-noun-step2c1	46520	2778	Generated arabic r_Suffix_Noun_Step2c1 routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-noun-step2c2	46521	2779	Generated arabic r_Suffix_Noun_Step2c2 routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-noun-step3	46522	2780	Generated arabic r_Suffix_Noun_Step3 routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-verb-step1	46523	2781	Generated arabic r_Suffix_Verb_Step1 routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-verb-step2a	46524	2782	Generated arabic r_Suffix_Verb_Step2a routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-verb-step2b	46525	2783	Generated arabic r_Suffix_Verb_Step2b routine in paired Snowball backends.
+morph42-snow-arabic-r-suffix-verb-step2c	46526	2784	Generated arabic r_Suffix_Verb_Step2c routine in paired Snowball backends.
+morph42-snow-arabic-stem	46528	2786	Generated arabic stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-armenian-r-adjective	46531	2791	Generated armenian r_adjective routine in paired Snowball backends.
+morph42-snow-armenian-r-ending	46534	2794	Generated armenian r_ending routine in paired Snowball backends.
+morph42-snow-armenian-r-mark-regions	46529	2789	Generated armenian r_mark_regions routine in paired Snowball backends.
+morph42-snow-armenian-r-noun	46533	2793	Generated armenian r_noun routine in paired Snowball backends.
+morph42-snow-armenian-r-r2	46530	2790	Generated armenian r_R2 routine in paired Snowball backends.
+morph42-snow-armenian-r-verb	46532	2792	Generated armenian r_verb routine in paired Snowball backends.
+morph42-snow-armenian-stem	46535	2795	Generated armenian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-basque-r-aditzak	46540	2802	Generated basque r_aditzak routine in paired Snowball backends.
+morph42-snow-basque-r-adjetiboak	46542	2804	Generated basque r_adjetiboak routine in paired Snowball backends.
+morph42-snow-basque-r-izenak	46541	2803	Generated basque r_izenak routine in paired Snowball backends.
+morph42-snow-basque-r-mark-regions	46536	2798	Generated basque r_mark_regions routine in paired Snowball backends.
+morph42-snow-basque-r-r1	46539	2801	Generated basque r_R1 routine in paired Snowball backends.
+morph42-snow-basque-r-r2	46538	2800	Generated basque r_R2 routine in paired Snowball backends.
+morph42-snow-basque-r-rv	46537	2799	Generated basque r_RV routine in paired Snowball backends.
+morph42-snow-basque-stem	46543	2805	Generated basque stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-catalan-r-attached-pronoun	46548	2812	Generated catalan r_attached_pronoun routine in paired Snowball backends.
+morph42-snow-catalan-r-cleaning	46545	2809	Generated catalan r_cleaning routine in paired Snowball backends.
+morph42-snow-catalan-r-mark-regions	46544	2808	Generated catalan r_mark_regions routine in paired Snowball backends.
+morph42-snow-catalan-r-r1	46546	2810	Generated catalan r_R1 routine in paired Snowball backends.
+morph42-snow-catalan-r-r2	46547	2811	Generated catalan r_R2 routine in paired Snowball backends.
+morph42-snow-catalan-r-residual-suffix	46551	2815	Generated catalan r_residual_suffix routine in paired Snowball backends.
+morph42-snow-catalan-r-standard-suffix	46549	2813	Generated catalan r_standard_suffix routine in paired Snowball backends.
+morph42-snow-catalan-r-verb-suffix	46550	2814	Generated catalan r_verb_suffix routine in paired Snowball backends.
+morph42-snow-catalan-stem	46552	2816	Generated catalan stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-danish-r-consonant-pair	46555	2821	Generated danish r_consonant_pair routine in paired Snowball backends.
+morph42-snow-danish-r-main-suffix	46554	2820	Generated danish r_main_suffix routine in paired Snowball backends.
+morph42-snow-danish-r-mark-regions	46553	2819	Generated danish r_mark_regions routine in paired Snowball backends.
+morph42-snow-danish-r-other-suffix	46556	2822	Generated danish r_other_suffix routine in paired Snowball backends.
+morph42-snow-danish-r-undouble	46557	2823	Generated danish r_undouble routine in paired Snowball backends.
+morph42-snow-danish-stem	46558	2824	Generated danish stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-dutch-r-e-ending	46565	2833	Generated dutch r_e_ending routine in paired Snowball backends.
+morph42-snow-dutch-r-en-ending	46566	2834	Generated dutch r_en_ending routine in paired Snowball backends.
+morph42-snow-dutch-r-mark-regions	46560	2828	Generated dutch r_mark_regions routine in paired Snowball backends.
+morph42-snow-dutch-r-postlude	46561	2829	Generated dutch r_postlude routine in paired Snowball backends.
+morph42-snow-dutch-r-prelude	46559	2827	Generated dutch r_prelude routine in paired Snowball backends.
+morph42-snow-dutch-r-r1	46562	2830	Generated dutch r_R1 routine in paired Snowball backends.
+morph42-snow-dutch-r-r2	46563	2831	Generated dutch r_R2 routine in paired Snowball backends.
+morph42-snow-dutch-r-standard-suffix	46567	2835	Generated dutch r_standard_suffix routine in paired Snowball backends.
+morph42-snow-dutch-r-undouble	46564	2832	Generated dutch r_undouble routine in paired Snowball backends.
+morph42-snow-dutch-stem	46568	2836	Generated dutch stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-english-r-exception1	46582	2852	Generated english r_exception1 routine in paired Snowball backends.
+morph42-snow-english-r-exception2	46581	2851	Generated english r_exception2 routine in paired Snowball backends.
+morph42-snow-english-r-mark-regions	46570	2840	Generated english r_mark_regions routine in paired Snowball backends.
+morph42-snow-english-r-postlude	46583	2853	Generated english r_postlude routine in paired Snowball backends.
+morph42-snow-english-r-prelude	46569	2839	Generated english r_prelude routine in paired Snowball backends.
+morph42-snow-english-r-r1	46572	2842	Generated english r_R1 routine in paired Snowball backends.
+morph42-snow-english-r-r2	46573	2843	Generated english r_R2 routine in paired Snowball backends.
+morph42-snow-english-r-shortv	46571	2841	Generated english r_shortv routine in paired Snowball backends.
+morph42-snow-english-r-step-1a	46574	2844	Generated english r_Step_1a routine in paired Snowball backends.
+morph42-snow-english-r-step-1b	46575	2845	Generated english r_Step_1b routine in paired Snowball backends.
+morph42-snow-english-r-step-1c	46576	2846	Generated english r_Step_1c routine in paired Snowball backends.
+morph42-snow-english-r-step-2	46577	2847	Generated english r_Step_2 routine in paired Snowball backends.
+morph42-snow-english-r-step-3	46578	2848	Generated english r_Step_3 routine in paired Snowball backends.
+morph42-snow-english-r-step-4	46579	2849	Generated english r_Step_4 routine in paired Snowball backends.
+morph42-snow-english-r-step-5	46580	2850	Generated english r_Step_5 routine in paired Snowball backends.
+morph42-snow-english-stem	46584	2854	Generated english stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-estonian-r-case-ending	46591	2863	Generated estonian r_case_ending routine in paired Snowball backends.
+morph42-snow-estonian-r-degrees	46595	2867	Generated estonian r_degrees routine in paired Snowball backends.
+morph42-snow-estonian-r-emphasis	46586	2858	Generated estonian r_emphasis routine in paired Snowball backends.
+morph42-snow-estonian-r-i-plural	46589	2861	Generated estonian r_i_plural routine in paired Snowball backends.
+morph42-snow-estonian-r-longv	46588	2860	Generated estonian r_LONGV routine in paired Snowball backends.
+morph42-snow-estonian-r-mark-regions	46585	2857	Generated estonian r_mark_regions routine in paired Snowball backends.
+morph42-snow-estonian-r-nu	46593	2865	Generated estonian r_nu routine in paired Snowball backends.
+morph42-snow-estonian-r-plural-three-first-cases	46592	2864	Generated estonian r_plural_three_first_cases routine in paired Snowball backends.
+morph42-snow-estonian-r-special-noun-endings	46590	2862	Generated estonian r_special_noun_endings routine in paired Snowball backends.
+morph42-snow-estonian-r-substantive	46596	2868	Generated estonian r_substantive routine in paired Snowball backends.
+morph42-snow-estonian-r-undouble-kpt	46594	2866	Generated estonian r_undouble_kpt routine in paired Snowball backends.
+morph42-snow-estonian-r-verb	46587	2859	Generated estonian r_verb routine in paired Snowball backends.
+morph42-snow-estonian-r-verb-exceptions	46597	2869	Generated estonian r_verb_exceptions routine in paired Snowball backends.
+morph42-snow-estonian-stem	46598	2870	Generated estonian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-finnish-r-case-ending	46605	2879	Generated finnish r_case_ending routine in paired Snowball backends.
+morph42-snow-finnish-r-i-plural	46607	2881	Generated finnish r_i_plural routine in paired Snowball backends.
+morph42-snow-finnish-r-long	46603	2877	Generated finnish r_LONG routine in paired Snowball backends.
+morph42-snow-finnish-r-mark-regions	46599	2873	Generated finnish r_mark_regions routine in paired Snowball backends.
+morph42-snow-finnish-r-other-endings	46606	2880	Generated finnish r_other_endings routine in paired Snowball backends.
+morph42-snow-finnish-r-particle-etc	46601	2875	Generated finnish r_particle_etc routine in paired Snowball backends.
+morph42-snow-finnish-r-possessive	46602	2876	Generated finnish r_possessive routine in paired Snowball backends.
+morph42-snow-finnish-r-r2	46600	2874	Generated finnish r_R2 routine in paired Snowball backends.
+morph42-snow-finnish-r-t-plural	46608	2882	Generated finnish r_t_plural routine in paired Snowball backends.
+morph42-snow-finnish-r-tidy	46609	2883	Generated finnish r_tidy routine in paired Snowball backends.
+morph42-snow-finnish-r-vi	46604	2878	Generated finnish r_VI routine in paired Snowball backends.
+morph42-snow-finnish-stem	46610	2884	Generated finnish stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-french-r-i-verb-suffix	46618	2894	Generated french r_i_verb_suffix routine in paired Snowball backends.
+morph42-snow-french-r-mark-regions	46612	2888	Generated french r_mark_regions routine in paired Snowball backends.
+morph42-snow-french-r-postlude	46613	2889	Generated french r_postlude routine in paired Snowball backends.
+morph42-snow-french-r-prelude	46611	2887	Generated french r_prelude routine in paired Snowball backends.
+morph42-snow-french-r-r1	46615	2891	Generated french r_R1 routine in paired Snowball backends.
+morph42-snow-french-r-r2	46616	2892	Generated french r_R2 routine in paired Snowball backends.
+morph42-snow-french-r-residual-suffix	46620	2896	Generated french r_residual_suffix routine in paired Snowball backends.
+morph42-snow-french-r-rv	46614	2890	Generated french r_RV routine in paired Snowball backends.
+morph42-snow-french-r-standard-suffix	46617	2893	Generated french r_standard_suffix routine in paired Snowball backends.
+morph42-snow-french-r-un-accent	46622	2898	Generated french r_un_accent routine in paired Snowball backends.
+morph42-snow-french-r-un-double	46621	2897	Generated french r_un_double routine in paired Snowball backends.
+morph42-snow-french-r-verb-suffix	46619	2895	Generated french r_verb_suffix routine in paired Snowball backends.
+morph42-snow-french-stem	46623	2899	Generated french stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-german-r-mark-regions	46625	2903	Generated german r_mark_regions routine in paired Snowball backends.
+morph42-snow-german-r-postlude	46626	2904	Generated german r_postlude routine in paired Snowball backends.
+morph42-snow-german-r-prelude	46624	2902	Generated german r_prelude routine in paired Snowball backends.
+morph42-snow-german-r-r1	46627	2905	Generated german r_R1 routine in paired Snowball backends.
+morph42-snow-german-r-r2	46628	2906	Generated german r_R2 routine in paired Snowball backends.
+morph42-snow-german-r-standard-suffix	46629	2907	Generated german r_standard_suffix routine in paired Snowball backends.
+morph42-snow-german-stem	46630	2908	Generated german stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-greek-r-has-min-length	46631	2911	Generated greek r_has_min_length routine in paired Snowball backends.
+morph42-snow-greek-r-step1	46633	2913	Generated greek r_step1 routine in paired Snowball backends.
+morph42-snow-greek-r-step2a	46644	2924	Generated greek r_step2a routine in paired Snowball backends.
+morph42-snow-greek-r-step2b	46645	2925	Generated greek r_step2b routine in paired Snowball backends.
+morph42-snow-greek-r-step2c	46646	2926	Generated greek r_step2c routine in paired Snowball backends.
+morph42-snow-greek-r-step2d	46647	2927	Generated greek r_step2d routine in paired Snowball backends.
+morph42-snow-greek-r-step3	46648	2928	Generated greek r_step3 routine in paired Snowball backends.
+morph42-snow-greek-r-step4	46649	2929	Generated greek r_step4 routine in paired Snowball backends.
+morph42-snow-greek-r-step5a	46650	2930	Generated greek r_step5a routine in paired Snowball backends.
+morph42-snow-greek-r-step5b	46651	2931	Generated greek r_step5b routine in paired Snowball backends.
+morph42-snow-greek-r-step5c	46652	2932	Generated greek r_step5c routine in paired Snowball backends.
+morph42-snow-greek-r-step5d	46653	2933	Generated greek r_step5d routine in paired Snowball backends.
+morph42-snow-greek-r-step5e	46654	2934	Generated greek r_step5e routine in paired Snowball backends.
+morph42-snow-greek-r-step5f	46655	2935	Generated greek r_step5f routine in paired Snowball backends.
+morph42-snow-greek-r-step5g	46656	2936	Generated greek r_step5g routine in paired Snowball backends.
+morph42-snow-greek-r-step5h	46657	2937	Generated greek r_step5h routine in paired Snowball backends.
+morph42-snow-greek-r-step5i	46658	2938	Generated greek r_step5i routine in paired Snowball backends.
+morph42-snow-greek-r-step5j	46659	2939	Generated greek r_step5j routine in paired Snowball backends.
+morph42-snow-greek-r-step5k	46660	2940	Generated greek r_step5k routine in paired Snowball backends.
+morph42-snow-greek-r-step5l	46661	2941	Generated greek r_step5l routine in paired Snowball backends.
+morph42-snow-greek-r-step5m	46662	2942	Generated greek r_step5m routine in paired Snowball backends.
+morph42-snow-greek-r-step6	46663	2943	Generated greek r_step6 routine in paired Snowball backends.
+morph42-snow-greek-r-step7	46664	2944	Generated greek r_step7 routine in paired Snowball backends.
+morph42-snow-greek-r-steps1	46634	2914	Generated greek r_steps1 routine in paired Snowball backends.
+morph42-snow-greek-r-steps10	46643	2923	Generated greek r_steps10 routine in paired Snowball backends.
+morph42-snow-greek-r-steps2	46635	2915	Generated greek r_steps2 routine in paired Snowball backends.
+morph42-snow-greek-r-steps3	46636	2916	Generated greek r_steps3 routine in paired Snowball backends.
+morph42-snow-greek-r-steps4	46637	2917	Generated greek r_steps4 routine in paired Snowball backends.
+morph42-snow-greek-r-steps5	46638	2918	Generated greek r_steps5 routine in paired Snowball backends.
+morph42-snow-greek-r-steps6	46639	2919	Generated greek r_steps6 routine in paired Snowball backends.
+morph42-snow-greek-r-steps7	46640	2920	Generated greek r_steps7 routine in paired Snowball backends.
+morph42-snow-greek-r-steps8	46641	2921	Generated greek r_steps8 routine in paired Snowball backends.
+morph42-snow-greek-r-steps9	46642	2922	Generated greek r_steps9 routine in paired Snowball backends.
+morph42-snow-greek-r-tolower	46632	2912	Generated greek r_tolower routine in paired Snowball backends.
+morph42-snow-greek-stem	46665	2945	Generated greek stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-hindi-r-consonant	46666	2948	Generated hindi r_CONSONANT routine in paired Snowball backends.
+morph42-snow-hindi-stem	46667	2949	Generated hindi stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-hungarian-r-case	46674	2958	Generated hungarian r_case routine in paired Snowball backends.
+morph42-snow-hungarian-r-case-other	46676	2960	Generated hungarian r_case_other routine in paired Snowball backends.
+morph42-snow-hungarian-r-case-special	46675	2959	Generated hungarian r_case_special routine in paired Snowball backends.
+morph42-snow-hungarian-r-double	46671	2955	Generated hungarian r_double routine in paired Snowball backends.
+morph42-snow-hungarian-r-factive	46677	2961	Generated hungarian r_factive routine in paired Snowball backends.
+morph42-snow-hungarian-r-instrum	46673	2957	Generated hungarian r_instrum routine in paired Snowball backends.
+morph42-snow-hungarian-r-mark-regions	46668	2952	Generated hungarian r_mark_regions routine in paired Snowball backends.
+morph42-snow-hungarian-r-owned	46679	2963	Generated hungarian r_owned routine in paired Snowball backends.
+morph42-snow-hungarian-r-plur-owner	46681	2965	Generated hungarian r_plur_owner routine in paired Snowball backends.
+morph42-snow-hungarian-r-plural	46678	2962	Generated hungarian r_plural routine in paired Snowball backends.
+morph42-snow-hungarian-r-r1	46669	2953	Generated hungarian r_R1 routine in paired Snowball backends.
+morph42-snow-hungarian-r-sing-owner	46680	2964	Generated hungarian r_sing_owner routine in paired Snowball backends.
+morph42-snow-hungarian-r-undouble	46672	2956	Generated hungarian r_undouble routine in paired Snowball backends.
+morph42-snow-hungarian-r-v-ending	46670	2954	Generated hungarian r_v_ending routine in paired Snowball backends.
+morph42-snow-hungarian-stem	46682	2966	Generated hungarian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-indonesian-r-ker	46690	2976	Generated indonesian r_KER routine in paired Snowball backends.
+morph42-snow-indonesian-r-remove-first-order-prefix	46691	2977	Generated indonesian r_remove_first_order_prefix routine in paired Snowball backends.
+morph42-snow-indonesian-r-remove-particle	46683	2969	Generated indonesian r_remove_particle routine in paired Snowball backends.
+morph42-snow-indonesian-r-remove-possessive-pronoun	46684	2970	Generated indonesian r_remove_possessive_pronoun routine in paired Snowball backends.
+morph42-snow-indonesian-r-remove-second-order-prefix	46692	2978	Generated indonesian r_remove_second_order_prefix routine in paired Snowball backends.
+morph42-snow-indonesian-r-remove-suffix	46688	2974	Generated indonesian r_remove_suffix routine in paired Snowball backends.
+morph42-snow-indonesian-r-suffix-an-ok	46686	2972	Generated indonesian r_SUFFIX_AN_OK routine in paired Snowball backends.
+morph42-snow-indonesian-r-suffix-i-ok	46687	2973	Generated indonesian r_SUFFIX_I_OK routine in paired Snowball backends.
+morph42-snow-indonesian-r-suffix-kan-ok	46685	2971	Generated indonesian r_SUFFIX_KAN_OK routine in paired Snowball backends.
+morph42-snow-indonesian-r-vowel	46689	2975	Generated indonesian r_VOWEL routine in paired Snowball backends.
+morph42-snow-indonesian-stem	46693	2979	Generated indonesian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-irish-r-deriv	46700	2988	Generated irish r_deriv routine in paired Snowball backends.
+morph42-snow-irish-r-initial-morph	46695	2983	Generated irish r_initial_morph routine in paired Snowball backends.
+morph42-snow-irish-r-mark-regions	46694	2982	Generated irish r_mark_regions routine in paired Snowball backends.
+morph42-snow-irish-r-noun-sfx	46699	2987	Generated irish r_noun_sfx routine in paired Snowball backends.
+morph42-snow-irish-r-r1	46697	2985	Generated irish r_R1 routine in paired Snowball backends.
+morph42-snow-irish-r-r2	46698	2986	Generated irish r_R2 routine in paired Snowball backends.
+morph42-snow-irish-r-rv	46696	2984	Generated irish r_RV routine in paired Snowball backends.
+morph42-snow-irish-r-verb-sfx	46701	2989	Generated irish r_verb_sfx routine in paired Snowball backends.
+morph42-snow-irish-stem	46702	2990	Generated irish stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-italian-r-attached-pronoun	46709	2999	Generated italian r_attached_pronoun routine in paired Snowball backends.
+morph42-snow-italian-r-exceptions	46713	3003	Generated italian r_exceptions routine in paired Snowball backends.
+morph42-snow-italian-r-mark-regions	46704	2994	Generated italian r_mark_regions routine in paired Snowball backends.
+morph42-snow-italian-r-postlude	46705	2995	Generated italian r_postlude routine in paired Snowball backends.
+morph42-snow-italian-r-prelude	46703	2993	Generated italian r_prelude routine in paired Snowball backends.
+morph42-snow-italian-r-r1	46707	2997	Generated italian r_R1 routine in paired Snowball backends.
+morph42-snow-italian-r-r2	46708	2998	Generated italian r_R2 routine in paired Snowball backends.
+morph42-snow-italian-r-rv	46706	2996	Generated italian r_RV routine in paired Snowball backends.
+morph42-snow-italian-r-standard-suffix	46710	3000	Generated italian r_standard_suffix routine in paired Snowball backends.
+morph42-snow-italian-r-verb-suffix	46711	3001	Generated italian r_verb_suffix routine in paired Snowball backends.
+morph42-snow-italian-r-vowel-suffix	46712	3002	Generated italian r_vowel_suffix routine in paired Snowball backends.
+morph42-snow-italian-stem	46714	3004	Generated italian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-lithuanian-r-fix-chdz	46718	3010	Generated lithuanian r_fix_chdz routine in paired Snowball backends.
+morph42-snow-lithuanian-r-fix-conflicts	46717	3009	Generated lithuanian r_fix_conflicts routine in paired Snowball backends.
+morph42-snow-lithuanian-r-fix-gd	46719	3011	Generated lithuanian r_fix_gd routine in paired Snowball backends.
+morph42-snow-lithuanian-r-step1	46715	3007	Generated lithuanian r_step1 routine in paired Snowball backends.
+morph42-snow-lithuanian-r-step2	46716	3008	Generated lithuanian r_step2 routine in paired Snowball backends.
+morph42-snow-lithuanian-stem	46720	3012	Generated lithuanian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-nepali-r-check-category-2	46722	3016	Generated nepali r_check_category_2 routine in paired Snowball backends.
+morph42-snow-nepali-r-remove-category-1	46721	3015	Generated nepali r_remove_category_1 routine in paired Snowball backends.
+morph42-snow-nepali-r-remove-category-2	46723	3017	Generated nepali r_remove_category_2 routine in paired Snowball backends.
+morph42-snow-nepali-r-remove-category-3	46724	3018	Generated nepali r_remove_category_3 routine in paired Snowball backends.
+morph42-snow-nepali-stem	46725	3019	Generated nepali stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-norwegian-r-consonant-pair	46728	3024	Generated norwegian r_consonant_pair routine in paired Snowball backends.
+morph42-snow-norwegian-r-main-suffix	46727	3023	Generated norwegian r_main_suffix routine in paired Snowball backends.
+morph42-snow-norwegian-r-mark-regions	46726	3022	Generated norwegian r_mark_regions routine in paired Snowball backends.
+morph42-snow-norwegian-r-other-suffix	46729	3025	Generated norwegian r_other_suffix routine in paired Snowball backends.
+morph42-snow-norwegian-stem	46730	3026	Generated norwegian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-porter-r-r1	46732	3030	Generated porter r_R1 routine in paired Snowball backends.
+morph42-snow-porter-r-r2	46733	3031	Generated porter r_R2 routine in paired Snowball backends.
+morph42-snow-porter-r-shortv	46731	3029	Generated porter r_shortv routine in paired Snowball backends.
+morph42-snow-porter-r-step-1a	46734	3032	Generated porter r_Step_1a routine in paired Snowball backends.
+morph42-snow-porter-r-step-1b	46735	3033	Generated porter r_Step_1b routine in paired Snowball backends.
+morph42-snow-porter-r-step-1c	46736	3034	Generated porter r_Step_1c routine in paired Snowball backends.
+morph42-snow-porter-r-step-2	46737	3035	Generated porter r_Step_2 routine in paired Snowball backends.
+morph42-snow-porter-r-step-3	46738	3036	Generated porter r_Step_3 routine in paired Snowball backends.
+morph42-snow-porter-r-step-4	46739	3037	Generated porter r_Step_4 routine in paired Snowball backends.
+morph42-snow-porter-r-step-5a	46740	3038	Generated porter r_Step_5a routine in paired Snowball backends.
+morph42-snow-porter-r-step-5b	46741	3039	Generated porter r_Step_5b routine in paired Snowball backends.
+morph42-snow-porter-stem	46742	3040	Generated porter stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-portuguese-r-mark-regions	46744	3044	Generated portuguese r_mark_regions routine in paired Snowball backends.
+morph42-snow-portuguese-r-postlude	46745	3045	Generated portuguese r_postlude routine in paired Snowball backends.
+morph42-snow-portuguese-r-prelude	46743	3043	Generated portuguese r_prelude routine in paired Snowball backends.
+morph42-snow-portuguese-r-r1	46747	3047	Generated portuguese r_R1 routine in paired Snowball backends.
+morph42-snow-portuguese-r-r2	46748	3048	Generated portuguese r_R2 routine in paired Snowball backends.
+morph42-snow-portuguese-r-residual-form	46752	3052	Generated portuguese r_residual_form routine in paired Snowball backends.
+morph42-snow-portuguese-r-residual-suffix	46751	3051	Generated portuguese r_residual_suffix routine in paired Snowball backends.
+morph42-snow-portuguese-r-rv	46746	3046	Generated portuguese r_RV routine in paired Snowball backends.
+morph42-snow-portuguese-r-standard-suffix	46749	3049	Generated portuguese r_standard_suffix routine in paired Snowball backends.
+morph42-snow-portuguese-r-verb-suffix	46750	3050	Generated portuguese r_verb_suffix routine in paired Snowball backends.
+morph42-snow-portuguese-stem	46753	3053	Generated portuguese stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-romanian-r-combo-suffix	46762	3064	Generated romanian r_combo_suffix routine in paired Snowball backends.
+morph42-snow-romanian-r-mark-regions	46756	3058	Generated romanian r_mark_regions routine in paired Snowball backends.
+morph42-snow-romanian-r-norm	46754	3056	Generated romanian r_norm routine in paired Snowball backends.
+morph42-snow-romanian-r-postlude	46757	3059	Generated romanian r_postlude routine in paired Snowball backends.
+morph42-snow-romanian-r-prelude	46755	3057	Generated romanian r_prelude routine in paired Snowball backends.
+morph42-snow-romanian-r-r1	46759	3061	Generated romanian r_R1 routine in paired Snowball backends.
+morph42-snow-romanian-r-r2	46760	3062	Generated romanian r_R2 routine in paired Snowball backends.
+morph42-snow-romanian-r-rv	46758	3060	Generated romanian r_RV routine in paired Snowball backends.
+morph42-snow-romanian-r-standard-suffix	46763	3065	Generated romanian r_standard_suffix routine in paired Snowball backends.
+morph42-snow-romanian-r-step-0	46761	3063	Generated romanian r_step_0 routine in paired Snowball backends.
+morph42-snow-romanian-r-verb-suffix	46764	3066	Generated romanian r_verb_suffix routine in paired Snowball backends.
+morph42-snow-romanian-r-vowel-suffix	46765	3067	Generated romanian r_vowel_suffix routine in paired Snowball backends.
+morph42-snow-romanian-stem	46766	3068	Generated romanian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-russian-r-adjectival	46771	3075	Generated russian r_adjectival routine in paired Snowball backends.
+morph42-snow-russian-r-adjective	46770	3074	Generated russian r_adjective routine in paired Snowball backends.
+morph42-snow-russian-r-derivational	46775	3079	Generated russian r_derivational routine in paired Snowball backends.
+morph42-snow-russian-r-mark-regions	46767	3071	Generated russian r_mark_regions routine in paired Snowball backends.
+morph42-snow-russian-r-noun	46774	3078	Generated russian r_noun routine in paired Snowball backends.
+morph42-snow-russian-r-perfective-gerund	46769	3073	Generated russian r_perfective_gerund routine in paired Snowball backends.
+morph42-snow-russian-r-r2	46768	3072	Generated russian r_R2 routine in paired Snowball backends.
+morph42-snow-russian-r-reflexive	46772	3076	Generated russian r_reflexive routine in paired Snowball backends.
+morph42-snow-russian-r-tidy-up	46776	3080	Generated russian r_tidy_up routine in paired Snowball backends.
+morph42-snow-russian-r-verb	46773	3077	Generated russian r_verb routine in paired Snowball backends.
+morph42-snow-russian-stem	46777	3081	Generated russian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-serbian-r-cyr-to-lat	46778	3084	Generated serbian r_cyr_to_lat routine in paired Snowball backends.
+morph42-snow-serbian-r-mark-regions	46780	3086	Generated serbian r_mark_regions routine in paired Snowball backends.
+morph42-snow-serbian-r-prelude	46779	3085	Generated serbian r_prelude routine in paired Snowball backends.
+morph42-snow-serbian-r-r1	46781	3087	Generated serbian r_R1 routine in paired Snowball backends.
+morph42-snow-serbian-r-step-1	46782	3088	Generated serbian r_Step_1 routine in paired Snowball backends.
+morph42-snow-serbian-r-step-2	46783	3089	Generated serbian r_Step_2 routine in paired Snowball backends.
+morph42-snow-serbian-r-step-3	46784	3090	Generated serbian r_Step_3 routine in paired Snowball backends.
+morph42-snow-serbian-stem	46785	3091	Generated serbian stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-spanish-r-attached-pronoun	46791	3099	Generated spanish r_attached_pronoun routine in paired Snowball backends.
+morph42-snow-spanish-r-mark-regions	46786	3094	Generated spanish r_mark_regions routine in paired Snowball backends.
+morph42-snow-spanish-r-postlude	46787	3095	Generated spanish r_postlude routine in paired Snowball backends.
+morph42-snow-spanish-r-r1	46789	3097	Generated spanish r_R1 routine in paired Snowball backends.
+morph42-snow-spanish-r-r2	46790	3098	Generated spanish r_R2 routine in paired Snowball backends.
+morph42-snow-spanish-r-residual-suffix	46795	3103	Generated spanish r_residual_suffix routine in paired Snowball backends.
+morph42-snow-spanish-r-rv	46788	3096	Generated spanish r_RV routine in paired Snowball backends.
+morph42-snow-spanish-r-standard-suffix	46792	3100	Generated spanish r_standard_suffix routine in paired Snowball backends.
+morph42-snow-spanish-r-verb-suffix	46794	3102	Generated spanish r_verb_suffix routine in paired Snowball backends.
+morph42-snow-spanish-r-y-verb-suffix	46793	3101	Generated spanish r_y_verb_suffix routine in paired Snowball backends.
+morph42-snow-spanish-stem	46796	3104	Generated spanish stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-swedish-r-consonant-pair	46799	3109	Generated swedish r_consonant_pair routine in paired Snowball backends.
+morph42-snow-swedish-r-main-suffix	46798	3108	Generated swedish r_main_suffix routine in paired Snowball backends.
+morph42-snow-swedish-r-mark-regions	46797	3107	Generated swedish r_mark_regions routine in paired Snowball backends.
+morph42-snow-swedish-r-other-suffix	46800	3110	Generated swedish r_other_suffix routine in paired Snowball backends.
+morph42-snow-swedish-stem	46801	3111	Generated swedish stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-tamil-r-fix-ending	46806	3118	Generated tamil r_fix_ending routine in paired Snowball backends.
+morph42-snow-tamil-r-fix-endings	46804	3116	Generated tamil r_fix_endings routine in paired Snowball backends.
+morph42-snow-tamil-r-fix-va-start	46803	3115	Generated tamil r_fix_va_start routine in paired Snowball backends.
+morph42-snow-tamil-r-has-min-length	46802	3114	Generated tamil r_has_min_length routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-command-suffixes	46810	3122	Generated tamil r_remove_command_suffixes routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-common-word-endings	46812	3124	Generated tamil r_remove_common_word_endings routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-plural-suffix	46808	3120	Generated tamil r_remove_plural_suffix routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-pronoun-prefixes	46807	3119	Generated tamil r_remove_pronoun_prefixes routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-question-prefixes	46805	3117	Generated tamil r_remove_question_prefixes routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-question-suffixes	46809	3121	Generated tamil r_remove_question_suffixes routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-tense-suffix	46815	3127	Generated tamil r_remove_tense_suffix routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-tense-suffixes	46814	3126	Generated tamil r_remove_tense_suffixes routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-um	46811	3123	Generated tamil r_remove_um routine in paired Snowball backends.
+morph42-snow-tamil-r-remove-vetrumai-urupukal	46813	3125	Generated tamil r_remove_vetrumai_urupukal routine in paired Snowball backends.
+morph42-snow-tamil-stem	46816	3128	Generated tamil stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-turkish-r-append-u-to-stems-ending-with-d-or-g	46853	3167	Generated turkish r_append_U_to_stems_ending_with_d_or_g routine in paired Snowball backends.
+morph42-snow-turkish-r-check-vowel-harmony	46817	3131	Generated turkish r_check_vowel_harmony routine in paired Snowball backends.
+morph42-snow-turkish-r-is-reserved-word	46854	3168	Generated turkish r_is_reserved_word routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-casina	46844	3158	Generated turkish r_mark_cAsInA routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-da	46830	3144	Generated turkish r_mark_DA routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-dan	46832	3146	Generated turkish r_mark_DAn routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-dur	46843	3157	Generated turkish r_mark_DUr routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-ki	46835	3149	Generated turkish r_mark_ki routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-lar	46841	3155	Generated turkish r_mark_lAr routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-lari	46824	3138	Generated turkish r_mark_lArI routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-na	46829	3143	Generated turkish r_mark_nA routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-nca	46836	3150	Generated turkish r_mark_ncA routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-nda	46831	3145	Generated turkish r_mark_ndA routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-ndan	46833	3147	Generated turkish r_mark_ndAn routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-nu	46826	3140	Generated turkish r_mark_nU routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-nun	46827	3141	Generated turkish r_mark_nUn routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-nuz	46842	3156	Generated turkish r_mark_nUz routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-possessives	46822	3136	Generated turkish r_mark_possessives routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-su	46823	3137	Generated turkish r_mark_sU routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-suffix-with-optional-n-consonant	46818	3132	Generated turkish r_mark_suffix_with_optional_n_consonant routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-suffix-with-optional-s-consonant	46819	3133	Generated turkish r_mark_suffix_with_optional_s_consonant routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-suffix-with-optional-u-vowel	46821	3135	Generated turkish r_mark_suffix_with_optional_U_vowel routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-suffix-with-optional-y-consonant	46820	3134	Generated turkish r_mark_suffix_with_optional_y_consonant routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-sun	46838	3152	Generated turkish r_mark_sUn routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-sunuz	46840	3154	Generated turkish r_mark_sUnUz routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-ya	46828	3142	Generated turkish r_mark_yA routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-ydu	46845	3159	Generated turkish r_mark_yDU routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-yken	46848	3162	Generated turkish r_mark_yken routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-yla	46834	3148	Generated turkish r_mark_ylA routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-ymus-	46847	3161	Generated turkish r_mark_ymUs_ routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-ysa	46846	3160	Generated turkish r_mark_ysA routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-yu	46825	3139	Generated turkish r_mark_yU routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-yum	46837	3151	Generated turkish r_mark_yUm routine in paired Snowball backends.
+morph42-snow-turkish-r-mark-yuz	46839	3153	Generated turkish r_mark_yUz routine in paired Snowball backends.
+morph42-snow-turkish-r-more-than-one-syllable-word	46855	3169	Generated turkish r_more_than_one_syllable_word routine in paired Snowball backends.
+morph42-snow-turkish-r-post-process-last-consonants	46852	3166	Generated turkish r_post_process_last_consonants routine in paired Snowball backends.
+morph42-snow-turkish-r-postlude	46856	3170	Generated turkish r_postlude routine in paired Snowball backends.
+morph42-snow-turkish-r-stem-nominal-verb-suffixes	46849	3163	Generated turkish r_stem_nominal_verb_suffixes routine in paired Snowball backends.
+morph42-snow-turkish-r-stem-noun-suffixes	46851	3165	Generated turkish r_stem_noun_suffixes routine in paired Snowball backends.
+morph42-snow-turkish-r-stem-suffix-chain-before-ki	46850	3164	Generated turkish r_stem_suffix_chain_before_ki routine in paired Snowball backends.
+morph42-snow-turkish-stem	46857	3171	Generated turkish stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-snow-yiddish-r-mark-regions	46859	3175	Generated yiddish r_mark_regions routine in paired Snowball backends.
+morph42-snow-yiddish-r-prelude	46858	3174	Generated yiddish r_prelude routine in paired Snowball backends.
+morph42-snow-yiddish-r-r1	46860	3176	Generated yiddish r_R1 routine in paired Snowball backends.
+morph42-snow-yiddish-r-r1plus3	46861	3177	Generated yiddish r_R1plus3 routine in paired Snowball backends.
+morph42-snow-yiddish-r-standard-suffix	46862	3178	Generated yiddish r_standard_suffix routine in paired Snowball backends.
+morph42-snow-yiddish-stem	46863	3179	Generated yiddish stem entry over SnowballEnv and local context vs stemmer fields.
+morph42-token-base	46119-46122	1901-1905	Borrow common token fields through trait instead of inherited position and type access.
+morph42-token-cost	46112-46115	1872-1874,1891-1893	MorphData cost access and combined tuple.
+morph42-token-surface	46116-46118	1894-1900	Shared UTF16 backing, offset range and lossy string conversion.
+morph42-token-test	46123		Token span and type checks.
+morph42-token-type	46111	1905	Uppercase enum label vs getType and TokenType enum without declarations.
+morph42-v-add	46218	1918	Connect candidate to predecessor and apply penalties.
+morph42-v-back	46181-46185	1934-1938	Backpointer fields and dictionary type.
+morph42-v-backtrace	46203	1915	Language-specific reconstruction hook.
+morph42-v-cost	46179-46180,46186	1912,1933,1939	Arrival cost, rebasing and right id.
+morph42-v-count	46176-46178	1930-1932	Position and logical count.
+morph42-v-dictionary	46199-46201	1848,1872-1875,1912,1918	Language trait selects morphological data, connection and known word IDs.
+morph42-v-forward-links	46187-46190	1955-1962	N-best forward records, count, clear and read.
+morph42-v-init	46210-46212	1911,1925-1926	Construct search state, reset reader and seed start.
+morph42-v-optional	46204-46205,46209	1916-1917	Unsupported default n-best and pending hooks.
+morph42-v-penalty	46207-46208	1919-1920	Space and token penalty defaults.
+morph42-v-position	46171-46175	1927-1929,1933-1939	Grow arrival and back records, checked indexing and reset vs parallel arrays.
+morph42-v-ring-free	46198	1946	Release old positions before boundary.
+morph42-v-ring-grow	46193-46194	1942	Extend ring and unwrap positions on growth.
+morph42-v-ring-init	46191-46192	1940-1941	Position ring constructor and reset.
+morph42-v-ring-read	46195-46197	1942-1945	Get position, next index and ring translation.
+morph42-v-rolling	46213-46216	1912,2651,2654	Rolling buffer peek, lazy reads and owned fragment.
+morph42-v-search	46217	1912	Shared forward search, dictionary expansion and backtrace decisions.
+morph42-v-tests	46219-46229		Toy language trait overrides, reader and search checks.
+morph42-v-unknown	46202,46206	1913-1914	Unknown-word skip and expansion hooks.
 mp-cfs-decision	66697,66704	16309,16313	R:442 use_compound_file / MergePolicy:737 useCompoundFile. CFS size and ratio checks plus singleton merged-state test.
 mp-cfs-settings	66686-66690,66702-66703	16302-16303,16314-16317	R:316 new / MergePolicy:604 MergePolicy. Settings value and mutable access vs ratio and MB getter/setter API.
 mp-context	66669-66675	16323-16324,16326	R:128 num_deletes_to_merge / MergePolicy:910 numDeletesToMerge. Deletion and in-progress segment queries plus BasicMergeContext name set. No info stream here.
@@ -2648,6 +3279,99 @@ outown-state	63758-63760	23015,23017,23021	14-33 per-operation set of successful
 outown-test	63777		123-125 cfg(test) virus checker forwarding.
 overlay-open	64636	17044-17047,17050	71–218 open ordered generation layers, verify files and collect numeric, binary and sorted numeric rows vs Java:126–201,217–225 wrapping iterators. Layer merge algorithms elsewhere.
 overlay-verify	64633-64635	11605,17053	10–67 check version, DISI, data and skip sidecar checksums vs Java SegmentDocValuesProducer:237–242 unique producers. Verify exact producer coverage separately.
+own42-auto-frequency	79125-79129	2233-2237	Field selection and document frequency thresholds.
+own42-auto-stop	79130-79134	2238-2241	Inspect stop terms and wrap analyzer components.
+own42-cjk-chain	44132-44135	158-162	Stop set, bigram chain and normalization.
+own42-cjk-init	44110-44111	163-165	Script flags and unigram policy.
+own42-cjk-output	44116-44118,44120-44121	166,169-170,173	Write grams and adjust positions on drain or reset.
+own42-cjk-pending	44112-44115,44119	167-168,171-172	Token lookahead and sliding code point and offset buffers.
+own42-cjk-reader	44125-44131	177-180	Lookahead and offset repair on combined marks.
+own42-cjk-tests	44136-44140		Script, voicing and analyzer probes.
+own42-cjk-width	44122-44124	179,185-187	Width and voice mark combination shared with reader.
+own42-classic-chain	44157-44161	211-214,216-217	Configure max length and wrap components.
+own42-classic-config	44142-44145	223-227	Tokenizer initialization and length policy.
+own42-classic-filter	44155-44156	218-219	Possessive and acronym transformation.
+own42-classic-scan	44141	264	Lexer action dispatch over shared JFlex scanner.
+own42-classic-stream	44146-44154	228-231	Attribute emission, skipped token positions and reader lifecycle.
+own42-classic-tests	44162-44164		Type and length probes.
+own42-correction	44086-44089	98-101	Cumulative offset corrections.
+own42-dfa	46933-46937	9899-9910,9915,9928	Surrogate helpers and one-time scanner tables.
+own42-dict-lines	47728-47729	9877-9878	Stem dictionary and comment or BOM processing.
+own42-dl4j-fields	82809-82812	2446-2448	Header and vector number parsing plus Base64 term. EX425.
+own42-dl4j-lines	82803-82808	2446-2447	Space splitting, line limits and row accumulation.
+own42-factory-tests	82822-82824		Argument and loader probes.
+own42-hash-digest	45758-45762	1501,1504,1518,1522-1524	Murmur, cached integer seeds and combine order.
+own42-hash-order	45756-45757,45763	1514-1519	Unsigned pair ordering and bounded BTreeSet insertion.
+own42-hash-stream	45764-45769	1502-1503,1505-1513	Buckets, packed term output and reset.
+own42-hash-tests	45770-45771		Reference vectors and bounds.
+own42-html-entity	44058-44059,44076,44078,44080	140	Named and numeric entity conversion in lexer actions.
+own42-html-init	44067-44068,44075	114,125,140	Escaped tag set and constructor options.
+own42-html-lexer	44069-44072,44074,44077,44079	133,136,139-140	State transitions, buffers and end actions.
+own42-html-reader	44073,44081-44085	99,101,115-116	Input and corrected offsets on replacement.
+own42-html-text	44060-44066	119-124	Text segment storage and replay.
+own42-keyword	45324-45335	431-436	Whole input token and final offset with reader reuse.
+own42-keyword-tests	45336		Whole token fixture.
+own42-lines	47719-47721	9878-9879	Materialized input and Java line and trim behavior.
+own42-mail-chain	44327-44331	651-654,656-657	Analyzer length, component chain and normalization.
+own42-mail-config	44314-44317	658-662	Scanner construction and length.
+own42-mail-scan	44313	699	URL and email lexer actions.
+own42-mail-stream	44318-44326	663-666	Token types, offsets, skips and reset.
+own42-mail-tests	44332-44336		Script, address and length fixtures.
+own42-mapping	44101-44106	144,146-147	Longest replacement, buffered reads and correction.
+own42-mapping-tests	44107-44109		Replacement and rolling window probes.
+own42-model	82839-82846	2451-2458	Term to ordinal insertion, vector access and declared size.
+own42-model-score	82847-82849	2454,2459,2468	Scorer ordinal setup and score vs Java vector scoring context.
+own42-model-tests	82850		Duplicate term probes.
+own42-normalize-map	44096-44100	155-157	UTF16 trie construction and child access vs FST.
+own42-path-back	46307-46312	2076-2086	Delimiter indexing and suffix emission.
+own42-path-back-reset	46313-46317	2087-2088	Reverse end and reset.
+own42-path-front	46295-46301	2062-2070	Forward prefixes, skip and token attributes.
+own42-path-input	46291-46294	2069-2070,2085-2086	Unit buffering and argument validation shared between directions.
+own42-path-reset	46302-46306	2071-2072	End offset and reader lifecycle.
+own42-path-tests	46318-46320		Hierarchy direction fixtures.
+own42-reader	46407-46409,46412-46414	9734-9736,9797-9799	Reader contract and forwarding. Compare offset chain.
+own42-reader-all	46433		Materialize text from UTF16 reader.
+own42-reader-filter	46426-46432	9733-9736	Chained read, close and correct offset.
+own42-reader-reuse	46410-46411,46415-46420,46423-46424	9796,9799	Owned and shared text access, recycling cap vs set and release.
+own42-reader-tests	46434-46442		Chunk, reuse and correction probes.
+own42-reverse	46443-46445	2245-2248	Reverse UTF16 with surrogate repair.
+own42-reverse-filter	46446-46448	2242-2244	Optional marker and token reversal.
+own42-reverse-tests	46449-46450		Surrogate and filter fixtures.
+own42-rolling	44090-44095	2650-2655	Refill, lookahead, slices and retained prefix.
+own42-scanner	46938,46942-46948,46950	9911-9916,9918-9919,9925,9928	UTF16 scanner state, refill, offsets and actions.
+own42-scanner-tests	46951-46953		Table and scalar fixtures.
+own42-set-hash	44032-44036	9721-9727	String hashing and lowercasing behind membership. Map internals open.
+own42-set-init	44037-44041,44049	9717-9719,9730	Capacity, source words and case policy.
+own42-set-members	44042-44044	9721-9727	String and UTF16 probes with empty fast path.
+own42-set-tests	44050-44053		Casing and reader fixtures.
+own42-set-view	44045-44048	9720,9728,9731	Clear, length and iteration.
+own42-sink	46499-46504	2333-2336	Sink replay and final attributes.
+own42-sink-tests	46505-46506		Tee probes.
+own42-snow-list	47726-47727	9873-9876	Snowball format.
+own42-standard-chain	46918-46926	9880-9886	Stop set loading, limits, component assembly and normalization.
+own42-standard-config	46904-46907	9887-9891	Scanner construction and maximum length.
+own42-standard-stream	46908-46917	9892-9895	Type, increments, reader reset and spare reader return.
+own42-standard-tests	46927-46932		Offsets, length and lifecycle probes.
+own42-stop-base	46954-46958	9806-9810	Stop set ownership and reader or path loading.
+own42-stop-tests	46959		Loader probes.
+own42-str	46425	9797-9798	UTF8 stream to UTF16 chunks including pending surrogate.
+own42-tee	46492-46498	2327-2332,2337-2342	Shared state locking, capture and reset.
+own42-units	46421-46422	9797-9798	Dedicated UTF16 unit reader vs reusable String input.
+own42-utf8	46939-46941,46949	9911-9912,9928	Whole string UTF8 alternative to reader scan. Check UTF16 boundary parity.
+own42-w2v-factory	82815-82817,82820-82821	2463,2466	Configuration, registration and filter assembly.
+own42-w2v-graph	82825-82826	2468	Build HNSW and retain model.
+own42-w2v-load	82813-82814,82818-82819	2465,2467,2470-2471	Provider creation, reader selection and resource errors.
+own42-w2v-search	82827	2450,2469	Query vector, candidate cap, score filter and self exclusion.
+own42-w2v-stream	82828-82836	2460-2462	Buffered synonyms, attribute restore and reset.
+own42-w2v-tests	82837-82838		Model and provider probes.
+own42-wiki-actions	47698-47700	2707-2709,2712,2727	Wiki scanner state and actions.
+own42-wiki-collapse	47702,47704-47706	2685-2688	Shared collapse and saved-token setup with UTF16 trim.
+own42-wiki-init	47701,47703	2680-2683	Output mode and untokenized types.
+own42-wiki-stream	47707-47715	2684,2689-2691	Emission and reader lifecycle.
+own42-wiki-tests	47716-47718		Markup fixtures.
+own42-words	47722-47725	9865-9872	Plain or comment-aware stop sets. Charset overloads open.
+own42-words-tests	47730-47736		Line endings, comments and errors.
+own42-zip	82797-82802	2445-2446,2449	Entry data and decompression vs stream reader. EX423 and EX428.
 par-composite-cache	80083,80087	16677,16681	418-425,443-445 helper shared for identical singleton composites. Java constructor caches result.
 par-composite-construction	80081-80082	16675-16678,16680	345-415 verify maxDoc, leaf counts and boundaries, zip corresponding leaves. Java close ownership distinct.
 par-composite-counts	80084-80085	14158-14159	430-439 saturating leaf sums versus inherited BaseCompositeReader counts.
@@ -4241,6 +4965,165 @@ util38-terminate-probe	81695		terminate:276 onward slice-aware termination probe
 util38-terminate-sort	81694		terminate:224-269 runs sorted search restricted to the cut prefix. Application limit distinct from Lucene top-field early termination.
 util38-union	73355-73356	19628-19632	docid_set:126-158 scans heads and consumes duplicate minima vs DisjunctionDISIApproximation priority updates.
 util38-union-windows	73357-73360	19303,19305,19307-19310	docid_set:221-350 skips empty windows, marks slices and counts minimum matches before replay vs BooleanScorer head and tail logic. No scoring assigned.
+util42-alloc	47605-47607		Rust configured allocation checks and vector construction.
+util42-array-current	47270-47275	2578-2584	Current, first, last units, indices and DONE. Surrogate workaround open.
+util42-array-step	47276-47278	2585-2587	Step and explicit index positioning.
+util42-array-tests	47279		Iterator fixture.
+util42-array-window	47265-47269	2574-2577,2589,2592	Character window and bounds.
+util42-auto-build	44019,44021	9842	Term arcs, separators and terminal holes.
+util42-auto-controls	44013-44018	9835-9838,9841	Increments, trailing gaps, Unicode and term transformation.
+util42-auto-cursor	44023-44026	9635-9636	Attributes and edge token emission.
+util42-auto-holes	44020	9843	Repair position gaps backwards.
+util42-auto-life	44027-44028	9637-9638	Reset traversal and final increment and offset.
+util42-auto-position	44010-44012	9839-9840,9842,24160-24161	Indexed position vector vs RollingBuffer and guarded freeBefore. Reclamation conditions open.
+util42-auto-topology	44022	9634-9635	Group sorted transitions into position edges by indegree.
+util42-back-ascii	47392-47397		Syntax digits, letters and whitespace.
+util42-back-class	47388-47389,47398-47402		Character predicates, escape families and class algebra.
+util42-back-compile	47444-47446		Parse with depth budget, finish and lower to VM.
+util42-back-cursor	47404-47414		Recursion depth, flags, comments and token cursor.
+util42-back-errors	47386-47387,47461-47462		Parser errors, unsupported features and exhaustion results.
+util42-back-escape	47420-47426,47428		Escapes, numeric references and Unicode sequences.
+util42-back-group	47427,47429-47432		Group names, group bodies and inline flag changes.
+util42-back-groups	47450-47451,47459-47460		Named capture map, spans and retrieval.
+util42-back-opt	47447-47449		First-character facts, state changes and memo retention.
+util42-back-points	47452,47456-47458,47463-47465		UTF-16 point navigation and word and line boundaries.
+util42-back-props	47438-47443		Script, block, Java, Unicode and POSIX properties.
+util42-back-quote	47403		Expand quoted literals before fallback parse.
+util42-back-ranges	47435-47437		Character class body and range parsing.
+util42-back-repeat	47433-47434		Quantifier parsing and repeat construction.
+util42-back-stack	47383-47385		Java Pattern fallback estimates native stack and retries on larger scoped thread.
+util42-back-state	47453-47455		Reuse matcher state and scratch buffers.
+util42-back-tree	47415-47419		Expression, sequence, atom and character nodes.
+util42-back-width	47390-47391		Study node lengths and sequence maximum.
+util42-break-class	47670-47672	2667	JDK sentence break classes and exceptions.
+util42-break-step	47673-47674	2667	State transitions and next sentence boundary.
+util42-break-tests	47682-47686		JDK boundary fixtures.
+util42-break-view	47675-47681	2661,2665,2667	Sentence iterator and UTF-16 copy vs JDK iterator over character window.
+util42-capture-emit	46337-46339	2094-2095	Slicing, stacked positions, state restoration and reset.
+util42-capture-new	46335	2092	Matcher group counts and original-preservation setup.
+util42-capture-next	46336	2093	Earliest pending capture across matchers.
+util42-case	45283-45284	1543,9750,9752	JDK simple casing table.
+util42-category	45275-45276	443,493	JDK Character category lookup via Latin-1, BMP and run tables.
+util42-char-adapter	47309-47311,47316-47318	9592,9827-9829,9848	Attributes, tokenizer binding and spare reader recovery.
+util42-char-buffer	47294-47296	9749,9758,9762	Buffer size and surrogate carry initialization and reset.
+util42-char-correct	47305	9847	Offset narrowing and correction.
+util42-char-fast	47306-47307	2604	Direct UTF-8 scan and scalar decode vs Java buffered walk.
+util42-char-increment	47312	2604	Dispatch UTF-8 or buffered UTF-16 path, emit on length limit or separator.
+util42-char-init	47300-47304	440-442,476-478,489-492,2595-2599	Generic aliases, predicate and optional maximum token length.
+util42-char-invert	47308	2601-2602	Negate separator.
+util42-char-life	47313-47315	2605-2606,9846	Final offsets, reset and close.
+util42-char-read	47297-47299	9755-9757	Surrogate-aware fill and complete read.
+util42-char-reader	46344-46347	2097-2100,9733,9735-9736	Delegate reader, lazy fill and correct offsets.
+util42-char-replace	46342-46343	2096,2101	Replace and track cumulative offset delta.
+util42-character-tests	45292-45300		Category, case and surrogate checks.
+util42-csv-read	47319-47320	2571-2572	Parse and unescape.
+util42-csv-tests	47322		CSV fixture.
+util42-csv-write	47321	2573	Quote output.
+util42-decimal-init	47253-47256	3396,3400-3402,3693,3697-3699	BigDecimal subset for Japanese and Korean filters. Zero, powers and plain input.
+util42-decimal-math	47257-47259	3396-3399,3693-3696	Scale alignment, addition and multiplication of nonnegative values.
+util42-decimal-output	47260-47261	3395,3692	Strip trailing zeros and emit plain text.
+util42-decimal-tests	47262-47264		BigDecimal arithmetic and formatting fixtures.
+util42-digit	45282	409	Decimal digit value for non-ASCII folding.
+util42-elision	47323-47324	2607-2608	Article set and prefix removal.
+util42-elision-tests	47325		Article fixture.
+util42-fixture-drain	47617-47623		Replay fixture tokens and render.
+util42-fixture-input	47612-47616		Parse fixture stream and set metadata.
+util42-jflex-class	47590	126,686	Character class lookup.
+util42-jflex-data	47588-47589	102-113,670-681	Compressed JFLX tables vs generated packed constants.
+util42-jflex-eof	47600-47601	128,131,688,691	End marker and close.
+util42-jflex-init	47592-47595	125,129-130,684-685,689-690	Scanner growth policy, buffer and reset.
+util42-jflex-pool	47587,47591	685,687	Local scanner buffer reuse by size. Grown buffers bypass retention.
+util42-jflex-push	47599	137-138,697-698	Validate and retract input.
+util42-jflex-refill	47602-47603	127,687	Move codepoint positions and refill.
+util42-jflex-scan	47604	140,699	Shared scanner vs generated HTML and URL/email action loops.
+util42-jflex-text	47596-47598	134-136,683,694-696	Matched text, length and indexed character.
+util42-legacy-fill	45677-45678		Capture states and build eager synonym output.
+util42-legacy-replay	45679-45683		Replay buffered synonyms, reset and final state.
+util42-legacy-rewrite	45671-45676		Adapter for old folding, Porter and Snowball filters.
+util42-letter	45277-45279	409,443	JDK letter and digit predicates.
+util42-lower-test	45281		JDK lowercase letter category.
+util42-number-cast	45869-45872	35216,35220	Number primitive conversions in point processors.
+util42-number-config	45873-45877	34783-34784,34787	Locale data and integer mode for JDK number formats.
+util42-number-display	45881-45885	34823,34829	Locale digits and numeric rendering in point nodes.
+util42-number-parse	45878-45880	35216,35220	UTF-16 parse position and Long or Double result for exact and range points.
+util42-pack-name	44310		Resource basename.
+util42-pack-read	44305-44309		Read external or vendored resources and inflate.
+util42-pack-search	44300-44304		Rust data pack directories, lookup and missing resource diagnostics.
+util42-pack-tests	44311-44312		Resource path and precedence fixtures.
+util42-pattern-emit	46323,46327	2113	Group or separator path, nonempty text and corrected offsets.
+util42-pattern-life	46328-46330	2114-2117	Reset matcher from whole text or drained reader, close and final offset.
+util42-pattern-new	46322	2111-2112	Group validation.
+util42-pattern-replace	46333-46334	2106-2107	Probe then rewind and replace first or all.
+util42-pattern-stream	46324-46326,46331-46332	9827-9829,9848	Stream attributes and reader binding.
+util42-regex-build	47526-47527		Translate and build fast regular matcher.
+util42-regex-capture	47521-47525		Detect repeated nullable capture quirks requiring fallback.
+util42-regex-case	47502-47506		Regex literal and range closure for case flags.
+util42-regex-class	47514-47517		Apply inline flags and translate Unicode and bracket classes.
+util42-regex-dollar	47528-47530		Terminal newline anchor handling via sentinel.
+util42-regex-emit	47508-47513		Source spans, sentinel atom boundaries and literal emission.
+util42-regex-error	47480-47485	2108,2118	Java Pattern error translation and unsupported feature classification.
+util42-regex-fast	47556-47560	2093,2113	Regex crate search, capture recording and surrogate midpoint path.
+util42-regex-find	47553-47555	2093,2101,2113	Matcher find dispatch and backtracking cursor. Boolean API suppresses errors.
+util42-regex-groups	47535-47536	2092,2112	Both engines expose capture counts and named lookup.
+util42-regex-index	47549-47552		Map UTF-16 positions to UTF-8 and sentinel byte positions.
+util42-regex-match-init	47543-47548	2092,2106,2112	Matcher text, reset, rewind and group metadata.
+util42-regex-prepass	47507		Translate Java escapes before regex syntax parsing.
+util42-regex-prop	47495-47501		Category masks, ASCII, property and Perl shorthand sets.
+util42-regex-query	47537-47541	1697	Whole-input and find probes with fallible and boolean interfaces.
+util42-regex-replace	47542,47566-47567	2101,2107,2122	Replacement expansion and rewind for first or all via boolean find.
+util42-regex-set	47486-47494		Regex code point set construction and interval operations.
+util42-regex-sinks	47568-47576	2101,2107	String or UTF-16 replacement output.
+util42-regex-slice	47561-47565	2094,2101,2113	Group boundaries and slicing in UTF-8 or UTF-16.
+util42-regex-switch	47531-47534	2108,2118	Pattern compile dispatch between regex crate and backtracking program. Factory context only.
+util42-regex-walk	47518-47520		Counted bounds, AST traversal and anchors.
+util42-rolling-free	47627,47632	24157,24163	Reset freed entries and stash in free list vs ring reuse.
+util42-rolling-get	47628-47629	24158-24160	Grow and borrow by relative index vs circular indexing.
+util42-rolling-init	47624-47626	24154-24156	Reset contract and lazy deque vs preallocated slots.
+util42-rolling-size	47630-47631	24161-24162	Maximum position and live count.
+util42-rolling-tests	47633-47635		Recycling fixtures.
+util42-ryu-print	45309		Shortest f32 significand and exponent before Java formatting.
+util42-ryu-tables	45301-45308		JDK float rendering support, Ryu exponent, scaling and divisibility helpers.
+util42-ryu-tests	45310-45316		Reference comparisons, tables and bit range probes.
+util42-script	45317-45318	3758,3766-3767	JDK UnicodeScript BMP lookup and run fallback for Nori grouping.
+util42-script-names	45319-45320		Exact index and script name conversion.
+util42-script-tests	45321-45323		Script mapping fixtures.
+util42-simple-check	46321,46353	2130,2145	Require deterministic automaton and convert errors.
+util42-simple-end	46360-46361	2147-2148	End offset and reset.
+util42-simple-new	46354-46355	2142-2145	Regexp and DFA constructors. Work-limit overload open.
+util42-simple-point	46352	2136,2138,2150,2152	Decode point while appending units.
+util42-simple-pushback	46350-46351	2133,2135,2147,2149	Rewind or stage pending units and account in final offset.
+util42-simple-source	46348-46349	2134,2137,2148,2151	Shared UTF-16 source reset and refill.
+util42-simple-stream	46356-46358,46362-46364	9827-9829,9846,9848	Tokenizer attributes, close and reader injection.
+util42-simple-token	46359	2146	Scan accepted prefix with overshoot pushback.
+util42-special-case	45291		JDK multi-unit uppercase mapping.
+util42-split-end	46372-46373	2133-2134	End offset and reset.
+util42-split-new	46365-46366	2127-2130	Determinize regexp or accept existing DFA.
+util42-split-stream	46368-46370,46374-46376	9827-9829,9846,9848	Tokenizer attributes, close and reader injection.
+util42-split-token	46367,46371	2131-2132	Separator DFA and fill nonempty token.
+util42-stem-const	47691-47693	2671-2673	Compile-time UTF-16 stem literals.
+util42-stem-delete	47694-47695	2674-2675	In-place deletion and retained length.
+util42-stem-end	47688-47690	2672-2673	Reverse suffix scan, supplementary fallback and raw units.
+util42-stem-start	47687	2671	UTF-16 prefix.
+util42-stem-tests	47696-47697		Stem fixtures.
+util42-surrogate	45286-45290	2604,9750,9752,9756	JDK surrogate tests, code point read, width and UTF-16 append.
+util42-token-classes	47291-47293	443,479,493	JDK whitespace, letters and Lucene Unicode whitespace.
+util42-token-predicate	47289-47290	2598-2600,2603	Predicate trait and closure.
+util42-typing	46340-46341	2121-2122	Matcher per rule, type template and flags.
+util42-unicode-space	45285	479,2677-2679	UnicodeProps whitespace membership via range search vs sparse bit set.
+util42-utf16-convert	47608-47611		Rust reusable term editing, string conversion and cross-encoding equality.
+util42-vm-alt	47334,47367-47368		Backtracking alternation dispatch and ASCII mask tables.
+util42-vm-api	47376-47379	1697,2113	Search or full match under stack budget.
+util42-vm-assert	47357,47369		Assertions and lookbehind.
+util42-vm-compile	47342-47349		Compile expression nodes to flat instructions and allocate registers.
+util42-vm-loops	47370-47374		Counted and grouped repetition and loop state.
+util42-vm-ref	47354-47356		Exact and case-insensitive backreferences.
+util42-vm-run	47362-47366		Instruction dispatch, success and explicit backtracking.
+util42-vm-save	47358-47361		Program counter packing, stack entries and capture rollback.
+util42-vm-scratch	47335-47337,47375		Trim retained VM scratch, clear and prepare registers.
+util42-vm-search	47380-47382		Minimum length and first character guards, supplementary-aware candidate advance.
+util42-vm-simple	47338-47341		Identify simple operations, assertions and split repeats.
+util42-vm-step	47350-47353		Simple operation loop and character matching.
+util42-whitespace	45280	493	Character.isWhitespace including ASCII controls.
 val38-batch	82375-82376,82381,82384,82425	19846-19847	Optional batch capability and default loop with presence flags. Scalar interface context.
 val38-byte	82507-82512	19382-19383,19386,19884-19885,21821-21823	Byte query vector factory and scorer.
 val38-cell	82532-82533	19911-19913,19935,20614	Mutable score cell for comparator vs scorer binding.

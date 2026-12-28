@@ -576,6 +576,29 @@ j-41thai-spi	2548		unresolved	Java no-arg SPI constructor throws. Check macro-sp
 j-90points-factory	11680-11683	54648,54761	partial	Versioned factories vs open and writing.
 j-90points-version	11684	54650,54752	partial	BKD version map vs bounds and write constants.
 j-automaton-visited	14146-14147	56973-56974,79790	partial	AutomatonTermsEnum:94-106 generation marks mirrored in specialized uniformsplit/intersect:413-426. Generic filtered_terms_enum:195 separate.
+j-base42-analyzer-att	9596		unresolved	Override of stream attribute factory.
+j-base42-att-factory	23146,23148	43951	partial	Fixed core initialization vs injectable implementation factory.
+j-base42-att-iter	23149-23155	43954-43955	partial	TypeId extension registration vs interface discovery and iterators.
+j-base42-att-object	23167,23174	43962	partial	Reflection string context only. Source hash unresolved.
+j-base42-att-state	23158,23161,23164	43951,43956	partial	Fixed built-ins and capture vs lazy state list. Remove-all parity open.
+j-base42-final	9830		unresolved	Runtime final-class assertion.
+j-base42-map-copy	9699-9701	44040,44049	partial	Empty and cloned sets only. Map copy and unmodifiable wrapper open.
+j-base42-map-create	9647-9650	44037-44040,44047	partial	Set storage context only. General key-value map open.
+j-base42-map-empty	9710-9716	44043-44044	partial	Empty set probe shortcut only. Map get overloads open.
+j-base42-map-entry	9688-9698		unresolved	Entry access, mutation and entry set operations.
+j-base42-map-frozen	9702-9709		unresolved	Mutator rejection and constrained entries.
+j-base42-map-hash	9664-9667	44032-44036,44044	partial	Java char equality and hash vs folded UTF8 and Rust hasher.
+j-base42-map-iter	9679-9687	44048	partial	Borrowed set iteration vs mutable key and value iterator.
+j-base42-map-lookup	9651-9658	44043-44044	partial	Membership via strings and UTF16. Java slot probe and value retrieval separate.
+j-base42-map-size	9668-9670	44045	partial	Length only. Removal and rendering open.
+j-base42-map-update	9659-9663	44042	partial	Insertion into set vs map put and table rehash. Value replacement open.
+j-base42-map-views	9671-9678		unresolved	Key view add restrictions and entry set creation.
+j-base42-packed	10021-10023	43946-43948	partial	Core attribute clone and copy. Packed equality and hash open.
+j-base42-set-frozen	9729,9732		unresolved	Read-only wrapper and printable representation.
+j-base42-term-append	9961-9967	43964	partial	Mutable String vs typed append and null handling.
+j-base42-term-init	9950,9953-9956	43951-43952,43964	partial	String ownership and clear vs resize and char length setters.
+j-base42-term-sub	9959-9960	43963,43967	partial	UTF8 access and UTF16 length vs indexing and subsequences.
+j-base42-term-value	9968-9971	43946-43947,43952	partial	Whole source clone and clear. Term-specific equality and hashing open.
 j-bdw35-buffer	14195,14199	66108,66110	partial	Java:59–78,117 buffered byte writer and DV accessor vs index_writer:9463–9481,9546–9574 collected dense or sparse byte columns.
 j-bdw35-memory	14197		unresolved	Java:100 charges writer storage delta. No binary column-specific buffered counter located.
 j-bdw35-reader	14202-14210		unresolved	Java:170–225 buffered forward binary reader over lengths and presence set. Rust binary columns passed directly to encoding. Segment reader is persisted path.
@@ -943,6 +966,62 @@ j-fvv-score	15385-15386	57340,57352	partial	FloatVectorValues:75,92 unsupported 
 j-fvv-type	15384,15387	57285-57286,79964	partial	FloatVectorValues:53,96 checks existing vector fields and declares FLOAT32. vectors:896,912 requires Float32 on codec entry, missing-field behavior separate.
 j-header-data	9230,9232-9238	56892,56894	parallel	Constructed and decoded header fields for count, midpoint, state base and three file pointers.
 j-header-ram	9239		unresolved	Fixed header RAM estimate.
+j-hun42-affix-equals	1011	44942	partial	Affix constructor stores flag and id. Derived equality at affixed_word:7–11 includes flag whereas Java compares id. Cross-dictionary relevance open.
+j-hun42-affix-hash	1012		unresolved	Rule id hash. No Hash derive at affixed_word:7.
+j-hun42-affix-text	1372	45245	partial	Prefix keys copied and suffix keys reversed during affix map assembly vs Java char array conversion. Supplementary handling open.
+j-hun42-affixed-hash	1007		unresolved	Composite hash. No Hash derive at affixed_word:35.
+j-hun42-affixed-value	1001-1006	45086,45249	partial	affixed_word:35–45 public fields with derived equality, populated by analyzer and generator. Nested Affix identity open.
+j-hun42-byte-access	314-318	44190-44192	partial	Weight pack and unpack use local bytes. General vector access and capacity API open.
+j-hun42-byte-alloc	310-313	44190	partial	Packed weights in fresh Vec vs configurable byte arena. Reusable constructors open.
+j-hun42-byte-grow	319-320		unresolved	Shared value array allocation and trimming. hyphenation:93–99 keeps expanded values.
+j-hun42-cache-api	1320,1330		unresolved	Optional cache request and synchronized lazy publication. suggester:23–24 explicitly omits cache.
+j-hun42-char-access	327-331		unresolved	CharVector indexed operations and array exposure for compressed keys.
+j-hun42-char-alloc	321-326		unresolved	CharVector block-size constructors, clear and deep clone.
+j-hun42-char-grow	332-333		unresolved	Char arena allocation and trim. Rust trie child vectors have no shared key arena.
+j-hun42-char-sort	1128	45023	partial	Sorted unique continuation flags directly in affix parser vs reusable set-to-array conversion.
+j-hun42-constraint-debug	1015		unresolved	Compound pattern display.
+j-hun42-dict-ctor	295		unresolved	Throwing SPI no-argument constructor. Rust typed registry uses argument maps.
+j-hun42-edit-lists	1138-1140	45060-45061	partial	entry_suggestion:21–28 public edit, add and extra word vectors populated during suggestion creation.
+j-hun42-entries-list	1031-1032	45012-45013	partial	Owned entry vector and morphology fields replace size and indexed retrieval.
+j-hun42-entry-case	1152,1154	45197	partial	Title and lowercase operations in root selection vs abstract views.
+j-hun42-entry-create	1042-1044	45061,45248	parallel	Explicit flags and empty morphology when creating entries for generation and compression.
+j-hun42-entry-fields	1034,1036,1038-1040	45013	partial	dictionary:740–747 public stem, flags and morphology, derived field equality and dictionary construction.
+j-hun42-entry-hash	1037		unresolved	DictEntry composite hash API.
+j-hun42-entry-view	1151	45270	partial	word_storage:49–54 borrowed WordEntry built in callback vs abstract flyweight base constructor.
+j-hun42-flag-set	1149	45273	partial	Check excluded flags while flushing forms. General indexed sorted-set intersection API open.
+j-hun42-flags-text	1405	45044,45057	partial	Flag set rendering via sorted unique vector and flag strategy.
+j-hun42-hun-ctor	1224		unresolved	Throwing SPI no-argument constructor. Rust typed registry uses argument maps.
+j-hun42-hyp-ctor	307		unresolved	Throwing SPI no-argument constructor. Rust typed registry uses argument maps.
+j-hun42-hyp-stats	353		unresolved	Hyphenation statistics display.
+j-hun42-hyphen-debug	336		unresolved	Hyphen display.
+j-hun42-part-debug	1204		unresolved	Compound part display.
+j-hun42-prefix	1051-1052	44983-44985,45129	partial	Affix trie traversal during stemming. Standalone exact prefix and suffix helpers open.
+j-hun42-raw	1349	45141,45205	partial	suggester:61–64 raw units carried on suggestion and used by relevance selection.
+j-hun42-raw-display	1355		unresolved	Render raw suggestion.
+j-hun42-rep-debug	1267		unresolved	Replacement display.
+j-hun42-root-debug	1268		unresolved	Root display.
+j-hun42-rule-debug	1026		unresolved	Compound rule display.
+j-hun42-sort-close	1289		unresolved	In-memory supplier close lifecycle.
+j-hun42-sort-disk	1275-1282		unresolved	OfflineSorter temporary entries, footer, iteration and close cleanup. dictionary:11–12 explicitly describes in-memory-only port.
+j-hun42-sort-interface	1270-1274	44991,45033,45036	partial	Accumulate normalized lines, sort and consume owned Vec. Strategy and supplier abstraction open.
+j-hun42-sort-memory	1283-1288	44991,45033-45034,45036	partial	In-memory UTF16 vector sort and consume vs entry accumulator and supplier.
+j-hun42-storage-title	1428	45197,45244	parallel	Leading uppercase gate and title classification at root selection.
+j-hun42-storage-view	1423-1427,1430	45197,45270	partial	Borrow WordEntry root then allocate lowercased units vs lazy CharSequence adapter.
+j-hun42-stream-close	1048	44991	partial	Java non-closing wrapper for input stream vs borrowed affix bytes.
+j-hun42-suggest-build	1336-1340		unresolved	Build length sections with metadata, root and lowercase arrays. suggester:23–24 explicitly omits cache.
+j-hun42-suggest-filter	1341-1343	45197,45270	partial	Java cached section traversal vs unspecialized storage walk filtered by length and suggestibility.
+j-hun42-suggest-views	1344-1347	45197,45268	partial	Java cached flyweight views vs live title check, lowercasing and strided forms.
+j-hun42-suggestible	1409	45270,45273	partial	Owned entry boolean vs packed suggestibility bit.
+j-hun42-tempdir	1133		unresolved	Temporary directory choice for offline sorting omitted per dictionary:11–12.
+j-hun42-tolerate	1096-1098	45023,45027,45031	partial	dictionary:20–21 states strict defaults fixed. Java exposes override hooks for affix and REP counts and duplicate conversions.
+j-hun42-tree-balance	388-391	44186,44189	partial	Tree load and sorted child insertion. No matched rebalance, trimming or suffix compaction pass.
+j-hun42-tree-capacity	385-387		unresolved	Node-array resizing, size and cloning vs Vec-owned structures.
+j-hun42-tree-chars	377-381		unresolved	Zero-terminated character comparison, copy and length on compressed branches. Rust trie uses explicit UTF16 edges.
+j-hun42-tree-init	372-373	44185,44189	partial	HyphenationTree default and lazy first node vs standalone ternary arrays.
+j-hun42-tree-iterator	392-402		unresolved	Ordered key enumeration, traversal stack and value retrieval.
+j-hun42-tree-lookup	382-384	44183,44193-44194	partial	Hyphenation lookup split between exact pattern map and prefix trie. General TernaryTree API open.
+j-hun42-tree-stats	403		unresolved	Ternary tree statistics display.
+j-hun42-weighted-debug	1180		unresolved	Weighted suggestion display.
 j-ifd-diagnostics	15565,15568,15576		unresolved	IndexFileDeleter:510,601,674 deleted-commit assertion, logging and rendering. No matching diagnostics identified.
 j-ifd-directory	15580		unresolved	IndexFileDeleter:694 returns original directory. index_file_deleter:554–567 constructs commit descriptors using generation, files, counts and user data with no directory argument.
 j-ifd-release	15564	64867,64893,64895	partial	IndexFileDeleter:496 releases lastFiles at close. index_file_deleter:496,840,869 decrements previous checkpoint and held files. Separate final close cleanup unresolved.
@@ -996,6 +1075,106 @@ j-iw-validate-directory	15907		unresolved	IndexWriter:6954 requires original dir
 j-iw-wait	15865	63668,63726,67097	partial	IndexWriter:5986 monitor wait vs merge and flush waits and scheduler sync. No single interchangeable wait primitive.
 j-iw-write-some	15714	65816,66146-66147	partial	IndexWriter:810 selects pooled DV work under RAM pressure. Writer:10841 and write_pending_try_changes drain updates, selection policy unresolved.
 j-keep-last-init	16089	63848-63849	partial	KeepOnlyLastCommitDeletionPolicy construction vs deletion_policy:126 unit policy callbacks.
+j-la42-ar-createcomponents	5		unresolved	ArabicAnalyzer lang/ar:130–136 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ar-defaults	1-4		unresolved	ArabicAnalyzer lang/ar:125–129 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-ar-normalize	6		unresolved	ArabicAnalyzer lang/ar:137–139 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-bg-createcomponents	28		unresolved	BulgarianAnalyzer lang/bg:122–124 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-bg-defaults	24-27		unresolved	BulgarianAnalyzer lang/bg:118–121 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-bg-normalize	29		unresolved	BulgarianAnalyzer lang/bg:125–127 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-bn-createcomponents	42		unresolved	BengaliAnalyzer lang/bn:249–256 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-bn-defaults	38-41		unresolved	BengaliAnalyzer lang/bn:244–248 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-bn-normalize	43		unresolved	BengaliAnalyzer lang/bn:257–261 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-br-createcomponents	66		unresolved	BrazilianAnalyzer lang/br:981–983 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-br-defaults	62-65		unresolved	BrazilianAnalyzer lang/br:977–980 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-br-normalize	67		unresolved	BrazilianAnalyzer lang/br:984–986 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ca-createcomponents	96		unresolved	CatalanAnalyzer lang/ca:27–36 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ca-defaults	92-95		unresolved	CatalanAnalyzer lang/ca:23–26 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-ca-normalize	97		unresolved	CatalanAnalyzer lang/ca:37–39 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ckb-createcomponents	196		unresolved	SoraniAnalyzer lang/ckb:132–138 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ckb-defaults	192-195		unresolved	SoraniAnalyzer lang/ckb:127–131 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-ckb-normalize	197		unresolved	SoraniAnalyzer lang/ckb:139–141 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-cz-createcomponents	550		unresolved	CzechAnalyzer lang/cz:128–130 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-cz-defaults	546-549		unresolved	CzechAnalyzer lang/cz:124–127 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-cz-normalize	551		unresolved	CzechAnalyzer lang/cz:131–133 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-da-createcomponents	565		unresolved	DanishAnalyzer lang/da:17–19 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-da-defaults	561-564		unresolved	DanishAnalyzer lang/da:13–16 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-da-normalize	566		unresolved	DanishAnalyzer lang/da:20–22 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-es-createcomponents	816		unresolved	SpanishAnalyzer lang/es:309–311 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-es-defaults	812-815		unresolved	SpanishAnalyzer lang/es:305–308 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-es-normalize	817		unresolved	SpanishAnalyzer lang/es:312–314 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-et-createcomponents	844		unresolved	EstonianAnalyzer lang/et:17–19 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-et-defaults	840-843		unresolved	EstonianAnalyzer lang/et:13–16 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-et-normalize	845		unresolved	EstonianAnalyzer lang/et:20–22 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-eu-createcomponents	850		unresolved	BasqueAnalyzer lang/eu:17–19 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-eu-defaults	846-849		unresolved	BasqueAnalyzer lang/eu:13–16 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-eu-normalize	851		unresolved	BasqueAnalyzer lang/eu:20–22 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-fa-createcomponents	856		unresolved	PersianAnalyzer lang/fa:122–128 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-fa-defaults	852-855		unresolved	PersianAnalyzer lang/fa:116–121 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-fa-initreader	858		unresolved	PersianAnalyzer lang/fa:134–136 Compare initReader via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-fa-normalize	857		unresolved	PersianAnalyzer lang/fa:129–133 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-fi-createcomponents	886		unresolved	FinnishAnalyzer lang/fi:196–198 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-fi-defaults	882-885		unresolved	FinnishAnalyzer lang/fi:192–195 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-fi-normalize	887		unresolved	FinnishAnalyzer lang/fi:199–201 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-fr-createcomponents	904		unresolved	FrenchAnalyzer lang/fr:269–278 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-fr-defaults	901-903		unresolved	FrenchAnalyzer lang/fr:265–268 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-fr-normalize	905		unresolved	FrenchAnalyzer lang/fr:279–281 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ga-createcomponents	923		unresolved	IrishAnalyzer lang/ga:60–65 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ga-defaults	919-922		unresolved	IrishAnalyzer lang/ga:55–59 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-ga-normalize	924		unresolved	IrishAnalyzer lang/ga:66–68 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-gl-createcomponents	936		unresolved	GalicianAnalyzer lang/gl:81–83 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-gl-defaults	932-935		unresolved	GalicianAnalyzer lang/gl:77–80 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-gl-normalize	937		unresolved	GalicianAnalyzer lang/gl:84–86 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-hi-createcomponents	954		unresolved	HindiAnalyzer lang/hi:191–198 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-hi-defaults	950-953		unresolved	HindiAnalyzer lang/hi:186–190 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-hi-normalize	955		unresolved	HindiAnalyzer lang/hi:199–203 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-hu-createcomponents	973		unresolved	HungarianAnalyzer lang/hu:161–163 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-hu-defaults	969-972		unresolved	HungarianAnalyzer lang/hu:157–160 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-hu-normalize	974		unresolved	HungarianAnalyzer lang/hu:164–166 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-hy-createcomponents	1436		unresolved	ArmenianAnalyzer lang/hy:17–19 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-hy-defaults	1432-1435		unresolved	ArmenianAnalyzer lang/hy:13–16 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-hy-normalize	1437		unresolved	ArmenianAnalyzer lang/hy:20–22 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-id-createcomponents	1442		unresolved	IndonesianAnalyzer lang/id:221–223 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-id-defaults	1438-1441		unresolved	IndonesianAnalyzer lang/id:217–220 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-id-normalize	1443		unresolved	IndonesianAnalyzer lang/id:224–226 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-it-createcomponents	1472		unresolved	ItalianAnalyzer lang/it:55–64 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-it-defaults	1468-1471		unresolved	ItalianAnalyzer lang/it:51–54 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-it-normalize	1473		unresolved	ItalianAnalyzer lang/it:65–67 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-lt-createcomponents	1484		unresolved	LithuanianAnalyzer lang/lt:17–19 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-lt-defaults	1480-1483		unresolved	LithuanianAnalyzer lang/lt:13–16 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-lt-normalize	1485		unresolved	LithuanianAnalyzer lang/lt:20–22 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-lv-createcomponents	1490		unresolved	LatvianAnalyzer lang/lv:159–161 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-lv-defaults	1486-1489		unresolved	LatvianAnalyzer lang/lv:155–158 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-lv-normalize	1491		unresolved	LatvianAnalyzer lang/lv:162–164 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ne-createcomponents	1989		unresolved	NepaliAnalyzer lang/ne:21–25 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ne-defaults	1985-1988		unresolved	NepaliAnalyzer lang/ne:16–20 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-ne-normalize	1990		unresolved	NepaliAnalyzer lang/ne:26–28 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-no-createcomponents	2038		unresolved	NorwegianAnalyzer lang/no:205–207 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-no-defaults	2034-2037		unresolved	NorwegianAnalyzer lang/no:201–204 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-no-normalize	2039		unresolved	NorwegianAnalyzer lang/no:208–210 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-pt-createcomponents	2196		unresolved	PortugueseAnalyzer lang/pt:370–372 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-pt-defaults	2192-2195		unresolved	PortugueseAnalyzer lang/pt:366–369 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-pt-normalize	2197		unresolved	PortugueseAnalyzer lang/pt:373–375 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ro-createcomponents	2256		unresolved	RomanianAnalyzer lang/ro:42–45 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ro-defaults	2252-2255		unresolved	RomanianAnalyzer lang/ro:37–41 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-ro-normalize	2257		unresolved	RomanianAnalyzer lang/ro:46–48 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ru-createcomponents	2269		unresolved	RussianAnalyzer lang/ru:132–134 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ru-defaults	2265-2268		unresolved	RussianAnalyzer lang/ru:128–131 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-ru-normalize	2270		unresolved	RussianAnalyzer lang/ru:135–137 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-sr-createcomponents	2354		unresolved	SerbianAnalyzer lang/sr:132–137 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-sr-defaults	2350-2353		unresolved	SerbianAnalyzer lang/sr:127–131 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-sr-normalize	2355		unresolved	SerbianAnalyzer lang/sr:138–140 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-sv-createcomponents	2368		unresolved	SwedishAnalyzer lang/sv:89–91 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-sv-defaults	2364-2367		unresolved	SwedishAnalyzer lang/sv:85–88 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-sv-normalize	2369		unresolved	SwedishAnalyzer lang/sv:92–94 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ta-createcomponents	2476		unresolved	TamilAnalyzer lang/ta:21–25 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-ta-defaults	2472-2475		unresolved	TamilAnalyzer lang/ta:16–20 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-ta-normalize	2477		unresolved	TamilAnalyzer lang/ta:26–28 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-te-createcomponents	2482		unresolved	TeluguAnalyzer lang/te:103–110 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-te-defaults	2478-2481		unresolved	TeluguAnalyzer lang/te:98–102 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-te-normalize	2483		unresolved	TeluguAnalyzer lang/te:111–113 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-tr-createcomponents	2560		unresolved	TurkishAnalyzer lang/tr:106–110 Compare createComponents via lang/mod:186–217. Macro has no expanded IDs.
+j-la42-tr-defaults	2556-2559		unresolved	TurkishAnalyzer lang/tr:101–105 Default stop set and exclusion constructors via lang/mod:146–185. Macro has no expanded IDs.
+j-la42-tr-normalize	2561		unresolved	TurkishAnalyzer lang/tr:111–113 Compare normalize via lang/mod:186–217. Macro has no expanded IDs.
 j-leaf-context-access	16157-16159	79937,79948	partial	LeafReaderContext:61-74 reader, no children and display vs reader/mod:876 public reader and ord used in leaf routing.
 j-line-data	9242-9247	56898-56900	partial	Term bytes and state offset construction, access and reset split across line IO and reader scratch.
 j-line-ram	9248,9256		unresolved	Term bytes, state and serializer memory estimates not located.
@@ -1417,6 +1596,54 @@ j-sis-versions	17149-17150	66084,66176,67413,67421	parallel	SegmentInfos:1272 mi
 j-slice-pool-injection	14271	65313-65314	partial	ByteSlicePool:61 injected byte pool vs pending_postings integrated allocation.
 j-slice-reader-bulk	14278,14280-14281	65320,65326-65327	partial	ByteSliceReader:77 onward chained copy/read/skip vs pending_postings:277,343 span and byte/link traversal only.
 j-snapshot-commit-metadata	17465,17467		unresolved	SnapshotDeletionPolicy:200,216 wrapped commit display and directory. No matching directory accessor in deletion_policy:38-110.
+j-snow42-arabic-identity	2787-2788	46865,46867	partial	ArabicStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-armenian-identity	2796-2797	46865,46867	partial	ArmenianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-basque-identity	2806-2807	46865,46867	partial	BasqueStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-catalan-identity	2817-2818	46865,46867	partial	CatalanStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-class-lookup	1860		unresolved	Name-to-byte resolver for class writer.
+j-snow42-class-path	1864		unresolved	Character definition output class name path.
+j-snow42-class-setup	1861-1863	46076	unresolved	Class names, category and invocation flags vs test bytes from ready codes. Production writer unresolved.
+j-snow42-cost-build	1868-1869	46083	unresolved	Matrix allocation and short insertion by IDs vs test-only encoder of populated rows.
+j-snow42-cost-path	1870		unresolved	Cost file base path from implementation class.
+j-snow42-danish-identity	2825-2826	46865,46867	partial	DanishStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-dict-init	1849-1850		unresolved	Configure implementation class and delegate put to dictionary entry writer.
+j-snow42-dict-map	1852	46068	unresolved	Ordered source and word insertion vs test fixture encoding already grouped IDs. Production builder unresolved.
+j-snow42-dict-path	1851,1854		unresolved	Class-derived output paths and abstract directory write.
+j-snow42-dutch-identity	2837-2838	46865,46867	partial	DutchStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-english-identity	2855-2856	46865,46867	partial	EnglishStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-entries	1876-1877,1881		unresolved	Entry byte buffer, POS list, abstract insertion and current write offset.
+j-snow42-entries-pos	1878-1879		unresolved	POS serialization hook and codec-framed file.
+j-snow42-entries-terms	1880	46069	unresolved	Dictionary file framing has test fixture context only. Production writer unresolved.
+j-snow42-estonian-identity	2871-2872	46865,46867	partial	EstonianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-factory-default	2347	44706	partial	SPI no-argument rejection vs explicit from_args constructor only.
+j-snow42-finnish-identity	2885-2886	46865,46867	partial	FinnishStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-french-identity	2900-2901	46865,46867	partial	FrenchStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-german-identity	2909-2910	46865,46867	partial	GermanStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-greek-identity	2946-2947	46865,46867	partial	GreekStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-hindi-identity	2950-2951	46865,46867	partial	HindiStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-hungarian-identity	2967-2968	46865,46867	partial	HungarianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-indonesian-identity	2980-2981	46865,46867	partial	IndonesianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-irish-identity	2991-2992	46865,46867	partial	IrishStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-italian-identity	3005-3006	46865,46867	partial	ItalianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-lithuanian-identity	3013-3014	46865,46867	partial	LithuanianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-nb-debug	1984		unresolved	Verbose per-node lattice cost printout.
+j-snow42-nepali-identity	3020-3021	46865,46867	partial	NepaliStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-norwegian-identity	3027-3028	46865,46867	partial	NorwegianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-porter-identity	3041-3042	46865,46867	partial	PorterStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-portuguese-identity	3054-3055	46865,46867	partial	PortugueseStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-program-copy	2747-2748	46865,46881	partial	Environment context only. Java copies current array reference. program:34-52 derives Clone on owned Vec and state.
+j-snow42-program-init	2741	46865	partial	Empty string initialization vs derived empty SnowballEnv at construction.
+j-snow42-program-out	2763	46882,46884	partial	Builder receives through limit vs current_units through length and UTF16 conversion.
+j-snow42-romanian-identity	3069-3070	46865,46867	partial	RomanianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-russian-identity	3082-3083	46865,46867	partial	RussianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-serbian-identity	3092-3093	46865,46867	partial	SerbianStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-spanish-identity	3105-3106	46865,46867	partial	SpanishStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-swedish-identity	3112-3113	46865,46867	partial	SwedishStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-tamil-identity	3129-3130	46865,46867	partial	TamilStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-turkish-identity	3172-3173	46865,46867	partial	TurkishStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
+j-snow42-v-nbest	1924	46230	partial	Public output_nbest at viterbi:441 set from cost threshold vs getter.
+j-snow42-v-state	1921-1923	46210,46212,46217	partial	Java cursor, end and pending getters vs public fields in viterbi:432-439 reset and used by forward.
+j-snow42-yiddish-identity	3180-3181	46865,46867	partial	YiddishStemmer type equality and class-name hash vs shared Rust wrapper name only. Identity API open.
 j-sorted-dictionary-impacts	17528	79532,79542,79865	partial	SortedDocValuesTermsEnum rejects impacts directly. reader/mod:481 default reaches unsupported dictionary postings:146.
 j-sorted-numeric-bitset-range	17564,17567	79882,79890-79892	partial	SortedNumericDocValues:26,58 any-match bitset vs scalar count and next access.
 j-sorted-ordinal-bitset	17510,17516	79882,79886	partial	SortedDocValues:35,114 ordinal range bitset vs scalar exact and ordinal access.
@@ -1519,3 +1746,192 @@ j-vector-encoding-width	18134	57248	partial	VectorEncoding stores byte width on 
 j-visitor-base-constructor	17862		unresolved	StoredFieldVisitor abstract constructor has no separate trait initialization.
 j-vsf-byte	18136,18138,18140,18142,18144	57256-57259,57262,57264	parallel	VectorSimilarityFunction:41,60,78,95,120 byte comparisons vs vectors:453–462 byte kernels and score scaling. SIMD and overflow behavior untested.
 j-vsf-float	18135,18137,18139,18141,18143	57252-57255,57259-57261,57263	parallel	VectorSimilarityFunction:36,55,73,90,109 float comparison vs vectors:427–438 normalized distance, dot, cosine and scaled maximum inner product. Numerical parity untested.
+j-z042-bytes	9930,9935-9938	43946-43948,43960,43969-43972	partial	Optional binary slot and reflection. Standalone hashing open.
+j-z042-char	9748,9751,9753-9754,9759-9761	44248-44250,46934-46935	partial	Simple folding and code point conversion. Shared buffer API open.
+j-z042-char-spi	9737-9738,9744	44786-44787,44792-44794	partial	Registry and typed construction vs loader holder and no-arg hook.
+j-z042-classic-buffer	249-250,252-256	47592-47595,47600-47603	partial	Growing scanner, refill, close and reset.
+j-z042-classic-match	247-248,259-261	44149,47596-47598	partial	Position and matched text vs classic output.
+j-z042-classic-state	257-258,262-263	47599,47604	partial	Lexical state dispatch, scan errors and pushback contract open.
+j-z042-classic-tables	235-246,251	44143,47588-47590	partial	Packed JFlex constants vs shared compressed scanner tables and cmap.
+j-z042-concat	1569-1573	43946-43948,43952,43969-43972	partial	Bytes attribute clear and copy. UTF16 and reflection parity open.
+j-z042-delim	1785-1788	45986-45989	partial	Shared delimiter type predicates.
+j-z042-email	682,692-693	44313,44321,47604	partial	Offset and lexical state via shared scanner and actions.
+j-z042-filter-spi	9816-9817,9823	44786-44787,44792-44794	partial	Registry and typed construction vs token filter loader holder.
+j-z042-html	117-118,132	44067,44072,47601	partial	Initial buffer size and lexer state. Close forwarding open.
+j-z042-iter	2588,2590-2591,2593-2594		unresolved	Clone and JRE workaround hooks.
+j-z042-offset	9998,10002-10006	43948,43952,43960,43973-43975	partial	Offset reset, copy and reflection vs standalone value contract.
+j-z042-open-builder	2622,2624,2626-2628,2634,2646-2649	44339-44342	partial	KStem byte builder context only. Retarget, views, export and flush open.
+j-z042-payload	10028-10029,10033-10035	43946-43948,43987-43988	partial	Payload ownership and clone vs separate implementation.
+j-z042-porter	786-791	44396-44397	partial	Filter context. Direct mutable Porter input and result API open.
+j-z042-pos	10040,10043-10048	43948,43952-43953,43960,43976-43977	partial	Position increment clear and end vs packed state.
+j-z042-shingle	2293-2298	46482,46485	partial	Wrapper configuration and consumption vs getters.
+j-z042-span	10051,10054-10058	43948,43952,43960,43978-43979	partial	Position length packed into source. Equality and hashing open.
+j-z042-std	9917,9920-9924,9926-9927	46944,46946-46949	partial	Standard scanner text, reset and EOF. State changes and pushback open.
+j-z042-stop	9801-9804	44037-44042	partial	Word set construction. Object overloads open.
+j-z042-term	9941-9949	43964-43966	partial	String mutation vs explicit capacity and UTF16 append.
+j-z042-tf	10071,10074-10079	43948,43952-43953,43960,43989-43990	partial	Frequency reset and final value. Identity open.
+j-z042-token-spi	9853-9854,9860	44786-44787,44792-44794	partial	Registry and typed construction vs tokenizer loader holder.
+j-z042-type	10083-10084,10087-10091	43948,43951-43952,43960,43980-43982	partial	Whole-source defaults, clear, copy and reflection. Standalone identity open.
+j-z042-wiki-buffer	2713,2715-2719	47592-47594,47600-47603	partial	Initialization, refill and EOF lifecycle.
+j-z042-wiki-state	2720-2721,2725-2726	47599,47604,47700	partial	Lexical state and pushback in wiki action dispatch.
+j-z042-wiki-tables	2695-2706,2714	47588-47590,47703	partial	Generated tables vs shared decoder.
+j-z042-wiki-text	2710-2711,2722-2724	47596-47598,47704-47706	partial	Text copy and saved tokens.
+j-z142-attr-delegate	9632		unresolved	Wrapped attribute factory delegation.
+j-z142-bengalinormalization	44-45	45346,45524-45527	parallel	lang/bn:240 BengaliNormalizationFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-bengalistem	51-52	45347,45524-45527	parallel	lang/bn:242 BengaliStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-br-log	91		unresolved	Brazilian stemmer region and term diagnostic.
+j-z142-br-new	73	45365	partial	Brazilian stemmer state initialized with enclosing filter.
+j-z142-bulgarianstem	30-31	45345,45524-45527	parallel	lang/bg:116 BulgarianStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-close	9852	47201	partial	Tokenizer discards absent reader via Option vs illegal reader sentinel close.
+j-z142-collation-analyzer	2734-2736		unresolved	JDK collation analyzer with keyword tokenizer and custom factory, ICU route distinct.
+j-z142-collation-attr	2728-2730		unresolved	JDK Collator-backed attribute factory, ICU factory distinct.
+j-z142-collation-dv	2731-2733		unresolved	JDK CollationKey bytes on sorted doc values field, ICU output compatibility unestablished.
+j-z142-collation-term	2737-2738		unresolved	JDK collator clone and per-term key bytes, ICU implementation distinct.
+j-z142-conditional-ctor	1596		unresolved	Conditional factory no-arg SPI rejection.
+j-z142-ctor	9547-9548		unresolved	Base no-arg factory and rejection helper vs typed Rust constructors.
+j-z142-custom-when	530-531	44585-44586	partial	Name and instance paths vs conditional class overloads.
+j-z142-czechstem	552-553	45373,45524-45527	parallel	lang/cz:122 CzechStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-delimiter	1822-1823		unresolved	Word delimiter graph flags and display.
+j-z142-finnishlightstem	888-889	45457,45524-45527	parallel	lang/fi:190 FinnishLightStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-flags	9977	43951,43983-43984	partial	AttributeSource initializes zero flags and exposes accessors.
+j-z142-flags-id	9981-9982		unresolved	Standalone flags equality and hash.
+j-z142-frenchlightstem	906-907	45490,45524-45527	parallel	lang/fr:261 FrenchLightStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-frenchminimalstem	913-914	45491,45524-45527	parallel	lang/fr:263 FrenchMinimalStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-galicianminimalstem	938-939	45496,45524-45527	parallel	lang/gl:75 GalicianMinimalStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-greekstem	619-620	45406,45524-45527	parallel	lang/el:120 GreekStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-hindinormalization	956-957	45497,45524-45527	parallel	lang/hi:182 HindiNormalizationFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-hindistem	963-964	45498,45524-45527	parallel	lang/hi:184 HindiStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-hungarianlightstem	975-976	45505,45524-45527	parallel	lang/hu:155 HungarianLightStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-indonesianstem	1444-1446	45507,45515,45524-45527	parallel	lang/id:215 IndonesianStemFilter alias, keyword bypass via shared UTF16 driver. Derivational default true.
+j-z142-inform	1600	44525,44542	partial	Default inner notification without extra resources vs overridable post-load hook.
+j-z142-italianlightstem	1474-1475	45519,45524-45527	parallel	lang/it:49 ItalianLightStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-keyword	9987	43951,43985-43986	partial	AttributeSource defaults keyword false.
+j-z142-keyword-id	9990-9991		unresolved	Keyword boolean hash constants and class equality.
+j-z142-latvianstem	1492-1493	45522,45524-45527	parallel	lang/lv:153 LatvianStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-loader	2618-2619	44802-44806	partial	Filesystem class operations delegated in Java vs separate registry class and analyzer resolution.
+j-z142-long-pair	1520	45756	partial	minhash:23–30 field equality derived on both slots, ordering consumes them.
+j-z142-minhash-hash	1521		unresolved	LongPair folded hash formula, no Hash derive at minhash:23.
+j-z142-norwegianlightstem	2040-2042	45524-45527,45550-45552	parallel	lang/no:162 NorwegianLightStemFilter alias, keyword bypass via shared UTF16 driver. Bokmaal default and explicit flags.
+j-z142-norwegianminimalstem	2048-2050	45524-45527,45553-45555	parallel	lang/no:164 NorwegianMinimalStemFilter alias, keyword bypass via shared UTF16 driver. Bokmaal default and explicit flags.
+j-z142-persiannormalization	867-868	45447,45524-45527	parallel	lang/fa:112 PersianNormalizationFilter alias, normalize even keywords via shared UTF16 driver.
+j-z142-portugueselightstem	2198-2199	45524-45527,45570	parallel	lang/pt:360 PortugueseLightStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-portugueseminimalstem	2206-2207	45524-45527,45567	parallel	lang/pt:362 PortugueseMinimalStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-portuguesestem	2212-2213	45524-45527,45566	partial	lang/pt:364 PortugueseStemFilter alias, keyword bypass via shared UTF16 driver. Java resize vs Rust Vec growth open.
+j-z142-reader-hook	9850		unresolved	Tokenizer setReader test hook.
+j-z142-romaniannormalization	2258-2259	45524-45527,45571	parallel	lang/ro:35 RomanianNormalizationFilter alias, normalize even keywords via shared UTF16 driver.
+j-z142-russianlightstem	2271-2272	45524-45527,45575	parallel	lang/ru:126 RussianLightStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-sentence	10061	43951,43991-43992	partial	AttributeSource initializes sentence index zero and exposes accessors.
+j-z142-sentence-id	10063-10064		unresolved	Standalone sentence equality and index hash.
+j-z142-soranistem	205-206	45368,45524-45527	parallel	lang/ckb:125 SoraniStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-spanishlightstem	818-819	45438,45524-45527	parallel	lang/es:301 SpanishLightStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-spanishminimalstem	824-825	45439,45524-45527	parallel	lang/es:303 SpanishMinimalStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-spanishpluralstem	830-831	45441,45524-45527	parallel	lang/es:298 SpanishPluralStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-spi	9578-9579	44781-44783,44786-44787	partial	spi:132 lazy static typed registry vs classloader discovery.
+j-z142-swedishlightstem	2370-2371	45524-45527,45580	parallel	lang/sv:81 SwedishLightStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-swedishminimalstem	2376-2377	45524-45527,45581	parallel	lang/sv:83 SwedishMinimalStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-telugunormalization	2484-2485	45524-45527,45582	parallel	lang/te:94 TeluguNormalizationFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-telugustem	2491-2492	45524-45527,45583	parallel	lang/te:96 TeluguStemFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-thainormalization	2516-2517	45524-45527,45646	parallel	lang/th:450 ThaiNormalizationFilter alias, keyword bypass via shared UTF16 driver.
+j-z142-word-default	700		unresolved	No-arg SPI rejection.
+j-z142-words	705-706	44663	partial	Word files and format held in factory, independent getter API open.
+j-z142-wrapper	9620	43828,43830	partial	Reuse strategy on analyzer definition vs wrapper subclass.
+j-z242-classic-limit	215	44158-44160	partial	Maximum stored and configured on ClassicAnalyzer. Public analyzer getter unresolved.
+j-z242-delimiter-text	1832		unresolved	DONE or span, type and range diagnostics unresolved.
+j-z242-email-limit	655	44328-44330	partial	Email analyzer maximum configured and applied. Tokenizer getter 44317 is separate.
+j-z242-field-text	1701		unresolved	Per-field and fallback analyzer display open.
+j-z242-galician	944-945	45495,45524-45526	partial	gl:73 StemFilter alias checks keyword and edits UTF-16 vector. Expansion capacity open.
+j-z242-german-set	596	45390-45391	partial	Non-null post-construction replacement vs embedded default German stemmer. Runtime setter unresolved.
+j-z242-graph-text	9793		unresolved	Buffered attribute source diagnostic rendering open.
+j-z242-indic	1458-1459	45518,45524-45526	partial	in_:171 NormalizeFilter alias invokes Indic composition through shared driver.
+j-z242-limit-text	1675		unresolved	Delegate and limit options text unresolved.
+j-z242-mapping-reset	145	44090,44101	partial	Java rewinds input, buffer, replacement and offset. Rust constructs fresh state and offers buffer reset. Full reader rewind open.
+j-z242-private-automatontotokenstream	9633		unresolved	Private utility constructor prevents instances. No direct module-level constructor mapped.
+j-z242-private-csvutil	2570		unresolved	Private utility constructor prevents instances. No direct module-level constructor mapped.
+j-z242-private-stemmerutil	2670		unresolved	Private utility constructor prevents instances. No direct module-level constructor mapped.
+j-z242-private-unicodeprops	2676		unresolved	Private utility constructor prevents instances. No direct module-level constructor mapped.
+j-z242-private-wordlistloader	9864		unresolved	Private utility constructor prevents instances. No direct module-level constructor mapped.
+j-z242-sorani	198-199	45367,45524-45526	partial	ckb:123 NormalizeFilter alias uses shared UTF-16 driver without keyword gate.
+j-z242-spi-asciifoldingfilterfactory	1537		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-cjkbigramfilterfactory	175		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-cjkwidthcharfilterfactory	182		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-commongramsfilterfactory	272		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-commongramsqueryfilterfactory	281		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-concatenategraphfilterfactory	1575		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-daterecognizerfilterfactory	1606		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-delimitedpayloadtokenfilterfactory	2160		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-elisionfilterfactory	2610		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-fingerprintfilterfactory	1629		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-keepwordfilterfactory	1649		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-keywordmarkerfilterfactory	1656		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-keywordtokenizerfactory	438		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-limittokenoffsetfilterfactory	1687		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-mappingcharfilterfactory	149		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-patternreplacecharfilterfactory	2103		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-patterntypingfilterfactory	2124		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-persiancharfilterfactory	864		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-protectedtermfilterfactory	1705		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-serbiannormalizationfilterfactory	2359		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-simplepatternsplittokenizerfactory	2140		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-simplepatterntokenizerfactory	2154		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-stemmeroverridefilterfactory	1744		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-stopfilterfactory	462		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-synonymfilterfactory	2403		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-synonymgraphfilterfactory	2422		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-truncatetokenfilterfactory	1761		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-typetokenfilterfactory	470		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-uax29urlemailtokenizerfactory	668		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-word2vecsynonymfilterfactory	2464		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-worddelimiterfilterfactory	1796		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-spi-worddelimitergraphfilterfactory	1825		unresolved	Java SPI-only no-argument constructor throws. Rust typed registry expects an argument map.
+j-z242-thai-default	2513	44503	partial	Java delegates to empty map. Rust Thai char factory accepts explicit options.
+j-z242-turkish	2562	45524-45525	partial	tr:99 TurkishLowerCaseFilter is a NormalizeFilter alias with default transform.
+j-z342-apostrophefilter	2551	45524-45525,45667	partial	ApostropheFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-arabicnormalizationfilter	7	45338,45524-45525	partial	ArabicNormalizationFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-arabicstemfilter	14	45341,45524-45525	partial	ArabicStemFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-capitalizationfilterfactory	1545	44612	partial	CapitalizationFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-classictokenizerfactory	233	44817	partial	ClassicTokenizerFactory SPI no-arg throw vs explicit from_args only.
+j-z342-codepointcountfilterfactory	1550	44614	partial	CodepointCountFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-delimitedboosttokenfilterfactory	60	44603	partial	DelimitedBoostTokenFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-delimitedtermfrequencytokenfilterfactory	1614	44625	partial	DelimitedTermFrequencyTokenFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-dropifflaggedfilterfactory	1619	44627	partial	DropIfFlaggedFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-edgengramfilterfactory	1992	44641	partial	EdgeNGramFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-edgengramtokenizerfactory	2002	44828	partial	EdgeNGramTokenizerFactory SPI no-arg throw vs explicit from_args only.
+j-z342-fixedshinglefilterfactory	2285	44649	partial	FixedShingleFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-germanlightstemfilter	573	45378,45524-45525	partial	GermanLightStemFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-germanminimalstemfilter	582	45379,45524-45525	partial	GermanMinimalStemFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-greeklowercasefilter	612	45402,45524-45525	partial	GreekLowerCaseFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-htmlstripcharfilterfactory	142	44488	partial	HTMLStripCharFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-indonesianstemfilterfactory	1448	44593	partial	IndonesianStemFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-irishlowercasefilter	925	45493,45524-45525	partial	IrishLowerCaseFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-kstemdata1	725	44337-44338	partial	KStemData1 private constructor. Static table aggregated into generated HEAD_WORDS (10.5 source) for lazy dictionary lookups. Data parity open.
+j-z342-kstemdata2	726	44337-44338	partial	KStemData2 private constructor. Static table aggregated into generated HEAD_WORDS (10.5 source) for lazy dictionary lookups. Data parity open.
+j-z342-kstemdata3	727	44337-44338	partial	KStemData3 private constructor. Static table aggregated into generated HEAD_WORDS (10.5 source) for lazy dictionary lookups. Data parity open.
+j-z342-kstemdata4	728	44337-44338	partial	KStemData4 private constructor. Static table aggregated into generated HEAD_WORDS (10.5 source) for lazy dictionary lookups. Data parity open.
+j-z342-kstemdata5	729	44337-44338	partial	KStemData5 private constructor. Static table aggregated into generated HEAD_WORDS (10.5 source) for lazy dictionary lookups. Data parity open.
+j-z342-kstemdata6	730	44337-44338	partial	KStemData6 private constructor. Static table aggregated into generated HEAD_WORDS (10.5 source) for lazy dictionary lookups. Data parity open.
+j-z342-kstemdata7	731	44337-44338	partial	KStemData7 private constructor. Static table aggregated into generated HEAD_WORDS (10.5 source) for lazy dictionary lookups. Data parity open.
+j-z342-kstemdata8	732	44337-44338	partial	KStemData8 private constructor. Static table aggregated into generated HEAD_WORDS (10.5 source) for lazy dictionary lookups. Data parity open.
+j-z342-lengthfilterfactory	1669	44616	partial	LengthFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-lettertokenizerfactory	445	44824	partial	LetterTokenizerFactory SPI no-arg throw vs explicit from_args only.
+j-z342-limittokencountfilterfactory	1681	44633	partial	LimitTokenCountFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-limittokenpositionfilterfactory	1694	44633	partial	LimitTokenPositionFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-lowercasefilter	447	45692	partial	LowerCaseFilter common facade delegates to core vs single lib.rs constructor.
+j-z342-minhashfilterfactory	1526	44607	partial	MinHashFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-ngramfilterfactory	2005	44641	partial	NGramFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-ngramtokenizerfactory	2025	44830	partial	NGramTokenizerFactory SPI no-arg throw vs explicit from_args only.
+j-z342-norwegianlightstemfilterfactory	2044	44596	partial	NorwegianLightStemFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-norwegianminimalstemfilterfactory	2052	44598	partial	NorwegianMinimalStemFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-numericpayloadtokenfilterfactory	2171	44647	partial	NumericPayloadTokenFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-pathhierarchytokenizerfactory	2074	44832	partial	PathHierarchyTokenizerFactory SPI no-arg throw vs explicit from_args only.
+j-z342-patterncapturegroupfilterfactory	2090	44643	partial	PatternCaptureGroupFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-patternreplacefilterfactory	2109	44645	partial	PatternReplaceFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-patterntokenizerfactory	2119	44834	partial	PatternTokenizerFactory SPI no-arg throw vs explicit from_args only.
+j-z342-persianstemfilter	874	45448,45524-45525	partial	PersianStemFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-serbiannormalizationfilter	2356	45524-45525,45577	partial	SerbianNormalizationFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-serbiannormalizationregularfilter	2362	45524-45525,45578	partial	SerbianNormalizationRegularFilter input constructor via shared CharStemFilter alias and default transform.
+j-z342-shinglefilterfactory	2325	44651	partial	ShingleFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-standardtokenizerfactory	9897	44815	partial	StandardTokenizerFactory SPI no-arg throw vs explicit from_args only.
+j-z342-stopfilter	460	45698	partial	StopFilter common facade delegates to core vs single lib.rs constructor.
+j-z342-typeassynonymfilterfactory	1769	44637	partial	TypeAsSynonymFilterFactory SPI no-arg throw vs explicit from_args only.
+j-z342-whitespacetokenizerfactory	495	44826	partial	WhitespaceTokenizerFactory SPI no-arg throw vs explicit from_args only.
+j-z342-wikipediatokenizerfactory	2693	44843	partial	WikipediaTokenizerFactory SPI no-arg throw vs explicit from_args only.

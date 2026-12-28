@@ -2,13 +2,13 @@ subsystem	scope	split	slice	group	span	unrouted	scanned_split	scanned_slice	scan
 aggregations	extension	0	0	0	0	466	0	0	0	0	0
 aggregations	harness	0	0	0	0	125	0	0	0	0	0
 analysis	harness	0	2	0	8	377	0	0	0	8	0
-analysis	port	2939	29	0	63	4339	74	6	0	41	23
+analysis	port	6220	11	0	0	1139	138	6	0	0	0
 analysis-icu	harness	0	0	0	0	20	0	0	0	0	0
 analysis-icu	port	0	1	0	0	1208	0	0	0	0	0
-analysis-kuromoji	port	0	0	0	0	627	0	0	0	0	0
+analysis-kuromoji	port	10	0	0	0	617	0	0	0	0	0
 analysis-morfologik	harness	0	0	0	0	11	0	0	0	0	0
 analysis-morfologik	port	0	0	0	0	153	0	0	0	0	0
-analysis-nori	port	0	0	0	0	406	0	0	0	0	0
+analysis-nori	port	12	0	0	0	394	0	0	0	0	0
 analysis-opennlp	port	0	0	0	0	385	0	0	0	0	0
 analysis-phonetic	port	0	0	0	0	280	0	0	0	0	0
 analysis-smartcn	harness	0	0	0	0	5	0	0	0	0	0
@@ -39,7 +39,7 @@ expressions	port	0	0	0	0	408	0	0	0	0	0
 facet	harness	0	0	0	31	445	0	0	0	31	0
 facet	port	15	5	0	56	1916	0	0	0	29	0
 fst	harness	0	0	0	134	0	0	0	0	134	0
-fst	port	3	22	0	564	156	0	18	0	359	0
+fst	port	36	21	0	534	154	0	18	0	359	0
 geo	harness	0	0	0	25	0	0	0	0	25	0
 geo	port	0	857	0	51	0	0	857	0	51	0
 grouping	harness	0	0	0	0	27	0	0	0	0	0
@@ -68,7 +68,7 @@ queries	harness	0	0	0	151	20	0	0	0	151	20
 queries	port	31	23	13	3487	18	31	23	13	3487	18
 queries	unresolved	0	0	0	267	0	0	0	0	267	0
 queryparser	harness	0	0	0	96	111	0	0	0	96	16
-queryparser	port	0	25	0	57	2156	0	0	0	27	12
+queryparser	port	7	25	0	57	2149	0	0	0	27	12
 replicator	harness	0	0	0	0	41	0	0	0	0	0
 replicator	port	0	0	0	0	293	0	0	0	0	0
 sandbox	harness	0	0	0	26	18	0	0	0	26	0
@@ -95,7 +95,7 @@ test-framework	harness	60	34	0	125	8107	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
-util	port	256	148	0	784	1881	0	80	0	511	152
+util	port	266	148	0	784	1871	0	80	0	511	152
 vector-search	extension	0	0	0	2	1035	0	0	0	2	0
 vector-search	harness	0	0	0	283	181	0	0	0	283	4
 vector-search	port	88	743	0	609	136	79	721	0	387	12

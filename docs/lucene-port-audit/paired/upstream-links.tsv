@@ -576,6 +576,29 @@ j-41thai-spi	J677fa0822c	2548
 j-90points-factory	Jb0ab324b6d	11680-11683		Rd09d7b79a8
 j-90points-version	Jb0ab324b6d	11684		Rd09d7b79a8
 j-automaton-visited	Je9fab3c16d	14146-14147		R27a85a7490,Rc1acb6f6e3
+j-base42-analyzer-att	Jbcec7cf6d0	9596		
+j-base42-att-factory	J6d1a76a66f	23146,23148		Rb741952030
+j-base42-att-iter	J6d1a76a66f	23149-23155		Rb741952030
+j-base42-att-object	J6d1a76a66f	23167,23174		Rb741952030
+j-base42-att-state	J6d1a76a66f	23158,23161,23164		Rb741952030
+j-base42-final	J0adafe3b69	9830		
+j-base42-map-copy	Jc12ac804a2	9699-9701		Rc189b72570
+j-base42-map-create	Jc12ac804a2	9647-9650		Rc189b72570
+j-base42-map-empty	Jc12ac804a2	9710-9716		Rc189b72570
+j-base42-map-entry	Jc12ac804a2	9688-9698		
+j-base42-map-frozen	Jc12ac804a2	9702-9709		
+j-base42-map-hash	Jc12ac804a2	9664-9667		Rc189b72570
+j-base42-map-iter	Jc12ac804a2	9679-9687		Rc189b72570
+j-base42-map-lookup	Jc12ac804a2	9651-9658		Rc189b72570
+j-base42-map-size	Jc12ac804a2	9668-9670		Rc189b72570
+j-base42-map-update	Jc12ac804a2	9659-9663		Rc189b72570
+j-base42-map-views	Jc12ac804a2	9671-9678		
+j-base42-packed	Jb6d81b19fd	10021-10023		Rb741952030
+j-base42-set-frozen	J8d93cc97e1	9729,9732		
+j-base42-term-append	J47ffcbc16c	9961-9967		Rb741952030
+j-base42-term-init	J47ffcbc16c	9950,9953-9956		Rb741952030
+j-base42-term-sub	J47ffcbc16c	9959-9960		Rb741952030
+j-base42-term-value	J47ffcbc16c	9968-9971		Rb741952030
 j-bdw35-buffer	J1827898cbf	14195,14199		R52ae5a5344
 j-bdw35-memory	J1827898cbf	14197		
 j-bdw35-reader	J1827898cbf	14202-14210		
@@ -943,6 +966,62 @@ j-fvv-score	Jfca011b2d6	15385-15386		Rbca631e05e
 j-fvv-type	Jfca011b2d6	15384,15387		Rbca631e05e,Rdb79d20f64
 j-header-data	Jd1447ee466	9230,9232-9238		R0e886fcb1d
 j-header-ram	Jd1447ee466	9239		
+j-hun42-affix-equals	Jba9461c893	1011		R1a7ae21664
+j-hun42-affix-hash	Jba9461c893	1012		
+j-hun42-affix-text	Jc4f2095c55	1372		Ra6a05a20fc
+j-hun42-affixed-hash	Jba9461c893	1007		
+j-hun42-affixed-value	Jba9461c893	1001-1006		R6328f9659c,Ra6a05a20fc
+j-hun42-byte-access	Je58414aabc	314-318		R2552b96b92
+j-hun42-byte-alloc	Je58414aabc	310-313		R2552b96b92
+j-hun42-byte-grow	Je58414aabc	319-320		
+j-hun42-cache-api	Jc8950471cd	1320,1330		
+j-hun42-char-access	Jb258464ad0	327-331		
+j-hun42-char-alloc	Jb258464ad0	321-326		
+j-hun42-char-grow	Jb258464ad0	332-333		
+j-hun42-char-sort	J02ce7358a4	1128		R03b26ae374
+j-hun42-constraint-debug	Jc42bca6972	1015		
+j-hun42-dict-ctor	J33ac6103ba	295		
+j-hun42-edit-lists	Jd7bd24ec1b	1138-1140		Rb39d51f360
+j-hun42-entries-list	J78cb1789ba	1031-1032		R03b26ae374
+j-hun42-entry-case	J2c80ee7ecf	1152,1154		Rd2a7837a23
+j-hun42-entry-create	J815714b4fe	1042-1044		Ra6a05a20fc,Rb39d51f360
+j-hun42-entry-fields	J815714b4fe	1034,1036,1038-1040		R03b26ae374
+j-hun42-entry-hash	J815714b4fe	1037		
+j-hun42-entry-view	J2c80ee7ecf	1151		R7fda69c2c6
+j-hun42-flag-set	Je9c5a67f9c	1149		R7fda69c2c6
+j-hun42-flags-text	Jc4f2095c55	1405		Rb39d51f360
+j-hun42-hun-ctor	J6cd9ffad34	1224		
+j-hun42-hyp-ctor	J1ed8687adb	307		
+j-hun42-hyp-stats	Jd6090aeb90	353		
+j-hun42-hyphen-debug	Jb42fd0d913	336		
+j-hun42-part-debug	Jfa12f28210	1204		
+j-hun42-prefix	J02ce7358a4	1051-1052		R03b26ae374,R43448e0784
+j-hun42-raw	Jdf92aa40f4	1349		Rd2a7837a23
+j-hun42-raw-display	Jdf92aa40f4	1355		
+j-hun42-rep-debug	Ja82b53223a	1267		
+j-hun42-root-debug	Jf60c071978	1268		
+j-hun42-rule-debug	Jf3faadcc68	1026		
+j-hun42-sort-close	J6547db81c7	1289		
+j-hun42-sort-disk	J6547db81c7	1275-1282		
+j-hun42-sort-interface	J6547db81c7	1270-1274		R03b26ae374
+j-hun42-sort-memory	J6547db81c7	1283-1288		R03b26ae374
+j-hun42-storage-title	J9649d345da	1428		Rd2a7837a23,Rf2037ec7c4
+j-hun42-storage-view	J9649d345da	1423-1427,1430		R7fda69c2c6,Rd2a7837a23
+j-hun42-stream-close	J02ce7358a4	1048		R03b26ae374
+j-hun42-suggest-build	Je905e6d064	1336-1340		
+j-hun42-suggest-filter	Je905e6d064	1341-1343		R7fda69c2c6,Rd2a7837a23
+j-hun42-suggest-views	Je905e6d064	1344-1347		R7fda69c2c6,Rd2a7837a23
+j-hun42-suggestible	J9649d345da	1409		R7fda69c2c6
+j-hun42-tempdir	J02ce7358a4	1133		
+j-hun42-tolerate	J02ce7358a4	1096-1098		R03b26ae374
+j-hun42-tree-balance	J5de92c1e15	388-391		R2552b96b92
+j-hun42-tree-capacity	J5de92c1e15	385-387		
+j-hun42-tree-chars	J5de92c1e15	377-381		
+j-hun42-tree-init	J5de92c1e15	372-373		R2552b96b92
+j-hun42-tree-iterator	J5de92c1e15	392-402		
+j-hun42-tree-lookup	J5de92c1e15	382-384		R2552b96b92
+j-hun42-tree-stats	J5de92c1e15	403		
+j-hun42-weighted-debug	Je224ab62c2	1180		
 j-ifd-diagnostics	J9e38d3680f	15565,15568,15576		
 j-ifd-directory	J9e38d3680f	15580		
 j-ifd-release	J9e38d3680f	15564		Rac763d1f3c
@@ -996,6 +1075,106 @@ j-iw-validate-directory	Jf039e117d5	15907
 j-iw-wait	Jf039e117d5	15865		R07c442b4e2,R29dceceeee
 j-iw-write-some	Jf039e117d5	15714		R52ae5a5344,Rb2c3b75336
 j-keep-last-init	J8dd42ef163	16089		Rb1f8473903
+j-la42-ar-createcomponents	Jd71ba1969d	5		
+j-la42-ar-defaults	Jd71ba1969d	1-4		
+j-la42-ar-normalize	Jd71ba1969d	6		
+j-la42-bg-createcomponents	Jbddce20d50	28		
+j-la42-bg-defaults	Jbddce20d50	24-27		
+j-la42-bg-normalize	Jbddce20d50	29		
+j-la42-bn-createcomponents	J952c5a84a8	42		
+j-la42-bn-defaults	J952c5a84a8	38-41		
+j-la42-bn-normalize	J952c5a84a8	43		
+j-la42-br-createcomponents	J3175240931	66		
+j-la42-br-defaults	J3175240931	62-65		
+j-la42-br-normalize	J3175240931	67		
+j-la42-ca-createcomponents	J4149f0e676	96		
+j-la42-ca-defaults	J4149f0e676	92-95		
+j-la42-ca-normalize	J4149f0e676	97		
+j-la42-ckb-createcomponents	Jc18e5a1167	196		
+j-la42-ckb-defaults	Jc18e5a1167	192-195		
+j-la42-ckb-normalize	Jc18e5a1167	197		
+j-la42-cz-createcomponents	J46b9016d0c	550		
+j-la42-cz-defaults	J46b9016d0c	546-549		
+j-la42-cz-normalize	J46b9016d0c	551		
+j-la42-da-createcomponents	Jb5ec8e3a52	565		
+j-la42-da-defaults	Jb5ec8e3a52	561-564		
+j-la42-da-normalize	Jb5ec8e3a52	566		
+j-la42-es-createcomponents	Je53ac9a7ba	816		
+j-la42-es-defaults	Je53ac9a7ba	812-815		
+j-la42-es-normalize	Je53ac9a7ba	817		
+j-la42-et-createcomponents	J125cb705f6	844		
+j-la42-et-defaults	J125cb705f6	840-843		
+j-la42-et-normalize	J125cb705f6	845		
+j-la42-eu-createcomponents	J3bd2767e0c	850		
+j-la42-eu-defaults	J3bd2767e0c	846-849		
+j-la42-eu-normalize	J3bd2767e0c	851		
+j-la42-fa-createcomponents	J167547076a	856		
+j-la42-fa-defaults	J167547076a	852-855		
+j-la42-fa-initreader	J167547076a	858		
+j-la42-fa-normalize	J167547076a	857		
+j-la42-fi-createcomponents	J200e770656	886		
+j-la42-fi-defaults	J200e770656	882-885		
+j-la42-fi-normalize	J200e770656	887		
+j-la42-fr-createcomponents	J9e6f62ec7d	904		
+j-la42-fr-defaults	J9e6f62ec7d	901-903		
+j-la42-fr-normalize	J9e6f62ec7d	905		
+j-la42-ga-createcomponents	Je675290d97	923		
+j-la42-ga-defaults	Je675290d97	919-922		
+j-la42-ga-normalize	Je675290d97	924		
+j-la42-gl-createcomponents	J969cfdf649	936		
+j-la42-gl-defaults	J969cfdf649	932-935		
+j-la42-gl-normalize	J969cfdf649	937		
+j-la42-hi-createcomponents	J7422d388c5	954		
+j-la42-hi-defaults	J7422d388c5	950-953		
+j-la42-hi-normalize	J7422d388c5	955		
+j-la42-hu-createcomponents	J5c0f6b7261	973		
+j-la42-hu-defaults	J5c0f6b7261	969-972		
+j-la42-hu-normalize	J5c0f6b7261	974		
+j-la42-hy-createcomponents	Jac8713ed0f	1436		
+j-la42-hy-defaults	Jac8713ed0f	1432-1435		
+j-la42-hy-normalize	Jac8713ed0f	1437		
+j-la42-id-createcomponents	J190b5c8483	1442		
+j-la42-id-defaults	J190b5c8483	1438-1441		
+j-la42-id-normalize	J190b5c8483	1443		
+j-la42-it-createcomponents	Jf1997be0f9	1472		
+j-la42-it-defaults	Jf1997be0f9	1468-1471		
+j-la42-it-normalize	Jf1997be0f9	1473		
+j-la42-lt-createcomponents	Jec0d9abd88	1484		
+j-la42-lt-defaults	Jec0d9abd88	1480-1483		
+j-la42-lt-normalize	Jec0d9abd88	1485		
+j-la42-lv-createcomponents	J859d7ae607	1490		
+j-la42-lv-defaults	J859d7ae607	1486-1489		
+j-la42-lv-normalize	J859d7ae607	1491		
+j-la42-ne-createcomponents	J621ed527fc	1989		
+j-la42-ne-defaults	J621ed527fc	1985-1988		
+j-la42-ne-normalize	J621ed527fc	1990		
+j-la42-no-createcomponents	J138cb97eec	2038		
+j-la42-no-defaults	J138cb97eec	2034-2037		
+j-la42-no-normalize	J138cb97eec	2039		
+j-la42-pt-createcomponents	Jf4038c16ee	2196		
+j-la42-pt-defaults	Jf4038c16ee	2192-2195		
+j-la42-pt-normalize	Jf4038c16ee	2197		
+j-la42-ro-createcomponents	J1369e90ad9	2256		
+j-la42-ro-defaults	J1369e90ad9	2252-2255		
+j-la42-ro-normalize	J1369e90ad9	2257		
+j-la42-ru-createcomponents	J5b6eef0e09	2269		
+j-la42-ru-defaults	J5b6eef0e09	2265-2268		
+j-la42-ru-normalize	J5b6eef0e09	2270		
+j-la42-sr-createcomponents	J10a275a838	2354		
+j-la42-sr-defaults	J10a275a838	2350-2353		
+j-la42-sr-normalize	J10a275a838	2355		
+j-la42-sv-createcomponents	Je658847947	2368		
+j-la42-sv-defaults	Je658847947	2364-2367		
+j-la42-sv-normalize	Je658847947	2369		
+j-la42-ta-createcomponents	Jde57fb2e03	2476		
+j-la42-ta-defaults	Jde57fb2e03	2472-2475		
+j-la42-ta-normalize	Jde57fb2e03	2477		
+j-la42-te-createcomponents	J2d6ae9cee2	2482		
+j-la42-te-defaults	J2d6ae9cee2	2478-2481		
+j-la42-te-normalize	J2d6ae9cee2	2483		
+j-la42-tr-createcomponents	Jf5de0378fc	2560		
+j-la42-tr-defaults	Jf5de0378fc	2556-2559		
+j-la42-tr-normalize	Jf5de0378fc	2561		
 j-leaf-context-access	J1c3bd6f698	16157-16159		Rdb79d20f64
 j-line-data	Jec86c4fc90	9242-9247		Rbb23feefd7
 j-line-ram	Jec86c4fc90	9248,9256		
@@ -1417,6 +1596,54 @@ j-sis-versions	Je77045ed8c	17149-17150		R14b6d313ca,R52ae5a5344
 j-slice-pool-injection	Jdae45558d0	14271		R81e493b05c
 j-slice-reader-bulk	J40b2807d11	14278,14280-14281		R81e493b05c
 j-snapshot-commit-metadata	J03a43888ff	17465,17467		
+j-snow42-arabic-identity	J2d4f1d45b9	2787-2788		R4ddbdae91f
+j-snow42-armenian-identity	J432a5d1fec	2796-2797		R4ddbdae91f
+j-snow42-basque-identity	J9e11ed3cd5	2806-2807		R4ddbdae91f
+j-snow42-catalan-identity	J057787375c	2817-2818		R4ddbdae91f
+j-snow42-class-lookup	J318283185b	1860		
+j-snow42-class-path	Jdda8852b67	1864		
+j-snow42-class-setup	Jdda8852b67	1861-1863		R57d5020142
+j-snow42-cost-build	Ja4d57e47e3	1868-1869		R009acf82da
+j-snow42-cost-path	Ja4d57e47e3	1870		
+j-snow42-danish-identity	Ja638cbe813	2825-2826		R4ddbdae91f
+j-snow42-dict-init	J900f119d5f	1849-1850		
+j-snow42-dict-map	J900f119d5f	1852		R03c53859a8
+j-snow42-dict-path	J900f119d5f	1851,1854		
+j-snow42-dutch-identity	J9a9cdd5533	2837-2838		R4ddbdae91f
+j-snow42-english-identity	J273d077035	2855-2856		R4ddbdae91f
+j-snow42-entries	Jc9f556191f	1876-1877,1881		
+j-snow42-entries-pos	Jc9f556191f	1878-1879		
+j-snow42-entries-terms	Jc9f556191f	1880		R03c53859a8
+j-snow42-estonian-identity	J358d78182f	2871-2872		R4ddbdae91f
+j-snow42-factory-default	J98a3049086	2347		R649a342617
+j-snow42-finnish-identity	J480141c1e6	2885-2886		R4ddbdae91f
+j-snow42-french-identity	J2f947db508	2900-2901		R4ddbdae91f
+j-snow42-german-identity	Jef7ab9fd33	2909-2910		R4ddbdae91f
+j-snow42-greek-identity	Jdd8a51c3b8	2946-2947		R4ddbdae91f
+j-snow42-hindi-identity	J1cdb233b82	2950-2951		R4ddbdae91f
+j-snow42-hungarian-identity	Jd4a870a401	2967-2968		R4ddbdae91f
+j-snow42-indonesian-identity	Jef3c1fe994	2980-2981		R4ddbdae91f
+j-snow42-irish-identity	J3d09ed5662	2991-2992		R4ddbdae91f
+j-snow42-italian-identity	J82232b7108	3005-3006		R4ddbdae91f
+j-snow42-lithuanian-identity	Jbeb5733156	3013-3014		R4ddbdae91f
+j-snow42-nb-debug	Jd673997b65	1984		
+j-snow42-nepali-identity	J01c9bbe1e3	3020-3021		R4ddbdae91f
+j-snow42-norwegian-identity	Je20802e816	3027-3028		R4ddbdae91f
+j-snow42-porter-identity	Jcac86eea65	3041-3042		R4ddbdae91f
+j-snow42-portuguese-identity	J0a93d0510e	3054-3055		R4ddbdae91f
+j-snow42-program-copy	J7f7e7ddaae	2747-2748		R4ddbdae91f,R5cd3f58798
+j-snow42-program-init	J7f7e7ddaae	2741		R4ddbdae91f
+j-snow42-program-out	J7f7e7ddaae	2763		R5cd3f58798
+j-snow42-romanian-identity	Je61e526979	3069-3070		R4ddbdae91f
+j-snow42-russian-identity	Jd9bd18c8fc	3082-3083		R4ddbdae91f
+j-snow42-serbian-identity	Jd25b2d193f	3092-3093		R4ddbdae91f
+j-snow42-spanish-identity	J047ac95b59	3105-3106		R4ddbdae91f
+j-snow42-swedish-identity	J8593bf4e89	3112-3113		R4ddbdae91f
+j-snow42-tamil-identity	Jd31d51a510	3129-3130		R4ddbdae91f
+j-snow42-turkish-identity	Jc417dd5690	3172-3173		R4ddbdae91f
+j-snow42-v-nbest	J57378719b0	1924		R6ce30cb044
+j-snow42-v-state	J57378719b0	1921-1923		R0ee7e79733
+j-snow42-yiddish-identity	J1a2f58d534	3180-3181		R4ddbdae91f
 j-sorted-dictionary-impacts	J705eb47c6c	17528		R7efc6cb851,Rdb79d20f64
 j-sorted-numeric-bitset-range	Je3cbaebc3a	17564,17567		Rdb79d20f64
 j-sorted-ordinal-bitset	J8371d26d5a	17510,17516		Rdb79d20f64
@@ -1519,3 +1746,192 @@ j-vector-encoding-width	J5df4fb59fd	18134		Rbca631e05e
 j-visitor-base-constructor	Jac30773684	17862		
 j-vsf-byte	J730afefd20	18136,18138,18140,18142,18144		Rbca631e05e
 j-vsf-float	J730afefd20	18135,18137,18139,18141,18143		Rbca631e05e
+j-z042-bytes	J69524685ef	9930,9935-9938		Rb741952030
+j-z042-char	J8ae7bf5e09	9748,9751,9753-9754,9759-9761		R2955a77c17,R815dcce0e6
+j-z042-char-spi	Ja84b05db30	9737-9738,9744		Rf539a02c9e
+j-z042-classic-buffer	J719c319313	249-250,252-256		R0285d3e209
+j-z042-classic-match	J719c319313	247-248,259-261		R0285d3e209,Rf2e82b225c
+j-z042-classic-state	J719c319313	257-258,262-263		R0285d3e209
+j-z042-classic-tables	J719c319313	235-246,251		R0285d3e209,Rf2e82b225c
+j-z042-concat	J0f28cc0a02	1569-1573		Rb741952030
+j-z042-delim	J6162b87159	1785-1788		R50561289eb
+j-z042-email	J3ed624c28a	682,692-693		R0285d3e209,R5e44b059bb
+j-z042-filter-spi	J18e895668c	9816-9817,9823		Rf539a02c9e
+j-z042-html	Jd820f7f6ca	117-118,132		R0285d3e209,Rcd4f92968f
+j-z042-iter	J9fecfec52d	2588,2590-2591,2593-2594		
+j-z042-offset	J6a25468fa5	9998,10002-10006		Rb741952030
+j-z042-open-builder	J66f97faffe	2622,2624,2626-2628,2634,2646-2649		R8b2543f232
+j-z042-payload	Jf998b6e163	10028-10029,10033-10035		Rb741952030
+j-z042-porter	J668067a1d3	786-791		R930ee6c3dc
+j-z042-pos	Jee582e7b0d	10040,10043-10048		Rb741952030
+j-z042-shingle	Ja99cb4ecc5	2293-2298		R8515c7b91d
+j-z042-span	Jef05e7ce7c	10051,10054-10058		Rb741952030
+j-z042-std	J5466ade6ee	9917,9920-9924,9926-9927		R2955a77c17
+j-z042-stop	J5e369feb19	9801-9804		Rc189b72570
+j-z042-term	J96691f9acc	9941-9949		Rb741952030
+j-z042-tf	J1d3672ec5d	10071,10074-10079		Rb741952030
+j-z042-token-spi	J387a055432	9853-9854,9860		Rf539a02c9e
+j-z042-type	Jf2ecc0a45b	10083-10084,10087-10091		Rb741952030
+j-z042-wiki-buffer	J6be9050f8f	2713,2715-2719		R0285d3e209
+j-z042-wiki-state	J6be9050f8f	2720-2721,2725-2726		R0285d3e209,R8f8c373ce7
+j-z042-wiki-tables	J6be9050f8f	2695-2706,2714		R0285d3e209,R8f8c373ce7
+j-z042-wiki-text	J6be9050f8f	2710-2711,2722-2724		R0285d3e209,R8f8c373ce7
+j-z142-attr-delegate	Jc118337e3a	9632		
+j-z142-bengalinormalization	J66461741f7	44-45		R27740f26d8,R2d191c6b67
+j-z142-bengalistem	J93fb37b40c	51-52		R27740f26d8,R2d191c6b67
+j-z142-br-log	J0d4c74be33	91		
+j-z142-br-new	J0d4c74be33	73		Rf3139b0766
+j-z142-bulgarianstem	J7944341b17	30-31		R27740f26d8,R323786281d
+j-z142-close	J193ccc263a	9852		R7bc7e2406c
+j-z142-collation-analyzer	J498532d6d2	2734-2736		
+j-z142-collation-attr	Jb23b5789ef	2728-2730		
+j-z142-collation-dv	J3456de8c61	2731-2733		
+j-z142-collation-term	Jbe4d87d19d	2737-2738		
+j-z142-conditional-ctor	Jf7d1ee6fad	1596		
+j-z142-ctor	Jea7c2070ca	9547-9548		
+j-z142-custom-when	J4b6e20a334	530-531		R678b809fac
+j-z142-czechstem	J819373fb76	552-553		R27740f26d8,Rd27267e0b9
+j-z142-delimiter	J770dd3437b	1822-1823		
+j-z142-finnishlightstem	Jc9134430b9	888-889		R27740f26d8,R90478a3fcc
+j-z142-flags	J53097b047f	9977		Rb741952030
+j-z142-flags-id	J53097b047f	9981-9982		
+j-z142-frenchlightstem	J6bfb976035	906-907		R0ad733b494,R27740f26d8
+j-z142-frenchminimalstem	J1406db2f5e	913-914		R0ad733b494,R27740f26d8
+j-z142-galicianminimalstem	Jc1ec19e83e	938-939		R27740f26d8,Rc6445d6280
+j-z142-greekstem	Jd549797da4	619-620		R27740f26d8,Rb1e92c7bb9
+j-z142-hindinormalization	J468ec34123	956-957		R1d489fda1d,R27740f26d8
+j-z142-hindistem	Jaf2ef36174	963-964		R1d489fda1d,R27740f26d8
+j-z142-hungarianlightstem	J6d9a5124a9	975-976		R27740f26d8,R71e36d9a35
+j-z142-indonesianstem	J7af2a4ce88	1444-1446		R27740f26d8,R6602bd1b03
+j-z142-inform	Jf7d1ee6fad	1600		R1cba695d54
+j-z142-italianlightstem	Jcfd5f3048c	1474-1475		R27740f26d8,R8d51c3fd6d
+j-z142-keyword	J22f34e9369	9987		Rb741952030
+j-z142-keyword-id	J22f34e9369	9990-9991		
+j-z142-latvianstem	J19f15411c2	1492-1493		R27740f26d8,R45e431f2c2
+j-z142-loader	J022b6a9757	2618-2619		Rf539a02c9e
+j-z142-long-pair	J2e21878923	1520		Rb09cc15219
+j-z142-minhash-hash	J2e21878923	1521		
+j-z142-norwegianlightstem	J7856e0b4b7	2040-2042		R27740f26d8,R9c803f49c3
+j-z142-norwegianminimalstem	J65b8d7ed38	2048-2050		R27740f26d8,R9c803f49c3
+j-z142-persiannormalization	Jd0db6a61b9	867-868		R27740f26d8,R5bfe0a6312
+j-z142-portugueselightstem	Jfbef9830ea	2198-2199		R27740f26d8,Rc3bb828597
+j-z142-portugueseminimalstem	J26c1788e1f	2206-2207		R27740f26d8,Rc3bb828597
+j-z142-portuguesestem	Jea487b50df	2212-2213		R27740f26d8,Rc3bb828597
+j-z142-reader-hook	J193ccc263a	9850		
+j-z142-romaniannormalization	J13d3833dad	2258-2259		R27740f26d8,Refd1c4fe1f
+j-z142-russianlightstem	J3057a79591	2271-2272		R27740f26d8,Rfa8d8dc179
+j-z142-sentence	J858d4158f8	10061		Rb741952030
+j-z142-sentence-id	J858d4158f8	10063-10064		
+j-z142-soranistem	J3a5bea5578	205-206		R27740f26d8,R33b7c315d4
+j-z142-spanishlightstem	J100848e7cb	818-819		R27740f26d8,Rbb4309b470
+j-z142-spanishminimalstem	J77db3f02e9	824-825		R27740f26d8,Rbb4309b470
+j-z142-spanishpluralstem	J491ffff401	830-831		R27740f26d8,Rbb4309b470
+j-z142-spi	J16ebaad147	9578-9579		Rf539a02c9e
+j-z142-swedishlightstem	J3eac4717a1	2370-2371		R27740f26d8,Re82b5e1554
+j-z142-swedishminimalstem	J0bbfdd5aa5	2376-2377		R27740f26d8,Re82b5e1554
+j-z142-telugunormalization	Jc25d7fe376	2484-2485		R27740f26d8,R9caaf0721e
+j-z142-telugustem	Jac1dca4685	2491-2492		R27740f26d8,R9caaf0721e
+j-z142-thainormalization	J6d2d9ad9eb	2516-2517		R27740f26d8,Rbe428e2911
+j-z142-word-default	J665a4cb251	700		
+j-z142-words	J665a4cb251	705-706		R649a342617
+j-z142-wrapper	Jc118337e3a	9620		R23e380f55f
+j-z242-classic-limit	J67a86ed522	215		Rf2e82b225c
+j-z242-delimiter-text	J294b0c5a40	1832		
+j-z242-email-limit	J5325c87497	655		R5e44b059bb
+j-z242-field-text	J0343e9609c	1701		
+j-z242-galician	J06fd8d3f2f	944-945		R27740f26d8,Rc6445d6280
+j-z242-german-set	Jc84c1b8d60	596		Rc5c8d3b5f6
+j-z242-graph-text	J4c1887860d	9793		
+j-z242-indic	J0828981025	1458-1459		R07885dd83b,R27740f26d8
+j-z242-limit-text	J966b9e796a	1675		
+j-z242-mapping-reset	J8e20209b1a	145		Re47fc172c7
+j-z242-private-automatontotokenstream	Jf492494ce3	9633		
+j-z242-private-csvutil	J7fd4140a5c	2570		
+j-z242-private-stemmerutil	Jeac9459873	2670		
+j-z242-private-unicodeprops	Je582c95839	2676		
+j-z242-private-wordlistloader	J5301f5eeaa	9864		
+j-z242-sorani	J0ab01c5e32	198-199		R27740f26d8,R33b7c315d4
+j-z242-spi-asciifoldingfilterfactory	J740cd54779	1537		
+j-z242-spi-cjkbigramfilterfactory	Jdd6a6edb2c	175		
+j-z242-spi-cjkwidthcharfilterfactory	J68d2f9d522	182		
+j-z242-spi-commongramsfilterfactory	J549e4f75dc	272		
+j-z242-spi-commongramsqueryfilterfactory	Jdd01e27fb6	281		
+j-z242-spi-concatenategraphfilterfactory	J4f24324c7a	1575		
+j-z242-spi-daterecognizerfilterfactory	Ja2b544eab6	1606		
+j-z242-spi-delimitedpayloadtokenfilterfactory	J5d9d17c3e5	2160		
+j-z242-spi-elisionfilterfactory	J76f64623b0	2610		
+j-z242-spi-fingerprintfilterfactory	Jfabdddc20e	1629		
+j-z242-spi-keepwordfilterfactory	Jc41c6d425a	1649		
+j-z242-spi-keywordmarkerfilterfactory	Jf777cbe1fc	1656		
+j-z242-spi-keywordtokenizerfactory	Jff7d693517	438		
+j-z242-spi-limittokenoffsetfilterfactory	Jcceef2b049	1687		
+j-z242-spi-mappingcharfilterfactory	Jd85d08d45a	149		
+j-z242-spi-patternreplacecharfilterfactory	J951cdcfba9	2103		
+j-z242-spi-patterntypingfilterfactory	Je610172191	2124		
+j-z242-spi-persiancharfilterfactory	J9f8e8b91f4	864		
+j-z242-spi-protectedtermfilterfactory	Jae219eaa34	1705		
+j-z242-spi-serbiannormalizationfilterfactory	J3bd6ea84ca	2359		
+j-z242-spi-simplepatternsplittokenizerfactory	Jd4e186d2b6	2140		
+j-z242-spi-simplepatterntokenizerfactory	Jd005af45e6	2154		
+j-z242-spi-stemmeroverridefilterfactory	J0d3f4f1717	1744		
+j-z242-spi-stopfilterfactory	Jda51f82cf4	462		
+j-z242-spi-synonymfilterfactory	J3bdc8357a0	2403		
+j-z242-spi-synonymgraphfilterfactory	Jb853a05e51	2422		
+j-z242-spi-truncatetokenfilterfactory	J7ed8e71e75	1761		
+j-z242-spi-typetokenfilterfactory	J22b19bfd78	470		
+j-z242-spi-uax29urlemailtokenizerfactory	Jfd2ebc1d89	668		
+j-z242-spi-word2vecsynonymfilterfactory	Jafda710dd1	2464		
+j-z242-spi-worddelimiterfilterfactory	J473160794c	1796		
+j-z242-spi-worddelimitergraphfilterfactory	J22663afbd4	1825		
+j-z242-thai-default	Jc30373c3ca	2513		R92a75ee85d
+j-z242-turkish	Jaedb51fce6	2562		R27740f26d8
+j-z342-apostrophefilter	Jcaac94d114	2551		R14c5e9d46c,R27740f26d8
+j-z342-arabicnormalizationfilter	Jc3cdce9a9f	7		R27740f26d8,Raa570731c9
+j-z342-arabicstemfilter	Jebcd8a4801	14		R27740f26d8,Raa570731c9
+j-z342-capitalizationfilterfactory	Jb4a29b56d3	1545		R8d079eaab1
+j-z342-classictokenizerfactory	J83d487a174	233		Rdf97f2bfeb
+j-z342-codepointcountfilterfactory	J96dbbcb101	1550		R8d079eaab1
+j-z342-delimitedboosttokenfilterfactory	J79dd16219d	60		R8d079eaab1
+j-z342-delimitedtermfrequencytokenfilterfactory	J17318e69c8	1614		R8d079eaab1
+j-z342-dropifflaggedfilterfactory	J624a35da18	1619		R8d079eaab1
+j-z342-edgengramfilterfactory	J3c23047f8f	1992		R8d079eaab1
+j-z342-edgengramtokenizerfactory	J3410a7e6ea	2002		Rdf97f2bfeb
+j-z342-fixedshinglefilterfactory	J7720b93a6c	2285		R8d079eaab1
+j-z342-germanlightstemfilter	J3e1de5d313	573		R27740f26d8,Rc5c8d3b5f6
+j-z342-germanminimalstemfilter	J9cb8f76e59	582		R27740f26d8,Rc5c8d3b5f6
+j-z342-greeklowercasefilter	J0b9a776054	612		R27740f26d8,Rb1e92c7bb9
+j-z342-htmlstripcharfilterfactory	Jb4f294ace1	142		R92a75ee85d
+j-z342-indonesianstemfilterfactory	Jb7ff21976a	1448		R2a83fa1e22
+j-z342-irishlowercasefilter	Jbbc70fef4b	925		R27740f26d8,Rb2f6a5009a
+j-z342-kstemdata1	J3eb0542d91	725		R8b2543f232
+j-z342-kstemdata2	J7d674bba77	726		R8b2543f232
+j-z342-kstemdata3	Jccee449adf	727		R8b2543f232
+j-z342-kstemdata4	J1050e79a93	728		R8b2543f232
+j-z342-kstemdata5	J493238335d	729		R8b2543f232
+j-z342-kstemdata6	J22d3616c1b	730		R8b2543f232
+j-z342-kstemdata7	J90b173d4a7	731		R8b2543f232
+j-z342-kstemdata8	Jb58dbee65e	732		R8b2543f232
+j-z342-lengthfilterfactory	J800827e73f	1669		R8d079eaab1
+j-z342-lettertokenizerfactory	J0765901226	445		Rdf97f2bfeb
+j-z342-limittokencountfilterfactory	J9e3f1844f1	1681		R8d079eaab1
+j-z342-limittokenpositionfilterfactory	J66c7277893	1694		R8d079eaab1
+j-z342-lowercasefilter	J459dbfa5ca	447		R96dab0eaf8
+j-z342-minhashfilterfactory	J3e09a96029	1526		R8d079eaab1
+j-z342-ngramfilterfactory	Jabbd13dc2c	2005		R8d079eaab1
+j-z342-ngramtokenizerfactory	J2abd424950	2025		Rdf97f2bfeb
+j-z342-norwegianlightstemfilterfactory	J835bc67123	2044		R2a83fa1e22
+j-z342-norwegianminimalstemfilterfactory	J950e12a54e	2052		R2a83fa1e22
+j-z342-numericpayloadtokenfilterfactory	Ja15c50963c	2171		R8d079eaab1
+j-z342-pathhierarchytokenizerfactory	Jb80089234f	2074		Rdf97f2bfeb
+j-z342-patterncapturegroupfilterfactory	J0b350e4e67	2090		R8d079eaab1
+j-z342-patternreplacefilterfactory	J532c92df23	2109		R8d079eaab1
+j-z342-patterntokenizerfactory	Jbd306e5bc4	2119		Rdf97f2bfeb
+j-z342-persianstemfilter	Jcdf8d700a0	874		R27740f26d8,R5bfe0a6312
+j-z342-serbiannormalizationfilter	Jacecafafd9	2356		R27740f26d8,Ra373d3d030
+j-z342-serbiannormalizationregularfilter	J95daf51c9c	2362		R27740f26d8,Ra373d3d030
+j-z342-shinglefilterfactory	J16277f5b53	2325		R8d079eaab1
+j-z342-standardtokenizerfactory	Jc4f7d87a90	9897		Rdf97f2bfeb
+j-z342-stopfilter	J84165804f1	460		R96dab0eaf8
+j-z342-typeassynonymfilterfactory	J79683bfa63	1769		R8d079eaab1
+j-z342-whitespacetokenizerfactory	J4aae77a47d	495		Rdf97f2bfeb
+j-z342-wikipediatokenizerfactory	J31a558ce38	2693		Rdf97f2bfeb

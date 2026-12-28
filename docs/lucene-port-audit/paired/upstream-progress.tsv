@@ -1,9 +1,9 @@
 subsystem	scope	queue	forward	parallel	partial	unresolved	unassigned	overlap
-analysis	port	3723	1231	0	7	224	2261	0
+analysis	port	3723	2573	69	468	613	0	0
 analysis-icu	port	129	0	0	0	0	129	0
-analysis-kuromoji	port	322	0	0	0	0	322	0
+analysis-kuromoji	port	322	10	0	0	0	312	0
 analysis-morfologik	port	32	0	0	0	0	32	0
-analysis-nori	port	211	0	0	0	0	211	0
+analysis-nori	port	211	12	0	0	0	199	0
 analysis-opennlp	port	83	0	0	0	0	83	0
 analysis-phonetic	port	27	0	0	0	0	27	0
 analysis-smartcn	port	83	0	0	0	0	83	0
@@ -17,7 +17,7 @@ compression	port	48	3	0	0	0	45	0
 document	port	1426	70	0	0	0	1356	0
 expressions	port	256	0	0	0	0	256	0
 facet	port	935	15	0	0	0	920	0
-fst	port	368	3	0	0	0	365	0
+fst	port	368	36	0	0	0	332	0
 geo	port	427	0	0	0	0	427	0
 grouping	port	265	17	0	0	0	248	0
 highlighter	port	860	2	0	0	0	858	0
@@ -29,7 +29,7 @@ monitor	port	356	0	0	0	0	356	0
 packed	port	497	6	0	0	0	491	0
 points	port	274	8	0	0	0	266	0
 queries	port	2062	31	0	0	0	2031	0
-queryparser	port	1455	0	0	0	0	1455	0
+queryparser	port	1455	7	0	0	0	1448	0
 replicator	port	95	0	0	0	0	95	0
 sandbox	port	1260	29	0	0	0	1231	0
 search	port	3145	1991	19	788	347	0	4
@@ -39,6 +39,6 @@ store	port	671	308	3	297	63	0	0
 suggest	port	625	14	0	0	0	611	0
 test-framework	harness	3549	60	0	0	0	3489	0
 tools	tool	1463	0	0	0	0	1463	0
-util	port	2257	256	0	0	0	2001	0
+util	port	2257	266	0	14	0	1977	0
 vector-search	port	1169	88	0	0	0	1081	0
 vectorization	port	381	3	0	0	0	378	0
