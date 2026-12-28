@@ -323,6 +323,117 @@ a48-writer-lifecycle	60200-60203	18122-18124,28049	Inherited two-phase commit an
 a48-writer-open	59832-59834	28041,28043-28044,28046,28048	Create/append, writer options, cache and root.
 a48-writer-size	59871	28065	Category count.
 a48-writer-view	59838-59839,59841	28042,28088,28090	Directory, epoch and cache access.
+a49-add	52837	25179,25435	Concatenate byte outputs.
+a49-advance	52920,52924	25334,25386	Advance to next accepted label string.
+a49-arc-data	52838-52840,52844	25214-25216,25218	Label, output, target and final output.
+a49-arc-flags	52841-52843,52845	25210-25212,25246	Last, final and outgoing checks.
+a49-arc-read	52862-52863	25251,25265,25268	Arc payload, target-next traversal and address.
+a49-array-header	52858-52860	25250,25253,25267	Fixed-width header, extent and label guards.
+a49-backing	52847,52855	25424,25429	Owned or borrowed bytes vs store objects.
+a49-binary	52876	25527	Binary search remaining arcs.
+a49-borrow	52850-52852	25234-25236,25424	Borrow inline or split body, reconstruct with parsed metadata.
+a49-build	52933	25295,25305-25307,25309	Simplified BYTE1 build including empty key, separate from incremental fst_compiler.rs.
+a49-by-index	52870-52871	25258-25259	Indexed and continuous reads.
+a49-byte-next	52928-52929	25189,25197,25525	Convert label result to bytes.
+a49-byte-seek	52925-52927	25190-25192	Adapt byte target for seek.
+a49-bytes	52944-52946	25180-25181,25183	Identity payload within byte framing.
+a49-ceil	52911	25335	Ceiling dispatcher.
+a49-ceil-array	52908-52910	25336-25338	Packed, direct and continuous ceiling.
+a49-ceil-list	52907	25339	List ceiling.
+a49-direct	52864-52865	25248,25260-25261	Presence table and direct addressing by rank.
+a49-enum-label	52896,52899-52900	25193-25196,25329-25332,25390-25393	Target and current labels with growth.
+a49-enum-new	52884-52885,52892	25187,25328,25384	BYTE1 and general label enumerator setup.
+a49-enum-stack	52893-52895	25351,25354	Depth check, arc and output stack slots.
+a49-errors	52846	25236,25253,25265	Corrupt metadata and arc diagnostics.
+a49-exact	52918	25350	Exact seek and failure state.
+a49-find	52853,52869	25266-25267	Follow outgoing label including terminal arc and list search.
+a49-find-array	52866-52868	25267	Binary, direct and continuous lookup.
+a49-flag	52818	25232	Flag predicate.
+a49-floor	52917	25340	Floor dispatcher.
+a49-floor-arc	52877-52879	25345-25347	Packed, direct and continuous floor arc selection.
+a49-floor-array	52914-52916	25341-25342,25348	Packed, direct and continuous floor.
+a49-floor-list	52912-52913	25349	List floor and ancestor fallback.
+a49-get-byte	52887,52890	25501	BYTE1 lookup and exact alias.
+a49-get-label	52888-52889,52891	25500-25501	General label traversal and accumulated output.
+a49-ints-adapter	52886,52955-52958	25384,25386-25389	IntsRef facade over encoded byte keys, separate from native iter_labels.
+a49-ints-key	52952-52954	25305,25309,25384	Nonnegative integers expanded to four big-endian bytes in BYTE1 representation.
+a49-label	52857	25245	Versioned BYTE1/BYTE2/BYTE4 labels.
+a49-last	52872-52874	25250,25262-25263	Last target in each node layout.
+a49-metadata	52848,52854	25236,25241,25272	Metadata, empty output and root.
+a49-outputs	52828-52830	25181-25182,25438-25441	Length check, read and skip byte outputs.
+a49-owned	52849	25233,25244,25429	Read owned body.
+a49-pair	52947-52949	25451,25456-25457,25459	Length-prefixed first component vs sequential Java codecs.
+a49-peek	52875	25257	Next arc label.
+a49-positive	52941-52943	25468-25469,25471	Integer output with absent zero.
+a49-presence-count	52833-52834	25161-25162,25166-25167,25227-25228	Count live labels or rank.
+a49-presence-next	52835-52836	25163-25164,25229-25230	Set-bit navigation.
+a49-presence-size	52831	25247	Widen bitmap length arithmetic.
+a49-presence-test	52832	25160,25165,25226	Test arc presence bit.
+a49-push	52897-52898	25352-25353	Minimum or maximum suffix descent.
+a49-reader	52856	25269,25427,25431	Reverse reader on either backing.
+a49-real	52880-52881	25253-25254,25264	First and subsequent real arcs.
+a49-result	52919	25188,25197,25385,25394	Return owned key and output vs reusable result.
+a49-reverse	52819-52824	25270-25271,25487-25498	Reverse slice cursor vs array and random-access readers.
+a49-reverse-slice	52825	25166-25167,25489	Cursor span for bitmap operations.
+a49-rewind	52901	25333	Reuse cursor prefix.
+a49-rollback	52902-52903	25343-25344	Return to prior fork and recover floor.
+a49-root	52861	25249	Synthetic first arc and empty output.
+a49-save	52934	25242,25276,25428,25432	Serialize current metadata and raw bytes.
+a49-seek-finish	52904-52906	25335,25340,25352-25353	Finish match or descend endpoint.
+a49-serialize	52931-52932	25293-25294,25296,25300-25301,25304	Bottom-up suffix sharing and reversed list arcs.
+a49-synthetic	52882-52883	25252,25256,25266	First/next including virtual terminal.
+a49-trie	52930	25305,25314,25318	Full trie insertion vs incremental frontier.
+a49-typed-build	52950	25305,25309,25436	Encode and collect before simplified build, suggest:164.
+a49-typed-contract	52935-52937	25436,25438,25442	Typed zero and whole-output codec over bytes.
+a49-typed-get	52951	25438,25501	Decode after full byte lookup, suggest:202.
+a49-typed-varints	52938-52940	22685,22691,25457,25469	Checked forward varints and malformed payload errors.
+a49-varint	52826-52827	22685,22691,25251	Reverse variable integers and target address.
+a49-wide-seek	52921-52923	25387-25389	Wide label seeks over native labels.
+a50-bounds	94407-94409	13951-13953	Distance envelope, axis and polygon bounds.
+a50-circle	94128-94132	13712-13715,13719	Geographic center, radius validation and display.
+a50-component	94269-94270,94275-94276	13836,13842-13843	Shared or borrowed tree predicate and boundary test.
+a50-decode	94264-94267	13831-13834	Sortable bytes and signed coordinate decoding.
+a50-dispatch	94304-94305	13716,13857-13858,13865,13890,13920,13947	LatLonGeometry enum selects concrete components and builds composites.
+a50-distance	94268,94274	13835,13840-13841	Distance predicate construction and cell test.
+a50-encode	94259-94263	13827-13830	Latitude and longitude rounding and endpoint adjustment.
+a50-error	94332-94333		Java exception mapping shared across shape constructors.
+a50-format	94338-94342		Java primitive rendering for shape text.
+a50-grid	94271-94273	13837-13839	Grid subdivision, shift and relation lookup.
+a50-json	94380-94383	13923-13926	Polygon JSON conversion and display.
+a50-line	94306-94312	13859-13864	Line construction and coordinate access.
+a50-line-text	94313-94314	13868-13869	Line display and GeoJSON.
+a50-minmax	94334-94337		Java Math extrema semantics for shape bounds.
+a50-parse	94343-94345		Java numeric parser compatibility for geometry input.
+a50-point	94350-94353	13887-13889,13893	Geographic point validation, access and display.
+a50-polygon	94370-94379	13910-13919	Coordinate ownership, closure, holes via slice and winding.
+a50-rect	94404-94406,94410	13946,13948-13950	Rectangle validation, dateline, containment and display.
+a50-relate	94293-94294	13848-13849	Box relation and longitude guard.
+a50-segments	94295-94298	13850-13853	Orientation, overlap and crossing including boundary.
+a50-sort	94292	13847	Distance threshold search.
+a50-test94133	94133		Geometry validation and behavior tests.
+a50-test94277-94281	94277-94281		Geometry validation and behavior tests.
+a50-test94299-94303	94299-94303		Geometry validation and behavior tests.
+a50-test94315	94315		Geometry validation and behavior tests.
+a50-test94346-94349	94346-94349		Geometry validation and behavior tests.
+a50-test94354	94354		Geometry validation and behavior tests.
+a50-test94384-94386	94384-94386		Geometry validation and behavior tests.
+a50-test94411-94413	94411-94413		Geometry validation and behavior tests.
+a50-test94595	94595		Geometry validation and behavior tests.
+a50-test94602	94602		Geometry validation and behavior tests.
+a50-test94612	94612		Geometry validation and behavior tests.
+a50-test94617	94617		Geometry validation and behavior tests.
+a50-test94629	94629		Geometry validation and behavior tests.
+a50-test94633	94633		Geometry validation and behavior tests.
+a50-validation	94284-94291	13845-13846	Range diagnostics and angular bounds, Java radians constants lack method IDs.
+a50-wind	94282-94283	13854-13856	Winding sign conversion.
+a50-xy-dispatch	94603-94604	13857,14090,14100,14107,14114,14128,14134	XY component dispatch and composite factory.
+a50-xycircle	94590-94594	14086-14089,14093	XY center, radius validation and display.
+a50-xyencode	94596-94601	14095-14099	Finite checks, sortable float conversions and widening.
+a50-xyjson	94627-94628	14131-14132	XY vertex JSON and display.
+a50-xyline	94605-94611	14101-14106,14110	XY line construction, access and display.
+a50-xypoint	94613-94616	14111-14113,14117	Cartesian point validation, access and display.
+a50-xypolygon	94618-94626	14118-14127	XY coordinate validation, accessors and winding.
+a50-xyrect	94630-94632	14133,14136,14138	XY distance envelope, construction and display.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -739,6 +850,101 @@ b48-tax-specific	60154-60155	27984-27985	Path-specific value and all dimensions.
 b48-tax-storage	60112-60115	27863-27865,27882-27884,27956-27958	Shared sparse or dense ordinal counter creation and access.
 b48-tax-top-path	60145-60146	27972,27982	Rank children and construct labeled facet result.
 b48-tax-value	60116	27875,27892,27977,27980	Extract aggregate as facet number.
+b49-binary	53067	25299	Rewrite fixed-width slots for binary search.
+b49-builder-build	53047	25277-25278,25289	Construct compiler with in-memory body and optional deduplication.
+b49-builder-options	53042-53046	25283-25285,25287-25288	Configure input type, suffix budget, fixed arcs, direct addressing and version.
+b49-bytes-algebra	52997-53001	25177-25179,25183	Byte sequence identity, common, subtraction and addition.
+b49-bytes-input	53056	25305,25524	Allocate integer labels for byte input before addition.
+b49-bytes-io	53002-53005	25180-25182,25441	Byte sequence read, write and skip including final outputs.
+b49-chars-algebra	53020-53023	25200-25202,25206	UTF-16 sequence identity and prefix operations.
+b49-chars-io	53024-53025	25203-25205,25439	UTF-16 unit serialization and reads also used by inherited skip.
+b49-compile-node	53060	25293,25316	Take frontier node and emit directly or look up suffix.
+b49-continuous	53068	25302	Build direct or continuous layout without per-arc labels.
+b49-dedup	53061	25410-25412,25416-25422	Lookup cloned arc keys, promote fallback or insert encoded node, rotate by simulated Java packed footprint.
+b49-direct	53066	25298	Choose direct addressing by oversizing factor and expansion credit.
+b49-finish	53070	25307,25309	Freeze root, handle empty input and transfer in-memory body.
+b49-fixed	53062	25297	Fixed-width threshold by node depth and fanout.
+b49-freeze	53059	25304,25319	Freeze completed input suffix and replace parent targets.
+b49-frontier-new	53048	25314	Empty frontier node with depth.
+b49-growth	53052	23060,25368	Reproduce byte array oversizing for scratch growth.
+b49-hash-init	53049-53050	25409,25413-25414	Initialize generation maps and byte threshold instead of paged addresses.
+b49-hash-width	53051	25411,26329	Account packed address width for generation turnover.
+b49-input	53055,53057	25305-25306,25308,25317-25318,25320	Validate labels and order, update common frontier, push outputs and merge duplicates.
+b49-ints-algebra	53014-53017	25374-25376,25380	Integer sequence identity and prefix operations.
+b49-ints-io	53018-53019	25377-25379,25439	Integer sequence serialization and reads also used by inherited skip.
+b49-label	53064	25296	Label encoding by input width.
+b49-node	53065	25294-25295,25300-25301	Emit flags, target and outputs, add padding and reverse node bytes.
+b49-none-algebra	53026-53029,53032	25399-25402,25405	Unit outputs and duplicate merge.
+b49-none-io	53030-53031	25403-25404	Zero-byte serialization.
+b49-output-algebra	52966-52970	25433-25435,25442	No-output identity and prefix algebra including in-place addition.
+b49-output-io	52971-52974	25436-25438,25440	Arc and final output serialization contracts.
+b49-output-merge	52977	25444	Optional duplicate input merge.
+b49-output-skip	52975-52976	25439,25441	Defaults decode and discard including final output.
+b49-pair-algebra	53033-53037	25451,25453-25455,25459	Compose two output identities and operate componentwise.
+b49-pair-io	53038-53041	25441,25456-25458	Sequential pair coding and component skips.
+b49-positive-algebra	53006-53009	25465-25467,25471	Positive long output zero and arithmetic.
+b49-positive-io	53010-53013	25439,25441,25468-25469	Long output VLong coding and skipping.
+b49-prepend	53058	25321	Propagate suffix output to outgoing arcs and final output.
+b49-presence	53069,53071	25247,25303	Size and write label presence bitmap.
+b49-reverse-position	52978-52980	25487,25491-25492	Reverse reader creation and absolute positioning.
+b49-reverse-read	52981-52985	25488-25490	Reverse byte and block reads, bounds and skip.
+b49-reverse-short	52991	22682	Little endian short over reversed input.
+b49-reverse-varint	52986-52990	22685,22691	Reverse reader bounded VInt and VLong fast and slow decoders.
+b49-save	53072	25242,25276	Serialize header, reversed empty output and body into owned byte vector.
+b49-scratch	53063	25363-25364	Write arc bytes into reusable scratch.
+b49-sequence-algebra	52994-52995	25178-25179,25201-25202,25375-25376	Shared vector prefix removal and concatenation.
+b49-sequence-common	52992-52993	25177,25200,25374	Shared vector common prefix length and extraction.
+b49-sequence-len	52996	25181,25204,25378	Decode and check length before sequence reads.
+b49-stats	53053-53054	25291-25292,25312	Node and arc statistics and encoded FST size.
+b50-boundary	94565-94567	14044-14045	Polygon boundary recognition via ring or Morton traversal.
+b50-bridge	94547-94551	14029-14033	Merge hole at shared vertex or find an interior candidate by angle.
+b50-check	94562-94564	14041-14043	Plain and Morton self-intersection detection and point checks.
+b50-ear	94556-94557,94559	14037-14038,14064	Plain and Morton ear tests and local area.
+b50-earcut	94555	14036	Iterative clipping state and recovery transitions.
+b50-edit	94580-94582	14059-14061,14074	Filter degenerate points, initialize nodes and detach vertices.
+b50-emit	94554	14079	Capture triangle vertices and boundary edges.
+b50-equal	94583-94584	14062-14063	Vertex and coordinate equality.
+b50-finish	94529,94541-94542	14022,14024,14036	Validate outer ring, choose Morton threshold, check intersections and finish ear clipping.
+b50-geo	94520-94521	14021-14022	Geographic tessellation with optional monitor.
+b50-geometry	94524-94526	14055,14064-14065	Segment intersection, signed area and ear point test.
+b50-hole-render	94519	14028	Render hole vertices in bridge failure diagnostics.
+b50-holes	94544-94546	14026-14028	Prepare Cartesian or geographic holes and process sorted rings.
+b50-inside	94574-94576	14052-14054	Local inclusion, diagonal midpoint and polygon crossing tests.
+b50-json-array	94452-94453	13982	Recursive array parsing and delimiter handling.
+b50-json-char	94441-94443	13984,13986	UTF-16 diagnostic and Java hexadecimal escape parsing.
+b50-json-depth	94447-94448	13978,13982	Explicit nesting guard and recoverable parse error for recursive objects and arrays.
+b50-json-display	94438-94439	13977-13978,13980-13981	Java value and class rendering for parser diagnostics.
+b50-json-entry	94444-94445	13976-13977	Initialize parser and dispatch polygon or multipolygon.
+b50-json-object	94446,94449,94461	13978-13979	Parse object properties and validate geometry path.
+b50-json-polygon	94450-94451	13980-13981	Validate and decode rings and coordinates.
+b50-json-scan	94456-94460	13985-13988,13990	Lookahead, char and literal scans, trailing content and parse exceptions.
+b50-json-space	94440	13989	JSON whitespace predicate.
+b50-json-value	94454-94455	13983-13984	Numeric tokens and quoted strings.
+b50-leftmost	94552-94553	14034-14035	Find leftmost vertex and connecting bridge.
+b50-line	94568-94569	14046-14047	Node and coordinate point-on-line checks.
+b50-links	94533-94536	14048,14060-14061	Circular ring indices replace direct node pointers.
+b50-monitor	94507-94510	14066-14068,14072	Monitor state names and current and split callbacks.
+b50-morton	94527-94528,94558	14038,14042,14045,14058,14074	Unsigned ordering, signed coordinate flip and Morton search bounds.
+b50-node	94530-94532	14074,14076-14077	Arena node and original coordinate access.
+b50-notify	94585-94589	14069-14073	Gather current ring points and notify split and state observers.
+b50-recovery	94560-94561	14039-14040	Cure local intersections or split remainder.
+b50-ring	94543	14025	Build circular vertex list in winding order.
+b50-split	94570-94571	14048-14049,14075	Validate diagonal and relink duplicated endpoints.
+b50-triangle	94511-94516	14080-14085	Triangle encoded and original coordinates, polygon edge flags and rendering.
+b50-winding	94572-94573	14050-14051	Winding determination and signed polygon area.
+b50-wkt-collection	94479-94480	14004-14005	Bounding box and geometry collection.
+b50-wkt-delimiters	94485-94490	14010-14015	Empty, parentheses, commas and end of input.
+b50-wkt-entry	94466-94469	13992-13994	Parse optional expected type, dispatch geometry and report errors with depth limit.
+b50-wkt-lines	94474-94475	13999-14000	Single and multiple lines.
+b50-wkt-points	94470-94473	13995-13998	Single and multiple points and coordinate lists.
+b50-wkt-polygons	94476-94478	14001-14003	Polygon holes, shells and multipolygons.
+b50-wkt-tests	94496-94498		Shape parsing, error and nesting limit fixtures.
+b50-wkt-tokenizer	94491-94495	13993,14006-14009	Java StreamTokenizer emulation over UTF-16 with character classes and pushback.
+b50-wkt-type	94462-94465	13994,14016-14019	Java enum names, WKT type aliases and lookup.
+b50-wkt-values	94481-94484	14006-14009	Word and number parsing, token formatting and numeric lookahead.
+b50-xy	94522-94523	14023-14024	Cartesian tessellation with optional monitor.
+b50-z-links	94517-94518,94537-94540	14056-14058,14061	Nullable Morton list links represented by sentinel arena indices.
+b50-z-sort	94577-94579	14056-14058	Reset and order Morton links using list merge sort.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -1553,6 +1759,149 @@ c48-sets-build	59280-59281	27576-27578,27584	Validate dimensions and traverse hi
 c48-sets-count	59279	27578	Decode and match tuples per document.
 c48-sets-fmt	59286		Rust counter debug output.
 c48-sets-results	59282-59285	27579-27583,27585-27586	Children, top ordering and dimension output.
+c49-accumulate	53096,53101	25336-25339,25341-25342,25348-25350,25352-25353	Accumulate prefix output and descend on matched labels.
+c49-arc	53125	25249,25354	Allocate blank arc for root and stack slots.
+c49-arc-access	53127-53131	25214-25218	Label, output, target, flags and final output accessors.
+c49-arc-copy	53126	25209,25508,25511	Copy path arc without ordinary output for top-N.
+c49-arc-flags	53132-53133,53139	25210-25212	Last and final flags.
+c49-arc-layout	53134-53138	25220-25224	Expose node flags and indexed arc geometry.
+c49-bit-count	53181-53182	25161-25162,25227-25228	Total and prefix rank.
+c49-bit-scan	53183-53184	25163-25164,25229-25230	Scan adjacent set bits.
+c49-bit-test	53180	25160,25226	Test presence.
+c49-bytes	53186	25501,25524	Byte lookup via widened integer probe.
+c49-ceil	53085,53102	25190,25335,25387	Rewind and dispatch ceiling seeks by arc layout.
+c49-ceil-arc	53195-53196	25526-25527	Ceiling arc selection and binary search.
+c49-ceil-continuous	53103	25336	Continuous label ceiling.
+c49-ceil-direct	53104	25337	Presence-based ceiling.
+c49-ceil-list	53106	25339	Scan list to ceiling.
+c49-ceil-packed	53105	25338	Packed binary ceiling.
+c49-clone	53141		Rust owned typed FST copy including backing bytes.
+c49-compiled	53143	25234-25235,25272	Assemble FST from compiled metadata and backing.
+c49-convert	53203-53204	25524-25525	Integer and byte sequence conversions.
+c49-corrupt	53124	25236,25265	Metadata and arc error adapter.
+c49-current	53088,53090	25188,25197,25385,25394	Borrow current input and accumulated output.
+c49-current-label	53092	25194,25330,25391	Read current label sentinel or stored value.
+c49-debug	53142	25238	FST diagnostic representation.
+c49-descend	53121-53122	25352-25353	Push last or first to terminal while collecting output.
+c49-direct	53169-53170	25260-25261	Direct address by range index and presence rank.
+c49-dot	53197-53199	25518-25520	Graphviz traversal, states and labels.
+c49-end	53177	25266	Construct end arc.
+c49-enum-init	53083	25187,25328,25384	Root arc and ten-slot enumeration capacity.
+c49-enum-read	53097-53098	25252,25256,25334	First child and next sibling cursor wrappers.
+c49-exact	53086,53109	25192,25350,25389	Exact seek and cursor state.
+c49-find	53178	25267	Find target by label across layouts.
+c49-fixed	53157,53164	25253,25255	Detect fixed-width node layouts.
+c49-floor	53087,53110	25191,25340,25388	Floor dispatch by arc layout.
+c49-floor-back	53117	25344	Find prior viable floor arc.
+c49-floor-back-binary	53120	25347	Prior packed arc by binary search.
+c49-floor-back-continuous	53119	25346	Prior continuous label.
+c49-floor-back-direct	53118	25345	Prior present direct address.
+c49-floor-continuous	53111	25341	Continuous label floor.
+c49-floor-direct	53112	25342	Presence-based floor.
+c49-floor-list	53114	25349	List floor.
+c49-floor-packed	53113	25348	Packed binary floor.
+c49-floor-scan	53115-53116	25348-25349	Backtrack and scan sibling labels.
+c49-fork	53107-53108	25334,25343	Locate next sibling at earlier fork and push first.
+c49-grow	53094-53095	25196,25332,25351,25354,25393	Grow input, output and arc stacks by depth.
+c49-indexed	53167-53168	25258-25259	Packed index and continuous addressing.
+c49-label	53080-53082,53093	25195,25331,25392	Current label conversion for byte and integer buffers.
+c49-last	53173-53174	25262-25263	Final direct or continuous arc.
+c49-lookup	53185	25500	Integer lookup and accumulated output.
+c49-meta	53147-53148	25236,25272-25275	Decode version, input type, empty output, root and declared byte length.
+c49-metadata	53152-53153	25240-25241,25274	Expose input type and empty output.
+c49-next	53084,53100	25189,25334,25386	Advance to successor or descend from root.
+c49-next-arc	53165-53166	25256-25257	Next arc and label lookahead.
+c49-popcount	53123	25161-25162,25166-25167	Word and tail bit counting.
+c49-presence	53158-53159	25247-25248	Presence table extent and positioning.
+c49-rank	53171-53172	8398,8401,25227,25261	Ordinal seek scans to selected presence rank in direct nodes vs Java getByOutput packed index search, direct helper takes both indexes.
+c49-read	53144-53146,53149	25233-25234,25236,25244	Copy body from contiguous or split input with consumed lengths.
+c49-read-label	53155	25245	Decode by input width.
+c49-reader	53154	25269	Reverse byte reader.
+c49-real	53175-53176	25251,25264-25265	Read real arc payload and resolve target.
+c49-rewind	53099	25333	Reuse shared prefix between seeks.
+c49-root	53156	25249	Initial synthetic arc including empty-input output.
+c49-save	53150-53151	25242-25243,25276	Combined and split metadata and body serialization.
+c49-skip	53179	25268	Skip to next node.
+c49-target	53089,53091	25190-25193,25329,25387-25390	Copy target and address current label vs referenced probe.
+c49-target-arcs	53140	25246	Positive target indicates children.
+c49-target-first	53161-53163	25252-25254	Synthetic final arc and first real node metadata.
+c49-target-last	53160	25250	Last target arc including terminal.
+c49-tests	53205-53208		Test weights, lookup, shortest paths, conversion and invalid metadata.
+c49-top-add	53189-53190	25502-25503,25508,25513	Partial acceptance and bounded competitive insertion.
+c49-top-init	53187-53188	25505-25507	Top-N queue and path comparators.
+c49-top-search	53193-53194	25511-25512,25514-25515,25517	Shortest path traversal, result acceptance and completeness.
+c49-top-start	53191-53192	25509-25510	Seed paths with boost, context and empty-input controls.
+c49-unicode	53200-53202	25521-25523	UTF-16 units and UTF-32 code points.
+c50-circle-bounds	94143-94148	13738-13743,13750-13755,13762-13767	Calculator bounds, disjoint and within.
+c50-circle-center	94149-94150	13744-13745,13756-13757,13768-13769	Center coordinate dispatch.
+c50-circle-contain	94162-94163	13729-13730	Segment and triangle containment.
+c50-circle-dispatch	94140-94141	13735,13737,13747-13748,13759-13760	Distance calculator point and cell dispatch.
+c50-circle-extent	94154-94157	13721-13724	Bounding coordinate access.
+c50-circle-intersect	94160-94161	13727-13728	Segment and triangle intersection.
+c50-circle-projection	94142,94151	13734,13736,13749,13761	Closest point on segment and dateline handling.
+c50-circle-relation	94158-94159	13725-13726	Point membership and cell relation.
+c50-circle-sphere	94138-94139,94153	13720,13758,13760,13771	Haversine bounds and point test.
+c50-circle-within	94164-94166	13731-13733	Point, segment and triangle within relations.
+c50-circle-xy	94134-94137,94152	13720,13746-13748,13752-13755,13770	Cartesian radius bounds, relation and point test.
+c50-component-auto-contain	94182-94183	13787-13788	Compute bounds before containment.
+c50-component-auto-intersect	94180-94181	13785-13786	Compute segment and triangle bounds before intersection.
+c50-component-auto-within	94184-94185	13789-13790	Within tests with computed bounds and edge flags.
+c50-component-box	94186-94188	13791-13793	Static box separation, containment and point tests.
+c50-component-contain	94175-94176	13780-13781	Segment and triangle containment.
+c50-component-extent	94167-94170	13772-13775	Bounding coordinate access.
+c50-component-intersect	94173-94174	13778-13779	Segment and triangle intersection.
+c50-component-relation	94171-94172	13776-13777	Point membership and cell relation.
+c50-component-tests	94190		Static geometry helper tests.
+c50-component-triangle	94189	13794	Oriented triangle inclusion.
+c50-component-within	94177-94179	13782-13784	Point, segment and triangle within relations.
+c50-edge-build	94238,94245-94246	13817,13824-13825	Sort and pack median tree in preorder with subtree maxima.
+c50-edge-cross	94242-94244	13821-13823	Triangle, rectangle and segment crossing predicates.
+c50-edge-line	94240,94249	13820	Slab point-on-line predicate.
+c50-edge-point	94239,94248	13818-13819	Slab point-in-polygon parity and boundary handling.
+c50-edge-reference	94250-94258	13817-13825	Test-only recursive reference loaded by edge_tree.rs:520-522.
+c50-edge-slabs	94233-94237	13817-13820,13824	Build additional Y slabs and contiguous segment copies for point probes vs Java tree visits.
+c50-edge-walk	94241,94247	13821-13823	Candidate segment dispatch and iterative subtree traversal vs recursive pruning.
+c50-line-build	94316-94317	13870-13871,13885-13886	Geographic and XY edge construction.
+c50-line-contain	94327-94328	13880-13881	Segment and triangle containment.
+c50-line-disjoint	94318	13791,13877	Bounding box exclusion.
+c50-line-extent	94319-94322	13872-13875	Bounding coordinate access.
+c50-line-intersect	94325-94326	13878-13879	Segment and triangle intersection.
+c50-line-relation	94323-94324	13876-13877	Point membership and cell relation.
+c50-line-within	94329-94331	13882-13884	Point, segment and triangle within relations.
+c50-point-build	94355-94356	13894,13908-13909	Quantized geographic point and direct XY point.
+c50-point-contain	94365-94366	13903-13904	Segment and triangle containment.
+c50-point-extent	94357-94360	13895-13898	Bounding coordinate access.
+c50-point-intersect	94363-94364	13901-13902	Segment and triangle intersection.
+c50-point-relation	94361-94362	13899-13900	Point membership and cell relation.
+c50-point-within	94367-94369	13905-13907	Point, segment and triangle within relations.
+c50-polygon-box	94389-94390	13791,13935,13943	Box exclusion and corner counts.
+c50-polygon-contain	94399-94400	13938-13939	Segment and triangle containment.
+c50-polygon-extent	94391-94394	13930-13933	Bounding coordinate access.
+c50-polygon-intersect	94397-94398	13936-13937	Segment and triangle intersection.
+c50-polygon-lat	94387	13927,13929,13944	Geographic shell and holes.
+c50-polygon-relation	94395-94396	13934-13935	Point membership and cell relation.
+c50-polygon-within	94401-94403	13940-13942	Point, segment and triangle within relations.
+c50-polygon-xy	94388	13927-13928,13945	XY shell and holes.
+c50-rect-contain	94427-94428	13965-13966	Segment and triangle containment.
+c50-rect-disjoint	94416	13791,13962	Component box exclusion.
+c50-rect-edges	94417	13970	Boundary segment intersections.
+c50-rect-extent	94419-94422	13957-13960	Bounding coordinate access.
+c50-rect-intersect	94425-94426	13963-13964	Segment and triangle intersection.
+c50-rect-lat	94415	13956,13975	Quantized latitude and longitude bounds with dateline handling.
+c50-rect-relation	94423-94424	13961-13962	Point membership and cell relation.
+c50-rect-tests	94432		Rectangle display fixture.
+c50-rect-text	94418	13973	Display formatting.
+c50-rect-within	94429-94431	13967-13969	Point, segment and triangle within relations.
+c50-rect-xy	94414	13956,13974	XY bounds construction.
+c50-tree-bounds	94213-94216	13796-13799	Aggregate extent.
+c50-tree-build	94200-94202	13795,13815-13816	Tree setup, axis splits and combined bounds.
+c50-tree-contain	94209-94210,94221-94222	13806-13809	Segment and triangle containment recursion.
+c50-tree-intersect	94207-94208,94219-94220	13802-13805	Segment and triangle intersection recursion.
+c50-tree-pivot	94196-94199	13816	Component pivot comparisons and swaps vs recursive median selection.
+c50-tree-point	94206,94217	13800-13801	Point membership and split recursion.
+c50-tree-prune	94203-94205	13801,13803,13805,13807,13809,13814	Split reachability and additional component bounding checks.
+c50-tree-relate	94211,94218	13813-13814	Cell relation recursion.
+c50-tree-within	94212,94223-94225	13810-13812	Single-component restriction and within predicates.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.

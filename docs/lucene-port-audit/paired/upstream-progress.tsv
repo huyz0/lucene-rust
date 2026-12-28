@@ -17,8 +17,8 @@ compression	port	48	43	0	1	4	0	0
 document	port	1426	981	0	300	145	0	0
 expressions	port	256	119	0	109	28	0	0
 facet	port	935	821	0	48	66	0	0
-fst	port	368	36	0	0	0	332	0
-geo	port	427	1	0	0	0	426	0
+fst	port	368	267	0	58	43	0	0
+geo	port	427	399	0	0	28	0	0
 grouping	port	265	17	0	0	0	248	0
 highlighter	port	860	2	0	0	0	858	0
 index	port	3996	2291	145	942	618	0	59
@@ -26,7 +26,7 @@ join	port	470	17	0	0	0	453	0
 memory	port	202	0	0	0	0	202	0
 misc	port	364	0	0	0	0	364	0
 monitor	port	356	0	0	0	0	356	0
-packed	port	497	6	0	0	0	491	0
+packed	port	497	7	0	0	0	490	0
 points	port	274	8	0	0	0	266	0
 queries	port	2062	31	0	0	0	2031	0
 queryparser	port	1455	7	0	0	0	1448	0
@@ -39,6 +39,6 @@ store	port	671	308	3	297	63	0	0
 suggest	port	625	14	0	0	0	611	0
 test-framework	harness	3549	68	0	0	0	3481	0
 tools	tool	1463	0	0	0	0	1463	0
-util	port	2257	296	0	14	0	1947	0
+util	port	2257	297	0	14	0	1946	0
 vector-search	port	1169	133	0	0	0	1036	0
 vectorization	port	381	3	0	0	0	378	0

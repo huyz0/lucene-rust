@@ -384,6 +384,10 @@ R62f24d5b93			dvup-binary,dvup-binary-generation,dvup-binary-lookup,dvup-binary-
 R48c558e2a4			fi-builder,fi-column,fi-dv-wire,fi-index-flags,fi-index-wire,fi-lookup,fi-normalize,fi-read,fi-set,fi-skip-type,fi-special,fi-vector-wire,fi-write
 R9fd4abf093			for-byte-exact,for-byte-tail,for-dispatch,for-freq,for-half-direct,for-half-tail,for-lanes,for-masks,for-pack,for-patched-read,for-patched-skip,for-patched-write,for-scratch,for-slow,for-split
 R1745c28773			for-test-constant,for-test-frequencies,for-test-invalid,for-test-patches,for-test-reuse,for-test-skip,for-test-widths
+R758d90ee69			a49-add,a49-advance,a49-arc-data,a49-arc-flags,a49-arc-read,a49-array-header,a49-backing,a49-binary,a49-borrow,a49-build,a49-by-index,a49-byte-next,a49-byte-seek,a49-bytes,a49-ceil,a49-ceil-array,a49-ceil-list,a49-direct,a49-enum-label,a49-enum-new,a49-enum-stack,a49-errors,a49-exact,a49-find,a49-find-array,a49-flag,a49-floor,a49-floor-arc,a49-floor-array,a49-floor-list,a49-get-byte,a49-get-label,a49-ints-adapter,a49-ints-key,a49-label,a49-last,a49-metadata,a49-outputs,a49-owned,a49-pair,a49-peek,a49-positive,a49-presence-count,a49-presence-next,a49-presence-size,a49-presence-test,a49-push,a49-reader,a49-real,a49-result,a49-reverse,a49-reverse-slice,a49-rewind,a49-rollback,a49-root,a49-save,a49-seek-finish,a49-serialize,a49-synthetic,a49-trie,a49-typed-build,a49-typed-contract,a49-typed-get,a49-typed-varints,a49-varint,a49-wide-seek
+R35f4b16062			b49-binary,b49-builder-build,b49-builder-options,b49-bytes-algebra,b49-bytes-input,b49-bytes-io,b49-chars-algebra,b49-chars-io,b49-compile-node,b49-continuous,b49-dedup,b49-direct,b49-finish,b49-fixed,b49-freeze,b49-frontier-new,b49-growth,b49-hash-init,b49-hash-width,b49-input,b49-ints-algebra,b49-ints-io,b49-label,b49-node,b49-none-algebra,b49-none-io,b49-output-algebra,b49-output-io,b49-output-merge,b49-output-skip,b49-pair-algebra,b49-pair-io,b49-positive-algebra,b49-positive-io,b49-prepend,b49-presence,b49-reverse-position,b49-reverse-read,b49-reverse-short,b49-reverse-varint,b49-save,b49-scratch,b49-sequence-algebra,b49-sequence-common,b49-sequence-len,b49-stats
+Rdf18d0ed48			c49-arc,c49-arc-access,c49-arc-copy,c49-arc-flags,c49-arc-layout,c49-bit-count,c49-bit-scan,c49-bit-test,c49-bytes,c49-ceil-arc,c49-clone,c49-compiled,c49-convert,c49-corrupt,c49-debug,c49-direct,c49-dot,c49-end,c49-find,c49-fixed,c49-indexed,c49-last,c49-lookup,c49-meta,c49-metadata,c49-next-arc,c49-popcount,c49-presence,c49-rank,c49-read,c49-read-label,c49-reader,c49-real,c49-root,c49-save,c49-skip,c49-target-arcs,c49-target-first,c49-target-last,c49-tests,c49-top-add,c49-top-init,c49-top-search,c49-top-start,c49-unicode
+Rd7c98a8330			c49-accumulate,c49-ceil,c49-ceil-continuous,c49-ceil-direct,c49-ceil-list,c49-ceil-packed,c49-current,c49-current-label,c49-descend,c49-enum-init,c49-enum-read,c49-exact,c49-floor,c49-floor-back,c49-floor-back-binary,c49-floor-back-continuous,c49-floor-back-direct,c49-floor-continuous,c49-floor-direct,c49-floor-list,c49-floor-packed,c49-floor-scan,c49-fork,c49-grow,c49-label,c49-next,c49-rewind,c49-target
 Ra3f0074541			aux38-fuzzy-boost,aux38-fuzzy-chars,aux38-fuzzy-check,aux38-fuzzy-compile,aux38-fuzzy-distance,aux38-fuzzy-own,aux38-fuzzy-setup,aux38-fuzzy-shared
 Racc67babd0			format-disi,format-fixtures,format-host
 Rb67304104b			idisi-dense,idisi-doc,idisi-exact,idisi-expand,idisi-header,idisi-jump,idisi-jumps,idisi-local,idisi-or,idisi-rank,idisi-read,idisi-reset,idisi-samples,idisi-slices,idisi-sparse,idisi-window,idisi-write
@@ -790,6 +794,34 @@ R0e173d2179			a44-byte-api,a44-byte-contract,a44-byte-new,a44-bytes,a44-char-new
 R810b7b14bb			a44-counts-set,a44-freeze,a44-frozen,a44-initial,a44-intern,a44-intset,a44-mix,a44-test-set
 Rcf287b9388			c44-strings-add,c44-strings-build,c44-strings-check,c44-strings-child,c44-strings-decode,c44-strings-err,c44-strings-key,c44-strings-new,c44-strings-output,c44-strings-register
 Re4d38a61cd			c44-utf-all,c44-utf-edge,c44-utf-ends,c44-utf-graph,c44-utf-new,c44-utf-sequence,c44-utf-tests
+Ref357770cb			a50-circle,a50-test94133
+R4d664d5bd6			c50-circle-bounds,c50-circle-center,c50-circle-contain,c50-circle-dispatch,c50-circle-extent,c50-circle-intersect,c50-circle-projection,c50-circle-relation,c50-circle-sphere,c50-circle-within,c50-circle-xy
+R6e5fb86f55			c50-component-auto-contain,c50-component-auto-intersect,c50-component-auto-within,c50-component-box,c50-component-contain,c50-component-extent,c50-component-intersect,c50-component-relation,c50-component-tests,c50-component-triangle,c50-component-within
+R8f5d3ab3f8			c50-tree-bounds,c50-tree-build,c50-tree-contain,c50-tree-intersect,c50-tree-pivot,c50-tree-point,c50-tree-prune,c50-tree-relate,c50-tree-within
+Rec9ffd5932			c50-edge-build,c50-edge-cross,c50-edge-line,c50-edge-point,c50-edge-slabs,c50-edge-walk
+R415f079368			c50-edge-reference
+R02b472f398			a50-component,a50-decode,a50-distance,a50-encode,a50-grid,a50-test94277-94281
+R30f825c07f			a50-relate,a50-segments,a50-sort,a50-test94299-94303,a50-validation,a50-wind
+Rc3ad191d43			a50-dispatch
+Re292d00132			a50-line,a50-line-text,a50-test94315
+R816612ca9d			c50-line-build,c50-line-contain,c50-line-disjoint,c50-line-extent,c50-line-intersect,c50-line-relation,c50-line-within
+R892f485d5f			a50-error,a50-format,a50-minmax,a50-parse,a50-test94346-94349
+R4179935f2f			a50-point,a50-test94354
+Rcf98ff55e3			c50-point-build,c50-point-contain,c50-point-extent,c50-point-intersect,c50-point-relation,c50-point-within
+R891f146416			a50-json,a50-polygon,a50-test94384-94386
+Rf559024486			c50-polygon-box,c50-polygon-contain,c50-polygon-extent,c50-polygon-intersect,c50-polygon-lat,c50-polygon-relation,c50-polygon-within,c50-polygon-xy
+R2f96037f3a			a50-bounds,a50-rect,a50-test94411-94413
+Rc60d39bead			c50-rect-contain,c50-rect-disjoint,c50-rect-edges,c50-rect-extent,c50-rect-intersect,c50-rect-lat,c50-rect-relation,c50-rect-tests,c50-rect-text,c50-rect-within,c50-rect-xy
+R5d1e9d4562			b50-json-array,b50-json-char,b50-json-depth,b50-json-display,b50-json-entry,b50-json-object,b50-json-polygon,b50-json-scan,b50-json-space,b50-json-value
+Rf0f197abd6			b50-wkt-collection,b50-wkt-delimiters,b50-wkt-entry,b50-wkt-lines,b50-wkt-points,b50-wkt-polygons,b50-wkt-tests,b50-wkt-tokenizer,b50-wkt-type,b50-wkt-values
+R04c5defc58			b50-boundary,b50-bridge,b50-check,b50-ear,b50-earcut,b50-edit,b50-emit,b50-equal,b50-finish,b50-geo,b50-geometry,b50-hole-render,b50-holes,b50-inside,b50-leftmost,b50-line,b50-links,b50-monitor,b50-morton,b50-node,b50-notify,b50-recovery,b50-ring,b50-split,b50-triangle,b50-winding,b50-xy,b50-z-links,b50-z-sort
+Rd127dfedd1			a50-test94595,a50-xycircle
+R20733bfb13			a50-test94602,a50-xyencode
+R9b68a09ab4			a50-xy-dispatch
+R47f0246d20			a50-test94612,a50-xyline
+Rb66220f8b7			a50-test94617,a50-xypoint
+R7811dd63ed			a50-test94629,a50-xyjson,a50-xypolygon
+R901a353f1b			a50-test94633,a50-xyrect
 Jd71ba1969d	1-6		
 Jc3cdce9a9f	7		lang41-shared-filter
 Jfd8456e3c2	9-12		
@@ -1536,7 +1568,7 @@ J57e0e19519	8321,8323,8325		btord-compile,btord-floor,btord-prefix,btord-root,bt
 J4a2150676a			bto-display,bto-field-bounds,bto-field-enums,bto-field-features,bto-field-layout,bto-field-stats,bto-open
 Jfbdc578095	8351,8360		bti-descent,bti-intersection,bti-postings,bti-start,bti-state,bti-unsupported
 J37d64eba7c			bti-floor,bti-frame-init,bti-frame-metadata,bti-frame-step,btord-frame
-Jda64d342e9	8384-8385,8388,8395,8400		bto-enum-debug,bto-enum-push,bto-enum-stack,bto-field-postings,bto-frame-load,bto-next,bto-ordinal-seek,bto-output-search,bto-postings,bto-seek-bytes,bto-seek-prefix,bto-state-seek,bto-statistics,bto-term-ord,btord-upper
+Jda64d342e9	8384-8385,8388,8395,8400		bto-enum-debug,bto-enum-push,bto-enum-stack,bto-field-postings,bto-frame-load,bto-next,bto-ordinal-seek,bto-output-search,bto-postings,bto-seek-bytes,bto-seek-prefix,bto-state-seek,bto-statistics,bto-term-ord,btord-upper,c49-rank
 Jeef445d575	8414		bto-frame-child,bto-frame-entry,bto-frame-floor,bto-frame-load,bto-frame-match,bto-frame-metadata,bto-next,bto-ordinal-seek,bto-seek-bytes,bto-state-init,bto-statistics,bto-term-buffer,btord-frame
 Jdd7bc38eed			bl-factory
 J7ea5bcb374	8430,8434,8440-8443,8446-8449,8452-8461		bl-display,bl-format,bl-integrity,bl-open,bl-seek,bl-sidecar,bl-terms,bl-view,bl-write
@@ -1866,7 +1898,33 @@ J229755d02f			a47-ordinals,a47-vec-ord
 J5aa2524ea4			a47-ordinals,a47-vec-ord
 Jd639e8fef9			a47-stream-col
 J799238efb8			a47-vector-col
-J0b60b9b689	13844-13849,13851-13856		b47-shape-layout
+J262c019ef7	13717-13718		a50-circle,a50-dispatch
+J8142ad17a3			c50-circle-bounds,c50-circle-center,c50-circle-contain,c50-circle-dispatch,c50-circle-extent,c50-circle-intersect,c50-circle-projection,c50-circle-relation,c50-circle-sphere,c50-circle-within,c50-circle-xy
+J4f59b7e91d			c50-component-auto-contain,c50-component-auto-intersect,c50-component-auto-within,c50-component-box,c50-component-contain,c50-component-extent,c50-component-intersect,c50-component-relation,c50-component-triangle,c50-component-within,c50-line-disjoint,c50-polygon-box,c50-rect-disjoint
+J57735f55bd			c50-tree-bounds,c50-tree-build,c50-tree-contain,c50-tree-intersect,c50-tree-pivot,c50-tree-point,c50-tree-prune,c50-tree-relate,c50-tree-within
+J5b7ac18e3e			c50-edge-build,c50-edge-cross,c50-edge-line,c50-edge-point,c50-edge-reference,c50-edge-slabs,c50-edge-walk
+J7560613788	13826		a50-component,a50-decode,a50-distance,a50-encode,a50-grid
+J0b60b9b689	13844		a50-relate,a50-segments,a50-sort,a50-validation,a50-wind,b47-shape-layout
+J59b896da7d			a50-dispatch,a50-xy-dispatch
+J974435980c			a50-dispatch
+J5ee1f490e9	13866-13867		a50-dispatch,a50-line,a50-line-text
+J5bf6d737bb			c50-line-build,c50-line-contain,c50-line-disjoint,c50-line-extent,c50-line-intersect,c50-line-relation,c50-line-within
+Jccf180ddae	13891-13892		a50-dispatch,a50-point
+Jed042a5b4d			c50-point-build,c50-point-contain,c50-point-extent,c50-point-intersect,c50-point-relation,c50-point-within
+J83ca2d3bd2	13921-13922		a50-dispatch,a50-json,a50-polygon
+Jbfaecde50a			c50-polygon-box,c50-polygon-contain,c50-polygon-extent,c50-polygon-intersect,c50-polygon-lat,c50-polygon-relation,c50-polygon-within,c50-polygon-xy
+J0e9843e1f5	13954-13955		a50-bounds,a50-dispatch,a50-rect
+Jf26fe29366	13971-13972		c50-rect-contain,c50-rect-disjoint,c50-rect-edges,c50-rect-extent,c50-rect-intersect,c50-rect-lat,c50-rect-relation,c50-rect-text,c50-rect-within,c50-rect-xy
+Jcef1547731			b50-json-array,b50-json-char,b50-json-depth,b50-json-display,b50-json-entry,b50-json-object,b50-json-polygon,b50-json-scan,b50-json-space,b50-json-value
+J3c9b5e5092	13991		b50-wkt-collection,b50-wkt-delimiters,b50-wkt-entry,b50-wkt-lines,b50-wkt-points,b50-wkt-polygons,b50-wkt-tokenizer,b50-wkt-type,b50-wkt-values
+Jed5d316511	14020,14078		b50-boundary,b50-bridge,b50-check,b50-ear,b50-earcut,b50-edit,b50-emit,b50-equal,b50-finish,b50-geo,b50-geometry,b50-hole-render,b50-holes,b50-inside,b50-leftmost,b50-line,b50-links,b50-monitor,b50-morton,b50-node,b50-notify,b50-recovery,b50-ring,b50-split,b50-triangle,b50-winding,b50-xy,b50-z-links,b50-z-sort
+Jf396dc80f8	14091-14092		a50-xy-dispatch,a50-xycircle
+J918d4d0c9c	14094		a50-xyencode
+J4c5428766c			a50-xy-dispatch
+J0ac37a13af	14108-14109		a50-xy-dispatch,a50-xyline
+J4cc285150d	14115-14116		a50-xy-dispatch,a50-xypoint
+Jfd8dd84b3d	14129-14130		a50-xy-dispatch,a50-xyjson,a50-xypolygon
+J0f95abdd5d	14135,14137		a50-xy-dispatch,a50-xyrect
 Je9fab3c16d	14146-14147		b44-codec-match,b44-codec-prefix,bt-matcher,d44-31,d44-33,d44-34,fterms-automaton
 Ja62d7f164d	14156,14161		dr-append-live,dr-average-length,dr-children,dr-norm-plans,dr-ordering,dr-reuse,dr-totals,ix31-multi-init,ix31-multi-lookup,par-composite-counts,par-composite-leaves,rf-directory-counts,rf-directory-leaves,rm-leaf-lookup,rm-reader-field-stats,rm-reader-terms,rm-stored-route,rm-vector-route,rx32-directory
 J9872ec92d1	14171,14173,14175,14177		btr-seek-bytes,rm-seek-state
@@ -2323,7 +2381,7 @@ J8483db317d	22622		mem40-bb-delete,mem40-bb-entry,mem40-bb-hook,mem40-bb-init,me
 J75fb421755	22628-22639,22641-22642,22646-22654,22656-22657		io39-slice-bulk,io39-slice-text,io39-slice-var
 Jeab86742d0	22661,22663-22674		io39-close,io39-crc,io39-memory
 Jdec21c4754	22675-22678		
-Jd43e0d1d23	22690,22694		b47-tree-read,bt-slice-input,io39-group-in,io39-le-in,io39-reader,io39-slice-bulk,io39-slice-text,io39-text-in,io39-var-read,morph42-fst-reverse,morph42-fst-var,morph42-res-input,morph42-res-raw,morph42-res-text,morph42-res-var,pp32-varints,sf-read-numeric,sf-slice-input
+Jd43e0d1d23	22690,22694		a49-typed-varints,a49-varint,b47-tree-read,b49-reverse-short,b49-reverse-varint,bt-slice-input,io39-group-in,io39-le-in,io39-reader,io39-slice-bulk,io39-slice-text,io39-text-in,io39-var-read,morph42-fst-reverse,morph42-fst-var,morph42-res-input,morph42-res-raw,morph42-res-text,morph42-res-var,pp32-varints,sf-read-numeric,sf-slice-input
 J7e6a1bea6c	22710		b47-tree-encode,io39-file-var,io39-group-write,io39-spread,io39-text-out,io39-var-write,io39-vec-var,io39-write,morph42-res-fixtures,sf-write-numeric
 J0da01ae0de	22731,22733,22735-22736		dir40-aligned,dir40-copy,dir40-dir-delete,dir40-dir-lock,dir40-dir-output,dir40-dir-publish,dir40-dir-read,dir40-temp-name
 J4574b4f87f	22754,22762		dir40-create,dir40-delete,dir40-drop,dir40-fs-path,dir40-length,dir40-list,dir40-pending,dir40-readable,dir40-rename,dir40-retry,dir40-root,dir40-root-get,dir40-sync,dir40-temp,io39-dir-sync,io39-open,io39-rename,io39-sync,io39-whole
@@ -2353,6 +2411,7 @@ Jc32ca7d7a0			lock40-local-close,lock40-local-init,lock40-local-name,lock40-loca
 J99724d0101	23014		lock40-sleep-init,lock40-sleep-loop
 J5dd737fbb3	23022		cw-merge-exec,cwtrack-delegates,cwtrack-history,fu-rollback,outown-copy,outown-create,outown-rename,outown-state
 J6fa300740a			lock40-verify-close,lock40-verify-wire,lock40-verify-wrap
+J7e92df8cbf	23056-23059,23061-23123		b49-growth
 J986a5f5952			
 Jff5c7de5da			base41-attr-api,base41-attr-dyn,base41-attr-end,base41-attr-format
 J6d1a76a66f	23146,23148-23155,23158,23161,23164,23167,23174		base41-attr-cast,base41-attr-clear,base41-attr-clone,base41-attr-copy,base41-attr-custom,base41-attr-end,base41-attr-eq,base41-attr-float,base41-attr-format,base41-attr-init,base41-attr-name,base41-attr-reflect,base41-attr-restore,base41-attr-slot,base41-attr-snapshot,base41-attr-strict,no43-attr-class
@@ -2418,15 +2477,32 @@ J282efad88b	24830		c44-utf-all,c44-utf-edge,c44-utf-ends,c44-utf-graph,c44-utf-n
 J96965f8d18	24871-24877,24879-24919,24927-24931		rx32-point-meta,rx32-points
 J09ef2ba3de	25112,25126,25146,25153		b46-hc-encode,b46-hc-extend,b46-hc-probes,b46-hc-search,b46-hc-state,b46-lz4-chain-add,b46-lz4-chain-find,b46-lz4-chain-state,b46-lz4-compress,b46-lz4-copy,b46-lz4-dictionary,b46-lz4-encode,b46-lz4-fast-match,b46-lz4-fast-size,b46-lz4-hash,b46-lz4-interface,b46-lz4-match,b46-lz4-slice,b46-lz4-stream
 J89def134fd	25157		bt-block-load,lc7-check,lc7-write
-Jb0fc2a535c	25163-25167		morph42-fst-bits
-J678a93a5bb	25209,25213,25217,25219-25225,25229-25233,25235,25237-25239,25241-25243,25246,25250-25252,25254-25257,25262-25263,25270-25276		bt-index-adapter,morph42-fst-address,morph42-fst-arc,morph42-fst-bits,morph42-fst-decode,morph42-fst-direct,morph42-fst-empty,morph42-fst-find,morph42-fst-first,morph42-fst-label,morph42-fst-meta,morph42-fst-node,morph42-fst-reader,morph42-fst-real,morph42-fst-start,morph42-fst-table,morph42-fst-transition
-J737a803d3e	25463-25468,25470-25474		morph42-fst-decode,morph42-fst-var
-J21b54fdfd2	25489,25491-25492		morph42-fst-reader,morph42-fst-reverse
+Jb0fc2a535c			a49-presence-count,a49-presence-next,a49-presence-test,a49-reverse-slice,c49-bit-count,c49-bit-scan,c49-bit-test,c49-popcount,morph42-fst-bits
+J7d67339728	25175-25176,25184-25186		a49-add,a49-bytes,a49-outputs,b49-bytes-algebra,b49-bytes-io,b49-sequence-algebra,b49-sequence-common,b49-sequence-len
+J90f98fb28b			a49-byte-next,a49-byte-seek,a49-enum-label,a49-enum-new,a49-result,c49-ceil,c49-current,c49-current-label,c49-enum-init,c49-exact,c49-floor,c49-grow,c49-label,c49-next,c49-target
+J660e7fbad2	25198-25199,25207-25208		b49-chars-algebra,b49-chars-io,b49-sequence-algebra,b49-sequence-common,b49-sequence-len
+J678a93a5bb	25213,25219,25225,25231,25237,25239		a49-arc-data,a49-arc-flags,a49-arc-read,a49-array-header,a49-borrow,a49-by-index,a49-direct,a49-errors,a49-find,a49-find-array,a49-flag,a49-label,a49-last,a49-metadata,a49-owned,a49-peek,a49-presence-count,a49-presence-next,a49-presence-size,a49-presence-test,a49-reader,a49-real,a49-reverse,a49-root,a49-save,a49-synthetic,a49-varint,b49-presence,b49-save,bt-index-adapter,c49-arc,c49-arc-access,c49-arc-copy,c49-arc-flags,c49-arc-layout,c49-bit-count,c49-bit-scan,c49-bit-test,c49-compiled,c49-corrupt,c49-debug,c49-direct,c49-end,c49-enum-read,c49-find,c49-fixed,c49-indexed,c49-last,c49-meta,c49-metadata,c49-next-arc,c49-presence,c49-rank,c49-read,c49-read-label,c49-reader,c49-real,c49-root,c49-save,c49-skip,c49-target-arcs,c49-target-first,c49-target-last,morph42-fst-address,morph42-fst-arc,morph42-fst-bits,morph42-fst-decode,morph42-fst-direct,morph42-fst-empty,morph42-fst-find,morph42-fst-first,morph42-fst-label,morph42-fst-meta,morph42-fst-node,morph42-fst-reader,morph42-fst-real,morph42-fst-start,morph42-fst-table,morph42-fst-transition
+J0259f7010d	25279-25282,25286,25290,25310-25311,25313,25315,25322-25327		a49-build,a49-ints-key,a49-serialize,a49-trie,a49-typed-build,b49-binary,b49-builder-build,b49-builder-options,b49-bytes-input,b49-compile-node,b49-continuous,b49-direct,b49-finish,b49-fixed,b49-freeze,b49-frontier-new,b49-input,b49-label,b49-node,b49-prepend,b49-presence,b49-stats
+J35d31c1145			a49-advance,a49-ceil,a49-ceil-array,a49-ceil-list,a49-enum-label,a49-enum-new,a49-enum-stack,a49-exact,a49-floor,a49-floor-arc,a49-floor-array,a49-floor-list,a49-push,a49-rewind,a49-rollback,a49-seek-finish,c49-accumulate,c49-arc,c49-ceil,c49-ceil-continuous,c49-ceil-direct,c49-ceil-list,c49-ceil-packed,c49-current-label,c49-descend,c49-enum-init,c49-enum-read,c49-exact,c49-floor,c49-floor-back,c49-floor-back-binary,c49-floor-back-continuous,c49-floor-back-direct,c49-floor-continuous,c49-floor-direct,c49-floor-list,c49-floor-packed,c49-floor-scan,c49-fork,c49-grow,c49-label,c49-next,c49-rewind,c49-target
+Ja5136ac7e0	25365-25367,25369-25371		b49-growth,b49-scratch
+J52a867069c	25372-25373,25381-25383		b49-ints-algebra,b49-ints-io,b49-sequence-algebra,b49-sequence-common,b49-sequence-len
+J00f45d17eb			a49-advance,a49-enum-label,a49-enum-new,a49-ints-adapter,a49-ints-key,a49-result,a49-wide-seek,c49-ceil,c49-current,c49-current-label,c49-enum-init,c49-exact,c49-floor,c49-grow,c49-label,c49-next,c49-target
+Jfccb7faa40	25395-25398,25406-25408		b49-none-algebra,b49-none-io
+J99713be60f	25415,25423		b49-dedup,b49-hash-init,b49-hash-width
+J83f3169c96	25425-25426		a49-backing,a49-borrow,a49-reader,a49-save
+Je7c66fe391	25430		a49-backing,a49-owned,a49-reader,a49-save
+Jc9744a0888	25443,25445		a49-add,a49-outputs,a49-typed-build,a49-typed-contract,a49-typed-get,b49-bytes-io,b49-chars-io,b49-ints-io,b49-output-algebra,b49-output-io,b49-output-merge,b49-output-skip,b49-pair-io,b49-positive-io
+J2526558095	25446-25450,25452,25460-25462		a49-pair,a49-typed-varints,b49-pair-algebra,b49-pair-io
+J737a803d3e	25463-25464,25470,25472-25474		a49-positive,a49-typed-varints,b49-positive-algebra,b49-positive-io,morph42-fst-decode,morph42-fst-var
+J21b54fdfd2			a49-reverse,a49-reverse-slice,b49-reverse-position,b49-reverse-read,morph42-fst-reader,morph42-fst-reverse
+J4ac4d23f35			a49-reverse
+Jaf563df0e5	25499,25504,25516		a49-binary,a49-byte-next,a49-get-byte,a49-get-label,a49-typed-get,b49-bytes-input,c49-arc-copy,c49-bytes,c49-ceil-arc,c49-convert,c49-dot,c49-lookup,c49-top-add,c49-top-init,c49-top-search,c49-top-start,c49-unicode
 Jbbc65c0012			tok41-graph-build,tok41-graph-cuts,tok41-graph-paths,tok41-graph-sides,tok41-graph-stream
 J7e1c3c7154	25651-25652,25654-25662,25665-25667,25669-25698		bufflush-add,bufflush-graph,bufflush-open
 J905e46c2ee	25819-25821,25824-25825		b45-sq-99-limit,b45-sq-99-ord,b45-sq-generic-limit,bufflush-score,bufgraph-scoring,c45-bin-merge-score,c45-bin-random,c45-random
 J3071f39ae0	25838,25840-25842		bufflush-score,bufgraph-scoring
 Jf042dfe245	26144,26146-26147,26151,26154-26155		tv-direct-packing
+J7b61f32ba3	26257-26328,26330-26337		b49-hash-width
 J500c7923f3	26392		b45-sq-offset,b45-sq-values
 J533a86bcba	26393-26395,26397-26400,26402-26406		c45-bin-query
 Jfef0145c28	26433,26435,26437,26439		b45-sq-generic-bind,b45-sq-generic-score

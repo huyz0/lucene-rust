@@ -25,7 +25,7 @@ bindings	integration	0	0	408	0	408	0	0	0	0	0	0	0	0	0	0	408
 classification	port	58	3	233	221	12	0	53	3	0	3	0	1	0	0	12	0
 codecs	extension	0	0	123	0	123	0	0	0	0	0	0	0	0	0	0	123
 codecs	harness	11	11	1448	50	1398	50	0	0	0	11	0	0	0	0	0	1398
-codecs	port	1025	142	5738	4981	757	4981	808	39	38	37	7	4	4	2	757	0
+codecs	port	1025	142	5738	4981	757	4981	809	39	38	37	7	4	4	2	757	0
 compression	harness	0	0	63	0	63	0	0	0	0	0	0	0	0	0	0	63
 compression	integration	0	0	39	0	39	0	0	0	0	0	0	0	0	0	0	39
 compression	port	60	27	177	172	5	129	11	0	3	3	0	6	0	0	5	0
@@ -39,9 +39,9 @@ expressions	port	64	10	408	271	137	0	40	6	8	1	1	5	0	0	137	0
 facet	harness	0	0	476	0	476	0	0	0	0	0	0	0	0	0	0	476
 facet	port	377	11	1992	1878	114	29	194	17	2	4	4	7	0	7	114	0
 fst	harness	0	0	134	0	134	0	0	0	0	0	0	0	0	0	0	134
-fst	port	0	0	745	36	709	0	8	0	0	0	0	0	0	0	332	377
+fst	port	185	2	745	644	101	377	161	0	1	1	0	0	0	0	101	0
 geo	harness	0	0	25	0	25	0	0	0	0	0	0	0	0	0	0	25
-geo	port	0	0	908	1	907	1	0	0	0	0	0	0	0	0	426	481
+geo	port	164	21	908	880	28	880	61	0	0	17	0	1	1	5	28	0
 grouping	harness	0	0	27	0	27	0	0	0	0	0	0	0	0	0	0	27
 grouping	port	0	0	530	17	513	0	12	2	0	0	0	0	0	0	248	265
 highlighter	harness	0	0	164	0	164	0	0	0	0	0	0	0	0	0	0	164
@@ -61,7 +61,7 @@ misc	port	0	0	677	0	677	0	0	0	0	0	0	0	0	0	364	313
 monitor	harness	0	0	31	0	31	0	0	0	0	0	0	0	0	0	0	31
 monitor	port	0	0	583	0	583	0	0	0	0	0	0	0	0	0	356	227
 packed	harness	0	0	64	0	64	0	0	0	0	0	0	0	0	0	0	64
-packed	port	0	0	790	6	784	0	0	0	0	0	0	0	0	0	491	293
+packed	port	0	0	790	7	783	0	0	0	0	0	0	0	0	0	490	293
 points	harness	0	0	189	0	189	0	0	0	0	0	0	0	0	0	0	189
 points	port	11	1	528	27	501	19	0	0	0	0	0	0	2	0	266	235
 queries	harness	0	0	171	0	171	0	0	0	0	0	0	0	0	0	0	171
@@ -96,7 +96,7 @@ tools	harness	0	0	23	0	23	0	0	0	0	0	0	0	0	0	0	23
 tools	tool	0	0	1763	0	1763	0	0	0	0	0	0	0	0	0	1463	300
 unknown	unresolved	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
 util	harness	0	0	119	0	119	0	0	0	0	0	0	0	0	0	0	119
-util	port	0	0	3069	296	2773	0	95	5	0	0	0	0	0	0	1961	812
+util	port	0	0	3069	297	2772	0	95	5	0	0	0	0	0	0	1960	812
 vector-search	extension	0	0	1037	0	1037	0	0	0	0	0	0	0	0	0	0	1037
 vector-search	harness	0	0	464	0	464	0	0	0	0	0	0	0	0	0	0	464
 vector-search	port	0	0	1576	133	1443	111	49	0	0	0	0	0	0	0	1036	407

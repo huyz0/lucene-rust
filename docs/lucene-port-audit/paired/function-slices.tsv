@@ -323,6 +323,117 @@ a48-writer-lifecycle	3	5			s4ef504307dab,se8fae4e2bce2
 a48-writer-open	0	8		s4ef504307dab		
 a48-writer-size	0	2				
 a48-writer-view	0	6				
+a49-add	1	2				
+a49-advance	2	2				
+a49-arc-data	4	4				
+a49-arc-flags	4	4				
+a49-arc-read	2	3			s5ef90bfdb7b9	
+a49-array-header	3	3			s5ef90bfdb7b9,saab4e549dfaa	
+a49-backing	2	2				
+a49-binary	1	1				
+a49-borrow	3	4				
+a49-build	1	5				
+a49-by-index	2	2				
+a49-byte-next	2	3				
+a49-byte-seek	3	3			sa41967fa91db	
+a49-bytes	3	3				
+a49-ceil	1	1				
+a49-ceil-array	3	3				
+a49-ceil-list	1	1				
+a49-direct	2	3				
+a49-enum-label	3	12				
+a49-enum-new	3	3				
+a49-enum-stack	3	2				
+a49-errors	1	3				
+a49-exact	1	1			saab4e549dfaa	
+a49-find	2	2			s5ef90bfdb7b9,saab4e549dfaa	
+a49-find-array	3	1			s5ef90bfdb7b9,saab4e549dfaa	
+a49-flag	1	1				
+a49-floor	1	1				
+a49-floor-arc	3	3				
+a49-floor-array	3	3				
+a49-floor-list	2	1				
+a49-get-byte	2	1				
+a49-get-label	3	2				
+a49-ints-adapter	5	5				
+a49-ints-key	3	3				
+a49-label	1	1				
+a49-last	3	3				
+a49-metadata	2	3				
+a49-outputs	3	6			saab4e549dfaa	
+a49-owned	1	3				
+a49-pair	3	4				
+a49-peek	1	1				
+a49-positive	3	3				
+a49-presence-count	2	6				
+a49-presence-next	2	4				
+a49-presence-size	1	1				
+a49-presence-test	1	3				
+a49-push	2	2				
+a49-reader	1	3				
+a49-real	2	3				
+a49-result	1	4				
+a49-reverse	6	14				
+a49-reverse-slice	1	3				
+a49-rewind	1	1				
+a49-rollback	2	2				
+a49-root	1	1				
+a49-save	1	4				
+a49-seek-finish	3	4				
+a49-serialize	2	6				
+a49-synthetic	2	3				
+a49-trie	1	3				
+a49-typed-build	1	3				
+a49-typed-contract	3	3				
+a49-typed-get	1	2				
+a49-typed-varints	3	4			se43cacb37031	
+a49-varint	2	3			se43cacb37031	
+a49-wide-seek	3	3				
+a50-bounds	6	0		s78797ce16f1e,s874108855af1,s954617f313ed,scf806b4c46cb,sf9a80b36d4c6		
+a50-circle	10	0	s0988aadb7a24			
+a50-component	7	0	s49438cb44194,s8bd60fd3db21	s3dfa3f121b87		
+a50-decode	8	0	sfdf34d96e796			s2f5fd5bd74bc,sb7776e131e35
+a50-dispatch	9	0		s0988aadb7a24,s5479f108b2ff,s6b4f96321bd4,s76029fa2f86a,s78797ce16f1e,sb10985f09e34	s9360080790f5	s28f43aa5f314,s6e37368612e4
+a50-distance	5	0	s49438cb44194,sde078ceb59c5	sf9a80b36d4c6		
+a50-encode	9	0	sb7776e131e35,sfdf34d96e796			s2f5fd5bd74bc
+a50-error	2	0				
+a50-format	5	0				sb86c83a8aef8
+a50-grid	6	0	s49438cb44194	sde078ceb59c5		
+a50-json	8	0	s9360080790f5	sa92ba1e5c533		
+a50-line	13	0	s5479f108b2ff			se970e1b4ff77
+a50-line-text	4	0	s5479f108b2ff			
+a50-minmax	4	0				s5479f108b2ff,s78e4f7058c7b
+a50-parse	3	0				s35aa76ab1b8c,sf47c55202539
+a50-point	8	0		s568b6390a8f6,sb10985f09e34,sb86c83a8aef8		
+a50-polygon	20	0	s9360080790f5			se970e1b4ff77
+a50-rect	8	0	s78797ce16f1e			
+a50-relate	4	0	s954617f313ed	s874108855af1		
+a50-segments	8	0	s6e2274cd1278,sd166d55d420d	sb10706a6580b	s1c0982368466	s2d5c4628a3d3
+a50-sort	2	0	s954617f313ed			s874108855af1
+a50-test94133	1	0				s0988aadb7a24
+a50-test94277-94281	5	0				s8bd60fd3db21
+a50-test94299-94303	5	0				
+a50-test94315	1	0				
+a50-test94346-94349	4	0				
+a50-test94354	1	0				
+a50-test94384-94386	3	0				
+a50-test94411-94413	3	0				
+a50-test94595	1	0				
+a50-test94602	1	0				
+a50-test94612	1	0				
+a50-test94617	1	0				
+a50-test94629	1	0				
+a50-test94633	1	0				seee5543fb9ad
+a50-validation	10	0	sfdf34d96e796			
+a50-wind	5	0	s6e2274cd1278			
+a50-xy-dispatch	9	0		s038daedba774,s0988aadb7a24,s28f43aa5f314,s6b4f96321bd4,s6e37368612e4,s76029fa2f86a,sf6fce13cd33f	s29f68d56f604,s72bcf829c050,s873163f2e79f,sceab10f30d99	scb663b0719a2
+a50-xycircle	10	0		s038daedba774,sacb89ac6b359		
+a50-xyencode	11	0		s0b07ce0b860b,s129dd4e464d9		
+a50-xyjson	4	0	s52ba353ffff0			
+a50-xyline	14	0		s08d2996f3e73,s29f68d56f604		
+a50-xypoint	8	0		s873163f2e79f,se8d4cfe216a2		
+a50-xypolygon	19	0		s1e145411060e,sceab10f30d99		
+a50-xyrect	6	0		s72bcf829c050,seee5543fb9ad		s874108855af1
 attr33-fixed	2	0				
 attr33-record	3	0				
 attr33-union	3	0				
@@ -739,6 +850,101 @@ b48-tax-specific	0	4
 b48-tax-storage	0	13				
 b48-tax-top-path	0	3				
 b48-tax-value	0	5				
+b49-binary	1	1				
+b49-builder-build	1	3				
+b49-builder-options	5	5				
+b49-bytes-algebra	5	4				
+b49-bytes-input	1	2				
+b49-bytes-io	4	4			saab4e549dfaa	
+b49-chars-algebra	4	4				
+b49-chars-io	2	4				
+b49-compile-node	1	2				
+b49-continuous	1	1				
+b49-dedup	1	10				
+b49-direct	1	1				
+b49-finish	1	2				
+b49-fixed	1	1				
+b49-freeze	1	2				
+b49-frontier-new	1	1				
+b49-growth	1	2				
+b49-hash-init	2	3				
+b49-hash-width	1	2				
+b49-input	2	6				saab4e549dfaa
+b49-ints-algebra	4	4				
+b49-ints-io	2	4				
+b49-label	1	1				
+b49-node	1	4				saab4e549dfaa
+b49-none-algebra	5	5				
+b49-none-io	2	2				
+b49-output-algebra	5	4				
+b49-output-io	4	4				s5ef90bfdb7b9,saab4e549dfaa
+b49-output-merge	1	1				
+b49-output-skip	2	2		saab4e549dfaa		s5ef90bfdb7b9
+b49-pair-algebra	5	5				
+b49-pair-io	4	4			saab4e549dfaa	
+b49-positive-algebra	4	4				
+b49-positive-io	4	4			saab4e549dfaa	
+b49-prepend	1	1				saab4e549dfaa
+b49-presence	2	2				
+b49-reverse-position	3	3				
+b49-reverse-read	5	3				s5ef90bfdb7b9
+b49-reverse-short	1	1				
+b49-reverse-varint	5	2			se43cacb37031	
+b49-save	1	2				
+b49-scratch	1	2				
+b49-sequence-algebra	2	6				
+b49-sequence-common	2	3				
+b49-sequence-len	1	3				
+b49-stats	2	3				
+b50-boundary	5	0	s2d5c4628a3d3			
+b50-bridge	10	0	sa4814fc5cb2c			
+b50-check	6	0	s2d5c4628a3d3			
+b50-ear	6	0		s2d5c4628a3d3,s349c6b8b835c		
+b50-earcut	2	0	s349c6b8b835c			
+b50-edit	7	0	sa4814fc5cb2c			
+b50-emit	2	0	sdeea3dee2859			
+b50-equal	4	0	sa4814fc5cb2c			
+b50-finish	6	0		s2d5c4628a3d3,s349c6b8b835c,sdeea3dee2859	s65e78e61647c	
+b50-geo	4	0	sdeea3dee2859		s2d5c4628a3d3,s65e78e61647c	
+b50-geometry	6	0	s349c6b8b835c			
+b50-hole-render	2	0	sa4814fc5cb2c			
+b50-holes	6	0	sa4814fc5cb2c			
+b50-inside	6	0	s349c6b8b835c			
+b50-json-array	3	0	sa92ba1e5c533			
+b50-json-char	5	0	sf47c55202539			
+b50-json-depth	4	0	sa92ba1e5c533			
+b50-json-display	6	0			sa92ba1e5c533,sf47c55202539	
+b50-json-entry	4	0	sa92ba1e5c533			
+b50-json-object	5	0	sa92ba1e5c533			sf47c55202539
+b50-json-polygon	4	0	sf47c55202539			s9360080790f5
+b50-json-scan	10	0	sf47c55202539			
+b50-json-space	2	0	sf47c55202539			
+b50-json-value	4	0	sf47c55202539			
+b50-leftmost	4	0	sa4814fc5cb2c			
+b50-line	4	0	s2d5c4628a3d3			
+b50-links	7	0	sa4814fc5cb2c			
+b50-monitor	8	0	s568b6390a8f6			
+b50-morton	8	0		s2d5c4628a3d3	sa4814fc5cb2c	
+b50-node	6	0	sa4814fc5cb2c			
+b50-notify	10	0	s568b6390a8f6			
+b50-recovery	4	0	s349c6b8b835c			
+b50-ring	2	0	sdeea3dee2859			
+b50-split	5	0		s349c6b8b835c,sa4814fc5cb2c		
+b50-triangle	12	0	sdeea3dee2859			
+b50-winding	4	0	s349c6b8b835c			
+b50-wkt-collection	4	0	se970e1b4ff77			
+b50-wkt-delimiters	12	0	s35aa76ab1b8c			
+b50-wkt-entry	7	0	se970e1b4ff77		s35aa76ab1b8c	
+b50-wkt-lines	4	0	se970e1b4ff77			
+b50-wkt-points	8	0	se970e1b4ff77			
+b50-wkt-polygons	6	0	se970e1b4ff77			
+b50-wkt-tests	3	0				
+b50-wkt-tokenizer	10	0	s35aa76ab1b8c		se970e1b4ff77	
+b50-wkt-type	9	0	se970e1b4ff77			
+b50-wkt-values	8	0	s35aa76ab1b8c			
+b50-xy	4	0	sdeea3dee2859		s2d5c4628a3d3	s1e145411060e
+b50-z-links	10	0		sa4814fc5cb2c	s2d5c4628a3d3	
+b50-z-sort	6	0	s2d5c4628a3d3			
 base41-analyze-all	1	8			s74e18b541daa,sffd975bb63fd	
 base41-analyze-each	1	6			s74e18b541daa,sffd975bb63fd	
 base41-analyzer-api	4	4		s95cab29eb7a1,sffd975bb63fd		
@@ -1553,6 +1759,149 @@ c48-sets-build	0	6
 c48-sets-count	0	2				
 c48-sets-fmt	0	1				
 c48-sets-results	0	11				
+c49-accumulate	2	11			saab4e549dfaa	
+c49-arc	1	2				
+c49-arc-access	5	5				
+c49-arc-copy	1	3				
+c49-arc-flags	3	3				
+c49-arc-layout	5	5				
+c49-bit-count	2	4				
+c49-bit-scan	2	4				
+c49-bit-test	1	2				
+c49-bytes	1	2				
+c49-ceil	2	3				s6decc5806337
+c49-ceil-arc	2	2				
+c49-ceil-continuous	1	1				
+c49-ceil-direct	1	1				
+c49-ceil-list	1	1				
+c49-ceil-packed	1	1				
+c49-clone	1	0				
+c49-compiled	1	3				
+c49-convert	2	2				
+c49-corrupt	1	2				
+c49-current	2	4				sa41967fa91db
+c49-current-label	1	3				
+c49-debug	1	1				
+c49-descend	2	2				
+c49-direct	2	2				
+c49-dot	3	3				
+c49-end	1	1				
+c49-enum-init	1	3				
+c49-enum-read	2	3				
+c49-exact	2	3		saab4e549dfaa		s6decc5806337
+c49-find	1	1	s5ef90bfdb7b9,saab4e549dfaa			
+c49-fixed	2	2				
+c49-floor	2	3		sa41967fa91db		
+c49-floor-back	1	1				
+c49-floor-back-binary	1	1				
+c49-floor-back-continuous	1	1				
+c49-floor-back-direct	1	1				
+c49-floor-continuous	1	1				
+c49-floor-direct	1	1				
+c49-floor-list	1	1				
+c49-floor-packed	1	1				
+c49-floor-scan	2	2				
+c49-fork	2	2				
+c49-grow	2	5				
+c49-indexed	2	2				
+c49-label	4	3				
+c49-last	2	2				
+c49-lookup	1	1				
+c49-meta	2	5				
+c49-metadata	2	3				
+c49-next	2	3				s6decc5806337
+c49-next-arc	2	2				
+c49-popcount	1	4				
+c49-presence	2	2				
+c49-rank	4	2			s6ca99fb56fc9	
+c49-read	4	4				s0c33875ab0f4,s494b9d2a01aa
+c49-read-label	1	1				
+c49-reader	1	1				
+c49-real	2	3				
+c49-rewind	1	1				
+c49-root	1	1				
+c49-save	2	3				s494b9d2a01aa
+c49-skip	1	1	s5ef90bfdb7b9			saab4e549dfaa
+c49-target	2	9		sa41967fa91db		
+c49-target-arcs	1	1				
+c49-target-first	3	3				
+c49-target-last	1	1				
+c49-tests	4	0				
+c49-top-add	2	4				
+c49-top-init	2	3				
+c49-top-search	2	5				
+c49-top-start	2	2				
+c49-unicode	3	3				
+c50-circle-bounds	24	0		s0988aadb7a24,s874108855af1		
+c50-circle-center	8	0		s0988aadb7a24,s874108855af1		
+c50-circle-contain	4	0	sf5d1a940864c			
+c50-circle-dispatch	8	0		s0988aadb7a24,s874108855af1,s954617f313ed		
+c50-circle-extent	8	0	s0988aadb7a24			
+c50-circle-intersect	4	0	sf5d1a940864c			
+c50-circle-projection	6	0		s0988aadb7a24,s874108855af1,sf5d1a940864c		
+c50-circle-relation	4	0		s0988aadb7a24,s874108855af1		
+c50-circle-sphere	7	0		s0988aadb7a24,s874108855af1,sf9a80b36d4c6	s954617f313ed	
+c50-circle-within	6	0	sf5d1a940864c			
+c50-circle-xy	14	0		s0988aadb7a24,s874108855af1		s038daedba774,s72bcf829c050
+c50-component-auto-contain	4	0	s78e4f7058c7b			
+c50-component-auto-intersect	4	0	s78e4f7058c7b			
+c50-component-auto-within	4	0	s78e4f7058c7b			
+c50-component-box	6	0	sb10706a6580b			
+c50-component-contain	4	0	s71338f7df70d			
+c50-component-extent	8	0	s71338f7df70d			
+c50-component-intersect	4	0	s71338f7df70d			
+c50-component-relation	4	0	s71338f7df70d			
+c50-component-tests	1	0				
+c50-component-triangle	2	0	sb10706a6580b			sf5d1a940864c
+c50-component-within	6	0	s71338f7df70d			
+c50-edge-build	6	0	s6fd4f294dd81	s19f87ba15cce,scb663b0719a2		
+c50-edge-cross	6	0	sd166d55d420d		s19f87ba15cce	s8b4495846ea5,scb663b0719a2
+c50-edge-line	3	0	sd166d55d420d	s19f87ba15cce,scb663b0719a2		
+c50-edge-point	4	0	sd166d55d420d	s19f87ba15cce		
+c50-edge-reference	18	0			s19f87ba15cce,s6fd4f294dd81,scb663b0719a2,sd166d55d420d	
+c50-edge-slabs	10	0		s19f87ba15cce,s6fd4f294dd81,scb663b0719a2	sd166d55d420d	
+c50-edge-walk	5	0	s19f87ba15cce	sd166d55d420d		scb663b0719a2
+c50-line-build	6	0	scb663b0719a2	s6fd4f294dd81		s0b07ce0b860b,s29f68d56f604
+c50-line-contain	4	0	s8b4495846ea5			
+c50-line-disjoint	3	0		scb663b0719a2	sb10706a6580b,sd166d55d420d	
+c50-line-extent	8	0	scb663b0719a2			
+c50-line-intersect	4	0	s8b4495846ea5,sd166d55d420d	s6fd4f294dd81,scb663b0719a2		
+c50-line-relation	4	0	scb663b0719a2,sd166d55d420d			
+c50-line-within	6	0	s8b4495846ea5			
+c50-point-build	5	0		s2f5fd5bd74bc,s3dfa3f121b87,sda387171af25		s873163f2e79f
+c50-point-contain	4	0	sfbe3d3fc675a			
+c50-point-extent	8	0	sda387171af25			s3dfa3f121b87
+c50-point-intersect	4	0	sfbe3d3fc675a	sb10706a6580b		
+c50-point-relation	4	0	sda387171af25			s3dfa3f121b87,sb10706a6580b
+c50-point-within	6	0	se7641ea533f7	s3dfa3f121b87,sb10706a6580b		
+c50-polygon-box	5	0		s04231f1df7e5	s6fd4f294dd81,sb10706a6580b,sd166d55d420d	
+c50-polygon-contain	4	0	s04231f1df7e5,sd166d55d420d			
+c50-polygon-extent	8	0	s04231f1df7e5			
+c50-polygon-intersect	4	0	s04231f1df7e5,sd166d55d420d			
+c50-polygon-lat	4	0	s28f43aa5f314	s6fd4f294dd81		s76029fa2f86a
+c50-polygon-relation	4	0	s04231f1df7e5,sd166d55d420d	s6fd4f294dd81		
+c50-polygon-within	6	0	s04231f1df7e5			
+c50-polygon-xy	4	0	s28f43aa5f314	s6fd4f294dd81		s0b07ce0b860b,s76029fa2f86a,sceab10f30d99
+c50-rect-contain	4	0	s6e37368612e4			
+c50-rect-disjoint	3	0		s6e37368612e4	sb10706a6580b	
+c50-rect-edges	2	0	s6e37368612e4			
+c50-rect-extent	8	0	s6e37368612e4			
+c50-rect-intersect	4	0	s6e37368612e4,sb10706a6580b			
+c50-rect-lat	3	0	s6e37368612e4			s76029fa2f86a
+c50-rect-relation	4	0	s6e37368612e4	sb10706a6580b		
+c50-rect-tests	1	0				
+c50-rect-text	2	0	s6e37368612e4			
+c50-rect-within	6	0	s6e37368612e4			
+c50-rect-xy	3	0	s6e37368612e4			s72bcf829c050
+c50-tree-bounds	8	0	s7043f361539a			s71338f7df70d
+c50-tree-build	6	0		s7043f361539a,s76029fa2f86a		s28f43aa5f314
+c50-tree-contain	8	0	sdf9984698124			s0fd2e168a9eb,s71338f7df70d
+c50-tree-intersect	8	0	s80163fb1601e			s71338f7df70d,sdabe5dd7f5b7
+c50-tree-pivot	5	0	s76029fa2f86a			
+c50-tree-point	4	0	sdabe5dd7f5b7			s71338f7df70d,s80163fb1601e
+c50-tree-prune	9	0		s80163fb1601e,sdabe5dd7f5b7,sdf9984698124	s0fd2e168a9eb,s71338f7df70d	s6e37368612e4
+c50-tree-relate	4	0	s0fd2e168a9eb	s71338f7df70d		
+c50-tree-within	7	0	s1ce2784c1180	s71338f7df70d		
 cache37-bits	5	4				
 cache37-charge	10	0				
 cache37-collect	10	0				

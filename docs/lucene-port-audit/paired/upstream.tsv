@@ -1400,9 +1400,67 @@ j-fst-lifecycle	8645		unresolved	Postings reader close vs ownership. Final relea
 j-fst-state	8659-8660,8674	54131,54134,54137	partial	Clone and pending saved-state seek vs term data, metadata and exact lookup.
 j-fst-unsupported	8665		unresolved	Ordinal seek unsupported upstream.
 j-fst-walk	8699		unresolved	Diagnostic arc walk with queue and seen bitset.
+j-fst49-arc-debug	25213		unresolved	No custom Arc flag rendering located.
+j-fst49-arc-fields	25219,25225	53162,53175-53176	partial	Internal next_arc and first_label fields used directly during decoding.
+j-fst49-arc-valid	25231		unresolved	No matching full direct-address bit-table assertion located.
+j-fst49-bytes	25175-25176	52997	partial	ByteSequenceOutputs static operations replace singleton.
+j-fst49-bytes-meta	25184-25186		unresolved	Output diagnostics and RAM accounting unlocated.
+j-fst49-chars	25198-25199	53020	partial	CharSequenceOutputs static operations replace singleton.
+j-fst49-chars-meta	25207-25208		unresolved	Character diagnostics and RAM accounting unlocated.
+j-fst49-compiler-factor	25290		unresolved	Configuration setter only, no getter located.
+j-fst49-compiler-output	25279-25282,25286		unresolved	No selectable external data output and unsupported reader implementation located.
+j-fst49-compiler-ram	25311		unresolved	No total compiler scratch and output accounting located.
+j-fst49-compiler-state	25310,25313,25315	53059-53060	partial	Frontier compilation and frozen addresses replace runtime node predicates.
+j-fst49-empty	25395-25398	53026	partial	Unit output has built-in equality and hash, static operations replace singleton.
+j-fst49-empty-meta	25406-25408		unresolved	Output diagnostics and RAM accounting unlocated.
+j-fst49-fixed	25322-25327	53067-53069	partial	Fixed arc rewriting and bit layout operate on buffers directly.
+j-fst49-forward	25357-25362		unresolved	No matching general forward positionable reader located in FST module.
+j-fst49-fst-body	25239	52854	partial	Byte FST metadata exposes body size indirectly.
+j-fst49-fst-ram	25237		unresolved	Heap accounting unlocated.
+j-fst49-grow	25365-25367,25369-25370	53063,53065,53067-53068	partial	Vec scratch position, resizing and copies internal to compiler.
+j-fst49-grow-ram	25371		unresolved	No scratch RAM estimator located.
+j-fst49-hash	25415,25423	53061	partial	Structural arc keys replace copied-node byte access.
+j-fst49-ints	25372-25373	53014	partial	IntSequenceOutputs static operations replace singleton.
+j-fst49-ints-meta	25381-25383		unresolved	Output diagnostics and RAM accounting unlocated.
+j-fst49-off-ram	25425		unresolved	No off-heap wrapper accounting located.
+j-fst49-off-size	25426	52847,52854	partial	Borrowed body as slice and metadata instead of separate store size method.
+j-fst49-on-ram	25430		unresolved	No heap store estimator located.
+j-fst49-outputs	25443,25445		unresolved	Trait lacks matching output diagnostics and RAM accounting.
+j-fst49-pair	25446-25450	53033	partial	Pair literal with derived Eq, Hash and Debug, static output operations.
+j-fst49-pair-meta	25460-25462		unresolved	No custom pair output rendering and RAM accounting located.
+j-fst49-pair-valid	25452		unresolved	No corresponding pair canonical identity assertion located.
+j-fst49-path-debug	25504		unresolved	No matching custom path diagnostic located.
+j-fst49-positive	25463-25464	53006	partial	PositiveIntOutputs static operations replace singleton.
+j-fst49-positive-meta	25472-25474		unresolved	Output diagnostics and RAM accounting unlocated.
+j-fst49-positive-valid	25470		unresolved	No matching boxed zero identity validation located.
+j-fst49-reader	25355-25356	53150-53151,53154	partial	Typed body serialization and reverse cursor bypass reader interface.
+j-fst49-results	25516	53193	partial	Search returns public top_n vector with built-in iteration.
+j-fst49-reverse	25168-25174	52819-52824,52978-52984	partial	Reverse cursor on slices, no pool block transitions.
+j-fst49-rw-build	25475-25477,25479	53047,53065,53070	partial	Compiler owns and finalizes byte vector instead of freezing pooled store.
+j-fst49-rw-copy	25486	53151	partial	Typed split save writes body directly.
+j-fst49-rw-ram	25478		unresolved	No pooled store estimator located.
+j-fst49-rw-reverse	25480-25485	52979-52984,53154	partial	Slice cursor instead of pooled reverse reader.
+j-fst49-util	25499		unresolved	No utility class constructor for module functions.
 j-fvv-copy	15381,15383,15392-15393	57286,57300-57301,57352,79910-79911	partial	FloatVectorValues:33,43,125–133 copy and dense iterator. vectors:912,1394,2460 wraps raw values, maps ordinals and clones into scorer. No identical list-backed cursor factory.
 j-fvv-score	15385-15386	57340,57352	partial	FloatVectorValues:75,92 unsupported default scorer and rescorer delegating to scorer. vectors:2452 builds query scorer with dimension guard. Distinct rescorer hook unresolved.
 j-fvv-type	15384,15387	57285-57286,79964	partial	FloatVectorValues:53,96 checks existing vector fields and declares FLOAT32. vectors:896,912 requires Float32 on codec entry, missing-field behavior separate.
+j-geo50-13717	13717-13718		unresolved	Circle derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-13826	13826		unresolved	Private utility constructor. Rust module functions need no instance.
+j-geo50-13844	13844		unresolved	Private utility constructor. Rust module functions need no instance.
+j-geo50-13866	13866-13867		unresolved	Line derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-13891	13891-13892		unresolved	Point derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-13921	13921-13922		unresolved	Polygon derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-13954	13954-13955		unresolved	Rectangle derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-13971	13971-13972		unresolved	Rectangle2D derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-13991	13991		unresolved	Private utility constructor. Rust module functions need no instance.
+j-geo50-14020	14020		unresolved	Private utility constructor. Rust module functions need no instance.
+j-geo50-14078	14078		unresolved	Tessellator node neighbor index display. No dedicated formatter located.
+j-geo50-14091	14091-14092		unresolved	XYCircle derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-14094	14094		unresolved	Private utility constructor. Rust module functions need no instance.
+j-geo50-14108	14108-14109		unresolved	XYLine derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-14115	14115-14116		unresolved	XYPoint derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-14129	14129-14130		unresolved	XYPolygon derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
+j-geo50-14135	14135,14137		unresolved	XYRectangle derives PartialEq outside method IDs. Check signed zero and downstream hash keys.
 j-header-data	9230,9232-9238	56892,56894	parallel	Constructed and decoded header fields for count, midpoint, state base and three file pointers.
 j-header-ram	9239		unresolved	Fixed header RAM estimate.
 j-hun42-affix-equals	1011	44942	partial	Affix constructor stores flag and id. Derived equality at affixed_word:7–11 includes flag whereas Java compares id. Cross-dictionary relevance open.
