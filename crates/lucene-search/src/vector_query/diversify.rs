@@ -372,7 +372,7 @@ pub(super) fn diversified_approximate<S: VectorScorer>(
     Ok((c.top_docs()?, early))
 }
 
-/// [`leaf_results`] for the diversifying child queries: the same
+/// [`leaf_results`](super::leaf_results) for the diversifying child queries: the same
 /// `getLeafResults` branches, with `DiversifyingNearestChildrenKnnCollector`
 /// and the parent-grouping `exactSearch`. A leaf without parents has no
 /// results (its collector manager returns `null`).
@@ -458,7 +458,7 @@ pub(super) fn diversified_leaf_results<S: VectorScorer>(
 }
 
 /// `IndexSearcher.search(DiversifyingChildrenFloatKnnVectorQuery, ..)`'s
-/// rewrite over a multi-segment index: [`search_knn_float_vector_query_multi_segment`]'s
+/// rewrite over a multi-segment index: [`search_knn_float_vector_query_multi_segment`](super::search_knn_float_vector_query_multi_segment)'s
 /// fan-out, pro-rata sizing, optimistic re-entry and merge, each leaf's
 /// collector keeping only the best child per parent
 /// (`DiversifyingNearestChildrenKnnCollectorManager`, optimistic too). Hits
