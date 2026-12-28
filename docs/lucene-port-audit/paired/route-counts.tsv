@@ -31,13 +31,13 @@ compression	integration	0	0	0	0	39	0	0	0	0	0
 compression	port	79	2	0	79	17	76	2	0	51	0
 document	extension	0	0	0	0	43	0	0	0	0	0
 document	harness	0	3	0	158	43	0	3	0	158	43
-document	port	80	2324	0	160	16	80	2324	0	160	16
+document	port	100	2304	0	160	16	100	2304	0	160	16
 engine	harness	0	0	0	0	220	0	0	0	0	0
 engine	integration	0	3	0	0	1019	0	0	0	0	0
 expressions	harness	0	0	0	0	33	0	0	0	0	0
 expressions	port	0	0	0	0	408	0	0	0	0	0
 facet	harness	0	0	0	31	445	0	0	0	31	0
-facet	port	3	5	0	62	1922	0	0	0	29	0
+facet	port	15	5	0	56	1916	0	0	0	29	0
 fst	harness	0	0	0	134	0	0	0	0	134	0
 fst	port	3	22	0	564	156	0	18	0	359	0
 geo	harness	0	0	0	25	0	0	0	0	25	0
@@ -77,8 +77,8 @@ scripting	harness	0	0	0	0	376	0	0	0	0	0
 scripting	integration	0	0	0	0	1228	0	0	0	0	0
 search	extension	0	0	50	82	13	0	0	50	82	13
 search	harness	0	0	0	1510	32	0	0	0	1510	32
-search	port	192	216	837	3967	512	192	216	837	3967	512
-search	unresolved	0	77	25	496	23	0	77	25	496	23
+search	port	1651	132	128	3338	475	1651	132	128	3338	475
+search	unresolved	247	28	0	323	23	247	28	0	323	23
 spatial-extras	harness	0	0	0	0	51	0	0	0	0	0
 spatial-extras	port	0	1	0	0	1681	0	0	0	0	0
 spatial3d	harness	0	0	0	0	30	0	0	0	0	0
@@ -95,7 +95,7 @@ test-framework	harness	27	34	0	157	8108	0	0	0	0	0
 tools	harness	0	0	0	0	23	0	0	0	0	0
 tools	tool	0	3	0	0	1760	0	0	0	0	0
 util	harness	0	14	0	64	41	0	14	0	64	30
-util	port	96	152	0	842	1979	0	80	0	511	152
+util	port	117	152	0	832	1968	0	80	0	511	152
 vector-search	extension	0	0	0	2	1035	0	0	0	2	0
 vector-search	harness	0	0	0	283	181	0	0	0	283	4
 vector-search	port	88	743	0	609	136	79	721	0	387	12

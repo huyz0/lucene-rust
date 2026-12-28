@@ -249,6 +249,85 @@ bufivf-interface	51716-51717		401-414 BufferSearch forwarding for live IVF exten
 bufivf-router	51697-51700		33-44 flushed centroid assignment, probe and nprobe interface for realtime IVF. No pinned Java peer.
 bufivf-search	51714-51715		249-397 probe until enough accepted candidates, score outliers and unassigned tail or exact fallback. No flush clustering claim.
 bufivf-state	51702-51708		88-157 shared float vectors and cluster plus outlier lists, counters and RAM estimate. Selected by index_writer:6749-6759.
+build37-boolean	74226-74228	19314,19316-19317,19344	build:1502 Root and nested boolean construction distinguish top-level scoring.
+build37-boost	74207	19358,19361	build:690 Flatten nested boosts and multiply in order before child dispatch.
+build37-cache	74194	20423-20424,20474-20475	build:79 Leaf cache gate includes merge-size filter. Policy and insertion live elsewhere.
+build37-child	74212-74216	21220,21222-21223,21618,21620-21621	build:910 Leg, sum or boxed scorer conversion and cost. Level controls impacts.
+build37-child-route	74218-74219,74224	19344,20475,21220,21618	build:962 Plain term selection, cache and lead-aware child construction feeding both scorer and bulk plans.
+build37-clause-plan	74222	19313,19317,19337,19344	build:1039 Required and optional clause groups, absent handling, lead selection and possible rebuild before composition.
+build37-compose	74229-74230	19312-19313,19317,19344	build:1562 Combine built children using minimum should match, cost and mixed req-opt strategy.
+build37-constant	74202	19525,20834,20839	build:397 Detect constant expansions for score handling, including automata and points. No one Java classifier.
+build37-context	74195-74196,74198	20264,20303-20304,21612	build:86 Global stats injection and local fallback for similarity scoring vs searcher statistics.
+build37-custom-term	74209	21612,21618	build:773 Document-provided SimScorer on postings, indirect TermWeight context. Individual document query implementations outside group.
+build37-dispatch	74199,74201	19344,19525-19528,19674-19676,20293,21863-21864	build:156 Profile and assertion wrapping plus query dispatch to child builders, constant score and dismax vs per-query weight and supplier methods.
+build37-exclude	74232	19334	build:1734 Return main unchanged or attach one prohibited scorer or disjunction.
+build37-exists	74204	20046,20053-20054	build:476 Field presence to iterator or absence. Check supported field kinds separately.
+build37-index-dv	74220-74221	20237-20240	build:983 Identify index-or-values and supply known lead cost, otherwise normal build.
+build37-instrument	74200		build:175 Asserting or profiling active gate changes clause construction even outside test builds.
+build37-leaf-input	74197	20283	build:107 Context assembled from segment without cache, used beyond spans including sort_prefix. Java leaf search provides context implicitly.
+build37-materialize	74225	20975,21863	build:1458 Fallback resolves docs then optional score map for unhandled forms including phrase. Java scorer contract only.
+build37-norms	74193	21612,21618	build:30 Norm cursor from supplied map then reader vs TermWeight opening scorer norms.
+build37-optional	74233	19335,21224	build:1750 Optional strategy with minimum and lead cost.
+build37-phrase	74205-74206	20951-20953,20971,20975	build:515 Position matcher and similarity paths vs phrase weight. Other form may fall through to materialization.
+build37-points	74203	21046-21048	build:427 Range state and constant scorer from point matches, compare supplier and iterator.
+build37-required	74231	19331-19333	build:1683 Single required or filtered conjunction and zero scoring.
+build37-sort-run	74223	21617-21618	build:1324 sort_prefix first-key optimization derives a postings run with sort and block guards. No exact Java term shortcut identified.
+build37-term	74208,74210-74211	21616-21621,21623,21648-21649	build:735 Term eligibility, seek, postings and score-mode specialization. Java separates term state and supplier.
+build37-term-sum	74217	19335	build:954 Scoring leg array converted to TermScorers for disjunction, compare optional scorer selection.
+bulk37-assert	74306-74314		bulk:2705 AsDyn collector forwarding for asserting bulk checks.
+bulk37-batch	74261	19165,21219,21233	bulk:1206 Batch docs and scores, pruning and collection.
+bulk37-bit-term	74265	19470,19583,21229-21231	bulk:1401 Term with fixed bit filter and relative cost choice. Java conjunction and filter context.
+bulk37-bits	74255,74262-74263	19218-19220,19512,20507	bulk:873 Live word masking and set-bit iteration or counting for constant matches.
+bulk37-boolean	74271,74273	19318-19320,19326-19328,19344	bulk:1747 Own bulk selection across optional, filtered, required, mixed and excluded shapes, then fallback. Asserting can force tree.
+bulk37-clause	74267	19318,19676,21221,21619,21865	bulk:1552 Dispatch nested and specialized bulk clauses, otherwise scorer fallback.
+bulk37-confirm	74257	21789,21793,21874	bulk:1003 Batch confirmation of candidates with constant score. No exact Java matches_batch contract identified.
+bulk37-cost	74234-74237	19312-19315,19363,21870-21871	bulk:185 Wrap scorer or compute variant costs from child sums and minima.
+bulk37-cut	74317	19362,20283	bulk:2800 top_field and collapse restrict last segment to end for early termination. Java bounded score only context.
+bulk37-default	74256	21870,21872-21876	bulk:889 Dispatch optional constant and batch paths then scalar live and two-phase checks. Java competitive iterator branches require separate comparison.
+bulk37-dense	74246-74247	19577-19584	bulk:492 Fill and intersect term windows and exploit runs. Java dense conjunction supports more iterator forms.
+bulk37-dismax	74249-74254	19661-19667	bulk:743 Queue of sub bulk scorers with window bits, maximum score replay and threshold forwarding.
+bulk37-dismax-choice	74269	19674-19676	bulk:1686 Dismax bulk eligibility and child planning.
+bulk37-fallback	74276-74278	19316-19318,21221,21870	bulk:2449 Boolean scorer-tree fallback either rebuilds or reuses child groups. Distinguish call sites.
+bulk37-filter	74240-74243	19432,20505,21229-21231	bulk:419 Collector probes filter membership and forwards score thresholds. Java FilterBits is a different attachment point.
+bulk37-filter-compose	74279	19327,19331	bulk:2483 Single unscored filter or conjunction for mixed bulk plan.
+bulk37-indri	74268	20351,20353,20358,20361	bulk:1665 Scored all-term Indri with multiple surviving terms reduces to zero-score union. Java averages only IndriScorer children, singleton returned directly.
+bulk37-kind	74238		bulk:241 Test-only variant names.
+bulk37-leaf	74274	20283	bulk:2430 Resolve max doc from leaf or reader, otherwise sentinel.
+bulk37-leg-cursor	74282-74287,74296-74301	19766-19768,21195,21214-21215,21217-21218	bulk:2528 ScorerLeg and boxed scorer delegation to movement, scoring and shallow bounds.
+bulk37-leg-probes	74288-74290,74302-74304	19768,20686,21219	bulk:2546 Batch movement, conditional cheap exact probe and filter access for bulk legs. Probe declines two-phase inputs.
+bulk37-leg-state	74280-74281,74291-74295	19626-19627,20698,20700	bulk:2497 Wrap boxed scorers and track cursor, cost and window maxima.
+bulk37-lone	74270,74275	19326,19328,19676,21619	bulk:1716 Reuse term leg or rebuild nested boolean and dismax when separately eligible.
+bulk37-masked	74272	20686-20687	bulk:1763 Precompute term unit scores for bit-masked MaxScore. Java filtered inner window is context only.
+bulk37-req-excl	74266	21144-21152	bulk:1450 Score required ranges while masking prohibited matches, including window state.
+bulk37-req-opt	74244-74245	21168,21172-21173,21179-21182	bulk:443 One-phase required and optional term specialization with unbounded score guard. Java scorer also supports impacts.
+bulk37-route	74239	19165,19362,19666,20684,21147,21872	bulk:282 Dispatch by prepared variant and preserve next doc across windows. Individual algorithms split below and in bulk_scorer.
+bulk37-runs	74258-74260	19511-19512,20506,21110-21111,21742-21745	bulk:1063 Constant runs and live prefix selection for top hits. Threshold-aware counting differs from generic range collection.
+bulk37-segment	74305	19362,20283,21663	bulk:2642 Whole segment scoring with asserting or request-specific cancellation and memory windows. Host checks extend leaf search.
+bulk37-tests	74318-74331		bulk:2821 Window counters and local dense, deletion, dismax and pruning checks.
+bulk37-threshold	74264	21197,21744-21745	bulk:1384 Publish changed minimum competitive score from collector.
+bulk37-time	74315-74316	20283,21662-21663	bulk:2742 Deadline or callback stops growing scoring windows. Check partial stop vs exception separately.
+bulk37-union	74248	19305,19307-19310	bulk:646 Docs-only legs mark 4096-bit window for replay or count. Does not establish short constant-rewrite reachability.
+cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
+cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
+cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
+cache37-columns	74378-74383		Sort ordinal storage, lock and process-wide byte accounting.
+cache37-constant	74425-74427	19547-19548,19552	Constant score pruning and maximum.
+cache37-debug	74384		Segment cache Debug.
+cache37-evict	74371-74372	20432,20435	Scan timestamps for oldest entry vs LRU eviction.
+cache37-insert	74414	20434-20435,20468	Charged publication and eviction.
+cache37-key	74385-74393	20433-20434	Prehashed string equality and identity hasher vs query map.
+cache37-mask	74407-74408	20446,20448	Dense exclusion masks. Java materialization context only.
+cache37-memo	74394	20475	Thread-local address plus clause equality memo of formatted keys. Java weight context.
+cache37-node	74373-74377	20419,20432,20435	Node budget, metrics and cross-segment eviction vs cache limits.
+cache37-policy	74409	20433-20434,20475,21800,21802	Check gates, sample under segment lock, hit or build outside lock. Distinct from public generic policy.
+cache37-probes	74413,74415-74416,74433-74434		Test-only node, insertion, stats and admission checks.
+cache37-replay	74418-74424	20476-20477,23202-23204,23689-23690,23692	Replay bits or sorted document IDs with supplied cost.
+cache37-scorer	74404-74406	20473-20477	Cacheability and lead cost scorer entry points.
+cache37-set	74363-74367	20478,20480-20483	Set lifecycle, cardinality, live intersections and memory accounting.
+cache37-shape	74395-74399	21794-21796,21799-21800	Hash and classify costly, composite and never-cache clauses.
+cache37-skip	74362	20420-20421,20475	Lead cost skip ratio in float.
+cache37-sort	74410-74412		Sort and terms columns under size budgets.
+cache37-view	74400-74403	20443	Segment cache setup, disabled state and empty view.
 cfsfmt-data	51919	11336	129-165 match cfs version, checksum framing and maximum extent plus footer. Full integrity separate.
 cfsfmt-entries	51916-51918	11337-11338,11340-11341	73-120 parse checked cfe, reject duplicates, expose lookup and names. Java map operations inside reader.
 cfsfmt-pack	51921	10201,11332-11335	228-265 sort by size, pack complete validated files into Vec pair with offset table. Java queue and directory streams, strips names internally.
@@ -301,6 +380,19 @@ chkidx-termvectors	63134-63135	14339,14373-14374	1246-1724 per-document term vec
 chkidx-test-si	63124		811-813 test-only SI access wrapper.
 chkidx-vector-ords	63194-63197	14348-14349	5358-5401 ordinal to doc mapping adapters, bounds and strict order versus Java value iterators.
 chkidx-vectors	63185	14346-14349	4701-4806 vector family dispatch by format, Java reader capability and encoding dispatch. Search parity unassumed.
+cj37-block	74448-74451	19250,19255-19257,19260	Sorted required scorers, block boundaries and advance targets.
+cj37-blockscore	74459-74462	19262-19265	Block-max score sum, shallow advance and pruning.
+cj37-blockwalk	74452-74458	19251-19255,19258-19259,19261	Block-max current doc, approximation and confirmation costs.
+cj37-cached	74476-74482	19482-19486	Term lead probes cached bits vs bitset conjunction.
+cj37-cachedscore	74483-74486	19495-19498	One scoring term with cached filter.
+cj37-check	74441-74443	19488-19490,19492	Two-phase presence and ordered matches.
+cj37-init	74435	19475,19477,19488,19491,19501	Stable cost sort, scoring membership and confirmation ordering.
+cj37-legbatch	74475	19478,19495	Batched term intersection and accumulation vs scalar scorer contract.
+cj37-legs	74463-74470	19475,19477-19480	Concrete term legs, optional sequential pair preference vs generic cost-ordered intersection.
+cj37-legscore	74471-74474	19495-19498	Term-only scoring and bounds.
+cj37-score	74444-74447	19495-19498	Required-only scoring subset, shallow bounds and threshold.
+cj37-tests	74487-74488		Batch endpoint and partition regressions.
+cj37-walk	74436-74440	19478-19480,19494	Lead synchronization and approximation step, seek, cost.
 cmode-bound	51924		63–70 expansion bounds including Zstd.
 cmode-deflate-unit	51940	11273	629–643 zero marker or length-prefixed payload.
 cmode-inflate	51973	10640-10641,11268-11269	34–91 bounds, zero marker and borrowed compressed slice vs padded nowrap Inflater.
@@ -407,6 +499,13 @@ cwtrack-history	63633-63634,63639-63640	23015,23017,23021	18-27,52-68 record suc
 cwtrack-reads	63635-63636,63646	22787,22789,22795	31-37,90-92 forward directory reads, names and lengths.
 cwtrack-retire	63648		105-109 Drop guard retires live buffer graphs.
 cwtrack-test	63649		113-136 creation history harness over rename and deletion.
+da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
+da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
+da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
+da37-sync	74501-74503	19629-19630	External advancement resynchronization and cost. Java constructor ordering only.
+da37-tests	74511-74519		Fixture cursor, member order and seek checks.
+da37-ties	74506-74509	19601,19614-19616,19635-19636	Pair and heap tie ordering plus non-lead list.
+da37-walk	74504-74505	19631-19632	Lead queue and other members on next and advance.
 del33-apply	64990	15517-15521,16933	delete_resolve:98–313 generation and private filters, bounds and sort mapping, resolve terms, queries and DV updates then persist.
 del33-dv	64991	16973	delete_resolve:324–342 write field updates through codec. Shared with try_modify:385.
 del33-open	64992-64994	14262,15905,16904	delete_resolve:356–550 pool immutable SI and postings, rebuild live docs and borrow segment view vs Java reader pool state.
@@ -441,6 +540,21 @@ delp-unreferenced	64896	15558,23518	895-904 collect sorted zero-reference names 
 disiloc-handle	52076-52079		15–35 shared slice or stageable Input handle and diagnostics.
 disiloc-probe	52084		87–107 input staging harness.
 disiloc-select	52080-52083		50–78 embedded bytes vs separately attached sparse index. Check separate storage routing.
+dj37-batch	74568-74570	19633-19634,19711	Unscored threshold 65536, scored sum at most four, no two-phase or propagator. Java transfers and sum as context.
+dj37-block	74545-74548	19693-19695	Block boundary propagator setup, shallow advance and threshold.
+dj37-confirm	74556,74561-74563	19698-19701,19703-19704,19706	Approximation verification, deferred submatches and cost.
+dj37-init	74549	19688,19696,19699,19710	Combine and two-phase mode, weighted cost and member queue.
+dj37-max	74565-74566,74571	19690-19692,19712-19713	Shallow bounds and competitive score propagation by combination.
+dj37-mode	74528-74532	19586,19598,19610-19611	Fixed heap constructor vs disjunction-only linear minimum through eight legs. Java specializes two.
+dj37-next	74557-74560	19630-19632,19705	Current doc, tied steps, seek and cost. Window and ordinary paths.
+dj37-peek	74533-74535	19597,19599,19612,19625	Minimum wrapper index and member access.
+dj37-push	74536	19602,19617,19623	Add leg and restore minimum.
+dj37-repair	74537-74540	19603-19605,19619-19621,19624	Pop, update, replace and downward repair.
+dj37-run	74567	19637	Run end across tied members, conservative active window.
+dj37-score	74564	19689,19707-19708,19711	Sum and max combination with active window, linear or heap members.
+dj37-ties	74541	19601,19614-19616	Equal-doc membership. Linear filter or breadth-first traversal vs linked top list. Order open.
+dj37-window	74542,74550-74555	19305,19633-19634	4096-document local windows and replay vs Java iterator transfers and separate Boolean bulk. Structural context only.
+dj37-wrap	74527,74543-74544	19626-19627	Scorer wrapper caches cost and conditional match cost, mutable access for block propagation.
 doc33-estimate	64995	14902,16056	document_buffer:55–65 saturating document, explicit and postings estimate vs Java DWPT and chain accounting. Different components.
 docidx-add	64181-64182	15735-15736	875-883 single and block document entry points.
 docidx-add-term	64170-64171	15503-15505,16067	464-553 term frequency guards and occurrence accumulation. Postings pool implementation outside this file.
@@ -595,6 +709,60 @@ dv-writer-routing	52415,52420	11349,11371-11373,11387,11390	4168 and 4275 dispat
 dv33-route	64996-64997	16020,16053,17569,17620	dv_columns:56–168 one pass numeric and multivalue slots with fallback vs Java per-field append and flush. index_writer:9436.
 dv33-sort	64998-64999	17571,17622,17625	dv_columns:170–250 sort numeric runs, dictionary-rank byte values and dedup set ords vs Java finishCurrentDoc and final ranking.
 dv33-tests	65000-65006		dv_columns:252–402 test helpers, byte comparisons and fallback probes.
+dv37-bulk37-acc	72410-72411,72413	19716,19720,20505,20690,20699	bulk_scorer:125-158 copy to double accumulators, truncate via vectors, collect batched or scalar.
+dv37-bulk37-bits-optional	72504	19317,21179	bulk_scorer:1581 exec/bulk:337 exhaustive dense cached required set plus optional term vs ReqOptSumScorer.
+dv37-bulk37-cache	72469,72471-72475,72487	20704-20710,21655-21656	bulk_scorer:710-860,1004 shallow and cached level bounds with encoded level-zero shortcut vs MaxScoreCache.
+dv37-bulk37-cache-hooks	72428-72429,72447	19768,21234-21235	bulk_scorer:260,397 optional cheap exact or cached set access. Java utilities advance iterators.
+dv37-bulk37-cap	72409	19246,20697,23854	bulk_scorer:93 capped shallow end with uncapped sentinel special case where maxDoc unknown.
+dv37-bulk37-clause	72498-72499	21234-21235	bulk_scorer:1252 required compaction or optional addition, exact bit shortcut before ordinary advance.
+dv37-bulk37-compact-checks	72542-72544		bulk_scorer:2947 local compact, filtered copy and cheapest-prefix checks.
+dv37-bulk37-confirm-run	72503	19492,21872,21874	bulk_scorer:1456 exec/bulk:312 confirms runs within impact boundaries vs DefaultBulkScorer per-doc matches.
+dv37-bulk37-constant	72483-72484,72486,72494	19541-19544,19553,19771,20687	bulk_scorer:964-1001,1116 constant flags, binary window fill and repeated score batches.
+dv37-bulk37-dismax	72512-72513	19662-19666,19676,19689	bulk_scorer:2032-2123 exec/bulk:1708 zero-tie top scores use bulk max. Rust also windows general tie scoring where Java uses DisjunctionMaxScorer.
+dv37-bulk37-essential	72534-72537	20685,20689-20692	bulk_scorer:2754-2881 single or multiple essential accumulation, direct collection when no residual legs.
+dv37-bulk37-exact-default	72427	20691,21219	bulk_scorer:248 forwards exact batch to regular scorer, preserving single-essential batch boundaries.
+dv37-bulk37-fused-copy	72412	19720,20691,21233	bulk_scorer:144 copies only competitive hits in one pass vs Java copy then filtering.
+dv37-bulk37-heap	72525-72530	19612-19613,19618,19620-19621,19624,20700	bulk_scorer:2581-2636 indexed essential leg heap vs DisiPriorityQueueN top, second, repair and rebuild.
+dv37-bulk37-hit-probe	72540-72541		bulk_scorer:2930 test-only thread-local collection counter.
+dv37-bulk37-leg-state	72433-72437,72440-72444	19626-19627,20698,20700	bulk_scorer:289,341 leg doc, cost and window bound state vs DisiWrapper fields updated by MaxScore.
+dv37-bulk37-live-word	72408	23569	bulk_scorer:69 unaligned live word access vs FixedBitSet readNBits.
+dv37-bulk37-masked	72438-72439,72445	20687,20689,20693-20696,21658	bulk_scorer:301,360 masked batch, default postfilter or binary block/unit specialization vs Java OffsetBits.
+dv37-bulk37-max-drive	72521-72522	20684,20701	bulk_scorer:2265-2395 outer loop, repartition and next candidate.
+dv37-bulk37-max-filter	72517,72519-72520	20683,20686-20688	bulk_scorer:2221-2259 cost and maxDoc govern bit mask vs leapfrog.
+dv37-bulk37-max-filter-window	72523-72524	20686-20689,20693-20696,21793	bulk_scorer:2400-2577 filter leapfrog, dense bits, two-phase confirmation and offset mask.
+dv37-bulk37-max-open	72514-72516	19326-19327,20683	bulk_scorer:2171-2219 MaxScore setup and segment bound via exec/bulk:1870.
+dv37-bulk37-max-partition	72531-72533	20697-20698,20700	bulk_scorer:2642-2752 shallow bounds then cost-weighted partition with upper sums.
+dv37-bulk37-minimum	72414	21317-21318	bulk_scorer:165 collector pruning threshold next_up or zero vs SimpleScorable minimum.
+dv37-bulk37-msm-cost	72505-72506	19312,21224-21225	bulk_scorer:1671 select cheapest prefix by partition vs ScorerUtil bounded priority queue.
+dv37-bulk37-msm-window	72507-72511	19303,19305-19310,19326,19335,21837,21845-21849	bulk_scorer:1701-1993 exec/bulk:1881 cost split, sparse scoring and window counts. BooleanScorer windows and top-score WAND candidates are separate Java paths.
+dv37-bulk37-norm-sharing	72430-72432,72451-72453	19495,21653,22192-22193	bulk_scorer:271,412 exposes shared inverse norm and scoring with supplied inverse across legs. Java term computes own norm.
+dv37-bulk37-prune	72419	21233	bulk_scorer:210 competitive compaction truncates vectors vs ScorerUtil filtering.
+dv37-bulk37-range-mask	72518	20687	bulk_scorer:2226 exec/bulk:1932 range-specific mask selection. Java generic bitset path for context.
+dv37-bulk37-residual	72538-72539	20699,21233-21235	bulk_scorer:2883-2925 reverse nonessential scoring, optionally skips already applied competitive filter.
+dv37-bulk37-rounding	72415-72418	21232,23852-23853	bulk_scorer:173-206 sum error bound, upper bound and ulp adjustment for minimum required score.
+dv37-bulk37-sim-bound	72457-72460,72470	20703,20706,21653,22192-22195	bulk_scorer:526-567,720 generic similarity and BM25 norm table impact bounds vs Java bulk similarity scoring.
+dv37-bulk37-skip	72476-72482,72488	20220-20224,20711-20712,21657	bulk_scorer:867-952,1010 threshold invalidation, skip target and impacts vs plain tree advance.
+dv37-bulk37-term-batches	72491-72493,72495-72497	16857,19716,21658,22194-22195	bulk_scorer:1056-1239 bounded postings, acceptance and norm gather. Includes deferred unscored and predicate paths.
+dv37-bulk37-term-create	72461-72465	19543,21618,21648-21649	bulk_scorer:574-688 BM25, generic similarity, filter and constant leg setup vs supplier and scorer constructors.
+dv37-bulk37-term-cursor	72466-72468,72485	19767-19768,19773,21650,21652	bulk_scorer:691,974 plain cursor movement and run end separate from competitive advancement.
+dv37-bulk37-term-filter	72502	19327-19328,19470	bulk_scorer:1374 exec/bulk:302 fuses cached filter membership with one term, compared to conjunction dispatch.
+dv37-bulk37-term-forward	72446,72448-72450,72454-72456	21650,21652-21653,21655-21656,21658	bulk_scorer:393-449 trait dispatch to TermLeg cursor, score and bounds.
+dv37-bulk37-term-score	72489-72490	21651,21653,22192-22193	bulk_scorer:1025-1050 BM25 direct or other similarity, frequency and norm.
+dv37-bulk37-term-window	72500-72501	19164-19165,21619	bulk_scorer:1312-1362 Term dispatch exec/bulk:300, batch threshold and collection.
+dv37-bulk37-trait	72420-72426	19767-19768,21195,21214-21215,21217-21219	bulk_scorer:234-245 combines iterator, score, shallow bound and batch interfaces.
+dv37-post37-batch	72373	16857,21658	postings:202 bounded binary decode or text loop capped at 16. PostingsEnum feeds TermScorer.
+dv37-post37-bit-exact	72371	19768,21234	postings:187 optional exact bit membership, binary only. Required clause can fall back to advance.
+dv37-post37-docs	72358-72359,72361-72363	8933-8934,8939,8942,8970,16852,19766-19768	postings:68-122 doc, frequency availability and stepping on binary or text. Text refreshes levels after moves.
+dv37-post37-docs-bound	72360	17449-17452	postings:82 binary docs-only discriminator for TermLeg construction. SlowImpacts is fallback context.
+dv37-post37-error	72354		postings:33 maps text codec errors to Rust search errors.
+dv37-post37-impacts	72364-72370	8944-8945,15535-15537,20704	postings:124-185 shallow seek and level lookup. Encoded binary view and copied text levels differ from Java lists.
+dv37-post37-level-snapshot	72355	8945,8961,15535-15537	postings:38 copies text impact levels and bounds into retained vectors. Java getImpacts exposes reader levels.
+dv37-post37-phrase-buffer	72381	8955,16853,19973	postings:304 bulk positions into vector, text repeats scalar nextPosition as Java matcher does on demand.
+dv37-post37-phrase-levels	72382-72385	8960-8961,15535-15537,17449-17452,19983-19989	postings:316-384 shallow seek and per-leg levels consumed by phrase scoring. Java matcher merges sub-impacts separately.
+dv37-post37-phrase-open	72374-72375	8928-8929,8948,19967-19968	postings:239 positional cursor conversion and text setup via exec/build/simpletext:81 vs phrase matcher inputs.
+dv37-post37-phrase-step	72376-72380	8949-8951,8954-8955,16852-16853,19973	postings:255-302 doc, freq, movement and positions. Text refresh on doc movement.
+dv37-post37-run	72372	19773	postings:194 dispatches doc run boundary, DocIdSetIterator contract.
+dv37-post37-term-bridge	72353,72356-72357	8928-8929,17438,21618	postings:22,50 binary and SimpleText slow/skip dispatch, exec/build/simpletext:154 vs TermQuery supplier. Java codec returns its own enums.
 dvbody-substring	52086		13–49 Substring90 binary entry with MIN_LENGTH_MARKER. No upstream format identified.
 dvbody-terms	52288	11383-11386	29–160 prefix and suffix encoding, block compression, monotonic addresses and shortened reverse keys vs Java 845–866.
 dvbody-values	52085	11367-11370	36–183 choose table, minimum, gcd, bit width and block offsets vs writeValues:402 and writeBlock:600. DISI separate.
@@ -606,6 +774,19 @@ dvup-numeric	52524-52525		114–207 standalone numeric delta serialization. Sepa
 dvup-numeric-generation	52534-52535	11348-11349,11363,11367,16973	524–581 dense or sparse numeric generation and skip index route. Separate overlay eligibility.
 dvup-numeric-lookup	52526-52527		220–267 resolve numeric value against local update lists.
 dvup-numeric-merge	52532	16934,16943,16964-16971	450–478 stage optional slot per doc and overwrite ordered updates vs merged numeric cursor. EX658.
+exec37-batch-switch	75018		mod:359 Test thread-local batch disable, always enabled in production.
+exec37-buffer	75008-75010,75016-75017	19772,21219,21789	mod:223 Scored, unscored and exact batches default to traversal with live and confirmation checks. Java intoArray is indirect.
+exec37-confirm	75014-75015	21789,21793	mod:280 Opt-in batch confirmation with scalar default over candidate docs, distinct from Java bit mask.
+exec37-cut	75019-75035	20099-20103,20283	mod:383 Below clips sorted terminate_after tail for top_field while forwarding scorer features. Java wrapper and bounds only context.
+exec37-exact	75036-75038	21782,21785-21787	mod:463 Next and advance loop over rejected approximations to expose exact docs.
+exec37-indri	75006-75007	20379,20381,21196	mod:213 Optional boost and smoothing for Indri scoring.
+exec37-mode	74985-74986	19432,21211-21213	mod:95 Translate collector mode and expose scoring need.
+exec37-move	74987-74990	19766-19768,19770,21214-21215	mod:114 Scorer directly carries approximation movement and cost.
+exec37-phase	74991-74993,75000	21216,21788-21791	mod:124 Optional confirmation, cost and confirmed run end through one trait.
+exec37-preference	75011-75013	19165,19509,21219	mod:260 Batch and constant score capability hints versus dedicated Java bulk scorers.
+exec37-probes	75002-75005	19509,19768,21230	mod:185 Optional cheap probe, constant bits or score and contains hints. No direct Java trait equivalents.
+exec37-runs	74999,75001	19771,19773,21792	mod:161 Run end and optional filter bits vs iterator bulk fill.
+exec37-score	74994-74998	21195,21197,21217-21218	mod:136 Score, shallow and maximum bounds plus competitive feedback. Explicit unbounded hint is additional.
 exit-cache	79573,79585	14958-14959,15061	128,235 both opt into sharing inner cache identity. Java delegates core and reader helpers.
 exit-deadline	79565-79568	16874-16877	45-73 QueryTimeout and millisecond deadline using optional Instant. Java QueryTimeoutImpl:38-59 uses nanoTime and maps negative to Long.MAX_VALUE. Reset not linked.
 exit-directory	79570-79572	14953-14954,15058,15060	101-126 FilterDirectoryReader plus Arc timeout and leaf wrapper. Reopening handled by outer filter, no local doWrapDirectoryReader.
@@ -670,6 +851,42 @@ expand36-score	78686	19241,19243,21757	Per-document score map and optional reade
 expand36-set	78688	21600-21603	Exact term iteration vs SetEnum acceptance and seek targets.
 expand36-stats	78682		Internal fuzzy collection metrics.
 expand36-wildcard	78669	20839,21880	Wildcard pattern intersection and doc union. Automaton construction separate.
+ext37-align	74659-74660	19475,19478,19968,20770,21328,21334	extended:1008–1041 advances all slot unions until agreement, also queried by explain:818. Java conjunction drives matcher approximations. Confirmation separate.
+ext37-blend	74708-74709	19229,19231,19241,19243,21612,21618	extended:2175–2288 computes shared term frequencies and builds boosted legs for Boolean or dismax. Java BlendedTermQuery adjusts TermStates then rewrites children. No-score construction separate.
+ext37-bulk-rewrite	74711	19229,20160,21242,21757,21865	bulk:1624 invokes extended:2328–2358 on scoring rewrites, Boolean blend and fuzzy. Java rewrites precede weight bulk selection. Explicit constant-score rewrite bypasses this Rust branch.
+ext37-combined-bulk	74701-74704	19164-19166,19455-19458,19466	bulk:1609 and extended:1971–2089 select direct windows for one or two local scoring members and collect competitive scores. Java BatchScoreBulkScorer requests scorer batches, with competitive-iterator fallback.
+ext37-combined-fill	74705-74707	19462,19466,20744-20745,20749,20754	extended:2094–2165 accumulates weighted postings, gathers live hits and scalar-style norm semantics before BM25 or generic bulk scoring. Java CombinedFieldScorer calls scoreRange in batches of 64. Zero-norm distinction unresolved.
+ext37-combined-weight	74699-74700	19446,19448-19452,19455-19456,20741	extended:1845–1964 unscored SHOULD rewrite or weighted pseudo-term and collection stats with optional norm memo. Java validates norm consistency separately. No validation parity assumed.
+ext37-dispatch	74642	19180,19449,19724,20233,20543,21529	build:363 invokes extended:190–312 routing many query families to builders. Java createWeight examples are illustrative. Mixed routing includes tests and local clauses, no single Java switch.
+ext37-eager	74648	19974,20770,20778,20963,20966,21339	extended:597–701 visits agreeing docs, orders exact slots by frequency and stores matching IDs and scores. Java confirms and scores via resumable matchers. Eager output is Rust-specific.
+ext37-enumeration	74714-74715	19098,21243-21244,21578-21581,21758-21760	extended:2405–2562 collects or streams six term-source variants with early exit. Java TermsEnum consumed by wrappers and TermCollectingRewrite. Source-specific matching and automata separate.
+ext37-error	74639		extended:134 wraps a postings error through blocktree into search error.
+ext37-fixed-scores	74719	19724,19727-19736,19745	extended:2732–2762 checks reader and segment bounds then builds local boosted DocList. Java DocAndScoreQuery selects segment starts and subtracts docBase. Host-detached validation is additional.
+ext37-frequency-batch	74682,74697-74698	19466,20745,20754,21550-21551	extended:1564–1582,1811–1838 delegates eligible synonym windows or gathers live docs and batch norms before scoring. Java CombinedFieldScorer provides batched analogue. Synonym window has no direct match established.
+ext37-frequency-build	74679-74681	19456,19460,21535,21548	extended:1502–1561 sets up weighted disjunction, BM25 and batch state. Synonyms enable impacts by mode and optional top-level windows. Java separate combined and synonym constructors.
+ext37-frequency-score	74688,74695	19462-19463,19635-19636,20744,21550-21551,21557	extended:1715–1759,1790 weights matching frequencies with pair specialization and combined overflow guard then uses norms or dense BM25. Java traverses matching top list.
+ext37-frequency-step	74689-74691,74694	19461,19464,19630-19632,21549,21552	extended:1763–1782,1787 moves approximation after optional competitive target selection. Compare disjunction movement for combined and synonym iterators.
+ext37-fuzzy	74710,74712-74713	19241,20160,20172,21757-21760	build:367,1165 calls extended:2294–2311,2362–2391 for global or local fuzzy expansion into Boolean blended scorer or children. Java default top-terms blended rewrite. Automaton traversal elsewhere.
+ext37-global-terms	74640-74641	19241,19451,20769,20952,21530	multi_segment:875,883 calls extended:140–182 to enumerate stats keys. Java builds term states within weights. References cover primary families only.
+ext37-index-dv	74643-74645	20237-20240,21046,21048	build:1011 to extended:331–411 checks index and DV presence, chooses by optional lead cost and delegates. Java scorer supplier compares lead against one eighth index cost and uses index for bulk. Cost helper separate.
+ext37-match-bits	74721-74722	21863-21865,21872-21874	extended:2830–2887 materializes pre-deletion bits for vector filters, specializing dense numeric range and peeling singleton filter wrappers. Java Weight scorer and bulk calls are context only.
+ext37-members	74662-74666	19630-19632,21534,21556-21557	extended:1113–1130 exposes cursor and cost as disjunction members, default frequency one. Java wraps postings with term boosts, applied separately here.
+ext37-merge-impacts	74668	21538-21541,21545-21546	extended:1213–1252 merges frequency deltas at least unsigned norm by list scans. Java SynonymQuery.mergeImpacts uses ordered subiterators. Arithmetic limits not verified.
+ext37-multi-weight	74661	20766,20768-20770	extended:1048–1100 rewrites empty or single-slot alternatives, gathers term stats and invokes eager matching. Java MultiPhraseQuery creates union postings for multiple terms per slot.
+ext37-multiterm-build	74718	19097-19099,19101-19103,19840-19841,20833-20834,20838-20839	extended:2668–2717 routes blended classic forms, streamed constant terms, DV or prepared rewrite. Java wrappers and DV supplier are separate. PR1008-A bulk dispatch boundary retained.
+ext37-multiterm-plan	74716-74717	19241,21236-21244,21578,21757-21760,21763-21764	multi_segment:989 and extended:2569–2666 aggregate across leaves, cap top terms and select query form with reader rewrite lookup. Java top queue uses boost and lexical tie break. General boost handling not inferred.
+ext37-norm-memo	74669-74675	20747-20749,20754	extended:1286–1391 memoizes weighted byte lengths for one or two dense fields with 256 or 65536 entries. Java MultiFieldNormValues computes weighted lengths per document or batch. Memoization local.
+ext37-norms	74676-74678	20741,20743-20745,20747-20749,20754,21551	extended:1398–1459 chooses one norm or multi-field accumulation, signed byte encoding and special zero-sum batch default. Java core MultiNormsLeafSimScorer and synonym scalar route, sandbox separate.
+ext37-phrase-freq	74646,74651-74652	19972-19975,20778-20779,20791,21337-21339	extended:437–508,869–901 shifts offsets, retains possible starts, merges sorted position runs and delegates exact or sloppy count. Java matcher and position queue represent corresponding work.
+ext37-phrase-weight	74647	19968,20943,20950-20954	extended:514–592 rewrites tiny phrases, rebases positions and requests lazy PhraseScorer with offsets or eager fallback. PhraseQuery builds exact or sloppy matcher around positions and term stats.
+ext37-postings	74636-74638	20953,21534-21535,21616-21618	extended:90–132 lazy posting cursors, mode-dependent impact flags and optional field norms. Compare Java term and synonym scorer suppliers and phrase postings setup.
+ext37-resolve	74720	21861,21863-21864	extended:2772–2823 used by explain:666 and search library resolution. Materializes live exact hits and optional scores under borrowed leaf context. Weight APIs are context only.
+ext37-stats	74633-74635	19451-19452,20769,20952,21530,21612	extended:40–86 resolves supplied or default similarity, global stats or leaf seek and positive collection. Java query-specific weights use IndexSearcher stats. Scope is shared setup only.
+ext37-synonym	74667	21527,21529-21530,21533-21536,21548,21558	extended:1133–1206 handles empty, singleton or unscored terms then constructs max-df summed-ttf pseudo term and local members. Java also selects singleton scorers at leaf level.
+ext37-synonym-bounds	74683-74686,74692,74696	19465,20704,20706-20710,21541-21545,21547,21553-21554	extended:1586–1693,1777,1801 takes minimum shallow end and caches bounds over boosted active impact lists, falling back to global maximum. Java MaxScoreCache and SynonymQuery combine levels.
+ext37-synonym-skip	74687,74693	20220-20224,21552-21555	extended:1697–1713,1783 compares current window bound against minimum before seeking. Java forwards threshold to ImpactsDISI. Level skipping differs by implementation.
+ext37-unions	74653-74658	20770,20777-20783,20787-20794	extended:915–1003 builds per-slot heap of lazy alternatives, collects tied docs, sums frequencies and records position split. Java UnionPostingsEnum sorts its gathered positions internally.
+ext37-wide	74649-74650	19974,20770,20777-20779	extended:614–618,708–865 exact branch evaluates one distinct disjoint alternative slot of width at least eight separately, sorting and regrouping hits. Java uses normal union postings, no separate wide branch established.
 fi-builder	52599-52603,52605-52609	15063,15073,15088-15089,15091,15097	306–351,369–412 staged field schema and flags vs FieldInfo:78–126. Setters are related context only, check validation timing separately.
 fi-column	52604	15063,15080,15086	356–366 DV type, generation and skip index configured together vs FieldInfo construction and mutation.
 fi-dv-wire	52590-52592,52594	5593-5594,11915-11918	154–191,207–212 DV and skip tags. Skip tag belongs to newer generation only.
@@ -766,6 +983,18 @@ fu-rollback	64665	16973,16999,17003,23021	218-262 snapshot and restore SCI while
 fu-round	64666	14604,16571,16934,16943,16964,16972-16974,16993,16998	265-431 compound or loose inputs, numeric and binary field order via java_hash_map_order, numeric generation and one fnm publication. Java packet iterators upstream context, Rust receives resolved update slices.
 fu-type	64675	15128,15757	680-689 accept matching or NONE DV type. Java verifyOrCreateDvOnlyField checks more than this local guard.
 fu-write-file	64684		956-961 local directory output helper, no distinct Java update method identified.
+fuse37-approximation	74588-74593	19629-19632,19635-19636,19696-19699,19701,19703,19705-19706,20551	fusion:181–212 merges disjuncts and stores confirmed top indices. Java inherited DisjunctionScorer may defer two-phase checks to getSubMatches.
+fuse37-bayes-score	74598,74606-74609	19179,19197-19200	fusion:365,392–413 sigmoid of affine score and max, delegated shallow advance, inverse logit for interior cutoffs. Java BayesianScoreScorer also clamps before inversion.
+fuse37-bayes-wrap	74599-74605,74610-74611	19180,19187,19190-19193,19196,20101-20103	fusion:371–388,414–438 forwards inner cursor and matching, eliding score wrapper without scores. Compare BayesianScoreWeight and FilterScorer delegation. Run-end forwarding Rust-specific here.
+fuse37-ceiling	74595	20558-20560	fusion:234–247 bounds active subs through the gate. Java also exposes shallow and competitive propagation. No equivalent propagation established on this Rust scorer.
+fuse37-gating	74586-74587	20551,20556-20557,20559	fusion:151–169 bounded normalization or softplus and weighted or mean sigmoid scaling. Java gateLogit and actual and upper-bound score finalization.
+fuse37-indri-build	74572,74582	20347-20348,20352-20353,20356-20357	fusion:26–37,91–108 builds TOP_SCORES children, drops absent scorers and handles zero or one before disjunction. Compare IndriAndQuery and IndriAndWeight.
+fuse37-indri-disjunction	74574-74577,74579	19628-19632,20357-20359,20365	fusion:60–79 forwards approximation, returns zero ceiling. Java IndriDisjunctionScorer supplies iterator and zero max score.
+fuse37-indri-score	74573,74578,74580-74581	20349-20351,20360-20364,20379,20381	fusion:40–56,72–85 uses Indri-capable members, smoothing off-document scores and dividing by boost sum. Java scoreDoc checks IndriScorer membership per call.
+fuse37-leaf	74596	20535,20537-20540,20543,20551	fusion:253–300 filters weights and bounds by present child, returns singleton directly, retains full clause denominator. Java scorer supplier accepts lead cost, Rust initializes approximation at maximum.
+fuse37-probability	74583-74585	19179,20552-20555	fusion:118–139 clamps probability, uses sign-specific sigmoid and thresholded softplus. Compare LogOddsFusionScorer math and BayesianScoreQuery sigmoid, numeric parity untested.
+fuse37-rewrite	74597	20544	fusion:310–351 empty, single and MatchNoDocs removal with weight renormalization. Java recursively rewrites clauses before filtering, caller rewrite separate.
+fuse37-score	74594	19707,20557	fusion:213–232 sums verified logits, selecting gate index zero when unweighted. Java LogOddsFusionScorer.score uses optional scorerIndexMap. Addition order unverified.
 gap-fixed-advance	50928-50929	8229,8231	500–526 next sample and ordinal division vs fixed reader:203–232. Explicit bounds error and optional end.
 gap-fixed-current	50923-50926	8227-8231	430–459 term, ord and pre-resolved pointer vs fixed reader:161–232 inline slice and offset arithmetic.
 gap-fixed-field	50913-50914	8243,8245-8246	116–159 per-field columns and interval sampling retaining predecessor vs fixed writer:88,127–153.
@@ -988,6 +1217,20 @@ lazy33-encode	65155		lazy_doc_values:92–137 encode a single buffered field to 
 lc7-check	53889	25156	13–16 check compressible high bits.
 lc7-tests	53891-53892		88–121 local roundtrip harness.
 lc7-write	53890	25158	27–81 short and exception rejection, pack and emit delta positions. Read path elsewhere.
+leaf37-all	74968-74972,74975-74976	19554,19758,19760-19763,19765,20628	AllDocs half-open iteration, contains and run end.
+leaf37-allscore	74973-74974	19552,20626	Zero inner score before constant wrapping.
+leaf37-bit	74945,74949-74951	19541-19542,19553,19773	Bitset batches, scalar fallback leaf:283–288.
+leaf37-bound	74942-74944,74946	19547-19548,19552	Constant score, maximum and termination.
+leaf37-constant	74933-74938	19536-19540,19543-19544,19551	Constant iterator with emptied state, cheap probe and cost.
+leaf37-filter	74953-74962,74966-74967	19331,20101-20103	Zero wrapper delegates approximation, bits and verification.
+leaf37-list	74977-74982	19727-19732	Sorted docs with optional scores. Also eager phrases build:655.
+leaf37-listscore	74983-74984	19733-19734	Indexed score and stored maximum.
+leaf37-phase	74939-74941,74947-74948,74952	19545-19546,19550	Single and batch confirmation forwarding, phase run end.
+leaf37-term	74916-74918	21616,21648-21649	Term leg and impacts choice.
+leaf37-termbatch	74930-74932	19772,21658	TermLeg scored and unscored batches.
+leaf37-termscore	74925-74928	21653,21655-21657	Score, shallow advance, maximum and minimum.
+leaf37-termwalk	74919-74924,74929	19766-19768,19770-19771,19773,21650,21652	Steps, filter bits, cheap exact probe and run end.
+leaf37-zero	74963-74965	19331-19332	Filter score and bound.
 life33-admission	65174,65177	15846	lifecycle:44–57,102–122 admission callback with file bytes and doc count, Java size estimate context only.
 life33-close	65179-65181	15726,15778,15968,16184	lifecycle:139–164 commit-on-close flag, prepared commit completion or rollback.
 life33-flush	65178	15807	lifecycle:128–135 flush nonempty pending buffer vs Java DWPT selection.
@@ -1367,6 +1610,21 @@ pfdv-find	54359	12192	89–94 reverse field search vs Java attribute write. Cont
 pfdv-group	54358	12191-12192	62–86 scan prior groups and count same-name instances vs Java consumer and suffix maps. Update attributes and merged fields separate.
 pfdv-suffix	54356-54357	12194-12195	37–54 default or group format name plus number. Parent suffix composition open.
 pfdv-tests	54360-54361		101–147 numbering and interval validation harness.
+phr37-align	75089,75093-75096	19477-19480,19969,20223-20224,20965,20967,21334	phrase:476–493,526–556 aligns followers to first cursor and restarts lead on overshoot. Java ConjunctionDISI specializes first pair, optional impacts wrapper.
+phr37-confirm	75097-75099	19971,20920,20962-20964,21336	phrase:558–608 rejects by exact minimum or sloppy sum before reading positions and finding first match. Java TwoPhaseIterator calls matcher.maxFreq and nextMatch.
+phr37-construct	75074	19475,19477,19968,20961,20975,21328	phrase:205–242 orders approximation by cost and owns exact and sloppy scratch, norms and cache. Java splits scorer, matcher and ConjunctionDISI construction.
+phr37-exact	75087	19972-19975,20963,20966	phrase:418–438 probes two terms directly without scores or saves first match state. Java resets positions and advances exact matcher, resuming from score.
+phr37-exhaust	75090-75091	20221-20224,20968,20970	phrase:499–511 exhausts lead when global bound is below competitive score. Java impacts threshold and score ceiling are context, no identical early-out established.
+phr37-impact-bounds	75077-75078,75083	19968-19970,19984-19985,21329-21335	phrase:272–287,379 uses lead bounds and top-score skipping only for exact matches. Java exact exposes lead levels and sloppy exposes one dummy level.
+phr37-impacts	75073,75080	19980-19983,19986-19988	phrase:141–200,306 selects covering term levels then combines frequency and norm frontiers. ExactPhraseMatcher uses heap subiterators. Empty or singleton handling separate.
+phr37-level-score	75075-75076,75079,75102	20703,20706-20710,20970	phrase:245–302,644 scores impact lists, caches by level end and falls back to global bound. MaxScoreCache sizes dynamically, Rust initializes four slots at 237.
+phr37-postings	75070-75072,75084	19967,19971-19974,20945-20946	PhraseTerm delegates freq and position using slot and optional nonidentity offsets at phrase:114,385. ExactPhraseMatcher uses per-term postings and offset cursors. Offset exposure for highlighting separate.
+phr37-score	75100	19974-19975,20966,21338-21339	phrase:610–628 consumes pending exact or sloppy tail then applies similarity. Java accumulates sloppyWeight over nextMatch on first score.
+phr37-sim	75085-75086,75092	20961,20963,20966,20975	phrase:398–413,513 caches norm inverse or invokes supplied similarity. PhraseScorer reads optional norm for bound and score. Built-in arithmetic separate.
+phr37-skip	75081-75082,75101,75103	19989,20220-20224,20704,20711-20712,20968-20969	phrase:334–375,632–660 invalidates on higher threshold and shallow-advances through noncompetitive levels. Java separates ImpactsDISI and MaxScoreCache.
+phr37-sloppy	75088	20963,20966,21337-21339	phrase:440–474 uses inline or spilled position slices and resumable sloppy weights. SloppyPhraseMatcher advances a queue. Repetition logic lives outside this unit.
+phr37-term-prep	75068-75069	20947,20950,20953	extended:563–575 charges positions per doc and sorts exact slots by position then term. PhraseQuery:446,541–550 computes cost and sorts PostingsAndFreq before matcher construction.
+phr37-tests	75104-75106		phrase:667–741 fixture and tests for merged impacts and unread position tails. No production comparison.
 pimpact-add	55097-55098	10183-10184	65–85 update signed-byte slots or wide set, merge accumulators.
 pimpact-frontier	55099-55100	10186-10187	88–143 combine maxima with ordered wide vector vs TreeSet ceiling:126. EX908.
 pimpact-start	55095-55096	10181-10182	49–62 initialize and clear byte maxima and wide frontier.
@@ -1524,6 +1782,16 @@ pw-term-input	55203-55210,55219-55226	10558,16852-16856,18017-18018	275–293 an
 pw-term-window	55241-55247,55249	10807,10815,10819-10820	787–873,897–902 pending term bytes and state columns drained by threshold vs BlockTree pending terms at 998–1000 and sublist clear:688. Layout and release policy differ.
 pw-validation	55283	10558,11046-11047	2208–2378 input shape, document ordering, frequencies and occurrence checks vs startDoc and addPosition. Includes Rust batch invariants with no direct assertion counterpart.
 pw-window-metadata	55248	10550,10817,11055	877–893 converts window indices for term metadata vs BlockTree:799,844 encodeTerm with absolute flag. Wire helper separately mapped.
+qc37-admit	79251-79257	21797-21802	Window size, frequency thresholds, hash sampling and admission.
+qc37-clear	79238-79241	20436-20439,20469	Segment invalidation, clear and entry removal.
+qc37-counters	79229-79232	20459-20460,20462-20463	Hit, miss, insertion and eviction counters.
+qc37-history	79248-79250	23614,23616-23617,23621-23623	Frequency history via deque and counts vs ring and IntBag.
+qc37-leaf	79258	20423-20424	Leaf worth caching predicate.
+qc37-lookup	79233-79234	20433,20475	Generic segment-query key and optional admission. on_use left to caller.
+qc37-put	79235-79237	20432,20434-20435	Insert and evict under entry or byte limits.
+qc37-sizes	79224-79228	20419,20422,20440,20461	Generic cache construction, occupancy and RAM cap.
+qc37-term	79259	20443,21616	Direct term result adapter with explicit generic cache.
+qc37-traits	79242-79247	21092-21093,21795-21796	Policy and cost traits plus term exclusion.
 qsample-array	55326	36058	92–107 array sampling. Full coverage clones vs Java:119 returns original.
 qsample-create	55319-55320	36047,36056	29–37 sampled ord mapping vs Java:80–82 closure. No doc ID support implied.
 qsample-draw	55324-55325	36057	57–84 integer bounds and seeded reservoir draw at i+1.
@@ -1640,6 +1908,12 @@ rd33-vector-graph	73061	12074,12080,12095	R:196 graph_reader / Lucene99HnswVecto
 rd33-vector-name	73052-73053	12223,12237-12238	R:3 vector_format_attributes / PerFieldKnnVectorsFormat:206 FieldsReader. Match per-field format and suffix.
 rd33-vector-tests	73062		R:230 stale_vector_suffix_keeps_the_fallback_instance_reachable. Stale suffix fallback test.
 rd33-vector-warm	73054-73058		R:24 visit_vector_instance. Enumerate search and warming byte ranges including selected fields.
+req37-bound	75369-75372	21157-21160	Score and pruning delegated to required child.
+req37-exbatch	75367	21164,21166	Constant required scorer with single-phase exclusion batch, scalar fallback.
+req37-exclude	75360-75366,75368	21153-21156,21162-21167	Required approximation, exclusion cursor alignment, confirmation order and cost.
+req37-optinit	75373-75376	21168-21170,21173	Required maximum, optional necessity and impacts advancement.
+req37-optscore	75384-75387	21179-21182	Optional alignment, score addition and bound propagation.
+req37-optwalk	75377-75383	21171-21172,21174-21178	Approximation, required and optional confirmation and cost.
 reqopt36-bulk	72386-72387	19495,19711,21168,21179	Exhaustive batch only. Required and optional groups each narrow from double before float addition. Competitive mode separate.
 rf-directory-cache	79710,79720	15235-15237,15637	408-410,499-505 share inner helper on opt-in or supply local cache. Java DelegatingCacheHelper fresh key and delegate close listener contextual only.
 rf-directory-counts	79717-79718	14158-14159	486-495 cached max and OnceLock sum of wrapped live counts with saturating addition. Java BaseCompositeReader aggregate context.
@@ -1736,6 +2010,44 @@ rm-term-state	79852-79856	10092-10093,16627-16628,17933-17935	R:414 empty / Bloc
 rm-term-stats	79861-79862	18015-18016	R:456 doc_freq / TermsEnum:131 docFreq. Positioned term frequencies.
 rm-term-vector-remap	79995	15120-15121,16704	R:1420 remap_term_vectors / FieldInfos:330 fieldInfo. Translate materialized term vector numbers by name. Java parallel fields contextual.
 rm-vector-route	79947	14155,14157,15627,17953	R:957 document_term_vectors / BaseCompositeReader:115 termVectors. Per-document term vectors via leaf-local ID.
+rng37-adaptive	75224-75234		ranges:264–378 Adaptive90 per-1024-doc zones classify, decode partial windows and extend confirmed runs without a skipper. Format extension.
+rng37-bit-interval	75241-75248	20342-20345,23202-23204	build:1180 to ranges:746–808 intersects sort prefix interval with parent bits using bounded next-set-bit. Java bounded and bit iterators are analogous, index sort range rejects blocks.
+rng37-bit-ops	75294-75298	21033-21037,21040-21044,21047	ranges:1494–1560 masks trailing bits, tracks cardinality and sets or clears words. Java counts inverse misses then subtracts from maxDoc, forward builder estimates it.
+rng37-bit-visit	75301-75308	21030-21037,21040-21044	ranges:1603–1692 accepts unordered ids, ranges, aligned or shifted bits, runs and byte suffixes. Java forward and inverse visitors handle doc, iterator and packed values. Batch shapes differ.
+rng37-block-cache	75269-75274,75300		ranges:1087–1133,1156–1169,1577–1601 caches BKD node masks under work, leaf and size guards, consuming whole inside nodes by word. No equivalent node-mask cache identified in PointRangeQuery.
+rng37-bounds	75310-75311	20987,20990,21046	ranges:1747–1784 rejects empty or disjoint fields by dimension. PointInSetQuery:111–134,188–202 also uses first and last packed points. Multidimensional bound sufficiency unverified.
+rng37-cell	75299	21038,21045,21069	ranges:1564 reverses inside and outside for inverse walk. PointRangeQuery visitors implement relation and inverse including crossings.
+rng37-column	75198-75202	13312,19785-19786,20333	ranges:35–79 opens numeric or sorted numeric, checks singleton layout and fills reusable buffer. Java range suppliers select typed values and singleton views.
+rng37-dense-mask	75235	19802-19807,21792	extended:2838 requests segment bits. ranges:390 scans dense singleton windows with optional Adaptive90 shortcut. Java intoBitSet and numeric maybe-block paths are iterator-based.
+rng37-doc-interval	75240,75249-75256	19759-19765,20340	build:1178 to ranges:740,820–849 creates half-open dense range with run end and contains. Java DocIdSetIterator.range provides bounded stepping.
+rng37-doc-set	75257-75259	21047,23497,23503-23506	ranges:859–913 uses bitset above maxDoc/128 or sorted deduplicated IDs, also accepts prebuilt words. DocIdSetBuilder grows from reservations and estimates bitset cost.
+rng37-document	75335	13055-13057,19543-19544,21793,27604,27616,27661,27673	extended:220 to ranges:2114–2249 routes fallback, candidate-mask validation, exact iterator, scored or constant collection. Java facet fast match and distance score suppliers illustrate distinct branches, no universal adapter inferred.
+rng37-document-scores	75337-75345	13058-13060,13062-13069	ranges:2275–2344 collects ordered docs and scores, searches arrays and skips strictly lower scores. LongDistanceFeatureQuery uses live values and distance-based pruning instead. Reference covers a caller class only.
+rng37-document-set	75336,75346	19543,19552,21047,23199,23202-23204	ranges:2251–2265,2354–2364 deduplicates into pooled words and wraps nonempty bits at constant score. Java BitSetIterator and constant scorer provide comparable output, pooling local.
+rng37-dv-ord	75347	19790-19794,19821,19828,19840-19842	extended:2711 to ranges:2370–2486 scans sorted or sorted-set dictionary and builds contiguous span or relative bits. Java DocValuesRewriteMethod and DocValuesRangeIterator use optional skipper, Rust confirms per candidate.
+rng37-dv-predicate	75348-75349	19830-19831,19841,21638	ranges:2495–2567 implements lower seek, upper cut and acceptance for six source types. Java delegates TermsEnum to each query including TermRange binary automaton. Individual syntax parity unresolved.
+rng37-iterator-tests	75353,75357-75359		ranges:2714–2750,2896–2999 zone runs, pruning, bounded intervals and skipper tests.
+rng37-leaf	75236-75237	13312,19543-19544,19552	ranges:447–458 requires a segment reader and wraps an inner scorer at boost. Java scorerSupplier obtains leaf data and creates ConstantScoreScorer.
+rng37-live-count	75279-75286	21030-21038,21049	ranges:1260–1412 specialized live long count uses masked ranges, bitsets and suffixes or deduplicated words, with size limits. Java PointRangeQuery:350–367 defers count with deletions.
+rng37-materialize	75275,75277-75278	21031,21039,21046-21048	ranges:1138–1195,1218–1253 uses inverse only with one point per maxDoc and estimate above half. PointRangeQuery:299–338 sets misses then flips, or accumulates forward.
+rng37-numeric	75238	13309-13312,13314-13315,19785-19786,19806-19809	extended:210 to ranges:463–607 handles full range, global skip, dense probes, multivalues and fallback including Adaptive90. Java selects skipper, singleton and sorted primary paths. No standalone primary-sort shortcut inferred here.
+rng37-point-count	75287-75293	21049-21054,21069	ranges:1422–1491 handles disjoint and enclosing boxes then 1D single-valued count with suffix and run handling. Java pointCount uses node totals and crossing leaf visits.
+rng37-point-emit	75320-75325	20997-21002	ranges:2002–2070 appends docs and runs, masks same-prefix byte suffixes and reserves Vec capacity. Java grows a builder and adds matching docs or iterators.
+rng37-point-key	75315-75319	20996,21002-21003	ranges:1912–2000 advances a sorted query cursor against values and cell extrema using fixed-width integers or slices. Java MergePointVisitor uses byte comparisons.
+rng37-point-schema	75309	20990,21046,21070	ranges:1697–1742 resolves field number, maxDoc and dimensions. Java checks indexed dimensions and bytes per dim. Rust num_dims vs indexed dimension semantics unresolved.
+rng37-point-set	75314	20990-20994,21004-21011	ranges:1855–1890 performs one ordered walk for 1D and repeated equality ranges otherwise. PointInSetQuery:204–269 chooses merge vs single-point visitors. Cost path separate.
+rng37-point-tests	75350-75352,75354-75356		ranges:2577–2700,2753–2893 point merge, live count, word boundaries and cache fixtures.
+rng37-point-weight	75312-75313	21046-21048,21069	extended:344,350 to ranges:1787–1852 checks absence, estimates document cost or maxDoc and builds range scorer. Java allDocsMatch can avoid walking, Rust cost and scorer paths separate.
+rng37-probe	75261-75267	13312,20237-20240,21031-21038	weight_count:580 to ranges:948–1057 probes dense singleton DV on one-point-per-doc BKD candidates with live mask and exclusion. Java point visitor and IndexOrDocValues selection are related, no direct fused count identified.
+rng37-range-path	75260,75268	21046-21048,23497,23503-23504	build:456 and ranges:927,1061 choose sparse point walk or dense words by estimate. Java builds forward sets dynamically or walks inverse. Estimate and growth triggers differ.
+rng37-scratch	75276		ranges:1199–1216 reuses thread-local traversal scratch for bounded 1D fields, defaults otherwise. No Java query-level counterpart established.
+rng37-skip-class	75212-75213	19795,19799,21319,21322	ranges:158–186 maps skipper bounds and count density to Yes, YesIfPresent or Maybe. Java SkipBlockRangeIterator classifies level zero.
+rng37-skip-run	75221	19801,21325-21326	ranges:238 extends only fully matching dense enclosing intervals, comparable to docIDRunEnd on Java bulk and skip iterators.
+rng37-skip-step	75214-75217	14682,21320-21321,21323-21324	ranges:190–219 reuses block or advances skipper to matching value interval. Compare SkipBlockRangeIterator cursor and cost.
+rng37-skip-verify	75218-75220,75222-75223	19544-19547,19796-19798,19800	ranges:220–233,256 distinguishes proven whole-block hits from presence and value checks. BulkBlockRangeIterator switches on corresponding match. Placeholder inner score.
+rng37-sort	75239	20316-20318,20332-20337,20340-20345	ranges:616–737 excludes blocks, searches primary int or long singleton sort and filters missing docs. Java also attempts BKD and uses bounded delegate for sparse docs. Rust materializes sparse hits.
+rng37-two-phase	75203-75211	19544-19547,19758,19814-19816,21788-21790	ranges:95–127 uses all docs and callback including DV rewrite at 2477. Java value iterator can approximate with present docs. Constant score assigned by outer wrapper.
+rng37-verified	75326-75334	21785-21790,27604-27606,27616-27618,27661-27663,27673-27675	ranges:2081–2107 confirms fast-match approximation before predicate, cost 100. facet/range/range_query:206 installs verifier corresponding to LongRange and DoubleRange value-source scorers.
 rx32-binary	80129-80131	11493-11494,11496,11498-11499	R:632 miss / Lucene90DocValuesProducer:1319 getBinary. Borrow or load scratch. Masking Rust-specific.
 rx32-byte	80200-80203	11928-11930,11945	R:1428 dimension / OffHeapByteVectorValues:65 dimension. Byte vector shape, ordinal translation and copy.
 rx32-cache	80106-80107		R:194 cached. Segment memoization of DV presence.
@@ -2244,6 +2556,11 @@ tdict-id	56880-56881	10532	41–44 dictionary name plus extensions vs format nam
 tdict-options	56884-56886	10534	79–101 postings ownership, checksum flag and optional postings load. Context only.
 tdict-perfield	56887	10321	122–141 field-by-field writer helper vs whole Fields input. Follow concrete codecs separately.
 tdict-register	56888-56889	10530,10538	147–161 locked extension list and builtins vs SPI loader.
+tdm37-batch	75522-75523	19305,19689	Exact scalar fallback and term dismax windows. Boolean bulk structural context only.
+tdm37-bound	75518-75519,75521	19690-19692	Shallow boundary, max and min score.
+tdm37-init	75510-75512	19688,19693	Term-only dismax wrapper and optional block propagation.
+tdm37-score	75517	19689	Max plus tie contribution in query order vs linked member order.
+tdm37-walk	75513-75516,75520	19630-19632,19637	Concrete term cursor union, cost and run boundary.
 term33-apply	67509	15521,16933	term_delete:149–179 standalone live count validation and persist vs separate Java apply and write phases.
 term33-resolve	67508	15521,15531,15533	term_delete:89–132 docs-only postings and live mask vs FrozenBufferedUpdates term seek. delete_resolve:180,229.
 tmpmerge-buckets	66863-66865,66881-66882	17911-17913	314-367,777-785 age cutoff, fixed or exponential bucket arithmetic, assignment and grouping. Truncating division.
@@ -2419,6 +2736,17 @@ vec33-legacy	65834-65835		vector_files:37–72 retired vem and quantized vemq or
 vec33-model	65837		vector_flush:45–52 register IVF model and bind field.
 vec33-test	65841		vector_flush:627–670 cosine IVF normalization fixture.
 vec33-write	65840	12039-12040,12043,12117-12118,12120	vector_flush:326–624 flat output and HNSW graph writing vs Lucene99 writers. Mixed declaration also contains IVF, Faiss and custom quantizer branches outside Java mapping.
+wand37-advance	75759-75761	21842-21844	Head and tail movement onto candidates.
+wand37-block	75762-75764	21845-21847	Refresh maxima, cross noncompetitive blocks, move to candidate.
+wand37-cost	75755	21224-21225	Minimum-should-match cost estimate.
+wand37-init	75756	21827	Clause partition, lead cost, thresholds and score mode.
+wand37-iter	75773-75777,75779	21831-21836,21838,21852	Two-phase iteration, seek, identity and costs.
+wand37-leads	75757-75758	21839-21841	Attach leads and return them to head or tail.
+wand37-scale	75750-75754	21824-21826	Exponent extraction and powers for conservative upper and lower score scaling.
+wand37-score	75780-75783	21829,21849-21851	Final score, shallow maximum and minimum competitive threshold.
+wand37-tail	75767-75772	21853-21858	Overflow, insert, pop and repair scaled-max heap.
+wand37-test	75784		Power scaling regression.
+wand37-verify	75765-75766,75778	21837,21848-21849	Resolve remaining tail and compare scaled lead bound during confirmation.
 window36-bits	72391-72395	20687,20689-20690	Window match bits and active words only, drained with score slots.
 window36-pool	72396-72398,72402	20683,20690	Thread-local clean slot reuse, interrupted window reset and dirty drop. Java accumulator lifecycle context.
 window36-replay	72399-72401,72403	20690	Population below quarter takes sparse replay, otherwise 256-ID blocks. Matched slots reset.
