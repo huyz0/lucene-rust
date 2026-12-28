@@ -2,7 +2,7 @@
 
 Java 10.6.1 · Rust daf328d9e + local changes · static only
 
-39791 scanned + 55848 open = 95639 · 1037 confirmed claims · 1452 pending
+39840 scanned + 55799 open = 95639 · 1041 confirmed claims · 1448 pending
 
 - scan/work.tsv — exact batch IDs and remaining IDs. Inclusive ranges, numeric 1 = M00001.
 - scan/files.tsv — zip expanded IDs with comma-separated line spans. Check file SHA-256 before using line numbers.
