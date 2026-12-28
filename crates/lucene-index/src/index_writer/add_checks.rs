@@ -128,7 +128,7 @@ impl IndexingConfig {
     /// …)`, against this port's fixed field list: the field must exist and its
     /// declared `DocValuesType` must match the update's kind. Java can *create*
     /// the field; this port cannot (the field list is fixed at
-    /// [`IndexWriter::open`], see the module doc), so an unknown field is an
+    /// [`crate::index_writer::IndexWriter::open`], see the module doc), so an unknown field is an
     /// error rather than an implicit schema change.
     pub(crate) fn verify_doc_values_update_field(&self, update: &DocValuesUpdate) -> Result<()> {
         let Some(info) = self.field_by_name(update.field()) else {
