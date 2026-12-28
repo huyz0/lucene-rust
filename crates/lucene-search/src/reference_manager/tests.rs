@@ -350,3 +350,73 @@ fn a_searcher_manager_from_a_writer_refreshes_near_real_time() {
     assert_eq!(manager.acquire().unwrap().num_docs(), 3);
     manager.close().unwrap();
 }
+
+/// A listener that refuses a refresh does not leave the listeners told
+/// before it without their `after_refresh`.
+#[test]
+fn a_refusing_listener_still_ends_every_listeners_refresh() {
+    struct Refuses;
+    impl RefreshListener for Refuses {
+        fn before_refresh(&self) -> Result<()> {
+            Err(Error::IllegalState("not now".into()))
+        }
+        fn after_refresh(&self, _did: bool) -> Result<()> {
+            Ok(())
+        }
+    }
+    let c = counter();
+    c.change.store(true, Ordering::SeqCst);
+    let m = ReferenceManager::new(Arc::new(0i64), Box::new(Arc::clone(&c)));
+    let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+    m.add_listener(Arc::clone(&recorder) as _);
+    m.add_listener(Arc::new(Refuses));
+    let e = m.maybe_refresh().unwrap_err();
+    assert!(e.to_string().contains("not now"), "{e}");
+    assert_eq!(*lock(&recorder.0), ["before", "after false"]);
+    assert_eq!(*m.acquire().unwrap(), 0, "nothing was refreshed");
+    assert_eq!(c.after.load(Ordering::SeqCst), 0);
+}
+
+/// `SearcherManager.getSearcher`: a factory that wraps another reader than
+/// the one it was given is refused, and the old searcher stays.
+#[test]
+fn a_factory_wrapping_another_reader_is_refused() {
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::segment_info::LuceneVersion;
+
+    struct Stale;
+    impl SearcherFactory for Stale {
+        type Searcher = Arc<DirectoryReader>;
+        fn new_searcher(
+            &self,
+            reader: DirectoryReader,
+            previous: Option<&Arc<DirectoryReader>>,
+        ) -> Result<Arc<DirectoryReader>> {
+            Ok(previous.cloned().unwrap_or_else(|| Arc::new(reader)))
+        }
+        fn reader<'s>(&self, searcher: &'s Arc<DirectoryReader>) -> &'s DirectoryReader {
+            searcher
+        }
+    }
+    let tmp = lucene_util::test_support::TempDir::new("searcher-manager-stale");
+    let dir = Arc::new(lucene_store::FsDirectory::open(&tmp));
+    let version = LuceneVersion {
+        major: 10,
+        minor: 5,
+        bugfix: 0,
+    };
+    let mut w = IndexWriter::open(dir.as_ref(), Vec::new(), "Lucene104", version).unwrap();
+    let doc = || lucene_codecs::stored_fields::Document { fields: Vec::new() };
+    w.add_document(doc()).unwrap();
+    w.commit().unwrap();
+    let m = SearcherManager::with_factory(Arc::clone(&dir) as _, Stale).unwrap();
+    w.add_document(doc()).unwrap();
+    w.commit().unwrap();
+    let e = m.maybe_refresh().unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("must wrap exactly the provided reader"),
+        "{e}"
+    );
+    assert_eq!(m.acquire().unwrap().num_docs(), 1);
+}

@@ -23,13 +23,17 @@ use lucene_analysis::{
     AnalysisError, Analyzer, AttributeSource, GraphTokenStreamFiniteStrings, TokenStream,
 };
 
-use crate::extended_query::SynonymQuery;
+use crate::extended_query::{check_clause_room, SynonymQuery, MAX_CLAUSE_COUNT};
 use crate::query::{BooleanQuery, BoostQuery, Clause, MultiPhraseQuery, PhraseQuery, TermQuery};
 use crate::query_visitor::Occur;
 use crate::{Error, Result};
 
 /// `BoostAttribute.DEFAULT_BOOST`.
 const DEFAULT_BOOST: f32 = 1.0;
+
+/// The most paths of a graph read: one more than a disjunction of them may
+/// hold, so a graph with more is refused without its paths being listed.
+const MAX_PATHS: usize = MAX_CLAUSE_COUNT + 1;
 
 fn analysis(e: AnalysisError) -> Error {
     Error::IllegalArgument(format!("Error analyzing query text: {e}"))
@@ -290,8 +294,7 @@ impl<'a> QueryBuilder<'a> {
             [(term, boost)] => new_term_query(field, term.clone(), *boost),
             _ => new_synonym_query(field, current.to_vec())?,
         };
-        push(q, clause, operator);
-        Ok(())
+        push(q, clause, operator)
     }
 
     /// `analyzeMultiBoolean`: each position's terms, `operator` between
@@ -384,7 +387,10 @@ impl<'a> QueryBuilder<'a> {
             last_state = end;
             let positional = if graph.has_side_path(start) {
                 let mut queries = Vec::new();
-                for mut side_path in graph.finite_strings_between(start, end).map_err(analysis)? {
+                for mut side_path in graph
+                    .finite_strings_up_to(start, end, MAX_PATHS)
+                    .map_err(analysis)?
+                {
                     queries.push(self.create_field_query(
                         &mut side_path,
                         Occur::Must,
@@ -393,7 +399,7 @@ impl<'a> QueryBuilder<'a> {
                         0,
                     )?);
                 }
-                new_graph_synonym_query(queries)
+                new_graph_synonym_query(queries)?
             } else {
                 let terms: Vec<(Vec<u8>, f32)> = graph
                     .terms(start)
@@ -406,7 +412,7 @@ impl<'a> QueryBuilder<'a> {
                 }
             };
             if let Some(q) = positional {
-                push(&mut builder, q, operator);
+                push(&mut builder, q, operator)?;
             }
         }
         Ok(Clause::Boolean(Box::new(builder)))
@@ -423,11 +429,14 @@ impl<'a> QueryBuilder<'a> {
         let graph =
             GraphTokenStreamFiniteStrings::new(&mut Replay::new(tokens)).map_err(analysis)?;
         let mut builder = BooleanQuery::new();
-        for mut path in graph.finite_strings().map_err(analysis)? {
+        for mut path in graph
+            .finite_strings_up_to(0, -1, MAX_PATHS)
+            .map_err(analysis)?
+        {
             if let Some(q) =
                 self.create_field_query(&mut path, Occur::Must, field, true, phrase_slop)?
             {
-                builder.should.push(q);
+                push(&mut builder, q, Occur::Should)?;
             }
         }
         Ok(Clause::Boolean(Box::new(builder)))
@@ -491,11 +500,16 @@ impl TokenStream for Replay<'_> {
 }
 
 /// A clause under the builder's operator.
-fn push(q: &mut BooleanQuery, clause: Clause, operator: Occur) {
+///
+/// # Errors
+/// `BooleanQuery.Builder.add`'s, past the clause limit.
+fn push(q: &mut BooleanQuery, clause: Clause, operator: Occur) -> Result<()> {
+    check_clause_room(q.must.len().saturating_add(q.should.len()))?;
     match operator {
         Occur::Must => q.must.push(clause),
         _ => q.should.push(clause),
     }
+    Ok(())
 }
 
 /// `newTermQuery(term, boost)`.
@@ -516,15 +530,17 @@ fn new_synonym_query(field: &str, terms: Vec<(Vec<u8>, f32)>) -> Result<Clause> 
 }
 
 /// `newGraphSynonymQuery(queries)`: a disjunction, or its one clause.
-fn new_graph_synonym_query(queries: Vec<Option<Clause>>) -> Option<Clause> {
+fn new_graph_synonym_query(queries: Vec<Option<Clause>>) -> Result<Option<Clause>> {
     // Java adds each query, a `null` one included (`BooleanClause` refuses
     // it); a path of this builder always makes one.
     let mut bq = BooleanQuery::new();
-    bq.should.extend(queries.into_iter().flatten());
-    if bq.should.len() == 1 {
-        return bq.should.pop();
+    for q in queries.into_iter().flatten() {
+        push(&mut bq, q, Occur::Should)?;
     }
-    Some(Clause::Boolean(Box::new(bq)))
+    if bq.should.len() == 1 {
+        return Ok(bq.should.pop());
+    }
+    Ok(Some(Clause::Boolean(Box::new(bq))))
 }
 
 /// `Query.toString(field)` for the queries a [`QueryBuilder`] makes (terms,
@@ -841,6 +857,47 @@ mod tests {
         );
         let all = Clause::MatchAllDocs(crate::query::MatchAllDocsQuery::new(1));
         assert!(to_query_string(Some(&all), "body").contains("MatchAll"));
-        assert!(new_graph_synonym_query(vec![None]).is_some());
+        assert!(new_graph_synonym_query(vec![None]).unwrap().is_some());
+    }
+
+    /// `len` positions of two terms each and one token that spans them all:
+    /// `2^len + 1` paths and no position every path crosses.
+    fn wide_graph(len: i32) -> Vec<AttributeSource> {
+        let token = |term: &str, inc: i32, length: i32| {
+            let mut t = AttributeSource::new();
+            t.set_term(term);
+            t.set_position_increment(inc).unwrap();
+            t.set_position_length(length).unwrap();
+            t
+        };
+        let mut tokens = vec![token("bypass", 1, len)];
+        for i in 0..len {
+            tokens.push(token(&format!("a{i}"), i32::from(i > 0), 1));
+            tokens.push(token(&format!("b{i}"), 0, 1));
+        }
+        tokens
+    }
+
+    /// `BooleanQuery.Builder.add` refuses the clause past the limit; a graph
+    /// of a trillion paths is refused as fast as one of 1025.
+    #[test]
+    fn a_graph_with_too_many_paths_is_refused() {
+        let a = standard();
+        let b = QueryBuilder::new(&a);
+        for quoted in [false, true] {
+            let build = |len| {
+                let tokens = wide_graph(len);
+                b.create_field_query(&mut Replay::new(&tokens), Occur::Should, "f", quoted, 0)
+            };
+            assert!(build(9).unwrap().is_some());
+            for len in [10, 40] {
+                let e = build(len).unwrap_err().to_string();
+                assert!(e.contains("maxClauseCount is set to 1024"), "{e}");
+            }
+        }
+        // As are more positions than clauses.
+        let words = |n: usize| vec!["w"; n].join(" ");
+        assert!(b.create_boolean_query("f", &words(1024)).is_ok());
+        assert!(b.create_boolean_query("f", &words(1025)).is_err());
     }
 }
