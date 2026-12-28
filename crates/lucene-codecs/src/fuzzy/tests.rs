@@ -346,8 +346,8 @@ fn per_budget_helpers_agree_with_the_whole_budget() {
     }
     assert_eq!(m.boost_from_edits(b"lucene", 0), 1.0);
     let empty = FuzzyMatch::new(b"", 1, 0, true);
-    assert_eq!(empty.boost(b"a"), Some(1.0));
-    assert_eq!(empty.boost_from_edits(b"a", 1), 1.0);
+    assert_eq!(empty.boost(b"a"), Some(f32::NEG_INFINITY));
+    assert_eq!(empty.boost_from_edits(b"a", 1), f32::NEG_INFINITY);
 
     let full = m.cached_compiled_dfa().unwrap();
     assert!(std::sync::Arc::ptr_eq(

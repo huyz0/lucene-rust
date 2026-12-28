@@ -208,6 +208,11 @@ impl ToParentBlockJoinSortField {
 }
 
 impl FieldComparatorSource for ToParentBlockJoinSortField {
+    fn prepare(&self, segments: &[crate::multi_segment::OpenSegment<'_>]) -> Result<()> {
+        self.parents.prepare(segments)?;
+        self.children.prepare(segments)
+    }
+
     fn new_comparator(
         &self,
         _field: &str,

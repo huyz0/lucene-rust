@@ -223,6 +223,25 @@ fn leaf_on(visitor: &mut dyn QueryVisitor, field: &str, clause: &Clause) {
     }
 }
 
+/// The `visit` of a query over terms of several fields: those of the accepted
+/// fields, together, as `SHOULD`.
+fn visit_accepted<'t>(
+    terms: impl IntoIterator<Item = (&'t str, &'t [u8])>,
+    clause: &Clause,
+    visitor: &mut dyn QueryVisitor,
+) {
+    let terms: Vec<Term> = terms
+        .into_iter()
+        .filter(|(f, _)| visitor.accept_field(f))
+        .map(|(f, t)| Term::new(f, t))
+        .collect();
+    if !terms.is_empty() {
+        with_sub(visitor, Occur::Should, clause, &mut |v| {
+            v.consume_terms(clause, &terms);
+        });
+    }
+}
+
 /// A recorded `visit` of `clause`, done again on `visitor`.
 fn replay(
     record: &crate::extended_query::VisitRecord,
@@ -510,8 +529,20 @@ pub fn visit(clause: &Clause, visitor: &mut dyn QueryVisitor) {
                         .iter()
                         .map(|(t, _)| Term::new(q.field.clone(), t.clone()))
                         .collect();
-                    visitor.consume_terms(clause, &terms);
+                    with_sub(visitor, Occur::Should, clause, &mut |v| {
+                        v.consume_terms(clause, &terms);
+                    });
                 }
+            }
+            // `BlendedTermQuery.visit`
+            crate::extended_query::ExtendedQuery::Blended(q) => {
+                let terms = q.terms.iter().map(|(f, t, _)| (f.as_str(), t.as_slice()));
+                visit_accepted(terms, clause, visitor);
+            }
+            // `CombinedFieldQuery.visit`
+            crate::extended_query::ExtendedQuery::CombinedField(q) => {
+                let terms = q.field_terms().map(|(f, _, t)| (f, t));
+                visit_accepted(terms, clause, visitor);
             }
             crate::extended_query::ExtendedQuery::Span(node) => {
                 visit_span_node(node, clause, visitor);

@@ -118,6 +118,11 @@ pub fn independent_term_matches(
     } else {
         return None;
     };
+    // `BooleanQuery.rewrite`: a minimum above the optional clauses matches
+    // nothing.
+    if at_least > query.should.len() {
+        return Some(0);
+    }
     if required + at_least == 0 || required + at_least + query.must_not.len() < 2 {
         return None;
     }

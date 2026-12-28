@@ -37,8 +37,9 @@ impl FuzzyIntersect<'_> {
                         } else if !matcher.matches(&term) {
                             continue;
                         }
-                        self.last_term.clear();
-                        self.last_term.extend_from_slice(&term);
+                        let last = self.last_term.get_or_insert_default();
+                        last.clear();
+                        last.extend_from_slice(&term);
                         return Some(Ok((term, seeked)));
                     }
                     Err(e) => return Some(Err(e)),

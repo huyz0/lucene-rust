@@ -55,6 +55,18 @@ pub fn check_nested_clauses(leaves: usize) -> Result<()> {
     Ok(())
 }
 
+/// `BooleanQuery.Builder.add`'s check: `clauses` in one query are at most
+/// [`MAX_CLAUSE_COUNT`].
+///
+/// # Errors
+/// [`Error::InvalidQuery`] (`TooManyClauses`) past that count.
+pub(crate) fn check_clause_count(clauses: usize) -> Result<()> {
+    if clauses > MAX_CLAUSE_COUNT {
+        return Err(Error::InvalidQuery("too many clauses".into()));
+    }
+    Ok(())
+}
+
 /// One of the queries [`Clause::Extended`] carries.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExtendedQuery {
@@ -763,12 +775,12 @@ impl BlendedTermQuery {
         terms: impl IntoIterator<Item = (impl Into<String>, impl Into<Vec<u8>>, f32)>,
         rewrite: BlendedRewrite,
     ) -> Result<Self> {
-        let mut out: Vec<(String, Vec<u8>, f32)> = terms
-            .into_iter()
-            .map(|(f, t, b)| (f.into(), t.into(), b))
-            .collect();
-        if out.len() > MAX_CLAUSE_COUNT {
-            return Err(Error::InvalidQuery("too many clauses".into()));
+        // `Builder.add` refuses the first term past the limit, before the
+        // rest of the input is read.
+        let mut out: Vec<(String, Vec<u8>, f32)> = Vec::new();
+        for (f, t, b) in terms {
+            check_clause_count(out.len().saturating_add(1))?;
+            out.push((f.into(), t.into(), b));
         }
         // `InPlaceMergeSorter`: stable.
         out.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));

@@ -1411,7 +1411,7 @@ pub(crate) fn collect_functions<'q>(
     }
 }
 
-fn collect_clause<'q>(c: &'q crate::query::Clause, out: &mut Vec<FunctionSource<'q>>) {
+pub(crate) fn collect_clause<'q>(c: &'q crate::query::Clause, out: &mut Vec<FunctionSource<'q>>) {
     use crate::extended_query::ExtendedQuery;
     use crate::query::Clause;
     match c {

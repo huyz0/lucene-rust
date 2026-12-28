@@ -7841,6 +7841,110 @@ fn delete_documents_by_query_resolves_an_inclusive_and_an_exclusive_range() {
     assert_eq!(visible_ids(&dir, &infos), vec!["a", "d"]);
 }
 
+/// Runs `f` where every parallel step stays on one thread, so that the
+/// thread's `SPAN_TERMS` counts them all.
+fn on_one_thread(f: impl FnOnce() + Send) {
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build();
+    pool.unwrap().install(f);
+}
+
+/// A prefix or range at the end of the dictionary seeks to its first term:
+/// the terms before it are not read, however many there are.
+#[test]
+fn a_late_prefix_or_range_delete_reads_only_its_own_span() {
+    on_one_thread(late_span_deletes);
+}
+
+fn late_span_deletes() {
+    let tmp = tempdir("query-delete-late-span");
+    let dir = FsDirectory::open(&tmp);
+    let mut writer = seq_writer(&dir);
+    for i in 0..300 {
+        let (id, body) = (format!("{i:03}"), format!("a{i:03}"));
+        writer.add_document(doc_with_body(&id, &body)).unwrap();
+    }
+    for (id, body) in [("y", "y1"), ("z1", "z1"), ("z2", "z2"), ("z3", "z3")] {
+        writer.add_document(doc_with_body(id, body)).unwrap();
+    }
+    writer.commit().unwrap();
+    let body = || "body".to_string();
+    let range =
+        |lower: Option<&[u8]>, upper: Option<&[u8]>, include_lower| DeleteQuery::TermRange {
+            field: body(),
+            lower: lower.map(<[u8]>::to_vec),
+            upper: upper.map(<[u8]>::to_vec),
+            include_lower,
+            include_upper: true,
+        };
+    let mut run = |query: DeleteQuery| {
+        delete_resolve::SPAN_TERMS.set(0);
+        writer.delete_documents_by_query(&[query]).unwrap();
+        let infos = writer.commit().unwrap().clone();
+        let left = visible_ids(&dir, &infos);
+        let late = left.into_iter().filter(|id| id.len() < 3).collect();
+        (late, delete_resolve::SPAN_TERMS.get())
+    };
+    let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    // `z1` excluded, `z2` taken, `z3` ends the walk.
+    assert_eq!(
+        run(range(Some(b"z1"), Some(b"z2"), false)),
+        (ids(&["y", "z1", "z3"]), 3)
+    );
+    // From between two terms to the end of the dictionary.
+    assert_eq!(run(range(Some(b"z22"), None, true)), (ids(&["y", "z1"]), 1));
+    let prefix = |p: &[u8]| DeleteQuery::Prefix {
+        field: body(),
+        prefix: p.to_vec(),
+    };
+    let (left, read) = run(prefix(b"z"));
+    assert_eq!((left, read <= 3), (ids(&["y"]), true), "{read}");
+    // Nothing at or after the prefix.
+    assert_eq!(run(prefix(b"zz")), (ids(&["y"]), 0));
+}
+
+/// A required clause that matches nothing ends the conjunction: the later
+/// clauses' terms are not read.
+#[test]
+fn a_required_delete_stops_at_an_empty_clause() {
+    on_one_thread(empty_clause_deletes);
+}
+
+fn empty_clause_deletes() {
+    let tmp = tempdir("query-delete-empty-clause");
+    let dir = FsDirectory::open(&tmp);
+    let mut writer = seq_writer(&dir);
+    writer.add_document(doc_with_body("a", "alpha")).unwrap();
+    writer.commit().unwrap();
+    for (term, left, read) in [("absent", vec!["a"], 0), ("alpha", vec![], 1)] {
+        let field = "body".to_string();
+        let prefix = b"al".to_vec();
+        delete_resolve::SPAN_TERMS.set(0);
+        writer
+            .delete_documents_by_query(&[DeleteQuery::All(vec![
+                DeleteQuery::Term(body_term(term)),
+                DeleteQuery::Prefix { field, prefix },
+            ])])
+            .unwrap();
+        let infos = writer.commit().unwrap().clone();
+        assert_eq!(visible_ids(&dir, &infos), left);
+        assert_eq!(delete_resolve::SPAN_TERMS.get(), read);
+    }
+}
+
+/// Overlapping inputs hold each document about once, not once per input.
+#[test]
+fn a_union_drops_duplicates_as_they_pile_up() {
+    let mut union = delete_resolve::DocUnion::default();
+    let docs: Vec<i32> = (0..3000).collect();
+    for _ in 0..100 {
+        union.add(docs.clone());
+        assert!(union.held() <= 9000, "{}", union.held());
+    }
+    union.add(vec![5000, 4000]);
+    let want: Vec<i32> = (0..3000).chain([4000, 5000]).collect();
+    assert_eq!(union.finish(), want);
+}
+
 #[test]
 fn delete_documents_by_query_resolves_boolean_composition() {
     let tmp = tempdir("query-delete-boolean");
