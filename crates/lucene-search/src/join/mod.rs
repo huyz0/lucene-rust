@@ -42,6 +42,7 @@ use std::sync::{Arc, Mutex};
 
 use lucene_util::fixed_bit_set::FixedBitSet;
 
+use crate::exec;
 use crate::multi_segment::OpenSegment;
 use crate::query::BooleanQuery;
 use crate::{Error, Result};
@@ -151,7 +152,22 @@ pub fn query_bit_set(leaf: &OpenSegment<'_>, query: &BooleanQuery) -> Result<Opt
     let rewritten = crate::multi_segment::rewrite_points_ranges(query, std::slice::from_ref(&one));
     let query = rewritten.as_ref().unwrap_or(query);
     let clause = crate::segment_match::lone_clause(query);
-    let ctx = crate::segment_match::plain_context(&one);
+    // A function query is prepared over the reader, which is not at hand: a
+    // source reading only the segment prepares the same over it alone, and
+    // one reading more is refused rather than given one segment's statistics.
+    let global = crate::multi_segment::leaf_stats(std::slice::from_ref(&one), query, false, None)?;
+    if global
+        .as_ref()
+        .is_some_and(|g| g.functions().reads_reader())
+    {
+        return Err(Error::IllegalState(
+            "a bit set's query cannot read reader-wide statistics".into(),
+        ));
+    }
+    let ctx = exec::LeafContext {
+        global: global.as_ref(),
+        ..crate::segment_match::plain_context(&one)
+    };
     let mut buf = Vec::new();
     let docs = match crate::segment_match::segment_matches(&ctx, query, &clause, None, &mut buf)? {
         None => return Ok(None),

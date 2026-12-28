@@ -30,8 +30,8 @@ use lucene_search::reader::{
     BinaryDocValues, NumericDocValues, SortedNumericDocValues, SortedSetDocValues,
 };
 use lucene_search::top_field::{
-    custom_comparator, key_needs_scores, FieldComparator, LeafCtx, LeafFieldComparator, Selector,
-    SortField, SortType, SortValue,
+    custom_comparator, key_needs_scores, FieldComparator, LeafCtx, LeafFieldComparator, LeafTerms,
+    Selector, SortField, SortType, SortValue,
 };
 use lucene_search::{Error, Result};
 use lucene_util::numeric_utils::{
@@ -419,6 +419,7 @@ impl<'a> LeafKeys<'a> {
                     LeafKey::Custom(cmp.leaf(LeafCtx {
                         reader,
                         doc_base: leaf.doc_base,
+                        terms: Some(LeafTerms::of(leaf)),
                     })?)
                 }
             });

@@ -60,6 +60,7 @@ fn cmp_bytes_is_unsigned_lexicographic_order() {
     }
 }
 
+use super::comparator::registered_source;
 use super::*;
 
 /// Whether a key's comparator reverses the value order (`reverseMul`).

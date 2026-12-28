@@ -1428,7 +1428,19 @@ fn interval_nfa(
     Some(to)
 }
 
-/// `node`'s bytes when its whole language is one fixed string.
+/// The most bytes a repeat of a fixed string is written out to: a filter's
+/// grams and prefilter need no more of it, and nested exact repeats multiply.
+const MAX_REPEATED_LITERAL: usize = 4096;
+
+/// How many of a repeat's `min` forced copies of a `len`-byte string its
+/// forced run writes out.
+fn forced_copies(len: usize, min: u32) -> usize {
+    let fit = MAX_REPEATED_LITERAL.checked_div(len).unwrap_or(1).max(1);
+    fit.min(min as usize)
+}
+
+/// `node`'s bytes when its whole language is one fixed string, of at most
+/// [`MAX_REPEATED_LITERAL`] bytes where a repeat makes it.
 fn literal_bytes(node: &Node) -> Option<Vec<u8>> {
     match node {
         Node::Char(c) => {
@@ -1449,7 +1461,8 @@ fn literal_bytes(node: &Node) -> Option<Vec<u8>> {
             max: Some(max),
         } if min == max => {
             let one = literal_bytes(inner)?;
-            Some(one.repeat(*min as usize))
+            let copies = *min as usize;
+            (one.len().saturating_mul(copies) <= MAX_REPEATED_LITERAL).then(|| one.repeat(copies))
         }
         _ => None,
     }
@@ -1597,11 +1610,13 @@ fn required_in_sequence(items: &[&Node], anchored: bool, keys: &mut Vec<u32>) {
             continue;
         }
         match item {
-            // At least one copy is forced: its literal continues the run,
-            // and whatever repeats after it cuts it.
+            // Its forced copies continue the run, and whatever repeats after
+            // them cuts it.
             Node::Repeat { inner, min, .. } if *min >= 1 => {
                 if let Some(bytes) = literal_bytes(inner) {
-                    run.extend(bytes.iter().map(|&b| u32::from(b)));
+                    for _ in 0..forced_copies(bytes.len(), *min) {
+                        run.extend(bytes.iter().map(|&b| u32::from(b)));
+                    }
                     flush(&mut run, keys);
                 } else {
                     flush(&mut run, keys);
@@ -1639,8 +1654,10 @@ fn literal_runs(items: &[&Node], runs: &mut Vec<Vec<u8>>) {
         if let Node::Repeat { inner, min, .. } = item {
             if *min >= 1 {
                 if let Some(bytes) = literal_bytes(inner) {
-                    // At least one copy is forced: it ends the run.
-                    run.extend_from_slice(&bytes);
+                    // Its forced copies end the run.
+                    for _ in 0..forced_copies(bytes.len(), *min) {
+                        run.extend_from_slice(&bytes);
+                    }
                 }
             }
         }

@@ -31,3 +31,40 @@ W0307-01	fixed	Start a pattern's terms with positions at the requested range.	lu
 W0308-03	fixed	Fix whether a view's field has payloads when the view opens.	lucene-index::concurrent_writer::live::tests::a_later_payload_does_not_change_a_view
 W0331-01	fixed	Stop a read of buffered documents at the end of its range.	lucene-index::index_writer::pending_postings::live::tests::sealed_blocks_read_as_the_streams, lucene-index::index_writer::pending_postings::tests::live_doc_cursors_resume_after_appends_and_allow_earlier_reads
 W0331-02	fixed	Keep a cursor past a long payload, and pass payload bytes a run at a time.	lucene-index::index_writer::pending_postings::live::tests::a_long_payload_is_passed_once
+S03	fixed	Stop a sorted search at the searcher's timeout, as a scored search stops.	lucene-search::paging_sort_and_join_searches::a_sorted_search_stops_at_the_searchers_timeout
+EX60	fixed	Read a lone points range from the points; only a doc-values range pins an index-sort key.	lucene-search::paging_sort_and_join_searches::a_points_range_is_read_from_the_points_in_a_sorted_index
+EX80	fixed	Keep a document of several groups out of the missing group's place in a collapse.	lucene-search::paging_sort_and_join_searches::a_document_of_several_groups_takes_no_place_in_the_missing_one
+EX81	fixed	Score a collapsing search with the segment's similarity.	lucene-search::paging_sort_and_join_searches::a_collapse_scores_by_the_segments_similarity
+EX104	fixed	Rewrite the query of a sorted search as a scored search rewrites it.	lucene-search::paging_sort_and_join_searches::a_sorted_search_rewrites_a_rescore_clause
+EX112	fixed	Send each collected range to every managed collector once.	lucene-search::collectors::tests::managed_collectors_receive_each_range_once
+EX123	fixed	Let a refresh listener refresh the manager that calls it.	lucene-search::reference_manager::tests::a_listener_refreshes_from_inside_a_refresh
+EX127	fixed	Report the hits a sort rescore reranked, not the first pass's total.	lucene-search::paging_sort_and_join_searches::a_sort_rescore_counts_the_hits_it_reranked
+EX146	fixed	Read a term statistic's postings from the leaf when a values source sorts.	lucene-search::paging_sort_and_join_searches::values_sources_sort_without_a_rewrite_by_the_caller
+EX149	fixed	Sort by a ValueSource's own native sort field where Lucene does.	lucene-search::paging_sort_and_join_searches::values_sources_sort_without_a_rewrite_by_the_caller
+EX230	fixed	Return a distance sort's hit value in the form searchAfter takes.	lucene-search::paging_sort_and_join_searches::a_distance_sorts_hit_continues_the_search
+EX254	fixed	Give a block join's parent filter the reader when a function query inside it needs one.	lucene-search::paging_sort_and_join_searches::a_function_query_selects_the_parents_of_a_block
+EX302	fixed	Order equal sub-spans of an unordered near as the span queue does.	lucene-search::near_spans::tests::equal_sub_spans_keep_the_heaps_order
+EX356	fixed	Keep document blocks together in a sorted view.	lucene-search::paging_sort_and_join_searches::a_sorted_view_keeps_blocks_together
+EX357	fixed	Sort a view by a single-valued column whichever doc-values type holds it.	lucene-search::paging_sort_and_join_searches::a_view_sorts_by_single_valued_columns_and_refuses_a_field_without_one
+EX358	fixed	Refuse to sort a view by a field with no matching doc values.	lucene-search::paging_sort_and_join_searches::a_view_sorts_by_single_valued_columns_and_refuses_a_field_without_one
+EX359	fixed	Search a sorted view's vectors through their graph.	lucene-search::paging_sort_and_join_searches::a_view_that_moves_nothing_searches_its_readers_graph
+EX363	fixed	Lay a sorted view's last doc-values column out once.	lucene-search::reader::sorting::tests::the_last_column_is_laid_out_once
+EX414	fixed	Return no more groups than a grouped vector search asks for.	lucene-search::paging_sort_and_join_searches::a_grouped_search_returns_no_more_groups_than_asked
+EX415	fixed	Keep a group's first members when it is beaten and comes back.	lucene-search::paging_sort_and_join_searches::a_group_beaten_and_back_keeps_its_first_members
+EX429	fixed	Follow Lucene's checks and missing values in a block-join sort.	lucene-search::join::tests::sort_edge_cases_follow_java
+EX430	fixed	Skip a leaf without the vector field in a diversifying child search.	lucene-search::paging_sort_and_join_searches::a_child_vector_search_asks_no_parents_of_a_leaf_without_the_field
+EX431	fixed	Make a resolved global-ordinals join's fields private, so its inputs and collected ordinals cannot disagree.	compile-time: the fields are private to the crate
+EX432	fixed	Rewrite the target query of a resolved global-ordinals join against its reader.	lucene-search::paging_sort_and_join_searches::a_global_ordinals_join_rewrites_its_target
+EX435	fixed	Rewrite the queries inside every wrapper query.	lucene-search::paging_sort_and_join_searches::clauses_the_reader_rewrites_are_rewritten_inside_block_joins
+EX457	fixed	Rewrite a sort's values sources against the searcher.	lucene-search::paging_sort_and_join_searches::values_sources_sort_without_a_rewrite_by_the_caller
+EX493	fixed	Give an outer payload score no payloads, as Lucene's wrapped spans do.	lucene-search::paging_sort_and_join_searches::a_payload_score_over_another_sees_no_payloads
+EX926	fixed	Take the first vector last when choosing Forgy centroids.	lucene-codecs::quantization::tests::forgy_takes_the_first_vector_last
+EX946	fixed	Bound the text written out for a pattern's nested repeats.	lucene-codecs::regexp::tests::a_repeats_forced_text_is_bounded
+EX1012	fixed	Index the rows of a column batch as documents, not as one block.	lucene-index::document::column::tests::the_rows_of_a_batch_are_not_a_block
+SPN01	fixed	Score an unordered pair's tie as the span tree scores it.	lucene-search::paging_sort_and_join_searches::an_unordered_pair_on_a_tie_scores_as_the_span_tree
+W0303-01	fixed	Accept a declared index sort on a field no document of the segment has: every document is missing it.	lucene-index::check_index::tests::an_index_sort_on_a_field_no_document_has_is_all_missing
+W0330-02	fixed	Merge sources sorted by more keys than the writer's sort.	lucene-index::index_writer::add_indexes::tests::sources_sorted_by_more_than_the_writers_sort_merge
+W0340-01	fixed	Refuse a doc-values update of a sort key after the writer's sort is cleared.	lucene-index::index_writer::tests::a_doc_values_update_on_a_sort_field_is_refused
+W0353-01	fixed	Refuse a merge that would remap a sort key.	lucene-index::merge::tests::a_remap_of_a_sort_key_is_refused
+W0365-06	fixed	Refuse a replacement written outside the buffer under an index sort.	lucene-index::index_writer::tests::a_replacement_outside_the_buffer_is_refused_under_an_index_sort
+W0511-03	fixed	Give a merge the writer's own index sort, so an unsorted writer never declares one.	lucene-index::index_writer::add_indexes::tests::a_merged_import_into_an_unsorted_writer_is_unsorted, lucene-index::index_writer::add_indexes::tests::an_unsorted_writer_merges_sorted_segments_unsorted

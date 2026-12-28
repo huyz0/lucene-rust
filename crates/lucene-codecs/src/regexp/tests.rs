@@ -1340,3 +1340,18 @@ fn overlapping_runs_expand_each_optional_suffix_once() {
         Some(true)
     );
 }
+
+/// What a pattern forces is written out to a bounded length: nested exact
+/// repeats multiply to far more than any filter reads.
+#[test]
+fn a_repeats_forced_text_is_bounded() {
+    let deep = RegexpPattern::new(b"(a{1000}){1000}b").unwrap();
+    assert!(!deep.required_grams().is_empty());
+    assert!(deep.required_literal().len() <= 2 * MAX_REPEATED_LITERAL);
+    assert!(deep.literal_prefix().len() <= 2 * MAX_REPEATED_LITERAL);
+    // A short repeat is still written out whole.
+    let short = RegexpPattern::new(b"x(ab){3}y").unwrap();
+    assert_eq!(short.required_literal(), b"xabababy");
+    let open = RegexpPattern::new(b"x(ab){2,}.*").unwrap();
+    assert_eq!(open.required_literal(), b"xabab");
+}

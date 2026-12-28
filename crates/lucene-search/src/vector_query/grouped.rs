@@ -16,6 +16,7 @@ use crate::collector::ScoreDoc;
 use crate::Result;
 use lucene_codecs::hnsw::{KnnCollect, VectorScorer};
 use lucene_util::fixed_bit_set::FixedBitSet;
+use lucene_util::fx_hash::FxHashSet;
 
 /// How one segment's documents fall into groups.
 #[derive(Clone, Copy)]
@@ -187,16 +188,23 @@ fn grouped_exact<S: VectorScorer>(
     // Every group held while scoring, so none is dropped before its best
     // document is seen; the best `k` are picked after.
     let mut top = GroupTop::new(usize::MAX, groups.per_group);
-    let end = scorer.max_ord().max(0);
-    for ord in 0..end {
-        if accept_ords.is_some_and(|b| !b.get_doc(ord)) {
-            continue;
+    let mut ords = Vec::with_capacity(SCORE_BLOCK);
+    let mut scores = [0.0f32; SCORE_BLOCK];
+    let mut accepted =
+        (0..scorer.max_ord()).filter(|&ord| accept_ords.is_none_or(|b| b.get_doc(ord)));
+    loop {
+        ords.clear();
+        ords.extend(accepted.by_ref().take(SCORE_BLOCK));
+        if ords.is_empty() {
+            return Ok(best_groups(top, k));
         }
-        let doc = ord_to_doc(ord)?;
-        let score = scorer.score(ord)?;
-        top.offer((groups.group)(doc), GroupHit { score, doc, ord });
+        let scores = &mut scores[..ords.len()];
+        scorer.bulk_score(&ords, scores)?;
+        for (&ord, &score) in ords.iter().zip(&*scores) {
+            let doc = ord_to_doc(ord)?;
+            top.offer((groups.group)(doc), GroupHit { score, doc, ord });
+        }
     }
-    Ok(best_groups(top, k))
 }
 
 /// The documents of `top`'s best `k` groups, best first.
@@ -221,6 +229,11 @@ fn best_groups(top: GroupTop<GroupHit>, k: usize) -> Vec<GroupHit> {
 
 /// A walk of the graph into a [`GroupedCollector`]: its documents, best
 /// first, the groups it held, and whether it stopped at the visit limit.
+///
+/// A leaf that would score every vector instead of walking takes
+/// [`grouped_exact`] when a group keeps several documents: the collector
+/// forgets the members of a group it drops, which a better member found
+/// later cannot bring back.
 #[allow(clippy::too_many_arguments)]
 fn grouped_approximate<S: VectorScorer>(
     scorer: &mut S,
@@ -231,6 +244,21 @@ fn grouped_approximate<S: VectorScorer>(
     groups: SegmentGroups<'_>,
     ord_to_doc: &dyn Fn(i32) -> Result<i32>,
 ) -> Result<(Vec<GroupHit>, usize, bool)> {
+    let size = scorer.max_ord();
+    if groups.per_group > 1
+        && limit >= u64::from(size.max(0).unsigned_abs())
+        && graph.scans(
+            size,
+            k.saturating_mul(groups.per_group),
+            options.filtered_doc_count,
+        )
+    {
+        let hits = grouped_exact(scorer, options.accept_ords, k, groups, ord_to_doc)?;
+        let mut held: Vec<i32> = hits.iter().map(|h| (groups.group)(h.doc)).collect();
+        held.sort_unstable();
+        held.dedup();
+        return Ok((hits, held.len(), false));
+    }
     // `Lucene90HnswVectorsReader.search` collects documents already.
     let identity = |o: i32| -> Result<i32> { Ok(o) };
     let translate: &dyn Fn(i32) -> Result<i32> = if graph.hits_are_ordinals() {
@@ -250,8 +278,8 @@ fn grouped_approximate<S: VectorScorer>(
     Ok((c.top.into_sorted(), held, early))
 }
 
-/// Members scored at once.
-const FILL_BLOCK: usize = 64;
+/// Vectors scored at once.
+const SCORE_BLOCK: usize = 64;
 
 /// The best `per_group` documents of each of `fill`'s groups, every
 /// accepted member scored, best first.
@@ -282,7 +310,7 @@ fn fill_groups<S: VectorScorer>(
             }
         }
         scores.resize(ords.len(), 0.0);
-        for (o, sc) in ords.chunks(FILL_BLOCK).zip(scores.chunks_mut(FILL_BLOCK)) {
+        for (o, sc) in ords.chunks(SCORE_BLOCK).zip(scores.chunks_mut(SCORE_BLOCK)) {
             scorer.bulk_score(o, sc)?;
         }
         for (&ord, &score) in ords.iter().zip(&scores) {
@@ -413,6 +441,19 @@ pub fn search_grouped_float_knn_per_segment(
     groups: &[Option<SegmentGroups<'_>>],
     query: &KnnFloatVectorQuery,
 ) -> Result<Vec<Vec<ScoreDoc>>> {
+    let explored = grouped_per_segment(segments, groups, query)?;
+    Ok(of_best_groups_per_segment(explored, groups, query.k))
+}
+
+/// [`search_grouped_float_knn_per_segment`] with every group each segment
+/// explored, for a caller that merges the segments: a group among the best
+/// `k` of all of them may not be among the best `k` of each segment that
+/// holds its documents.
+pub(crate) fn explore_grouped_float_knn_per_segment(
+    segments: &[KnnSegment<'_>],
+    groups: &[Option<SegmentGroups<'_>>],
+    query: &KnnFloatVectorQuery,
+) -> Result<Vec<Vec<ScoreDoc>>> {
     grouped_per_segment(segments, groups, query)
 }
 
@@ -421,6 +462,19 @@ pub fn search_grouped_float_knn_per_segment(
 /// # Errors
 /// As [`search_grouped_float_knn_per_segment`].
 pub fn search_grouped_byte_knn_per_segment(
+    segments: &[KnnSegment<'_>],
+    groups: &[Option<SegmentGroups<'_>>],
+    query: &KnnByteVectorQuery,
+) -> Result<Vec<Vec<ScoreDoc>>> {
+    let explored = grouped_per_segment(segments, groups, query)?;
+    Ok(of_best_groups_per_segment(explored, groups, query.k))
+}
+
+/// [`search_grouped_byte_knn_per_segment`] with every group each segment
+/// explored, for a caller that merges the segments: a group among the best
+/// `k` of all of them may not be among the best `k` of each segment that
+/// holds its documents.
+pub(crate) fn explore_grouped_byte_knn_per_segment(
     segments: &[KnnSegment<'_>],
     groups: &[Option<SegmentGroups<'_>>],
     query: &KnnByteVectorQuery,
@@ -456,6 +510,33 @@ fn grouped_per_segment<Q: KnnQuery>(
         out.push(leaf.hits);
     }
     Ok(out)
+}
+
+/// [`of_best_groups`] of every segment.
+fn of_best_groups_per_segment(
+    hits: Vec<Vec<ScoreDoc>>,
+    groups: &[Option<SegmentGroups<'_>>],
+    k: usize,
+) -> Vec<Vec<ScoreDoc>> {
+    hits.into_iter()
+        .zip(groups)
+        .map(|(h, g)| g.map_or_else(Vec::new, |g| of_best_groups(h, g, k)))
+        .collect()
+}
+
+/// The `hits` (best first) of the best `k` groups: a leaf explores more
+/// groups than are asked for.
+fn of_best_groups(mut hits: Vec<ScoreDoc>, groups: SegmentGroups<'_>, k: usize) -> Vec<ScoreDoc> {
+    if groups.per_group == 1 {
+        hits.truncate(k);
+        return hits;
+    }
+    let mut kept = FxHashSet::default();
+    hits.retain(|h| {
+        let g = (groups.group)(h.doc_id);
+        kept.contains(&g) || (kept.len() < k && kept.insert(g))
+    });
+    hits
 }
 
 #[cfg(test)]

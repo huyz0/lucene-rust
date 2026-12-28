@@ -426,6 +426,7 @@ fn key_value(
         let mut l = c.leaf(crate::top_field::LeafCtx {
             reader,
             doc_base: seg.doc_base,
+            terms: Some(crate::top_field::LeafTerms::of(seg)),
         })?;
         return Ok(match l.value(doc, score)? {
             crate::top_field::SortValue::Long(v) => (v, None),
@@ -681,8 +682,16 @@ impl SortRescorer {
                 collected[i].score = h.score;
             }
         }
+        crate::top_field::report_hit_values(
+            &self.sort,
+            collected.iter_mut().map(|h| &mut h.fields),
+        )?;
         Ok(ShardTopFieldDocs {
-            total_hits: first_pass.total_hits,
+            // The collector's own count: it saw the first-pass hits only.
+            total_hits: TotalHits {
+                value: hits.len() as u64,
+                relation: TotalHitsRelation::EqualTo,
+            },
             hits: collected,
         })
     }
@@ -857,30 +866,10 @@ pub fn rewrite_rescore_clauses(
                 // `MultiPhrasePrefixQuery.rewrite(searcher)`: the last
                 // position's prefixes expanded over the reader's leaves.
                 ExtendedQuery::MultiPhrasePrefix(q) => Some(q.resolve(ctx.searcher()?.segments())?),
-                // `CoveringQuery.rewrite`: its queries, each rewritten.
-                ExtendedQuery::Covering(q) => {
-                    let mut changed = false;
-                    let queries = list(&q.queries, ctx, &mut changed)?;
-                    changed.then(|| {
-                        let mut q = q.clone();
-                        q.queries = queries;
-                        Clause::from(q)
-                    })
-                }
-                // `FunctionScoreQuery.rewrite` and
-                // `ToParentBlockJoinQuery.rewrite`: the wrapped query,
-                // rewritten.
-                ExtendedQuery::FunctionScore(q) => clause(&q.in_query, ctx)?.map(|inner| {
-                    let mut q = q.clone();
-                    q.in_query = Box::new(inner);
-                    Clause::from(q)
-                }),
-                ExtendedQuery::ToParentBlockJoin(q) => clause(&q.child, ctx)?.map(|child| {
-                    let mut q = q.clone();
-                    q.child = Box::new(child);
-                    Clause::Extended(Box::new(ExtendedQuery::ToParentBlockJoin(q)))
-                }),
-                _ => None,
+                // A wrapper's `rewrite`: the queries it wraps, each rewritten.
+                other => other
+                    .rewrite_children(&mut |c| clause(c, ctx))?
+                    .map(|q| Clause::Extended(Box::new(q))),
             },
             Clause::Boolean(b) => boolean(b, ctx)?.map(|b| Clause::Boolean(Box::new(b))),
             Clause::DisjunctionMax(d) => {

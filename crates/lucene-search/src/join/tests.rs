@@ -658,14 +658,9 @@ fn sort_edge_cases_follow_java() {
         )
         .unwrap();
         assert!(top.hits.iter().all(|h| h.values[0] == -3));
-        // `id` has no doc values at all; neither child filter matches.
-        assert_eq!(
-            run("id", JoinSortType::Int, None, None, &kids)
-                .unwrap()
-                .hits
-                .len(),
-            3
-        );
+        // `id` is indexed without doc values: `DocValues.getNumeric` throws.
+        let err = run("id", JoinSortType::Int, None, None, &kids).unwrap_err();
+        assert!(matches!(err, crate::Error::IllegalState(_)), "{err:?}");
         assert_eq!(
             run("price", JoinSortType::Float, None, None, &nobody)
                 .unwrap()

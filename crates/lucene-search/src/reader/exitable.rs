@@ -45,6 +45,25 @@ pub trait QueryTimeout: Send + Sync + std::fmt::Debug {
     fn should_exit(&self) -> bool;
 }
 
+/// A searcher's timeout, and where a search it stops is marked partial.
+#[derive(Clone, Copy)]
+pub(crate) struct TimeLimit<'t> {
+    pub(crate) timeout: &'t dyn QueryTimeout,
+    pub(crate) partial: &'t std::sync::atomic::AtomicBool,
+}
+
+impl TimeLimit<'_> {
+    /// Whether the search must stop, marking it partial when it must.
+    pub(crate) fn expired(&self) -> bool {
+        let expired = self.timeout.should_exit();
+        if expired {
+            self.partial
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        expired
+    }
+}
+
 /// `QueryTimeoutImpl`: exits once a wall-clock deadline has passed.
 #[derive(Debug, Clone, Copy)]
 pub struct QueryTimeoutImpl {

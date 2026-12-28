@@ -640,11 +640,20 @@ fn unordered_pair(q: &Compiled) -> Option<(UnitSpans, UnitSpans, i64)> {
     ))
 }
 
-// The shorter-starting stream advances, left first on ties. With both
-// spans one position long their gap is the distance minus one.
-fn pair_freq((a, b, slop): (UnitSpans, UnitSpans, i64), pos: &[Vec<i32>], heap_ties: bool) -> f32 {
-    let mut a = a.positions(pos);
-    let mut b = b.positions(pos);
+fn pair_freq((a, b, slop): (UnitSpans, UnitSpans, i64), pos: &[Vec<i32>]) -> f32 {
+    match (a, b) {
+        // Two terms: their position lists need no merge.
+        (UnitSpans(a, None), UnitSpans(b, None)) => {
+            pair_walk(pos[a].iter().copied(), pos[b].iter().copied(), slop)
+        }
+        _ => pair_walk(a.positions(pos), b.positions(pos), slop),
+    }
+}
+
+// The earlier-starting stream advances, on a tie the one that advanced last
+// (`NearSpansUnordered`'s heap keeps its top), at first the left one. With
+// both spans one position long their gap is the distance minus one.
+fn pair_walk(mut a: impl Iterator<Item = i32>, mut b: impl Iterator<Item = i32>, slop: i64) -> f32 {
     let (mut x, mut y) = (a.next(), b.next());
     let mut freq = 0f32;
     let mut left = true;
@@ -655,9 +664,7 @@ fn pair_freq((a, b, slop): (UnitSpans, UnitSpans, i64), pos: &[Vec<i32>], heap_t
             let width = i64::from(end).saturating_sub(i64::from(l.min(r)));
             freq = (f64::from(freq) + 1.0 / (1.0 + width as f64)) as f32;
         }
-        // NearSpansUnordered keeps its previous heap top on equal positions.
-        // The compact query emitter always advances the left clause instead.
-        left = l < r || (l == r && (!heap_ties || left));
+        left = l < r || (l == r && left);
         if left {
             x = a.next()
         } else {
@@ -829,25 +836,6 @@ pub(crate) fn span_doc_scores(
     boost: f32,
     needs_scores: bool,
 ) -> Result<Option<(Vec<i32>, Vec<f32>)>> {
-    score_positions(ctx, q, boost, needs_scores, false)
-}
-
-pub(super) fn node_pair<'a>(
-    ctx: &LeafContext<'a>,
-    q: &SpanQuery,
-    boost: f32,
-) -> Result<Option<BoxScorer<'a>>> {
-    Ok(score_positions(ctx, q, boost, true, true)?
-        .map(|(docs, scores)| -> BoxScorer<'a> { Box::new(DocList::new(docs, scores)) }))
-}
-
-fn score_positions(
-    ctx: &LeafContext<'_>,
-    q: &SpanQuery,
-    boost: f32,
-    needs_scores: bool,
-    heap_ties: bool,
-) -> Result<Option<(Vec<i32>, Vec<f32>)>> {
     let Some(field) = span_field(q) else {
         return Ok(None);
     };
@@ -968,7 +956,7 @@ fn score_positions(
                         }
                         match (&ordered_terms, pair) {
                             (Some((clauses, slop)), _) => ordered_terms_freq(clauses, *slop, &pos),
-                            (_, Some(pair)) => pair_freq(pair, &pos, heap_ties),
+                            (_, Some(pair)) => pair_freq(pair, &pos),
                             _ => {
                                 spans.clear();
                                 emit(&compiled, &pos, &mut spans, &mut scratch);
@@ -1086,10 +1074,7 @@ fn unordered_term_merges_keep_generic_frequency_bits() {
                         let pos = vec![a.clone(), b.clone(), c.clone()];
                         let mut spans = Vec::new();
                         emit(&q, &pos, &mut spans, &mut Scratch::default());
-                        assert_eq!(
-                            pair_freq(pair, &pos, false).to_bits(),
-                            freq_of(&spans).to_bits()
-                        );
+                        assert_eq!(pair_freq(pair, &pos).to_bits(), freq_of(&spans).to_bits());
                     }
                 }
             }
@@ -1102,6 +1087,5 @@ fn unordered_heap_keeps_right_clause_on_tie() {
     let pair = (UnitSpans(0, None), UnitSpans(1, None), 0);
     let pos = [vec![2, 3], vec![1, 2]];
     let expected = (1f32 / 3.) + 0.5;
-    assert_eq!(pair_freq(pair, &pos, true), expected);
-    assert!(pair_freq(pair, &pos, false) > expected);
+    assert_eq!(pair_freq(pair, &pos), expected);
 }

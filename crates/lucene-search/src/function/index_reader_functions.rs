@@ -292,15 +292,7 @@ impl DoubleValuesSource for TermFreqDoubleValuesSource {
         leaf: usize,
         _scores: Option<BoxDoubleValues<'c>>,
     ) -> Result<BoxDoubleValues<'c>> {
-        let (fields, doc_in) = match ctx.exec_leaf() {
-            Some(lc) => (lc.fields, lc.doc_in),
-            None => {
-                let seg = ctx.searcher()?.segments().get(leaf).ok_or_else(|| {
-                    Error::IllegalArgument(format!("leaf {leaf} is not a segment"))
-                })?;
-                (seg.fields, seg.doc_in)
-            }
-        };
+        let crate::top_field::LeafTerms { fields, doc_in } = ctx.terms(leaf)?;
         let Some(ft) = fields.field(&self.field) else {
             return Ok(Box::new(EmptyDoubleValues));
         };
