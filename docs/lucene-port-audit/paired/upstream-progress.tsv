@@ -21,7 +21,7 @@ fst	port	368	267	0	58	43	0	0
 geo	port	427	399	0	0	28	0	0
 grouping	port	265	233	0	17	15	0	0
 highlighter	port	860	735	3	62	60	0	1
-index	port	3996	2325	128	928	615	0	93
+index	port	3996	2328	128	925	615	0	96
 join	port	470	365	6	39	60	0	147
 memory	port	202	160	0	31	11	0	0
 misc	port	364	262	9	40	53	0	0
@@ -32,10 +32,10 @@ queries	port	2062	1644	77	309	32	0	0
 queryparser	port	1455	881	11	339	224	0	0
 replicator	port	95	92	2	1	0	0	0
 sandbox	port	1260	719	75	111	355	0	0
-search	port	3145	2162	10	635	338	0	175
+search	port	3145	2164	10	635	336	0	177
 spatial-extras	port	792	660	14	30	88	0	8
 spatial3d	port	1307	1123	45	83	56	0	0
-store	port	671	310	3	297	61	0	2
+store	port	671	312	3	295	61	0	4
 suggest	port	625	526	0	42	57	0	0
 test-framework	harness	3549	68	0	0	0	3481	0
 tools	tool	1463	0	0	0	0	1463	0

@@ -1953,6 +1953,209 @@ a73-58547	58547-58549	20265,21765-21769	Size zero counts with known segment reus
 a73-58550	58550-58552		Term frequency less deletions and restricted boolean and wrapper lower bounds for count shortcuts.
 a73-58553	58553	20265	Term and Boolean segment count dispatch to search implementations.
 a73-58554	58554		Map exact count sentinel to native threshold.
+a74-62819	62819-62820		Extend per-column clustering windows.
+a74-62821	62821-62826		Preserve recorded choice and sample observed clustering for index format.
+a74-62827	62827-62836		Cluster sampling fixture helpers and decision boundary cases.
+a74-63263	63263-63266		Enable inspect and drain concurrent writer hot tier.
+a74-63267	63267-63270		Detect term dependencies settle held updates and propagate failure.
+a74-63271	63271-63272		Retain OpenSearch sequence and primary term history with replacement stubs.
+a74-63273	63273		Apply held hot tier operation.
+a74-63274	63274-63276		Chunk field presence tracking.
+a74-63277	63277-63279		Capture chunk fields with fallback on unsupported data.
+a74-63280	63280-63284		Maintain point bounds and release or disable column state.
+a74-63285	63285-63288		Read norm presence memory and chunk field ranges.
+a74-63294	63294-63297		Compact keyword term list append lookup and sizing.
+a74-63298	63298-63301		Term identifier translation storage and accounting.
+a74-63302	63302-63304		Document value spans reverse lookup and counts.
+a74-63305	63305-63308		Construct column append values and finish sorted numeric document.
+a74-63309	63309-63313		Size slice and stage column runs for doc values writer.
+a74-63314	63314-63317		Column type and keyword run document and term views.
+a74-63318	63318-63320		Accumulate and finish deferred doc values run.
+a74-63321	63321-63326		Detect clustering and expose typed run and build writer input.
+a74-63327	63327-63332		Record supported buffered columns track fallback and extract ranges.
+a74-63333	63333		Reverse lookup against binary search.
+a74-63334	63334-63336		Live keyed lookup of root document and version metadata.
+a74-63407	63407	16134-16138	Project requested buffer column range into lazy doc values.
+a74-63433	63433-63439		Version buffer construction append and capacity.
+a74-63440	63440-63445		Read document runs postings matching terms and points.
+a74-63446	63446-63447		Version buffer byte reporting and diagnostics.
+a74-63448	63448		Live request pattern matching.
+a74-63449	63449-63450		Live document bit storage and size.
+a74-63451	63451-63454		Sparse norm recording lookup expansion and size.
+a74-63455	63455		Prepare buffered vectors.
+a74-63456	63456	12147	Buffered indexing includes analogous inline graph insertion, alongside live background and cluster paths.
+a74-63457	63457-63461		Graph accounting cluster lists retirement and flush transfer.
+a74-63462	63462-63464		Live stored chunks and document column recording.
+a74-63465	63465-63468		Release and project buffered columns for chunk or lean reads.
+a74-63469	63469-63471		Apply live column changes and account shared and per-chunk sizes.
+a74-63472	63472-63473		Apply buffered deletions and materialize document masks.
+a74-63474	63474		Decode live value by doc values type.
+a74-63475	63475-63478		Drop lean state and complete flush, unpin and record commit.
+a74-63479	63479-63482		Retain hand over release and discard flush history.
+a74-63483	63483-63489		Locate historical buffers and reconstruct ordered term deletes.
+a74-63490	63490		Gather live field statistics.
+a74-63491	63491-63494		Stored arena insert retrieve and byte accounting.
+a74-63495	63495-63498		Enable check and size optional live search.
+a74-63499	63499-63502		Release and unpin live files and verify live mode.
+a74-63503	63503,63509		Acquire and close pinned live view.
+a74-63504	63504-63507		Read published buffered and lean segments through live view.
+a74-63508	63508,63510-63512		Resolve directory and slot and borrow live buffer.
+a74-63513	63513-63515,63520		Build request-scoped live snapshots and incremental snapshots.
+a74-63516	63516-63517		Fetch stored document and nested document vectors.
+a74-63518	63518	16134-16138	Live buffer field values bypass standard leaf file readers.
+a74-63519	63519	16151	Live point bounds access.
+a74-63521	63521-63522		Resolve live view buffer and read requested data.
+a74-63523	63523-63526		Pad partial columns and locate preceding field and vector storage sizes.
+a74-63527	63527		Production chunk decoding switch with test override.
+a74-63883	63883-63884	12136,12142	Custom page-aligned disk files for existing HNSW graphs at flush and merge.
+a74-63885	63885-63886		Open disk vector sidecars on local or supplied storage.
+a74-63887	63887		Disk quantizer validation for empty groups.
+a74-64617	64617-64620		Faiss template training and field metric and index parameters.
+a74-64621	64621-64623		Build Faiss indexes for eligible fields and write sidecars. Sandbox format named in comments absent from Java inventory.
+a74-64624	64624		Write stock native engine files and footer.
+a74-64625	64625-64627		Open Faiss sidecars or stock files and resolve field.
+a74-64628	64628-64632		Faiss shared template stock file metric and integrity fixtures.
+a74-64747	64747-64749		Write quantized HNSW code metadata and sampled centroid inputs.
+a74-64750	64750-64754		Validate code field parameters and select query scorer.
+a74-64755	64755-64758		Read field metadata and code slices and verify integrity.
+a74-64759	64759-64763,64766		Code scorer setup lookup read ahead and prefetch.
+a74-64764	64764-64765	25816,25818	Custom HNSW code scorer and ordinal bound.
+a74-64767	64767-64772		Hot tier node limits history budget and update-rate configuration.
+a74-64773	64773-64777		Held operation setup and memory estimation.
+a74-64778	64778-64780		Acquire node budget, release on drop and lock.
+a74-64781	64781-64783		Row hashing and striped hot tier construction.
+a74-64784	64784-64787		Heat sketch update aging and counter halving.
+a74-64788	64788-64793		Held document row and byte accounting and capacity reservation.
+a74-64794	64794-64795		Admit coalesce and spill updated rows.
+a74-64796	64796-64799		Resolve row field and settle or drain outstanding operations.
+a74-64800	64800-64803		Hot tier history occupancy and stats.
+a74-64804	64804-64808		Hot row fixture operations version extraction and execution helpers.
+a74-64809	64809-64814		Coalescing drain ordering settlement failures and cold row behavior.
+a74-64815	64815-64817,64823		Budget and oversized replacement fixtures.
+a74-64818	64818-64822		Aging admission rate and sketch sizing fixtures.
+a74-64824	64824		Concurrent hot row accounting test.
+a74-65433	65433		OpenSearch segment partition configuration.
+a74-65434	65434-65435		Determine active partition and recorded bucket.
+a74-65436	65436	15097	Stamp partition attributes on selected fields.
+a74-65437	65437-65438	17083	Stamp segment metadata using replace-or-insert attributes.
+a74-65439	65439-65442		Configure partitioning park and restore active buffers.
+a74-65443	65443-65448		Flush parked and active buffers and account document and RAM totals.
+a74-65449	65449-65452		Route document buffers and resolve partitions by segment name.
+a74-65453	65453	17082-17084	Preserve partition attributes on merge.
+a74-65454	65454-65456	16304	Group segments for per-partition merge planning.
+a74-65457	65457-65460		Partition grouping writer setup and metadata stamp fixtures.
+a74-66284	66284		Open IVF file set.
+a74-66285	66285-66288		Shared IVF model registration retrieval and removal.
+a74-66289	66289-66290		Resolve quantizer and product quantizer factories.
+a74-66291	66291-66292		Initialize IVF group writer and supply field model.
+a74-66293	66293-66295		Add raw or prepared vectors and check half rerank eligibility.
+a74-66296	66296-66297		Shared model or segment-local vector assignment and encoding.
+a74-66298	66298-66300		Retrieve clusters stream vector file and finish streamed metadata.
+a74-66301	66301		In-memory IVF writer finish helper.
+a74-66302	66302-66305		Capture cluster sink model and assignment data.
+a74-66306	66306-66310		Construct buffer router assign clusters and probe.
+a74-66311	66311-66312		Resolve reranking encoding and open reader.
+a74-66313	66313-66316		Assignment metric wire profiles quantizer coverage and prepared fields.
+a74-66317	66317-66321		Live phase timing counters window sums and recording.
+a74-66322	66322-66326		Scope timers and explicit lap timing.
+a74-66327	66327-66328		Counter reset and phase timing tests.
+a74-68772	68772-68776		MVCC batch retention and heap accounting.
+a74-68777	68777-68782		Buffered key hash append lookup document lists end bytes and digest.
+a74-68783	68783-68788		Initialize borrow and size version buffer.
+a74-68789	68789-68792		Track changes append versions and calculate field weights.
+a74-68793	68793-68795		Track external ends and buffer digest.
+a74-68796	68796-68800		Resolve keys and select rows for seal output.
+a74-68801	68801-68804		Expose postings pattern matching points and doc values from unsealed versions.
+a74-68805	68805-68807		Maintain retire and access buffered HNSW graphs.
+a74-68808	68808		Limit accepted vector ordinals to visible snapshot prefix.
+a74-68809	68809		Stable buffer digest fixture.
+a74-68810	68810-68813	16134-16138	Build and reuse buffered doc values runs through segment readers.
+a74-68814	68814-68816	11686,11693	Build buffered point ranges for point queries and expose reader.
+a74-68817	68817-68819		Resolve MVCC query field requirements and compare requests.
+a74-68820	68820-68823		Shared run cache initialization accounting and coverage.
+a74-68824	68824		Shared cache run count accessor.
+a74-68825	68825		Lookup or build runs by requested fields.
+a74-68845	68845-68848		Cached document bounds visibility and memory accounting.
+a74-68849	68849-68852		Deduplicate requested terms and build and size encoded chunk.
+a74-68853	68853-68857		Mask slicing pattern expansion and aligned run selection.
+a74-68858	68858-68860		Lock retrieve and store cached query chunks.
+a74-68861	68861-68863		Build point and visibility views and count hidden term occurrences.
+a74-68864	68864-68869		Initialize MVCC schema and storage field lookups.
+a74-68870	68870-68873		Check field and doc value compatibility and position support.
+a74-68874	68874-68879		Build typed MVCC document fields.
+a74-68880	68880-68882		Build upserts and deletions and check batch.
+a74-68883	68883-68886		Coordinate commit timestamps with snapshots and mutation.
+a74-68887	68887-68888		Finish commit or poison on unfinished mutation.
+a74-68889	68889-68891		Snapshot wait and abandoned commit cases.
+a74-68892	68892-68895		Attach external sealed or merged segments and reopen state.
+a74-68896	68896-68901		Track concurrent commits during initial build and memory usage.
+a74-68902	68902-68903		Complete initial build and place prior rows.
+a74-68904	68904-68908		Select adjacent sealed segments merge versions and resolve source positions.
+a74-68909	68909-68911		Reopen related segments and reconcile cross-segment ends.
+a74-68912	68912-68914		Locate buffers segments and positions in MVCC parts.
+a74-68915	68915-68920		Create or reopen versioned index and install current parts.
+a74-68921	68921-68923		Apply timestamp commits take snapshots and maintain buffers.
+a74-68924	68924-68927		Buffer counters memory estimates and current position.
+a74-68928	68928-68930		Freeze buffered rows then seal with optional writer settings.
+a74-68931	68931-68934		Replace source window and segments locate rows and freeze parts.
+a74-68935	68935-68938		Resolve ends carried by moved versions.
+a74-68939	68939-68941		Check timestamp horizon and write newest version.
+a74-68942	68942-68943		Sealed key range containment and coverage.
+a74-68944	68944-68948		Key membership filter insertion bounds and placement.
+a74-68949	68949-68951		Membership and key range tests.
+a74-68952	68952-68953		Decide retained source rows and translated positions.
+a74-68954	68954-68958		Length framing and serialization for MVCC sources and version data.
+a74-68959	68959-68962		Seal record encoding writing reading and validation.
+a74-68963	68963-68966		Decode record primitive fields and identifiers.
+a74-68967	68967-68971		Record fixtures round trip invalid input and placement.
+a74-68972	68972-68975		Size hash buckets and encode fixed-width row entries.
+a74-68976	68976-68980		Persist and validate MVCC row file layout.
+a74-68981	68981-68984		Read row keys begin timestamps and lookup by key.
+a74-68985	68985-68990		Row file helper fixtures distribution and corruption checks.
+a74-68991	68991-68993		Describe sealed schema configure writer and commit sidecar files.
+a74-68994	68994-68995		Merge selected sealed documents or write retained buffer.
+a74-68996	68996-68999		Report errors and open committed sealed version data.
+a74-69000	69000-69004		Bind version state and expose segment timestamps and visibility.
+a74-69005	69005-69006		Lookup sealed keys and versions.
+a74-69007	69007-69009		Track commits beyond snapshot horizon and derive change masks.
+a74-69010	69010-69013		Column segment reader mask base and diagnostics.
+a74-69014	69014-69015	16134-16138	Expose visible snapshot columns for sort and aggregation and resolve document key.
+a74-69016	69016-69017	20303-20304	Snapshot ranking by supplied similarity and BM25 count inspection.
+a74-69018	69018-69024		Build snapshot sort keys with missing value ordering.
+a74-69025	69025-69029	20011-20013,20040	Missing-value comparator source and leaf over typed columns.
+a74-69030	69030-69031	21726-21727	Sorted snapshot search and score retrieval.
+a74-69032	69032-69033		Select visible documents and check complete numeric coverage.
+a74-69034	69034-69036		Open snapshot columns and prepare segment views without point files.
+a74-69037	69037-69041		Choose top documents for small visible subsets and absent column cases.
+a74-69042	69042-69043		Sort subset documents using snapshot keys.
+a74-69044	69044-69049	19432,20505,20507	Snapshot collector takes bounded matches then raises threshold.
+a74-69050	69050-69054		Construct timestamp snapshot inspect size and overlay own writes.
+a74-69055	69055-69056	20272	Snapshot scoring via searcher with version filtering.
+a74-69057	69057	20265	Snapshot count entry point.
+a74-69058	69058		Resolve keys for matching rows.
+a74-69059	69059-69061	20303-20304	Construct snapshot search environment live masks and visible statistics.
+a74-69062	69062-69064		Translate global document positions to parts and hits.
+a74-69065	69065-69067	20413	Snapshot KNN handles sealed and buffered vector sources with visibility.
+a74-69068	69068-69071		Match query collect documents open parts and track matches.
+a74-69072	69072-69073		Prepare snapshot reader inputs and segments.
+a74-69074	69074-69076	20303-20304	Snapshot-specific hidden term subtraction, visible buffer totals and sealed segment statistics.
+a74-69077	69077-69079		Part keys and visibility masking.
+a74-69080	69080-69081		Aggregate visible document weights.
+a74-69082	69082-69087		Update and inspect timestamp visibility masks.
+a74-69088	69088-69089		Initialize and advance internal version state.
+a74-69090	69090-69095		Version storage locking append end tracking and size.
+a74-69096	69096-69100		Version recency and begin and end selection.
+a74-69101	69101-69105		Enumerate timestamps and end events and test hidden rows.
+a74-69106	69106-69109		Dead version and change checks and weights.
+a74-69110	69110-69111		Derive visibility at timestamp from memory or stored beginnings.
+a74-69112	69112-69115		Derive and advance cached masks with pending changes.
+a74-69116	69116-69120		Visibility fixture helpers mask snapshots and stored begin tests.
+a74-72846	72846-72849		Choose eager or lazy disk vector input and open file group.
+a74-72850	72850-72853		Load graph obtain reader check integrity and return inputs.
+a74-72854	72854		Parse stock native index field name.
+a74-72855	72855		Resolve disk HNSW field reader.
+a74-72856	72856		Resolve Faiss field reader.
+a74-72857	72857		Stock index field name test.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -3729,6 +3932,153 @@ b73-69830	69830-69835		Box temporal enums and adapt epoch values to UTC.
 b73-69836	69836		Runtime samples used for static script probes.
 b73-69837	69837-69840		Temporal constants, fixed zone identifiers and offset parsing.
 b73-69841	69841-69843		Temporal enum lookup, static calls and interval duration.
+b74-85885	85885-85892		Blob listing, range retrieval, metadata and object presence.
+b74-85893	85893-85897		Blob mutation, writers, copy and synchronization.
+b74-85898	85898-85902		Blob sink completion and I/O error conversion.
+b74-85903	85903-85906,85909-85910		Directory constructors, storage handles and optional sidecar.
+b74-85907	85907-85908		Bundle bookkeeping on move and publish.
+b74-85911	85911-85912,85914	22722,22724,22730	Object listing, opening and size via blob store.
+b74-85913	85913		Direct object range read.
+b74-85915	85915	22725	Blob output with existence check and optional tee.
+b74-85916	85916	22726,22738,22747	Temporary naming loop probes blob presence before writer creation.
+b74-85917	85917,85920-85921	22727-22728,22732	Blob durability and lock delegation.
+b74-85918	85918-85919	22723,22729	Copy-delete rename and object removal.
+b74-85922	85922	22737	Empty pending deletions view.
+b74-85923	85923-85928		In-memory blob store lookup, listing and reads.
+b74-85929	85929-85931		In-memory blob publication, deletion and copying.
+b74-85932	85932-85942		Directory contract and fallback blob store fixtures.
+b74-86078	86078-86082		Cached directory construction and cache-key policy.
+b74-86083	86083-86089		Staged ranges, deferred local loader, storage and cache access.
+b74-86090	86090-86092		Prime cached metadata on open and commit.
+b74-86093	86093-86096		Version tracking, object size and invalidation.
+b74-86097	86097-86098		Track open inputs for deferred deletion.
+b74-86099	86099-86100	22748	Refuse reads of pending names in cached blob directory.
+b74-86101	86101	22757,22759	Retry deferred deletes after open handles close.
+b74-86102	86102-86103		Open paged blob by versioned file identity.
+b74-86104	86104-86107		Cache presence and file-level warming.
+b74-86108	86108-86112		Demand-filled input fallback, lifetime and bytes.
+b74-86113	86113	22863	Cached input prefetch hint.
+b74-86114	86114-86117		Local ranges, page selection and read-through.
+b74-86118	86118-86123		Whole-file load, spill reservations and heap subranges.
+b74-86124	86124-86127		Input byte views and page fills.
+b74-86128	86128-86129,86136	22722,22724,22730	Cached listing, open and size handling.
+b74-86130	86130-86135		Deferred inputs, decoded prefetch and positioned reads.
+b74-86137	86137-86140	22725-22727,22729	Cached output, sync and rename.
+b74-86141	86141	22756-22759	Queue open-file deletions and retry older ones.
+b74-86142	86142-86143	22728,22732	Metadata sync and lock passthrough.
+b74-86144	86144	22763	Retry pending files and copy residual set.
+b74-86145	86145	22752	Retry deferred deletion on drop instead of explicit close.
+b74-86634	86634-86637,86640-86643		External pager residency and read-ahead hint callbacks.
+b74-86638	86638-86639		External pager registration and recognition.
+b74-86644	86644-86646,86648		Concurrent request and byte permits, waits and release.
+b74-86647	86647,86649-86652		In-flight inspection and fetch limit tests.
+b74-86908	86908-86913		Bundle file selection, listing, encoding and writing.
+b74-86914	86914-86918		Track candidate sidecar bytes and file renames.
+b74-86919	86919-86922		Sidecar publication and output sink forwarding.
+b74-86923	86923		Decode sidecar listing and contents.
+b74-86924	86924-86926		Bundle round trip, malformed input and size checks.
+b74-86927	86927-86929		Idle range detection and shared local loading.
+b74-86930	86930-86933		Quota eviction, local range reuse and invalidation.
+b74-86934	86934-86936		Metadata quota and admission fixtures.
+b74-86957	86957-86960		Page format layout and decoding contract.
+b74-86961	86961-86962		Page configuration and paging availability.
+b74-86963	86963-86966		Translate plain and stored page geometry.
+b74-86967	86967-86971		Shared fetch failure, completion, wait and cleanup.
+b74-86972	86972-86973		Request history and fetch windows.
+b74-86974	86974-86978		Page cache construction, configuration, stats and resident totals.
+b74-86979	86979-86980		Inspect and insert cached pages.
+b74-86981	86981-86984		Disk tier presence, persisted state and occupancy.
+b74-86985	86985-86987		Pin names and invalidate by prefix.
+b74-86988	86988		Test-only stored page fetch wrapper.
+b74-86989	86989-86990		Shared stored page retrieval and download window.
+b74-86991	86991-86993		Open mode telemetry.
+b74-86994	86994-86998		Heap and local input reservations, idle eviction and admission.
+b74-86999	86999-87001		Spill reservations and local input chunk size.
+b74-87002	87002-87003		Claim read-ahead and execute fetch runs.
+b74-87026	87026-87031		Persistent disk cache locking, save, bounded load and conflict checks.
+b74-87032	87032-87035		Slab cleanup and directory sync by platform.
+b74-87036	87036-87038		Persistent page index encoding.
+b74-87039	87039-87044		Persistent page index cursor and decoding.
+b74-87063	87063-87066		Disk slot identity and lookup.
+b74-87067	87067-87070		Open new or persisted disk tier and record rejection.
+b74-87071	87071		Test-only CLOCK policy inspection.
+b74-87072	87072-87075		Tier occupancy, slab access and discard.
+b74-87076	87076-87081		Page lookup, presence, peek and resident state.
+b74-87082	87082-87084		Slot reads, writes and allocation.
+b74-87085	87085-87088		Disk cache eviction, release and unmapping.
+b74-87089	87089-87091		Pinning, prefix invalidation and metadata accounting.
+b74-87092	87092-87099		Platform file hole punching, positioned I/O and cache hints.
+b74-87137	87137-87142		Paged filesystem policy, page sizing and pinned files.
+b74-87143	87143-87147		Construct local directory and select mapped versus paged mode.
+b74-87148	87148-87152		Paged views, decoding, file sizes and suffix selection.
+b74-87153	87153-87154,87157	22722,22724,22730	Paged filesystem listing, open and length routing.
+b74-87155	87155-87156,87158		Aligned, member and decoded input access.
+b74-87159	87159-87162	22725-22726,22746-22747	Delegate filesystem outputs including size estimates.
+b74-87163	87163-87168	22732,22749-22751,22756,22763	Delegate sync, rename, delete, lock and pending state.
+b74-87169	87169		Local stashed reads before direct range fallback.
+b74-87170	87170	22753	Expose inner directory path.
+b74-87171	87171		Forward runtime virus checker setting.
+b74-87172	87172-87176		Local view identity, backing bytes and release.
+b74-87177	87177	22863	Local view read-ahead hook.
+b74-87178	87178-87181		Reuse whole and paged inputs with pruning.
+b74-87182	87182-87183		Scoped local byte stash.
+b74-87184	87184-87187		Open file handle and establish decoded lengths or whole-file bytes.
+b74-87188	87188-87192		Head reads, first page decoding and metadata.
+b74-87193	87193-87195		Set page geometry and file view offsets.
+b74-87196	87196-87200		Whole, buffered and scratch reads with handle selection.
+b74-87201	87201-87205		Parallel run scheduling and optional decoding.
+b74-87206	87206-87210		Foreground and background fills and buffered fallback.
+b74-87211	87211-87213		Scratch allocation, mutable view and release.
+b74-87214	87214-87219		Resident byte requirement, scoped reservation and release.
+b74-87220	87220-87222		Pinned prefetch and range checks.
+b74-87267	87267-87269		Foreground and background page source contract.
+b74-87270	87270-87272		Pager diagnostics and decode error conversion.
+b74-87273	87273-87277		Handler configuration, process handle and protected mapping bookkeeping.
+b74-87278	87278-87283		Mapping bytes, first page setup, missing ranges and fills.
+b74-87284	87284-87288		Record page failure and check owner readability.
+b74-87289	87289-87291		Background work lifecycle and sink.
+b74-87292	87292-87294	22863,22982	Prefetch address ranges and file lists.
+b74-87295	87295-87296		Check managed addresses and fetch potential.
+b74-87297	87297	22866,22983	Address range residency probe.
+b74-87298	87298-87299		Release mapping and background resources.
+b74-87300	87300-87306		Shared pager initialization, handlers and availability.
+b74-87307	87307-87311		Resident budget configuration and fault counters.
+b74-87312	87312-87313		Map new demand input with read-ahead policy.
+b74-87314	87314-87317		Dispatch queued faults and resolve page requests.
+b74-87318	87318-87322		Unreadable mapping lifecycle, page presence and wakeups.
+b74-87323	87323-87326		Read ahead, install pages and charge admission.
+b74-87327	87327-87328		Pager eviction clock and reclamation.
+b74-87329	87329-87331		Track largest active page size.
+b74-87332	87332-87334		Batch eviction and page disposal.
+b74-87335	87335-87343		Runtime fault handler installation, ownership and dispatch.
+b74-87399	87399-87405		Stage byte ranges and track file and total occupancy.
+b74-87406	87406-87408		Remove file data, merge ranges and serve covered reads.
+b74-87409	87409-87414		Staged range coverage, stale lengths and eviction tests.
+b74-87415	87415-87418		Store factory and wrapper interfaces.
+b74-87419	87419-87422	22785	Named directory configuration and ordered wrapper composition.
+b74-87423	87423-87429		Register and enumerate named stores and wrappers.
+b74-87430	87430-87432		Registry opening, lookup and composition tests.
+b74-87433	87433-87439		Library backend identification and standard operation adapters.
+b74-87440	87440-87442		Backend conformance fixtures.
+b74-87456	87456-87461		Wrapper cache lifecycle and diagnostics.
+b74-87462	87462-87470	22785-22786	Directory wrapping, configuration and delegate access.
+b74-87471	87471-87476		File metadata and encrypted output adapter lifecycle.
+b74-87477	87477-87478,87480	22787,22789,22795	Wrapped file listing, opening and length.
+b74-87479	87479		Wrapped file prefetch.
+b74-87481	87481-87484	22790-22791	Wrapped regular and temporary output factories.
+b74-87485	87485-87491	22788,22792-22794,22796,22800	Delegate metadata, mutation, locks, pending files and path.
+b74-87492	87492-87498		Container header serialization and logical length API.
+b74-87499	87499-87504		Library-backed file body and chunk operation adapters.
+b74-87505	87505-87511		Format header and body conformance fixtures.
+b74-87512	87512-87517		Provider interface and error handling.
+b74-87518	87518-87526		Static provider implementation.
+b74-87527	87527-87535		Cached provider lifecycle and interface forwarding.
+b74-87536	87536-87538		Provider registry and lookup.
+b74-87539	87539-87548		Provider fixtures, caching and registration tests.
+b74-87549	87549-87550		Register and construct named directory wrapper.
+b74-87551	87551		Wrapped filesystem integration test.
+b74-87552	87552-87555		Page reader adapter, codec layout and decoding.
+b74-87556	87556		Page reader length fixture.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -6291,6 +6641,228 @@ c73-72263	72263	17512,17601	Copy field columns and resolve cached keyword terms 
 c73-72264	72264-72265		Convert V8 exception and source offsets.
 c73-72266	72266-72268		Compile user expression or function body in V8, separate from Lucene expressions compiler.
 c73-72269	72269-72277		Watchdog timing, registration, cancellation and isolate retirement.
+c74-57390	57390-57394	25816,25818,25837	In-memory graph construction scorer over flat rows.
+c74-57395	57395	25599	Delegate to concurrent graph builder before disk layout.
+c74-57396	57396		Breadth-first graph record order.
+c74-57397	57397-57407		Connectivity, ordinal and breadth-first fixtures with mock graph.
+c74-57408	57408-57415		Node record and page geometry.
+c74-57416	57416-57420		Node region, vector, adjacency and code offsets.
+c74-57421	57421-57424		Small and oversize record alignment and rejection.
+c74-57425	57425		Disk graph error conversion.
+c74-57426	57426		Graph error fixture.
+c74-57427	57427-57432		Disk graph result heap and hit ordering.
+c74-57433	57433-57438		Search defaults, source retention and neighborhood loading.
+c74-57439	57439-57450		Field metadata, level geometry and resident code footprint.
+c74-57451	57451-57454		Record bounds, upper level codes and scoring.
+c74-57455	57455-57462		Decode disk graph records, upper levels and validated field layout.
+c74-57463	57463-57465		Mark visited nodes and insert candidates.
+c74-57466	57466-57471		Open disk graph with shared or local data and check integrity.
+c74-57472	57472-57475		Field views, memory totals and search lookup.
+c74-57476	57476	12094	Exact scan over disk graph node records.
+c74-57477	57477	25707-25709	Disk graph beam traversal with filtering and exact scores on expanded records.
+c74-57478	57478-57480		Bounded heaps and visited marks.
+c74-57481	57481-57485		Disk graph writer parameters, record counts and node renumbering.
+c74-57486	57486-57489		Prepare normalized vectors, means and samples.
+c74-57490	57490-57495		Validate fields and serialize built or supplied graphs.
+c74-57496	57496-57497		Finalization and overflow handling.
+c74-57498	57498-57499		Sampling, means and out-of-range ids.
+c74-60416	60416-60420		Faiss index construction and full code encoding.
+c74-60421	60421-60426		Initialize graph levels, distances and slots.
+c74-60427	60427-60432		Prune and link neighbors, greedy and beam insertion.
+c74-60433	60433-60436		Faiss sandbox codec framing from newer upstream outside 10.6.1.
+c74-60437	60437-60439		Faiss L2 and inner product kernels.
+c74-60440	60440		Faiss corrupt input errors.
+c74-60441	60441-60444		Faiss index description and parameter grammar.
+c74-60445	60445-60446	18135,18137,18139,18141	Translate Faiss distance to Lucene similarity.
+c74-60447	60447-60449		Faiss field defaults, normalization and build.
+c74-60450	60450-60453		Existing index wrapper, top-k and range searches.
+c74-60454	60454-60466		Faiss metric tags, vector access and index dimensions.
+c74-60467	60467-60480		Bounded primitive and array input for Faiss index bytes.
+c74-60481	60481-60487		Decode Faiss headers, flat graph, scalar, IVF and product codebooks.
+c74-60488	60488-60490		Recursive index and inverted list loading.
+c74-60491	60491-60496		Faiss primitive output, headers and flat index serialization.
+c74-60497	60497-60504		Serialize graph, scalar, IVF, product and nested indexes.
+c74-60505	60505-60510		Faiss comparator families.
+c74-60511	60511-60517		Heap operations and bounded result collection.
+c74-60518	60518-60522		Minimax queue and candidate threshold count.
+c74-60523	60523-60525		Faiss training random draws.
+c74-60526	60526-60530		Faiss centroid normalization, Lloyd rounds and capped sample.
+c74-60531	60531-60533		External Faiss model training and population.
+c74-60534	60534-60538		Product code training and packed labels.
+c74-60539	60539-60542		Product table lookup, centroid and scoring.
+c74-60543	60543-60549		Faiss product code store access, distance and prefetch.
+c74-60550	60550		Packed product distance fixture.
+c74-60551	60551-60554		Faiss nearest and radius search dispatch.
+c74-60555	60555-60557		Flat and IVF list scans.
+c74-60558	60558-60562		Scalar and product code list scans.
+c74-60563	60563-60569		Neighbor ranges and collection thresholds.
+c74-60570	60570-60572		Faiss graph traversal and distance ordering.
+c74-60573	60573-60577		Faiss SQ8 training, reconstruction and distance.
+c74-60578	60578-60583		Faiss vector store interface.
+c74-60584	60584-60588		Flat vector distances and prefetch.
+c74-60589	60589-60594		Scalar code access, distances and prefetch.
+c74-60597	60597-60601		Epoch-based visited table reset and membership.
+c74-67553	67553-67558		Adaptive IVF quantizer factory and candidates.
+c74-67559	67559-67563		Calibration validity, exact sample and disk depth.
+c74-67564	67564-67566		Evaluate candidate depth and bound selected settings.
+c74-67567	67567-67569		Exact calibration sample, validity and rounding.
+c74-67582	67582-67587		IVF rerank encoding tags and residual layout.
+c74-67588	67588-67590		Encode and decode vector records and int8 residuals.
+c74-67591	67591-67595		Low precision floating point conversion and rounding.
+c74-67620	67620-67624		IVF clustering objective and output geometry.
+c74-67625	67625-67629		Repeatable row sampling.
+c74-67630	67630-67633	36041,36045-36046	IVF assignments and centroid means, sandbox k-means is context only.
+c74-67634	67634-67639		Split and refine clusters, cluster runs or reuse prior groups.
+c74-67640	67640-67644		Tiled nearest-centroid assignment and padded row math.
+c74-67645	67645-67648		Member consolidation, secondary assignments and centroid neighbors.
+c74-67649	67649-67650	12082,12140	IVF similarity tag mapping.
+c74-67651	67651		IVF similarity tag round trip.
+c74-67652	67652-67655		Reuse selection and surviving vector gathering.
+c74-67656	67656-67660		Rebuild merged IVF field from model, supplied or prepared vectors.
+c74-67661	67661-67663		Prepare centroids and construct shared model.
+c74-67664	67664-67673		Model identity, shape, memory, quantizer and assignment.
+c74-67674	67674-67677		Stage routing, request ids, shortlist and rerank.
+c74-67678	67678-67682		Resumable scan, final hits and vector range hints.
+c74-67683	67683-67695		IVF range source, prefetch and residency checks.
+c74-67696	67696-67699		Manual and adaptive search depth and per-segment probes.
+c74-67700	67700-67706		Publish competitive score threshold across segment searches.
+c74-67707	67707-67713		Per-group candidate bounds and collection.
+c74-67714	67714-67720		Model, calibration and automatic depth settings.
+c74-67721	67721-67729		Field schema, cluster count and quantizer ownership.
+c74-67730	67730-67740		Centroid views and physical cluster, slot and block locations.
+c74-67741	67741-67748		Parse bounded record lengths and validate file ranges.
+c74-67749	67749-67752		Decode field metadata, block structure, document ranges and slot ids.
+c74-67753	67753-67760		Candidate ordering and bounded top hits.
+c74-67761	67761-67766		Shortlist cut and selection.
+c74-67767	67767-67773		Candidate gathering, threshold comparison and result conversion.
+c74-67774	67774-67778		Routing index configuration, probe order and cluster score bound.
+c74-67779	67779		Filtered cluster scan.
+c74-67780	67780-67783		Slot to document table decoding.
+c74-67784	67784-67786		Open IVF segment with optional external models and check integrity.
+c74-67787	67787-67791		Route field lookup and metadata.
+c74-67792	67792-67799		Cluster and full vector retrieval with exact scores.
+c74-67800	67800-67804		Query dispatch for constrained, grouped and subset searches.
+c74-67805	67805		Flat candidate scanning.
+c74-67806	67806-67807		Standard and grouped reranking.
+c74-67808	67808-67809		Exact IVF search and query preparation.
+c74-67818	67818-67826		Encode and score centroid routing rows and queries.
+c74-67827	67827-67831		Build parent tree and rescore routing candidates.
+c74-67832	67832-67836		Retain best routing scores.
+c74-67837	67837-67843		Router construction, tree detection, subset selection and exact routing.
+c74-67844	67844-67849		Write options, trained fields, router and probe depth.
+c74-67850	67850-67854		Output buffering, alignment and spill.
+c74-67855	67855-67859		Prepare normalized rows, partition runs and validate clustering.
+c74-67860	67860-67862		Encode posting lengths, counts and codes.
+c74-67863	67863-67866		Writer initialization, disk mode and stream setup.
+c74-67867	67867-67870		Standard and partitioned vector inputs.
+c74-67871	67871-67875		Model, cluster and prepared data paths.
+c74-67876	67876-67878		Retrieve clusters and finalize output streams.
+c74-67879	67879-67886		Field and partition validation, normalization, empty streams and size limits.
+c74-82557	82557		Disk HNSW leaf dispatch with fallback to standard graph.
+c74-82558	82558		Faiss leaf dispatch and hit conversion.
+c74-82857	82857		Register custom sparse codec.
+c74-82858	82858-82862		Native sparse cluster construction and mass pruning.
+c74-82863	82863-82868		Native sparse wire primitives, alignment and header.
+c74-82869	82869-82872		Serialize lists, vector payloads and inline blocks.
+c74-82873	82873		Inline native sparse summary and vector loading.
+c74-82874	82874-82877		Validate native sparse quantized rows, offsets and shared summaries.
+c74-82878	82878-82882		Native sparse ordering and competitive hit threshold.
+c74-82883	82883-82885		Filtered sparse block visit and search budget.
+c74-82894	82894-82904		Bounded native sparse primitives and alignment.
+c74-82905	82905-82909		Validate headers and read sparse inverted data.
+c74-82917	82917-82921		Clustered dictionary header and offset validation.
+c74-82922	82922-82928		Field and cluster cursors, document decoding and summary dot product.
+c74-82929	82929-82931		Construct and serialize clustered postings.
+c74-82932	82932-82936		Resolve clustered, forward or native sparse data.
+c74-82937	82937-82941		Sparse field metadata, query equality and segment eligibility.
+c74-82942	82942-82943		Sparse leaf scoring with acceptance filter.
+c74-82951	82951-82954		Identify Seismic segments and parse field tuning.
+c74-82955	82955-82962		Candidate queue, score bound and document order.
+c74-82963	82963-82966		Prefetch forward records and evaluate sparse dot products.
+c74-82967	82967		Seismic segment search.
+c74-82968	82968-82971		Quantize and coalesce sparse token weights.
+c74-82972	82972-82976		Read sorted weights, score and decode forward pairs.
+c74-82977	82977-82981		Weight rounding, duplicate and pair-layout fixtures.
+c74-82995	82995-82999		Sparse segment file writer registration and field options.
+c74-83000	83000-83004		Posting frequency, sampling and feature extraction.
+c74-83005	83005-83010		Cluster accumulation, top features and summary creation.
+c74-83011	83011-83015		Read source doc values and emit clustered segment files.
+c74-88251	88251-88254		Compact encoding names, size and checked headers.
+c74-88255	88255	13036	Float32 LateInteractionField payload, also separate blocked half and int8 branches.
+c74-88256	88256-88260	13037	Parse little-endian token layout into blocks, also accept custom markers.
+c74-88261	88261-88268		Late interaction compatibility and compact encoding fixtures.
+c74-88269	88269		Tensor argument errors.
+c74-88270	88270		Normalize pooled mean for candidate selection.
+c74-88271	88271		Mean normalization fixture.
+c74-88272	88272	20487	MaxSim query shape validation.
+c74-88273	88273-88275		Query token matrix dimensions.
+c74-88276	88276	20497	Raw dot maxima over blocked vectors versus Lucene similarity-based comparison.
+c74-88277	88277-88279		Encoding consistency, query validation and empty document tests.
+c74-88280	88280	20484-20486	Raw MaxSim field and query distinct from configurable Lucene source.
+c74-88281	88281-88283	20488-20490	Binary value lookup and raw MaxSim scoring.
+c74-88284	88284-88285	20491,20496	Score-independent and cacheable values-source hooks.
+c74-88286	88286-88287	20493-20495	Description and string key for raw MaxSim source.
+c74-88288	88288	20499-20503	Raw score replacement and zero or first-pass missing policy.
+c74-95760	95760-95767		Exact reranking without code state.
+c74-95768	95768-95772		Empty code operations and flat scorer.
+c74-95773	95773-95774		Empty codes and invalid input.
+c74-95775	95775-95785		Quantizer trait, code size, centroid preparation and cost model.
+c74-95786	95786-95787		Default block format.
+c74-95788	95788-95794		Query scorer contract, error bounds and score margins.
+c74-95795	95795-95799		Factory training, candidate and state contracts.
+c74-95800	95800-95804		Built-in quantizer registry and lookup.
+c74-95805	95805-95806	24428,24430	Sample validation and cosine preparation.
+c74-95807	95807-95808		Packed correction record scalar reads.
+c74-95818	95818	26396,26399	Query OSQ per probed centroid uses sums and initial Gaussian interval without refinement.
+c74-95819	95819-95827		OSQ partition quantizer factory, encoding selection and reconstruction.
+c74-95828	95828	26400	Padded code dimensions for specialized kernels.
+c74-95829	95829	24438-24439	Packed sub-byte dot products.
+c74-95830	95830	26402,26404	Document packing across OSQ bit widths.
+c74-95831	95831-95835		Partition OSQ metadata and correction record size.
+c74-95836	95836	26396	Quantize and write corrections against partition centroid.
+c74-95837	95837-95840		Prepare query state and encode scan blocks.
+c74-95841	95841-95844		Lookup tables, scan groups and packed plane geometry.
+c74-95845	95845-95847		Centroid changes and scalar or block scoring.
+c74-95848	95848-95849,95852		Estimated correction margins and error bounds.
+c74-95850	95850-95851		Precompute query terms and execute fast scan.
+c74-95853	95853-95854	11074	Corrected integer dot score with similarity conversion inside partition scorer.
+c74-95855	95855-95858		Subspace sample selection and Lloyd training.
+c74-95880	95880-95888		Residual PQ training, split validation and codebook access.
+c74-95889	95889-95896		PQ dimensions, encoding, query scorer and saved state.
+c74-95897	95897-95898		Centroid-dependent asymmetric distance table.
+c74-95899	95899-95904		Four-bit global PQ factory validation and training.
+c74-95905	95905-95912		Book selection, code metadata, encoding and state.
+c74-95913	95913-95919		Interleaved PQ blocks, query tables and block scoring.
+c74-95920	95920-95924		Duplicate and sorted training rows, labels, state and validation.
+c74-95925	95925-95936		Product quantizer direct and width-selected factories and validation.
+c74-95937	95937-95940		Codebook entry and packed label access.
+c74-95941	95941-95949		Product code metadata, scan cost, encoding and serialized state.
+c74-95950	95950-95951		Product distance table scoring.
+c74-95952	95952-95958		Packed label widths, costs, state and invalid products.
+c74-95984	95984-95985		RaBitQ padded width and intersection count.
+c74-95986	95986-95992		RaBitQ factory, training and loading.
+c74-95993	95993-96001		Rotation, bit planes, query groups and packed sizes.
+c74-96002	96002-96003		Select quantized levels.
+c74-96004	96004-96008		RaBitQ code metadata.
+c74-96009	96009-96015		Prepare centroids, encode, construct query scorer and persist blocks.
+c74-96016	96016-96021		Query centroid selection, block scores and bounds.
+c74-96022	96022-96026		Score uncertainty, inner product and scan kernels.
+c74-96055	96055-96058		Walsh-Hadamard transform stages.
+c74-96059	96059-96069		Random sign and permutation rotation configuration and execution.
+c74-96070	96070-96077		Rotation wrapper factory, training and loading.
+c74-96078	96078-96087		Inner quantizer metadata and centroid preparation.
+c74-96088	96088-96093		Rotated codes, block layout and saved state.
+c74-96094	96094-96099		Query centroid changes, block scoring and error bounds.
+c74-96100	96100-96105		Global int7 and int4 factory and similarity mapping.
+c74-96106	96106	26450-26452	Shared interval quantizer training, confidence vs automatic interval.
+c74-96107	96107-96108	26431,26440	Deserialize interval and create scalar scorer.
+c74-96109	96109-96111		Global interval and storage parameters.
+c74-96112	96112	26441	Component quantization delegate.
+c74-96113	96113-96118		Code lengths and metadata.
+c74-96119	96119-96121	26441	Encode vectors and queries with packed int4 or int7 offsets.
+c74-96122	96122-96126		Score uncertainty margins and centroid-independent bounds.
+c74-96127	96127	26434,26436,26438	Global scalar similarity arithmetic and correction.
+c74-96128	96128-96131		Approximate scores, corrupt state and odd-width packing.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -7845,6 +8417,183 @@ d73-58737	58737-58739		IVF partitions and BP reorder settings.
 d73-58740	58740	15766-15767	Force merge request.
 d73-58741	58741-58742		Upgrade and statistics requests.
 d73-58743	58743	15726	Writer close request.
+d74-43178	43178-43182		Reduce compatible aggregation results.
+d74-43183	43183-43185		Merge keyed child and metric results.
+d74-43186	43186-43189		Composite collection early cutoff and sorted pairs.
+d74-43190	43190-43191		Composite result accumulation.
+d74-43192	43192-43195	16789,16792,16794	Sorted point visitor.
+d74-43196	43196-43201		Point pair collection ordering and after key placement.
+d74-43202	43202-43207		Named region identity timestamps and offset.
+d74-43208	43208-43212		Transitions gaps and valid day starts.
+d74-43213	43213-43217		Local unit and interval rounding.
+d74-43218	43218-43221		Zone rounding dispatch and unit lengths.
+d74-43222	43222-43228		UTC calendar decomposition.
+d74-43229	43229-43234		Floor boundary stepping and region dispatch.
+d74-43235	43235-43238		Limit scopes and nested state allocation.
+d74-43239	43239-43242		Count and enforce bucket limits.
+d74-43243	43243-43247		Date grid lookup and insert.
+d74-43248	43248-43254		Small key cache and ordinal lookup.
+d74-43255	43255-43258		Dense conversion decision and growth.
+d74-43259	43259	23892	Reverse sortable double key.
+d74-43260	43260	23891	Numeric terms keys from canonical double bits.
+d74-43261	43261-43266		Ordinal slots growth and cardinality shortcuts.
+d74-43267	43267-43268		Densify top keyword and numeric terms.
+d74-43269	43269-43271		Histogram window index and keys.
+d74-43272	43272		Histogram key routing.
+d74-43273	43273-43276		Gallop and count distinct parents.
+d74-43277	43277-43281	19766-19768	Child cursor and parent mapping.
+d74-43282	43282-43287		Nested windows and reverse parent buffering.
+d74-43288	43288		Reverse windows.
+d74-43289	43289-43290		Point bucket decoding.
+d74-43291	43291-43294	16789-16792,16794	Interval visitor bulk and scalar.
+d74-43295	43295-43297		Bucket membership and counts.
+d74-43298	43298-43303	16789-16794	Shared range visitor cells and runs.
+d74-43304	43304-43307		Eligibility adjacency and point count application.
+d74-43308	43308-43309		Interval clipping and duplicate checks.
+d74-43310	43310-43313		Dense range bounds matching and accumulation.
+d74-43314	43314		Boundary and order checks.
+d74-43315	43315-43320		Segment result key and live mask digest.
+d74-43321	43321-43330		Cache setup budget stats locking and block limits.
+d74-43331	43331-43337		Entry lookup insertion eviction and local cache.
+d74-43338	43338-43340		Cacheability of tree boolean and individual clauses.
+d74-43341	43341-43343		Unpack and read block point bounds.
+d74-43344	43344-43346	16789,16792,16794	Collect point bounds by block.
+d74-43347	43347-43351		Narrow block candidates from ranges and Boolean clauses.
+d74-43352	43352-43356		Augment and restore collected state and estimate size.
+d74-43357	43357-43364		Split cached contributions and merge metrics or children.
+d74-43471	43471-43472		Weighted metric collection.
+d74-43473	43473-43474		Weight multiplicity and compensation.
+d74-43475	43475-43481		Bucket key hash accumulation and primitive writes.
+d74-43482	43482-43488		Ordering and leaf input values.
+d74-43489	43489-43495		Composite key comparison after cursor and point eligibility.
+d74-43496	43496-43501		Nested children score filters and field requirements.
+d74-43502	43502-43509		Leaf filter membership and missing keys.
+d74-43510	43510-43515		Metric needs and state access.
+d74-43516	43516-43518		State construction pruning and direct slots.
+d74-43519	43519-43521		Window gate and scored ranges.
+d74-43522	43522-43530		Script and column prefetch windows and release.
+d74-43531	43531-43534		Leaf column setup substate creation and segment finish.
+d74-43535	43535-43536		Filter statistics and masks.
+d74-43537	43537-43539		Bucket collection and sketch hashing.
+d74-43540	43540-43545		Window runners extrema folds and subaggregation.
+d74-43546	43546-43550		Zone windows stats and target selection.
+d74-43551	43551-43552		Sorted and generic hit collection.
+d74-43553	43553-43555		Canonical double bits global ords and point range.
+d74-43556	43556-43557		Aggregate tree with optional cache.
+d74-43558	43558-43564		Term resolution and missing values.
+d74-43565	43565-43567		Finish recursive bucket results.
+d74-43568	43568-43570	23716-23717	Bucket key sorter swaps and pivot callbacks.
+d74-43571	43571-43574		Floating order top bucket selection and grouping.
+d74-43575	43575-43577		Cardinality Murmur and mixing.
+d74-43578	43578-43582		Precision threshold collection and dense upgrade.
+d74-43583	43583-43589		Sketch output encoded hash and run index.
+d74-43590	43590-43593		Reference hashes serialization and precision.
+d74-43594	43594-43595	13831,13833	Decode packed coordinates for aggregation.
+d74-43596	43596-43598		Accumulate geo cells and keys.
+d74-43599	43599-43603		Geo distance column access and batch fill.
+d74-43604	43604-43609		Geo distance grid and centroid fixtures.
+d74-43623	43623-43632		Metric needs extended moments compensated sums and exactness.
+d74-43633	43633-43638		Metric slot contract and default fold.
+d74-43639	43639-43644		General metric slot updates and state.
+d74-43645	43645-43650		Extended moments slot.
+d74-43651	43651-43656		Count and sum slot with integer fold.
+d74-43657	43657-43662		Count only slot.
+d74-43663	43663-43668		Minimum state and bound.
+d74-43669	43669-43674		Maximum state and bound.
+d74-43675	43675		Numeric column conversion.
+d74-43676	43676	36099	Reverse sortable short bits.
+d74-43677	43677	36102	Expand binary16 including subnormals.
+d74-43678	43678-43683	16789,16792,16794	First live and last maximum point visitors.
+d74-43684	43684-43685		Decode point values and leaf metric bounds.
+d74-43686	43686-43688		Open columns and read value bounds.
+d74-43689	43689-43693		Sliced states score threshold and count variants.
+d74-43694	43694-43697		Unique per slice states and accept masks.
+d74-43698	43698-43700		Zone and window folds.
+d74-43701	43701-43705		Dense statistics window seek and run collectors.
+d74-43706	43706-43709	17863-17864,17870	Read stored source for significant text.
+d74-43710	43710-43717		Parse source JSON numbers strings and structures.
+d74-43718	43718-43723		Extract nested raw field values and display.
+d74-43724	43724-43728		Hash repeated token sequences and deduplicate.
+d74-43729	43729-43730		Significant token generation and errors.
+d74-43731	43731-43737		Source syntax hash and duplicate fixtures.
+d74-43744	43744-43747		Tdigest updates and centroid merge.
+d74-43748	43748-43751		Stable radix ordering and merge.
+d74-43752	43752-43753		Java floating extrema.
+d74-43754	43754-43757		Sliced keyword terms and segment precomputation.
+d74-43758	43758-43761		Count ordinal runs windows seeks and lanes.
+d74-43762	43762		Selection oracle wrapper.
+d74-43763	43763-43764		Select top terms including global ordinals.
+d74-43765	43765-43768		Selection streaming missing DV and precompute.
+d74-50369	50369-50375		Decimal representation bit cost GCD and signed integer IO.
+d74-50376	50376-50379		Block candidate cost and decimal choice.
+d74-50380	50380-50382		Adaptive encoding and packing.
+d74-50383	50383-50386		Parse and decode full or individual values.
+d74-50387	50387-50390		Fixed width unpack dispatch.
+d74-50391	50391-50394		Zone summary encoding and packing.
+d74-50395	50395-50400		Parse zone metadata and read summaries.
+d74-50401	50401-50404		Roundtrip overflow and corruption cases.
+d74-56506	56506-56509		Write reservation guard.
+d74-56510	56510-56511		Scoped reservation and lookup.
+d74-56512	56512		Unwind restoration.
+d74-56532	56532-56535		Substring data size and error checks.
+d74-56536	56536-56540		Fold values and extract gram runs.
+d74-56541	56541-56545		Varints packing and block postings.
+d74-56546	56546-56548		Substring file write metadata and regions.
+d74-56549	56549-56553		Document and value block access.
+d74-56554	56554-56560		Open index and locate gram rows.
+d74-56561	56561-56563		Decode postings and form candidate blocks.
+d74-56564	56564-56568		Read ahead and reserved block fetch.
+d74-56569	56569-56572		Intersect block values and execute DFA.
+d74-56573	56573-56578		Match segments tokenize escape and lowercase wildcard bytes.
+d74-56579	56579-56584		Wildcard contains exact and regex predicate constructors.
+d74-56585	56585-56590		Evaluate values and collect matching documents.
+d74-56615	56615-56618		Padded term gram extraction and construction.
+d74-56619	56619-56624		Dictionary lookup candidates decode and memory estimate.
+d74-56625	56625-56628		Posting builder and variable integers.
+d74-56629	56629-56630		Candidate and varint fixtures.
+d74-57190	57190-57192		Shared value masking and refusal.
+d74-57193	57193-57194		Mask application and diagnostics.
+d74-70629	70629-70630		Message type and template fields.
+d74-70631	70631		Template length limit.
+d74-70632	70632-70634		Variable classification split and reassembly.
+d74-70635	70635-70637		Encode and decode argument slots.
+d74-70638	70638-70643		Pattern wire and malformed input fixtures.
+d74-70644	70644-70646	20758-20760,20764-20765	Phrase alternatives and token verification.
+d74-70647	70647-70648		Pattern phrase approximation and positional plan.
+d74-70649	70649-70654		Position and template verdicts.
+d74-70655	70655-70660	19853-19854	Phrase verification values source and identity.
+d74-70661	70661-70662	17863-17864,17870	Read stored argument blob.
+d74-70663	70663-70666	19846-19847	Verify reconstructed text and expose scores.
+d74-70667	70667-70671		Phrase positions synonyms and templates.
+d74-72789	72789-72791		Derived source metadata and field resolution.
+d74-72792	72792-72795		Float byte and nested vector contract.
+d74-72796	72796-72801		Render and inject masked vectors with content checks.
+d74-72802	72802-72811		JSON path spans string escapes and traversal.
+d74-72812	72812-72819	17863-17870	Inject vectors through stored visitor.
+d74-72820	72820-72838		Derived source fixtures and path handling.
+d74-75107	75107-75113		Sampled timers and clock.
+d74-75114	75114-75118		Scorer names address and subtree traversal.
+d74-75119	75119-75122		Segment session and reporting.
+d74-75123	75123-75127		Scoped profiler installation and children.
+d74-75128	75128-75131		Wrap child scorers and record calls.
+d74-75132	75132-75135	19766-19768,19770	Timed iterator delegation.
+d74-75136	75136-75138	21216,21789-21790	Timed two phase delegation.
+d74-75139	75139-75143	21195,21197,21217-21218	Score bounds and competitive threshold timing.
+d74-75144	75144-75148	19773,21196,21219,21791	Run ends smoothing and score batches.
+d74-75149	75149-75150		Profiling root and optimization gate.
+d74-75151	75151-75158		Timer sampling tree and session fixtures.
+d74-75497	75497-75503		Substring candidate skip read ahead and verification.
+d74-75504	75504-75507	19766-19768,19770	Block scorer cursor.
+d74-75508	75508-75509	21195,21218	Block score and upper bound.
+d74-78077	78077-78081		Live query dependencies and point reads.
+d74-78082	78082-78085		Collect terms patterns and expansions.
+d74-78086	78086-78090		Build tail and range segments with local statistics.
+d74-78091	78091-78094		Live request and sliced postings fixtures.
+d74-78128	78128-78131		Live segment construction sizes and errors.
+d74-78132	78132-78135		Field statistics live docs and posting transfer.
+d74-78136	78136-78139		Segment assembly and norm defaults.
+d74-78912	78912-78913	20505	Profiling collector and score mode.
+d74-78914	78914-78915		Profile query across segments.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

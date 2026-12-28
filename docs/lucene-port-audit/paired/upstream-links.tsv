@@ -269,7 +269,7 @@ j-39c-heap-clear	J600adacc67	19622
 j-39c-heap-index	J600adacc67	19608-19609		R11d06c3b18
 j-39c-indri-cache	J15587a7770	20354		
 j-39c-indri-detail	J15587a7770	20355		R873ea23a3e
-j-39c-late-id	Jd10ee15823	20493-20494		
+j-39c-late-id	Jd10ee15823		20493-20494	
 j-39c-long-cursor	J1893006d98	20621-20624		
 j-39c-long-id	J1893006d98	20565-20566,20580-20581,20591-20592,20597,20599		
 j-39c-long-missing	J1893006d98	20605,20610		R8f7ce62540
@@ -492,7 +492,7 @@ j-40b-out-stream	Jac33f030f9	22956-22959		R93bb91e957
 j-40b-posix	J5fc30f5ed0	26799-26808		Rf1a34e3023
 j-40b-provider	J4ba22c1519	26786,26788-26789,26791-26794		Rf1a34e3023
 j-40b-ram-close	J8483db317d	22622		
-j-40b-random	J1988ad4b1b	22976-22983		Rc3930f784d,Rec47f71568,Rf1a34e3023
+j-40b-random	J1988ad4b1b	22976-22981	22982-22983	Rc3930f784d,Rec47f71568,Rf1a34e3023
 j-40b-segment-clone	J6ac8f1b422	26726		
 j-40b-simple-ctor	J762d317e8f	23000		R7ccd6af130
 j-40b-sleep-str	J99724d0101	23014		
@@ -3260,7 +3260,7 @@ j-r35-dvleaf-unsupported	J82b39cfbc2	14641-14658
 j-r35-enum-attributes	Jfe6df8a16e	18006-18007,18022		
 j-r35-enum-empty	Jfe6df8a16e	18023-18035		
 j-r35-enum-preference	Jfe6df8a16e	18021		
-j-r35-info-attributes	J01cb5cbde9	17082-17084		R8d17913bbf
+j-r35-info-attributes	J01cb5cbde9		17082-17084	R8d17913bbf
 j-r35-info-blocks	J01cb5cbde9	17063		R18079d0ebc,R8bfb6f5617
 j-r35-info-codec	J01cb5cbde9	17064-17065		R52ae5a5344
 j-r35-info-compound	J01cb5cbde9	17060-17061		R8bfb6f5617
