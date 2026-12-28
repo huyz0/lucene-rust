@@ -224,7 +224,7 @@ fn a_nested_query_finds_the_roots_of_matching_children_in_every_score_mode() {
 fn the_parent_cache_is_bounded_by_bytes_and_by_the_open_segments() {
     let p = SharedParents {
         key: "aa".into(),
-        own: QueryBitSetProducer::new(BooleanQuery::default()),
+        own: lucene_search::join::QueryBitSetProducer::new(BooleanQuery::default()),
     };
     assert_eq!(p.key(), "parents(aa)");
     // A cache of its own: the process-wide one is shared by parallel tests.
