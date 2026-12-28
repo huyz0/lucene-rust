@@ -147,7 +147,7 @@ fn rust_writer_persists_the_snapshots_java_persists() {
     assert_eq!(file, want["written.snapshots_file"]);
     assert_eq!(hex(&*dir, &file), want["written.snapshots_bytes"]);
     assert_eq!(
-        policy.snapshots_policy().snapshot_count().to_string(),
+        policy.snapshot_count().to_string(),
         want["written.snapshot_count"]
     );
 }
@@ -172,18 +172,17 @@ fn rust_writer_honours_snapshots_java_persisted() {
     let mut w = open_writer(&dir, policy.clone());
     assert_eq!(listing(&*dir), want["open.files"]);
     let gens: Vec<String> = policy
-        .snapshots_policy()
         .snapshots()
         .iter()
         .map(|c| c.generation().to_string())
         .collect();
     assert_eq!(gens.join(","), want["open.snapshot_gens"]);
     assert_eq!(
-        policy.snapshots_policy().snapshot_count().to_string(),
+        policy.snapshot_count().to_string(),
         want["open.snapshot_count"]
     );
     // The snapshotted commit carries what Java's `IndexCommit` does.
-    let held = policy.snapshots_policy().index_commit(1).unwrap();
+    let held = policy.index_commit(1).unwrap();
     assert_eq!(held.segments_file_name(), "segments_1");
     assert_eq!(held.segment_count(), 1);
     assert!(held.file_names().iter().any(|f| f == "_0.si"));

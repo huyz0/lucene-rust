@@ -1230,3 +1230,24 @@ fn only_keys_made_with_a_version_are_versioned() {
     assert!(!is_versioned_key("ns\u{0}f\u{0}10\u{0}p\u{0}vx:abc"));
     assert!(!is_versioned_key("v3abc"));
 }
+
+/// A refused duplicate create leaves the file's deferred readers protected:
+/// a delete still waits for them.
+#[cfg(unix)]
+#[test]
+fn a_refused_create_keeps_deferred_readers_protected() {
+    let config = PageCacheConfig {
+        page_size: 4096,
+        local_input_budget: 8192,
+        ..PageCacheConfig::default()
+    };
+    let (dir, _store, _tmp) = spill_dir("cached-blob-refused-create", config);
+    let dir = dir.with_deferred_local_inputs();
+    let bytes = data(8192, 17);
+    put(&dir, "_0.dhn", &bytes);
+    let loader = dir.defer_local("_0.dhn", None).unwrap().unwrap();
+    assert!(dir.create_output("_0.dhn").is_err());
+    dir.delete_file("_0.dhn").unwrap();
+    assert!(dir.pending_deletions().unwrap().contains("_0.dhn"));
+    assert_eq!(&loader.load().unwrap()[..], bytes.as_slice());
+}

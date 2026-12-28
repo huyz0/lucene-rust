@@ -1175,6 +1175,10 @@ struct FsCore {
     pending_deletes: Mutex<BTreeSet<String>>,
     /// `FSDirectory.opsSinceLastDelete`.
     ops_since_last_delete: AtomicUsize,
+    /// Held while pending deletes are retried or a pending name is taken
+    /// back into use (`synchronized` in Java), so no retry unlinks the file
+    /// that now has the name.
+    retrying_deletes: Mutex<()>,
     /// `FSDirectory.nextTempFileCounter`.
     next_temp_file_counter: AtomicU64,
     /// The mock filesystem under this directory, if a test installed one.
@@ -1216,6 +1220,7 @@ impl FsCore {
             base: BaseDirectory::new(lock_factory),
             pending_deletes: Mutex::new(BTreeSet::new()),
             ops_since_last_delete: AtomicUsize::new(0),
+            retrying_deletes: Mutex::new(()),
             next_temp_file_counter: AtomicU64::new(0),
             #[cfg(any(test, feature = "test-util"))]
             faults: None,
@@ -1273,15 +1278,23 @@ impl FsCore {
     /// `FSDirectory.createOutput(name, context)`.
     fn create_output(&self, name: &str) -> Result<FsIndexOutput> {
         self.maybe_delete_pending_files()?;
-        // If this file was pending delete, we are now bringing it back to
-        // life.
+        self.revive(name)?;
+        self.create_new(name)
+    }
+
+    /// Brings a name that was pending delete back to life: one more attempt
+    /// to delete the old file, and no later one.
+    fn revive(&self, name: &str) -> Result<()> {
+        if !self.is_pending(name) {
+            return Ok(());
+        }
+        let _retrying = crate::lock::lock_ignoring_poison(&self.retrying_deletes);
         if self.pending().remove(name) {
-            // Try again to delete it -- this is the best effort.
             self.private_delete_file(name, true)?;
             // If the delete failed it went back in; take it out again.
             self.pending().remove(name);
         }
-        self.create_new(name)
+        Ok(())
     }
 
     /// `new FSIndexOutput(name)`: `WRITE, CREATE_NEW`, so an existing name
@@ -1330,10 +1343,7 @@ impl FsCore {
             )));
         }
         self.maybe_delete_pending_files()?;
-        if self.pending().remove(dest) {
-            self.private_delete_file(dest, true)?;
-            self.pending().remove(dest);
-        }
+        self.revive(dest)?;
         #[cfg(any(test, feature = "test-util"))]
         if let Some(faults) = &self.faults {
             faults.check_rename(&self.root.join(source), &self.root.join(dest))?;
@@ -1360,6 +1370,10 @@ impl FsCore {
 
     /// `FSDirectory.deletePendingFiles()`: retries every pending delete.
     fn delete_pending_files(&self) -> Result<()> {
+        if self.pending().is_empty() {
+            return Ok(());
+        }
+        let _retrying = crate::lock::lock_ignoring_poison(&self.retrying_deletes);
         // Clone the set, since `private_delete_file` mutates it.
         let pending: Vec<String> = self.pending().iter().cloned().collect();
         for name in pending {

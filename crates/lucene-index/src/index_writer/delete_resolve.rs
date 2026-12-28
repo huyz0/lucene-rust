@@ -591,3 +591,184 @@ pub(super) enum TermSpan {
     /// Past the span; the dictionary is sorted, so nothing after it can match.
     Stop,
 }
+
+impl IndexWriter<'_> {
+    /// The atomic delete-by-term + add-document real Lucene calls
+    /// `updateDocument`, committed at once: the term delete is resolved
+    /// against every segment `delete_sources` supplies an opened source for
+    /// and `doc` is flushed as a brand-new segment
+    /// ([`update_document::update_segments`]), then both publish in one
+    /// `segments_N` through the same commit tail as
+    /// [`IndexWriter::delete_documents_with_sources`] (version above every NRT
+    /// snapshot, minimum segment version and soft-delete counts stamped).
+    /// Unlike [`IndexWriter::add_document`], this is **not** buffered.
+    ///
+    /// Live docs in `delete_sources` must be current: a source whose live
+    /// docs disagree with the commit's delete count is refused
+    /// ([`term_delete::Error::StaleLiveDocs`]).
+    ///
+    /// The new segment holds stored fields only, so a writer that indexes
+    /// anything else is refused ([`Error::StoredOnlyUpdate`]).
+    ///
+    /// On `Err` nothing is published: the segment list, version and commit id
+    /// are unchanged -- unless the error is the deletion policy's own, which
+    /// runs once the commit is written, as in Java's `finishCommit`. The segment name this attempt claimed is burned, as
+    /// `IndexWriter.newSegmentName()` burns it, and a failed `segments_N`
+    /// write still advances the generation (`startCommit`), so a retry never
+    /// writes over files the failed attempt may have left.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_document_with_sources(
+        &mut self,
+        delete_sources: &[SegmentDeleteSource],
+        field: &str,
+        term: &[u8],
+        new_doc: Document,
+    ) -> Result<&SegmentInfos> {
+        self.write_pending_try_changes()?;
+        if self.prepared_commit.is_some() {
+            return Err(Error::PreparedCommitPending("update_document"));
+        }
+        self.cfg.check_stored_only()?;
+        self.reserve_docs(1)?;
+        let new_segment_name = self.new_segment_name();
+        let new_segment_id = generate_segment_id(self.segment_infos.counter);
+
+        // `new_segment_name` bumped `segment_infos.counter`, so the commit
+        // below carries a counter past the new segment and a fresh writer
+        // never hands out its name again.
+        let created = CreatedOutputs::new(self.dir);
+        let updated_segments = update_document::update_segments(
+            &created,
+            &self.segment_infos,
+            delete_sources,
+            field,
+            term,
+            update_document::NewSegment {
+                name: &new_segment_name,
+                id: new_segment_id,
+                codec_name: &self.cfg.codec_name,
+                lucene_version: self.cfg.lucene_version,
+                fields: &self.cfg.fields,
+                docs: std::slice::from_ref(&new_doc),
+                use_compound_file: self.cfg.use_compound_file,
+            },
+        )
+        .map_err(Error::from);
+        self.commit_updated_segments(updated_segments, &created)
+    }
+
+    /// Deletes every live doc matching `(field, term)` in whichever of this
+    /// writer's current segments `delete_sources` supplies an opened source
+    /// for -- delegates to
+    /// [`term_delete::resolve_and_apply_term_delete`] per matching segment,
+    /// then commits the whole updated segment list as one new `segments_N`
+    /// generation (same atomicity shape as
+    /// [`IndexWriter::update_document`]: either every targeted segment's
+    /// `.liv` update lands in the same commit, or -- on the first failure --
+    /// nothing commits and this writer's state is unchanged).
+    ///
+    /// A segment with no matching entry in `delete_sources` is left
+    /// untouched (same "caller supplies whatever it has open" scope as
+    /// [`update_document::SegmentDeleteSource`]'s own doc comment).
+    pub fn delete_documents_with_sources(
+        &mut self,
+        delete_sources: &[SegmentDeleteSource],
+        field: &str,
+        term: &[u8],
+    ) -> Result<&SegmentInfos> {
+        self.write_pending_try_changes()?;
+        if self.prepared_commit.is_some() {
+            return Err(Error::PreparedCommitPending("delete_documents"));
+        }
+        let created = CreatedOutputs::new(self.dir);
+        let updated_segments = self
+            .segment_infos
+            .segments
+            .iter()
+            .map(|sci| {
+                match delete_sources
+                    .iter()
+                    .find(|src| src.segment_name == sci.segment_name)
+                {
+                    Some(src) => term_delete::resolve_and_apply_term_delete(
+                        &created,
+                        sci,
+                        src.fields,
+                        src.doc_in,
+                        src.live_docs,
+                        src.max_doc,
+                        field,
+                        term,
+                    )
+                    .map_err(Error::from),
+                    None => Ok(sci.clone()),
+                }
+            })
+            .collect();
+        self.commit_updated_segments(updated_segments, &created)
+    }
+
+    /// The commit tail of the with-sources update and delete: publishes
+    /// `updated_segments` as the next generation, with the version kept above
+    /// every NRT snapshot's, the minimum segment version and soft-delete
+    /// counts stamped, and the generation advanced on error as on success.
+    /// When anything up to the write of `segments_N` failed, the operation's
+    /// own files (`created`) are deleted: a retry writes the same live-docs
+    /// generations.
+    fn commit_updated_segments(
+        &mut self,
+        updated_segments: Result<Vec<SegmentCommitInfo>>,
+        created: &CreatedOutputs<'_>,
+    ) -> Result<&SegmentInfos> {
+        if let Err(e) = updated_segments.and_then(|s| self.publish_updated_segments(s)) {
+            let created: Vec<String> = created.files().iter().cloned().collect();
+            let _ = self.deleter.delete_new_files(&created);
+            return Err(e);
+        }
+        self.checkpoint_committed()?;
+        Ok(&self.segment_infos)
+    }
+
+    fn publish_updated_segments(&mut self, updated_segments: Vec<SegmentCommitInfo>) -> Result<()> {
+        let mut new_segment_infos = self.segment_infos.clone();
+        // ARITH: `segment_infos::parse` rejects any generation, version or
+        // counter outside `-1..=MAX_GENERATION` (`i64::MAX / 2`), and
+        // `segment_infos::write` refuses to persist one, so every value this
+        // writer can be holding is at most `i64::MAX / 2` -- climbing from
+        // there to `i64::MAX` would take 2^62 further commits. See
+        // `segment_infos::MAX_GENERATION`.
+        #[allow(clippy::arithmetic_side_effects)]
+        {
+            new_segment_infos.generation += 1;
+            new_segment_infos.version += 1;
+        }
+        // Above every version an NRT snapshot was given, so `getVersion`
+        // stays monotonic across snapshots and commits (see `crate::nrt`).
+        // Never used with NRT readers, `max_version` is -1 and this is a
+        // no-op.
+        new_segment_infos.version = new_segment_infos
+            .version
+            .max(self.nrt.max_version.saturating_add(1));
+        new_segment_infos.id = generate_segment_id(new_segment_infos.generation);
+        new_segment_infos.segments = updated_segments;
+        self.stamp_min_segment_version(&mut new_segment_infos)?;
+        self.stamp_soft_delete_counts(&mut new_segment_infos)?;
+        // This commits on its own: sync what the commit names first
+        // (`startCommit`).
+        self.deleter.sync_commit_files(&new_segment_infos)?;
+        new_segment_infos.format_version = self.segment_infos_format_version();
+        let written = segment_infos::write(&new_segment_infos, self.dir);
+        // `updateGeneration` on error as on success (`startCommit`).
+        self.segment_infos.generation = new_segment_infos.generation;
+        written?;
+        self.last_commit_change_count = self.change_count;
+
+        self.segment_infos = new_segment_infos;
+        // `finishCommit`: `rollbackSegments =
+        // pendingCommit.createBackupSegmentInfos()`. This is the one place a
+        // commit becomes durable, so it is the one place the rollback snapshot
+        // moves forward.
+        self.rollback_segments = self.segment_infos.segments.clone();
+        Ok(())
+    }
+}
