@@ -45,3 +45,13 @@ For repeated retrieval, python3 -B tools/ledger/subjects.py Rcc575bde46 --bundle
 [External checks](external.tsv) track scoped rechecks requested against later PR revisions. Match each to its named slice and reviewer. Exclude from pinned challenges and finding counts. Keep supplied measurements distinct from source predictions.
 
 Run python3 -B tools/ledger/map_status.py --source index codecs for Rust and replace --source with --java-gaps for the upstream queue. Source subsystem in function-progress.tsv is per file. A boundary in totals.tsv follows its owner, which can put paired files in a different subsystem. The last two function-progress columns partition remaining queue IDs by language. Zero Rust residual does not establish Java coverage, review or absence of helper paths elsewhere.
+
+### Upstream residuals
+
+Use [upstream.tsv](upstream.tsv) for Java-led functional groups. Read both implementations and callers before assigning. Each j- slug owns disjoint queue IDs in one Java source. Finish all still unassigned queue IDs in that file together. Record Rust IDs only as navigation targets. Parallel means an implementation serving the same operation was located. Partial means only part or an indirect implementation is identified. Unresolved keeps missing or ambiguous paths explicit. None is a fidelity verdict, review, scan or finding.
+
+[Links](upstream-links.tsv) split Java IDs into residual and overlap with functions.tsv. [Progress](upstream-progress.tsv) counts each Java queue ID once by source subsystem and scope. Sum forward, parallel, partial, unresolved and unassigned to obtain queue. Overlap is informational and stays in forward. For combined navigation add only parallel, partial and unresolved to function-progress linked counts. Unassigned plus rust_remaining is outside both maps. Keep challenge, slice and Rust-led route counts separate. A Java target reappearing in the Rust-led map moves to overlap automatically.
+
+Refresh before running map_status.py --java-gaps. For candidate files use ownership.tsv queue minus Java IDs in functions.tsv and upstream.tsv. An entire file lacking forward references may be absent from split-remainders.tsv. Source-only rows and anchors remain in ownership. Preserve history and independent validation per the paired workflow before making findings.
+
+Use python3 -B tools/ledger/subjects.py --residual J4c075ffe26 -s . to select only unassigned Java queue symbols. Blank ranges mean none left. Full bundles and Rust symbols stay intact. Five Java source selections plus three Rust targets preserved byte-identical source and spans with 10199 vs 21371 symbol output bytes. Partial, empty and missing file behavior checked.

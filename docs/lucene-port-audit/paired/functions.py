@@ -87,3 +87,45 @@ def crosswalk(rows, cited, queue, scans, expand, join, write):
     print('Slice links',sum(bool(r[3]) for r in result),'full ID sets,',
           sum(not r[3] and bool(r[4]) for r in result),'partial only,',
           sum(not any(r[3:5]) for r in result),'no joint citation. No review credit.')
+
+def upstream(root,read,write,queue,owner,meta,expand,pack,fid):
+    """Java-first residuals, independent of Rust-led navigation and never review credit."""
+    linked={k for r in read(root/'functions.tsv') for k in expand(r['java'])}
+    assigned=set()
+    names=set()
+    paths=set()
+    stats=defaultdict(Counter)
+    side=[]
+    for k in queue:
+        p=owner[k]
+        if p.startswith('java/'):
+            stats[meta[p]]['queue']+=1
+            if k in linked:stats[meta[p]]['forward']+=1
+    for r in read(root/'upstream.tsv'):
+        name=r['area']
+        js,rs=[set(expand(r[key])) for key in ('java','rust')]
+        status=r['relation']
+        assert None not in r and re.fullmatch('j-[a-z0-9-]+',name) and name not in names and r['basis'].strip(),r
+        assert js and js<=queue and not assigned&js and pack(js)==r['java'],r
+        assert pack(rs)==r['rust'] and all(owner[k].startswith('crates/') for k in rs),r
+        assert status in ('parallel','partial','unresolved') and (rs or status=='unresolved'),r
+        p,={owner[k] for k in js}
+        assert p.startswith('java/')
+        assigned.update(js)
+        names.add(name)
+        paths.add(p)
+        stats[meta[p]][status]+=len(js-linked)
+        stats[meta[p]]['overlap']+=len(js&linked)
+        side.append([name,fid(p),pack(js-linked),pack(js&linked),','.join(sorted({fid(owner[k]) for k in rs}))])
+    left=defaultdict(set)
+    for k in queue-linked-assigned:
+        p=owner[k]
+        if p.startswith('java/'):
+            stats[meta[p]]['unassigned']+=1
+            left[p].add(k)
+    assert not paths.intersection(left),sorted(paths.intersection(left))
+    cols='queue forward parallel partial unresolved unassigned overlap'.split()
+    assert all(t['queue']==sum(t[x] for x in cols[1:-1]) for t in stats.values())
+    write('upstream-links.tsv','area file residual overlap targets',side)
+    write('upstream-progress.tsv','subsystem scope '+' '.join(cols),([*key,*[t[c] for c in cols]] for key,t in sorted(stats.items())))
+    print('Java-led groups',len(names),'extra IDs',len(assigned-linked),'overlap',len(assigned&linked),'no credit')

@@ -1,0 +1,54 @@
+area	java	rust	relation	basis
+j-dvc-base	10202		unresolved	DocValuesConsumer:73 protected base construction. Rust merge functions use inputs directly. No shared constructor located.
+j-dvc-output	10203-10207	66551-66552	partial	Java typed add hooks vs write_doc_values:654–801 per-type dispatch. Custom consumers separate.
+j-dvc-merge	10208	66330-66331,66333-66334,66551-66552	partial	132–158 integrity and field dispatch vs grouped outputs in write_merged. Recheck when producer integrity runs IC60.
+j-dvc-numeric	10209-10216,10220	66332	parallel	165–275 ordered numeric subs feed mapped DocIDMerger vs merged_doc_values:119–251 source probes and result staging. W0346-06.
+j-dvc-numeric-nav	10217-10219	66332	partial	258–263 unsupported random movement and summed cost:230. Rust internal loop no returned merge cursor.
+j-dvc-binary	10221-10227,10231	66335	parallel	283–385 mapped subs and binary value delegation vs 327–375 build docs, lengths and byte buffer.
+j-dvc-binary-nav	10228-10230	66335	partial	337,368–373 cost sum and unsupported advance. Materialized column has no matching cursor API.
+j-dvc-multi	10232-10238,10241,10243	66332,66340	parallel	393–524 singleton reuse or mapped value iteration vs 590–654 multi column scratch. Singleton output encoding separate.
+j-dvc-multi-nav	10239-10240,10242	66340	partial	453,502–507 merged cost and unsupported advancement vs internal traversal.
+j-dvc-merged-terms	10244-10247	66336-66337	partial	540–570 forward representative terms vs 404–457 heap and full global dictionary. Recheck lifetime W0346-08.
+j-dvc-unsupported	10248-10255		unresolved	573–608 unsupported attributes, seeks, postings, stats and state. No like-for-like merged iterator surface identified.
+j-dvc-sorted	10256-10259,10261-10265	66337,66339	parallel	618–817 sorted sub traversal and global ord mapping vs 498–580 staged columns.
+j-dvc-sorted-map	10260	66336,66338-66339	parallel	663–709 mark live ords before compact map vs 404–448,463–489 decoded dictionary and fixed masks.
+j-dvc-sorted-nav	10266-10271	66336-66337,66339	partial	Forward-only navigation, cost and lookup through representative source vs retained merged terms.
+j-dvc-set	10272-10273,10275-10276,10279-10281,10284-10285	66341-66345	parallel	825–1071 merge selected leaves and globalize ords vs 663–810 source ord slices and result column.
+j-dvc-set-description	10274		unresolved	Java sub diagnostic string. No direct Rust sub type located.
+j-dvc-set-map	10277-10278,10290-10291	66336,66338,66344-66345	partial	876–927 weighted live terms using LongBitSet and filter vs fixed mask and decoded dictionary. Large cardinality open.
+j-dvc-set-nav	10282-10283,10286-10289	66336-66337,66345	partial	Java merge cursor cost, ordinal lookup and terms vs materialized dictionary and output.
+j-dvc-singleton	10292-10297	52439,52441,66340	partial	1075–1118 count check and iterable singleton adapter vs column encoding and singleton specialization. Iterator mutation contract separate.
+j-norm-open	11636,11650	54269-54273	parallel	42–114,215–244 metadata and data setup vs norms:128–266. File ownership separate.
+j-norm-merge	11637,11651-11652,11663	53854,54275-54277,66346	partial	115–129,246–289,358–375 clone and reuse inputs vs per-source slices. Read-ahead open.
+j-norm-dense	11638-11643	80114-80117,80119-80120,80122,80216	parallel	147–178 direct target and maxDoc cost vs shared segment cursor.
+j-norm-sparse	11644-11649	80113,80116-80122,80216	partial	181–212 delegate DISI vs cache or deferred cursor. Check cost IC78.
+j-norm-merge-input	11653-11662	54275-54277	partial	295–354 offset wrapper suppresses prefetch vs borrowed sparse region.
+j-norm-read	11664-11666,11668-11672,11674-11676	54266-54268,54274-54278,80126-80128	parallel	377–499 constant and fixed widths by doc or rank. Sign extension open.
+j-norm-bulk	11667,11673	54278,80127	partial	Single-byte longValues vs scalar ordinal access. Search bulk consumers open.
+j-norm-integrity	11678	54273	partial	Producer integrity vs header/footer helper. Trace whole checksum caller.
+j-norm-lifecycle	11677,11679		unresolved	Close and diagnostics lack direct parser counterparts.
+j-byte-view	11927-11930,11932-11934	57287-57288,57298-57299,57311,80200-80203,80219	parallel	48–150 cached bytes vs borrowed row, segment wrapper copies.
+j-byte-prefetch	11931	57295-57296,57345-57346,57349	partial	85–99 slice ranges vs read ahead and CPU hints IC68.
+j-byte-dense	11935-11938	57300,57302,82653-82654	partial	Identity vs live borrow or intersection. Copy open.
+j-byte-score	11939-11942,11950-11953	57347,57355,82657,82666,82671	partial	176–198,280–302 doc or DISI vs query bulk adapter.
+j-byte-sparse	11943-11949	57300-57303,82653,82655-82656	partial	208–276 Bits vs rank or materialization. Clone open.
+j-byte-empty	11954-11962	57284,57287,57298,57355,82673	partial	307–352 null scorer vs zero-size guard.
+j-float-view	11963-11967,11969	57286,57288,57305-57307,57309,80196-80199,80218	parallel	46–147 typed slice vs borrowed or decoded floats.
+j-float-prefetch	11968	57338-57339,57343,57353	partial	88–104 ranges vs paged spans and row hints.
+j-float-dense	11970-11974	57300,57302,82653-82654	partial	Identity vs intersection or borrowed words. Copy open.
+j-float-score	11975-11978,11986-11989	57340-57341,57352,82657,82666,82671	partial	178–200,276–298 copied scorer vs query scratch and ordinal batches.
+j-float-sparse	11979-11985	57300-57303,82653,82655-82656	partial	210–273 adapter vs masks. Iterator copy open.
+j-float-empty	11990-11997	57284,57286,57305,57352,82673	partial	303–343 empty operations vs zero-size view and search guard.
+j-dvp-merge	11407-11408,11421	52307,52340,80115-80116	partial	Merge clone and close vs slice-backed cursors. Lifetime open.
+j-dvp-bounds	11422-11425	52351-52352	partial	536–600 transform GCD bounds before mask vs decoded windows. Direct transform open IC80.
+j-dvp-first	11427	52378-52382	partial	617–626 first value at least lower bound vs decoded lists. Check caller stopping.
+j-dvp-number-nav	11436,11441-11442,11447-11448,11450	53853,53860,80117-80122	partial	Run ends and intoBitSet vs aligned windows and whole-set OR IC78.
+j-dvp-number-range	11461,11464-11465	52351-52352,52356	partial	1003,1051 specialized range masks vs fill_window:1940 plus predicate.
+j-dvp-binary-nav	11477-11481,11483-11489,11491-11492	80112,80114-80122,80129-80131,80212	partial	1230–1315 dense and DISI vs shared cursor. Run and bulk open.
+j-dvp-binary-batch	11495,11497	52365,52369,80130-80131	partial	1349,1392 bulk bytes vs row lookup. Check fixed binary outside codec.
+j-dvp-ord-nav	11503-11509,11512-11518,11520-11526	80114-80122,80135-80137,80213	partial	Direct, sparse and delegated ordinal movement vs shared cursor. Run API separate.
+j-dvp-ord-range	11510,11527	52352,52373,80136	partial	1557,1663 ordinal mask pushdown vs scalar ord or numeric windows. Execution route open.
+j-dvp-terms	11528,11532-11533,11537	79529-79536,80138-80141,80154-80156	parallel	1678–1751 dictionary wrappers and enum creation vs common lookup cursor.
+j-dvp-terms-unsupported	11549-11552	79540-79542,79547	partial	TermsDict stats, postings and impacts vs unsupported methods. Impacts surface open.
+j-dvp-multi-nav	11556-11558,11563-11564,11566-11568,11573,11575	80114-80122,80142-80146	partial	Sorted numeric movement vs shared advance and value loading. Run and bitset separate.
+j-dvp-set-nav	11580-11585,11589-11595,11599-11604	52387,80114-80122,80148-80152	partial	2295–2523 set cursor variants vs rank load and ord buffer. Bitset and run API open.

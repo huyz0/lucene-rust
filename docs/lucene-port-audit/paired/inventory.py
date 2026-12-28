@@ -164,6 +164,7 @@ def main():
     import functions
     functions.build(files,ids,owner,links,meta,queue,scans,read(P/"function-scope.tsv"),read(P/"functions.tsv"),write,expand,pack,fid,join)
     functions.crosswalk(read(P/"functions.tsv"),cited,queue,scans,expand,join,write)
+    functions.upstream(P,read,write,queue,owner,meta,expand,pack,fid)
     write('ownership.tsv','file area path queue anchors class_status candidate_files',assignment)
     write('boundaries.tsv','area scope subsystem mapping queue scanned open files overlaps slice_links',ledger)
     write('totals.tsv','scope subsystem areas files queue prior scanned remaining baseline both one_side slice_link reported_gap',([*k,*[v[h] for h in range(11)]] for k,v in sorted(stats.items())))
