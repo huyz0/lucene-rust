@@ -615,8 +615,9 @@ impl ConcurrentMergeScheduler {
             if s.merge_threads.iter().any(|t| t.thread == Some(current)) {
                 return (s, false);
             }
+            // Nobody is told: another stalled producer would wake, tell this
+            // one and so on, with no merge getting any further.
             s.stall_waits = s.stall_waits.saturating_add(1);
-            self.inner.cond.notify_all();
             s = self
                 .inner
                 .cond

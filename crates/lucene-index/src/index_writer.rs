@@ -6210,11 +6210,13 @@ impl<'d> IndexWriter<'d> {
     /// `IndexedDISI` + `DirectMonotonicWriter` pair), not an error -- exactly
     /// as in Lucene, where a `Document` need not carry every field.
     pub fn set_vector_field(&mut self, field_name: Option<&str>) -> Result<()> {
-        self.cfg_mut().vector_fields.clear();
-        match field_name {
-            None => Ok(()),
-            Some(name) => self.add_vector_field(name),
-        }
+        let before = std::mem::take(&mut self.cfg_mut().vector_fields);
+        let Some(name) = field_name else {
+            return Ok(());
+        };
+        // A refused field leaves the ones buffered vectors are for.
+        self.add_vector_field(name)
+            .inspect_err(|_| self.cfg_mut().vector_fields = before)
     }
 
     /// Adds one more field to this writer's vector-field list without
@@ -6600,6 +6602,7 @@ impl<'d> IndexWriter<'d> {
         self.cfg
             .validate_document_vectors(self.pending_docs.len(), &vectors)?;
         self.cfg.check_document(&doc)?;
+        self.reserve_docs(1)?;
         let seq_no = self.delete_queue.next_sequence_number();
         // ARITH: see [`VectorValue::ram_bytes`].
         #[allow(clippy::arithmetic_side_effects)]
@@ -10777,11 +10780,7 @@ impl IndexWriter<'_> {
     /// (no such counter -- see `crates/lucene-index/src/deletes.rs`' module
     /// doc). `readerPool.drop` is the caller's, before its checkpoint.
     fn drop_fully_deleted_segments(&mut self, committed: &[bool], flushed: &[bool]) {
-        if self
-            .merge_policy
-            .as_ref()
-            .is_some_and(|c| c.keep_fully_deleted_segments)
-        {
+        if self.policy_keeps_fully_deleted() {
             return;
         }
         let mut keep = committed.iter();

@@ -90,6 +90,17 @@ pub(crate) type FullFlushMerges = (
 );
 
 impl IndexWriter<'_> {
+    /// `MergePolicy.keepFullyDeletedSegment` of the policy in use.
+    pub(super) fn policy_keeps_fully_deleted(&self) -> bool {
+        match &self.pluggable_merge_policy {
+            Some(policy) => policy.keep_fully_deleted_segment(),
+            None => self
+                .merge_policy
+                .as_ref()
+                .is_some_and(|c| c.keep_fully_deleted_segments),
+        }
+    }
+
     /// `IndexWriterConfig.setMergePolicy(policy)`: from here on the writer's
     /// merges -- after every commit, and in [`IndexWriter::force_merge`] --
     /// are the ones `policy` specifies. `None` returns to the

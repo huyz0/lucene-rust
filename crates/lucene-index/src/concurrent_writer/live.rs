@@ -38,13 +38,13 @@
 //! builds it.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, RwLockReadGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, MutexGuard, RwLockReadGuard};
 
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions};
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 
-use super::{lock, read_slot, write_slot, ConcurrentIndexWriter, Dwpt};
+use super::{lock, read_slot, write_slot, ConcurrentIndexWriter, Core, Dwpt};
 use crate::buffered_updates::{DocValuesUpdate, Term};
 use crate::index_writer::packed_fields::PackedFields;
 pub use crate::index_writer::pending_postings::LiveTerm;
@@ -872,6 +872,15 @@ impl LiveFlushes {
         std::mem::take(&mut self.unpinned)
     }
 
+    /// Lets every buffer go, for good; the files to unpin.
+    pub(super) fn release_all(&mut self) -> Vec<String> {
+        for f in self.retained.values_mut() {
+            self.unpinned.append(&mut f.held_files);
+        }
+        self.retained.clear();
+        self.take_unpinned()
+    }
+
     /// A reader of the segment list at `version` (a commit's, or an NRT
     /// snapshot's) holds every publish so far, and every delete up to log
     /// position `handed`. A list that changed nothing keeps the version of
@@ -1079,6 +1088,8 @@ pub struct LiveView {
     /// segments it matches, as its reader does not know yet. A later view
     /// of the same commit lists the same terms first.
     pub commit_deletes: Vec<Term>,
+    /// Set while the view pins its buffers; its clones share the pins.
+    open: Arc<AtomicBool>,
 }
 
 /// One buffer of a [`LiveView`].
@@ -1278,12 +1289,38 @@ struct Source<'a> {
 }
 
 impl ConcurrentIndexWriter<'_> {
+    /// The buffers live search reads beyond the slots'.
+    pub(super) fn live_flushes(&self) -> MutexGuard<'_, LiveFlushes> {
+        lock(&self.live_flushes)
+    }
+
+    /// Buffers `nodes` for the published segments and for the buffers being
+    /// flushed.
+    pub(super) fn hand_over(
+        core: &mut Core<'_>,
+        live: &mut LiveFlushes,
+        nodes: &[Arc<DeleteNode>],
+    ) {
+        for node in nodes {
+            core.writer.buffer_global_delete(node);
+        }
+        live.handed(nodes);
+        // They reach the buffers being flushed once published; live search
+        // sees them there now.
+        if !nodes.is_empty() && live.buffers_mut().next().is_some() {
+            let cfg = core.writer.shared_config();
+            for f in live.buffers_mut() {
+                f.columns.apply(nodes, f.max_doc, &f.postings, &cfg);
+            }
+        }
+    }
+
     /// Keeps what live search reads ([`Self::open_live_view`]) as documents
-    /// arrive, from now on. Fails once a document is buffered: a buffer
-    /// filled without it cannot be read.
+    /// arrive, from now on. Fails once a document was added: a buffer filled
+    /// without it cannot be read, flushed since or not.
     pub fn enable_live_search(&self) -> Result<()> {
         let slots: Vec<_> = self.slots.iter().map(write_slot).collect();
-        if slots.iter().any(|d| d.has_docs()) {
+        if slots.iter().any(|d| d.has_docs()) || self.unkept_flush.load(Ordering::Acquire) {
             return Err(Error::LiveSearch(
                 "live search must be enabled before the first document".into(),
             ));
@@ -1308,8 +1345,8 @@ impl ConcurrentIndexWriter<'_> {
     }
 
     /// The heap live search holds beyond the RAM buffer's charge: every
-    /// buffer's columns and stored fields, the postings of published
-    /// buffers still kept, and the deletes kept for readers of older
+    /// buffer's columns and stored fields, the postings and chunk columns of
+    /// published buffers still kept, and the deletes kept for readers of older
     /// commits.
     pub fn live_bytes(&self) -> usize {
         let slots = self
@@ -1321,7 +1358,11 @@ impl ConcurrentIndexWriter<'_> {
         let retained = live
             .retained
             .values()
-            .map(|f| f.postings.bytes())
+            .map(|f| {
+                f.postings
+                    .bytes()
+                    .saturating_add(f.columns.chunk_ram_bytes())
+            })
             .fold(slots, usize::saturating_add);
         live.buffers()
             .map(|f| {
@@ -1423,6 +1464,7 @@ impl ConcurrentIndexWriter<'_> {
             buffers: Vec::new(),
             published: live.published,
             commit_deletes: Vec::new(),
+            open: Arc::new(AtomicBool::new(true)),
         };
         for (dwpt, tail) in slots.iter().zip(&slot_tails) {
             if !dwpt.has_docs() {
@@ -1603,6 +1645,14 @@ impl ConcurrentIndexWriter<'_> {
         };
         // A view copies each field's doc values out as kept, and puts in
         // the writer's shape only those its searches read.
+        let bounded = |num_docs: usize| {
+            if start < end && end <= num_docs {
+                return Ok(());
+            }
+            Err(Error::LiveSearch(format!(
+                "documents {start}..{end} of a buffer of {num_docs}"
+            )))
+        };
         let columns_of = |c: &LiveColumns| {
             if decode_chunks() {
                 None
@@ -1618,13 +1668,14 @@ impl ConcurrentIndexWriter<'_> {
         // A buffer gone from its slot is written, without postings, from
         // what it keeps for that until it is published and the views that
         // read it as chunks are closed.
-        let (num_docs, columns, mut copied) = match &slot {
+        let (columns, mut copied) = match &slot {
             Some(slot) => {
                 crate::live_timing::record(
                     crate::live_timing::Phase::ChunkSlotWait,
                     waiting.elapsed(),
                 );
-                (slot.num_docs(), columns_of(&slot.live), None)
+                bounded(slot.num_docs())?;
+                (columns_of(&slot.live), None)
             }
             None => {
                 let live = self.live_flushes();
@@ -1635,6 +1686,7 @@ impl ConcurrentIndexWriter<'_> {
                     .find(|f| f.columns.id == id)
                     .ok_or_else(flushed)?;
                 let source = f.lean.as_ref().ok_or_else(flushed)?;
+                bounded(usize::try_from(f.max_doc).unwrap_or(0))?;
                 let copied = Copied {
                     postings: postings.then(|| Arc::clone(&f.postings)),
                     explicit: f.explicit.snapshot(),
@@ -1644,15 +1696,9 @@ impl ConcurrentIndexWriter<'_> {
                     has_blocks: source.has_blocks,
                     partition: source.partition.clone(),
                 };
-                let num_docs = usize::try_from(f.max_doc).unwrap_or(0);
-                (num_docs, columns_of(&f.columns), Some(copied))
+                (columns_of(&f.columns), Some(copied))
             }
         };
-        if start >= end || end > num_docs {
-            return Err(Error::LiveSearch(format!(
-                "documents {start}..{end} of a buffer of {num_docs}"
-            )));
-        }
         let (mut columns, runs) = columns.map_or((None, None), |(c, runs)| (Some(c), runs));
         let lazy_doc_values = match (runs, columns.as_mut()) {
             (Some(runs), Some(c))
@@ -1830,7 +1876,11 @@ impl ConcurrentIndexWriter<'_> {
     }
 
     /// Lets the buffers `view` read go once no other view reads them.
+    /// Closing it again does nothing.
     pub fn close_live_view(&self, view: &LiveView) {
+        if !view.open.swap(false, Ordering::AcqRel) {
+            return;
+        }
         let mut live = self.live_flushes();
         for b in &view.buffers {
             if let Some(n) = live.pins.get_mut(&b.id) {

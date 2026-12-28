@@ -196,7 +196,8 @@ impl BufferLists {
 
     /// Routes the appended ordinals the lists have not reached, `batch` at
     /// a time. Returns once none is left, after the batch when another run
-    /// took over, or once retired.
+    /// took over, or once retired. A `batch` of zero is one, so that every
+    /// run goes on.
     pub fn assign_pending(&self, batch: usize) {
         loop {
             self.assign_batch(batch);
@@ -219,7 +220,7 @@ impl BufferLists {
         };
         let end = self.column.vectors.len();
         let mut next = self.assigned.load(Ordering::Acquire);
-        let stop = next.saturating_add(batch).min(end);
+        let stop = next.saturating_add(batch.max(1)).min(end);
         while next < stop && !self.retired.load(Ordering::Acquire) {
             // Neither can happen to a pushed vector; a run that cannot go
             // on stops routing rather than be scheduled again.

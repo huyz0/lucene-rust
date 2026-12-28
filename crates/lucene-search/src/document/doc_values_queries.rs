@@ -96,15 +96,14 @@ fn unexpected(info: &FieldInfo, expected: &str) -> Error {
     ))
 }
 
-/// The segment's numeric column for `field`, `None` when the field has no
-/// doc values here.
+/// The segment's numeric column for `field`. A field that exists here without
+/// one is an error, as `DocValues.checkField` makes it.
 pub fn numeric_column<'a>(
     leaf: &OpenSegment<'a>,
     info: &FieldInfo,
 ) -> Result<Option<(&'a [u8], NumericColumn<'a>)>> {
     let r = reader(leaf)?;
     match info.doc_values_type {
-        DocValuesType::None => return Ok(None),
         DocValuesType::Numeric | DocValuesType::SortedNumeric => {}
         _ => return Err(unexpected(info, "[SORTED_NUMERIC, NUMERIC]")),
     }
@@ -691,7 +690,6 @@ pub fn ords_column<'a>(
 ) -> Result<Option<(&'a [u8], OrdsColumn<'a>)>> {
     let r = reader(leaf)?;
     match info.doc_values_type {
-        DocValuesType::None => return Ok(None),
         DocValuesType::Sorted | DocValuesType::SortedSet => {}
         _ => return Err(unexpected(info, "[SORTED, SORTED_SET]")),
     }
