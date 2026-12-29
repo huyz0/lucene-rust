@@ -132,6 +132,8 @@ impl DocumentQuery for PointRangeQuery {
 
 /// `PointInSetQuery` as a document-package query, as [`PointRangeQuery`].
 impl DocumentQuery for PointInSetQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -161,7 +163,9 @@ impl DocumentQuery for PointInSetQuery {
 
 /// `IndexOrDocValuesQuery`: the same hits two ways -- the points query and
 /// the doc-values one. A segment missing either side's structure matches
-/// nothing (Java's `null` scorer supplier); otherwise the points side runs
+/// nothing (Java's `null` scorer supplier); otherwise the points side runs, and
+/// doc values of a type the other query cannot read go unnoticed where Java
+/// refuses them
 /// (see the module doc of [`super`]).
 #[derive(Debug)]
 pub struct IndexOrDocValuesQuery {
@@ -196,6 +200,11 @@ impl IndexOrDocValuesQuery {
 }
 
 impl DocumentQuery for IndexOrDocValuesQuery {
+    fn equals(&self, other: &dyn DocumentQuery) -> bool {
+        same_class::<Self>(other)
+            .is_some_and(|o| *self.index_query == *o.index_query && *self.dv_query == *o.dv_query)
+    }
+
     fn reads_no_terms(&self) -> bool {
         self.index_query.reads_no_terms() && self.dv_query.reads_no_terms()
     }

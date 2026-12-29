@@ -204,6 +204,8 @@ impl IntersectVisitor for NearVisitor {
 }
 
 impl DocumentQuery for LatLonPointDistanceFeatureQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -245,8 +247,8 @@ impl DocumentQuery for LatLonPointDistanceFeatureQuery {
         let mut counter = 0i32;
         // The leaf collector's `minCompetitiveScore`: the last push.
         let mut last_min = 0.0f32;
-        // `Candidates::All`'s next document to read.
-        let mut next_all = 0i32;
+        // `Candidates::All`'s documents.
+        let mut all = values.present_docs(r.max_doc)?;
         // `docID()`: -1 before the first document.
         let mut doc = -1;
         loop {
@@ -317,9 +319,8 @@ impl DocumentQuery for LatLonPointDistanceFeatureQuery {
                     Candidates::All => {
                         // `docValues.nextDoc()`: the next document with a value.
                         let mut found = None;
-                        while next_all < r.max_doc {
-                            let d = next_all;
-                            next_all = next_all.saturating_add(1);
+                        for d in all.by_ref() {
+                            let d = d?;
                             values.values(d, &mut buf)?;
                             if let Some(v) = self.select_value(&buf) {
                                 found = Some((d, v));

@@ -50,6 +50,23 @@ fn edges(g: &OnHeapHnswGraph) -> Vec<Vec<Vec<i32>>> {
         .collect()
 }
 
+/// The `.vex` and `.vem` a flush writes for `graph`, a 24-dimension field.
+fn graph_files<G: HnswGraphView>(
+    graph: &G,
+    similarity: VectorSimilarityFunction,
+) -> (Vec<u8>, Vec<u8>) {
+    let field = crate::hnsw_vectors::HnswVectorsField {
+        field_number: 0,
+        encoding: VectorEncoding::Float32,
+        similarity,
+        dimension: 24,
+        count: graph.size(),
+        graph: Some(graph),
+        m: 16,
+    };
+    crate::hnsw_vectors::write_hnsw_vectors(&[field], b"buffervectors005", "").unwrap()
+}
+
 fn exact(vs: &[Vec<f32>], q: &[f32], k: usize, keep: impl Fn(usize) -> bool) -> Vec<i32> {
     let mut scored: Vec<(i32, f32)> = vs
         .iter()
@@ -102,6 +119,12 @@ fn the_graph_is_the_flush_builders() {
         assert_eq!(edges(&ours), edges(&built), "{similarity:?}");
         assert_eq!(ours.entry_node(), built.entry_node());
         assert_eq!(ours.num_levels(), built.num_levels());
+        // A flush writes the graph where searches read it: the builder's bytes.
+        assert_eq!(
+            graph_files(&g.finished(1500).unwrap(), similarity),
+            graph_files(&built, similarity),
+            "{similarity:?}"
+        );
         g.insert_pending(64).unwrap();
         assert_eq!(g.inserted(), 1500);
         assert!(!g.schedule());
@@ -367,6 +390,7 @@ fn a_flush_graph_refuses_bad_vectors_and_retires() {
         .unwrap();
     assert!(format!("{g:?}").contains("FlushGraph"));
     g.retire();
+    assert!(g.graph(1).is_err());
     assert!(g
         .add(1, BufferVector::Float32(Arc::new(vec![0.0, 1.0, 0.0, 0.0])))
         .is_err());
@@ -380,6 +404,34 @@ fn a_flush_graph_refuses_bad_vectors_and_retires() {
         DEFAULT_RAND_SEED
     )
     .is_err());
+}
+
+/// A field too small for a graph gets none while it is indexed, and is
+/// charged for none; the first vector that makes it large enough brings the
+/// ones before it in.
+#[test]
+fn a_flush_graph_starts_when_the_field_is_large_enough() {
+    let g = FlushGraph::new(
+        VectorEncoding::Float32,
+        VectorSimilarityFunction::Euclidean,
+        8,
+        16,
+        100,
+        DEFAULT_RAND_SEED,
+    )
+    .unwrap();
+    let worth = |n| crate::hnsw::should_create_graph(crate::hnsw::HNSW_GRAPH_THRESHOLD, n);
+    let first = (1..).find(|&n| worth(n)).unwrap();
+    assert!(first > 500);
+    let vs = vectors(first as usize + 1, 8);
+    for (i, v) in vs.iter().enumerate() {
+        let n = i as i32 + 1;
+        g.add(i as i32, BufferVector::Float32(Arc::new(v.clone())))
+            .unwrap();
+        assert_eq!(g.state().inserted, if n < first { 0 } else { n });
+        assert_eq!(g.ram_bytes() > n as usize * 33 * 8, n >= first);
+    }
+    assert_eq!(g.graph(first + 1).unwrap().size(), first + 1);
 }
 
 /// A failed graph is never handed to a flush and schedules no more

@@ -61,6 +61,14 @@ pub enum BlockJoinSelector {
 }
 
 impl BlockJoinSelector {
+    /// Where the choice stands among a child's `n` ascending values.
+    fn index(self, n: i64) -> i64 {
+        match self {
+            BlockJoinSelector::Min => 0,
+            BlockJoinSelector::Max => n - 1,
+        }
+    }
+
     fn pick(self, a: i64, b: i64) -> i64 {
         match self {
             BlockJoinSelector::Min => a.min(b),
@@ -277,9 +285,9 @@ impl FieldComparator for Comparator {
                 filtered_missing: fixed,
             },
             column,
-            buf: Vec::new(),
             last: None,
             term: None,
+            bottom: None,
             parent_missing,
             missing_last: s.parent_missing == Some(JoinMissing::StringLast),
         }))
@@ -450,12 +458,14 @@ enum Column<'a> {
 struct Leaf<'a> {
     blocks: Blocks,
     column: Column<'a>,
-    buf: Vec<i64>,
     /// The last document folded and its value: a competitive document is
     /// read twice (`compareBottom`, then `copy`).
     last: Option<(i32, Option<i64>)>,
     /// The last term looked up, by ordinal.
     term: Option<(i64, Vec<u8>)>,
+    /// The bottom term last compared with and where this segment's
+    /// dictionary has it (`lookupTerm`): `bottomOrd` and `bottomSameReader`.
+    bottom: Option<(Vec<u8>, i64)>,
     parent_missing: i64,
     missing_last: bool,
 }
@@ -477,16 +487,14 @@ impl Leaf<'_> {
             }
         }
         let selector = self.blocks.selector;
-        let buf = &mut self.buf;
         let v = match &mut self.column {
-            Column::Longs(column, missing) => self.blocks.fold(
-                doc,
-                |child| child_long(column, child, selector, buf),
-                *missing,
-            )?,
+            Column::Longs(column, missing) => {
+                self.blocks
+                    .fold(doc, |child| child_long(column, child, selector), *missing)?
+            }
             Column::Ords(column, missing) => {
                 self.blocks
-                    .fold(doc, |child| column.ord(child, selector, buf), *missing)?
+                    .fold(doc, |child| column.ord(child, selector), *missing)?
             }
         };
         self.last = Some((doc, v));
@@ -518,6 +526,27 @@ impl Leaf<'_> {
             self.term = Some((ord, t));
         }
         Ok(self.term.as_ref().map_or(&[][..], |(_, t)| t.as_slice()))
+    }
+
+    /// `lookupTerm(bottom)`, read once per bottom; `None` when the terms are
+    /// shown in another order than their ordinals'.
+    fn bottom_at(&mut self, bottom: &[u8]) -> Result<Option<i64>> {
+        if let Some((term, at)) = &self.bottom {
+            if term == bottom {
+                return Ok(Some(*at));
+            }
+        }
+        let Column::Ords(column, _) = &mut self.column else {
+            return Ok(None);
+        };
+        let at = column.lookup_term(bottom)?;
+        if let Some(at) = at {
+            let term = self.bottom.get_or_insert_default();
+            term.0.clear();
+            term.0.extend_from_slice(bottom);
+            term.1 = at;
+        }
+        Ok(at)
     }
 
     /// `getOrdForDoc` with `missingOrd` substituted, as `compareBottom` reads it.
@@ -578,7 +607,13 @@ impl LeafFieldComparator for Leaf<'_> {
         let Some(b) = bottom.as_deref() else {
             return Ok(Some(Ordering::Equal));
         };
-        Ok(Some(b.cmp(self.term(ord)?)))
+        match self.bottom_at(b)? {
+            Some(at) if at >= 0 => Ok(Some(at.cmp(&ord))),
+            // Absent: `-at - 1` is the first term past it.
+            Some(at) if ord >= -at - 1 => Ok(Some(Ordering::Less)),
+            Some(_) => Ok(Some(Ordering::Greater)),
+            None => Ok(Some(b.cmp(self.term(ord)?))),
+        }
     }
 }
 
@@ -618,19 +653,11 @@ fn child_long(
     column: &mut NumericColumn<'_>,
     doc: i32,
     selector: BlockJoinSelector,
-    buf: &mut Vec<i64>,
 ) -> Result<Option<i64>> {
     Ok(match column {
         NumericColumn::Absent => None,
         NumericColumn::Single(r) => r.value(doc)?,
-        NumericColumn::Multi(r) => {
-            buf.clear();
-            r.values(doc, buf)?;
-            match selector {
-                BlockJoinSelector::Min => buf.first().copied(),
-                BlockJoinSelector::Max => buf.last().copied(),
-            }
-        }
+        NumericColumn::Multi(r) => r.picked_value(doc, |n| selector.index(n))?,
     })
 }
 
@@ -677,22 +704,11 @@ impl<'a> OrdColumn<'a> {
     }
 
     /// The child's ordinal picked by `selector`, `None` without one.
-    fn ord(
-        &mut self,
-        doc: i32,
-        selector: BlockJoinSelector,
-        buf: &mut Vec<i64>,
-    ) -> Result<Option<i64>> {
+    fn ord(&mut self, doc: i32, selector: BlockJoinSelector) -> Result<Option<i64>> {
         Ok(match self {
             OrdColumn::Absent => None,
             OrdColumn::Single(r, _) => r.value(doc)?,
-            OrdColumn::Multi(r, _) => {
-                r.values(doc, buf)?;
-                match selector {
-                    BlockJoinSelector::Min => buf.first().copied(),
-                    BlockJoinSelector::Max => buf.last().copied(),
-                }
-            }
+            OrdColumn::Multi(r, _) => r.picked_value(doc, |n| selector.index(n))?,
         })
     }
 
@@ -701,6 +717,17 @@ impl<'a> OrdColumn<'a> {
         match self {
             OrdColumn::Absent => 0,
             OrdColumn::Single(_, d) | OrdColumn::Multi(_, d) => d.size(),
+        }
+    }
+
+    /// `lookupTerm(term)`, `None` for a dictionary shown through a mask.
+    fn lookup_term(&mut self, term: &[u8]) -> Result<Option<i64>> {
+        let store = |e| Error::from(lucene_codecs::blocktree::Error::Store(e));
+        match self {
+            OrdColumn::Single(_, d) | OrdColumn::Multi(_, d) if !d.is_masked() => {
+                d.lookup_term(term).map(Some).map_err(store)
+            }
+            _ => Ok(None),
         }
     }
 
@@ -845,9 +872,9 @@ mod tests {
         Leaf {
             blocks: blocks(BlockJoinSelector::Min),
             column,
-            buf: Vec::new(),
             last: None,
             term: None,
+            bottom: None,
             parent_missing: 42,
             missing_last: false,
         }
@@ -903,11 +930,6 @@ mod tests {
         let mut absent = OrdColumn::Absent;
         assert_eq!(absent.size(), 0);
         assert_eq!(absent.lookup(0).unwrap(), b"");
-        assert_eq!(
-            absent
-                .ord(0, BlockJoinSelector::Min, &mut Vec::new())
-                .unwrap(),
-            None
-        );
+        assert_eq!(absent.ord(0, BlockJoinSelector::Min).unwrap(), None);
     }
 }

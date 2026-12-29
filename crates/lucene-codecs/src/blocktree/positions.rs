@@ -32,9 +32,7 @@ impl FieldTerms {
     /// [`postings::PositionsCursor::next_position`] asks for them, stepping
     /// over everyone else's. `Ok(None)` when the term is absent.
     ///
-    /// Needs a field indexed with positions; a pulsed singleton term
-    /// (`docFreq == 1`, no `.doc` bytes) is refused the same way
-    /// [`Self::lazy_postings`] refuses it.
+    /// Needs a field indexed with positions.
     pub fn lazy_positions<'d>(
         &self,
         term: &[u8],
@@ -65,13 +63,24 @@ impl FieldTerms {
                 "lazy_positions needs a field indexed with positions",
             )));
         }
-        let docs = doc_in.lazy_cursor_with_flags(
-            meta,
-            stats.doc_freq,
-            self.index_options,
-            self.has_payloads,
-            postings::PostingsFlags::Freqs,
-        )?;
+        let flags = postings::PostingsFlags::Freqs;
+        let docs = if stats.doc_freq == 1 {
+            doc_in.singleton_cursor(
+                meta,
+                stats.total_term_freq,
+                self.index_options,
+                self.has_payloads,
+                flags,
+            )?
+        } else {
+            doc_in.lazy_cursor_with_flags(
+                meta,
+                stats.doc_freq,
+                self.index_options,
+                self.has_payloads,
+                flags,
+            )?
+        };
         Ok(postings::PositionsCursor::new(
             docs,
             pos_in,

@@ -158,7 +158,8 @@ pub fn search_sorted_escalating(
 }
 
 /// `TopDocs.merge(sort, topN, shardHits)` for slices of one index: the hits
-/// ordered by the sort's keys, ties by document; totals summed.
+/// ordered by the sort's keys, ties by document; totals summed; the largest of
+/// the parts' max scores (`MaxScoreCollector`'s reduce), NaN when none tracked one.
 pub(super) fn merge_top_docs(
     sort: &[SortField],
     top_n: usize,
@@ -169,7 +170,9 @@ pub(super) fn merge_top_docs(
         relation: TotalHitsRelation::EqualTo,
     };
     let mut hits = Vec::new();
+    let mut max_score = f32::NAN;
     for p in parts {
+        max_score = max_score.max(p.max_score);
         total.value = total.value.saturating_add(p.total.value);
         if p.total.relation == TotalHitsRelation::GreaterThanOrEqualTo {
             total.relation = TotalHitsRelation::GreaterThanOrEqualTo;
@@ -182,6 +185,6 @@ pub(super) fn merge_top_docs(
     TopFieldDocs {
         hits,
         total,
-        max_score: f32::NAN,
+        max_score,
     }
 }

@@ -275,21 +275,21 @@ fn feature_values_are_forward_only() {
     let mut v = feature_field::new_double_values("f", "x")
         .get_values(&leaves[0])
         .unwrap();
-    assert!(v.advance_exact(0));
+    assert!(v.advance_exact(0).unwrap());
     assert_eq!(v.double_value(), 2.0);
-    assert!(!v.advance_exact(1));
-    assert!(v.advance_exact(2));
-    assert!(!v.advance_exact(1), "backwards");
-    assert!(!v.advance_exact(3));
-    assert_eq!(v.value_for_doc(5), 0.0);
-    let none = feature_field::new_double_values("zz", "x")
+    assert!(!v.advance_exact(1).unwrap());
+    assert!(v.advance_exact(2).unwrap());
+    assert!(!v.advance_exact(1).unwrap(), "backwards");
+    assert!(!v.advance_exact(3).unwrap());
+    assert_eq!(v.value_for_doc(5).unwrap(), 0.0);
+    let mut none = feature_field::new_double_values("zz", "x")
         .get_values(&leaves[0])
         .unwrap();
-    assert_eq!(none.clone().value_for_doc(0), 0.0);
-    let missing = feature_field::new_double_values("f", "zz")
+    assert_eq!(none.value_for_doc(0).unwrap(), 0.0);
+    let mut missing = feature_field::new_double_values("f", "zz")
         .get_values(&leaves[0])
         .unwrap();
-    assert_eq!(missing.clone().value_for_doc(0), 0.0);
+    assert_eq!(missing.value_for_doc(0).unwrap(), 0.0);
     // The sort over a query's hits: highest value first.
     let top = feature_field::new_feature_sort("f", "x")
         .search(&leaves, &MatchAllDocs, 2)
@@ -308,6 +308,46 @@ fn feature_values_are_forward_only() {
             ((2.0f32.to_bits() >> 15) as f32 + (8.0f32.to_bits() >> 15) as f32) / 2.0
         )
     );
+}
+
+/// The best hits by feature value over several segments, the second's single
+/// posting also read without a `.doc` file: every length of the list is a
+/// prefix of the whole order, ties by document.
+#[test]
+fn a_feature_sort_keeps_the_best_hits() {
+    let tmp = TempDir::new("doc-feature-sort");
+    let feature = |v: f32| vec![b(d::FeatureField::new("f", "x", v).unwrap())];
+    let plain = || vec![b(d::NumericDocValuesField::new("n", 1))];
+    let r = index(
+        &tmp,
+        vec![
+            [4.0, 2.0, 16.0, 4.0, 8.0, 2.0, 32.0].map(feature).into(),
+            vec![plain(), feature(8.0), plain()],
+        ],
+    );
+    let opened = r.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let mut without_doc = opened.as_open_segments();
+    without_doc[1].doc_in = None;
+    let want = [
+        (6, 32.0),
+        (2, 16.0),
+        (4, 8.0),
+        (8, 8.0),
+        (0, 4.0),
+        (3, 4.0),
+        (1, 2.0),
+        (5, 2.0),
+        (7, 0.0),
+        (9, 0.0),
+    ];
+    let sort = feature_field::new_feature_sort("f", "x");
+    for n in 0..=12 {
+        for leaves in [&leaves, &without_doc] {
+            let got = sort.search(leaves, &MatchAllDocs, n).unwrap();
+            assert_eq!(got, want[..n.min(want.len())], "{n}");
+        }
+    }
 }
 
 fn compute_pivot_for_test(leaves: &[OpenSegment<'_>]) -> f32 {
@@ -385,6 +425,60 @@ fn the_long_hash_set_is_lucenes() {
     let s = DocValuesLongHashSet::new(&many);
     assert!(many.iter().all(|&x| s.contains(x)));
     assert!(!s.contains(1));
+}
+
+/// Built twice from the same arguments, a query equals its twin and not one
+/// over another field or other values.
+#[test]
+fn queries_of_the_same_field_and_values_are_equal() {
+    type Make = fn(&str, i32) -> Box<dyn DocumentQuery>;
+    let makes: [Make; 5] = [
+        |f, v| Box::new(int_point::new_set_query(f, &[1, v]).unwrap()),
+        |f, v| Box::new(int_field::new_set_query(f, &[1, v]).unwrap()),
+        |f, v| Box::new(int_field::new_range_query(f, 1, v).unwrap()),
+        |f, v| Box::new(int_range::new_intersects_query(f, &[1], &[v]).unwrap()),
+        |f, v| Box::new(SortedNumericDocValuesRangeQuery::new(f, 1, i64::from(v))),
+    ];
+    for make in makes {
+        let q = make("f", 2);
+        assert!(q.equals(&*make("f", 2)), "{q:?}");
+        assert!(!q.equals(&*make("f", 3)), "{q:?}");
+        assert!(!q.equals(&*make("g", 2)), "{q:?}");
+    }
+    assert!(!makes[0]("f", 2).equals(&*makes[1]("f", 2)));
+    assert!(MatchAllDocs.equals(&MatchAllDocs));
+    assert!(!MatchAllDocs.equals(&MatchNoDocs));
+}
+
+/// A collector that takes runs of documents is given them: the whole range
+/// without deletions, the live runs with some.
+#[test]
+fn the_range_bulk_scorer_collects_by_run() {
+    struct Runs(Vec<(i32, i32)>);
+    impl ScoringCollector for Runs {
+        fn collect(&mut self, _doc: i32, _score: f32) {
+            unreachable!("a run is collected as one");
+        }
+        fn collect_range(&mut self, min: i32, max: i32, _score: f32) {
+            self.0.push((min, max));
+        }
+    }
+    let runs = |live: Option<&lucene_util::fixed_bit_set::FixedBitSet>, min, max| {
+        let mut c = Runs(Vec::new());
+        let s = RangeBulkScorer::new(2, 9, 1.0).unwrap();
+        s.score(&mut c, live, min, max);
+        c.0
+    };
+    assert_eq!(runs(None, 0, 100), [(2, 9)]);
+    assert_eq!(runs(None, 4, 6), [(4, 6)]);
+    assert_eq!(runs(None, 4, 4), []);
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(10);
+    for doc in [1, 3, 4, 7, 8, 9] {
+        // FBS: every document is under the set's ten.
+        live.set(doc);
+    }
+    assert_eq!(runs(Some(&live), 0, 100), [(3, 5), (7, 9)]);
+    assert_eq!(runs(Some(&live), 5, 7), []);
 }
 
 #[test]

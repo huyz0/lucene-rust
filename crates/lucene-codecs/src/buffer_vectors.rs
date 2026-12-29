@@ -24,10 +24,10 @@ use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::field_infos::{VectorEncoding, VectorSimilarityFunction};
 use crate::hnsw::{
-    HnswGraphBuilder, HnswGraphSearcher, KnnCollector, NeighborArray, OnHeapHnswGraph,
-    UpdateableVectorScorer, VectorScorer,
+    HnswGraphBuilder, HnswGraphSearcher, HnswGraphView, KnnCollector, NeighborArray,
+    OnHeapHnswGraph, UpdateableVectorScorer, VectorScorer,
 };
-use crate::hnsw_concurrent::{ConcurrentHnswGraph, GraphInserter};
+use crate::hnsw_concurrent::{ConcurrentHnswGraph, GraphInserter, PublishedGraph};
 use crate::vectors::{cosine_with_norm, normalize_to_unit_interval, query_norm, Error, Result};
 
 /// Slots per chunk of an [`AppendOnly`].
@@ -501,18 +501,20 @@ impl BufferGraph {
     }
 
     /// The graph over all `n` vectors appended, inserting what is still
-    /// pending first: what `HnswGraphBuilder` builds over them.
+    /// pending first: what `HnswGraphBuilder` builds over them, read where it
+    /// is. A flush writes it list by list while searches go on reading it,
+    /// with no copy: the buffer takes no vector once its flush starts, so no
+    /// insertion changes a list after this returns.
     ///
     /// # Errors
     /// Not `n` vectors appended, or an insertion failing (now or before).
-    pub fn graph(&self, n: i32) -> Result<OnHeapHnswGraph> {
+    pub fn finished(&self, n: i32) -> Result<PublishedGraph<'_>> {
         if n != self.len() {
             return Err(Error::InvalidGraphParameter(format!(
                 "a graph of {n} vectors from a buffer of {}",
                 self.len()
             )));
         }
-        // Held across the copy: no insertion changes a list mid-copy.
         let mut inserter = self.inserter()?;
         let mut next = inserter.graph().published().len();
         while next < n {
@@ -527,6 +529,15 @@ impl BufferGraph {
                 "{next} vectors inserted, {n} wanted"
             )));
         }
+        Ok(self.graph.published())
+    }
+
+    /// [`Self::finished`] copied into an on-heap graph.
+    ///
+    /// # Errors
+    /// What [`Self::finished`] reports.
+    pub fn graph(&self, n: i32) -> Result<OnHeapHnswGraph> {
+        self.finished(n)?;
         self.graph.to_graph(n)
     }
 
@@ -573,9 +584,6 @@ impl BufferGraph {
         let published = self.graph.published_upto(count);
         let in_graph = published.len();
         let mut scorer = ColumnScorer::new(Arc::clone(&self.column), query.clone(), in_graph)?;
-        let accepts = |ord: i32| {
-            accept.is_none_or(|a| usize::try_from(ord).is_ok_and(|o| o < a.len() && a.get(o)))
-        };
         let mut best = KnnCollector::new(k, u64::MAX);
         let graph_ords = usize::try_from(in_graph).unwrap_or(0);
         let accepted_in_graph = accept.map_or(graph_ords, |a| count_set(a, graph_ords));
@@ -606,13 +614,10 @@ impl BufferGraph {
         }
         // The ordinals the graph does not cover (all of them for an exact
         // search), scored one by one.
-        let mut ord = exact_from;
+        let mut ord = next_accepted(accept, exact_from);
         while ord < count {
-            if accepts(ord) {
-                let score = scorer.score(ord)?;
-                best.collect(ord, score);
-            }
-            ord = ord.saturating_add(1);
+            best.collect(ord, scorer.score(ord)?);
+            ord = next_accepted(accept, ord.saturating_add(1));
         }
         let mut hits: Vec<BufferHit> = best
             .top_docs()
@@ -625,20 +630,24 @@ impl BufferGraph {
 }
 
 /// The set bits of `bits` below `n`.
+/// The first ordinal at or after `from` that `accept` has (every one without
+/// it), `i32::MAX` past the last.
+pub(crate) fn next_accepted(accept: Option<&FixedBitSet>, from: i32) -> i32 {
+    match accept {
+        None => from,
+        Some(a) => usize::try_from(from)
+            .ok()
+            .and_then(|f| a.next_set_bit(f))
+            .and_then(|o| i32::try_from(o).ok())
+            .unwrap_or(i32::MAX),
+    }
+}
+
 pub(crate) fn count_set(bits: &FixedBitSet, n: usize) -> usize {
     if n >= bits.len() {
         return bits.cardinality();
     }
-    let mut count = 0usize;
-    let mut at = 0usize;
-    while let Some(i) = bits.next_set_bit(at) {
-        if i >= n {
-            break;
-        }
-        count = count.saturating_add(1);
-        at = i.saturating_add(1);
-    }
-    count
+    bits.cardinality_range(0, n)
 }
 
 /// The flat format's scorers over vectors one owner appends to: what
@@ -731,6 +740,57 @@ impl UpdateableVectorScorer for ListScorer {
     }
 }
 
+/// A field's graph as a flush writes it: built for the flush or taken from a
+/// [`FlushGraph`], or a [`BufferGraph`] that searches read, written in place.
+#[derive(Debug)]
+pub enum FinishedGraph<'g> {
+    Built(OnHeapHnswGraph),
+    Live(PublishedGraph<'g>),
+}
+
+impl FinishedGraph<'_> {
+    fn view(&self) -> &dyn HnswGraphView {
+        match self {
+            FinishedGraph::Built(g) => g,
+            FinishedGraph::Live(g) => g,
+        }
+    }
+}
+
+impl HnswGraphView for FinishedGraph<'_> {
+    fn size(&self) -> i32 {
+        self.view().size()
+    }
+
+    fn num_levels(&self) -> i32 {
+        self.view().num_levels()
+    }
+
+    fn entry_node(&self) -> i32 {
+        self.view().entry_node()
+    }
+
+    fn max_conn(&self) -> i32 {
+        self.view().max_conn()
+    }
+
+    fn max_node_id(&self) -> i32 {
+        self.view().max_node_id()
+    }
+
+    fn neighbors_into(&self, level: i32, node: i32, out: &mut Vec<i32>) -> Result<()> {
+        self.view().neighbors_into(level, node, out)
+    }
+
+    fn prefetch_neighbors(&self, level: i32, node: i32) {
+        self.view().prefetch_neighbors(level, node);
+    }
+
+    fn sorted_nodes_on_level(&self, level: i32) -> Result<Vec<i32>> {
+        self.view().sorted_nodes_on_level(level)
+    }
+}
+
 /// One vector field's graph over an indexing buffer that keeps it only for
 /// its flush (no realtime search reads it): `HnswGraphBuilder` itself, fed
 /// one vector at a time by the buffer's indexing thread, as Lucene's
@@ -753,6 +813,26 @@ struct FlushState {
     builder: Option<HnswGraphBuilder<ListScorer>>,
     /// Ordinal to the buffer's document.
     docs: Vec<i32>,
+    /// How many of them are in the graph.
+    inserted: i32,
+}
+
+impl FlushState {
+    /// Puts the vectors below ordinal `n` that are not in the graph yet into
+    /// it, in ordinal order.
+    fn insert_up_to(&mut self, n: i32) -> Result<()> {
+        let Some(b) = self.builder.as_mut() else {
+            return Err(Error::InvalidGraphParameter("no graph to add to".into()));
+        };
+        for ord in self.inserted..n {
+            if let Err(e) = b.add_graph_node(ord) {
+                self.builder = None;
+                return Err(e);
+            }
+        }
+        self.inserted = self.inserted.max(n);
+        Ok(())
+    }
 }
 
 impl std::fmt::Debug for FlushGraph {
@@ -793,6 +873,7 @@ impl FlushGraph {
             state: Mutex::new(FlushState {
                 builder: Some(builder),
                 docs: Vec::new(),
+                inserted: 0,
             }),
             encoding,
             similarity,
@@ -843,16 +924,19 @@ impl FlushGraph {
     #[allow(clippy::arithmetic_side_effects)]
     pub fn ram_bytes(&self) -> usize {
         let m = usize::try_from(self.m).unwrap_or(0);
-        let per_vector = std::mem::size_of::<BufferVector>()
-            + std::mem::size_of::<i32>()
-            + std::mem::size_of::<Vec<NeighborArray>>()
+        let per_vector = std::mem::size_of::<BufferVector>() + std::mem::size_of::<i32>();
+        let per_node = std::mem::size_of::<Vec<NeighborArray>>()
             + std::mem::size_of::<NeighborArray>()
             + (2 * m + 1) * 8;
-        self.state().docs.len() * per_vector
+        let state = self.state();
+        state.docs.len() * per_vector + usize::try_from(state.inserted).unwrap_or(0) * per_node
     }
 
-    /// Adds document `doc`'s vector, the next ordinal, to the graph (one
-    /// thread adds, in document order).
+    /// Adds document `doc`'s vector, the next ordinal (one thread adds, in
+    /// document order). The graph starts with the vector that makes the
+    /// field large enough for one ([`crate::hnsw::should_create_graph`]), as
+    /// `Lucene99HnswVectorsWriter.FieldWriter.addValue` starts it: a flush
+    /// before that writes none.
     ///
     /// # Errors
     /// A vector of another encoding or dimension than the field's, what
@@ -869,15 +953,16 @@ impl FlushGraph {
             )));
         }
         let mut state = self.state();
-        let ord = i32::try_from(state.docs.len())
+        let count = i32::try_from(state.docs.len().saturating_add(1))
             .map_err(|_| Error::InvalidGraphParameter("too many vectors".into()))?;
         let Some(b) = state.builder.as_mut() else {
             return Err(Error::InvalidGraphParameter("no graph to add to".into()));
         };
         b.scorer_mut().vectors.push(vector);
-        if let Err(e) = b.add_graph_node(ord) {
-            state.builder = None;
-            return Err(e);
+        if state.inserted > 0
+            || crate::hnsw::should_create_graph(crate::hnsw::HNSW_GRAPH_THRESHOLD, count)
+        {
+            state.insert_up_to(count)?;
         }
         state.docs.push(doc);
         Ok(())
@@ -897,6 +982,7 @@ impl FlushGraph {
                 state.docs.len()
             )));
         }
+        state.insert_up_to(n)?;
         let builder = state
             .builder
             .take()

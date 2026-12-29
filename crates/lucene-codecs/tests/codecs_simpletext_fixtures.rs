@@ -519,7 +519,7 @@ fn rebuild(which: &str) -> (Segment, Vec<u8>) {
         .iter()
         .map(|(name, values)| FieldNorms {
             field_number: seg.infos.field_by_name(name).unwrap().number,
-            values,
+            values: values.into(),
         })
         .collect();
     let state = SegmentWriteState {

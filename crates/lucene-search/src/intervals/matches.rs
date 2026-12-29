@@ -859,23 +859,26 @@ fn gather(
     use IntervalsSource as S;
     match source {
         S::Term(term) | S::PayloadFilteredTerm { term, .. } => {
+            let ft = seg.fields.field(field);
+            if let Some(ft) = ft {
+                if !ft.index_options().subsumes_positions() {
+                    return Err(Error::IllegalArgument(format!(
+                        "Cannot create an IntervalIterator over field {field} because it has no indexed positions"
+                    )));
+                }
+                if matches!(source, S::PayloadFilteredTerm { .. }) && !ft.has_payloads() {
+                    return Err(Error::IllegalArgument(format!(
+                        "Cannot create a payload-filtered iterator over field {field} because it has no indexed payloads"
+                    )));
+                }
+            }
             let key = (field.to_string(), term.clone());
             if out.terms.contains_key(&key) {
                 return Ok(());
             }
-            let occ = match seg.fields.field(field) {
+            let occ = match ft {
                 None => None,
                 Some(ft) => {
-                    if !ft.index_options().subsumes_positions() {
-                        return Err(Error::IllegalArgument(format!(
-                            "Cannot create an IntervalIterator over field {field} because it has no indexed positions"
-                        )));
-                    }
-                    if matches!(source, S::PayloadFilteredTerm { .. }) && !ft.has_payloads() {
-                        return Err(Error::IllegalArgument(format!(
-                            "Cannot create a payload-filtered iterator over field {field} because it has no indexed payloads"
-                        )));
-                    }
                     let Some(pos_in) = seg.pos_in else {
                         return Err(Error::MissingPosInput);
                     };
@@ -1102,9 +1105,7 @@ fn source_matches(
             conjunction_matches(it, subs, cx)?
         }
         S::Containing { big, small } => {
-            let Some(subs) =
-                all_matches(&[big.as_ref().clone(), small.as_ref().clone()], field, cx)?
-            else {
+            let Some(subs) = all_matches([big.as_ref(), small.as_ref()], field, cx)? else {
                 return Ok(None);
             };
             let it = iterators::filtering(
@@ -1115,9 +1116,7 @@ fn source_matches(
             conjunction_matches(it, subs, cx)?
         }
         S::ContainedBy { small, big } => {
-            let Some(subs) =
-                all_matches(&[small.as_ref().clone(), big.as_ref().clone()], field, cx)?
-            else {
+            let Some(subs) = all_matches([small.as_ref(), big.as_ref()], field, cx)? else {
                 return Ok(None);
             };
             let it = iterators::filtering(
@@ -1129,12 +1128,7 @@ fn source_matches(
             conjunction_matches(it, vec![Rc::clone(&subs[0])], cx)?
         }
         S::Overlapping { source, reference } => {
-            let Some(subs) = all_matches(
-                &[source.as_ref().clone(), reference.as_ref().clone()],
-                field,
-                cx,
-            )?
-            else {
+            let Some(subs) = all_matches([source.as_ref(), reference.as_ref()], field, cx)? else {
                 return Ok(None);
             };
             let it = iterators::filtering(
@@ -1250,12 +1244,12 @@ impl IntervalMatchesIterator for NoOffsets {
 
 /// `ConjunctionIntervalsSource.matches`' sub-iterators: all of them, or
 /// `None`.
-fn all_matches(
-    sources: &[IntervalsSource],
+fn all_matches<'s>(
+    sources: impl IntoIterator<Item = &'s IntervalsSource>,
     field: &str,
     cx: &MatchContext<'_>,
 ) -> Result<Option<Vec<Shared>>> {
-    let mut subs = Vec::with_capacity(sources.len());
+    let mut subs = Vec::new();
     for s in sources {
         match source_matches(s, field, cx)? {
             Some(mi) => subs.push(mi),

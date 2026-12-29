@@ -434,6 +434,12 @@ impl FixedBitSet {
         &self.words
     }
 
+    /// The backing words, for a caller that marks a window of documents at
+    /// a time. Bits at or past `len()` must stay clear.
+    pub fn words_mut(&mut self) -> &mut [u64] {
+        &mut self.words
+    }
+
     /// The backing words, for a caller that fills them in bulk and hands
     /// them back through [`Self::from_words`] (the inverse; the length is
     /// `bits2words(len())`).

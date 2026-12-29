@@ -63,8 +63,11 @@
 mod search;
 pub use search::SegmentPredicate;
 
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+use lucene_util::fx_hash::FxHashMap;
 
 /// A sequence number: real Lucene's `IndexWriter` return value from every
 /// mutating method. Starts at 1 (`DocumentsWriterDeleteQueue`'s constructor
@@ -279,6 +282,36 @@ pub struct FieldUpdatesBuffer {
     pub updates: Vec<BufferedUpdate>,
 }
 
+impl FieldUpdatesBuffer {
+    /// Drops every update a later one of the same term writes over: one that
+    /// reaches at least as far into the buffer, so every document the first
+    /// writes is written again. `FieldUpdatesBuffer.finish` sorts by term and
+    /// skips repeats for the same reason, though only when all the updates
+    /// assign one value.
+    fn drop_superseded(&mut self) {
+        if self.updates.len() < 2 {
+            return;
+        }
+        // Term -> the furthest reach of the updates after this one.
+        let mut later: FxHashMap<&Term, i32> =
+            FxHashMap::with_capacity_and_hasher(self.updates.len(), Default::default());
+        let mut keep = vec![true; self.updates.len()];
+        for (update, keep) in self.updates.iter().zip(&mut keep).rev() {
+            match later.entry(&update.term) {
+                Entry::Occupied(mut upto) if *upto.get() < update.doc_id_upto => {
+                    upto.insert(update.doc_id_upto);
+                }
+                Entry::Occupied(_) => *keep = false,
+                Entry::Vacant(first) => {
+                    first.insert(update.doc_id_upto);
+                }
+            }
+        }
+        let mut keep = keep.into_iter();
+        self.updates.retain(|_| keep.next().unwrap_or(true));
+    }
+}
+
 /// `BufferedUpdates`: the deletes and doc-values updates buffered against one
 /// in-progress segment (Java: one `DocumentsWriterPerThread`'s
 /// `pendingUpdates`), or against every already-written segment (Java: the
@@ -483,6 +516,9 @@ impl FrozenBufferedUpdates {
         // cannot drift when someone edits a `Debug` impl.
         delete_queries.sort_by(|a, b| a.0.cmp(&b.0));
         field_updates.sort_by(|a, b| a.0.cmp(&b.0));
+        for (_, buffer) in &mut field_updates {
+            buffer.drop_superseded();
+        }
 
         FrozenBufferedUpdates {
             delete_terms,

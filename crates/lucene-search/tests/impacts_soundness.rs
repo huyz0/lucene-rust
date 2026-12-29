@@ -142,7 +142,7 @@ fn written_postings(with_norms: bool) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
     let out = if with_norms {
         let field_norms = [FieldNorms {
             field_number: 0,
-            values: &norms,
+            values: (&norms).into(),
         }];
         write_single_field_with_norms(&input, &field_norms, &SEG_ID, SUFFIX).expect("write")
     } else {

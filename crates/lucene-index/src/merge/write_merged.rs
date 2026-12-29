@@ -18,9 +18,7 @@ struct SegmentWriter<'a> {
     segment_id: [u8; ID_LENGTH],
     merged_fields: Vec<FieldInfo>,
     per_source_maps: &'a [HashMap<i32, i32>],
-    reverse_maps: &'a [HashMap<i32, i32>],
-    per_source_live_ids: &'a [Vec<i32>],
-    doc_order: &'a [(usize, i32)],
+    doc_order: &'a [SourceDoc],
     doc_id_maps: &'a [Vec<i32>],
     doc_count: i32,
 }
@@ -88,15 +86,14 @@ pub(super) fn merge_segments_mapped_inner(
     // Each result is unwrapped at the stage that consumes it, so the files
     // written before a failing stage, and which error wins, do not depend on
     // the parallelism.
-    let reverse_maps = invert_field_number_maps(&per_source_maps);
-    let norms_result = merge_norms(
-        sources,
-        &merged_fields,
-        &reverse_maps,
-        &per_source_live_ids,
-        &doc_order,
-    );
-    let doc_values_field_numbers = merged_doc_values_field_numbers(sources, &per_source_maps);
+    let order = MergeOrder {
+        per_source_live_ids: &per_source_live_ids,
+        doc_order: &doc_order,
+        doc_id_maps: &doc_id_maps,
+    };
+    let norms_result = merge_norms(sources, &merged_fields, &per_source_maps, order);
+    let doc_values_sources = DocValuesSources::new(sources, &per_source_maps, order);
+    let doc_values_field_numbers = doc_values_sources.field_numbers();
 
     let writer = SegmentWriter {
         dir,
@@ -106,8 +103,6 @@ pub(super) fn merge_segments_mapped_inner(
         segment_id: merged_segment_id,
         merged_fields,
         per_source_maps: &per_source_maps,
-        reverse_maps: &reverse_maps,
-        per_source_live_ids: &per_source_live_ids,
         doc_order: &doc_order,
         doc_id_maps: &doc_id_maps,
         doc_count,
@@ -142,19 +137,13 @@ pub(super) fn merge_segments_mapped_inner(
     }
 
     let merged_norms = norms_result?;
-    // Missing values use one only for postings impacts. Sparse wire columns
-    // omit them, and a present zero remains zero (see `MergedNorms`).
-    let norms_fields: Vec<norms::NormsField<'_>> = merged_norms
-        .iter()
-        .map(MergedNorms::as_norms_field)
-        .collect();
     if let Some(factory) = norms_factory {
-        if !norms_fields.is_empty() {
-            writer.write_installed_norms(factory, &norms_fields, &mut files)?;
+        if !merged_norms.is_empty() {
+            writer.write_installed_norms(factory, &merged_norms, &mut files)?;
         }
     }
     if installed_segment_writer && norms_factory.is_none() && !merged_norms.is_empty() {
-        writer.write_native_norms(&norms_fields, &mut files)?;
+        writer.write_native_norms(&merged_norms, &mut files)?;
     }
 
     let tv_files = if term_vectors_factory.is_none() {
@@ -223,10 +212,10 @@ pub(super) fn merge_segments_mapped_inner(
             )?;
         }
 
-        writer.write_doc_values(&doc_values_groups, &mut files)?;
+        writer.write_doc_values(&doc_values_sources, &doc_values_groups, &mut files)?;
 
         if !installed_segment_writer && norms_factory.is_none() && !merged_norms.is_empty() {
-            writer.write_native_norms(&norms_fields, &mut files)?;
+            writer.write_native_norms(&merged_norms, &mut files)?;
         }
 
         if let Some((tvd, tvx, tvm)) = tv_files {
@@ -253,12 +242,12 @@ pub(super) fn merge_segments_mapped_inner(
         // of it one thread encoding) run beside the others. The file names
         // are listed in the order the stages used to run.
         let (mut beside, mut postings_files) = (Vec::new(), Vec::new());
-        let (others, postings) = rayon::join(
+        let (others, postings) = join_on_own_threads(
             || -> Result<()> {
                 writer.write_stored(&stored, &mut beside)?;
-                writer.write_doc_values(&doc_values_groups, &mut beside)?;
+                writer.write_doc_values(&doc_values_sources, &doc_values_groups, &mut beside)?;
                 if !merged_norms.is_empty() {
-                    writer.write_native_norms(&norms_fields, &mut beside)?;
+                    writer.write_native_norms(&merged_norms, &mut beside)?;
                 }
                 if let Some((tvd, tvx, tvm)) = &tv_files {
                     for (ext, bytes) in [("tvd", tvd), ("tvx", tvx), ("tvm", tvm)] {
@@ -339,6 +328,25 @@ pub(super) fn merge_segments_mapped_inner(
         info,
         doc_id_maps,
         files,
+    })
+}
+
+/// Runs `here` on the calling thread and `beside` on a thread of its own.
+///
+/// Not `rayon::join`: a throttled merge sleeps in its writes, and it would
+/// sleep on workers that searches, flushes and other merges need -- one of
+/// which may be the merge it is stopped for.
+fn join_on_own_threads<A, B: Send>(
+    here: impl FnOnce() -> A,
+    beside: impl FnOnce() -> B + Send,
+) -> (A, B) {
+    std::thread::scope(|scope| {
+        let beside = scope.spawn(beside);
+        let here = here();
+        match beside.join() {
+            Ok(beside) => (here, beside),
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
     })
 }
 
@@ -441,7 +449,7 @@ impl SegmentWriter<'_> {
     fn write_installed_norms(
         &self,
         factory: &dyn lucene_codecs::norms_writer::NormsWriterFactory,
-        norms_fields: &[norms::NormsField<'_>],
+        columns: &[(i32, norms::NormsColumn)],
         files: &mut Vec<String>,
     ) -> Result<()> {
         files.extend(crate::norms_writer::write_installed(
@@ -454,7 +462,7 @@ impl SegmentWriter<'_> {
                 max_doc: self.doc_count,
             },
             &self.merged_fields,
-            norms_fields,
+            columns,
         )?);
         Ok(())
     }
@@ -462,10 +470,15 @@ impl SegmentWriter<'_> {
     /// The norms in this crate's own `.nvm`/`.nvd` format.
     fn write_native_norms(
         &self,
-        norms_fields: &[norms::NormsField<'_>],
+        columns: &[(i32, norms::NormsColumn)],
         files: &mut Vec<String>,
     ) -> Result<()> {
-        let (nvm, nvd) = norms::write_fields(norms_fields, self.doc_count, &self.segment_id, "")?;
+        let (nvm, nvd) = norms::write_columns(
+            columns.iter().map(|(n, c)| (*n, c)),
+            self.doc_count,
+            &self.segment_id,
+            "",
+        )?;
         for (ext, bytes) in [("nvm", &nvm), ("nvd", &nvd)] {
             let name = format!("{}.{ext}", self.segment_name);
             write_file(self.dir, &name, bytes)?;
@@ -504,7 +517,7 @@ impl SegmentWriter<'_> {
         &self,
         postings_plans: &[PostingsFieldPlan<'_, '_>],
         postings_field_names: &[(i32, String)],
-        merged_norms: &[MergedNorms],
+        merged_norms: &[(i32, norms::NormsColumn)],
         postings_factory: Option<&dyn lucene_codecs::postings_consumer::PostingsWriterFactory>,
         files: &mut Vec<String>,
     ) -> Result<()> {
@@ -529,9 +542,9 @@ impl SegmentWriter<'_> {
         let name_of = |n: i32| names.get(&n).map(|name| (*name).clone());
         let norms_for_impacts: Vec<postings_writer::FieldNorms<'_>> = merged_norms
             .iter()
-            .map(|norms| postings_writer::FieldNorms {
-                field_number: norms.field_number,
-                values: &norms.values,
+            .map(|(number, column)| postings_writer::FieldNorms {
+                field_number: *number,
+                values: column.into(),
             })
             .collect();
         // The very columns the `.nvd` above was written from, handed to the
@@ -539,7 +552,7 @@ impl SegmentWriter<'_> {
         // `(freq, norm)` pairs rather than `(maxFreq, 1)` -- item 18.
         // `Lucene104PostingsWriter` gets them the same way, from the
         // `NormsProducer` its `FieldsConsumer.write` call is given. Borrowed,
-        // not rebuilt: `MergedNorms::values`, missing norms as one.
+        // not rebuilt; a document without a norm reads as one.
         //
         // The block-tree format streams: each window of merged term ranges
         // is encoded and dropped before the next is decoded, so the merge
@@ -653,6 +666,7 @@ impl SegmentWriter<'_> {
     /// multi-field `Lucene90DocValuesFormat` segment looks like.
     fn write_doc_values(
         &self,
+        doc_values_sources: &DocValuesSources<'_>,
         doc_values_groups: &[per_field_doc_values::Group],
         files: &mut Vec<String>,
     ) -> Result<()> {
@@ -665,7 +679,6 @@ impl SegmentWriter<'_> {
             ..
         } = *self;
         let merged_fields = &self.merged_fields;
-        let merge_doc_values_field = |field_number: i32| self.merge_doc_values_field(field_number);
         for group in doc_values_groups {
             let in_group: HashSet<i32> = group.field_numbers.iter().copied().collect();
             // `addNumericField` & co. write a skip index for every field whose
@@ -691,10 +704,14 @@ impl SegmentWriter<'_> {
                         &codec_suffix,
                         group.format,
                     );
+                    // A few columns at a time, as the files are written, so a
+                    // merge holds a handful of columns and not the segment's
+                    // whole doc-values data.
+                    let remap = options.sorted_numeric_remap.as_deref();
                     for window in group.field_numbers.chunks(DOC_VALUES_MERGE_WINDOW) {
                         let columns: Vec<Vec<MergedDocValuesField>> = window
                             .par_iter()
-                            .map(|&n| merge_doc_values_field(n))
+                            .map(|&n| doc_values_sources.merge_field(n, merged_fields, remap))
                             .collect::<Result<_>>()?;
                         for column in columns.iter().flatten() {
                             writer.write_field(&column.as_dense_field())?;
@@ -739,67 +756,6 @@ impl SegmentWriter<'_> {
         Ok(())
     }
 
-    /// One field's doc-values columns, merged. The columns are built a few
-    /// fields at a time as the files are written, so a merge holds a handful
-    /// of columns, not the segment's whole doc-values data.
-    fn merge_doc_values_field(&self, field_number: i32) -> Result<Vec<MergedDocValuesField>> {
-        let SegmentWriter {
-            sources,
-            options,
-            per_source_maps,
-            reverse_maps,
-            per_source_live_ids,
-            doc_order,
-            ..
-        } = *self;
-        let merged_fields = &self.merged_fields;
-        let sorted_numeric_remap = options.sorted_numeric_remap.as_deref();
-        let only = Some(field_number);
-        let mut merged = merge_numeric_doc_values(
-            sources,
-            per_source_maps,
-            reverse_maps,
-            per_source_live_ids,
-            doc_order,
-            only,
-        )?;
-        merged.extend(merge_binary_doc_values(
-            sources,
-            per_source_maps,
-            reverse_maps,
-            per_source_live_ids,
-            doc_order,
-            only,
-        )?);
-        merged.extend(merge_sorted_doc_values(
-            sources,
-            per_source_maps,
-            reverse_maps,
-            per_source_live_ids,
-            doc_order,
-            only,
-        )?);
-        merged.extend(merge_sorted_numeric_doc_values(
-            sources,
-            per_source_maps,
-            reverse_maps,
-            per_source_live_ids,
-            doc_order,
-            merged_fields,
-            sorted_numeric_remap,
-            only,
-        )?);
-        merged.extend(merge_sorted_set_doc_values(
-            sources,
-            per_source_maps,
-            reverse_maps,
-            per_source_live_ids,
-            doc_order,
-            only,
-        )?);
-        Ok(merged)
-    }
-
     /// The points of every merged field. Java opens a `PointsWriter` from
     /// the merged `FieldInfos` even when every point was deleted; `finish()`
     /// then emits a header/footer-only triple, while the field's dimensions
@@ -815,7 +771,6 @@ impl SegmentWriter<'_> {
             segment_name: merged_segment_name,
             segment_id: merged_segment_id,
             per_source_maps,
-            per_source_live_ids,
             doc_id_maps,
             doc_count,
             ..
@@ -834,6 +789,8 @@ impl SegmentWriter<'_> {
                     .iter()
                     .any(|f| f.point_dimension_count > 0)
             }) && doc_id_maps.iter().all(|map| doc_map_is_monotonic(map));
+            let reverse_maps = invert_field_number_maps(per_source_maps);
+            let fields = points_candidates(merged_fields);
             if let Some(factory) = points_factory {
                 files.extend(crate::points_writer::merge(
                     factory,
@@ -844,28 +801,14 @@ impl SegmentWriter<'_> {
                         suffix: "",
                         max_doc: doc_count,
                     },
-                    merge_points(
-                        sources,
-                        per_source_maps,
-                        per_source_live_ids,
-                        doc_id_maps,
-                        merged_fields,
-                        None,
-                    )?,
+                    merge_points(sources, &reverse_maps, doc_id_maps, &fields)?,
                     native_merge,
                 )?);
             } else {
                 // One field's points are gathered at a time, as its tree is
                 // written.
-                let fields = points_candidates(merged_fields).into_iter().flat_map(|n| {
-                    match merge_points(
-                        sources,
-                        per_source_maps,
-                        per_source_live_ids,
-                        doc_id_maps,
-                        merged_fields,
-                        Some(n),
-                    ) {
+                let fields = fields.iter().flat_map(|&f| {
+                    match merge_points(sources, &reverse_maps, doc_id_maps, &[f]) {
                         Ok(found) => found.into_iter().map(Ok).collect::<Vec<_>>(),
                         Err(e) => vec![Err(e)],
                     }
@@ -1187,7 +1130,7 @@ fn plan_doc_order(
     options: &MergeOptions,
     per_source_live_ids: &[Vec<i32>],
     per_source_max_doc: &[i32],
-) -> Result<Vec<(usize, i32)>> {
+) -> Result<Vec<SourceDoc>> {
     Ok(match (sort_fields, &options.reorder) {
         (None, None) => concat_doc_order(per_source_live_ids),
         (Some(sort_fields), None) => sorted_doc_order(sort_fields, per_source_live_ids),

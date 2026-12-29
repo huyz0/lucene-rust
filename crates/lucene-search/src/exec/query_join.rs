@@ -712,7 +712,7 @@ pub(crate) fn global_ordinals_with_score<'a>(
 ) -> Result<Option<BoxScorer<'a>>> {
     let no_min_max = q.min <= 1 && q.max == i32::MAX;
     if !mode.needs_scores() && no_min_max {
-        return global_ordinals(ctx, &q.as_global_ordinals_query(), boost, mode);
+        return global_ordinals(ctx, q.as_global_ordinals_query(), boost, mode);
     }
     use crate::reader::LeafReader;
     let reader = ctx

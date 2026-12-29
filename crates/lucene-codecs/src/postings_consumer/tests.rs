@@ -45,7 +45,7 @@ fn native_bytes_and_block_settings_survive_borrowed_sources() {
     let values = [2, 4];
     let norms = [FieldNorms {
         field_number: 0,
-        values: &values,
+        values: (&values).into(),
     }];
     for suffix in ["", "Lucene104_0"] {
         for format in [

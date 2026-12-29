@@ -1,4 +1,9 @@
-//! Backing inputs of a sparse doc-values index.
+//! Backing inputs of a sparse doc-values index, and the documents it lists.
+
+use lucene_util::fixed_bit_set::FixedBitSet;
+
+use super::{BinaryEntry, NumericEntry, Result};
+use crate::indexed_disi;
 
 /// The bytes of a segment's `.dvp` file, shared by every entry whose sparse
 /// `IndexedDISI` lives there.
@@ -106,3 +111,26 @@ mod tests {
         assert_eq!(staged.backing(value_bytes), b"index");
     }
 }
+
+macro_rules! docs_with_field {
+    ($entry:ty) => {
+        impl $entry {
+            /// The documents with a value, of the segment's `max_doc`: what
+            /// `DocValuesIterator.intoBitSet` fills, at the cost of the
+            /// region that lists them rather than of a lookup per document.
+            pub fn docs_with_field(&self, data: &[u8], max_doc: usize) -> Result<FixedBitSet> {
+                let mut docs = FixedBitSet::new(max_doc);
+                if self.is_dense() {
+                    docs.set_range(0, max_doc);
+                } else if !self.is_empty_field() {
+                    let region = self.docs_region(data)?;
+                    docs = indexed_disi::doc_bits(region, self.dense_rank_power, max_doc)?;
+                }
+                Ok(docs)
+            }
+        }
+    };
+}
+
+docs_with_field!(NumericEntry);
+docs_with_field!(BinaryEntry);

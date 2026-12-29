@@ -189,8 +189,14 @@ fn num_docs(segments: &[OpenSegment<'_>]) -> i32 {
         .iter()
         .map(|s| {
             let max_doc = s.max_doc.unwrap_or(0);
+            let counted = |live: &_| {
+                s.reader
+                    .filter(|r| r.live_docs().is_some_and(|own| std::ptr::eq(own, live)))
+                    .map(|r| r.num_docs())
+            };
             match s.live_docs {
-                Some(live) => i32::try_from(live.cardinality()).unwrap_or(i32::MAX),
+                Some(live) => counted(live)
+                    .unwrap_or_else(|| i32::try_from(live.cardinality()).unwrap_or(i32::MAX)),
                 None => max_doc,
             }
         })

@@ -176,7 +176,7 @@ impl LiveSegment {
             .filter_map(|f| {
                 f.norms.as_ref().map(|v| postings_writer::FieldNorms {
                     field_number: f.info.number,
-                    values: v,
+                    values: v.into(),
                 })
             })
             .collect();

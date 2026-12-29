@@ -1,3 +1,5 @@
+use lucene_codecs::norms::NormsColumn;
+
 use super::*;
 
 /// One merged doc-values field, resolved into exactly the shape
@@ -41,338 +43,699 @@ impl MergedDocValuesField {
     }
 }
 
-/// Every merged field number some source has data of this kind for, ascending
-/// -- the candidate list every `merge_*_doc_values` function starts from.
+/// One kind of doc-values column in every source, by merged field number: the
+/// index of each source that contributes one, ascending, with its column.
 ///
-/// SegmentMerger retains the field schema of every input. A column found
-/// only in a fully deleted source must still be written, empty, or a later
-/// reader sees incompatible types for the same field. Only the value lookup
-/// in `index_source_fields` skips sources without live documents.
-pub(super) fn doc_values_candidates<'a, T: 'a>(
+/// A field is listed when any source has a column for it, even one with no
+/// live documents: `SegmentMerger` keeps the field schema of every input, so
+/// the column must still be written, empty, or a later reader sees
+/// incompatible types for one field. Only a source with live documents
+/// contributes values.
+type ColumnsByField<'a, T> = HashMap<i32, Vec<(usize, &'a T)>>;
+
+fn columns_by_field<'a, T>(
     sources: &'a [MergeSource<'a>],
     per_source_maps: &[HashMap<i32, i32>],
-    per_source_fields: impl Fn(&'a MergeSource<'a>) -> &'a [T],
+    per_source_live_ids: &[Vec<i32>],
+    columns: impl Fn(&'a MergeSource<'a>) -> &'a [T],
     field_number: impl Fn(&T) -> i32,
-) -> Vec<i32> {
-    let mut candidates: Vec<i32> = Vec::new();
-    for (source, map) in sources.iter().zip(per_source_maps) {
-        for field in per_source_fields(source) {
-            if let Some(&merged_number) = map.get(&field_number(field)) {
-                candidates.push(merged_number);
+) -> ColumnsByField<'a, T> {
+    let mut by_field: ColumnsByField<'a, T> = HashMap::new();
+    for (idx, (source, map)) in sources.iter().zip(per_source_maps).enumerate() {
+        let live = per_source_live_ids.get(idx).is_some_and(|l| !l.is_empty());
+        for column in columns(source) {
+            let Some(&merged_number) = map.get(&field_number(column)) else {
+                continue;
+            };
+            let subs = by_field.entry(merged_number).or_default();
+            if live && subs.last().is_none_or(|&(last, _)| last != idx) {
+                subs.push((idx, column));
             }
         }
     }
-    candidates.sort_unstable();
-    candidates.dedup();
-    candidates
+    by_field
 }
 
-/// Each source's `fields`, keyed by the source's own field number (the first
-/// entry wins, as the linear `find` this replaces did), and empty for a
-/// source with no live documents -- built once per merge stage so resolving
-/// a candidate field in every source is a hash lookup rather than a scan of
-/// the source's whole field list per (field, source) pair.
-pub(super) fn index_source_fields<'a, T>(
+/// Every doc-values column of a merge's sources, resolved to merged field
+/// numbers once, so merging one field costs what that field holds and not
+/// the width of the schema.
+pub(super) struct DocValuesSources<'a> {
     sources: &'a [MergeSource<'a>],
-    per_source_live_ids: &[Vec<i32>],
-    fields: impl Fn(&'a MergeSource<'a>) -> &'a [T],
-    field_number: impl Fn(&T) -> i32,
-) -> Vec<HashMap<i32, &'a T>> {
-    sources
-        .iter()
-        .zip(per_source_live_ids)
-        .map(|(source, live_ids)| {
-            let mut by_number = HashMap::new();
-            if !live_ids.is_empty() {
-                for field in fields(source) {
-                    by_number.entry(field_number(field)).or_insert(field);
+    order: MergeOrder<'a>,
+    numeric: ColumnsByField<'a, SourceNumericDocValues<'a>>,
+    binary: ColumnsByField<'a, SourceBinaryDocValues<'a>>,
+    sorted: ColumnsByField<'a, SourceSortedDocValues<'a>>,
+    sorted_numeric: ColumnsByField<'a, SourceSortedNumericDocValues<'a>>,
+    sorted_set: ColumnsByField<'a, SourceSortedSetDocValues<'a>>,
+}
+
+/// Which document of which source each merged document is.
+#[derive(Clone, Copy)]
+pub(super) struct MergeOrder<'a> {
+    pub(super) per_source_live_ids: &'a [Vec<i32>],
+    pub(super) doc_order: &'a [SourceDoc],
+    pub(super) doc_id_maps: &'a [Vec<i32>],
+}
+
+/// The documents a column's merge visits.
+enum Visit {
+    /// Every document of the merged segment.
+    All,
+    /// These merged documents, ascending; no other has a value.
+    Only(Vec<i32>),
+}
+
+impl Visit {
+    /// An upper bound on the documents with a value.
+    fn len(&self, doc_order: &[SourceDoc]) -> usize {
+        match self {
+            Self::All => doc_order.len(),
+            Self::Only(docs) => docs.len(),
+        }
+    }
+
+    /// Calls `each(merged doc, source, source doc)` in merged-doc order.
+    fn each(
+        &self,
+        doc_order: &[SourceDoc],
+        mut each: impl FnMut(i32, usize, i32) -> Result<()>,
+    ) -> Result<()> {
+        match self {
+            Self::All => {
+                #[cfg(test)]
+                VISITED.with(|v| v.set(v.get().saturating_add(doc_order.len())));
+                for (merged, &(source, doc)) in doc_order.iter().enumerate() {
+                    each(merged as i32, source as usize, doc)?;
                 }
             }
-            by_number
-        })
-        .collect()
+            Self::Only(docs) => {
+                #[cfg(test)]
+                VISITED.with(|v| v.set(v.get().saturating_add(docs.len())));
+                for &merged in docs {
+                    let (source, doc) = doc_order[merged as usize];
+                    each(merged, source as usize, doc)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// [`Self::each`], a run of one source's consecutive documents at a time:
+    /// calls `run(first merged doc, source, source docs)`.
+    // ARITH: `at < doc_order.len()`, a merged segment's document count, and
+    // a run ends inside the list.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn each_run(
+        &self,
+        doc_order: &[SourceDoc],
+        mut run: impl FnMut(i32, usize, std::ops::Range<i32>) -> Result<()>,
+    ) -> Result<()> {
+        if let Self::Only(_) = self {
+            return self.each(doc_order, |merged, source, doc| {
+                run(merged, source, doc..doc.saturating_add(1))
+            });
+        }
+        #[cfg(test)]
+        VISITED.with(|v| v.set(v.get().saturating_add(doc_order.len())));
+        let mut at = 0;
+        while let Some(&(source, first)) = doc_order.get(at) {
+            let len = doc_order[at..]
+                .iter()
+                .take(MAX_BULK_RUN)
+                .zip(first..)
+                .take_while(|(&(s, d), want)| s == source && d == *want)
+                .count();
+            run(
+                at as i32,
+                source as usize,
+                first..first.saturating_add(len as i32),
+            )?;
+            at += len;
+        }
+        Ok(())
+    }
 }
 
-/// Merges numeric doc-values data across `sources`, one
-/// [`MergedDocValuesField`] per merged field number any source has a NUMERIC
-/// column for, with each field's values in the same doc order `doc_order`
-/// gives -- so an index-sorted merge's columns are ordered by the merged
-/// segment's physical order, not by source.
-///
-/// # Multiple fields, and per-document sparsity
-///
-/// There is no single-field-per-merge limit: every candidate is merged, and
-/// they all land in the one `.dvm`/`.dvd` the caller writes. That is what a
-/// **multi-tier index sort** needs (a second tier is a second NUMERIC
-/// column), and it is what a real segment looks like.
-///
-/// A live document with **no** value for the field is not an error either: it
-/// is `SortField.setMissingValue`'s normal case, and the merged column is then
-/// written sparsely through the same `IndexedDISI` + values body
-/// `Lucene90DocValuesConsumer.writeValues` uses; so is a source with no column
-/// for the field at all (see the comment in the body). A field for which **no**
-/// merged document has a value is still written -- as
-/// `Lucene90DocValuesConsumer.writeValues`' all-missing column
-/// (`docsWithFieldOffset = -2`), not omitted -- because omitting it would zero
-/// the field's `DocValuesType` in the merged `.fnm` and, for an index-sort
-/// tier, leave a segment whose `.si` claims an order nothing can re-derive.
-pub(super) fn merge_numeric_doc_values(
-    sources: &[MergeSource],
-    per_source_maps: &[HashMap<i32, i32>],
-    reverse_maps: &[HashMap<i32, i32>],
-    per_source_live_ids: &[Vec<i32>],
-    doc_order: &[(usize, i32)],
-    only: Option<i32>,
-) -> Result<Vec<MergedDocValuesField>> {
-    let candidates = doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.numeric_doc_values,
-        |f| f.entry.field_number,
-    );
-    let candidates: Vec<i32> = candidates
-        .into_iter()
-        .filter(|n| only.is_none_or(|o| o == *n))
-        .collect();
-    let by_number = index_source_fields(
-        sources,
-        per_source_live_ids,
-        |s| s.numeric_doc_values,
-        |f: &SourceNumericDocValues| f.entry.field_number,
-    );
-    let mut merged = Vec::with_capacity(candidates.len());
-    for merged_field_number in candidates {
-        // Resolve each contributing source's entry once, up front --
-        // `doc_order` may interleave sources in any order (a k-way sorted
-        // merge does), so the per-source resolution can no longer be folded
-        // into a single linear pass over `per_source_live_ids` the way
-        // concatenation could.
-        // `DocValuesConsumer.getMergedNumericDocValues`: a source with no
-        // NUMERIC column for this field is simply **not a sub** --
-        //
-        // ```java
-        // FieldInfo readerFieldInfo = mergeState.fieldInfos[i].fieldInfo(mergeFieldInfo.name);
-        // if (readerFieldInfo != null
-        //     && readerFieldInfo.getDocValuesType() == DocValuesType.NUMERIC) {
-        //   values = docValuesProducer.getNumeric(readerFieldInfo);
-        // }
-        // if (values != null) { subs.add(...); }
-        // ```
-        //
-        // -- so every one of its documents comes out of the merge with no
-        // value, which is the sparse column `SortField.setMissingValue`
-        // already models and `write_dense_fields` already writes. Two ordinary
-        // cases depend on it: a field added to the schema after some segments
-        // were flushed, and a doc-values **update** against a field whose base
-        // flush wrote no column.
-        //
-        // It is safe not to treat this as a caller error because a better
-        // detector for the same class runs one level up:
-        // [`check_format_coverage`] refuses a merge whose caller never opened
-        // a format a source's own `.si` lists, and the `debug_assert!` in
-        // `IndexWriter::execute_merge` pins that every entry an opened `.dvm`
-        // declares reaches the merge. A silently-dropped column can no longer
-        // hide behind this branch, so the branch can have Java's meaning.
-        let per_source_entry: Vec<Option<&SourceNumericDocValues>> =
-            per_source_entries(&by_number, reverse_maps, merged_field_number);
+/// The shortest run of consecutive documents worth decoding together.
+const MIN_BULK_RUN: usize = 32;
+/// The longest one: its values are written while still in cache.
+const MAX_BULK_RUN: usize = 4096;
 
-        // One `NumericReader` per source, not a `numeric_value` call per
-        // document: that free function allocates a fresh `DisiCursor` and
-        // re-walks the docs-with-field region from its start every time, and
-        // its own doc comment names a *sort* as the caller that must not do
-        // that. `doc_order` visits each source's documents in ascending order
-        // (`build_doc_id_maps` is monotone within a source), which is exactly
-        // the forward-only access the cursor wants.
-        let mut per_source_reader: Vec<Option<doc_values::NumericReader>> = per_source_entry
-            .iter()
-            .map(|entry| entry.map(|e| doc_values::NumericReader::new(e.data, &e.entry)))
+#[cfg(test)]
+thread_local! {
+    /// Documents visited by [`Visit::each`] on this thread.
+    pub(super) static VISITED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Visit every document for every column on this thread.
+    pub(super) static VISIT_ALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Where one source's column records which documents have a value.
+enum Presence<'a> {
+    /// All of them.
+    Dense,
+    /// `count` documents, listed in an `IndexedDISI` region.
+    Sparse {
+        region: &'a [u8],
+        dense_rank_power: u8,
+        count: i64,
+    },
+}
+
+impl<'a> Presence<'a> {
+    fn numeric(data: &'a [u8], entry: &'a doc_values::NumericEntry, count: i64) -> Result<Self> {
+        Ok(if entry.is_dense() {
+            Self::Dense
+        } else if entry.is_empty_field() {
+            Self::Sparse {
+                region: &[],
+                dense_rank_power: entry.dense_rank_power,
+                count: 0,
+            }
+        } else {
+            Self::Sparse {
+                region: entry.docs_region(data)?,
+                dense_rank_power: entry.dense_rank_power,
+                count,
+            }
+        })
+    }
+
+    fn sorted_numeric(data: &'a [u8], entry: &'a doc_values::SortedNumericEntry) -> Result<Self> {
+        Self::numeric(data, &entry.numeric, i64::from(entry.num_docs_with_field))
+    }
+
+    fn binary(data: &'a [u8], entry: &'a doc_values::BinaryEntry) -> Result<Self> {
+        Ok(if entry.is_dense() {
+            Self::Dense
+        } else if entry.is_empty_field() {
+            Self::Sparse {
+                region: &[],
+                dense_rank_power: entry.dense_rank_power,
+                count: 0,
+            }
+        } else {
+            Self::Sparse {
+                region: entry.docs_region(data)?,
+                dense_rank_power: entry.dense_rank_power,
+                count: i64::from(entry.num_docs_with_field),
+            }
+        })
+    }
+
+    fn norms(data: &'a [u8], entry: &'a norms::NormsEntry) -> Result<Self> {
+        Ok(if entry.is_dense() {
+            Self::Dense
+        } else if entry.is_empty_field() {
+            Self::Sparse {
+                region: &[],
+                dense_rank_power: entry.dense_rank_power,
+                count: 0,
+            }
+        } else {
+            Self::Sparse {
+                region: norms::sparse_region(data, entry)?,
+                dense_rank_power: entry.dense_rank_power,
+                count: i64::from(entry.num_docs_with_field),
+            }
+        })
+    }
+
+    fn sorted_set(data: &'a [u8], entry: &'a SortedSetEntry) -> Result<Self> {
+        match &entry.kind {
+            SortedSetKind::Single(e) => Self::numeric(data, &e.ords, e.ords.num_values),
+            SortedSetKind::Multi { ords, .. } => Self::sorted_numeric(data, ords),
+        }
+    }
+}
+
+impl<'a> MergeOrder<'a> {
+    /// The merged documents a column of these subs can have a value for:
+    /// listed when at most half of the segment's do, since reading a list
+    /// costs what the column holds and asking every document costs the
+    /// segment.
+    fn visit<T>(
+        &self,
+        subs: &[(usize, &'a T)],
+        presence: impl Fn(&'a T) -> Result<Presence<'a>>,
+    ) -> Result<Visit> {
+        let mut present: Vec<(usize, Presence<'a>)> = Vec::with_capacity(subs.len());
+        let mut total = 0usize;
+        for &(idx, column) in subs {
+            let p = presence(column)?;
+            total = total.saturating_add(match &p {
+                Presence::Dense => self.per_source_live_ids[idx].len(),
+                Presence::Sparse { count, .. } => usize::try_from(*count).unwrap_or(usize::MAX),
+            });
+            present.push((idx, p));
+        }
+        #[cfg(test)]
+        if VISIT_ALL.get() {
+            return Ok(Visit::All);
+        }
+        if total > self.doc_order.len() / 2 {
+            return Ok(Visit::All);
+        }
+        let mut docs: Vec<i32> = Vec::with_capacity(total);
+        for (idx, p) in present {
+            let map = &self.doc_id_maps[idx];
+            match p {
+                Presence::Dense => docs.extend(map.iter().copied().filter(|&m| m >= 0)),
+                Presence::Sparse { count: 0, .. } => {}
+                Presence::Sparse {
+                    region,
+                    dense_rank_power,
+                    ..
+                } => {
+                    let max_doc = i32::try_from(map.len()).unwrap_or(i32::MAX);
+                    let own = lucene_codecs::indexed_disi::decode_doc_ids_below(
+                        region,
+                        dense_rank_power,
+                        max_doc,
+                    )
+                    .map_err(doc_values::Error::from)?;
+                    docs.extend(
+                        own.into_iter()
+                            .filter_map(|d| map.get(d as usize).copied())
+                            .filter(|&m| m >= 0),
+                    );
+                }
+            }
+        }
+        // An index sort interleaves the sources.
+        if !docs.is_sorted() {
+            docs.sort_unstable();
+        }
+        Ok(Visit::Only(docs))
+    }
+}
+
+impl<'a> DocValuesSources<'a> {
+    pub(super) fn new(
+        sources: &'a [MergeSource<'a>],
+        per_source_maps: &[HashMap<i32, i32>],
+        order: MergeOrder<'a>,
+    ) -> Self {
+        macro_rules! columns {
+            ($field:ident) => {
+                columns_by_field(
+                    sources,
+                    per_source_maps,
+                    order.per_source_live_ids,
+                    |s| s.$field,
+                    |f| f.entry.field_number,
+                )
+            };
+        }
+        Self {
+            sources,
+            order,
+            numeric: columns!(numeric_doc_values),
+            binary: columns!(binary_doc_values),
+            sorted: columns!(sorted_doc_values),
+            sorted_numeric: columns!(sorted_numeric_doc_values),
+            sorted_set: columns!(sorted_set_doc_values),
+        }
+    }
+
+    /// Every merged field number some source has doc-values data of any kind
+    /// for, ascending: the fields [`Self::merge_field`] gives a column.
+    pub(super) fn field_numbers(&self) -> Vec<i32> {
+        let mut numbers: Vec<i32> = (self.numeric.keys())
+            .chain(self.binary.keys())
+            .chain(self.sorted.keys())
+            .chain(self.sorted_numeric.keys())
+            .chain(self.sorted_set.keys())
+            .copied()
             .collect();
+        numbers.sort_unstable();
+        numbers
+    }
+
+    /// `field_number`'s columns, merged.
+    pub(super) fn merge_field(
+        &self,
+        field_number: i32,
+        merged_fields: &[FieldInfo],
+        remap: Option<&SortedNumericRemap>,
+    ) -> Result<Vec<MergedDocValuesField>> {
+        let mut merged = Vec::new();
+        if let Some(subs) = self.numeric.get(&field_number) {
+            merged.push(self.merge_numeric(field_number, subs)?);
+        }
+        if let Some(subs) = self.binary.get(&field_number) {
+            merged.push(self.merge_binary(field_number, subs)?);
+        }
+        if let Some(subs) = self.sorted.get(&field_number) {
+            merged.push(self.merge_sorted(field_number, subs)?);
+        }
+        if let Some(subs) = self.sorted_numeric.get(&field_number) {
+            let remap = remap.filter(|r| {
+                merged_fields
+                    .iter()
+                    .find(|f| f.number == field_number)
+                    .is_some_and(|f| r.fields.contains(&f.name))
+            });
+            merged.push(self.merge_sorted_numeric(field_number, subs, remap)?);
+        }
+        if let Some(subs) = self.sorted_set.get(&field_number) {
+            merged.push(self.merge_sorted_set(field_number, subs)?);
+        }
+        Ok(merged)
+    }
+
+    /// `subs` with one slot per source, `None` for a source that is not a
+    /// sub.
+    fn per_source<T, R>(
+        &self,
+        subs: &[(usize, &'a T)],
+        mut reader: impl FnMut(&'a T) -> R,
+    ) -> Vec<Option<R>> {
+        let mut out: Vec<Option<R>> = self.sources.iter().map(|_| None).collect();
+        for &(idx, column) in subs {
+            out[idx] = Some(reader(column));
+        }
+        out
+    }
+
+    /// `DocValuesConsumer.mergeNumericField`, in `doc_order` -- so an
+    /// index-sorted merge's columns follow the merged segment's physical
+    /// order, not the sources'.
+    ///
+    /// A source with no NUMERIC column for the field is simply **not a sub**
+    /// (`getMergedNumericDocValues`): each of its documents comes out with no
+    /// value, as `SortField.setMissingValue` models. A field added to the
+    /// schema after some segments were flushed needs that, and so does a
+    /// doc-values **update** of a field whose base flush wrote no column. It
+    /// hides no caller error: [`check_format_coverage`] refuses a merge whose
+    /// caller never opened a format a source's `.si` lists, and
+    /// `IndexWriter::execute_merge` asserts that every entry an opened `.dvm`
+    /// declares reaches the merge.
+    ///
+    /// A field for which **no** merged document has a value is still written,
+    /// as `writeValues`' all-missing column (`docsWithFieldOffset = -2`).
+    /// Omitting it would zero the field's `DocValuesType` in the merged
+    /// `.fnm`, which for an **index-sort tier** leaves a segment whose `.si`
+    /// claims an order no reader can re-derive: `CheckIndex.testSort` fails,
+    /// and `execute_merge` could never merge the segment again
+    /// (`MergeSortColumnMissing`).
+    fn merge_numeric(
+        &self,
+        field_number: i32,
+        subs: &[(usize, &'a SourceNumericDocValues<'a>)],
+    ) -> Result<MergedDocValuesField> {
+        // One forward cursor per source: `doc_order` visits each source's
+        // documents in ascending order (`build_doc_id_maps` is monotone
+        // within a source).
+        let mut readers = self.per_source(subs, |e| {
+            (
+                doc_values::NumericReader::new(e.data, &e.entry),
+                e.entry.field_number,
+            )
+        });
+        let visit = self.order.visit(subs, |e| {
+            Presence::numeric(e.data, &e.entry, e.entry.num_values)
+        })?;
         // Dense until the first document without a value; that document
         // converts what is there once (every earlier document has a value,
         // so `dense[d]` is merged doc `d`'s) and the rest goes sparse only.
-        let mut dense: Vec<i64> = Vec::with_capacity(doc_order.len());
-        let mut sparse: Option<Vec<(i32, i64)>> = None;
-        for (merged_doc_id, &(src_idx, doc_id)) in doc_order.iter().enumerate() {
-            // No reader for this source means the source has no column for
-            // this field at all: every one of its documents is missing a
-            // value, exactly like a document the column itself skips.
-            let value = match per_source_reader[src_idx].as_mut() {
-                Some(reader) => reader.value(doc_id)?,
-                None => None,
+        let (mut dense, mut sparse): (Vec<i64>, Option<Vec<(i32, i64)>>) = match &visit {
+            Visit::All => (Vec::with_capacity(self.order.doc_order.len()), None),
+            Visit::Only(docs) => (Vec::new(), Some(Vec::with_capacity(docs.len()))),
+        };
+        let floor = |src_idx: usize, number: i32, doc: i32, v: i64| match self.sources[src_idx]
+            .numeric_floor
+        {
+            Some(floor) => floor.apply(number, doc, v),
+            None => v,
+        };
+        let mut present = [0u64; MAX_BULK_RUN / 64];
+        visit.each_run(self.order.doc_order, |merged_doc, src_idx, docs| {
+            let pruned = self.sources[src_idx].pruned_field;
+            let mut reader = readers[src_idx].as_mut();
+            if let (None, None, Some((reader, number))) = (&sparse, pruned, reader.as_mut()) {
+                if docs.len() >= MIN_BULK_RUN {
+                    let at = dense.len();
+                    dense.resize(at.saturating_add(docs.len()), 0);
+                    reader.fill_window(docs.start, &mut dense[at..], &mut present)?;
+                    let found: usize = present[..docs.len().div_ceil(64)]
+                        .iter()
+                        .map(|w| w.count_ones() as usize)
+                        .sum();
+                    if found == docs.len() {
+                        if self.sources[src_idx].numeric_floor.is_some() {
+                            for (v, doc) in dense[at..].iter_mut().zip(docs) {
+                                *v = floor(src_idx, *number, doc, *v);
+                            }
+                        }
+                        return Ok(());
+                    }
+                    // Some have no value: one at a time after all.
+                    dense.truncate(at);
+                }
+            }
+            for (doc, merged_doc) in docs.zip(merged_doc..) {
+                let value = match reader.as_mut() {
+                    Some((reader, number)) => reader
+                        .value(doc)?
+                        .filter(|_| !pruned.is_some_and(|p| p.drops(*number, doc)))
+                        .map(|v| floor(src_idx, *number, doc, v)),
+                    None => None,
+                };
+                match (value, sparse.as_mut()) {
+                    (Some(value), None) => dense.push(value),
+                    (Some(value), Some(sparse)) => sparse.push((merged_doc, value)),
+                    (None, None) => {
+                        sparse = Some(
+                            std::mem::take(&mut dense)
+                                .into_iter()
+                                .enumerate()
+                                .map(|(doc, value)| (doc as i32, value))
+                                .collect(),
+                        );
+                    }
+                    (None, Some(_)) => {}
+                }
+            }
+            Ok(())
+        })?;
+        Ok(match sparse {
+            Some(sparse) => MergedDocValuesField::SparseNumeric(field_number, sparse),
+            None => MergedDocValuesField::Numeric(field_number, dense),
+        })
+    }
+
+    /// `DocValuesConsumer.mergeBinaryField`. A document with no value (its
+    /// source has no column, or the column skips it) is missing from the
+    /// merged column, which is then written sparsely.
+    fn merge_binary(
+        &self,
+        field_number: i32,
+        subs: &[(usize, &'a SourceBinaryDocValues<'a>)],
+    ) -> Result<MergedDocValuesField> {
+        let mut readers =
+            self.per_source(subs, |e| doc_values::BinaryReader::new(e.data, &e.entry));
+        let visit = self
+            .order
+            .visit(subs, |e| Presence::binary(e.data, &e.entry))?;
+        let mut column = doc_values::BinaryColumn::default();
+        visit.each(self.order.doc_order, |merged_doc, src_idx, doc_id| {
+            let Some(reader) = readers[src_idx].as_mut() else {
+                return Ok(());
             };
-            let pruned = sources[src_idx]
-                .pruned_field
-                .zip(per_source_entry[src_idx])
-                .is_some_and(|(pruned, entry)| pruned.drops(entry.entry.field_number, doc_id));
-            let value = value.filter(|_| !pruned).map(|v| {
-                match (sources[src_idx].numeric_floor, per_source_entry[src_idx]) {
-                    (Some(floor), Some(entry)) => floor.apply(entry.entry.field_number, doc_id, v),
-                    _ => v,
+            if let Some(value) = reader.value_ref(doc_id)? {
+                column.docs.push(merged_doc);
+                column.lengths.push(value.len() as u32);
+                column.bytes.extend_from_slice(value);
+            }
+            Ok(())
+        })?;
+        Ok(MergedDocValuesField::Binary(field_number, column))
+    }
+
+    /// The merged dictionary of subs whose dictionaries and per-document
+    /// ordinals `dict` and `ords` read: `mergeSortedField` and
+    /// `mergeSortedSetField`'s shared first half.
+    fn ordinal_map<T>(
+        &self,
+        subs: &[(usize, &'a T)],
+        visit: &Visit,
+        dict: impl Fn(&'a T) -> Result<Vec<Vec<u8>>>,
+        reader: impl Fn(&'a T) -> SortedSetOrdsReader<'a>,
+    ) -> Result<OrdinalMap> {
+        let mut dicts: Vec<Option<Vec<Vec<u8>>>> = self.sources.iter().map(|_| None).collect();
+        let mut live: Vec<Option<FixedBitSet>> = self.sources.iter().map(|_| None).collect();
+        // The documents to read in each source with deletions, when only a
+        // few have a value.
+        let mut listed: HashMap<usize, Vec<i32>> = HashMap::new();
+        if let Visit::Only(docs) = visit {
+            for &merged in docs {
+                let (place, doc) = self.order.doc_order[merged as usize];
+                let source = place as usize;
+                if self.sources[source].live_docs.is_some() {
+                    listed.entry(source).or_default().push(doc);
                 }
-            });
-            match (value, sparse.as_mut()) {
-                (Some(value), None) => dense.push(value),
-                (Some(value), Some(sparse)) => sparse.push((merged_doc_id as i32, value)),
-                (None, None) => {
-                    sparse = Some(
-                        std::mem::take(&mut dense)
-                            .into_iter()
-                            .enumerate()
-                            .map(|(doc, value)| (doc as i32, value))
-                            .collect(),
-                    );
-                }
-                (None, Some(_)) => {}
             }
         }
-        if let Some(sparse) = sparse {
-            // Including when `sparse` is empty. `Lucene90DocValuesConsumer`
-            // is called for every field the merged `FieldInfos` gives a
-            // `DocValuesType`, and `writeValues` records an all-missing
-            // column as `docsWithFieldOffset = -2` -- it does not omit the
-            // field. Omitting it here would zero the field's
-            // `DocValuesType` in the merged `.fnm`
-            // (`describe_written_files`), which for an **index-sort tier** is
-            // a segment whose `.si` claims an order no reader can re-derive:
-            // real Lucene's `DocValues.getNumeric` throws for a field whose
-            // `FieldInfo` exists but declares no doc values, so
-            // `CheckIndex.testSort` fails rather than degrading, and this
-            // port's own `execute_merge` could never merge the segment again
-            // (`Error::MergeSortColumnMissing`, propagated out of `commit`).
-            merged.push(MergedDocValuesField::SparseNumeric(
-                merged_field_number,
-                sparse,
-            ));
-        } else {
-            merged.push(MergedDocValuesField::Numeric(merged_field_number, dense));
+        for &(idx, column) in subs {
+            let terms = dict(column)?;
+            let docs: &[i32] = match visit {
+                Visit::All => &self.order.per_source_live_ids[idx],
+                Visit::Only(_) => listed.get(&idx).map_or(&[], Vec::as_slice),
+            };
+            let mut reader = reader(column);
+            live[idx] = live_ords(&self.sources[idx], docs, terms.len(), |doc, out| {
+                reader.ords(doc, out)
+            })?;
+            dicts[idx] = Some(terms);
         }
+        Ok(OrdinalMap::build(dicts, live))
     }
-    Ok(merged)
+
+    /// `DocValuesConsumer.mergeSortedField`: an [`OrdinalMap`] over the
+    /// sources' dictionaries, then each document's ordinal remapped through
+    /// it. No term bytes are copied per document and no dictionary is rebuilt
+    /// by sorting.
+    fn merge_sorted(
+        &self,
+        merged_field_number: i32,
+        subs: &[(usize, &'a SourceSortedDocValues<'a>)],
+    ) -> Result<MergedDocValuesField> {
+        let ords = |e: &'a SourceSortedDocValues<'a>| {
+            doc_values::NumericReader::new(e.data, &e.entry.ords)
+        };
+        let visit = self.order.visit(subs, |e| {
+            Presence::numeric(e.data, &e.entry.ords, e.entry.ords.num_values)
+        })?;
+        let map = self.ordinal_map(
+            subs,
+            &visit,
+            |e| Ok(terms_dict::decode_all_terms(e.data, &e.entry.terms)?),
+            |e| SortedSetOrdsReader::Single(Box::new(ords(e))),
+        )?;
+        let mut readers = self.per_source(subs, ords);
+        let mut column = doc_values::SortedOrdsColumn::default();
+        let most = visit.len(self.order.doc_order);
+        column.docs.reserve_exact(most);
+        column.ords.reserve_exact(most);
+        visit.each(self.order.doc_order, |merged_doc, src_idx, doc_id| {
+            let Some(reader) = readers[src_idx].as_mut() else {
+                return Ok(());
+            };
+            if let Some(ord) = reader.value(doc_id)? {
+                let global =
+                    map.global(src_idx, ord)
+                        .ok_or(Error::SortedDocValuesFieldMissingInSource {
+                            merged_field_number,
+                        })?;
+                column.docs.push(merged_doc);
+                column.ords.push(global);
+            }
+            Ok(())
+        })?;
+        column.dict = map.dict;
+        Ok(MergedDocValuesField::SortedOrds(
+            merged_field_number,
+            column,
+        ))
+    }
+
+    /// `DocValuesConsumer.mergeSortedNumericField`. A document is missing
+    /// when its source has no column or the column gives it no values.
+    /// `remap` rewrites each document's values.
+    fn merge_sorted_numeric(
+        &self,
+        merged_field_number: i32,
+        subs: &[(usize, &'a SourceSortedNumericDocValues<'a>)],
+        remap: Option<&SortedNumericRemap>,
+    ) -> Result<MergedDocValuesField> {
+        let mut readers = self.per_source(subs, |e| {
+            doc_values::SortedNumericReader::new(e.data, &e.entry)
+        });
+        let visit = self
+            .order
+            .visit(subs, |e| Presence::sorted_numeric(e.data, &e.entry))?;
+        let mut scratch: Vec<i64> = Vec::new();
+        let mut column = doc_values::SortedNumericColumn::default();
+        let most = visit.len(self.order.doc_order);
+        column.docs.reserve_exact(most);
+        column.counts.reserve_exact(most);
+        column.values.reserve(most);
+        visit.each(self.order.doc_order, |merged_doc, src_idx, doc_id| {
+            let Some(reader) = readers[src_idx].as_mut() else {
+                return Ok(());
+            };
+            reader.values(doc_id, &mut scratch)?;
+            if let Some(r) = remap {
+                r.apply(&mut scratch)?;
+            }
+            if !scratch.is_empty() {
+                column.docs.push(merged_doc);
+                column.counts.push(scratch.len() as u32);
+                column.values.extend_from_slice(&scratch);
+            }
+            Ok(())
+        })?;
+        Ok(MergedDocValuesField::SortedNumeric(
+            merged_field_number,
+            column,
+        ))
+    }
+
+    /// `DocValuesConsumer.mergeSortedSetField`: as [`Self::merge_sorted`],
+    /// for each of a document's ordinals. A source's per-document ordinals
+    /// are ascending and unique, and the map is monotonic, so the remapped
+    /// ones are too.
+    fn merge_sorted_set(
+        &self,
+        merged_field_number: i32,
+        subs: &[(usize, &'a SourceSortedSetDocValues<'a>)],
+    ) -> Result<MergedDocValuesField> {
+        let ords = |e: &'a SourceSortedSetDocValues<'a>| SortedSetOrdsReader::new(e.data, &e.entry);
+        let visit = self
+            .order
+            .visit(subs, |e| Presence::sorted_set(e.data, &e.entry))?;
+        let map = self.ordinal_map(
+            subs,
+            &visit,
+            |e| sorted_set_source_dict(e.data, &e.entry),
+            ords,
+        )?;
+        let mut readers = self.per_source(subs, ords);
+        let mut scratch: Vec<i64> = Vec::new();
+        let mut column = doc_values::SortedSetOrdsColumn::default();
+        let most = visit.len(self.order.doc_order);
+        column.docs.reserve_exact(most);
+        column.counts.reserve_exact(most);
+        column.ords.reserve(most);
+        visit.each(self.order.doc_order, |merged_doc, src_idx, doc_id| {
+            let Some(reader) = readers[src_idx].as_mut() else {
+                return Ok(());
+            };
+            reader.ords(doc_id, &mut scratch)?;
+            if scratch.is_empty() {
+                return Ok(());
+            }
+            for &ord in &scratch {
+                column.ords.push(map.global(src_idx, ord).ok_or(
+                    Error::SortedSetDocValuesFieldMissingInSource {
+                        merged_field_number,
+                    },
+                )?);
+            }
+            column.docs.push(merged_doc);
+            column.counts.push(scratch.len() as u32);
+            Ok(())
+        })?;
+        column.dict = map.dict;
+        Ok(MergedDocValuesField::SortedSetOrds(
+            merged_field_number,
+            column,
+        ))
+    }
 }
 
 /// How many doc-values columns a merge builds at once.
 pub(super) const DOC_VALUES_MERGE_WINDOW: usize = 4;
-
-/// Every merged field number some source has doc-values data of any kind for,
-/// ascending: what the five `merge_*_doc_values` stages would produce between
-/// them.
-pub(super) fn merged_doc_values_field_numbers(
-    sources: &[MergeSource],
-    per_source_maps: &[HashMap<i32, i32>],
-) -> Vec<i32> {
-    let mut numbers = doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.numeric_doc_values,
-        |f| f.entry.field_number,
-    );
-    numbers.extend(doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.binary_doc_values,
-        |f| f.entry.field_number,
-    ));
-    numbers.extend(doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.sorted_doc_values,
-        |f| f.entry.field_number,
-    ));
-    numbers.extend(doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.sorted_numeric_doc_values,
-        |f| f.entry.field_number,
-    ));
-    numbers.extend(doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.sorted_set_doc_values,
-        |f| f.entry.field_number,
-    ));
-    numbers.sort_unstable();
-    numbers
-}
-
-/// Each contributing source's entry for `merged_field_number`, or `None` for
-/// a source with no live documents or no such column --
-/// `DocValuesConsumer.getMerged*DocValues`' rule that a source whose
-/// `FieldInfo` lacks the column is simply **not a sub**, so every one of its
-/// documents comes out of the merge with no value (see
-/// [`merge_numeric_doc_values`] for why that is safe to rely on here).
-///
-/// `by_number` is [`index_source_fields`]' per-source index and
-/// `reverse_maps` [`invert_field_number_maps`]' merged -> original maps, so
-/// this is two hash lookups per source.
-pub(super) fn per_source_entries<'a, T>(
-    by_number: &[HashMap<i32, &'a T>],
-    reverse_maps: &[HashMap<i32, i32>],
-    merged_field_number: i32,
-) -> Vec<Option<&'a T>> {
-    by_number
-        .iter()
-        .zip(reverse_maps)
-        .map(|(fields, reverse)| {
-            let original = reverse.get(&merged_field_number)?;
-            fields.get(original).copied()
-        })
-        .collect()
-}
-
-/// Merges BINARY doc-values data across `sources`, one
-/// [`MergedDocValuesField`] per merged field number any source has a BINARY
-/// column for, in `doc_order` -- `DocValuesConsumer.mergeBinaryField`. A
-/// document with no value (its source has no column, or the column skips
-/// it) is missing from the merged column, which is then written sparsely.
-pub(super) fn merge_binary_doc_values(
-    sources: &[MergeSource],
-    per_source_maps: &[HashMap<i32, i32>],
-    reverse_maps: &[HashMap<i32, i32>],
-    per_source_live_ids: &[Vec<i32>],
-    doc_order: &[(usize, i32)],
-    only: Option<i32>,
-) -> Result<Vec<MergedDocValuesField>> {
-    let candidates = doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.binary_doc_values,
-        |f| f.entry.field_number,
-    );
-    let candidates: Vec<i32> = candidates
-        .into_iter()
-        .filter(|n| only.is_none_or(|o| o == *n))
-        .collect();
-    let by_number = index_source_fields(
-        sources,
-        per_source_live_ids,
-        |s| s.binary_doc_values,
-        |f: &SourceBinaryDocValues| f.entry.field_number,
-    );
-    let mut merged = Vec::with_capacity(candidates.len());
-    for merged_field_number in candidates {
-        let per_source_entry = per_source_entries(&by_number, reverse_maps, merged_field_number);
-        // One forward cursor per source (`doc_order` visits each source's
-        // documents in ascending order), as `getMergedBinaryDocValues`
-        // iterates each sub.
-        let mut readers: Vec<Option<doc_values::BinaryReader>> = per_source_entry
-            .iter()
-            .map(|e| e.map(|e| doc_values::BinaryReader::new(e.data, &e.entry)))
-            .collect();
-        let mut column = doc_values::BinaryColumn::default();
-        for (merged_doc_id, &(src_idx, doc_id)) in doc_order.iter().enumerate() {
-            let Some(reader) = readers[src_idx].as_mut() else {
-                continue;
-            };
-            if let Some(value) = reader.value_ref(doc_id)? {
-                column.docs.push(merged_doc_id as i32);
-                column.lengths.push(value.len() as u32);
-                column.bytes.extend_from_slice(value);
-            }
-        }
-        merged.push(MergedDocValuesField::Binary(merged_field_number, column));
-    }
-    Ok(merged)
-}
 
 /// `OrdinalMap`: the merged dictionary of several sources' sorted, unique
 /// dictionaries, and each source's ordinal -> merged-ordinal map.
@@ -488,171 +851,6 @@ pub(super) fn live_ords(
     Ok(Some(used))
 }
 
-/// Merges SORTED doc-values data across `sources`, one
-/// [`MergedDocValuesField`] per merged field number any source has a SORTED
-/// column for, in `doc_order` -- `DocValuesConsumer.mergeSortedField`: an
-/// [`OrdinalMap`] over the sources' dictionaries, then each document's
-/// ordinal remapped through it. No term bytes are copied per document and no
-/// dictionary is rebuilt by sorting. Dense or sparse as
-/// [`merge_binary_doc_values`].
-pub(super) fn merge_sorted_doc_values(
-    sources: &[MergeSource],
-    per_source_maps: &[HashMap<i32, i32>],
-    reverse_maps: &[HashMap<i32, i32>],
-    per_source_live_ids: &[Vec<i32>],
-    doc_order: &[(usize, i32)],
-    only: Option<i32>,
-) -> Result<Vec<MergedDocValuesField>> {
-    let candidates = doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.sorted_doc_values,
-        |f| f.entry.field_number,
-    );
-    let candidates: Vec<i32> = candidates
-        .into_iter()
-        .filter(|n| only.is_none_or(|o| o == *n))
-        .collect();
-    let by_number = index_source_fields(
-        sources,
-        per_source_live_ids,
-        |s| s.sorted_doc_values,
-        |f: &SourceSortedDocValues| f.entry.field_number,
-    );
-    let mut merged = Vec::with_capacity(candidates.len());
-    for merged_field_number in candidates {
-        let per_source_entry = per_source_entries(&by_number, reverse_maps, merged_field_number);
-        let dicts: Vec<Option<Vec<Vec<u8>>>> = per_source_entry
-            .iter()
-            .map(|e| {
-                e.map(|e| terms_dict::decode_all_terms(e.data, &e.entry.terms))
-                    .transpose()
-            })
-            .collect::<std::result::Result<_, _>>()?;
-        let mut live = Vec::with_capacity(sources.len());
-        for (idx, entry) in per_source_entry.iter().enumerate() {
-            live.push(match (entry, &dicts[idx]) {
-                (Some(e), Some(dict)) => {
-                    let mut reader = doc_values::NumericReader::new(e.data, &e.entry.ords);
-                    live_ords(
-                        &sources[idx],
-                        &per_source_live_ids[idx],
-                        dict.len(),
-                        |doc, out| {
-                            out.extend(reader.value(doc)?);
-                            Ok(())
-                        },
-                    )?
-                }
-                _ => None,
-            });
-        }
-        let map = OrdinalMap::build(dicts, live);
-        let mut readers: Vec<Option<doc_values::NumericReader>> = per_source_entry
-            .iter()
-            .map(|e| e.map(|e| doc_values::NumericReader::new(e.data, &e.entry.ords)))
-            .collect();
-        let mut column = doc_values::SortedOrdsColumn::default();
-        column.docs.reserve_exact(doc_order.len());
-        column.ords.reserve_exact(doc_order.len());
-        for (merged_doc_id, &(src_idx, doc_id)) in doc_order.iter().enumerate() {
-            let Some(reader) = readers[src_idx].as_mut() else {
-                continue;
-            };
-            let Some(ord) = reader.value(doc_id)? else {
-                continue;
-            };
-            let global =
-                map.global(src_idx, ord)
-                    .ok_or(Error::SortedDocValuesFieldMissingInSource {
-                        merged_field_number,
-                    })?;
-            column.docs.push(merged_doc_id as i32);
-            column.ords.push(global);
-        }
-        column.dict = map.dict;
-        merged.push(MergedDocValuesField::SortedOrds(
-            merged_field_number,
-            column,
-        ));
-    }
-    Ok(merged)
-}
-
-/// Merges SORTED_NUMERIC doc-values data across `sources`, one
-/// [`MergedDocValuesField`] per merged field number any source has a
-/// SORTED_NUMERIC column for, in `doc_order` --
-/// `DocValuesConsumer.mergeSortedNumericField`. A document is missing when
-/// its source has no column or the column gives it no values.
-///
-/// A field `remap` names has each document's values rewritten through it.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn merge_sorted_numeric_doc_values(
-    sources: &[MergeSource],
-    per_source_maps: &[HashMap<i32, i32>],
-    reverse_maps: &[HashMap<i32, i32>],
-    per_source_live_ids: &[Vec<i32>],
-    doc_order: &[(usize, i32)],
-    merged_fields: &[FieldInfo],
-    remap: Option<&SortedNumericRemap>,
-    only: Option<i32>,
-) -> Result<Vec<MergedDocValuesField>> {
-    let candidates = doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.sorted_numeric_doc_values,
-        |f| f.entry.field_number,
-    );
-    let candidates: Vec<i32> = candidates
-        .into_iter()
-        .filter(|n| only.is_none_or(|o| o == *n))
-        .collect();
-    let by_number = index_source_fields(
-        sources,
-        per_source_live_ids,
-        |s| s.sorted_numeric_doc_values,
-        |f: &SourceSortedNumericDocValues| f.entry.field_number,
-    );
-    let mut merged = Vec::with_capacity(candidates.len());
-    for merged_field_number in candidates {
-        let per_source_entry = per_source_entries(&by_number, reverse_maps, merged_field_number);
-        let mut readers: Vec<Option<doc_values::SortedNumericReader>> = per_source_entry
-            .iter()
-            .map(|e| e.map(|e| doc_values::SortedNumericReader::new(e.data, &e.entry)))
-            .collect();
-        let field_remap = remap.filter(|r| {
-            merged_fields
-                .iter()
-                .find(|f| f.number == merged_field_number)
-                .is_some_and(|f| r.fields.contains(&f.name))
-        });
-        let mut scratch: Vec<i64> = Vec::new();
-        let mut column = doc_values::SortedNumericColumn::default();
-        column.docs.reserve_exact(doc_order.len());
-        column.counts.reserve_exact(doc_order.len());
-        column.values.reserve_exact(doc_order.len());
-        for (merged_doc_id, &(src_idx, doc_id)) in doc_order.iter().enumerate() {
-            let Some(reader) = readers[src_idx].as_mut() else {
-                continue;
-            };
-            reader.values(doc_id, &mut scratch)?;
-            if let Some(r) = field_remap {
-                r.apply(&mut scratch)?;
-            }
-            if !scratch.is_empty() {
-                column.docs.push(merged_doc_id as i32);
-                column.counts.push(scratch.len() as u32);
-                column.values.extend_from_slice(&scratch);
-            }
-        }
-        merged.push(MergedDocValuesField::SortedNumeric(
-            merged_field_number,
-            column,
-        ));
-    }
-    Ok(merged)
-}
-
 /// Resolves one live doc's SORTED_SET ordinals for `doc_id`, regardless of
 /// whether `entry.kind` collapsed to [`SortedSetKind::Single`] (one ordinal
 /// or none) or stayed [`SortedSetKind::Multi`] (zero or more via the same
@@ -715,107 +913,12 @@ pub(super) fn sorted_set_source_dict(data: &[u8], entry: &SortedSetEntry) -> Res
     }
 }
 
-/// Merges SORTED_SET doc-values data across `sources`, one
-/// [`MergedDocValuesField`] per merged field number any source has a
-/// SORTED_SET column for, in `doc_order` --
-/// `DocValuesConsumer.mergeSortedSetField`: an [`OrdinalMap`] over the
-/// sources' dictionaries, then each document's ordinals remapped through it.
-/// A source's per-document ordinals are ascending and unique, and the map is
-/// monotonic, so the remapped ones are too. Dense or sparse as
-/// [`merge_binary_doc_values`].
-pub(super) fn merge_sorted_set_doc_values(
-    sources: &[MergeSource],
-    per_source_maps: &[HashMap<i32, i32>],
-    reverse_maps: &[HashMap<i32, i32>],
-    per_source_live_ids: &[Vec<i32>],
-    doc_order: &[(usize, i32)],
-    only: Option<i32>,
-) -> Result<Vec<MergedDocValuesField>> {
-    let candidates = doc_values_candidates(
-        sources,
-        per_source_maps,
-        |s| s.sorted_set_doc_values,
-        |f| f.entry.field_number,
-    );
-    let candidates: Vec<i32> = candidates
-        .into_iter()
-        .filter(|n| only.is_none_or(|o| o == *n))
-        .collect();
-    let by_number = index_source_fields(
-        sources,
-        per_source_live_ids,
-        |s| s.sorted_set_doc_values,
-        |f: &SourceSortedSetDocValues| f.entry.field_number,
-    );
-    let mut merged = Vec::with_capacity(candidates.len());
-    for merged_field_number in candidates {
-        let per_source_entry = per_source_entries(&by_number, reverse_maps, merged_field_number);
-        let dicts: Vec<Option<Vec<Vec<u8>>>> = per_source_entry
-            .iter()
-            .map(|e| {
-                e.map(|e| sorted_set_source_dict(e.data, &e.entry))
-                    .transpose()
-            })
-            .collect::<Result<_>>()?;
-        let mut live = Vec::with_capacity(sources.len());
-        for (idx, entry) in per_source_entry.iter().enumerate() {
-            live.push(match (entry, &dicts[idx]) {
-                (Some(e), Some(dict)) => {
-                    let mut reader = SortedSetOrdsReader::new(e.data, &e.entry);
-                    live_ords(
-                        &sources[idx],
-                        &per_source_live_ids[idx],
-                        dict.len(),
-                        |doc, out| reader.ords(doc, out),
-                    )?
-                }
-                _ => None,
-            });
-        }
-        let map = OrdinalMap::build(dicts, live);
-        let mut readers: Vec<Option<SortedSetOrdsReader>> = per_source_entry
-            .iter()
-            .map(|e| e.map(|e| SortedSetOrdsReader::new(e.data, &e.entry)))
-            .collect();
-        let mut scratch: Vec<i64> = Vec::new();
-        let mut column = doc_values::SortedSetOrdsColumn::default();
-        column.docs.reserve_exact(doc_order.len());
-        column.counts.reserve_exact(doc_order.len());
-        column.ords.reserve_exact(doc_order.len());
-        for (merged_doc_id, &(src_idx, doc_id)) in doc_order.iter().enumerate() {
-            let Some(reader) = readers[src_idx].as_mut() else {
-                continue;
-            };
-            reader.ords(doc_id, &mut scratch)?;
-            if scratch.is_empty() {
-                continue;
-            }
-            for &ord in &scratch {
-                column.ords.push(map.global(src_idx, ord).ok_or(
-                    Error::SortedSetDocValuesFieldMissingInSource {
-                        merged_field_number,
-                    },
-                )?);
-            }
-            column.docs.push(merged_doc_id as i32);
-            column.counts.push(scratch.len() as u32);
-        }
-        column.dict = map.dict;
-        merged.push(MergedDocValuesField::SortedSetOrds(
-            merged_field_number,
-            column,
-        ));
-    }
-    Ok(merged)
-}
-
-/// Same shape and same rules as [`merge_numeric_doc_values`], for norms --
+/// Same shape and same rules as [`DocValuesSources::merge_numeric`], for norms --
 /// **every** norms field the sources declare, not one.
 ///
-/// Returns one `(merged field number, one value per merged document)` pair
-/// per field, in ascending merged-field-number order so a merged `.nvm`'s
-/// entry order is a function of the schema rather than of which source
-/// happened to be first.
+/// Returns one `(merged field number, column)` pair per field, in
+/// ascending merged-field-number order so a merged `.nvm`'s entry order is a
+/// function of the schema rather than of which source happened to be first.
 ///
 /// Every field goes into one `.nvm`/`.nvd` pair through `norms::write_fields`,
 /// as `Lucene90NormsConsumer` gets one `addNormsField` call per field.
@@ -845,109 +948,39 @@ pub(super) fn merge_sorted_set_doc_values(
 pub(super) fn merge_norms(
     sources: &[MergeSource],
     merged_fields: &[FieldInfo],
-    reverse_maps: &[HashMap<i32, i32>],
-    per_source_live_ids: &[Vec<i32>],
-    doc_order: &[(usize, i32)],
-) -> Result<Vec<MergedNorms>> {
-    let candidates: Vec<i32> = merged_fields
-        .iter()
-        .filter(|f| !f.omit_norms && f.index_options != IndexOptions::None)
-        .map(|f| f.number)
-        .collect();
-    // Same "fully-deleted source can't affect the merged output" exemption
-    // as merge_numeric_doc_values: such a source indexes no fields.
-    let by_number = index_source_fields(
+    per_source_maps: &[HashMap<i32, i32>],
+    order: MergeOrder<'_>,
+) -> Result<Vec<(i32, NormsColumn)>> {
+    let by_field = columns_by_field(
         sources,
-        per_source_live_ids,
+        per_source_maps,
+        order.per_source_live_ids,
         |s| s.norms,
         |f: &SourceNorms| f.entry.field_number,
     );
-
-    let mut merged: Vec<MergedNorms> = Vec::with_capacity(candidates.len());
-    for merged_field_number in candidates {
-        // Java: NormsConsumer.mergeNormsField retains one NumericDocValues
-        // iterator per source. Reuse sparse cursors instead of rescanning each
-        // source's document prefix for every merged document. A source whose
-        // reverse map has no entry is `readerFieldInfo == null` in
-        // `mergeNormsField`: it never declared the field, so it adds no sub.
-        let mut per_source_readers: Vec<Option<norms::NormsReader<'_>>> =
-            per_source_entries(&by_number, reverse_maps, merged_field_number)
-                .into_iter()
-                .map(|entry| entry.map(|entry| norms::NormsReader::new(entry.data, &entry.entry)))
-                .collect();
-
-        // Dense (missing = 1) for every field, since the postings impacts
-        // read it; the sparse wire column only once a document turns out to
-        // have no norm, seeded from the all-present prefix.
-        let mut values: Vec<i64> = Vec::with_capacity(doc_order.len());
-        let mut sparse: Option<Vec<(i32, i64)>> = None;
-        for (merged_doc_id, &(src_idx, doc_id)) in doc_order.iter().enumerate() {
-            let value = match per_source_readers[src_idx].as_mut() {
-                Some(reader) => reader.value(doc_id)?,
-                None => None,
-            };
-            match (value, sparse.as_mut()) {
-                (Some(value), None) => values.push(value),
-                (Some(value), Some(sparse)) => {
-                    values.push(value);
-                    sparse.push((merged_doc_id as i32, value));
-                }
-                (None, sparse_so_far) => {
-                    if sparse_so_far.is_none() {
-                        sparse = Some(
-                            values
-                                .iter()
-                                .enumerate()
-                                .map(|(doc, &value)| (doc as i32, value))
-                                .collect(),
-                        );
+    merged_fields
+        .iter()
+        .filter(|f| !f.omit_norms && f.index_options != IndexOptions::None)
+        .map(|f| {
+            let subs = by_field.get(&f.number).map_or(&[][..], Vec::as_slice);
+            // `NormsConsumer.mergeNormsField` keeps one iterator per source:
+            // a source that never declared the field adds none.
+            let mut readers: Vec<Option<norms::NormsReader<'_>>> =
+                sources.iter().map(|_| None).collect();
+            for &(idx, source) in subs {
+                readers[idx] = Some(norms::NormsReader::new(source.data, &source.entry));
+            }
+            let visit = order.visit(subs, |e| Presence::norms(e.data, &e.entry))?;
+            let mut column = NormsColumn::with_capacity(visit.len(order.doc_order));
+            visit.each(order.doc_order, |merged_doc, src_idx, doc_id| {
+                if let Some(reader) = readers[src_idx].as_mut() {
+                    if let Some(norm) = reader.value(doc_id)? {
+                        column.push(merged_doc, norm);
                     }
-                    values.push(1);
                 }
-            }
-        }
-        merged.push(MergedNorms {
-            field_number: merged_field_number,
-            values,
-            sparse,
-        });
-    }
-    Ok(merged)
-}
-
-/// One merged norms field, as [`merge_norms`] returns it.
-#[derive(Debug, PartialEq)]
-pub(super) struct MergedNorms {
-    pub(super) field_number: i32,
-    /// One value per merged document, a missing norm as `1` -- what the
-    /// postings writer's impacts read, and the `.nvd` column itself when
-    /// `sparse` is `None`. A present zero stays zero.
-    pub(super) values: Vec<i64>,
-    /// `(merged doc id, norm)` for the documents that have one, or `None`
-    /// when every document does.
-    sparse: Option<Vec<(i32, i64)>>,
-}
-
-impl MergedNorms {
-    pub(super) fn as_norms_field(&self) -> norms::NormsField<'_> {
-        match &self.sparse {
-            None => norms::NormsField::Dense(self.field_number, &self.values),
-            Some(sparse) => norms::NormsField::Sparse(self.field_number, sparse),
-        }
-    }
-
-    /// Back to one `Option` per merged document.
-    #[cfg(test)]
-    pub(super) fn options(&self) -> Vec<Option<i64>> {
-        match &self.sparse {
-            None => self.values.iter().copied().map(Some).collect(),
-            Some(sparse) => {
-                let mut out = vec![None; self.values.len()];
-                for &(doc, value) in sparse {
-                    out[doc as usize] = Some(value);
-                }
-                out
-            }
-        }
-    }
+                Ok(())
+            })?;
+            Ok((f.number, column))
+        })
+        .collect()
 }

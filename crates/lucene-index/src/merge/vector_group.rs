@@ -556,7 +556,7 @@ pub(super) fn merge_vector_group(
                         dimension: usize::try_from(field.vector_dimension).unwrap_or(0),
                         docs,
                         vectors,
-                        graph,
+                        graph: *graph,
                     },
                 )
                 .collect();

@@ -916,7 +916,7 @@ fn feature_values_match_lucene() {
             let mut values = src.get_values(leaf).unwrap();
             let max_doc = leaf.max_doc.unwrap();
             for d in 0..max_doc {
-                if values.advance_exact(d) {
+                if values.advance_exact(d).unwrap() {
                     got.push_str(&format!(
                         "{}\t{feature}\t{:x}\n",
                         leaf.doc_base + d,

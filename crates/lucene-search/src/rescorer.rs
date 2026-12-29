@@ -135,16 +135,6 @@ impl QueryRescorer {
     ) -> Result<TopDocs> {
         Self::with_weight(query, weight).rescore(ctx, top_docs, top_n)
     }
-
-    /// The second pass's score of global `doc`, if the query matches it.
-    fn second_pass(&self, searcher: &IndexSearcher<'_, '_>, doc: i32) -> Result<Option<f32>> {
-        let (leaf, local) = leaf_of(searcher, doc)?;
-        let scores = searcher.leaf_scores(&self.query, leaf, true)?;
-        Ok(scores
-            .binary_search_by_key(&local, |&(d, _)| d)
-            .ok()
-            .map(|i| scores[i].1))
-    }
 }
 
 impl Rescorer for QueryRescorer {
@@ -199,15 +189,18 @@ impl Rescorer for QueryRescorer {
         first_pass: &Explanation,
         doc: i32,
     ) -> Result<Explanation> {
-        let second = self.second_pass(ctx.searcher()?, doc)?;
-        let score = match second {
+        let searcher = ctx.searcher()?;
+        leaf_of(searcher, doc)?;
+        let second = searcher.explain(&self.query, doc)?;
+        let second = second.matched.then_some(second);
+        let score = match second.as_ref().map(|e| e.value) {
             Some(s) => (self.combine)(first_pass.value, true, s),
             None => (self.combine)(first_pass.value, false, 0.0),
         };
         let first = Explanation::match_(first_pass.value, "first pass score")
             .with_details(vec![first_pass.clone()]);
         let second = match second {
-            Some(s) => Explanation::match_(s, "second pass score"),
+            Some(e) => Explanation::match_(e.value, "second pass score").with_details(vec![e]),
             None => Explanation::no_match("no second pass score"),
         };
         Ok(Explanation::match_(
@@ -414,12 +407,16 @@ fn store_err(e: lucene_store::Error) -> Error {
 /// One sort key's value for leaf-local `doc` of `leaf`, in
 /// [`crate::top_field`]'s encoding: the comparable long, and for a keyword
 /// key the term (`None` when the document has none).
-fn key_value(
-    searcher: &IndexSearcher<'_, '_>,
+///
+/// `dict` is `key`'s dictionary in `leaf`, opened by the first document that
+/// needs it: its decompressed block serves the next.
+fn key_value<'r>(
+    searcher: &'r IndexSearcher<'_, '_>,
     leaf: usize,
     doc: i32,
     key: &SortField,
     score: f32,
+    dict: &mut Option<TermsDict<'r>>,
 ) -> Result<(i64, Option<Vec<u8>>)> {
     let seg = &searcher.segments()[leaf];
     match key.ty {
@@ -494,7 +491,10 @@ fn key_value(
         let Some(ord) = ord else {
             return Ok((0, None));
         };
-        let mut dict = TermsDict::open(data, terms).map_err(store_err)?;
+        let dict = match dict {
+            Some(d) => d,
+            None => dict.insert(TermsDict::open(data, terms).map_err(store_err)?),
+        };
         let term = dict.lookup_ord(ord).map_err(store_err)?.to_vec();
         return Ok((0, Some(term)));
     }
@@ -652,12 +652,17 @@ impl SortRescorer {
         let mut hits = first_pass.score_docs.clone();
         hits.sort_by_key(|h| h.doc);
         let mut collected: Vec<ShardFieldDoc> = Vec::with_capacity(hits.len());
+        let mut dicts: Vec<Option<TermsDict<'_>>> = self.sort.iter().map(|_| None).collect();
+        let mut in_leaf = None;
         for hit in &hits {
             let (leaf, local) = leaf_of(searcher, hit.doc)?;
+            if in_leaf.replace(leaf) != Some(leaf) {
+                dicts.fill_with(|| None);
+            }
             let mut values = crate::sort_keys::SortKeys::new();
             let mut terms = Vec::with_capacity(self.sort.len());
-            for key in &self.sort {
-                let (v, t) = key_value(searcher, leaf, local, key, hit.score)?;
+            for (key, dict) in self.sort.iter().zip(&mut dicts) {
+                let (v, t) = key_value(searcher, leaf, local, key, hit.score, dict)?;
                 values.push(v);
                 terms.push(t);
             }

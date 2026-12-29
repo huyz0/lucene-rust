@@ -140,6 +140,30 @@ fn sim_stats(
     (g.collection_statistics(), g.term_statistics(term))
 }
 
+/// A `ConstantScoreQuery` over `inner`, scoring `score`. Its inner weight is
+/// `IndexSearcher.createWeight`'s without scores, so `CachingWrapperWeight`
+/// caches it: through the segment's query cache here too, whatever the mode
+/// around it.
+pub(crate) fn constant<'a>(
+    ctx: &LeafContext<'a>,
+    inner: &Clause,
+    score: f32,
+    mode: Mode,
+) -> Result<Option<BoxScorer<'a>>> {
+    let Some(inner) = child(ctx, inner, 1.0, Mode::NoScores, false)? else {
+        return Ok(None);
+    };
+    let inner = inner.into_scorer(Mode::NoScores);
+    if !mode.needs_scores() {
+        return Ok(Some(inner));
+    }
+    Ok(Some(Box::new(ConstantScorer::new(
+        inner,
+        score,
+        mode == Mode::TopScores,
+    ))))
+}
+
 /// The scorer for `clause`, or `None` when it matches nothing in this
 /// segment (Java's `null` scorer supplier). `boost` is the product of every
 /// enclosing `BoostQuery`, folded into the leaves as `createWeight` does.
@@ -246,23 +270,7 @@ pub(crate) fn build_unchecked<'a>(
             build(ctx, inner, chain * boost, mode, top_level)
         }
         // `ConstantScoreQuery`: the inner query runs without scores.
-        Clause::ConstantScore(c) => {
-            // `ConstantScoreWeight`'s inner weight is `IndexSearcher.createWeight`'s
-            // without scores, so `CachingWrapperWeight` caches it: through the
-            // segment's query cache here too, whatever the mode around it.
-            let Some(inner) = child(ctx, &c.inner, 1.0, Mode::NoScores, false)? else {
-                return Ok(None);
-            };
-            let inner = inner.into_scorer(Mode::NoScores);
-            if !mode.needs_scores() {
-                return Ok(Some(inner));
-            }
-            Ok(Some(Box::new(ConstantScorer::new(
-                inner,
-                c.score * boost,
-                mode == Mode::TopScores,
-            ))))
-        }
+        Clause::ConstantScore(c) => constant(ctx, &c.inner, c.score * boost, mode),
         Clause::DisjunctionMax(d) => {
             // Every disjunct a term, scored: `TermDisMaxScorer`, which a
             // disjunction around it can read a block at a time.
@@ -359,7 +367,12 @@ pub(crate) fn build_unchecked<'a>(
             crate::require_multi_phrase_positions(ctx.fields, m)?;
             super::extended::multi_phrase(ctx, m, boost, mode)
         }
-        // `SpanWeight`/`SpanScorer`.
+        // `SpanWeight`/`SpanScorer`. Beside other clauses its documents are
+        // read as they are asked for.
+        Clause::Span(s) if !top_level => {
+            crate::require_span_positions(ctx.fields, s)?;
+            super::spans::span_node(ctx, &s.into(), boost, mode, false)
+        }
         Clause::Span(s) => super::span::span(ctx, s, boost, mode),
         // `PhraseWeight.getPhraseMatcher`'s positions check, ahead of every
         // shape below.
@@ -545,11 +558,6 @@ fn phrase<'a>(
         let Some(stats) = field_terms.try_seek_exact(term)? else {
             return Ok(PhraseForm::Absent);
         };
-        // A pulsed singleton keeps its one posting in the term dictionary,
-        // with no `.doc` stream for a lazy cursor to walk.
-        if stats.doc_freq <= 1 {
-            return Ok(PhraseForm::Other);
-        }
         let (df, dc) = match ctx.global.and_then(|g| g.term(&p.field, term)) {
             Some(g) => (g.doc_freq, g.doc_count),
             None => (stats.doc_freq as i64, field_terms.doc_count as i64),
@@ -581,8 +589,8 @@ fn phrase<'a>(
 /// [`phrase`] under a similarity other than the default BM25:
 /// `PhraseWeight.getStats`' `similarity.scorer(boost, collectionStats,
 /// termStats[])` over every term, then the same [`PhraseScorer`] scoring
-/// through it. A phrase with a pulsed-singleton term (no `.doc` stream for a
-/// lazy cursor) is resolved eagerly ([`crate::phrase_doc_freqs`]) and scored
+/// through it. In a segment without a `.doc` file (every term in one
+/// document) it is resolved eagerly ([`crate::phrase_doc_freqs`]) and scored
 /// through the same `SimScorer`.
 fn sim_phrase<'a>(
     ctx: &LeafContext<'a>,
@@ -617,8 +625,7 @@ fn sim_phrase<'a>(
         return Err(crate::Error::MissingPosInput);
     };
     let field_norms = leaf_norms_cursor(ctx, &p.field)?;
-    let lazy = ctx.doc_in.filter(|_| found.iter().all(|s| s.doc_freq > 1));
-    let Some(doc_in) = lazy else {
+    let Some(doc_in) = ctx.doc_in else {
         let matched = crate::phrase_doc_freqs(
             field_terms,
             ctx.doc_in,

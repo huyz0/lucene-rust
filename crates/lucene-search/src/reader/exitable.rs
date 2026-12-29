@@ -568,6 +568,9 @@ impl IntersectVisitor for ExitableVisitor<'_> {
             self.in_.visit_with_value(doc_id, packed_value);
         }
     }
+    fn stopped(&self) -> bool {
+        self.exited()
+    }
     /// `grow(count)`: `checkAndThrow()`, then forwarded.
     fn grow(&mut self, count: usize) {
         if !self.check_now() {

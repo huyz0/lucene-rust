@@ -210,6 +210,20 @@ fn a_leaf_sorter_orders_the_segments_of_a_reader() {
     assert_eq!(ids(&sorted), ["b0", "b1", "b2", "c0", "c1", "a0"]);
     assert!(sorted.is_nrt());
     assert_eq!(sorted.num_docs(), reader.num_docs());
+
+    // Its reopened readers keep the order, near-real-time or of a commit.
+    for i in 0..4 {
+        w.lock()
+            .unwrap()
+            .add_document(doc(&format!("d{i}")))
+            .unwrap();
+    }
+    let ids_by_size = ["d0", "d1", "d2", "d3", "b0", "b1", "b2", "c0", "c1", "a0"];
+    let nrt = sorted.open_if_changed_nrt(&w).unwrap().expect("a change");
+    assert_eq!(ids(&nrt), ids_by_size);
+    w.lock().unwrap().commit().unwrap();
+    let committed = sorted.open_if_changed(&dir).unwrap().expect("a commit");
+    assert_eq!(ids(&committed), ids_by_size);
 }
 
 /// Two writers can hand out the same version for different segments: a

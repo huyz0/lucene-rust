@@ -284,7 +284,7 @@ fn encode_fields(
         .iter()
         .map(|(field_number, values)| FieldNorms {
             field_number: *field_number,
-            values,
+            values: values.into(),
         })
         .collect();
     Ok(if inputs.is_empty() {

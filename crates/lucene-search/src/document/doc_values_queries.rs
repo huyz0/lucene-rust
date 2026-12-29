@@ -20,8 +20,8 @@
 //! is not applied; each segment's skip index finds the same hits itself.
 
 use lucene_codecs::doc_values::{
-    self, DocValuesMeta, DocValuesSkipIndex, DocValuesSkipper, NumericEntry, SortedEntry,
-    SortedNumericEntry, SortedSetKind, NO_MORE_DOCS,
+    self, DocValuesMeta, DocValuesSkipIndex, DocValuesSkipper, NumericEntry, PresentDocs,
+    SortedEntry, SortedNumericEntry, SortedSetKind, NO_MORE_DOCS,
 };
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo};
 use lucene_codecs::terms_dict::{TermsDict, TermsDictEntry};
@@ -67,6 +67,18 @@ impl NumericColumn<'_> {
             NumericColumn::Numeric(e) => e.num_values,
             NumericColumn::SortedNumeric(e) => i64::from(e.num_docs_with_field),
         }
+    }
+
+    /// The column's iterator.
+    pub(crate) fn present_docs<'d>(
+        &'d self,
+        data: &'d [u8],
+        max_doc: i32,
+    ) -> Result<PresentDocs<'d>> {
+        Ok(match self {
+            NumericColumn::Numeric(e) => e.present_docs(data, max_doc)?,
+            NumericColumn::SortedNumeric(e) => e.present_docs(data, max_doc)?,
+        })
     }
 
     /// The document's values, ascending (one at most for a singleton).
@@ -185,6 +197,8 @@ impl SortedNumericDocValuesRangeQuery {
 }
 
 impl DocumentQuery for SortedNumericDocValuesRangeQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         // The whole range rewrites to `FieldExists`, which may read norms.
         self.lower_value != i64::MIN || self.upper_value != i64::MAX
@@ -308,6 +322,8 @@ struct RangeMatches<'a> {
     source: RangeSource<'a>,
     lo: i64,
     hi: i64,
+    /// Documents decoded between two hand-offs to the bulk scorer.
+    span: i32,
     hits: Vec<i32>,
 }
 
@@ -317,7 +333,6 @@ enum RangeSource<'a> {
 }
 
 impl<'a> RangeMatches<'a> {
-    /// Docs decoded between two hand-offs to the bulk scorer.
     const SPAN: i32 = 4096;
 
     fn single(data: &'a [u8], entry: &'a NumericEntry, lo: i64, hi: i64) -> Self {
@@ -325,6 +340,7 @@ impl<'a> RangeMatches<'a> {
             source: RangeSource::Single(doc_values::NumericReader::new(data, entry)),
             lo,
             hi,
+            span: Self::SPAN,
             hits: Vec::new(),
         }
     }
@@ -334,6 +350,13 @@ impl<'a> RangeMatches<'a> {
             source: RangeSource::Multi(doc_values::SortedNumericReader::new(data, entry)),
             lo,
             hi,
+            // A sparse column streams from its first document only, so it is
+            // asked for the whole range once.
+            span: if entry.numeric.is_dense() {
+                Self::SPAN * 16
+            } else {
+                i32::MAX
+            },
             hits: Vec::new(),
         }
     }
@@ -397,16 +420,10 @@ impl<'a> RangeMatches<'a> {
         // An exhaustive collector never saturates, so the bulk scorer has
         // nothing to stop for or to window: every live hit is collected.
         let exhaustive = collector.score_mode().is_exhaustive();
-        // A multi-valued column streams from the start of what it is asked
-        // for, so it is asked for the whole range once.
-        let span = match self.source {
-            RangeSource::Single(_) => Self::SPAN,
-            RangeSource::Multi(_) => i32::MAX,
-        };
         let mut start = from;
         let mut next = from;
         while start < to {
-            let end = start.saturating_add(span).min(to);
+            let end = start.saturating_add(self.span).min(to);
             self.hits.clear();
             self.decode(start, end)?;
             if exhaustive {
@@ -580,6 +597,8 @@ impl SortedNumericDocValuesSetQuery {
 }
 
 impl DocumentQuery for SortedNumericDocValuesSetQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -616,7 +635,8 @@ impl DocumentQuery for SortedNumericDocValuesSetQuery {
         );
         let n = &self.numbers;
         let mut values = Vec::new();
-        for doc in 0..max_doc {
+        for doc in column.present_docs(data, max_doc)? {
+            let doc = doc?;
             column.values(data, doc, &mut values)?;
             if values.is_empty() {
                 continue;
@@ -667,6 +687,14 @@ impl<'a> OrdsColumn<'a> {
             OrdsColumn::Sorted(e) => e.ords.num_values,
             OrdsColumn::Multi(e, _) => i64::from(e.num_docs_with_field),
         }
+    }
+
+    /// The column's iterator.
+    fn present_docs<'d>(&'d self, data: &'d [u8], max_doc: i32) -> Result<PresentDocs<'d>> {
+        Ok(match self {
+            OrdsColumn::Sorted(e) => e.ords.present_docs(data, max_doc)?,
+            OrdsColumn::Multi(e, _) => e.present_docs(data, max_doc)?,
+        })
     }
 
     /// The document's ordinals, ascending.
@@ -778,6 +806,8 @@ impl SortedSetDocValuesRangeQuery {
 }
 
 impl DocumentQuery for SortedSetDocValuesRangeQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         // Unbounded, it rewrites to `FieldExists`, which may read norms.
         self.lower_value.is_some() || self.upper_value.is_some()
@@ -905,6 +935,8 @@ impl DocValuesTermInSetQuery {
 }
 
 impl DocumentQuery for DocValuesTermInSetQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -948,7 +980,8 @@ impl DocumentQuery for DocValuesTermInSetQuery {
         let max_doc = reader(leaf)?.max_doc;
         let mut bulk = Bulk::default_scorer(max_doc);
         let mut ords = Vec::new();
-        for doc in 0..max_doc {
+        for doc in column.present_docs(data, max_doc)? {
+            let doc = doc?;
             column.ords(data, doc, &mut ords)?;
             if ords.is_empty() {
                 continue;
@@ -1164,10 +1197,23 @@ impl RangeBulkScorer {
         }
         let lo = min.max(self.min_doc_id);
         let hi = max.min(self.max_doc_id);
-        for doc in lo..hi {
-            if accept_docs.is_none_or(|bits| bits.get_doc(doc)) {
-                collector.collect(doc, self.score);
+        let Some(live) = accept_docs else {
+            if lo < hi {
+                collector.collect_range(lo, hi, self.score);
             }
+            return advance(hi);
+        };
+        let mut run = lo;
+        for doc in lo..hi {
+            if !live.get_doc(doc) {
+                if run < doc {
+                    collector.collect_range(run, doc, self.score);
+                }
+                run = doc.saturating_add(1);
+            }
+        }
+        if run < hi {
+            collector.collect_range(run, hi, self.score);
         }
         advance(hi)
     }
@@ -1275,6 +1321,8 @@ fn collect_terms_docs(
 }
 
 impl DocumentQuery for TermConstantScoreQuery {
+    crate::document::equals_by_value!();
+
     fn score_leaf(
         &self,
         leaf: &OpenSegment<'_>,
@@ -1304,6 +1352,8 @@ pub struct TermInSetConstantScoreQuery {
 }
 
 impl DocumentQuery for TermInSetConstantScoreQuery {
+    crate::document::equals_by_value!();
+
     fn rewrite(&self, _leaves: &[OpenSegment<'_>]) -> Result<Option<Box<dyn DocumentQuery>>> {
         if self.terms.is_empty() {
             return Ok(Some(Box::new(MatchNoDocs)));

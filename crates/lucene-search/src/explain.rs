@@ -620,6 +620,21 @@ pub fn explain_clause_with_stats(
                     global,
                 );
             }
+            // `NGramPhraseQuery.rewrite`
+            if let crate::extended_query::ExtendedQuery::NGramPhrase(n) = q.as_ref() {
+                return explain_clause_with_stats(
+                    fields,
+                    doc_in,
+                    pos_in,
+                    pay_in,
+                    live_docs,
+                    points,
+                    &Clause::Phrase(n.rewrite()),
+                    doc,
+                    norms,
+                    global,
+                );
+            }
             if let crate::extended_query::ExtendedQuery::Interval(iq) = q.as_ref() {
                 let ctx = interval_context(
                     fields, doc_in, pos_in, pay_in, live_docs, points, norms, global,
@@ -699,7 +714,7 @@ pub fn explain_clause_with_stats(
             fields, doc_in, pos_in, pay_in, live_docs, points, nested, doc, norms, global,
         ),
         Clause::ConstantScore(nested) => explain_constant_score(
-            fields, doc_in, pos_in, pay_in, live_docs, points, nested, doc,
+            fields, doc_in, pos_in, pay_in, live_docs, points, nested, doc, norms, global,
         ),
         Clause::Boost(nested) => explain_boost(
             fields, doc_in, pos_in, pay_in, live_docs, points, nested, doc, norms, global,
@@ -712,9 +727,23 @@ pub fn explain_clause_with_stats(
             let matched = crate::prefix_doc_ids(fields, doc_in, live_docs, query)?.contains(&doc);
             Ok(explain_flat_match(matched, clause, doc))
         }
-        Clause::Fuzzy(query) => {
-            let matched = crate::fuzzy_doc_ids(fields, doc_in, live_docs, query)?.contains(&doc);
-            Ok(explain_flat_match(matched, clause, doc))
+        // `FuzzyQuery.rewrite`'s boolean of the reader's best terms: the
+        // score its scorer gives the document (no per-term breakdown yet).
+        Clause::Fuzzy(_) => {
+            let described = describe_clause(clause);
+            let score = scorer_score(
+                fields, doc_in, pos_in, pay_in, live_docs, points, norms, global, clause, doc,
+            )?;
+            Ok(match score {
+                Some(score) => Explanation::match_(
+                    score,
+                    format!(
+                        "weight({described} in {doc}) [{}], result of:",
+                        similarity_name()
+                    ),
+                ),
+                None => Explanation::no_match(format!("{described} doesn't match id {doc}")),
+            })
         }
         Clause::Regexp(query) => {
             let matched = crate::regexp_doc_ids(fields, doc_in, live_docs, query)?.contains(&doc);
@@ -890,26 +919,6 @@ fn explain_flat_match(matched: bool, clause: &Clause, doc: i32) -> Explanation {
     } else {
         Explanation::no_match(format!("{described} doesn't match id {doc}"))
     }
-}
-
-/// Whether `clause` matches `doc` at all — used by [`explain_boolean`]/
-/// [`explain_dismax`]/[`explain_constant_score`] to decide "does this
-/// sub-clause participate" without needing its full score breakdown.
-#[allow(clippy::too_many_arguments)]
-fn clause_matches(
-    fields: &BlockTreeFields,
-    doc_in: Option<&DocInput<'_>>,
-    pos_in: Option<&PosInput<'_>>,
-    pay_in: Option<&PayInput<'_>>,
-    live_docs: Option<&FixedBitSet>,
-    points: Option<&PointsInput<'_>>,
-    clause: &Clause,
-    doc: i32,
-) -> Result<bool> {
-    Ok(
-        crate::resolve_clause_docs(fields, doc_in, pos_in, pay_in, live_docs, points, clause)?
-            .contains(&doc),
-    )
 }
 
 /// [`Clause::Term`]'s explanation: mirrors real `TermWeight.explain`/
@@ -1365,18 +1374,12 @@ fn explain_phrase(
         })
         .collect();
     let term_positions: Vec<&[i32]> = term_positions.iter().map(|v| v.as_slice()).collect();
-    // `PhraseScorer.score()`'s frequency: `ExactPhraseMatcher`'s match count
-    // for `slop == 0`, `SloppyPhraseMatcher`'s summed `1/(1+matchLength)`
-    // otherwise -- see `crate::sloppy_phrase::sloppy_phrase_freq`.
-    let phrase_freq = if query.slop == 0 {
-        crate::phrase_freq_exact(&term_positions) as f32
-    } else {
-        crate::sloppy_phrase::sloppy_phrase_freq(
-            &term_positions,
-            &crate::sloppy_phrase::PhraseRepeats::for_phrase(&query.terms),
-            query.slop,
-        )
-    };
+    let phrase_freq = crate::phrase_search::phrase_freq_in_doc(
+        &query.terms,
+        query.positions(),
+        query.slop,
+        &term_positions,
+    );
     if phrase_freq == 0.0 {
         return Ok(Explanation::no_match("no matching phrase"));
     }
@@ -1766,17 +1769,26 @@ fn explain_constant_score(
     points: Option<&PointsInput<'_>>,
     nested: &ConstantScoreQuery,
     doc: i32,
+    norms: Option<&HashMap<String, FieldNorms<'_>>>,
+    global: Option<&GlobalStats>,
 ) -> Result<Explanation> {
-    if !clause_matches(
-        fields,
-        doc_in,
-        pos_in,
-        pay_in,
-        live_docs,
-        points,
-        &nested.inner,
-        doc,
-    )? {
+    // Its scorer's documents, over the terms the whole reader chose for a
+    // query that keeps the best ones.
+    let score = with_no_scores(|| {
+        scorer_score(
+            fields,
+            doc_in,
+            pos_in,
+            pay_in,
+            live_docs,
+            points,
+            norms,
+            global,
+            &nested.inner,
+            doc,
+        )
+    })?;
+    if score.is_none() {
         return Ok(Explanation::no_match(format!(
             "ConstantScore({}) doesn't match id {doc}",
             describe_clause(&nested.inner)
@@ -1918,7 +1930,7 @@ fn explain_span(
 /// them).
 fn takes_boost(clause: &Clause) -> bool {
     match clause {
-        Clause::Term(_) | Clause::MatchNoDocs(_) => true,
+        Clause::Term(_) | Clause::Fuzzy(_) | Clause::MatchNoDocs(_) => true,
         Clause::Boost(b) => takes_boost(&b.inner),
         // A boolean's `FILTER` and `MUST_NOT` weights are created without
         // scores: whatever they are, the boost reaches no explanation of

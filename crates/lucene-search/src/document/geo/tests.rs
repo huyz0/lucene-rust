@@ -647,7 +647,7 @@ fn queries_have_java_equality() {
     assert!(!eq(&xdv("f"), &xdv("g")));
     assert!(!eq(&xdv("f"), &xy("f")));
 
-    // MatchNoDocs, BoostQuery, and identity for the rest.
+    // MatchNoDocs, BoostQuery, and the field and values of the rest.
     assert!(eq(&MatchNoDocs, &MatchNoDocs));
     assert!(!eq(&MatchNoDocs, &*lp("f")));
     let boosted = |f: &str, b: f32| Boosted::new(lp(f), b).unwrap();
@@ -660,8 +660,11 @@ fn queries_have_java_equality() {
     let twin = FieldExists {
         field: "f".to_string(),
     };
-    assert!(eq(&exists, &exists));
-    assert!(!eq(&exists, &twin));
+    let other = FieldExists {
+        field: "g".to_string(),
+    };
+    assert!(eq(&exists, &twin));
+    assert!(!eq(&exists, &other));
     let boxed: Box<dyn DocumentQuery> = lp("f");
     assert!(*boxed == *lp("f"));
 }

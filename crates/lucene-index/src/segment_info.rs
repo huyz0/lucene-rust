@@ -102,7 +102,7 @@ use lucene_util::numeric_utils::{
     double_to_sortable_long, float_to_sortable_int, sortable_int_to_float, sortable_long_to_double,
 };
 
-const CODEC_NAME: &str = "Lucene90SegmentInfo";
+pub(crate) const CODEC_NAME: &str = "Lucene90SegmentInfo";
 const VERSION_START: i32 = 0;
 const VERSION_CURRENT: i32 = 0;
 

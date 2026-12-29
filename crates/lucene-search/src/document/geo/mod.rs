@@ -49,15 +49,18 @@
 mod distance_feature;
 mod doc_values;
 pub mod geo3d;
+mod hits;
 mod nearest;
 mod point_queries;
 mod shape_queries;
 mod sort;
 
-use lucene_codecs::doc_values::{NumericReader, SortedNumericReader};
+use lucene_codecs::doc_values::{NumericReader, PresentDocs, SortedNumericReader};
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo};
 use lucene_util::fixed_bit_set::FixedBitSet;
 use lucene_util::geo::GeoError;
+
+use hits::DocHits;
 
 use super::{collect_live, field_info, reader, same_class, DocumentQuery};
 use crate::collector::ScoringCollector;
@@ -124,7 +127,15 @@ pub(crate) enum GeoValues<'a> {
     Sorted(SortedNumericReader<'a>),
 }
 
-impl GeoValues<'_> {
+impl<'a> GeoValues<'a> {
+    /// The column's iterator.
+    pub(crate) fn present_docs(&self, max_doc: i32) -> Result<PresentDocs<'a>> {
+        Ok(match self {
+            GeoValues::Numeric(r) => r.present_docs(max_doc)?,
+            GeoValues::Sorted(r) => r.present_docs(max_doc)?,
+        })
+    }
+
     /// `cost()`: the documents with a value.
     pub(crate) fn cost(&self) -> i64 {
         match self {
@@ -340,21 +351,6 @@ fn same_clauses(a: &[Box<dyn DocumentQuery>], b: &[Box<dyn DocumentQuery>]) -> b
         })
 }
 
-/// A collector keeping a segment's hits as a bitset.
-struct BitsCollector(FixedBitSet);
-
-impl ScoringCollector for BitsCollector {
-    fn collect(&mut self, doc_id: i32, _score: f32) {
-        // The clauses collect only documents of this segment.
-        let mut bad = None;
-        set_doc(&mut self.0, doc_id, &mut bad);
-        debug_assert!(
-            bad.is_none(),
-            "collected document {doc_id} outside the segment"
-        );
-    }
-}
-
 impl DocumentQuery for ConstantScoreBoolean {
     fn reads_no_terms(&self) -> bool {
         self.clauses.iter().all(|c| c.reads_no_terms())
@@ -373,29 +369,49 @@ impl DocumentQuery for ConstantScoreBoolean {
         boost: f32,
         collector: &mut dyn ScoringCollector,
     ) -> Result<()> {
-        let max_doc = idx(reader(leaf)?.max_doc);
-        let mut acc: Option<FixedBitSet> = None;
+        // Every clause already drops deleted documents.
+        if self.must {
+            return collect_common(&self.clauses, leaf, boost, collector);
+        }
+        let mut hits = DocHits::new(reader(leaf)?.max_doc);
         for clause in &self.clauses {
-            let mut c = BitsCollector(FixedBitSet::new(max_doc));
-            clause.score_leaf(leaf, 1.0, &mut c)?;
-            acc = Some(match acc {
-                None => c.0,
-                Some(mut a) => {
-                    if self.must {
-                        a.and(&c.0);
-                    } else {
-                        a.or(&c.0);
-                    }
-                    a
-                }
-            });
+            clause.score_leaf(leaf, 1.0, &mut hits)?;
         }
-        if let Some(bits) = acc {
-            // Every clause already dropped deleted documents.
-            collect_bits(leaf, &bits, boost, collector);
-        }
+        hits.finish("")?.collect_into(leaf, boost, collector);
         Ok(())
     }
+}
+
+/// The documents every clause matches, at `score`; the clauses after the one
+/// that leaves none are not run, as a `BooleanWeight` with a required clause
+/// that has no scorer has none.
+fn collect_common(
+    clauses: &[Box<dyn DocumentQuery>],
+    leaf: &OpenSegment<'_>,
+    score: f32,
+    collector: &mut dyn ScoringCollector,
+) -> Result<()> {
+    let max_doc = reader(leaf)?.max_doc;
+    let mut common: Option<DocHits> = None;
+    for clause in clauses {
+        let mut hits = DocHits::new(max_doc);
+        clause.score_leaf(leaf, 1.0, &mut hits)?;
+        let hits = hits.finish("")?;
+        let common = match &mut common {
+            None => common.insert(hits),
+            Some(c) => {
+                c.retain(hits);
+                c
+            }
+        };
+        if common.is_empty() {
+            return Ok(());
+        }
+    }
+    if let Some(common) = common {
+        common.collect_into(leaf, score, collector);
+    }
+    Ok(())
 }
 
 /// A `BooleanQuery` of `MUST` constant-score clauses that is *not* wrapped
@@ -429,23 +445,7 @@ impl DocumentQuery for MustConjunction {
         for _ in &self.clauses {
             sum += f64::from(boost);
         }
-        let mut hits = BitsCollector(FixedBitSet::new(idx(reader(leaf)?.max_doc)));
-        let mut acc: Option<FixedBitSet> = None;
-        for clause in &self.clauses {
-            hits.0.clear_all();
-            clause.score_leaf(leaf, 1.0, &mut hits)?;
-            acc = Some(match acc {
-                None => hits.0.clone(),
-                Some(mut a) => {
-                    a.and(&hits.0);
-                    a
-                }
-            });
-        }
-        if let Some(bits) = acc {
-            collect_bits(leaf, &bits, sum as f32, collector);
-        }
-        Ok(())
+        collect_common(&self.clauses, leaf, sum as f32, collector)
     }
 }
 

@@ -100,6 +100,8 @@ impl IntersectVisitor for RangeVisitor<'_> {
 }
 
 impl DocumentQuery for RangeFieldQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -238,6 +240,8 @@ impl BinaryRangeFieldRangeQuery {
 }
 
 impl DocumentQuery for BinaryRangeFieldRangeQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -274,7 +278,8 @@ impl DocumentQuery for BinaryRangeFieldRangeQuery {
             self.num_dims,
             self.num_bytes_per_dimension,
         );
-        for doc in 0..r.max_doc {
+        for doc in entry.present_docs(data, r.max_doc)? {
+            let doc = doc?;
             if let Some(packed) = values.packed_value(doc)? {
                 if self.query_type.matches(
                     &self.query_packed_value,

@@ -1062,8 +1062,9 @@ impl crate::top_field::FieldComparatorSource for ValueSourceComparatorSource {
     }
 
     /// `ValueSourceSortField.rewrite(searcher)`: `createWeight` on a fresh
-    /// context, then every leaf's `doubleVal`s (Java reads them per
-    /// competitive document; the values are the same).
+    /// context. A source reading its segments alone is read as the hits are
+    /// compared; one that needs the searcher, which a comparator does not
+    /// have, has every leaf's `doubleVal`s read here.
     fn rewrite(
         &self,
         ctx: &ValuesContext<'_>,
@@ -1072,6 +1073,14 @@ impl crate::top_field::FieldComparatorSource for ValueSourceComparatorSource {
         let stats = super::queries_stats(searcher, self.source.as_ref())?;
         let top = TopLevel::of_searcher(searcher, Some(&stats));
         let fcx = FunctionContext::create(self.source.as_ref(), &top)?;
+        if searcher.similarity().is_none_or(|s| s.is_default_bm25())
+            && reads_segments_alone(self.source.as_ref())
+        {
+            return Ok(Some(Arc::new(RewrittenValueSourceSort(SortValues::Read(
+                Arc::clone(&self.source),
+                Arc::new(fcx),
+            )))));
+        }
         let mut leaves = std::collections::HashMap::new();
         for (i, leaf) in top.leaves().enumerate() {
             let max_doc = leaf.max_doc()?;
@@ -1085,10 +1094,20 @@ impl crate::top_field::FieldComparatorSource for ValueSourceComparatorSource {
             let base = searcher.segments().get(i).map_or(0, |s| s.doc_base);
             leaves.insert(base, Arc::new(out));
         }
-        Ok(Some(Arc::new(RewrittenValueSourceSort {
-            leaves: Arc::new(leaves),
-        })))
+        Ok(Some(Arc::new(RewrittenValueSourceSort(SortValues::Kept(
+            Arc::new(leaves),
+        )))))
     }
+}
+
+/// Whether a prepared `source` reads nothing but the segment it is asked
+/// about: it scores no query, and wraps no values source bound to a searcher.
+fn reads_segments_alone(source: &dyn ValueSource) -> bool {
+    source.queries().is_empty()
+        && source
+            .wrapped_double_values()
+            .is_none_or(|v| !v.needs_searcher())
+        && source.sources().into_iter().all(reads_segments_alone)
 }
 
 /// A `ValueSourceSortField` used before its rewrite.
@@ -1114,9 +1133,14 @@ impl crate::top_field::FieldComparator for UnrewrittenComparator {
     }
 }
 
-/// The rewritten sort: each leaf's values as sortable longs, by doc base.
-struct RewrittenValueSourceSort {
-    leaves: Arc<std::collections::HashMap<i32, Arc<Vec<i64>>>>,
+/// The rewritten sort: the source with its context, or each leaf's values as
+/// sortable longs by doc base.
+struct RewrittenValueSourceSort(SortValues);
+
+#[derive(Clone)]
+enum SortValues {
+    Read(Arc<dyn ValueSource>, Arc<FunctionContext>),
+    Kept(Arc<std::collections::HashMap<i32, Arc<Vec<i64>>>>),
 }
 
 impl crate::top_field::FieldComparatorSource for RewrittenValueSourceSort {
@@ -1126,9 +1150,7 @@ impl crate::top_field::FieldComparatorSource for RewrittenValueSourceSort {
         _num_hits: usize,
         _reverse: bool,
     ) -> Box<dyn crate::top_field::FieldComparator> {
-        Box::new(RewrittenValueSourceSort {
-            leaves: Arc::clone(&self.leaves),
-        })
+        Box::new(RewrittenValueSourceSort(self.0.clone()))
     }
 }
 
@@ -1137,7 +1159,14 @@ impl crate::top_field::FieldComparator for RewrittenValueSourceSort {
         &self,
         ctx: crate::top_field::LeafCtx<'a>,
     ) -> Result<Box<dyn crate::top_field::LeafFieldComparator + 'a>> {
-        let values = self.leaves.get(&ctx.doc_base).cloned().ok_or_else(|| {
+        let leaves = match &self.0 {
+            SortValues::Read(source, fcx) => {
+                let leaf = ValueLeaf::of_sort(ctx)?;
+                return Ok(Box::new(ReadLeaf(source.get_values(fcx, &leaf)?)));
+            }
+            SortValues::Kept(leaves) => leaves,
+        };
+        let values = leaves.get(&ctx.doc_base).cloned().ok_or_else(|| {
             crate::Error::IllegalState(format!(
                 "the sort was rewritten against another reader: no leaf at docBase {}",
                 ctx.doc_base
@@ -1156,6 +1185,15 @@ impl crate::top_field::FieldComparator for RewrittenValueSourceSort {
             }
             _ => std::cmp::Ordering::Equal,
         }
+    }
+}
+
+struct ReadLeaf<'a>(BoxValues<'a>);
+
+impl crate::top_field::LeafFieldComparator for ReadLeaf<'_> {
+    fn value(&mut self, doc: i32, _score: f32) -> Result<crate::top_field::SortValue> {
+        let v = crate::values_source::double_to_sortable_long(self.0.double_val(doc)?);
+        Ok(crate::top_field::SortValue::Long(v))
     }
 }
 

@@ -610,10 +610,12 @@ impl Scorer for LegConjunctionScorer<'_> {
 /// `ConjunctionScorer` over one scoring `TermScorer` and one non-scoring
 /// cached bit set (a filter the query cache or a points query answered),
 /// every call monomorphic: the term leads and the set is checked by
-/// membership, as `BitSetConjunctionDISI` checks it.
+/// membership, as `BitSetConjunctionDISI` checks it. A set much rarer than
+/// the term leads instead, and the term jumps from bit to bit.
 pub(crate) struct TermBitsConjunction<'a> {
     term: super::leaf::TermScorer<'a>,
     set: std::sync::Arc<super::cache::CachedSet>,
+    set_leads: bool,
     cost: i64,
 }
 
@@ -626,8 +628,30 @@ impl<'a> TermBitsConjunction<'a> {
         set_cost: i64,
     ) -> Self {
         debug_assert!(matches!(&*set, super::cache::CachedSet::Bits { .. }));
+        // Near the term's own cost, stepping its decoded blocks is cheaper
+        // than an advance per bit.
+        let set_leads = set_cost < term.cost() / 4;
         let cost = term.cost().min(set_cost);
-        Self { term, set, cost }
+        Self {
+            term,
+            set,
+            set_leads,
+            cost,
+        }
+    }
+
+    /// The next match at or after `target`, the set leading.
+    #[inline(never)]
+    fn advance_by_set(&mut self, mut target: i32) -> Result<i32> {
+        loop {
+            let Some(next) = self.bits().next_set_bit(target as usize) else {
+                return self.term.advance(NO_MORE_DOCS);
+            };
+            target = self.term.advance(next as i32)?;
+            if target == next as i32 || target == NO_MORE_DOCS {
+                return Ok(target);
+            }
+        }
     }
 
     #[inline]
@@ -657,11 +681,17 @@ impl Scorer for TermBitsConjunction<'_> {
     }
 
     fn next_doc(&mut self) -> Result<i32> {
+        if self.set_leads {
+            return self.advance_by_set(self.term.doc_id().saturating_add(1));
+        }
         let doc = self.term.next_doc()?;
         self.do_next(doc)
     }
 
     fn advance(&mut self, target: i32) -> Result<i32> {
+        if self.set_leads {
+            return self.advance_by_set(target);
+        }
         let doc = self.term.advance(target)?;
         self.do_next(doc)
     }
@@ -773,5 +803,66 @@ mod tests {
             }
         }
         assert!(batches > 0);
+    }
+
+    /// Whichever side leads, the matches are the term's documents in the
+    /// set, from any start and up to the end.
+    #[test]
+    fn a_term_and_a_set_match_alike_whichever_leads() {
+        use crate::exec::cache::CachedSet;
+        let dir = lucene_store::FsDirectory::open(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/data/terms_aggs_index"
+        )));
+        let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let mut matched = 0;
+        for seg in opened.as_open_segments() {
+            let max_doc = seg.max_doc.unwrap();
+            let Some(field) = seg.fields.field("body") else {
+                continue;
+            };
+            let Some(found) = field.seek_term_state(b"w0").unwrap() else {
+                continue;
+            };
+            let freq = i64::from(found.stats.doc_freq);
+            let term = || {
+                let flags = lucene_codecs::postings::PostingsFlags::DocsOnly;
+                let cursor = field.lazy_postings_for(&found, seg.doc_in.unwrap(), flags);
+                let leg = crate::bulk_scorer::TermLeg::filter(cursor.unwrap(), freq);
+                super::super::leaf::TermScorer::new(leg, false)
+            };
+            let mut docs = Vec::new();
+            let mut t = term();
+            while t.next_doc().unwrap() != NO_MORE_DOCS {
+                docs.push(t.doc_id());
+            }
+            for step in [1, 3, 50, 1 << 20] {
+                let mut bits = FixedBitSet::new(max_doc as usize);
+                let members = (0..max_doc).skip(1).step_by(step);
+                members.clone().for_each(|d| bits.set(d as usize));
+                let cardinality = members.count() as i64;
+                let want: Vec<i32> = docs
+                    .iter()
+                    .copied()
+                    .filter(|&d| bits.get(d as usize))
+                    .collect();
+                matched += want.len();
+                let set = std::sync::Arc::new(CachedSet::Bits { bits, cardinality });
+                for cost in [0, i64::MAX] {
+                    let new = || TermBitsConjunction::new(term(), set.clone(), cost);
+                    let (mut s, mut got) = (new(), Vec::new());
+                    while s.next_doc().unwrap() != NO_MORE_DOCS {
+                        got.push(s.doc_id());
+                    }
+                    assert_eq!(got, want, "every {step}, cost {cost}");
+                    for target in (0..max_doc).step_by(7) {
+                        let next = want.iter().copied().find(|&d| d >= target);
+                        assert_eq!(new().advance(target).unwrap(), next.unwrap_or(NO_MORE_DOCS));
+                    }
+                }
+            }
+        }
+        assert!(matched > 0);
     }
 }

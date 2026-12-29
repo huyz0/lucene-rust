@@ -56,6 +56,7 @@ mod req;
 mod sort_prefix;
 mod substring;
 pub use sort_prefix::pinned_sort_keys;
+mod near_union;
 pub(crate) mod span;
 pub(crate) mod spans;
 mod term_dismax;
@@ -598,5 +599,7 @@ fn confirm(s: &mut dyn Scorer, mut doc: i32) -> Result<i32> {
     Ok(doc)
 }
 
+#[cfg(test)]
+mod sparse_tests;
 #[cfg(test)]
 pub(crate) mod tests;

@@ -48,9 +48,11 @@ use crate::bkd_writer;
 mod metadata;
 mod packed;
 mod packed_ids;
+mod range;
 pub use metadata::parse_meta;
-use packed::FixedWidthRange;
 use packed_ids::{read_bpv21, read_delta_bpv16, visit_packed_leaf};
+pub use range::RangeMatcher;
+use range::RangeVisitor;
 
 /// Default `BKDConfig`/`Lucene90PointsWriter` leaf size.
 pub const DEFAULT_MAX_POINTS_IN_LEAF_NODE: i32 = 512;
@@ -602,10 +604,10 @@ impl<'d> PointsReader<'d> {
     }
 
     pub fn field(&self, field_number: i32) -> Option<&PointsField> {
-        self.fields
-            .iter()
-            .find(|(n, _)| *n == field_number)
-            .map(|(_, f)| f)
+        // Usually written in field-number order; scanned when they were not.
+        let at = self.fields.partition_point(|f| f.0 < field_number);
+        let mut fields = self.fields[at..].iter().chain(self.fields.iter());
+        fields.find(|f| f.0 == field_number).map(|f| &f.1)
     }
 
     /// Decodes every point (doc id + full packed value) for `field_number`,
@@ -1108,6 +1110,12 @@ pub trait IntersectVisitor {
     /// This is only used in the root-down intersection walk, where a
     /// sibling's index offset is known independently of this subtree.
     fn visit_inside_node(&mut self, _node_id: i32) -> bool {
+        false
+    }
+    /// Whether the visitor takes no more documents: the leaves of a cell
+    /// inside the query, which no [`Self::compare`] separates, are not
+    /// decoded for it.
+    fn stopped(&self) -> bool {
         false
     }
     /// May fully matching leaves deliver individual IDs in storage order
@@ -1944,6 +1952,9 @@ fn add_all<V: IntersectVisitor>(
     visitor: &mut V,
 ) -> Result<()> {
     if node_id >= ctx.field.num_leaves {
+        if visitor.stopped() {
+            return Ok(());
+        }
         let mut kdd_input = SliceInput::new(ctx.kdd);
         seek_leaf_block(&mut kdd_input, fp)?;
         let count = read_leaf_count(&mut kdd_input, ctx.field)?;
@@ -1989,105 +2000,6 @@ fn add_all<V: IntersectVisitor>(
         ctx,
         visitor,
     )
-}
-
-/// `PointRangeQuery`'s inclusive box over one field: how a cell relates to
-/// it and whether a point is inside, for a visitor that collects the
-/// matches its own way. Made by [`PointsReader::range_matcher`].
-#[derive(Clone)]
-pub struct RangeMatcher {
-    lower: Vec<u8>,
-    upper: Vec<u8>,
-    num_index_dims: usize,
-    bytes_per_dim: usize,
-    /// The bounds as integers, for the one-dimensional 4- and 8-byte shapes.
-    fixed: Option<FixedWidthRange>,
-}
-
-impl RangeMatcher {
-    /// How the cell `[min_packed, max_packed]` relates to the box.
-    pub fn compare(&self, min_packed: &[u8], max_packed: &[u8]) -> Relation {
-        let mut crosses = false;
-        for dim in 0..self.num_index_dims {
-            // ARITH: `dim < num_index_dims`, so `hi <= num_index_dims *
-            // bytes_per_dim` -- the length `range_matcher` verified for
-            // `lower`/`upper`, the length `PointsReader::intersect` gives the
-            // cell bounds it passes in, and a product `check_config` proved
-            // fits an `i32`.
-            #[allow(clippy::arithmetic_side_effects)]
-            let (lo, hi) = (dim * self.bytes_per_dim, (dim + 1) * self.bytes_per_dim);
-            if max_packed[lo..hi] < self.lower[lo..hi] || min_packed[lo..hi] > self.upper[lo..hi] {
-                return Relation::CellOutsideQuery;
-            }
-            crosses |=
-                min_packed[lo..hi] < self.lower[lo..hi] || max_packed[lo..hi] > self.upper[lo..hi];
-        }
-        if crosses {
-            Relation::CellCrossesQuery
-        } else {
-            Relation::CellInsideQuery
-        }
-    }
-
-    /// Whether the point `packed_value` (the field's packed value) is inside
-    /// the box.
-    #[inline]
-    pub fn matches(&self, packed_value: &[u8]) -> bool {
-        if let Some(inside) = self.fixed.and_then(|f| f.contains(packed_value)) {
-            return inside;
-        }
-        for dim in 0..self.num_index_dims {
-            // ARITH: same bound as `compare`; `packed_value` is
-            // `num_dims * bytes_per_dim` long, which is at least as long as
-            // the `num_index_dims * bytes_per_dim` scanned here.
-            #[allow(clippy::arithmetic_side_effects)]
-            let (lo, hi) = (dim * self.bytes_per_dim, (dim + 1) * self.bytes_per_dim);
-            if packed_value[lo..hi] < self.lower[lo..hi]
-                || packed_value[lo..hi] > self.upper[lo..hi]
-            {
-                return false;
-            }
-        }
-        true
-    }
-}
-
-/// `PointRangeQuery`'s `IntersectVisitor`, inclusive on both ends, into a
-/// list of doc ids.
-struct RangeVisitor {
-    matcher: RangeMatcher,
-    docs: Vec<i32>,
-}
-
-impl IntersectVisitor for RangeVisitor {
-    fn compare(&mut self, min_packed: &[u8], max_packed: &[u8]) -> Relation {
-        self.matcher.compare(min_packed, max_packed)
-    }
-
-    fn visit(&mut self, doc_id: i32) {
-        self.docs.push(doc_id);
-    }
-
-    fn visit_many(&mut self, doc_ids: &[i32]) {
-        self.docs.extend_from_slice(doc_ids);
-    }
-
-    fn visit_range(&mut self, start: i32, count: usize) -> bool {
-        // ARITH: the caller guarantees `start + count <= i32::MAX`.
-        #[allow(clippy::arithmetic_side_effects)]
-        self.docs.extend(start..start + count as i32);
-        true
-    }
-
-    fn visit_with_value(&mut self, doc_id: i32, packed_value: &[u8]) {
-        if self.matcher.matches(packed_value) {
-            self.docs.push(doc_id);
-        }
-    }
-
-    fn grow(&mut self, count: usize) {
-        self.docs.reserve(count);
-    }
 }
 
 /// Walks the packed binary tree in `.kdi` and returns every leaf's `.kdd`

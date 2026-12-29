@@ -180,12 +180,10 @@ fn competitive_impacts_without_norms_are_a_single_max_freq_pair() {
 /// `norms.advanceExact(docID) == false` branch.
 #[test]
 fn a_document_past_the_norms_column_reads_as_norm_one() {
-    let norms = [5i64, 6];
-    assert_eq!(norm_of(Some(&norms), 0), 5);
-    assert_eq!(norm_of(Some(&norms), 1), 6);
-    assert_eq!(norm_of(Some(&norms), 2), 1);
-    assert_eq!(norm_of(Some(&norms), -1), 1);
-    assert_eq!(norm_of(None, 0), 1);
+    let norms = DocNorms::from(&[5i64, 6]);
+    let impact = |freq, norm| Impact { freq, norm };
+    assert_eq!(competitive_impacts(&[(1, 2)], Some(norms)), [impact(2, 6)]);
+    assert_eq!(competitive_impacts(&[(2, 2)], Some(norms)), [impact(2, 1)]);
 }
 
 /// [`write_impacts`] round-trips through the *read* side's
@@ -3545,7 +3543,7 @@ fn streaming_writer_matches_whole_field_writer() {
     let norm_values: Vec<i64> = (0..max_doc as i64).map(|d| 1 + d % 13).collect();
     let norms = [FieldNorms {
         field_number: 2,
-        values: &norm_values,
+        values: (&norm_values).into(),
     }];
     let fields = [
         (1, IndexOptions::DocsAndFreqs, false, &docs_terms),
@@ -3803,7 +3801,7 @@ fn a_span_folded_from_its_blocks_has_the_frontier_of_its_documents() {
             _ => 1 + (d * 13) % 60,
         })
         .collect();
-    for norms in [None, Some(norms.as_slice())] {
+    for norms in [None, Some(DocNorms::from(&norms))] {
         let whole = competitive_impacts(&docs, norms);
         let mut folded = CompetitiveImpactAccumulator::default();
         for block in docs.chunks(BLOCK_SIZE as usize) {
@@ -3835,7 +3833,7 @@ fn a_frontier_too_large_for_its_lengths_is_joined() {
     };
     let field_norms = [FieldNorms {
         field_number: 0,
-        values: &norms,
+        values: (&norms).into(),
     }];
     let out = write_single_field_with_norms(&input, &field_norms, &[7; ID_LENGTH], "").unwrap();
     assert!(!out.doc.is_empty());

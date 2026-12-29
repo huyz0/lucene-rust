@@ -639,9 +639,8 @@ pub struct FlatFieldEntry {
 pub struct FlatVectorsReader<'a> {
     data: &'a [u8],
     fields: std::sync::Arc<Vec<FlatFieldEntry>>,
-    /// Byte vectors are scored by Hamming distance
-    /// ([`scores_hamming`]) whatever their recorded similarity.
-    hamming: bool,
+    /// How byte vectors are scored.
+    byte_scoring: ByteScoring,
     /// Float vectors are stored as half floats ([`stores_half_floats`]).
     half: bool,
     /// Whether every field's similarity is known: a half-float `.vemf`
@@ -666,6 +665,43 @@ pub fn scores_hamming(segment_suffix: &str) -> bool {
 #[inline]
 pub fn hamming_score(a: &[u8], b: &[u8]) -> f32 {
     1.0 / (1.0 + lucene_util::vector_util::xor_bit_count(a, b) as f32)
+}
+
+/// `HnswBitVectorsFormat` ([`crate::bitvectors`]): `Lucene99HnswVectorsFormat`'s
+/// files over packed bit vectors, scored by `FlatBitVectorsScorer`.
+pub const BIT_VECTORS_FORMAT_NAME: &str = "HnswBitVectorsFormat";
+
+/// `FlatBitVectorsScorer`'s score: the share of bits `a` and `b` agree on.
+#[inline]
+pub fn bit_vectors_score(a: &[u8], b: &[u8]) -> f32 {
+    let bits = a.len().saturating_mul(8) as i32;
+    let differing = lucene_util::vector_util::xor_bit_count(a, b);
+    bits.saturating_sub(differing) as f32 / bits as f32
+}
+
+/// How a per-field instance's byte vectors are scored: two formats write
+/// `Lucene99HnswVectorsFormat`'s files and score them their own way, whatever
+/// similarity the field records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ByteScoring {
+    /// The field's recorded similarity.
+    Similarity,
+    /// [`hamming_score`].
+    Hamming,
+    /// [`bit_vectors_score`].
+    Bits,
+}
+
+impl ByteScoring {
+    fn of(segment_suffix: &str) -> Self {
+        if scores_hamming(segment_suffix) {
+            ByteScoring::Hamming
+        } else if instance_of(segment_suffix, BIT_VECTORS_FORMAT_NAME) {
+            ByteScoring::Bits
+        } else {
+            ByteScoring::Similarity
+        }
+    }
 }
 
 impl<'a> FlatVectorsReader<'a> {
@@ -755,7 +791,7 @@ impl<'a> FlatVectorsReader<'a> {
         Ok(FlatVectorsReader {
             data: data_buf,
             fields: std::sync::Arc::new(fields),
-            hamming: scores_hamming(segment_suffix),
+            byte_scoring: ByteScoring::of(segment_suffix),
             half,
             resolved: !half,
         })
@@ -813,7 +849,7 @@ impl<'a> FlatVectorsReader<'a> {
         FlatVectorsReader {
             data,
             fields: std::sync::Arc::new(fields),
-            hamming: false,
+            byte_scoring: ByteScoring::Similarity,
             half: false,
             resolved: true,
         }
@@ -841,7 +877,7 @@ impl<'a> FlatVectorsReader<'a> {
         FlatVectorsReader {
             data: &[],
             fields: self.fields.clone(),
-            hamming: self.hamming,
+            byte_scoring: self.byte_scoring,
             half: self.half,
             resolved: self.resolved,
         }
@@ -853,7 +889,7 @@ impl<'a> FlatVectorsReader<'a> {
         FlatVectorsReader {
             data,
             fields: self.fields.clone(),
-            hamming: self.hamming,
+            byte_scoring: self.byte_scoring,
             half: self.half,
             resolved: self.resolved,
         }
@@ -959,7 +995,7 @@ impl<'a> FlatVectorsReader<'a> {
             vector_bytes,
             size: entry.size,
             similarity,
-            hamming: self.hamming && entry.encoding == VectorEncoding::Byte,
+            byte_scoring: self.byte_scoring,
             half: self.half,
             ord_to_doc: entry.ord_to_doc.clone(),
         })
@@ -1136,8 +1172,8 @@ struct RawVectorValues<'a> {
     vector_bytes: usize,
     size: i32,
     similarity: VectorSimilarityFunction,
-    /// Byte vectors scored by [`hamming_score`] instead of `similarity`.
-    hamming: bool,
+    /// How byte vectors are scored.
+    byte_scoring: ByteScoring,
     /// Float components stored as little-endian half floats.
     half: bool,
     ord_to_doc: OrdToDoc,
@@ -1155,14 +1191,13 @@ impl RawVectorValues<'_> {
         crate::hnsw::read_ahead_rows(self.slice, self.size, self.vector_bytes, from, to);
     }
 
-    /// Two byte vectors' score under this field's scoring: its similarity,
-    /// or [`hamming_score`] for a [`HAMMING_FORMAT_NAME`] field.
+    /// Two byte vectors' score under this field's [`ByteScoring`].
     #[inline]
     fn score_bytes(&self, a: &[u8], b: &[u8]) -> f32 {
-        if self.hamming {
-            hamming_score(a, b)
-        } else {
-            self.similarity.score_bytes(a, b)
+        match self.byte_scoring {
+            ByteScoring::Similarity => self.similarity.score_bytes(a, b),
+            ByteScoring::Hamming => hamming_score(a, b),
+            ByteScoring::Bits => bit_vectors_score(a, b),
         }
     }
 

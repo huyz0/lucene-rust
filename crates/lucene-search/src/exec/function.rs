@@ -989,7 +989,9 @@ fn explain_function(
             else {
                 return Ok(score_explanation);
             };
-            inner.advance(doc)?;
+            // The frequency a phrase scores by is read as its positions are
+            // confirmed.
+            super::exact_advance(&mut *inner, doc)?;
             if needs_scores {
                 cell.set(inner.score()?);
             }

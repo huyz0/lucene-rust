@@ -242,3 +242,23 @@ fn reader_errors() {
         );
     }
 }
+
+/// The generic reader, which only the codec suffix tells what it opened,
+/// scores as this module's and not by the recorded similarity.
+#[test]
+fn the_flat_reader_scores_bits_by_suffix() {
+    let mut seed = 5;
+    let f = field(0, 8, 10, 1, &mut seed);
+    let suffix = "HnswBitVectorsFormat_0";
+    let files = HnswBitVectorsFormat::default()
+        .write(std::slice::from_ref(&f), 10, &[3; 16], suffix)
+        .unwrap();
+    let flat = FlatVectorsReader::open(&files.vemf, &files.vec, &[3; 16], suffix).unwrap();
+    let values = flat.byte_vector_values(0).unwrap();
+    let query = rng_bytes(&mut seed, 8);
+    let mut generic = values.scorer(&query).unwrap();
+    for ord in 0..10 {
+        let expected = hamming_score(&query, values.vector(ord).unwrap());
+        assert_eq!(generic.score(ord).unwrap(), expected);
+    }
+}

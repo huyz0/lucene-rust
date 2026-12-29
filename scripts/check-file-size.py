@@ -21,22 +21,22 @@ LIMIT = 3000
 
 # Files over LIMIT production lines, with their size when listed.
 OVER = {
-    "crates/lucene-index/src/index_writer.rs": 11507,
+    "crates/lucene-index/src/index_writer.rs": 11424,
     "crates/lucene-aggs/src/bucket_aggs.rs": 5473,
     "crates/lucene-codecs/src/postings.rs": 6758,
-    "crates/lucene-index/src/merge.rs": 4240,
-    "crates/lucene-index/src/check_index.rs": 5603,
-    "crates/lucene-codecs/src/doc_values.rs": 6046,
-    "crates/lucene-search/src/top_field.rs": 5132,
-    "crates/lucene-codecs/src/blocktree.rs": 5329,
-    "crates/lucene-search/src/directory_reader.rs": 3552,
-    "crates/lucene-search/src/vector_query.rs": 3343,
+    "crates/lucene-index/src/merge.rs": 4152,
+    "crates/lucene-index/src/check_index.rs": 5588,
+    "crates/lucene-codecs/src/doc_values.rs": 5639,
+    "crates/lucene-search/src/top_field.rs": 4883,
+    "crates/lucene-codecs/src/blocktree.rs": 5278,
+    "crates/lucene-search/src/directory_reader.rs": 3545,
+    "crates/lucene-search/src/vector_query.rs": 3238,
     "crates/lucene-codecs/src/fst.rs": 3905,
     "crates/lucene-analysis/src/en/kstem_data.rs": 3791,
     "crates/lucene-codecs/src/stored_fields.rs": 3607,
-    "crates/lucene-codecs/src/points.rs": 3500,
+    "crates/lucene-codecs/src/points.rs": 3412,
     "crates/lucene-analysis/src/snowball/algorithms/serbian.rs": 3602,
-    "crates/lucene-codecs/src/postings_writer.rs": 3282,
+    "crates/lucene-codecs/src/postings_writer.rs": 3222,
     "crates/lucene-analysis/src/lib.rs": 3195,
 }
 

@@ -744,9 +744,7 @@ impl Clause {
     /// simplifications wherever a `Clause::Boolean` occurs, and rewriting the
     /// contents of every other nesting variant (`DisjunctionMax`/
     /// `ConstantScore`/`Boost`) so their children are simplified too --
-    /// leaves (`Term`/`Phrase`/`Wildcard`/`Prefix`/`Fuzzy`/`Regexp`/`Span`/
-    /// `TermInSet`) pass through unchanged, since none of them nest a
-    /// sub-`Clause`.
+    /// leaves pass through unchanged, a phrase of one position apart.
     ///
     /// See [`BooleanQuery::rewrite`]'s doc comment for the exact rewrite
     /// rules this delegates to for `Clause::Boolean`. `BoostQuery.rewrite`'s
@@ -829,6 +827,25 @@ impl Clause {
                     })),
                 }
             }
+            // `PhraseQuery.rewrite`: one term is a `TermQuery`.
+            Clause::Phrase(PhraseQuery {
+                field, mut terms, ..
+            }) if terms.len() == 1 => Clause::Term(TermQuery::new(field, terms.remove(0))),
+            // `MultiPhraseQuery.rewrite`'s one-position case: any of the
+            // position's terms.
+            Clause::MultiPhrase(MultiPhraseQuery {
+                field,
+                mut term_arrays,
+                ..
+            }) if term_arrays.len() == 1 => BooleanQuery {
+                should: term_arrays
+                    .remove(0)
+                    .into_iter()
+                    .map(|term| Clause::Term(TermQuery::new(field.clone(), term)))
+                    .collect(),
+                ..BooleanQuery::default()
+            }
+            .rewrite(),
             #[cfg(any(test, feature = "asserting"))]
             Clause::Extended(mut extended) => {
                 if let crate::extended_query::ExtendedQuery::Test(q) = extended.as_mut() {
@@ -1958,7 +1975,7 @@ impl PhraseQuery {
 ///   of **every** position and hands them all to `Similarity.scorer(...)`, so
 ///   the idf is the sum over all present terms -- not per position, and not the
 ///   max. The frequency is the merged-position phrase frequency, i.e. exactly
-///   what [`crate::phrase_freq_exact`]/[`crate::sloppy_phrase::sloppy_phrase_freq`]
+///   what [`crate::phrase_freq_exact`]/[`crate::sloppy_phrase::sloppy_phrase_freq_in`]
 ///   compute over the unioned position lists.
 /// - **Degenerate shapes.** `MultiPhraseQuery.rewrite` turns an empty
 ///   `term_arrays` into a `MatchNoDocsQuery`, and a single-position one into a

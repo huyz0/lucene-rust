@@ -532,6 +532,14 @@ pub(crate) struct FieldRuns {
     sealed_bytes: usize,
     /// Where [`FieldRuns::seal`] encodes a block.
     seal_scratch: Vec<u8>,
+    /// Where the field stood at the newest checkpoint; `None` when it was
+    /// created after it. Read only while the field is in
+    /// [`PendingPostings::changed`].
+    mark: Option<FieldMark>,
+    /// The checkpoint `mark` belongs to.
+    epoch: u64,
+    /// The field's share of [`PendingPostings::settled_bytes`].
+    settled: usize,
 }
 
 /// A term's documents in full postings blocks, each sealed once its
@@ -673,6 +681,9 @@ impl FieldRuns {
             sealed: Vec::new(),
             sealed_bytes: 0,
             seal_scratch: Vec::new(),
+            mark: None,
+            epoch: 0,
+            settled: 0,
         }
     }
 
@@ -1682,7 +1693,7 @@ struct Scratch {
 #[derive(Debug)]
 pub(crate) struct Checkpoint {
     doc: i32,
-    fields: Vec<(i32, FieldMark)>,
+    epoch: u64,
 }
 
 /// One field's counts at a [`Checkpoint`].
@@ -1696,6 +1707,12 @@ struct FieldMark {
     sums: [i64; 2],
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Fields [`PendingPostings::bytes`] measured.
+    static SIZED_FIELDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Every field's buffered postings: see the module doc.
 #[derive(Debug, Default)]
 pub(crate) struct PendingPostings {
@@ -1703,15 +1720,44 @@ pub(crate) struct PendingPostings {
     /// Whether fields created from now on seal their terms' full blocks,
     /// for live search to read ([`PendingPostings::seal_blocks`]).
     seal: bool,
+    /// Counts checkpoints.
+    epoch: u64,
+    /// The fields handed out for change since the newest checkpoint, each
+    /// once: what a document costs in marks and RAM accounting follows the
+    /// fields it has, not the schema's.
+    changed: Vec<i32>,
+    /// The RAM of every field as of the newest checkpoint.
+    settled_bytes: usize,
 }
 
 impl PendingPostings {
     /// Field `number`'s dictionary, created with the registered field's
     /// `index_options` on its first term.
     pub(crate) fn field(&mut self, number: i32, index_options: IndexOptions) -> &mut FieldRuns {
-        self.fields
-            .entry(number)
-            .or_insert_with(|| FieldRuns::new(index_options, self.seal))
+        let (epoch, seal, changed) = (self.epoch, self.seal, &mut self.changed);
+        match self.fields.entry(number) {
+            std::collections::btree_map::Entry::Occupied(e) => {
+                let f = e.into_mut();
+                if f.epoch != epoch {
+                    f.epoch = epoch;
+                    f.mark = Some(FieldMark {
+                        terms: f.runs.len(),
+                        doc_count: f.doc_count,
+                        last_doc: f.last_doc,
+                        payloads: f.payloads,
+                        sums: [f.sum_doc_freq, f.sum_total_term_freq],
+                    });
+                    changed.push(number);
+                }
+                f
+            }
+            std::collections::btree_map::Entry::Vacant(e) => {
+                let f = e.insert(FieldRuns::new(index_options, seal));
+                f.epoch = epoch;
+                changed.push(number);
+                f
+            }
+        }
     }
 
     /// Inverts an explicit document's `field` for document `doc`, the
@@ -1788,38 +1834,41 @@ impl PendingPostings {
     }
 
     /// Marks where the postings stand before document `doc` (a block's
-    /// first) is inverted.
-    pub(crate) fn checkpoint(&self, doc: i32) -> Checkpoint {
+    /// first) is inverted. Only the newest mark can be rolled back to.
+    pub(crate) fn checkpoint(&mut self, doc: i32) -> Checkpoint {
+        for number in std::mem::take(&mut self.changed) {
+            if let Some(f) = self.fields.get_mut(&number) {
+                let bytes = f.ram_bytes();
+                self.settled_bytes = self
+                    .settled_bytes
+                    .saturating_sub(f.settled)
+                    .saturating_add(bytes);
+                f.settled = bytes;
+            }
+        }
+        self.epoch = self.epoch.wrapping_add(1);
         Checkpoint {
             doc,
-            fields: self
-                .fields
-                .iter()
-                .map(|(&n, f)| {
-                    let mark = FieldMark {
-                        terms: f.runs.len(),
-                        doc_count: f.doc_count,
-                        last_doc: f.last_doc,
-                        payloads: f.payloads,
-                        sums: [f.sum_doc_freq, f.sum_total_term_freq],
-                    };
-                    (n, mark)
-                })
-                .collect(),
+            epoch: self.epoch,
         }
     }
 
     /// Undoes everything since `checkpoint`: fields it did not know are
     /// dropped, terms it did not know leave the dictionary, and every run
     /// loses its documents from the checkpoint's on. It walks every buffered
-    /// term, where Java marks the failed document deleted in O(1): a stream
-    /// of refused documents against a large buffer pays per refusal. The
-    /// pool keeps the slices the undone documents took.
+    /// term of the fields changed since, where Java marks the failed document
+    /// deleted in O(1): a stream of refused documents against a large buffer
+    /// pays per refusal. The pool keeps the slices the undone documents took.
     pub(crate) fn rollback(&mut self, checkpoint: Checkpoint) {
-        let known: BTreeMap<i32, FieldMark> = checkpoint.fields.into_iter().collect();
+        debug_assert_eq!(checkpoint.epoch, self.epoch, "a newer checkpoint exists");
         let cut_at = checkpoint.doc;
-        self.fields.retain(|n, f| {
-            let Some(&mark) = known.get(n) else {
+        let fields = &mut self.fields;
+        self.changed.retain(|n| {
+            let Some(f) = fields.get_mut(n) else {
+                return false;
+            };
+            let Some(mark) = f.mark else {
+                fields.remove(n);
                 return false;
             };
             if f.runs.len() > mark.terms {
@@ -1932,14 +1981,20 @@ impl PendingPostings {
     /// What the buffered postings count toward the RAM buffer: the heap
     /// they hold.
     pub(crate) fn bytes(&self) -> usize {
-        self.fields
-            .values()
-            .map(FieldRuns::ram_bytes)
-            .fold(0, usize::saturating_add)
+        self.changed
+            .iter()
+            .filter_map(|n| self.fields.get(n))
+            .fold(self.settled_bytes, |sum, f| {
+                #[cfg(test)]
+                SIZED_FIELDS.with(|n| n.set(n.get().saturating_add(1)));
+                sum.saturating_sub(f.settled).saturating_add(f.ram_bytes())
+            })
     }
 
     pub(crate) fn clear(&mut self) {
         self.fields.clear();
+        self.changed.clear();
+        self.settled_bytes = 0;
     }
 
     /// Keeps only the cursors at the documents in `at` (the starts of the

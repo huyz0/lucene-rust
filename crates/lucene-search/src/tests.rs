@@ -5846,6 +5846,42 @@ fn doc_values_regexp_keeps_simple_hits_beyond_the_nfa_limit() {
     assert!(docs("zza*a{9000}").is_empty());
 }
 
+/// The accepted ordinals held as a range, as bits and, a few of them far
+/// apart, as a hash set.
+#[test]
+fn doc_values_terms_match_however_far_apart_their_ordinals() {
+    use crate::extended_query::{MultiTermQuery, MultiTermSource, RewriteMethod};
+    use lucene_index::document::{Document, SortedDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for n in 0..3000 {
+        let mut doc = Document::new();
+        doc.add(SortedDocValuesField::new("k", format!("v{n:04}")));
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    drop(writer);
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let searcher = crate::index_searcher::IndexSearcher::new(&segments, &[None]).unwrap();
+    for (pattern, want) in [
+        ("v00(00|01|02)", vec![0, 1, 2]),
+        ("v0(000|500)", vec![0, 500]),
+        ("v(0000|1500|2999)", vec![0, 1500, 2999]),
+    ] {
+        let source = MultiTermSource::Regexp(RegexpQuery::new("k", pattern));
+        let q = MultiTermQuery::new(source, RewriteMethod::DocValues);
+        let query = BooleanQuery::new().with_must([Clause::from(q)]);
+        let found = searcher.search(&query, 10).unwrap().score_docs;
+        let found: Vec<_> = found.iter().map(|h| h.doc).collect();
+        assert_eq!(found, want, "{pattern}");
+    }
+}
+
 #[test]
 fn indexed_regexp_decodes_the_same_blocks_as_its_term_union() {
     use crate::extended_query::{MultiTermQuery, MultiTermSource, RewriteMethod};

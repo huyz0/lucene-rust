@@ -305,3 +305,35 @@ fn a_delete_with_nothing_buffered_is_global_only() {
     q.add_doc_values_updates(&[update], 1);
     assert!(q.private_updates().any());
 }
+
+/// An update is dropped when a later one of its term reaches as far, and
+/// kept when it alone reaches some documents; the order of the rest stands.
+#[test]
+fn a_frozen_packet_drops_updates_written_over() {
+    let set = |term: &str, value: i64| DocValuesUpdate::Numeric {
+        term: t("id", term),
+        field: "n".into(),
+        value: Some(value),
+    };
+    let mut buffered = BufferedUpdates::default();
+    for (term, value, upto) in [
+        ("a", 1, 5),
+        ("b", 2, 5),
+        ("a", 3, 9),
+        ("c", 4, 9),
+        ("a", 5, 9),
+        ("c", 6, 3),
+    ] {
+        buffered.add_doc_values_update(&set(term, value), upto);
+    }
+    let kept = |frozen: FrozenBufferedUpdates| -> Vec<(Term, UpdateValue)> {
+        let (_, buffer) = frozen.field_updates.into_iter().next().unwrap();
+        (buffer.updates.into_iter())
+            .map(|u| (u.term, u.value))
+            .collect()
+    };
+    let value = |term, v| (t("id", term), UpdateValue::Numeric(v));
+    let want = vec![value("b", 2), value("c", 4), value("a", 5), value("c", 6)];
+    assert_eq!(kept(FrozenBufferedUpdates::new(&buffered, None)), want);
+    assert_eq!(kept(FrozenBufferedUpdates::take(&mut buffered, None)), want);
+}

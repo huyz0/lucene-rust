@@ -414,6 +414,7 @@ fn queries_compare_and_print() {
     assert_eq!(g, g2, "equal ordinals");
     assert!(format!("{g:?}").starts_with("GlobalOrdinalsQuery{joinField=gj}"));
     let w = GlobalOrdinalsWithScoreQuery {
+        unscored: Arc::default(),
         collected: Arc::new(CollectedOrdinals {
             score_mode: ScoreMode::None,
             double: true,

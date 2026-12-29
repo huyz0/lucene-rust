@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use super::near_union::{self, NearUnion};
 use super::{BoxScorer, LeafContext, Mode, Scorer, NO_MORE_DOCS};
 use crate::explain::{java_float, Explanation};
 use crate::field_norms::FieldNormsCursor;
@@ -130,7 +131,7 @@ pub(crate) struct SpanScorer<'a, S = BoxSpans<'a>> {
     last_scored_doc: i32,
 }
 
-impl<'a, S: Spans> SpanScorer<'a, S> {
+impl<'a, S: near_union::ScoredSpans> SpanScorer<'a, S> {
     /// `ensureFreq()` / `setFreqCurrentDoc()`.
     fn ensure_freq(&mut self) -> Result<()> {
         let doc = on_spans!(&self.spans, s => s.doc_id());
@@ -160,7 +161,7 @@ impl<'a, S: Spans> SpanScorer<'a, S> {
     }
 }
 
-impl<S: Spans> Scorer for SpanScorer<'_, S> {
+impl<S: near_union::ScoredSpans> Scorer for SpanScorer<'_, S> {
     fn doc_id(&self) -> i32 {
         on_spans!(&self.spans, s => s.doc_id())
     }
@@ -364,6 +365,26 @@ fn dense_pair(ctx: &LeafContext<'_>, clauses: &[SpanNode]) -> Result<bool> {
     Ok(true)
 }
 
+/// The scorer of a near over terms or a disjunction of them ([`NearUnion::of`]).
+pub(super) fn near_union<'a>(
+    ctx: &LeafContext<'a>,
+    q: &SpanNode,
+    boost: f32,
+    mode: Mode,
+) -> Result<Option<BoxScorer<'a>>> {
+    let Some(spans) = NearUnion::of(ctx, q, mode.needs_scores())? else {
+        return Ok(None);
+    };
+    let (sim, norms) = sim_of(ctx, q, boost, mode)?;
+    Ok(Some(Box::new(SpanScorer {
+        spans: ScorerSpans::<'a, NearUnion<'a>>::Plain(spans),
+        sim,
+        norms,
+        freq: 0.0,
+        last_scored_doc: -1,
+    })))
+}
+
 /// `SpanWeight.scorerSupplier(context)`: `None` when the query has no spans
 /// in this segment. A payload score query's goes through
 /// [`build_scorer`]; every other query's scorer is monomorphised over its
@@ -375,7 +396,10 @@ pub(crate) fn span_node<'a>(
     mode: Mode,
     top_level: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
-    if mode.needs_scores()
+    // A clause beside others may skip most documents: only a query of its own
+    // is scored whole.
+    if top_level
+        && mode.needs_scores()
         && ctx
             .max_doc
             .is_some_and(|n| (150_000..=2_000_000).contains(&n))
@@ -386,7 +410,7 @@ pub(crate) fn span_node<'a>(
                 clauses,
                 in_order: true,
                 ..
-            } => top_level && clauses.len() == 2 && dense_pair(ctx, clauses)?,
+            } => clauses.len() == 2 && dense_pair(ctx, clauses)?,
             _ => true,
         };
         if let Some(terms) = eligible.then(|| compact_pair(q)).flatten() {
@@ -398,6 +422,9 @@ pub(crate) fn span_node<'a>(
     let q = spans::weight_query(q);
     if matches!(q, SpanNode::PayloadScore(_)) {
         return Ok(build_scorer(ctx, q, boost, mode)?.map(|s| -> BoxScorer<'a> { Box::new(s) }));
+    }
+    if let Some(scorer) = near_union(ctx, q, boost, mode)? {
+        return Ok(Some(scorer));
     }
     struct Sink<'c, 'a> {
         ctx: &'c LeafContext<'a>,

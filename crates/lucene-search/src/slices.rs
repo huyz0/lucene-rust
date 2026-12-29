@@ -15,6 +15,17 @@
 /// take a spawned job back, so the choice is made before spawning.
 pub const SEQUENTIAL_BELOW: u64 = 4_096;
 
+/// Whether `slices` visit their segments last first, as OpenSearch's
+/// `ContextIndexSearcher` does on a time-series shard sorted by its timestamp
+/// ascending: the plugin hands each slice over in its visit order. `LeafSlice`
+/// keeps every other slice by doc base, so slices whose segments all run
+/// strictly downwards are that visit; a slice of one segment says nothing
+/// either way. A collector keeps the first of equal keys it sees, so the
+/// visit order decides which ties a sorted or collapsed search returns.
+pub fn visits_last_first(slices: &[Vec<usize>]) -> bool {
+    slices.iter().any(|s| s.len() > 1) && slices.iter().all(|s| s.windows(2).all(|w| w[0] > w[1]))
+}
+
 /// [`run_slices`], or the slices in turn on this thread when `parallel` is
 /// false -- the same results in the same order.
 pub fn run_slices_if<T: Send>(
@@ -220,6 +231,22 @@ pub fn run_slices<T: Send>(slices: &[Vec<usize>], f: impl Fn(&[usize]) -> T + Sy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_slices_that_all_run_downwards_visit_last_first() {
+        // OpenSearch's time-series visit: one slice, or every slice, reversed.
+        assert!(visits_last_first(&[vec![2, 1, 0]]));
+        assert!(visits_last_first(&[vec![1, 0], vec![3, 2]]));
+        assert!(visits_last_first(&[vec![1, 0], vec![2]]));
+        // `LeafSlice`'s order, slices of one segment, and slices handed over
+        // in no particular order.
+        assert!(!visits_last_first(&[]));
+        assert!(!visits_last_first(&[vec![0, 1, 2]]));
+        assert!(!visits_last_first(&[vec![2], vec![1], vec![0]]));
+        assert!(!visits_last_first(&[vec![1, 0], vec![2, 3]]));
+        assert!(!visits_last_first(&[vec![2, 0, 1]]));
+        assert!(!visits_last_first(&[vec![1, 1]]));
+    }
 
     #[test]
     fn every_slice_runs_under_the_asserting_switch_its_caller_holds() {

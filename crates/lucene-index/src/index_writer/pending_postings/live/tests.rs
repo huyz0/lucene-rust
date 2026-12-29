@@ -6,7 +6,7 @@ use lucene_codecs::field_infos::IndexOptions;
 use lucene_codecs::postings_writer::TermSource;
 
 use super::super::super::explicit::{InvertedField, InvertedTerm};
-use super::super::{Checkpoint, SEALED_DOCS};
+use super::super::{SEALED_DOCS, SIZED_FIELDS};
 use super::*;
 
 const FULL: IndexOptions = IndexOptions::DocsAndFreqsAndPositionsAndOffsets;
@@ -35,16 +35,20 @@ fn add(p: &mut PendingPostings, doc: i32, terms: Vec<InvertedTerm>) {
 fn buffer(n: i32) -> PendingPostings {
     let mut p = PendingPostings::default();
     p.seal_blocks();
-    for doc in 0..n {
+    fill(&mut p, 0..n);
+    p
+}
+
+fn fill(p: &mut PendingPostings, docs: std::ops::Range<i32>) {
+    for doc in docs {
         let a: Vec<i32> = (0..=doc % 3).map(|k| k * 2).collect();
         let mut terms = vec![term("a", &a, b"")];
         if doc % 2 == 0 {
             let payload: &[u8] = if doc % 4 == 0 { b"pp" } else { b"" };
             terms.push(term("b", &[7], payload));
         }
-        add(&mut p, doc, terms);
+        add(p, doc, terms);
     }
-    p
 }
 
 /// A buffered term reads back as the flush lays it out, with and
@@ -125,7 +129,11 @@ fn statistics_follow_adds_and_rollbacks() {
 #[test]
 fn sealed_blocks_read_as_the_streams() {
     let n = 3 * SEALED_DOCS as i32 + 17;
-    let mut p = buffer(n);
+    // The rollback cuts back into the third block.
+    let cut = 2 * SEALED_DOCS as i32 + 5;
+    let mut p = buffer(cut);
+    let cp = p.checkpoint(cut);
+    fill(&mut p, cut..n);
     let flushed = p.flushed(None).unwrap();
     let lists = flushed.term_lists();
     let want = |t: &str| {
@@ -153,10 +161,8 @@ fn sealed_blocks_read_as_the_streams() {
             }
         }
     }
-    // Cut back into the third block: it goes, the first two stay.
-    let cut = 2 * SEALED_DOCS as i32 + 5;
-    let cp = p.checkpoint(n);
-    p.rollback(Checkpoint { doc: cut, ..cp });
+    // The third block goes, the first two stay.
+    p.rollback(cp);
     let runs = p.live_field(0).unwrap();
     assert_eq!(runs.sealed_blocks(id).len(), 2);
     let mut got = Vec::new();
@@ -196,4 +202,31 @@ fn a_long_payload_is_passed_once() {
     );
     assert!(whole.payload_bytes.iter().all(|&b| b == 9));
     assert!(whole.payload_bytes.len() >= long.len());
+}
+
+/// Sizing the buffer after a document costs the fields it touched, however
+/// many the buffer holds, and answers what measuring them all does.
+#[test]
+fn sizing_costs_the_fields_a_document_touched() {
+    let mut p = PendingPostings::default();
+    let put = |p: &mut PendingPostings, number: i32, doc: i32| {
+        let field = InvertedField {
+            field_number: number,
+            terms: vec![term("a", &[doc % 5], b"")].into(),
+            norm: None,
+        };
+        p.checkpoint(doc);
+        p.add_field(doc, &field, FULL).unwrap();
+        p.bytes()
+    };
+    for number in 0..500 {
+        put(&mut p, number, number);
+    }
+    SIZED_FIELDS.set(0);
+    for doc in 500..600 {
+        put(&mut p, 7, doc);
+    }
+    assert!(SIZED_FIELDS.get() <= 200, "{}", SIZED_FIELDS.get());
+    let all: usize = p.fields.values().map(|f| f.ram_bytes()).sum();
+    assert_eq!(p.bytes(), all);
 }

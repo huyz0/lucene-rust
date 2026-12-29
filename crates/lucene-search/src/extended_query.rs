@@ -1002,7 +1002,10 @@ impl DocAndScoreQuery {
     /// The segment whose `docBase` is `doc_base`: its documents (local ids)
     /// and scores.
     pub fn segment(&self, doc_base: i32) -> Option<(Vec<i32>, &[f32])> {
-        let i = self.doc_bases.iter().position(|&b| b == doc_base)?;
+        let i = self.doc_bases.partition_point(|&b| b < doc_base);
+        if self.doc_bases.get(i) != Some(&doc_base) {
+            return None;
+        }
         let (lo, hi) = (self.segment_starts[i], self.segment_starts[i + 1]);
         let docs = self.docs[lo..hi].iter().map(|&d| d - doc_base).collect();
         Some((docs, &self.scores[lo..hi]))
@@ -1215,12 +1218,12 @@ type PrefixExpander<'a> = dyn FnMut(&[u8], &mut dyn FnMut(&[u8]) -> bool) -> Res
 /// BINARY, every value is tested. Constant-scored.
 #[derive(Debug, Clone)]
 pub struct SubstringQuery {
-    pub field: String,
-    pub kind: SubstringKind,
-    pub pattern: String,
-    pub case_insensitive: bool,
+    field: String,
+    kind: SubstringKind,
+    pattern: String,
+    case_insensitive: bool,
     /// The `RegExp` syntax flags of a [`SubstringKind::Regexp`] query.
-    pub regexp_flags: u32,
+    regexp_flags: u32,
     matcher: Arc<lucene_codecs::substring::SubstringMatcher>,
     /// Asked for each block a scan decompresses; `None` asks nothing.
     reserve: Option<lucene_codecs::substring::Reserve>,
@@ -1296,6 +1299,21 @@ impl SubstringQuery {
     /// The reserve each decompressed block asks, if any.
     pub fn reserve(&self) -> Option<&lucene_codecs::substring::Reserve> {
         self.reserve.as_ref()
+    }
+
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// How the pattern is read.
+    pub fn kind(&self) -> SubstringKind {
+        self.kind
+    }
+
+    /// The pattern, as given.
+    pub fn pattern(&self) -> &str {
+        &self.pattern
     }
 
     /// The compiled pattern.

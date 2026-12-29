@@ -78,7 +78,7 @@ impl DirectoryReader {
             norms_plans: std::sync::Mutex::default(),
             nrt_hold: self.nrt_hold.clone(),
             reader_cache: crate::reader::CacheHelper::new(),
-            soft_deletes: self.soft_deletes.clone(),
+            views: self.views.clone(),
         }
     }
 }

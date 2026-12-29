@@ -488,7 +488,7 @@ pub fn search_phrase_query<C: Collector>(
 ///   see that function's doc comment for the exact counting rule and why it
 ///   doesn't double-count).
 /// - `query.slop > 0`: phrase frequency is
-///   [`sloppy_phrase::sloppy_phrase_freq`], which is `PhraseScorer.score()`'s
+///   [`sloppy_phrase::sloppy_phrase_freq_in`], which is `PhraseScorer.score()`'s
 ///   own `freq = sloppyWeight(); while (nextMatch()) freq += sloppyWeight();`
 ///   over the ported `SloppyPhraseMatcher` walk -- a graduated
 ///   `1 / (1 + matchLength)` per match, summed in Lucene's own emission order
@@ -584,27 +584,23 @@ pub fn search_phrase_query_scored_with_stats<C: ScoringCollector>(
     // `PhraseScorer` over lazy positions: a leapfrog over the terms' documents,
     // a `maxFreq` score check before any position is read, and positions
     // decoded only for the documents that survive it. See `phrase_scorer`.
-    // Needs a real `.doc` stream for every term, so a pulsed singleton
-    // (`docFreq == 1`, whose one posting lives in the term dictionary) keeps
-    // the eager path below, and so do explicit positions.
+    // Explicit positions keep the eager path below.
     if let Some(doc_in) = doc_in.filter(|_| query.has_implicit_positions()) {
-        if states.iter().all(|s| s.stats.doc_freq > 1) {
-            let mut cursors = Vec::with_capacity(states.len());
-            for state in states {
-                let cursor = field_terms.lazy_positions_for(&state, doc_in, pos_in)?;
-                cursors.push((cursor, i64::from(state.stats.doc_freq)));
-            }
-            let repeats = sloppy_phrase::PhraseRepeats::for_phrase(&query.terms);
-            return phrase_scorer::score_phrase(
-                cursors,
-                idf_sum,
-                query.slop,
-                &repeats,
-                norms.map(|n| n.cursor()),
-                live_docs,
-                collector,
-            );
+        let mut cursors = Vec::with_capacity(states.len());
+        for state in states {
+            let cursor = field_terms.lazy_positions_for(&state, doc_in, pos_in)?;
+            cursors.push((cursor, i64::from(state.stats.doc_freq)));
         }
+        let repeats = sloppy_phrase::PhraseRepeats::for_phrase(&query.terms);
+        return phrase_scorer::score_phrase(
+            cursors,
+            idf_sum,
+            query.slop,
+            &repeats,
+            norms.map(|n| n.cursor()),
+            live_docs,
+            collector,
+        );
     }
 
     let matched = phrase_doc_freqs(field_terms, doc_in, pos_in, pay_in, live_docs, query)?;
@@ -638,10 +634,9 @@ pub fn search_phrase_query_scored_with_stats<C: ScoringCollector>(
 
 /// The eager phrase path: every live document `query` matches in this
 /// segment, ascending, with its phrase frequency (`ExactPhraseMatcher`'s
-/// count, or `SloppyPhraseMatcher`'s summed weights). What a phrase whose
-/// term is a pulsed singleton -- no `.doc` stream for a lazy cursor -- is
-/// scored from, by BM25 below and by any other similarity in the scorer
-/// tree. `field_terms` holds every one of the phrase's terms.
+/// count, or `SloppyPhraseMatcher`'s summed weights). What a phrase is scored
+/// from in a segment without a `.doc` file (every term in one
+/// document). `field_terms` holds every one of the phrase's terms.
 pub(crate) fn phrase_doc_freqs(
     field_terms: &blocktree::FieldTerms,
     doc_in: Option<&DocInput<'_>>,
@@ -828,6 +823,20 @@ impl SlotMatcher {
             ),
         }
     }
+}
+
+/// The frequency in one document of a phrase of `terms` at `offsets`, from
+/// each term's positions there: [`SlotMatcher::freq`].
+pub(crate) fn phrase_freq_in_doc(
+    terms: &[Vec<u8>],
+    offsets: Vec<i32>,
+    slop: u32,
+    positions: &[&[i32]],
+) -> f32 {
+    let slots: Vec<_> = terms.iter().map(|t| vec![t.clone()]).collect();
+    let mut matcher = SlotMatcher::new(&slots, offsets, slop);
+    let positions: Vec<_> = matcher.order.iter().map(|&i| positions[i]).collect();
+    matcher.freq(&positions)
 }
 
 /// The documents containing at least one of `terms`, ascending -- one

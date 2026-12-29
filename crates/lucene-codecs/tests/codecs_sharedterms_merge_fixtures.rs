@@ -393,7 +393,7 @@ fn check_merges(dataset: &str, position_blocks: bool) {
             .iter()
             .map(|(number, values)| FieldNorms {
                 field_number: *number,
-                values,
+                values: values.into(),
             })
             .collect();
         let state = target.state(max_doc);

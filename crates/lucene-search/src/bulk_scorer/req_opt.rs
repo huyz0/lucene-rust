@@ -25,6 +25,14 @@ pub(crate) struct ReqOptBulk {
     acc: DocScoreAcc,
     opt_sums: Vec<f64>,
     opt_hit: Vec<bool>,
+    /// The nearest document an optional leg stands on.
+    next_opt: i32,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Batches an optional leg was walked through.
+    pub(crate) static OPT_BATCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl ReqOptBulk {
@@ -34,6 +42,7 @@ impl ReqOptBulk {
             acc: DocScoreAcc::default(),
             opt_sums: Vec::new(),
             opt_hit: Vec::new(),
+            next_opt: -1,
         }
     }
 
@@ -66,20 +75,37 @@ impl ReqOptBulk {
             for leg in req.iter_mut().skip(1) {
                 apply_required_clause(acc, leg)?;
             }
+            let Some(&last) = acc.docs.last() else {
+                continue;
+            };
             self.opt_sums.clear();
             self.opt_sums.resize(acc.docs.len(), 0.0);
             self.opt_hit.clear();
             self.opt_hit.resize(acc.docs.len(), false);
-            for leg in opt.iter_mut() {
-                let mut cur = leg.doc_id();
-                for (k, &doc) in acc.docs.iter().enumerate() {
-                    if cur < doc {
-                        cur = leg.advance(doc)?;
+            // Legs past the batch are left where they are, all of them at
+            // once when the nearest is: `DisjunctionScorer`'s heap, which only
+            // moves the legs behind the document.
+            if self.next_opt <= last {
+                self.next_opt = NO_MORE_DOCS;
+                for leg in opt.iter_mut() {
+                    let mut cur = leg.doc_id();
+                    if cur <= last {
+                        #[cfg(test)]
+                        OPT_BATCHES.with(|n| n.set(n.get().saturating_add(1)));
+                        for (k, &doc) in acc.docs.iter().enumerate() {
+                            if cur < doc {
+                                cur = leg.advance(doc)?;
+                                if cur > last {
+                                    break;
+                                }
+                            }
+                            if cur == doc {
+                                self.opt_sums[k] += leg.score()? as f64;
+                                self.opt_hit[k] = true;
+                            }
+                        }
                     }
-                    if cur == doc {
-                        self.opt_sums[k] += leg.score()? as f64;
-                        self.opt_hit[k] = true;
-                    }
+                    self.next_opt = self.next_opt.min(cur);
                 }
             }
             for (k, &doc) in acc.docs.iter().enumerate() {

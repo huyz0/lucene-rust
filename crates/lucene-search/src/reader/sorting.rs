@@ -653,20 +653,23 @@ impl TermsEnum for SortingTermsEnum<'_> {
         let mut freqs = Vec::new();
         let mut positions: Option<Vec<Vec<Position>>> = positional.then(Vec::new);
         drain_into(pe, 0, &mut docs, &mut freqs, positions.as_mut())?;
-        let mut order: Vec<usize> = (0..docs.len()).collect();
-        order.sort_by_key(|&i| self.map.old_to_new(docs[i]));
-        let new_docs = order
+        // `TimSorter` over the documents: each new number with where its old
+        // one stood, in one word. Both are non-negative `i32`s.
+        let mut order: Vec<u64> = docs
             .iter()
-            .map(|&i| self.map.old_to_new(docs[i]))
+            .enumerate()
+            .map(|(i, &d)| (u64::from(self.map.old_to_new(d) as u32) << 32) | i as u64)
             .collect();
-        let new_freqs = order.iter().map(|&i| freqs[i]).collect();
+        order.sort_unstable();
+        let new_docs = order.iter().map(|&o| (o >> 32) as i32).collect();
+        let order = || order.iter().map(|&o| (o & u64::from(u32::MAX)) as usize);
+        let new_freqs = order().map(|i| freqs[i]).collect();
         // Without stored offsets `SortingPostingsEnum` reports the start it
         // was reset to (`-1`) and the end `nextDoc` reset (`0`).
         let no_offsets = !self.has_offsets;
         let new_positions = positions.map(|mut p| {
-            order
-                .iter()
-                .map(|&i| {
+            order()
+                .map(|i| {
                     let mut list = std::mem::take(&mut p[i]);
                     if no_offsets {
                         for pos in &mut list {

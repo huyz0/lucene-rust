@@ -42,6 +42,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, MutexGuard, RwLockReadGuard};
 
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions};
+use lucene_codecs::norms::NormsColumn;
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 
 use super::{lock, read_slot, write_slot, ConcurrentIndexWriter, Core, Dwpt};
@@ -298,13 +299,17 @@ impl LiveColumns {
     /// [`lucene_codecs::buffer_vectors::FlushGraph`], as
     /// `Lucene99HnswVectorsWriter`'s `FieldWriter.addValue` does, so the
     /// flush finds no graph work left.
+    ///
+    /// Returns the heap the graphs of the document's fields held before it
+    /// and hold now, beyond the vectors, which the buffer's documents share.
     pub(super) fn record_vectors(
         &mut self,
         doc: i32,
         vectors: &[crate::index_writer::DocumentVector],
         cfg: &IndexingConfig,
         live: bool,
-    ) {
+    ) -> (usize, usize) {
+        let (mut before, mut now) = (0usize, 0usize);
         for v in vectors {
             let Some(number) = cfg.vector_field_number(&v.field_name) else {
                 continue;
@@ -352,6 +357,7 @@ impl LiveColumns {
             let Some(field) = self.graphs.get(at) else {
                 continue;
             };
+            before = before.saturating_add(field.graph.ram_bytes());
             let graph = match &field.graph {
                 KeptGraph::Flush(graph) => {
                     if graph.add(doc, buffer_vector(&v.value)).is_err() {
@@ -359,6 +365,8 @@ impl LiveColumns {
                         graph.retire();
                         self.graphs.remove(at);
                         self.no_graph.push(number);
+                    } else {
+                        now = now.saturating_add(graph.ram_bytes());
                     }
                     continue;
                 }
@@ -372,6 +380,7 @@ impl LiveColumns {
                 self.no_graph.push(number);
                 continue;
             }
+            now = now.saturating_add(graph.ram_bytes());
             if graph.schedule() {
                 let graph = Arc::clone(graph);
                 // An insertion that fails or panics leaves the ordinals after
@@ -389,15 +398,7 @@ impl LiveColumns {
                 });
             }
         }
-    }
-
-    /// The heap the vector fields' graphs hold beyond the vectors, which
-    /// the buffer's documents share.
-    pub(super) fn graph_ram_bytes(&self) -> usize {
-        self.graphs
-            .iter()
-            .map(|g| g.graph.ram_bytes())
-            .fold(0usize, usize::saturating_add)
+        (before, now)
     }
 
     /// Appends document `doc`'s vector to the cluster lists at `at`, and
@@ -543,23 +544,20 @@ impl LiveColumns {
         points: bool,
     ) -> Option<crate::index_writer::ChunkColumns> {
         let (present, points) = self.chunk.range(start, end, points)?;
-        let (from, to) = (usize::try_from(start).ok()?, usize::try_from(end).ok()?);
+        let from = usize::try_from(start).ok()?;
         let norms = self
             .norms
             .iter()
             .filter_map(|(&n, column)| {
-                let mut values: Vec<Option<i64>> = vec![None; to.saturating_sub(from)];
-                let mut any = false;
+                let mut values = NormsColumn::default();
                 for (s, e) in self.chunk.normed_in(n, start, end) {
                     let (s, e) = (usize::try_from(s).ok()?, usize::try_from(e).ok()?);
                     for d in s..e {
-                        if let Some(v) = values.get_mut(d.saturating_sub(from)) {
-                            *v = Some(column.get(d).unwrap_or(0));
-                            any = true;
-                        }
+                        let doc = i32::try_from(d.saturating_sub(from)).ok()?;
+                        values.push(doc, column.get(d).unwrap_or(0));
                     }
                 }
-                any.then_some((n, values))
+                (!values.is_empty()).then_some((n, values))
             })
             .collect();
         Some(crate::index_writer::ChunkColumns {

@@ -189,7 +189,6 @@ impl<'a> Bulk<'a> {
     /// `BulkScorer.cost()`: each variant's Java bulk scorer's, the sum of
     /// a disjunction's clauses, the cheapest of a conjunction's, the
     /// required clause's of a `ReqOptSumScorer` or `ReqExclBulkScorer`.
-    #[cfg_attr(not(any(test, feature = "asserting")), allow(dead_code))]
     pub(crate) fn cost(&self) -> i64 {
         fn sum(costs: impl Iterator<Item = i64>) -> i64 {
             costs.fold(0i64, i64::saturating_add)
@@ -554,7 +553,7 @@ fn dense_conjunction_score<C: ScoringCollector + ?Sized>(
         if let Some(live) = live_docs {
             for (w, word) in words.iter_mut().enumerate() {
                 if *word != 0 {
-                    // ARITH: w < WORDS, so the offset stays below `end`.
+                    // ARITH: a set bit is a document below `end`.
                     *word &= live_word(live, base + (w * 64) as i32);
                 }
             }
@@ -638,8 +637,8 @@ fn union_score<C: ScoringCollector + ?Sized>(
             let mut n = 0u64;
             for (w, word) in words.iter_mut().enumerate() {
                 let mut bits = std::mem::take(word);
-                if let Some(live) = live_docs {
-                    // ARITH: w < WINDOW / 64, so the offset stays below `end`.
+                if let Some(live) = live_docs.filter(|_| bits != 0) {
+                    // ARITH: a set bit is a document below `end`.
                     bits &= live_word(live, base + (w * 64) as i32);
                 }
                 n += u64::from(bits.count_ones());
@@ -1997,6 +1996,21 @@ pub(crate) fn bulk_boolean_own<'a>(
                 );
             }
             let filter_scorer = filter_of(std::mem::take(&mut filter));
+            // Collecting every match, the term's batches read all of its
+            // postings: a filter matching far fewer documents leads instead.
+            if mode == Mode::Complete
+                && !filter_scorer.two_phase()
+                && filter_scorer.cost().saturating_mul(8) < c.cost()
+            {
+                return bulk_tree_of(
+                    vec![c],
+                    vec![Child::Scorer(filter_scorer)],
+                    children(should),
+                    must_not,
+                    msm,
+                    mode,
+                );
+            }
             if filter_scorer.two_phase() {
                 if !filter_scorer.batch_matches() || !super::batches_on() {
                     return bulk_tree_of(

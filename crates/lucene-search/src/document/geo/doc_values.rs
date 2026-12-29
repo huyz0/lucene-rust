@@ -30,7 +30,8 @@ fn two_phase(
     };
     let max_doc = reader(leaf)?.max_doc;
     let mut buf = Vec::new();
-    for doc in 0..max_doc {
+    for doc in values.present_docs(max_doc)? {
+        let doc = doc?;
         // `DefaultBulkScorer`: `acceptDocs.get(doc)` before the two-phase
         // `matches()`, so a deleted document's values are never decoded.
         if !leaf.live_docs.is_none_or(|bits| bits.get_doc(doc)) {

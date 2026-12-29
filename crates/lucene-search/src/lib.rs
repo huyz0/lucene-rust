@@ -2970,6 +2970,8 @@ pub use span_search::*;
 mod phrase_search;
 pub use phrase_search::*;
 #[cfg(test)]
+mod explain_matches_tests;
+#[cfg(test)]
 mod positions_tests;
 #[cfg(test)]
 mod tests;

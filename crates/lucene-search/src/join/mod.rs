@@ -244,28 +244,17 @@ pub fn query_bit_set(
         ));
     }
     let ctx = crate::segment_match::plain_context(&one).with_global(global.or(own.as_ref()));
-    let mut buf = Vec::new();
-    let docs = match crate::segment_match::segment_matches(&ctx, query, &clause, None, &mut buf)? {
-        None => return Ok(None),
-        Some(Some(docs)) => docs,
-        Some(None) => {
+    let mut words = Vec::new();
+    match crate::segment_match::segment_match_bits(&ctx, query, &clause, None, max_doc, &mut words)?
+    {
+        None => Ok(None),
+        Some(true) => Ok(Some(FixedBitSet::from_words(words, len))),
+        Some(false) => {
             let mut all = FixedBitSet::new(len);
             all.set_range(0, len);
-            return Ok(Some(all));
-        }
-    };
-    let mut bits = FixedBitSet::new(len);
-    for &doc in docs {
-        if let Ok(i) = usize::try_from(doc) {
-            // FBS: a scorer returns this segment's documents, below
-            // `maxDoc`, the set's length; the check keeps a corrupt one from
-            // panicking.
-            if i < bits.len() {
-                bits.set(i);
-            }
+            Ok(Some(all))
         }
     }
-    Ok(Some(bits))
 }
 
 /// `CheckJoinIndex.check(reader, parentsFilter)`: every non-empty segment has

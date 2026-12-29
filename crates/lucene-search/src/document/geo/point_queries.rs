@@ -13,6 +13,7 @@ use lucene_util::geo::{
     LatLonGeometry, Rectangle, WithinRelation, XYEncodingUtils, XYGeometry,
 };
 
+use super::hits::DocHits;
 use super::{
     check_walk, clear_doc, collect_bits, geo, get_doc, idx, illegal, set_doc, write_doc_bitset,
     write_doc_range, QueryRelation,
@@ -263,9 +264,7 @@ impl LatLonPointDistanceQuery {
 /// The distance query's forward visitor (`getIntersectVisitor`).
 struct DistanceVisitor<'q> {
     q: &'q LatLonPointDistanceQuery,
-    result: FixedBitSet,
-    /// The first doc id outside the segment (see [`set_doc`]).
-    bad: Option<i32>,
+    hits: DocHits,
 }
 
 impl IntersectVisitor for DistanceVisitor<'_> {
@@ -273,11 +272,11 @@ impl IntersectVisitor for DistanceVisitor<'_> {
         self.q.relate(min, max)
     }
     fn visit(&mut self, doc_id: i32) {
-        set_doc(&mut self.result, doc_id, &mut self.bad);
+        self.hits.add(doc_id);
     }
     fn visit_with_value(&mut self, doc_id: i32, packed: &[u8]) {
         if self.q.matches(packed) {
-            set_doc(&mut self.result, doc_id, &mut self.bad);
+            self.hits.add(doc_id);
         }
     }
     fn visit_run(&mut self, doc_ids: &[i32], packed: &[u8]) {
@@ -286,11 +285,11 @@ impl IntersectVisitor for DistanceVisitor<'_> {
         }
     }
     fn visit_range(&mut self, start: i32, count: usize) -> bool {
-        write_doc_range(&mut self.result, start, count, true, &mut self.bad);
+        self.hits.add_range(start, count);
         true
     }
     fn visit_bitset(&mut self, words: &[u64], base: i32, _count: usize) -> bool {
-        write_doc_bitset(&mut self.result, words, base, true, &mut self.bad)
+        self.hits.add_words(words, base)
     }
 }
 
@@ -361,8 +360,7 @@ impl DocumentQuery for LatLonPointDistanceQuery {
             // `cost()`: the forward visitor's estimate.
             let mut est = DistanceVisitor {
                 q: self,
-                result: FixedBitSet::new(0),
-                bad: None,
+                hits: DocHits::new(0),
             };
             let cost = estimate_doc_count(
                 points.estimate_point_count(info.number, &mut est)?,
@@ -385,12 +383,12 @@ impl DocumentQuery for LatLonPointDistanceQuery {
         }
         let mut v = DistanceVisitor {
             q: self,
-            result: FixedBitSet::new(size),
-            bad: None,
+            hits: DocHits::new(max_doc),
         };
         points.intersect(info.number, &mut v)?;
-        check_walk(v.bad, &info.name, max_doc)?;
-        collect_bits(leaf, &v.result, boost, collector);
+        v.hits
+            .finish(&info.name)?
+            .collect_into(leaf, boost, collector);
         Ok(())
     }
 }
@@ -462,6 +460,9 @@ struct SpatialWalk<'v, V: ?Sized> {
     v: &'v V,
     rel: QueryRelation,
     walk: Walk,
+    /// What the forward walk finds; the others start from every document or
+    /// need `excluded` beside `result`.
+    hits: DocHits,
     result: FixedBitSet,
     excluded: FixedBitSet,
     found: bool,
@@ -472,21 +473,19 @@ struct SpatialWalk<'v, V: ?Sized> {
 }
 
 impl<'v, V: SpatialVisitor + ?Sized> SpatialWalk<'v, V> {
-    fn new(v: &'v V, rel: QueryRelation, walk: Walk, max_doc: usize) -> Self {
+    fn new(v: &'v V, rel: QueryRelation, walk: Walk, max_doc: i32) -> Self {
+        let size = idx(max_doc);
         let excluded = if matches!(walk, Walk::Dense | Walk::ContainsDense) {
-            FixedBitSet::new(max_doc)
+            FixedBitSet::new(size)
         } else {
             FixedBitSet::new(0)
         };
-        let result = if matches!(walk, Walk::Estimate | Walk::AnyHits) {
-            FixedBitSet::new(0)
-        } else {
-            FixedBitSet::new(max_doc)
-        };
+        let result = FixedBitSet::new(excluded.len());
         SpatialWalk {
             v,
             rel,
             walk,
+            hits: DocHits::new(max_doc),
             result,
             excluded,
             found: false,
@@ -529,7 +528,8 @@ impl<V: SpatialVisitor + ?Sized> IntersectVisitor for SpatialWalk<'_, V> {
         let d = doc_id;
         match self.walk {
             Walk::Estimate => {}
-            Walk::Forward | Walk::Dense => set_doc(&mut self.result, d, &mut self.bad),
+            Walk::Forward => self.hits.add(d),
+            Walk::Dense => set_doc(&mut self.result, d, &mut self.bad),
             Walk::Inverse | Walk::ShallowInverse => clear_doc(&mut self.result, d, &mut self.bad),
             Walk::ContainsDense => set_doc(&mut self.excluded, d, &mut self.bad),
             Walk::AnyHits => self.found = true,
@@ -543,7 +543,8 @@ impl<V: SpatialVisitor + ?Sized> IntersectVisitor for SpatialWalk<'_, V> {
     fn visit_many(&mut self, doc_ids: &[i32]) {
         match self.walk {
             Walk::Estimate => {}
-            Walk::Forward | Walk::Dense => {
+            Walk::Forward => self.hits.add_many(doc_ids),
+            Walk::Dense => {
                 for &d in doc_ids {
                     set_doc(&mut self.result, d, &mut self.bad);
                 }
@@ -567,8 +568,8 @@ impl<V: SpatialVisitor + ?Sized> IntersectVisitor for SpatialWalk<'_, V> {
         match self.walk {
             Walk::Estimate | Walk::ShallowInverse => {}
             Walk::Forward => {
-                if !get_doc(&self.result, d) && self.leaf(packed) {
-                    set_doc(&mut self.result, d, &mut self.bad);
+                if !self.hits.seen(d) && self.leaf(packed) {
+                    self.hits.add(d);
                 }
             }
             Walk::Inverse => {
@@ -664,9 +665,8 @@ impl<V: SpatialVisitor + ?Sized> IntersectVisitor for SpatialWalk<'_, V> {
         match self.walk {
             Walk::Estimate => {}
             Walk::AnyHits => self.found |= count > 0,
-            Walk::Forward | Walk::Dense => {
-                write_doc_range(&mut self.result, start, count, true, &mut self.bad)
-            }
+            Walk::Forward => self.hits.add_range(start, count),
+            Walk::Dense => write_doc_range(&mut self.result, start, count, true, &mut self.bad),
             Walk::Inverse | Walk::ShallowInverse => {
                 write_doc_range(&mut self.result, start, count, false, &mut self.bad)
             }
@@ -686,9 +686,8 @@ impl<V: SpatialVisitor + ?Sized> IntersectVisitor for SpatialWalk<'_, V> {
                 self.found |= count > 0;
                 true
             }
-            Walk::Forward | Walk::Dense => {
-                write_doc_bitset(&mut self.result, words, base, true, &mut self.bad)
-            }
+            Walk::Forward => self.hits.add_words(words, base),
+            Walk::Dense => write_doc_bitset(&mut self.result, words, base, true, &mut self.bad),
             Walk::Inverse | Walk::ShallowInverse => {
                 write_doc_bitset(&mut self.result, words, base, false, &mut self.bad)
             }
@@ -730,7 +729,7 @@ pub(crate) fn spatial_score_leaf<V: SpatialVisitor + ?Sized>(
         return Ok(());
     }
     let run = |walk: Walk, init: Option<FixedBitSet>| -> Result<SpatialWalk<'_, V>> {
-        let mut w = SpatialWalk::new(visitor, rel, walk, size);
+        let mut w = SpatialWalk::new(visitor, rel, walk, max_doc);
         if let Some(bits) = init {
             w.result = bits;
         }
@@ -784,7 +783,9 @@ pub(crate) fn spatial_score_leaf<V: SpatialVisitor + ?Sized>(
                     return Ok(());
                 }
             }
-            run(Walk::Forward, None)?.result
+            let hits = run(Walk::Forward, None)?.hits.finish(&info.name)?;
+            hits.collect_into(leaf, score, collector);
+            return Ok(());
         }
     };
     collect_bits(leaf, &result, score, collector);
@@ -1000,9 +1001,7 @@ impl XYPointInGeometryQuery {
 /// `XYPointInGeometryQuery.getIntersectVisitor`.
 struct XYVisitor<'t> {
     tree: &'t dyn Component2D,
-    result: FixedBitSet,
-    /// The first doc id outside the segment (see [`set_doc`]).
-    bad: Option<i32>,
+    hits: DocHits,
 }
 
 impl XYVisitor<'_> {
@@ -1022,12 +1021,12 @@ impl IntersectVisitor for XYVisitor<'_> {
         self.tree.relate(min_x, max_x, min_y, max_y)
     }
     fn visit(&mut self, doc_id: i32) {
-        set_doc(&mut self.result, doc_id, &mut self.bad);
+        self.hits.add(doc_id);
     }
     fn visit_with_value(&mut self, doc_id: i32, packed: &[u8]) {
         let (x, y) = Self::decode(packed);
         if self.tree.contains(x, y) {
-            set_doc(&mut self.result, doc_id, &mut self.bad);
+            self.hits.add(doc_id);
         }
     }
     fn visit_run(&mut self, doc_ids: &[i32], packed: &[u8]) {
@@ -1037,11 +1036,11 @@ impl IntersectVisitor for XYVisitor<'_> {
         }
     }
     fn visit_range(&mut self, start: i32, count: usize) -> bool {
-        write_doc_range(&mut self.result, start, count, true, &mut self.bad);
+        self.hits.add_range(start, count);
         true
     }
     fn visit_bitset(&mut self, words: &[u64], base: i32, _count: usize) -> bool {
-        write_doc_bitset(&mut self.result, words, base, true, &mut self.bad)
+        self.hits.add_words(words, base)
     }
 }
 
@@ -1071,12 +1070,12 @@ impl DocumentQuery for XYPointInGeometryQuery {
         let max_doc = reader(leaf)?.max_doc;
         let mut v = XYVisitor {
             tree: self.tree.as_ref(),
-            result: FixedBitSet::new(idx(max_doc)),
-            bad: None,
+            hits: DocHits::new(max_doc),
         };
         points.intersect(info.number, &mut v)?;
-        check_walk(v.bad, &info.name, max_doc)?;
-        collect_bits(leaf, &v.result, boost, collector);
+        v.hits
+            .finish(&info.name)?
+            .collect_into(leaf, boost, collector);
         Ok(())
     }
 }
