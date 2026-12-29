@@ -18,7 +18,7 @@ struct SegmentWriter<'a> {
     segment_id: [u8; ID_LENGTH],
     merged_fields: Vec<FieldInfo>,
     per_source_maps: &'a [HashMap<i32, i32>],
-    doc_order: &'a [(usize, i32)],
+    doc_order: &'a [SourceDoc],
     doc_id_maps: &'a [Vec<i32>],
     doc_count: i32,
 }
@@ -1111,7 +1111,7 @@ fn plan_doc_order(
     options: &MergeOptions,
     per_source_live_ids: &[Vec<i32>],
     per_source_max_doc: &[i32],
-) -> Result<Vec<(usize, i32)>> {
+) -> Result<Vec<SourceDoc>> {
     Ok(match (sort_fields, &options.reorder) {
         (None, None) => concat_doc_order(per_source_live_ids),
         (Some(sort_fields), None) => sorted_doc_order(sort_fields, per_source_live_ids),

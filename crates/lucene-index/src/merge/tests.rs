@@ -177,10 +177,7 @@ fn only_order_preserving_doc_maps_allow_the_native_points_merge() {
 #[test]
 fn concat_doc_order_walks_sources_in_order() {
     let live = vec![vec![0, 2], vec![], vec![1]];
-    assert_eq!(
-        concat_doc_order(&live),
-        vec![(0usize, 0i32), (0, 2), (2, 1)]
-    );
+    assert_eq!(concat_doc_order(&live), vec![(0u32, 0i32), (0, 2), (2, 1)]);
 }
 
 #[test]
@@ -3254,7 +3251,7 @@ fn merge_norms_reuses_sparse_readers_across_forward_interleaved_and_backward_vis
         let merged = merge_norms(&sources, &merged_fields, &maps, merge_order).unwrap();
         let expected: Vec<_> = order
             .iter()
-            .map(|&(source, doc)| expected_by_source[source][doc as usize])
+            .map(|&(source, doc)| expected_by_source[source as usize][doc as usize])
             .collect();
         let merged: Vec<_> = merged
             .iter()
@@ -6743,16 +6740,16 @@ fn the_doc_id_maps_invert_the_doc_order_for_both_merge_orders() {
         let maps = build_doc_id_maps(&max_doc, order);
         for (merged, &(src, doc)) in order.iter().enumerate() {
             assert_eq!(
-                mapped_doc_id(&maps[src], doc),
+                mapped_doc_id(&maps[src as usize], doc),
                 Some(merged as i32),
                 "source {src} doc {doc}"
             );
         }
         // Every doc the order does *not* name maps to nothing.
-        let named: HashSet<(usize, i32)> = order.iter().copied().collect();
+        let named: HashSet<(u32, i32)> = order.iter().copied().collect();
         for (src, &max) in max_doc.iter().enumerate() {
             for doc in 0..max {
-                if !named.contains(&(src, doc)) {
+                if !named.contains(&(src as u32, doc)) {
                     assert_eq!(mapped_doc_id(&maps[src], doc), None, "src {src} doc {doc}");
                 }
             }

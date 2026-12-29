@@ -10147,12 +10147,12 @@ impl IndexWriter<'_> {
     /// A source may have lost documents after [`IndexWriter::begin_merge`]
     /// snapshotted it -- only with a
     /// [`crate::concurrent_writer::ConcurrentIndexWriter`], whose merges run
-    /// without the writer's lock. Those deletes are carried onto the merged
-    /// segment through the merge's doc-id maps, as Java carries them. A source
-    /// whose *doc values* were updated meanwhile, or that is gone (a
-    /// `delete_all`), abandons the merge instead: its files are deleted and
-    /// the sources stay, to be merged again later. Java carries doc-values
-    /// updates too; this port does not yet, and says so by not merging.
+    /// without the writer's lock. Those deletes, and the doc values updated
+    /// meanwhile, are carried onto the merged segment through the merge's
+    /// doc-id maps, as Java carries them. A source that is gone (a
+    /// `delete_all`, or every document of it deleted) abandons the merge
+    /// instead: its files are deleted and the sources left stay, to be merged
+    /// again later.
     ///
     /// Returns whether the merge was published (`false`: abandoned).
     pub(crate) fn finish_merge(&mut self, plan: MergePlan, outcome: MergeOutcome) -> Result<bool> {
@@ -10209,25 +10209,23 @@ impl IndexWriter<'_> {
             .filter(|&&d| d >= 0)
             .count();
         let mut carried: Vec<i32> = Vec::new();
+        let mut values = delete_resolve::CarriedValues::default();
         for (i, snapshot) in plan.sources.iter().enumerate() {
             let current = self
                 .segment_infos
                 .segments
                 .iter()
                 .find(|s| s.segment_name == snapshot.segment_name);
-            let unchanged_values = current.is_some_and(|c| {
-                c.field_infos_gen == snapshot.field_infos_gen
-                    && c.doc_values_gen == snapshot.doc_values_gen
-            });
-            let Some(current) = current.filter(|_| unchanged_values) else {
+            let Some(current) = current else {
                 // Abandoned: nothing references these files yet.
                 self.deleter.delete_new_files(&merged.files)?;
                 return Ok(false);
             };
+            let map = &merged.doc_id_maps[i];
+            values.add(self.dir, snapshot, current, map, &self.cfg)?;
             if current.del_gen == snapshot.del_gen {
                 continue;
             }
-            let map = &merged.doc_id_maps[i];
             let liv = self.dir.open(&deletes::liv_file_name(
                 &current.segment_name,
                 current.del_gen,
@@ -10256,6 +10254,7 @@ impl IndexWriter<'_> {
                 self.cfg.codec.as_deref(),
             )?;
         }
+        values.write(self.dir, &mut info, &self.cfg)?;
 
         // `merge_segments` stamps the merged `.si` with this writer's version.
         self.segment_versions.insert(

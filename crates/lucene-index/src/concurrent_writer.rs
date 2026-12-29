@@ -75,9 +75,7 @@
 //! other settings change through [`ConcurrentIndexWriter::with_writer`].
 //! (Vectors and custom-frequency postings ride in each slot's buffer with their
 //! documents: [`ConcurrentIndexWriter::add_document_with_vectors`],
-//! [`ConcurrentIndexWriter::add_document_with_custom_freq_terms`].) A merge
-//! whose source takes a doc-values update while it runs is abandoned and
-//! retried later rather than carried -- see [`IndexWriter::finish_merge`]. Each
+//! [`ConcurrentIndexWriter::add_document_with_custom_freq_terms`].) Each
 //! ticket's frozen packet is applied to every published segment under the
 //! control lock, where Java applies packets outside `IndexWriter`'s monitor,
 //! per segment; that is the cost the update benchmark pays. The merge policy's
@@ -571,6 +569,17 @@ impl<'d> ConcurrentIndexWriter<'d> {
 
     fn run_on_writer<T>(
         &self,
+        core: MutexGuard<'_, Core<'d>>,
+        body: impl FnOnce(&mut IndexWriter<'d>) -> T,
+    ) -> T {
+        let out = self.run_quietly(core, body);
+        self.changed.notify_all();
+        out
+    }
+
+    /// [`Self::run_on_writer`] for a `body` no waiter on `changed` waits for.
+    fn run_quietly<T>(
+        &self,
         mut core: MutexGuard<'_, Core<'d>>,
         body: impl FnOnce(&mut IndexWriter<'d>) -> T,
     ) -> T {
@@ -579,8 +588,6 @@ impl<'d> ConcurrentIndexWriter<'d> {
             .cfg
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = core.writer.shared_config();
-        drop(core);
-        self.changed.notify_all();
         out
     }
 
@@ -690,6 +697,8 @@ impl<'d> ConcurrentIndexWriter<'d> {
         if self.merges_blocked() {
             return Ok(());
         }
+        // As in Java, the policy sees flushed, uncommitted segments too.
+        core.writer.fold_flushed_segments();
         for ((names, hooks), estimated) in
             core.writer.find_scheduled_merges(trigger, &core.merging)?
         {
@@ -1056,8 +1065,11 @@ impl<'d> ConcurrentIndexWriter<'d> {
         } else {
             ADOPT_POOL_BYTES
         };
-        let (explicit, vectors, pool) =
-            self.with_writer(|w| w.invert_fields_documents_adoptable(docs, adopt_bytes))?;
+        // Waking `changed` here would have an idle merge thread look for
+        // merges, under this lock, once per document.
+        let invert =
+            |w: &mut IndexWriter<'d>| w.invert_fields_documents_adoptable(docs, adopt_bytes);
+        let (explicit, vectors, pool) = self.run_quietly(lock(&self.core), invert)?;
         self.add_explicit(None, delete, explicit, Some(vectors), pool, false)
     }
 
@@ -2513,6 +2525,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 if self.merges_blocked() {
                     break;
                 }
+                core.writer.fold_flushed_segments();
                 let Some(((names, hooks), _)) = core
                     .writer
                     .find_scheduled_merges(MergeTrigger::Explicit, &core.merging)?

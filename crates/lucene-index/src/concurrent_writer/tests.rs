@@ -373,8 +373,13 @@ fn a_delete_between_two_tickets_reaches_the_first_through_the_second() {
 }
 
 fn two_committed_segments(dir: &FsDirectory) -> ConcurrentIndexWriter<'_> {
+    committed_segments(dir, false)
+}
+
+fn committed_segments(dir: &FsDirectory, compound: bool) -> ConcurrentIndexWriter<'_> {
     let mut single = sorted_writer(dir);
     single.set_index_sort(None).unwrap();
+    single.set_use_compound_file(compound);
     single.set_merge_policy(Some(MergePolicyConfig {
         max_merge_at_once: 2,
         segments_per_tier: 2.0,
@@ -441,48 +446,8 @@ fn a_delete_made_during_a_merge_is_carried_onto_the_merged_segment() {
     assert_clean(&dir);
 }
 
-/// A doc-values update on a source while its merge ran is not carried:
-/// the merge is abandoned, its files deleted, the sources kept.
-#[test]
-fn a_doc_values_update_during_a_merge_abandons_it() {
-    let tmp = TempDir::new("concurrent-merge-abandon");
-    let dir = FsDirectory::open(&tmp);
-    let w = two_committed_segments(&dir);
-    let plan = {
-        let mut core = lock(&w.core);
-        let names = core
-            .writer
-            .next_merge(
-                &core.writer.merge_policy().cloned().unwrap(),
-                &HashSet::new(),
-            )
-            .unwrap()
-            .unwrap();
-        core.writer.begin_merge(&names).unwrap()
-    };
-    let merged_name = plan.merged_name.clone();
-    let outcome = w.cfg().run_merge(&dir, &plan).unwrap();
-    for id in ["m0", "m2", "m4"] {
-        w.update_numeric_doc_value(Term::new("id", id.as_bytes().to_vec()), "score", 7)
-            .unwrap();
-    }
-    w.flush().unwrap();
-    assert!(!lock(&w.core).writer.finish_merge(plan, outcome).unwrap());
-    let leftovers: Vec<String> = dir
-        .list_all()
-        .unwrap()
-        .into_iter()
-        .filter(|f| {
-            f.starts_with(&format!("{merged_name}.")) || f.starts_with(&format!("{merged_name}_"))
-        })
-        .collect();
-    assert!(leftovers.is_empty(), "{leftovers:?}");
-    w.commit().unwrap();
-    let (docs, segments) = live_documents(&dir);
-    assert_eq!(segments, 3);
-    assert_eq!(docs.len(), 5);
-    assert_clean(&dir);
-}
+#[path = "carry_tests.rs"]
+mod carry_tests;
 
 /// A writer over `id`, `body`, `rank` and `score` (NUMERIC doc values),
 /// sorted by `rank` ascending, so a flush permutes its buffer and every
@@ -1818,6 +1783,9 @@ fn merge_on_commit_skips_segments_a_scheduled_merge_holds() {
             w.flush().unwrap();
         }
     }
+    // The flushes registered merges of their own: give those segments back.
+    while w.next_merge().is_some() {}
+    lock(&w.core).merging = held.clone();
     let before: Vec<String> = lock(&w.core)
         .writer
         .live_infos()

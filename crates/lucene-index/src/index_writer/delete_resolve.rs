@@ -603,6 +603,76 @@ pub(super) type PerFieldNumericUpdates = (i32, Vec<(i32, Option<i64>)>);
 /// One field's resolved BINARY doc-values updates for one generation.
 pub(super) type PerFieldBinaryUpdates = (i32, Vec<(i32, Option<Vec<u8>>)>);
 
+/// The doc values a merge's sources gained while it ran, by the merged
+/// segment's documents.
+#[derive(Default)]
+pub(super) struct CarriedValues {
+    numeric: Vec<PerFieldNumericUpdates>,
+    binary: Vec<PerFieldBinaryUpdates>,
+}
+
+impl CarriedValues {
+    /// Takes what changed in one source between `snapshot`, which the merge
+    /// read, and `current`.
+    pub(super) fn add(
+        &mut self,
+        dir: &dyn Directory,
+        snapshot: &SegmentCommitInfo,
+        current: &SegmentCommitInfo,
+        doc_id_map: &[i32],
+        cfg: &IndexingConfig,
+    ) -> Result<()> {
+        use crate::field_updates::{changed_values, ChangedValues};
+        if current.field_infos_gen == snapshot.field_infos_gen
+            && current.doc_values_gen == snapshot.doc_values_gen
+        {
+            return Ok(());
+        }
+        for (name, changed) in changed_values(dir, snapshot, current, doc_id_map)? {
+            // An update names a field of the writer's schema.
+            let number = cfg
+                .field_by_name(&name)
+                .ok_or_else(|| {
+                    Error::from(crate::field_updates::Error::MissingFieldInfos(format!(
+                        "{} (field {name})",
+                        current.segment_name
+                    )))
+                })?
+                .number;
+            match changed {
+                ChangedValues::Numeric(v) if !v.is_empty() => {
+                    super::entry_for(&mut self.numeric, number).extend(v);
+                }
+                ChangedValues::Binary(v) if !v.is_empty() => {
+                    super::entry_for(&mut self.binary, number).extend(v);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes them as the merged segment's first update generation.
+    pub(super) fn write(
+        &self,
+        dir: &dyn Directory,
+        info: &mut SegmentCommitInfo,
+        cfg: &IndexingConfig,
+    ) -> Result<()> {
+        if self.numeric.is_empty() && self.binary.is_empty() {
+            return Ok(());
+        }
+        IndexingConfig::write_doc_values_update_generation(
+            dir,
+            info,
+            &self.numeric,
+            &self.binary,
+            &cfg.fields,
+            cfg.codec.as_deref(),
+        )
+    }
+}
+
 /// What [`resolve_term_span`]'s classifier decides for one term.
 pub(super) enum TermSpan {
     /// The term is in the query's span: take its documents.

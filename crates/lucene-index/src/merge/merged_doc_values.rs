@@ -93,7 +93,7 @@ pub(super) struct DocValuesSources<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct MergeOrder<'a> {
     pub(super) per_source_live_ids: &'a [Vec<i32>],
-    pub(super) doc_order: &'a [(usize, i32)],
+    pub(super) doc_order: &'a [SourceDoc],
     pub(super) doc_id_maps: &'a [Vec<i32>],
 }
 
@@ -107,7 +107,7 @@ enum Visit {
 
 impl Visit {
     /// An upper bound on the documents with a value.
-    fn len(&self, doc_order: &[(usize, i32)]) -> usize {
+    fn len(&self, doc_order: &[SourceDoc]) -> usize {
         match self {
             Self::All => doc_order.len(),
             Self::Only(docs) => docs.len(),
@@ -117,7 +117,7 @@ impl Visit {
     /// Calls `each(merged doc, source, source doc)` in merged-doc order.
     fn each(
         &self,
-        doc_order: &[(usize, i32)],
+        doc_order: &[SourceDoc],
         mut each: impl FnMut(i32, usize, i32) -> Result<()>,
     ) -> Result<()> {
         match self {
@@ -125,7 +125,7 @@ impl Visit {
                 #[cfg(test)]
                 VISITED.with(|v| v.set(v.get().saturating_add(doc_order.len())));
                 for (merged, &(source, doc)) in doc_order.iter().enumerate() {
-                    each(merged as i32, source, doc)?;
+                    each(merged as i32, source as usize, doc)?;
                 }
             }
             Self::Only(docs) => {
@@ -133,7 +133,7 @@ impl Visit {
                 VISITED.with(|v| v.set(v.get().saturating_add(docs.len())));
                 for &merged in docs {
                     let (source, doc) = doc_order[merged as usize];
-                    each(merged, source, doc)?;
+                    each(merged, source as usize, doc)?;
                 }
             }
         }
@@ -147,7 +147,7 @@ impl Visit {
     #[allow(clippy::arithmetic_side_effects)]
     fn each_run(
         &self,
-        doc_order: &[(usize, i32)],
+        doc_order: &[SourceDoc],
         mut run: impl FnMut(i32, usize, std::ops::Range<i32>) -> Result<()>,
     ) -> Result<()> {
         if let Self::Only(_) = self {
@@ -165,7 +165,11 @@ impl Visit {
                 .zip(first..)
                 .take_while(|(&(s, d), want)| s == source && d == *want)
                 .count();
-            run(at as i32, source, first..first.saturating_add(len as i32))?;
+            run(
+                at as i32,
+                source as usize,
+                first..first.saturating_add(len as i32),
+            )?;
             at += len;
         }
         Ok(())
@@ -565,7 +569,8 @@ impl<'a> DocValuesSources<'a> {
         let mut listed: HashMap<usize, Vec<i32>> = HashMap::new();
         if let Visit::Only(docs) = visit {
             for &merged in docs {
-                let (source, doc) = self.order.doc_order[merged as usize];
+                let (place, doc) = self.order.doc_order[merged as usize];
+                let source = place as usize;
                 if self.sources[source].live_docs.is_some() {
                     listed.entry(source).or_default().push(doc);
                 }

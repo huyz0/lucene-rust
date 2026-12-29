@@ -312,7 +312,9 @@ use lucene_store::codec_util::ID_LENGTH;
 use lucene_store::data_output::DataOutput;
 use lucene_store::directory::Directory;
 use lucene_util::fixed_bit_set::FixedBitSet;
+mod doc_order;
 mod written_files;
+use doc_order::*;
 use written_files::describe_written_files;
 
 #[derive(Debug, thiserror::Error)]
@@ -1424,74 +1426,6 @@ fn verify_same_schema(merged: &FieldInfo, source: &FieldInfo) -> Result<()> {
     Ok(())
 }
 
-/// Builds the "concatenate sources in order" doc-visit order every
-/// `merge_*_doc_values`/`merge_norms`/`write_merged_term_vectors` helper walks for
-/// [`merge_stored_only_segments`]: source 0's live docs (in ascending
-/// original-doc-id order), then source 1's, etc. -- exactly the order
-/// `merged_docs` itself is built in above. Factored out so the same
-/// `merge_*` helpers can also be driven by [`merge_sorted_stored_only_segments`]'s
-/// k-way-merge order instead, without duplicating each helper's field-
-/// resolution/candidate logic per call site.
-/// `SortingCodecReader.wrap(mergedView, docMap)` compacted by the merge: the
-/// merged view's documents in `new_to_old` order, each a `(source, doc)`,
-/// the deleted ones left out. `new_to_old` must be a permutation of the
-/// merged view's `0..sum(maxDoc)` -- `Sorter.DocMap`'s own invariant, checked
-/// here because a hook supplied it.
-fn reordered_doc_order(
-    new_to_old: &[i32],
-    per_source_max_doc: &[i32],
-    sources: &[MergeSource<'_>],
-) -> Result<Vec<(usize, i32)>> {
-    // Each merged-view document's source and its id there.
-    let mut owner: Vec<(usize, i32)> = Vec::new();
-    for (src, &max_doc) in per_source_max_doc.iter().enumerate() {
-        owner.extend((0..max_doc.max(0)).map(|d| (src, d)));
-    }
-    if new_to_old.len() != owner.len() {
-        return Err(Error::InvalidReorder(format!(
-            "the doc map covers {} documents but the merged view has {}",
-            new_to_old.len(),
-            owner.len()
-        )));
-    }
-    let mut seen = vec![false; owner.len()];
-    let mut order = Vec::with_capacity(owner.len());
-    for &old in new_to_old {
-        let Some(at) = usize::try_from(old).ok().filter(|&o| o < owner.len()) else {
-            return Err(Error::InvalidReorder(format!(
-                "old document {old} is outside the merged view"
-            )));
-        };
-        if std::mem::replace(&mut seen[at], true) {
-            return Err(Error::InvalidReorder(format!(
-                "old document {old} appears twice"
-            )));
-        }
-        let (src, doc) = owner[at];
-        // FBS: `doc < max_doc`, and the caller checked every source's
-        // `bits.len() == max_doc` (`LiveDocsLengthMismatch`); bounded again
-        // so a caller that did not is a dead document, not a ghost bit.
-        let live = sources[src].live_docs.is_none_or(|bits| {
-            let d = doc as usize;
-            d < bits.len() && bits.get(d)
-        });
-        if live {
-            order.push((src, doc));
-        }
-    }
-    Ok(order)
-}
-
-fn concat_doc_order(per_source_live_ids: &[Vec<i32>]) -> Vec<(usize, i32)> {
-    let mut order = Vec::with_capacity(per_source_live_ids.iter().map(Vec::len).sum());
-    for (src_idx, live_ids) in per_source_live_ids.iter().enumerate() {
-        for &doc_id in live_ids {
-            order.push((src_idx, doc_id));
-        }
-    }
-    order
-}
-
 /// Port of `codecs/compressing/MatchingReaders`: which source segments have a
 /// field name -> number mapping that survives the merge *unchanged*, so their
 /// stored fields (and, in Java, term vectors) can be bulk merged.
@@ -1593,7 +1527,7 @@ fn write_merged_stored_fields(
     zstd_dictionary_min_bytes: u64,
     sources: &[MergeSource],
     per_source_maps: &[HashMap<i32, i32>],
-    doc_order: &[(usize, i32)],
+    doc_order: &[SourceDoc],
     merged_segment_id: &[u8; ID_LENGTH],
     fdt_out: lucene_store::FsIndexOutput,
 ) -> Result<(lucene_store::FsIndexOutput, Vec<u8>, Vec<u8>)> {
@@ -1665,7 +1599,8 @@ fn write_merged_stored_fields(
 
     let mut i = 0usize;
     while i < doc_order.len() {
-        let (src_idx, doc_id) = doc_order[i];
+        let (place, doc_id) = doc_order[i];
+        let src_idx = place as usize;
         match strategies[src_idx] {
             StoredFieldsMergeStrategy::Bulk => {
                 // ARITH: every `doc_order` entry is a `(source index, doc id)`
@@ -1680,7 +1615,7 @@ fn write_merged_stored_fields(
                 let (to_doc, j) = {
                     let mut to_doc = doc_id + 1;
                     let mut j = i + 1;
-                    while j < doc_order.len() && doc_order[j] == (src_idx, to_doc) {
+                    while j < doc_order.len() && doc_order[j] == (place, to_doc) {
                         to_doc += 1;
                         j += 1;
                     }
@@ -1775,11 +1710,11 @@ fn add_renumbered_document(
 /// Whether `doc_order` visits a source's documents out of their order often
 /// enough -- a reordered merge does on nearly every document -- that reading
 /// each document where it falls would decompress a chunk per document.
-fn is_scattered(doc_order: &[(usize, i32)], num_sources: usize) -> bool {
+fn is_scattered(doc_order: &[SourceDoc], num_sources: usize) -> bool {
     let mut last = vec![-1i32; num_sources];
     let mut backwards = 0usize;
     for &(src, doc) in doc_order {
-        let Some(prev) = last.get_mut(src) else {
+        let Some(prev) = last.get_mut(src as usize) else {
             continue;
         };
         if doc < *prev {
@@ -1805,7 +1740,7 @@ fn write_scattered_stored_fields(
     per_source_maps: &[HashMap<i32, i32>],
     strategies: &[StoredFieldsMergeStrategy],
     chunk_cursors: &mut [stored_fields::ChunkCursor],
-    doc_order: &[(usize, i32)],
+    doc_order: &[SourceDoc],
 ) -> Result<()> {
     let mut window = 4096usize;
     let mut start = 0usize;
@@ -1822,13 +1757,15 @@ fn write_scattered_stored_fields(
         slots.clear();
         slots.resize(entries.len(), (0, 0, 0));
         for &k in &by_source {
-            let (src, doc) = entries[k];
+            let (place, doc) = entries[k];
+            let src = place as usize;
             let (num_stored_fields, bytes) =
                 chunk_cursors[src].document(sources[src].reader, doc)?;
             slots[k] = (num_stored_fields, arena.len(), bytes.len());
             arena.extend_from_slice(bytes);
         }
-        for (&(src, doc), &(num_stored_fields, at, len)) in entries.iter().zip(&slots) {
+        for (&(place, doc), &(num_stored_fields, at, len)) in entries.iter().zip(&slots) {
+            let src = place as usize;
             // ARITH: `at..at + len` is a range this loop's reads appended.
             #[allow(clippy::arithmetic_side_effects)]
             let bytes = &arena[at..at + len];
@@ -1935,7 +1872,7 @@ fn write_merged_stored_fields_with_factory(
     state: lucene_codecs::stored_fields_writer::StoredFieldsWriteState<'_>,
     sources: &[MergeSource],
     per_source_maps: &[HashMap<i32, i32>],
-    doc_order: &[(usize, i32)],
+    doc_order: &[SourceDoc],
 ) -> Result<()> {
     let mut cursors: Vec<stored_fields::ChunkCursor> = (0..sources.len())
         .map(|_| stored_fields::ChunkCursor::new())
@@ -1951,7 +1888,8 @@ fn write_merged_stored_fields_with_factory(
                     .map(|source| Ok(source.reader.check_integrity()?)),
             )?;
         }
-        for &(source_index, doc_id) in doc_order {
+        for &(place, doc_id) in doc_order {
+            let source_index = place as usize;
             let source = &sources[source_index];
             // Java starts the output document before visiting/decoding its
             // source, so a start failure precedes a corrupt-document error.
@@ -2179,9 +2117,9 @@ pub fn merge_segments_mapped(
 fn sorted_doc_order(
     sort_fields: &[MergeSortKeySpec<'_>],
     per_source_live_ids: &[Vec<i32>],
-) -> Vec<(usize, i32)> {
+) -> Vec<SourceDoc> {
     let cmps = merge_comparators(sort_fields);
-    let mut doc_order: Vec<(usize, i32)> =
+    let mut doc_order: Vec<SourceDoc> =
         Vec::with_capacity(per_source_live_ids.iter().map(|ids| ids.len()).sum());
     // Each source's documents still to come, the first one its head.
     let mut rest: Vec<&[i32]> = per_source_live_ids.iter().map(Vec::as_slice).collect();
@@ -2197,7 +2135,7 @@ fn sorted_doc_order(
         let Some((&doc_id, after)) = rest[src_idx].split_first() else {
             break;
         };
-        doc_order.push((src_idx, doc_id));
+        doc_order.push((src_idx as u32, doc_id));
         rest[src_idx] = after;
         if after.is_empty() {
             heads.drop_top(|a, b| less(&rest, a, b));
@@ -2210,10 +2148,10 @@ fn sorted_doc_order(
 
 /// The merged position of each partition's first document: where the
 /// first sort tier's key changes along `doc_order`.
-fn partition_starts(doc_order: &[(usize, i32)], tier: &MergeSortKeySpec<'_>) -> Vec<i32> {
-    let key = |&(source, doc): &(usize, i32)| {
+fn partition_starts(doc_order: &[SourceDoc], tier: &MergeSortKeySpec<'_>) -> Vec<i32> {
+    let key = |&(source, doc): &SourceDoc| {
         tier.per_source_keys
-            .get(source)
+            .get(source as usize)
             .and_then(|keys| keys.get(usize::try_from(doc).ok()?))
             .copied()
             .flatten()
@@ -2317,7 +2255,7 @@ fn write_installed_term_vectors(
     state: lucene_codecs::term_vectors_writer::TermVectorsWriteState<'_>,
     sources: &[MergeSource],
     per_source_maps: &[HashMap<i32, i32>],
-    doc_order: &[(usize, i32)],
+    doc_order: &[SourceDoc],
     infos: &[FieldInfo],
 ) -> Result<Vec<String>> {
     // Java checks every supplied reader, including a fully deleted source.
@@ -2333,7 +2271,8 @@ fn write_installed_term_vectors(
         .map(|_| term_vectors::ChunkCursor::new())
         .collect();
     crate::term_vectors_writer::write_installed(factory, state, |writer| -> Result<()> {
-        for &(source, doc_id) in doc_order {
+        for &(place, doc_id) in doc_order {
+            let source = place as usize;
             let mut document = match sources[source].term_vectors {
                 Some(reader) => cursors[source]
                     .document(reader, doc_id)?
@@ -2380,7 +2319,7 @@ fn write_merged_term_vectors(
     format: Option<&'static lucene_codecs::compression::CompressingFormat>,
     sources: &[MergeSource],
     per_source_maps: &[HashMap<i32, i32>],
-    doc_order: &[(usize, i32)],
+    doc_order: &[SourceDoc],
     merged_segment_id: &[u8; ID_LENGTH],
 ) -> Result<Option<TermVectorsFiles>> {
     if sources.iter().all(|s| s.term_vectors.is_none()) {
@@ -2421,7 +2360,8 @@ fn write_merged_term_vectors(
 
     let mut i = 0usize;
     while i < doc_order.len() {
-        let (src_idx, doc_id) = doc_order[i];
+        let (place, doc_id) = doc_order[i];
+        let src_idx = place as usize;
         match strategies[src_idx] {
             TermVectorsMergeStrategy::Bulk => {
                 let reader = sources[src_idx]
@@ -2435,7 +2375,7 @@ fn write_merged_term_vectors(
                 let (to_doc, j) = {
                     let mut to_doc = doc_id + 1;
                     let mut j = i + 1;
-                    while j < doc_order.len() && doc_order[j] == (src_idx, to_doc) {
+                    while j < doc_order.len() && doc_order[j] == (place, to_doc) {
                         to_doc += 1;
                         j += 1;
                     }
@@ -3015,7 +2955,7 @@ fn source_ord_to_doc(
 /// lookup into a bounds check plus an index (and a `>= 0` test) instead of
 /// hashing an `i32` and chasing a `HashMap` bucket, and it drops the
 /// per-entry hash-table overhead from the allocation too.
-fn build_doc_id_maps(per_source_max_doc: &[i32], doc_order: &[(usize, i32)]) -> Vec<Vec<i32>> {
+fn build_doc_id_maps(per_source_max_doc: &[i32], doc_order: &[SourceDoc]) -> Vec<Vec<i32>> {
     let mut maps: Vec<Vec<i32>> = per_source_max_doc
         .iter()
         // `max_doc` is a **file-derived value sizing an allocation**:
@@ -3031,7 +2971,7 @@ fn build_doc_id_maps(per_source_max_doc: &[i32], doc_order: &[(usize, i32)]) -> 
         .map(|&max_doc| vec![-1i32; max_doc.max(0) as usize])
         .collect();
     for (merged_doc_id, &(src_idx, doc_id)) in doc_order.iter().enumerate() {
-        maps[src_idx][doc_id as usize] = merged_doc_id as i32;
+        maps[src_idx as usize][doc_id as usize] = merged_doc_id as i32;
     }
     maps
 }
@@ -3567,7 +3507,7 @@ fn plan_postings<'a, 'b>(
     sources: &'a [MergeSource<'b>],
     per_source_maps: &[HashMap<i32, i32>],
     per_source_live_ids: &[Vec<i32>],
-    doc_order: &[(usize, i32)],
+    doc_order: &[SourceDoc],
     merged_fields: &[FieldInfo],
 ) -> Result<Vec<PostingsFieldPlan<'a, 'b>>> {
     let mut candidates: Vec<i32> = Vec::new();

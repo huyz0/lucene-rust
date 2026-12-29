@@ -63,7 +63,9 @@ use crate::compound_reader::CompoundReader;
 use crate::segment_info;
 use crate::segment_infos::SegmentCommitInfo;
 
+mod carry;
 mod overlay;
+pub(crate) use carry::{changed_values, ChangedValues};
 pub use overlay::open_overlay;
 
 /// `PerFieldDocValuesFormat.PER_FIELD_FORMAT_KEY`.
@@ -281,25 +283,12 @@ fn write_field_updates_inner(
     // `.cfs`; a generation is always written beside it, loose, as Java does.
     // `CompoundReader` resolves both: members from the archive, everything
     // else (earlier generations) from `dir`.
-    let compound = if si.is_compound_file {
-        Some(CompoundReader::open(dir, &segment, &sci.segment_id)?)
-    } else {
-        None
-    };
+    let compound = open_compound(dir, sci, &si)?;
     let read_dir: &dyn Directory = match &compound {
         Some(c) => c,
         None => dir,
     };
-    let files: Vec<String> = match &compound {
-        Some(c) => si
-            .files
-            .iter()
-            .filter(|f| !f.ends_with(".cfs") && !f.ends_with(".cfe"))
-            .cloned()
-            .chain(c.member_files())
-            .collect(),
-        None => si.files.clone(),
-    };
+    let files = member_files(&si, compound.as_ref());
 
     // Java clones `reader.getFieldInfos()` -- the segment's *current* infos,
     // which are the generational ones when a previous update round wrote some.
@@ -549,6 +538,37 @@ fn put_attribute(field: &mut FieldInfo, key: &str, value: &str) {
     match field.attributes.iter_mut().find(|(k, _)| k == key) {
         Some(slot) => slot.1 = value.to_string(),
         None => field.attributes.push((key.to_string(), value.to_string())),
+    }
+}
+
+/// The segment's compound file, when it has one.
+pub(crate) fn open_compound<'d>(
+    dir: &'d dyn Directory,
+    sci: &SegmentCommitInfo,
+    si: &segment_info::SegmentInfo,
+) -> Result<Option<CompoundReader<'d>>> {
+    Ok(if si.is_compound_file {
+        let open = CompoundReader::open(dir, &sci.segment_name, &sci.segment_id)?;
+        Some(open)
+    } else {
+        None
+    })
+}
+
+/// The segment's own files, a compound file's members in its place.
+pub(crate) fn member_files(
+    si: &segment_info::SegmentInfo,
+    compound: Option<&CompoundReader<'_>>,
+) -> Vec<String> {
+    match compound {
+        Some(c) => si
+            .files
+            .iter()
+            .filter(|f| !f.ends_with(".cfs") && !f.ends_with(".cfe"))
+            .cloned()
+            .chain(c.member_files())
+            .collect(),
+        None => si.files.clone(),
     }
 }
 
