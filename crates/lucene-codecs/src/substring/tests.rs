@@ -169,6 +169,19 @@ fn regexp_prefilter_and_automaton_agree_with_the_pattern() {
     assert_eq!(lit("ab&abc"), b"abc");
 }
 
+/// What the prefilter and grams of a case-insensitive regexp rest on: only
+/// `k` and `s` match a character beyond ASCII.
+#[test]
+fn only_k_and_s_fold_beyond_ascii() {
+    for letter in 'a'..='z' {
+        let mut beyond = 0;
+        lucene_util::automaton::case_folding_expand(letter as i32, &mut |c| {
+            beyond += i32::from(c > 0x7F);
+        });
+        assert_eq!(beyond, i32::from(matches!(letter, 'k' | 's')), "{letter}");
+    }
+}
+
 /// A case-insensitive regexp folds like Lucene 10.5's `CaseFolding`:
 /// class characters, non-ASCII letters and the Kelvin and long-s signs,
 /// through the index as through a scan.

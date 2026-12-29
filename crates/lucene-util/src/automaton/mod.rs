@@ -10,9 +10,9 @@
 //! just the accepted language -- matches Lucene; the differential test
 //! `tests/automaton_fixtures.rs` holds it to Lucene 10.5.0's own output.
 //!
-//! The term-dictionary intersection in `lucene-codecs` keeps its own byte
-//! DFA (`lucene-codecs/src/automaton.rs`), tuned for that one job; this
-//! module is the API alongside it, not a replacement for it.
+//! Every query that matches terms by a pattern gets its automaton here. What
+//! runs it over a term dictionary (a byte table, `ByteRunAutomaton`'s role)
+//! is in `lucene-codecs/src/automaton.rs`.
 //!
 //! Java-to-Rust conventions used throughout:
 //!
@@ -43,6 +43,7 @@ mod run_automaton;
 mod state_set;
 mod strings_to_automaton;
 mod utf32_to_utf8;
+mod wildcard;
 
 pub use automaton::{Automaton, Builder, StatePair, Transition, TransitionAccessor};
 pub use case_folding::{expand as case_folding_expand, java_to_lower_case, java_to_upper_case};
@@ -60,6 +61,7 @@ pub use run_automaton::{ByteRunAutomaton, ByteRunnable, CharacterRunAutomaton, R
 pub use state_set::{FrozenIntSet, IntSet, StateSet};
 pub use strings_to_automaton::build as strings_to_automaton;
 pub use utf32_to_utf8::Utf32ToUtf8;
+pub use wildcard::wildcard_automaton;
 
 /// `Character.MIN_CODE_POINT`.
 pub const MIN_CODE_POINT: i32 = 0;

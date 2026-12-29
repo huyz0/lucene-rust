@@ -6,37 +6,24 @@
 //! # What this is for
 //!
 //! A wildcard, regexp or fuzzy query has to find the terms it matches among
-//! hundreds of thousands. Testing each term with a pattern matcher from
-//! scratch is what this port did, and it is why those queries measured
-//! 0.10x-0.40x of Lucene. A DFA changes two things:
+//! hundreds of thousands. A dictionary is walked in step with the automaton:
+//! terms sharing a prefix share the states along it, and a prefix that leads
+//! to a state no accepting state follows rules out every term below it.
 //!
-//! - **Terms share prefixes.** The walk is in sorted order, so the state after
-//!   a term's common prefix with the previous term is already known; only the
-//!   differing suffix is stepped. See [`DfaWalker`].
-//! - **A dead state proves a whole range empty.** Once a prefix reaches a
-//!   state from which no accepting state is reachable, every term sharing
-//!   that prefix is a non-match and the walk seeks past all of them.
+//! Patterns are parsed and turned into automata by Lucene's own classes,
+//! ported in [`lucene_util::automaton`]; what is here is the run-time side:
+//! determinizing a byte automaton ([`Nfa`]), the dense table it runs as
+//! ([`ByteDfa`], `ByteRunAutomaton`'s role) and what a walk over a term
+//! dictionary asks of it ([`TermAutomaton`]).
 //!
-//! # Superset automata
-//!
-//! Every automaton built here accepts **a superset** of its pattern's
-//! language, and the caller confirms each accepted term with the pattern's
-//! own exact matcher. That is a deliberate split: the DFA is the fast filter
-//! and the source of skips, the existing matchers (which are pinned against
-//! real Lucene by their own fixture tests) stay the authority on what
-//! matches. Soundness needs only the superset property -- a prefix that is
-//! dead for a superset automaton is dead for the pattern too. It is what lets
-//! a construct with no cheap DFA (a regexp intersection `&`, a numeric
-//! interval `<n-m>`, a malformed UTF-8 run) be approximated rather than
-//! refused: the approximation only ever costs pruning, never an answer.
-//!
-//! Construction is bounded ([`MAX_NFA_STATES`], [`MAX_DFA_STATES`]); a pattern
-//! that would exceed either gets `None`, and the caller keeps its
-//! automaton-free scan -- the same fallback Lucene reaches with
-//! `TooComplexToDeterminizeException`, minus the exception.
+//! Construction is bounded ([`MAX_NFA_STATES`], [`MAX_DFA_STATES`]); past
+//! the second a pattern is determinized as the dictionary needs it
+//! ([`LazyDfa`]), where Lucene throws `TooComplexToDeterminizeException`.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
+
+use lucene_util::automaton::{Transition, TransitionAccessor};
 
 /// The subset construction's state-set hasher: an FxHash-style multiply per
 /// word. The keys are short sorted lists of small integers built by this
@@ -97,8 +84,11 @@ pub const MAX_DFA_STATES: usize = 10_000;
 /// at most 128 KiB.
 const BITSET_NFA_STATES: usize = 1024;
 
-/// The largest Unicode scalar value.
-const MAX_CODE_POINT: u32 = 0x10_FFFF;
+/// NFA states summed over the subsets an eager construction keeps, past
+/// which it is given up and left to [`LazyDfa`]: about 32 MB of subsets.
+/// Ten thousand subsets of a pattern of ten thousand states would otherwise
+/// hold hundreds of megabytes.
+const MAX_EAGER_SET_ENTRIES: usize = 4_000_000;
 
 /// A deterministic automaton over bytes with a dense transition table.
 #[derive(Debug, Clone)]
@@ -328,85 +318,17 @@ impl ByteDfa {
 }
 
 impl ByteDfa {
-    /// `state`'s transitions as maximal `(lo, hi, target)` byte runs to one
-    /// target, ascending, dead ones left out.
-    // ARITH: `b` counts `0..=256` and indexes a 256-entry row; `b - 1` runs
-    // after `b` moved past `lo`, so it is at least `lo`.
-    #[allow(clippy::arithmetic_side_effects)]
-    pub fn transitions(&self, state: u32) -> Vec<(u8, u8, u32)> {
-        let row: Vec<u32> = (0..=255u8).map(|b| self.step(state, b)).collect();
-        let mut out = Vec::new();
-        let mut b = 0usize;
-        while b < 256 {
-            let t = row[b];
-            let lo = b;
-            while b < 256 && row[b] == t {
-                b += 1;
-            }
-            if t != DEAD {
-                out.push((lo as u8, (b - 1) as u8, t));
+    /// The bytes with a transition into an accepting state.
+    fn last_bytes(&self) -> Box<[bool; 256]> {
+        let mut by_class = [false; 256];
+        for row in self.table.chunks_exact(self.stride) {
+            for (end, &target) in by_class.iter_mut().zip(row) {
+                *end |= self.is_accept(target);
             }
         }
-        out
+        Box::new(self.classes.map(|class| by_class[usize::from(class)]))
     }
 
-    /// The product automaton: the terms both `self` and `other` accept
-    /// (`Operations.intersection`), pruned. `None` past [`MAX_DFA_STATES`].
-    // ARITH: product state ids are bounded by `MAX_DFA_STATES` (10 000),
-    // checked before each is created, so they fit a `u32`.
-    #[allow(clippy::arithmetic_side_effects)]
-    pub fn intersect(&self, other: &ByteDfa) -> Option<ByteDfa> {
-        let mut ids: HashMap<(u32, u32), u32, BuildHasherDefault<SetHasher>> = HashMap::default();
-        let mut pairs: Vec<(u32, u32)> = Vec::new();
-        let mut trans: Vec<(u32, u8, u8, u32)> = Vec::new();
-        let mut accepting = Vec::new();
-        let start = (self.start, other.start);
-        if start.0 != DEAD && start.1 != DEAD {
-            ids.insert(start, 0);
-            pairs.push(start);
-        } else {
-            // The empty language: one dead start state.
-            return Some(prune(&[], vec![false]));
-        }
-        let mut next = 0usize;
-        while next < pairs.len() {
-            let (a, b) = pairs[next];
-            accepting.push(self.is_accept(a) && other.is_accept(b));
-            let (ra, rb) = (self.transitions(a), other.transitions(b));
-            let (mut i, mut j) = (0usize, 0usize);
-            while i < ra.len() && j < rb.len() {
-                let (alo, ahi, at) = ra[i];
-                let (blo, bhi, bt) = rb[j];
-                let (lo, hi) = (alo.max(blo), ahi.min(bhi));
-                if lo <= hi {
-                    let key = (at, bt);
-                    let id = match ids.get(&key) {
-                        Some(&id) => id,
-                        None => {
-                            if pairs.len() >= MAX_DFA_STATES {
-                                return None;
-                            }
-                            let id = pairs.len() as u32;
-                            ids.insert(key, id);
-                            pairs.push(key);
-                            id
-                        }
-                    };
-                    trans.push((next as u32, lo, hi, id));
-                }
-                if ahi < bhi {
-                    i += 1;
-                } else {
-                    j += 1;
-                }
-            }
-            next += 1;
-        }
-        Some(prune(&trans, accepting))
-    }
-}
-
-impl ByteDfa {
     /// The one-state automaton that accepts every byte string -- what
     /// `CompiledAutomaton`'s `AUTOMATON_TYPE.ALL` enumerates: the whole term
     /// dictionary, ill-formed UTF-8 included.
@@ -506,12 +428,19 @@ impl ByteDfa {
 pub struct CompiledDfa {
     pub dfa: ByteDfa,
     pub utf8_total: Vec<bool>,
+    /// `ends[b]`: whether an accepted term can end in byte `b`. Tested before
+    /// a term is run, as `IntersectTermsEnum` tests its common suffix; this
+    /// also covers patterns whose endings only share their last byte.
+    ends: Box<[bool; 256]>,
 }
 
 impl CompiledDfa {
     /// [`ByteDfa::ram_bytes`] with the per-state totality flags.
     pub fn ram_bytes(&self) -> usize {
-        self.dfa.ram_bytes().saturating_add(self.utf8_total.len())
+        self.dfa
+            .ram_bytes()
+            .saturating_add(self.utf8_total.len())
+            .saturating_add(self.ends.len())
     }
 
     /// A DFA whose language is finite -- a Levenshtein automaton's, every
@@ -521,17 +450,25 @@ impl CompiledDfa {
     /// skipped and every state is marked not total, which is its answer.
     pub fn finite(dfa: ByteDfa) -> Self {
         let utf8_total = vec![false; dfa.num_states()];
-        CompiledDfa { dfa, utf8_total }
+        Self::with_totals(dfa, utf8_total)
     }
 
     pub fn new(dfa: ByteDfa) -> Self {
         let utf8_total = dfa.utf8_total_states();
         if dfa.start() != DEAD && utf8_total[dfa.start() as usize] {
             let dfa = ByteDfa::total_bytes();
-            let utf8_total = vec![false];
-            return CompiledDfa { dfa, utf8_total };
+            return Self::with_totals(dfa, vec![false]);
         }
-        CompiledDfa { dfa, utf8_total }
+        Self::with_totals(dfa, utf8_total)
+    }
+
+    fn with_totals(dfa: ByteDfa, utf8_total: Vec<bool>) -> Self {
+        let ends = dfa.last_bytes();
+        CompiledDfa {
+            dfa,
+            utf8_total,
+            ends,
+        }
     }
 }
 
@@ -550,6 +487,11 @@ pub trait TermAutomaton {
     /// Whether exactly the well-formed UTF-8 suffixes are accepted from
     /// `state` (see [`ByteDfa::utf8_total_states`]); `false` when unknown.
     fn utf8_total(&self, state: u32) -> bool;
+    /// Whether an accepted term can end in `byte`; `true` when unknown.
+    fn can_end_with(&self, byte: u8) -> bool {
+        let _ = byte;
+        true
+    }
 }
 
 /// A `CompiledAutomaton`'s byte automaton (`getByteRunnable()`: the
@@ -621,6 +563,10 @@ impl TermAutomaton for std::sync::Arc<CompiledDfa> {
     #[inline]
     fn utf8_total(&self, state: u32) -> bool {
         self.utf8_total[state as usize]
+    }
+    #[inline]
+    fn can_end_with(&self, byte: u8) -> bool {
+        self.ends[usize::from(byte)]
     }
 }
 
@@ -779,114 +725,25 @@ impl TermAutomaton for LazyDfa {
     }
 }
 
-/// `(any code point)*` as a byte automaton, built once.
+/// `Automata.makeAnyString()` as a byte automaton, built once.
 fn utf8_total_dfa() -> &'static ByteDfa {
-    static DFA: std::sync::OnceLock<ByteDfa> = std::sync::OnceLock::new();
-    DFA.get_or_init(|| {
-        let mut nfa = Nfa::new();
-        let hub = nfa.state().expect("a handful of states");
-        let back = nfa.state().expect("a handful of states");
-        nfa.any_code_point(hub, back).expect("a handful of states");
-        nfa.epsilon(back, hub);
-        nfa.determinize(hub, hub).expect("a small automaton")
-    })
+    static DFA: std::sync::LazyLock<ByteDfa> = std::sync::LazyLock::new(|| {
+        let any = lucene_util::automaton::automata::make_any_string();
+        from_byte_automaton(&lucene_util::automaton::Utf32ToUtf8::new().convert(&any))
+            .expect("a small automaton")
+    });
+    &DFA
 }
 
-impl Nfa {
-    /// Copies `dfa` in as fresh states entered from `from`, returning the one
-    /// state every accepting copy has an epsilon to -- how a sub-language
-    /// that had to be determinized on its own (an intersection) rejoins the
-    /// Thompson construction.
-    pub fn embed(&mut self, from: u32, dfa: &ByteDfa) -> Option<u32> {
-        let to = self.state()?;
-        if dfa.start() == DEAD {
-            return Some(to);
-        }
-        let mut map = Vec::with_capacity(dfa.num_states());
-        for _ in 0..dfa.num_states() {
-            map.push(self.state()?);
-        }
-        self.epsilon(from, map[dfa.start() as usize]);
-        for s in 0..dfa.num_states() as u32 {
-            for (lo, hi, t) in dfa.transitions(s) {
-                self.range(map[s as usize], lo, hi, map[t as usize]);
-            }
-            if dfa.is_accept(s) {
-                self.epsilon(map[s as usize], to);
-            }
-        }
-        Some(to)
-    }
-
-    /// Paths `from -> to` over every string of exactly `lo.len()` ASCII
-    /// digits between `lo` and `hi` inclusive (both that wide): the digit
-    /// automaton that remembers only whether the prefix read so far still
-    /// equals `lo`'s and `hi`'s -- at most four live states per position.
-    // ARITH: `i + 1 <= lo.len()`; digits are `b'0'..=b'9'`.
-    #[allow(clippy::arithmetic_side_effects)]
-    pub fn fixed_width_digits(&mut self, from: u32, lo: &[u8], hi: &[u8], to: u32) -> Option<()> {
-        debug_assert_eq!(lo.len(), hi.len());
-        let w = lo.len();
-        // `states[(tight_lo, tight_hi)]` at the current position.
-        let mut cur: [[Option<u32>; 2]; 2] = [[None; 2]; 2];
-        cur[1][1] = Some(from);
-        for i in 0..w {
-            let mut nxt: [[Option<u32>; 2]; 2] = [[None; 2]; 2];
-            for (tl, row) in cur.iter().enumerate() {
-                for (th, slot) in row.iter().enumerate() {
-                    let Some(s) = *slot else { continue };
-                    let min = if tl == 1 { lo[i] } else { b'0' };
-                    let max = if th == 1 { hi[i] } else { b'9' };
-                    if min > max {
-                        continue;
-                    }
-                    // Split the digit range where either tightness changes.
-                    let mut cuts = vec![min];
-                    for c in [
-                        lo[i],
-                        lo[i].saturating_add(1),
-                        hi[i],
-                        hi[i].saturating_add(1),
-                    ] {
-                        if c > min && c <= max {
-                            cuts.push(c);
-                        }
-                    }
-                    cuts.push(max + 1);
-                    cuts.sort_unstable();
-                    cuts.dedup();
-                    for win in cuts.windows(2) {
-                        let (a, b) = (win[0], win[1] - 1);
-                        let ntl = usize::from(tl == 1 && a == lo[i]);
-                        let nth = usize::from(th == 1 && a == hi[i]);
-                        let target = if i + 1 == w {
-                            to
-                        } else {
-                            match nxt[ntl][nth] {
-                                Some(t) => t,
-                                None => {
-                                    let t = self.state()?;
-                                    nxt[ntl][nth] = Some(t);
-                                    t
-                                }
-                            }
-                        };
-                        self.range(s, a, b, target);
-                    }
-                }
-            }
-            cur = nxt;
-        }
-        if w == 0 {
-            self.epsilon(from, to);
-        }
-        Some(())
-    }
+/// Whether `bytes` encode code points only: UTF-8, with a surrogate allowed
+/// as a code point of its own. These are the strings a `.*` over code points
+/// accepts once it runs over bytes.
+#[inline]
+pub(crate) fn is_code_points(bytes: &[u8]) -> bool {
+    std::str::from_utf8(bytes).is_ok()
+        // Only a surrogate's bytes start with 0xED and are refused above.
+        || (bytes.contains(&0xED) && utf8_total_dfa().run(bytes))
 }
-
-// ---------------------------------------------------------------------------
-// NFA construction.
-// ---------------------------------------------------------------------------
 
 /// A nondeterministic automaton over bytes: byte-range transitions and
 /// epsilon moves, built by Thompson construction.
@@ -903,13 +760,6 @@ impl Nfa {
 
     pub(crate) fn remaining_states(&self) -> usize {
         MAX_NFA_STATES.saturating_sub(self.ranges.len())
-    }
-
-    /// Roll back a detached branch. Its entry and all subsequent states
-    /// must have no incoming edges from the retained prefix.
-    pub(crate) fn discard_detached(&mut self, entry: u32) {
-        self.ranges.truncate(entry as usize);
-        self.eps.truncate(entry as usize);
     }
 
     /// A fresh state, or `None` past [`MAX_NFA_STATES`].
@@ -934,128 +784,58 @@ impl Nfa {
         self.eps[from as usize].push(to);
     }
 
-    /// A path `from -> ... -> end` spelling exactly `bytes`; returns `end`.
-    pub fn bytes(&mut self, from: u32, bytes: &[u8]) -> Option<u32> {
-        let mut s = from;
-        for &b in bytes {
-            let t = self.state()?;
-            self.range(s, b, b, t);
-            s = t;
-        }
-        Some(s)
-    }
-
-    /// Paths `from -> to` over the UTF-8 encoding of every code point in
-    /// `lo..=hi` (surrogates excluded), as `UTF32ToUTF8` converts one
-    /// code-point transition.
-    pub fn code_points(&mut self, from: u32, lo: u32, hi: u32, to: u32) -> Option<()> {
-        let mut seqs = Vec::new();
-        utf8_sequences(lo, hi.min(MAX_CODE_POINT), &mut seqs);
-        for seq in seqs {
-            let mut s = from;
-            let (last, head) = seq.split_last()?;
-            for &(a, b) in head {
-                let t = self.state()?;
-                self.range(s, a, b, t);
-                s = t;
-            }
-            self.range(s, last.0, last.1, to);
-        }
-        Some(())
-    }
-
-    /// Any one code point, `Automata.makeAnyChar`.
-    pub fn any_code_point(&mut self, from: u32, to: u32) -> Option<()> {
-        self.code_points(from, 0, MAX_CODE_POINT, to)
-    }
-
-    /// One "character" the way a byte-oriented matcher that does not validate
-    /// UTF-8 sees it: a lead byte, then as many further bytes as the lead
-    /// byte's high bits claim -- any bytes at all -- or fewer if the term ends
-    /// first. A lead that is not a UTF-8 lead (a continuation byte, `0xF8..`)
-    /// is one byte on its own.
-    ///
-    /// This is a superset both of wildcard `?` (which consumes the lead
-    /// byte's nominal width, truncated at the end of the term) and of one
-    /// `char` of a lossily-decoded term (whose invalid runs decode to one
-    /// replacement character per maximal ill-formed subpart, never longer
-    /// than the lead byte's nominal width). Because a shorter run is also
-    /// allowed at every step, the automaton cannot be stricter than either.
-    // ARITH: `i < extra <= 3`, so `i + 1 <= 3`.
-    #[allow(clippy::arithmetic_side_effects)]
-    pub fn lenient_char(&mut self, from: u32, to: u32) -> Option<()> {
-        self.range(from, 0x00, 0x7F, to);
-        self.range(from, 0x80, 0xBF, to);
-        self.range(from, 0xF8, 0xFF, to);
-        for (lo, hi, extra) in [(0xC0u8, 0xDFu8, 1usize), (0xE0, 0xEF, 2), (0xF0, 0xF7, 3)] {
-            let mut s = self.state()?;
-            self.range(from, lo, hi, s);
-            self.epsilon(s, to);
-            for i in 0..extra {
-                let t = if i + 1 == extra { to } else { self.state()? };
-                self.range(s, 0x00, 0xFF, t);
-                if t != to {
-                    self.epsilon(t, to);
-                }
-                s = t;
-            }
-        }
-        Some(())
-    }
-
-    /// [`Self::lenient_char`] whose continuation states are **shared by every
-    /// edge into the same `to`**: they depend only on `to` (a lead byte, then
-    /// up to three bytes, then `to`), so the language is the same, but an NFA
-    /// with many lenient edges into one state -- the Levenshtein grid's
-    /// substitution and insertion edges -- gets one set of continuation
-    /// states rather than one per edge, and its subset construction far
-    /// fewer distinct subsets. `shared` maps `to` to its three lead states.
-    pub fn lenient_char_shared(
+    /// Adds a byte automaton of `lucene_util` (labels at most `0xff`) as
+    /// paths from `start` to `accept`. `None` when it does not fit, and then
+    /// `start` leads nowhere new and the states added are gone again.
+    pub(crate) fn add_byte_automaton(
         &mut self,
-        from: u32,
-        to: u32,
-        shared: &mut std::collections::HashMap<u32, [u32; 3]>,
+        a: &lucene_util::automaton::Automaton,
+        start: u32,
+        accept: u32,
     ) -> Option<()> {
-        let leads = match shared.get(&to) {
-            Some(&leads) => leads,
-            None => {
-                let mut leads = [0u32; 3];
-                for (slot, extra) in leads.iter_mut().zip([1usize, 2, 3]) {
-                    let mut s = self.state()?;
-                    *slot = s;
-                    self.epsilon(s, to);
-                    for i in 1..=extra {
-                        let t = if i == extra { to } else { self.state()? };
-                        self.range(s, 0x00, 0xFF, t);
-                        if t != to {
-                            self.epsilon(t, to);
-                        }
-                        s = t;
-                    }
-                }
-                shared.insert(to, leads);
-                leads
-            }
-        };
-        self.range(from, 0x00, 0x7F, to);
-        self.range(from, 0x80, 0xBF, to);
-        self.range(from, 0xF8, 0xFF, to);
-        for ((lo, hi), lead) in [(0xC0u8, 0xDFu8), (0xE0, 0xEF), (0xF0, 0xF7)]
-            .into_iter()
-            .zip(leads)
-        {
-            self.range(from, lo, hi, lead);
+        let n = usize::try_from(a.get_num_states()).ok()?;
+        if n > self.remaining_states() {
+            return None;
         }
-        Some(())
+        if n == 0 {
+            return Some(());
+        }
+        let first = self.ranges.len();
+        let added = self.add_states_of(a, first, accept);
+        match added {
+            Some(()) => self.epsilon(start, u32::try_from(first).ok()?),
+            None => {
+                self.ranges.truncate(first);
+                self.eps.truncate(first);
+            }
+        }
+        added
     }
 
-    /// A path `from -> to` spelling exactly `bytes`.
-    pub fn bytes_to(&mut self, from: u32, bytes: &[u8], to: u32) -> Option<()> {
-        match bytes.split_last() {
-            None => self.epsilon(from, to),
-            Some((&last, head)) => {
-                let s = self.bytes(from, head)?;
-                self.range(s, last, last, to);
+    fn add_states_of(
+        &mut self,
+        a: &lucene_util::automaton::Automaton,
+        first: usize,
+        accept: u32,
+    ) -> Option<()> {
+        for _ in 0..a.get_num_states() {
+            self.state()?;
+        }
+        let mut t = Transition::new();
+        for s in 0..a.get_num_states() {
+            let from = u32::try_from(first.checked_add(usize::try_from(s).ok()?)?).ok()?;
+            for _ in 0..a.init_transition(s, &mut t) {
+                a.get_next_transition(&mut t);
+                let to = first.checked_add(usize::try_from(t.dest).ok()?)?;
+                self.range(
+                    from,
+                    u8::try_from(t.min).ok()?,
+                    u8::try_from(t.max).ok()?,
+                    u32::try_from(to).ok()?,
+                );
+            }
+            if a.is_accept(s) {
+                self.epsilon(from, accept);
             }
         }
         Some(())
@@ -1089,9 +869,9 @@ impl Nfa {
     }
 
     /// Subset construction, then removal of every state that cannot reach
-    /// `accept`. `None` past [`MAX_DFA_STATES`].
+    /// `accept`. `None` past [`MAX_DFA_STATES`] or [`MAX_EAGER_SET_ENTRIES`].
     pub fn determinize(&self, start: u32, accept: u32) -> Option<ByteDfa> {
-        self.determinize_with_limit(start, accept, usize::MAX)
+        self.determinize_with_limit(start, accept, MAX_EAGER_SET_ENTRIES)
     }
 
     /// Limit the cumulative number of NFA states retained in variable-width
@@ -1364,31 +1144,17 @@ impl Expander {
 /// limits.
 pub(crate) fn from_byte_automaton(a: &lucene_util::automaton::Automaton) -> Option<ByteDfa> {
     let n = usize::try_from(a.get_num_states()).ok()?;
-    if n == 0 || n > MAX_DFA_STATES {
+    if n > MAX_DFA_STATES {
         return None;
+    }
+    if n == 0 {
+        return Some(prune(&[], vec![false]));
     }
     if !a.is_deterministic() {
         let mut nfa = Nfa::new();
-        let mut states = Vec::with_capacity(n);
-        for _ in 0..n {
-            states.push(nfa.state()?);
-        }
-        let accept = nfa.state()?;
-        for (s, out) in a.get_sorted_transitions().iter().enumerate() {
-            for t in out {
-                let to = *states.get(usize::try_from(t.dest).ok()?)?;
-                nfa.range(
-                    states[s],
-                    u8::try_from(t.min).ok()?,
-                    u8::try_from(t.max).ok()?,
-                    to,
-                );
-            }
-            if a.is_accept(i32::try_from(s).ok()?) {
-                nfa.epsilon(states[s], accept);
-            }
-        }
-        return nfa.determinize(states[0], accept);
+        let (start, accept) = (nfa.state()?, nfa.state()?);
+        nfa.add_byte_automaton(a, start, accept)?;
+        return nfa.determinize(start, accept);
     }
     let mut trans = Vec::new();
     for (s, out) in a.get_sorted_transitions().iter().enumerate() {
@@ -1558,95 +1324,6 @@ fn byte_classes_of_ranges(
         }
     }
     (table, classes, stride)
-}
-
-/// Splits `lo..=hi` into sequences of per-byte ranges whose UTF-8 encodings
-/// cover exactly that code point range (surrogates excluded) -- the core of
-/// `UTF32ToUTF8`. Each sequence is 1-4 `(lo, hi)` byte ranges, one per
-/// encoded byte.
-//
-// ARITH: `hi` is clamped to `MAX_CODE_POINT` (0x10FFFF) first, and every
-// range pushed lies inside `lo..=hi`, so `boundary + 1 <= 0x1_0000`, `m <
-// 2^18` and `(s | m) + 1 < 2^21`. `(e & !m) - 1` runs only where `s & !m !=
-// e & !m` with `s & m == 0`, i.e. `e & !m > s & !m == s >= 0`, so it is at
-// least 0. `6 * i <= 18`.
-#[allow(clippy::arithmetic_side_effects)]
-pub fn utf8_sequences(lo: u32, hi: u32, out: &mut Vec<Vec<(u8, u8)>>) {
-    let mut stack = vec![(lo, hi.min(MAX_CODE_POINT))];
-    'next: while let Some((s, e)) = stack.pop() {
-        if s > e {
-            continue;
-        }
-        // Surrogates have no UTF-8 encoding.
-        if s <= 0xDFFF && e >= 0xD800 {
-            if s < 0xD800 {
-                stack.push((s, 0xD7FF));
-            }
-            if e > 0xDFFF {
-                stack.push((0xE000, e));
-            }
-            continue;
-        }
-        // Split where the encoded length changes.
-        for boundary in [0x7F, 0x7FF, 0xFFFF] {
-            if s <= boundary && boundary < e {
-                stack.push((boundary + 1, e));
-                stack.push((s, boundary));
-                continue 'next;
-            }
-        }
-        if e <= 0x7F {
-            out.push(vec![(s as u8, e as u8)]);
-            continue;
-        }
-        // Align on continuation-byte boundaries so each byte position spans
-        // one contiguous range.
-        for i in 1..4 {
-            let m: u32 = (1 << (6 * i)) - 1;
-            if s & !m != e & !m {
-                if s & m != 0 {
-                    stack.push(((s | m) + 1, e));
-                    stack.push((s, s | m));
-                    continue 'next;
-                }
-                if e & m != m {
-                    stack.push((e & !m, e));
-                    stack.push((s, (e & !m) - 1));
-                    continue 'next;
-                }
-            }
-        }
-        let (a, b) = (encode_utf8(s), encode_utf8(e));
-        debug_assert_eq!(a.len(), b.len());
-        out.push(a.iter().zip(&b).map(|(&x, &y)| (x, y)).collect());
-    }
-}
-
-fn encode_utf8(cp: u32) -> Vec<u8> {
-    let c = char::from_u32(cp).expect("surrogates are split out before encoding");
-    let mut buf = [0u8; 4];
-    c.encode_utf8(&mut buf).as_bytes().to_vec()
-}
-
-/// The complement of a set of inclusive code point ranges within
-/// `0..=MAX_CODE_POINT`.
-pub fn complement_ranges(ranges: &[(u32, u32)]) -> Vec<(u32, u32)> {
-    let mut sorted: Vec<(u32, u32)> = ranges.to_vec();
-    sorted.sort_unstable();
-    let mut out = Vec::new();
-    let mut next = 0u32;
-    for (lo, hi) in sorted {
-        if lo > next {
-            // ARITH: `lo > next >= 0`.
-            #[allow(clippy::arithmetic_side_effects)]
-            out.push((next, lo - 1));
-        }
-        next = next.max(hi.saturating_add(1));
-    }
-    if next <= MAX_CODE_POINT {
-        out.push((next, MAX_CODE_POINT));
-    }
-    out
 }
 
 #[cfg(test)]
