@@ -330,6 +330,25 @@ pub(crate) fn unscored_operand(mut c: &crate::query::Clause) -> &crate::query::C
     }
 }
 
+/// Whether [`unscored_operand`] of `c` is the index side of an
+/// `IndexOrDocValuesQuery`.
+fn is_index_or_doc_values(mut c: &crate::query::Clause) -> bool {
+    use crate::query::Clause;
+    loop {
+        c = match c {
+            Clause::ConstantScore(q) => &q.inner,
+            Clause::Boost(q) => &q.inner,
+            Clause::Extended(e) => {
+                return matches!(
+                    **e,
+                    crate::extended_query::ExtendedQuery::IndexOrDocValues(_)
+                )
+            }
+            _ => return false,
+        };
+    }
+}
+
 /// Each plane holds one binary digit of every document's match count.
 /// Reuse the operand for carries. A new digit is needed only at powers
 /// of two, so N operands need floor(log2(N)) + 1 planes and one scratch.
@@ -689,6 +708,7 @@ pub(crate) fn count_boolean(
     seg: &crate::multi_segment::OpenSegment<'_>,
     query: &crate::query::BooleanQuery,
 ) -> Result<Option<u64>> {
+    use crate::doc_value_query::{plan_index_or_doc_values, IndexOrDocValuesPlan};
     use crate::exec::ranges::{dense_range_words, forward_range_words};
     use crate::points_query::pack_i64;
     use crate::query::Clause;
@@ -731,6 +751,7 @@ pub(crate) fn count_boolean(
         ([a], [], [], [b], 0) | ([], [a], [], [b], 0) => (a, b, Op::Exclude),
         _ => return Ok(None),
     };
+    let has_doc_values = is_index_or_doc_values(left) || is_index_or_doc_values(right);
     let (left, right) = (unscored_operand(left), unscored_operand(right));
     let Some(input) = seg.doc_in else {
         return Ok(None);
@@ -853,6 +874,21 @@ pub(crate) fn count_boolean(
             }
             let lo = pack_i64(q.min);
             let hi = pack_i64(q.max);
+            // `IndexOrDocValuesQuery`'s choice: a term far rarer than the
+            // range reads the range's doc values at its own documents.
+            if has_doc_values && state.stats.doc_freq < max / 32 {
+                let points = points.reader.estimate_range_point_count(number, &lo, &hi)?;
+                let cost = crate::points_query::estimate_doc_count(
+                    points,
+                    info.point_count,
+                    info.doc_count,
+                );
+                if plan_index_or_doc_values(Some(cost), i64::from(state.stats.doc_freq))
+                    == IndexOrDocValuesPlan::DocValues
+                {
+                    return Ok(None);
+                }
+            }
             // Up to 32 KiB of bits costs little whatever the range matches.
             // Past that, a range matching a few documents leads the scorer,
             // which advances the term to each of them, instead of a bit per

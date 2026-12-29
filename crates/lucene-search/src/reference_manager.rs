@@ -691,16 +691,27 @@ impl<G: Versioned> SearcherLifetimeManager<G> {
     }
 
     fn prune_at(&self, pruner: &dyn Pruner, now: Instant) {
-        let mut map = lock(&self.searchers);
-        let mut trackers: Vec<(Instant, i64)> =
-            map.values().map(|t| (t.record_time, t.version)).collect();
+        // The pruner is called without the lock: it may use this manager.
+        let mut trackers: Vec<(Instant, i64)> = lock(&self.searchers)
+            .values()
+            .map(|t| (t.record_time, t.version))
+            .collect();
         // `compareTo`: `Double.compare(other.recordTimeSec, recordTimeSec)`.
         trackers.sort_by_key(|t| std::cmp::Reverse(t.0));
         let mut last: Option<Instant> = None;
         for (record_time, version) in trackers {
             let age = last.map_or(0.0, |l| now.saturating_duration_since(l).as_secs_f64());
             if pruner.do_prune(age) {
-                map.remove(&version);
+                let mut map = lock(&self.searchers);
+                // Not one recorded again since.
+                if map
+                    .get(&version)
+                    .is_some_and(|t| t.record_time == record_time)
+                {
+                    let pruned = map.remove(&version);
+                    drop(map);
+                    drop(pruned);
+                }
             }
             last = Some(record_time);
         }

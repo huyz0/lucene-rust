@@ -36,6 +36,7 @@ use std::sync::{Arc, Mutex};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 use super::{exact_next, BoxScorer, Scorer, NO_MORE_DOCS};
+use crate::identity::Identity;
 use crate::query::Clause;
 use crate::query_cache::{CachingCost, QueryCachingPolicy, UsageTrackingPolicy};
 use crate::Result;
@@ -135,7 +136,7 @@ impl Entry {
             + 2 * (size_of::<(CacheKey, Entry)>() + 1);
         set.ram_bytes()
             .saturating_add(key.text.len())
-            .saturating_add(key.predicates.as_ref().map_or(0, |p| p.bytes))
+            .saturating_add(key.functions.as_ref().map_or(0, |f| f.ram_bytes()))
             .saturating_add(OVERHEAD)
     }
 }
@@ -366,7 +367,7 @@ impl SortColumn {
         }
     }
 
-    fn ram_bytes(&self) -> usize {
+    pub(crate) fn ram_bytes(&self) -> usize {
         match self {
             SortColumn::PointBlocks(words) => words.capacity().saturating_mul(8),
             SortColumn::Join(v) => v.len() * 8,
@@ -450,36 +451,38 @@ impl std::fmt::Debug for SegmentQueryCache {
     }
 }
 
-/// FunctionMatchQuery.equals includes the predicate. Its debug text only
-/// describes the source. A weak reference keeps the allocation identity
-/// unique until eviction, without keeping the closure's captures alive.
-#[derive(Debug)]
-struct PredicateKey {
-    filter: std::sync::Weak<crate::function::DoublePredicate>,
-    source: String,
+/// A clause whose matches depend on a function: its debug text names the
+/// function without all the function depends on.
+enum Function<'q> {
+    Match(&'q crate::function::FunctionMatchQuery),
+    MinScore(&'q crate::function::FunctionScoreQuery, f32),
+    Covering(&'q crate::sandbox::search::covering::CoveringQuery),
 }
 
-impl PartialEq for PredicateKey {
-    fn eq(&self, other: &Self) -> bool {
-        self.filter.ptr_eq(&other.filter) && self.source == other.source
+impl Function<'_> {
+    fn identity(&self, id: &mut Identity) {
+        match self {
+            Function::Match(q) => id.num(0).shared(&q.filter).values(q.source.as_ref()),
+            Function::MinScore(q, min) => id.num(1).float(*min).values(q.source.as_ref()),
+            Function::Covering(q) => id.num(2).longs(q.minimum_number_match.as_ref()),
+        };
+    }
+
+    /// A sample of it for the usage history, without its source's parameters.
+    fn sample(&self) -> usize {
+        match self {
+            Function::Match(q) => Arc::as_ptr(&q.filter).cast::<()>().addr(),
+            Function::MinScore(q, _) => Arc::as_ptr(&q.source).cast::<()>().addr(),
+            Function::Covering(q) => Arc::as_ptr(&q.minimum_number_match).cast::<()>().addr(),
+        }
     }
 }
 
-#[derive(Debug, Default)]
-struct Predicates {
-    keys: Vec<PredicateKey>,
-    bytes: usize,
-}
-
 // Visit in clause order, including negative clauses. Two Boolean queries
-// can print alike even when the predicates have exchanged positions.
+// can print alike even when their functions have exchanged positions.
 // Return false when a policy-only walk encounters a permanently
 // ineligible compound. Result keys always traverse the whole clause.
-fn visit_predicates(
-    clause: &Clause,
-    limit: usize,
-    visit: &mut impl FnMut(&crate::function::FunctionMatchQuery),
-) -> bool {
+fn visit_functions(clause: &Clause, limit: usize, visit: &mut impl FnMut(Function<'_>)) -> bool {
     use crate::extended_query::ExtendedQuery;
     match clause {
         Clause::Boolean(b) => {
@@ -495,25 +498,29 @@ fn visit_predicates(
                     .chain(&b.filter)
                     .chain(&b.should)
                     .chain(&b.must_not)
-                    .all(|c| visit_predicates(c, limit, visit))
+                    .all(|c| visit_functions(c, limit, visit))
         }
         Clause::DisjunctionMax(d) => {
             d.disjuncts.len() <= limit
-                && d.disjuncts
-                    .iter()
-                    .all(|c| visit_predicates(c, limit, visit))
+                && d.disjuncts.iter().all(|c| visit_functions(c, limit, visit))
         }
-        Clause::ConstantScore(c) => visit_predicates(&c.inner, limit, visit),
-        Clause::Boost(b) => visit_predicates(&b.inner, limit, visit),
+        Clause::ConstantScore(c) => visit_functions(&c.inner, limit, visit),
+        Clause::Boost(b) => visit_functions(&b.inner, limit, visit),
         Clause::Extended(e) => {
-            if let ExtendedQuery::FunctionMatch(q) = e.as_ref() {
-                visit(q);
-                true
-            } else {
-                e.children()
-                    .into_iter()
-                    .all(|c| visit_predicates(c, limit, visit))
+            match e.as_ref() {
+                ExtendedQuery::FunctionMatch(q) => visit(Function::Match(q)),
+                // Without a minimum its matches are the wrapped query's.
+                ExtendedQuery::FunctionScore(q) => {
+                    if let Some(min) = q.min_score {
+                        visit(Function::MinScore(q, min));
+                    }
+                }
+                ExtendedQuery::Covering(q) => visit(Function::Covering(q)),
+                _ => {}
             }
+            e.children()
+                .into_iter()
+                .all(|c| visit_functions(c, limit, visit))
         }
         _ => true,
     }
@@ -537,11 +544,11 @@ fn uncacheable_hash(clause: &Clause) -> u64 {
     std::mem::discriminant(clause).hash(&mut h);
     widths.hash(&mut h);
     let mut found = false;
-    let complete = visit_predicates(
+    let complete = visit_functions(
         clause,
         crate::segment_cacheable::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD,
         &mut |q| {
-            Arc::as_ptr(&q.filter).cast::<()>().hash(&mut h);
+            q.sample().hash(&mut h);
             found = true;
         },
     );
@@ -560,7 +567,7 @@ fn uncacheable_hash(clause: &Clause) -> u64 {
 struct CacheKey {
     text: Arc<str>,
     hash: u64,
-    predicates: Option<Arc<Predicates>>,
+    functions: Option<Arc<Identity>>,
 }
 
 impl CacheKey {
@@ -570,44 +577,19 @@ impl CacheKey {
         CacheKey {
             text,
             hash: h.finish(),
-            predicates: None,
+            functions: None,
         }
     }
 
     fn for_clause(clause: &Clause) -> Self {
         let mut key = Self::new(format!("{clause:?}").into());
-        let mut predicates = Predicates::default();
-        visit_predicates(clause, usize::MAX, &mut |q| {
-            let source = q.source.equality_key();
-            // A Weak still reserves the inline allocation after drop.
-            predicates.bytes = predicates
-                .bytes
-                .saturating_add(size_of_val(q.filter.as_ref()))
-                .saturating_add(2 * size_of::<usize>())
-                .saturating_add(source.capacity());
-            predicates.keys.push(PredicateKey {
-                filter: Arc::downgrade(&q.filter),
-                source,
-            });
-        });
-        if !predicates.keys.is_empty() {
+        let mut functions = Identity::default();
+        visit_functions(clause, usize::MAX, &mut |f| f.identity(&mut functions));
+        if !functions.is_empty() {
             let mut h = std::collections::hash_map::DefaultHasher::new();
-            key.hash.hash(&mut h);
-            for p in &predicates.keys {
-                p.filter.as_ptr().cast::<()>().hash(&mut h);
-                p.source.hash(&mut h);
-            }
+            (key.hash, &functions).hash(&mut h);
             key.hash = h.finish();
-            predicates.bytes = predicates
-                .bytes
-                .saturating_add(size_of::<Predicates>() + 2 * size_of::<usize>())
-                .saturating_add(
-                    predicates
-                        .keys
-                        .capacity()
-                        .saturating_mul(size_of::<PredicateKey>()),
-                );
-            key.predicates = Some(Arc::new(predicates));
+            key.functions = Some(Arc::new(functions));
         }
         key
     }
@@ -634,10 +616,7 @@ impl std::ops::Deref for CacheKey {
 
 impl PartialEq for CacheKey {
     fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash
-            && self.text == other.text
-            && self.predicates.as_ref().map(|p| &p.keys)
-                == other.predicates.as_ref().map(|p| &p.keys)
+        self.hash == other.hash && self.text == other.text && self.functions == other.functions
     }
 }
 
@@ -672,6 +651,9 @@ impl Hasher for PassThrough {
 
 /// Formatted clause keys a thread keeps ([`clause_key`]).
 const KEY_MEMO: usize = 8;
+/// Bytes of key text a thread keeps. A worker thread outlives its requests,
+/// so one wide query must not stay behind on each of them.
+const KEY_MEMO_BYTES: usize = 4 << 20;
 
 thread_local! {
     /// The last clauses a thread keyed, by address, with their keys: a
@@ -680,7 +662,7 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// `clause`'s debug text and predicate identities (`Query.equals` and `hashCode`
+/// `clause`'s debug text and function identities (`Query.equals` and `hashCode`
 /// for the cache's map). Formatted once per clause a search asks about,
 /// not once per segment: a clause at the same address and equal to one
 /// keyed before takes that key. Equal clauses format alike but for a float
@@ -698,10 +680,14 @@ fn clause_key(clause: &Clause) -> CacheKey {
         return key;
     }
     let key = CacheKey::for_clause(clause);
+    if key.text.len() > KEY_MEMO_BYTES {
+        return key;
+    }
     KEYS.with(|k| {
         let mut k = k.borrow_mut();
-        if k.len() >= KEY_MEMO {
-            k.remove(0);
+        let mut held: usize = k.iter().map(|(_, _, key)| key.text.len()).sum();
+        while k.len() >= KEY_MEMO || held.saturating_add(key.text.len()) > KEY_MEMO_BYTES {
+            held -= k.remove(0).2.text.len();
         }
         k.push((addr, clause.clone(), key.clone()));
     });

@@ -181,9 +181,9 @@ pub trait DocumentQuery: AsAnyQuery + fmt::Debug + Send + Sync {
         false
     }
 
-    /// Whether every match scores `boost` (a constant-score weight), so a
-    /// scorer tree may keep just the set of matches. `false` for a query
-    /// whose scores vary by document.
+    /// Whether every match scores alike (a constant-score weight), so a
+    /// scorer tree may keep just the set of matches and one score. `false`
+    /// for a query whose scores vary by document.
     fn constant_score(&self) -> bool {
         true
     }
@@ -367,6 +367,35 @@ impl DocumentQuery for Boosted {
         collector: &mut dyn ScoringCollector,
     ) -> Result<()> {
         self.query.score_leaf(leaf, boost * self.boost, collector)
+    }
+
+    // `BoostQuery.createWeight` is the inner query's own weight: what that
+    // asks of the segment and of a filter stands.
+    fn score_leaf_filtered(
+        &self,
+        leaf: &OpenSegment<'_>,
+        boost: f32,
+        filter: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
+        collector: &mut dyn ScoringCollector,
+    ) -> Result<()> {
+        self.query
+            .score_leaf_filtered(leaf, boost * self.boost, filter, collector)
+    }
+
+    fn scores_leaf(&self, leaf: &OpenSegment<'_>) -> Result<bool> {
+        self.query.scores_leaf(leaf)
+    }
+
+    fn needs_live_docs(&self) -> bool {
+        self.query.needs_live_docs()
+    }
+
+    fn empty_filter_matches_nothing(&self) -> bool {
+        self.query.empty_filter_matches_nothing()
+    }
+
+    fn field(&self) -> Option<&str> {
+        self.query.field()
     }
 }
 

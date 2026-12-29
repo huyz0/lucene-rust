@@ -282,3 +282,18 @@ fn public_current_is_valid_only_after_a_successful_operation() {
     check!(BytesRefFstEnum, u8, InputType::Byte1, 10, 20);
     check!(IntsRefFstEnum, i32, InputType::Byte4, 0x10000, 0x10ffff);
 }
+
+#[test]
+fn a_ceiling_seek_steps_back_from_the_largest_label() {
+    let mut c = FstCompilerBuilder::new(InputType::Byte4).build::<PositiveIntOutputs>();
+    c.add(&[], 7).unwrap();
+    c.add(&[i32::MAX], 9).unwrap();
+    let fst: TypedFst<PositiveIntOutputs> = TypedFst::from_compiled(c.compile().unwrap());
+    let mut e = IntsRefFstEnum::new(&fst);
+    assert_eq!(e.seek_exact(&[i32::MAX]).unwrap().unwrap().1, &9);
+    let (key, value) = e.seek_ceil(&[]).unwrap().unwrap();
+    assert_eq!((key, value), (&[][..], &7));
+    assert_eq!(e.seek_exact(&[i32::MAX]).unwrap().unwrap().1, &9);
+    let (key, value) = e.seek_floor(&[]).unwrap().unwrap();
+    assert_eq!((key, value), (&[][..], &7));
+}

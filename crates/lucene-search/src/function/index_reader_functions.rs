@@ -12,6 +12,7 @@ use std::sync::Arc;
 use lucene_codecs::postings::{LazyDocsCursor, PostingsFlags};
 
 use super::TopLevel;
+use crate::identity::Identity;
 use crate::values_source::{
     BoxDoubleValues, BoxLongValues, DoubleValues, DoubleValuesSource, EmptyDoubleValues,
     LongValues, LongValuesSource, ValuesContext,
@@ -36,7 +37,43 @@ type ReaderFn = dyn Fn(&TopLevel<'_>) -> Result<f64> + Send + Sync;
 /// constant.
 struct IndexReaderDoubleValuesSource {
     func: Arc<ReaderFn>,
-    description: String,
+    statistic: Statistic,
+}
+
+/// A reader statistic: which one, of which field and term.
+#[derive(Clone)]
+struct Statistic {
+    name: &'static str,
+    field: String,
+    term: Vec<u8>,
+}
+
+impl Statistic {
+    fn of_reader(name: &'static str) -> Self {
+        Self::of_field(name, "")
+    }
+    fn of_field(name: &'static str, field: &str) -> Self {
+        Self::of_term(name, field, &[])
+    }
+    fn of_term(name: &'static str, field: &str, term: &[u8]) -> Self {
+        Self {
+            name,
+            field: field.to_string(),
+            term: term.to_vec(),
+        }
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.text(self.name).text(&self.field).bytes(&self.term);
+    }
+    /// `docFreq(field:term)`, `sumDocFreq(field)`, `maxDoc()`.
+    fn describe(&self) -> String {
+        match self.name {
+            "docFreq" | "totalTermFreq" => {
+                format!("{}({})", self.name, term_string(&self.field, &self.term))
+            }
+            name => format!("{name}({})", self.field),
+        }
+    }
 }
 
 impl DoubleValuesSource for IndexReaderDoubleValuesSource {
@@ -55,12 +92,16 @@ impl DoubleValuesSource for IndexReaderDoubleValuesSource {
         false
     }
     fn describe(&self) -> String {
-        self.description.clone()
+        self.statistic.describe()
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>();
+        self.statistic.identity(id);
     }
     fn rewrite(&self, top: &TopLevel<'_>) -> Result<Option<Arc<dyn DoubleValuesSource>>> {
         Ok(Some(Arc::new(NoCacheConstantDoubleValuesSource {
             value: (self.func)(top)?,
-            description: self.description.clone(),
+            statistic: self.statistic.clone(),
         })))
     }
 }
@@ -68,7 +109,7 @@ impl DoubleValuesSource for IndexReaderDoubleValuesSource {
 /// `NoCacheConstantDoubleValuesSource`: the rewritten statistic.
 struct NoCacheConstantDoubleValuesSource {
     value: f64,
-    description: String,
+    statistic: Statistic,
 }
 
 impl DoubleValuesSource for NoCacheConstantDoubleValuesSource {
@@ -89,12 +130,16 @@ impl DoubleValuesSource for NoCacheConstantDoubleValuesSource {
         false
     }
     fn describe(&self) -> String {
-        self.description.clone()
+        self.statistic.describe()
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().double(self.value);
+        self.statistic.identity(id);
     }
 }
 
-fn reader_source(func: Arc<ReaderFn>, description: String) -> Arc<dyn DoubleValuesSource> {
-    Arc::new(IndexReaderDoubleValuesSource { func, description })
+fn reader_source(func: Arc<ReaderFn>, statistic: Statistic) -> Arc<dyn DoubleValuesSource> {
+    Arc::new(IndexReaderDoubleValuesSource { func, statistic })
 }
 
 /// `IndexReaderFunctions.docFreq(term)`.
@@ -102,7 +147,7 @@ pub fn doc_freq(field: &str, term: &[u8]) -> Arc<dyn DoubleValuesSource> {
     let (f, t) = (field.to_string(), term.to_vec());
     reader_source(
         Arc::new(move |top: &TopLevel<'_>| Ok(f64::from(top.doc_freq(&f, &t)?))),
-        format!("docFreq({})", term_string(field, term)),
+        Statistic::of_term("docFreq", field, term),
     )
 }
 
@@ -110,7 +155,7 @@ pub fn doc_freq(field: &str, term: &[u8]) -> Arc<dyn DoubleValuesSource> {
 pub fn max_doc() -> Arc<dyn DoubleValuesSource> {
     reader_source(
         Arc::new(|top: &TopLevel<'_>| Ok(f64::from(top.max_doc()?))),
-        "maxDoc()".into(),
+        Statistic::of_reader("maxDoc"),
     )
 }
 
@@ -118,7 +163,7 @@ pub fn max_doc() -> Arc<dyn DoubleValuesSource> {
 pub fn num_docs() -> Arc<dyn DoubleValuesSource> {
     reader_source(
         Arc::new(|top: &TopLevel<'_>| Ok(f64::from(top.num_docs()?))),
-        "numDocs()".into(),
+        Statistic::of_reader("numDocs"),
     )
 }
 
@@ -128,7 +173,7 @@ pub fn num_deleted_docs() -> Arc<dyn DoubleValuesSource> {
         Arc::new(|top: &TopLevel<'_>| {
             Ok(f64::from(top.max_doc()?.saturating_sub(top.num_docs()?)))
         }),
-        "numDeletedDocs()".into(),
+        Statistic::of_reader("numDeletedDocs"),
     )
 }
 
@@ -147,7 +192,7 @@ pub fn total_term_freq(field: &str, term: &[u8]) -> Arc<dyn DoubleValuesSource> 
             }
             Ok(sum as f64)
         }),
-        format!("totalTermFreq({})", term_string(field, term)),
+        Statistic::of_term("totalTermFreq", field, term),
     )
 }
 
@@ -155,14 +200,8 @@ pub fn total_term_freq(field: &str, term: &[u8]) -> Arc<dyn DoubleValuesSource> 
 pub fn sum_doc_freq(field: &str) -> Arc<dyn DoubleValuesSource> {
     let f = field.to_string();
     reader_source(
-        Arc::new(move |top: &TopLevel<'_>| {
-            Ok(top
-                .leaves
-                .iter()
-                .filter_map(|l| l.fields.field(&f))
-                .fold(0i64, |s, t| s.wrapping_add(t.sum_doc_freq)) as f64)
-        }),
-        format!("sumDocFreq({field})"),
+        Arc::new(move |top: &TopLevel<'_>| Ok(top.field_totals(&f).sum_doc_freq as f64)),
+        Statistic::of_field("sumDocFreq", field),
     )
 }
 
@@ -170,15 +209,8 @@ pub fn sum_doc_freq(field: &str) -> Arc<dyn DoubleValuesSource> {
 pub fn doc_count(field: &str) -> Arc<dyn DoubleValuesSource> {
     let f = field.to_string();
     reader_source(
-        Arc::new(move |top: &TopLevel<'_>| {
-            Ok(top
-                .leaves
-                .iter()
-                .filter_map(|l| l.fields.field(&f))
-                .fold(0i32, |s, t| s.wrapping_add(t.doc_count))
-                .into())
-        }),
-        format!("docCount({field})"),
+        Arc::new(move |top: &TopLevel<'_>| Ok(top.field_totals(&f).doc_count.into())),
+        Statistic::of_field("docCount", field),
     )
 }
 
@@ -206,15 +238,14 @@ impl LongValuesSource for SumTotalTermFreqValuesSource {
     fn describe(&self) -> String {
         format!("sumTotalTermFreq({})", self.field)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+    }
     fn rewrite(&self, top: &TopLevel<'_>) -> Result<Option<Arc<dyn LongValuesSource>>> {
-        let value = top
-            .leaves
-            .iter()
-            .filter_map(|l| l.fields.field(&self.field))
-            .fold(0i64, |s, t| s.wrapping_add(t.sum_total_term_freq));
+        let value = top.field_totals(&self.field).sum_total_term_freq;
         Ok(Some(Arc::new(NoCacheConstantLongValuesSource {
             value,
-            description: self.describe(),
+            statistic: Statistic::of_field("sumTotalTermFreq", &self.field),
         })))
     }
 }
@@ -222,7 +253,7 @@ impl LongValuesSource for SumTotalTermFreqValuesSource {
 /// `NoCacheConstantLongValuesSource`.
 struct NoCacheConstantLongValuesSource {
     value: i64,
-    description: String,
+    statistic: Statistic,
 }
 
 struct ConstLong(i64);
@@ -252,7 +283,11 @@ impl LongValuesSource for NoCacheConstantLongValuesSource {
         false
     }
     fn describe(&self) -> String {
-        self.description.clone()
+        self.statistic.describe()
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().long(self.value);
+        self.statistic.identity(id);
     }
 }
 
@@ -314,6 +349,9 @@ impl DoubleValuesSource for TermFreqDoubleValuesSource {
     }
     fn describe(&self) -> String {
         format!("termFreq({})", term_string(&self.field, &self.term))
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field).bytes(&self.term);
     }
 }
 

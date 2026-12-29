@@ -43,6 +43,7 @@ use std::sync::Arc;
 
 use lucene_search::extended_query::ExtendedQuery;
 use lucene_search::function::FunctionScoreQuery;
+use lucene_search::identity::Identity;
 use lucene_search::query::Clause;
 use lucene_search::reader::doc_values::{get_sorted_numeric, get_sorted_set};
 use lucene_search::reader::{SortedNumericDocValues, SortedSetDocValues};
@@ -821,6 +822,10 @@ impl DoubleValuesSource for OpenSearchFunctionScore {
 
     fn describe(&self) -> String {
         format!("opensearch_function_score({})", self.key)
+    }
+
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.key);
     }
 
     /// `createWeight` passes its boost to `subQuery.createWeight`: under

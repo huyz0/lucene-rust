@@ -54,8 +54,9 @@ struct Slot {
     len: u32,
     /// CRC-32 of the bytes stored, in a kept tier; 0 otherwise.
     crc: u32,
-    /// Bumped on every reuse.
-    generation: u16,
+    /// Bumped on every reuse. Wide enough that no read outlasts a wrap,
+    /// after which it would take another page for its own.
+    generation: u32,
     /// Loaded from a saved index and not yet read back (bit 0), pinned
     /// (bit 1), being written (bit 2), and CLOCK's chance counter
     /// (bits 3 to 5): each read adds one up to the tier's ceiling, each pass
@@ -150,6 +151,8 @@ impl State {
 
 pub(crate) struct DiskTier {
     root: PathBuf,
+    /// The page size pages are cut to.
+    page_size: usize,
     /// Each class's slot length, ascending; the last holds a whole page.
     class_len: Vec<u32>,
     budget: u64,
@@ -242,6 +245,7 @@ impl DiskTier {
         let classes = (0..class_len.len()).map(|_| Class::default()).collect();
         Ok(DiskTier {
             root: root.to_path_buf(),
+            page_size,
             slabs: Mutex::new(vec![Vec::new(); class_len.len()]),
             class_len,
             budget,

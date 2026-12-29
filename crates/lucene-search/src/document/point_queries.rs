@@ -168,6 +168,10 @@ pub struct IndexOrDocValuesQuery {
     pub field: String,
     pub index_query: Box<dyn DocumentQuery>,
     pub dv_query: Box<dyn DocumentQuery>,
+    /// The range takes every `long`: a match is any document with a value,
+    /// whichever structure holds it
+    /// (`IndexSortSortedNumericDocValuesRangeQuery.rewrite`).
+    full_domain: bool,
 }
 
 impl IndexOrDocValuesQuery {
@@ -180,7 +184,14 @@ impl IndexOrDocValuesQuery {
             field: field.into(),
             index_query,
             dv_query,
+            full_domain: false,
         }
+    }
+
+    /// A range over `[lower, upper]` of the values as doc values hold them.
+    fn over(mut self, lower: i64, upper: i64) -> Self {
+        self.full_domain = lower == i64::MIN && upper == i64::MAX;
+        self
     }
 }
 
@@ -195,6 +206,12 @@ impl DocumentQuery for IndexOrDocValuesQuery {
         boost: f32,
         collector: &mut dyn ScoringCollector,
     ) -> Result<()> {
+        if self.full_domain {
+            let exists = super::FieldExists {
+                field: self.field.clone(),
+            };
+            return exists.score_leaf(leaf, boost, collector);
+        }
         let Some(info) = field_info(leaf, &self.field)? else {
             return Ok(());
         };
@@ -438,7 +455,8 @@ macro_rules! numeric_field_factories {
                     field,
                     Box::new(super::$points::new_range_query(field, lower, upper)?),
                     Box::new(SortedNumericDocValuesRangeQuery::new(field, dv_lo, dv_hi)),
-                ))
+                )
+                .over(dv_lo, dv_hi))
             }
 
             /// `newSetQuery(field, values...)`.

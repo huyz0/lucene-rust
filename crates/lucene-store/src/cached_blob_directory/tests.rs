@@ -339,6 +339,10 @@ impl PageCodec for Xor {
 struct XorDecoder;
 
 impl PageDecoder for XorDecoder {
+    fn identity(&self) -> Option<Cow<'static, str>> {
+        Some("xor".into())
+    }
+
     fn codec(
         &self,
         name: &str,
@@ -413,6 +417,9 @@ impl BlobStore for Versioned {
     }
     fn version(&self, name: &str) -> Result<Option<String>> {
         Ok(lock_ignoring_poison(&self.versions).get(name).cloned())
+    }
+    fn list_with_sizes(&self) -> Result<Option<Vec<(String, u64)>>> {
+        self.inner.list_with_sizes()
     }
     fn put(&self, name: &str, bytes: Vec<u8>) -> Result<()> {
         self.inner.put(name, bytes)
@@ -1229,6 +1236,138 @@ fn only_keys_made_with_a_version_are_versioned() {
     assert!(!is_versioned_key("ns\u{0}f\u{0}10\u{0}p\u{0}v0:"));
     assert!(!is_versioned_key("ns\u{0}f\u{0}10\u{0}p\u{0}vx:abc"));
     assert!(!is_versioned_key("v3abc"));
+}
+
+/// Decodes a file by adding a constant to every byte, one unit per page.
+/// The constant is no part of the file, so `named` says whether the decoder
+/// tells it.
+struct Add {
+    n: u8,
+    named: bool,
+    unit: u64,
+}
+
+struct Adding(u8, UnitLayout);
+
+impl PageCodec for Adding {
+    fn layout(&self) -> UnitLayout {
+        self.1
+    }
+    fn decode(&self, _: u64, stored: &[u8], out: &mut [u8]) -> Result<()> {
+        for (o, s) in out.iter_mut().zip(stored) {
+            *o = s.wrapping_add(self.0);
+        }
+        Ok(())
+    }
+}
+
+impl PageDecoder for Add {
+    fn identity(&self) -> Option<Cow<'static, str>> {
+        self.named.then(|| format!("add {}", self.n).into())
+    }
+    fn codec(&self, _: &str, stored_len: u64, _: &dyn Directory) -> Result<Arc<dyn PageCodec>> {
+        Ok(Arc::new(Adding(
+            self.n,
+            UnitLayout {
+                origin: 0,
+                stored_unit: self.unit,
+                plain_unit: self.unit,
+                plain_len: stored_len,
+            },
+        )))
+    }
+}
+
+#[test]
+fn a_file_open_through_one_decoder_is_not_shared_with_another() {
+    let (d, _store, _tmp) = dir("cached-blob-decoders", 64 * 1024);
+    let stored = data(300_000, 4);
+    put(&d, "_0.doc", &stored);
+    let plus = |n: u8| -> Vec<u8> { stored.iter().map(|b| b.wrapping_add(n)).collect() };
+    let names = ["_0.doc".to_string()];
+    for named in [false, true] {
+        let add = |n| Add {
+            n,
+            named,
+            unit: 4096,
+        };
+        let one = d.open_decoded("_0.doc", &add(1)).unwrap().unwrap();
+        let two = d.open_decoded("_0.doc", &add(2)).unwrap().unwrap();
+        assert!(one[..] == plus(1)[..], "named {named}");
+        assert!(two[..] == plus(2)[..], "named {named}");
+        drop((one, two));
+        // Nor is the codec a prefetch through another decoder built.
+        d.prefetch_files_decoded(&names, &add(3)).unwrap();
+        let four = d.open_decoded("_0.doc", &add(4)).unwrap().unwrap();
+        assert!(four[..] == plus(4)[..], "named {named}");
+    }
+    // Pages cut elsewhere are other pages.
+    let wide = Add {
+        n: 5,
+        named: true,
+        unit: 40_000,
+    };
+    let five = d.open_decoded("_0.doc", &wide).unwrap().unwrap();
+    assert!(five[..] == plus(5)[..]);
+}
+
+#[test]
+fn a_bundle_entry_of_a_replaced_object_is_not_used() {
+    let tmp = lucene_util::test_support::TempDir::new("bundle-version");
+    let store = Versioned::default();
+    store.set("segments_1", data(300, 1), "v1");
+    store.set("_0.si", data(200, 2), "v1");
+    crate::open_bundle::write_open_bundle(&store, &bundled, 1 << 20).unwrap();
+    // Replaced after the bundle, by content of the same length.
+    store.set("_0.si", data(200, 9), "v2");
+    let cache = cache_in(&tmp, PageCacheConfig::default());
+    let d = CachedBlobDirectory::new(store, cache, "idx");
+    let stats = d.prime_from_open_bundle().unwrap();
+    assert_eq!((stats.primed, stats.stale), (1, 1));
+    assert_eq!(&d.open("_0.si").unwrap()[..], &data(200, 9)[..]);
+}
+
+#[test]
+fn a_commit_leaves_a_replaced_object_out_of_the_bundle() {
+    let tmp = lucene_util::test_support::TempDir::new("bundle-version-commit");
+    let store = Versioned::default();
+    store.set("_0.si", data(200, 2), "v1");
+    let d = CachedBlobDirectory::new(
+        store.clone(),
+        cache_in(&tmp, PageCacheConfig::default()),
+        "idx",
+    );
+    let commit = |n: u32| {
+        put(&d, &format!("pending_segments_{n}"), &data(300, 1));
+        d.rename(&format!("pending_segments_{n}"), &format!("segments_{n}"))
+            .unwrap();
+        let bytes = store.get(crate::open_bundle::OPEN_BUNDLE_NAME).unwrap();
+        crate::open_bundle::parse_open_bundle(&bytes)
+            .unwrap()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(commit(1), ["_0.si", "segments_1"]);
+    store.set("_0.si", data(200, 9), "v2");
+    assert_eq!(commit(2), ["segments_2"]);
+}
+
+#[test]
+fn bytes_pushed_for_a_replaced_object_are_dropped() {
+    let tmp = lucene_util::test_support::TempDir::new("staged-version");
+    let store = Versioned::default();
+    let (old, new) = (data(100, 1), data(100, 2));
+    store.set("_0.si", old.clone(), "v1");
+    let d = CachedBlobDirectory::new(
+        store.clone(),
+        cache_in(&tmp, PageCacheConfig::default()),
+        "idx",
+    );
+    assert!(d.stage_range("_0.si", 100, 0, &old));
+    assert_eq!(&d.open("_0.si").unwrap()[..], &old[..]);
+    store.set("_0.si", new.clone(), "v2");
+    assert_eq!(&d.open("_0.si").unwrap()[..], &new[..]);
 }
 
 /// A refused duplicate create leaves the file's deferred readers protected:

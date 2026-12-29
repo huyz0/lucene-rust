@@ -19,6 +19,7 @@ use std::sync::Arc;
 use lucene_codecs::stored_fields::{StoredFieldVisitor, VisitStatus};
 use lucene_search::directory_reader::SegmentReader;
 use lucene_search::function::FunctionMatchQuery;
+use lucene_search::identity::Identity;
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_search::reader::{LeafReader, SortedDocValues};
 use lucene_search::values_source::{
@@ -292,23 +293,21 @@ impl DoubleValuesSource for PatternPhraseSource {
         format!("pattern_phrase({}:\"{}\")", self.field, terms.join(" "))
     }
 
-    fn equality_key(&self) -> String {
-        if let Some((_, d)) = &self.positional {
-            return format!("pattern_phrase({}:{d},{})", self.field, self.analyzer_key);
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .text(&self.analyzer_key)
+            .num(u64::from(self.template_parts));
+        id.option(self.positional.as_ref(), |id, (_, d)| {
+            id.text(&d.to_string());
+        });
+        id.num(self.phrase.positions.len() as u64);
+        for (position, terms) in &self.phrase.positions {
+            id.text(&position.to_string()).num(terms.len() as u64);
+            for t in terms {
+                id.text(t);
+            }
         }
-        let terms: Vec<String> = self
-            .phrase
-            .positions
-            .iter()
-            .map(|(p, t)| format!("{p}:{}", t.join("|")))
-            .collect();
-        format!(
-            "pattern_phrase({}:{},{},{})",
-            self.field,
-            terms.join(","),
-            self.analyzer_key,
-            self.template_parts
-        )
     }
 }
 
@@ -499,10 +498,9 @@ mod tests {
         assert_eq!(s.template_verdict("connection \u{2} by", &mut t), None);
         assert_eq!(s.template_verdict("\u{2}", &mut t), None);
         assert!(s.describe().contains("connection closed by"));
-        assert!(s.equality_key().contains("1:closed"));
         assert!(format!("{s:?}").starts_with("pattern_phrase(m:"));
         let other = PatternPhraseSource::new("m", p.clone(), tokenizer(), "std");
-        assert_ne!(s.equality_key(), other.equality_key());
+        assert!(!lucene_search::values_source::same_values(&s, &other));
         let whole = PatternPhraseSource::new("m", p, tokenizer(), "ws").whole_messages_only();
         assert_eq!(
             whole.template_verdict("\u{2} connection closed by \u{2}", &mut t),

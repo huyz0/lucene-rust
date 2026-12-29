@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use lucene_codecs::doc_values::BinaryReader;
 use lucene_codecs::field_infos::DocValuesType;
+use lucene_search::identity::Identity;
 use lucene_search::rescorer::DoubleValuesSourceRescorer;
 use lucene_search::values_source::{
     BoxDoubleValues, DoubleValues, DoubleValuesSource, EmptyDoubleValues, ValuesContext,
@@ -99,8 +100,11 @@ impl DoubleValuesSource for MaxSimValuesSource {
         )
     }
 
-    fn equality_key(&self) -> String {
-        format!("{}{:?}", self.describe(), self.query)
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.field)
+            .num(self.query.dim() as u64)
+            .floats(self.query.tokens());
     }
 }
 

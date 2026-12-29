@@ -19,6 +19,7 @@ use super::util::{DistanceToShapeValueSource, ShapeValues, ShapeValuesSource, Wi
 use super::{check_field_name, Fields, SpatialStrategy};
 use lucene_search::document::{double_point, DocumentQuery, TermConstantScoreQuery};
 use lucene_search::explain::Explanation;
+use lucene_search::identity::Identity;
 use lucene_search::reader::{LeafReader, NumericDocValues};
 use lucene_search::values_source::{
     doc_values_cacheable, BoxDoubleValues, DoubleValues, DoubleValuesSource, ValuesContext,
@@ -583,6 +584,12 @@ impl ShapeValues for BBoxShapeValues<'_> {
 }
 
 impl ShapeValuesSource for BBoxValueSource {
+    fn identity(self: Arc<Self>, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.strategy.field_bbox)
+            .shared(&self.strategy.ctx);
+    }
+
     fn get_values<'c>(
         &self,
         ctx: &ValuesContext<'c>,
@@ -877,6 +884,18 @@ impl DoubleValuesSource for BBoxOverlapRatioValueSource {
             self.query_extent,
             lucene_util::geo::java_double_string(self.query_target_proportion)
         )
+    }
+
+    fn identity(&self, id: &mut Identity) {
+        let q = &self.query_extent;
+        Arc::clone(&self.bbox_value_source).identity(id.of_type::<Self>());
+        id.num(u64::from(self.is_geo))
+            .double(q.min_x())
+            .double(q.max_x())
+            .double(q.min_y())
+            .double(q.max_y())
+            .double(self.min_side_length)
+            .double(self.query_target_proportion);
     }
 
     /// `BBoxSimilarityValueSource.explain`: the score's own explanation.

@@ -1872,9 +1872,14 @@ pub(crate) fn point_in_set<'a>(
     let docs = if q.num_dims == 1 {
         // `PointInSetQuery.MergePointVisitor`: one walk of the tree, the
         // sorted query points merged with the cells' ascending values.
+        let info = points.reader.field(number);
+        let set = points_within(
+            &q.points,
+            info.map(|i| (&i.min_packed_value[..], &i.max_packed_value[..])),
+        );
         let mut visitor = MergePointVisitor {
-            points: &q.points,
-            keys: fixed_width_keys(&q.points, q.bytes_per_dim),
+            points: set,
+            keys: fixed_width_keys(set, q.bytes_per_dim),
             width: q.bytes_per_dim,
             next: 0,
             docs: Vec::new(),
@@ -1920,6 +1925,17 @@ fn fixed_width_key(packed: &[u8], width: usize) -> Option<u64> {
         ))),
         _ => None,
     }
+}
+
+/// The points of an ascending set a segment's values may equal: those from
+/// its smallest value to its largest.
+fn points_within<'q>(points: &'q [Vec<u8>], span: Option<(&[u8], &[u8])>) -> &'q [Vec<u8>] {
+    let Some((min, max)) = span else {
+        return points;
+    };
+    let from = points.partition_point(|p| p.as_slice() < min);
+    let to = points.partition_point(|p| p.as_slice() <= max);
+    points.get(from..to).unwrap_or_default()
 }
 
 /// Every point of a set as [`fixed_width_key`], or `None` unless all of them
@@ -2161,10 +2177,15 @@ pub(crate) fn document<'a>(
     let mut hits = SetCollector {
         bits: crate::bit_set_pool::take(len).unwrap_or_else(|| FixedBitSet::new(len)),
         cardinality: 0,
+        score: boost,
     };
     q.query
         .score_leaf_filtered(&leaf, boost, filter.as_ref(), &mut hits)?;
-    let SetCollector { bits, cardinality } = hits;
+    let SetCollector {
+        bits,
+        cardinality,
+        score,
+    } = hits;
     if cardinality == 0 {
         crate::bit_set_pool::give(bits);
         return Ok(None);
@@ -2172,7 +2193,7 @@ pub(crate) fn document<'a>(
     let inner: BoxScorer<'a> = Box::new(super::cache::CachedScorer::new(std::sync::Arc::new(
         super::cache::CachedSet::Bits { bits, cardinality },
     )));
-    Ok(constant(inner, boost, mode))
+    Ok(constant(inner, score, mode))
 }
 
 /// Collects a scoring document query's matches with their scores.
@@ -2255,14 +2276,17 @@ impl Scorer for ScoredDocs {
     }
 }
 
-/// Collects a document query's matches into a set.
+/// Collects a constant-score document query's matches into a set.
 struct SetCollector {
     bits: FixedBitSet,
     cardinality: i64,
+    /// What every match scores: the boost it was given, times any of its own.
+    score: f32,
 }
 
 impl crate::collector::ScoringCollector for SetCollector {
-    fn collect(&mut self, doc_id: i32, _score: f32) {
+    fn collect(&mut self, doc_id: i32, score: f32) {
+        self.score = score;
         if let Ok(i) = usize::try_from(doc_id) {
             // FBS: a document query collects its own segment's documents,
             // below `maxDoc`, the set's length; the check keeps a corrupt
@@ -2290,6 +2314,18 @@ pub(crate) fn doc_values_rewrite<'a>(
     let Some(fi) = reader.field_infos().field_by_name(field) else {
         return Ok(None);
     };
+    // `DocValues.getSortedSet`.
+    use lucene_codecs::field_infos::DocValuesType;
+    if !matches!(
+        fi.doc_values_type,
+        DocValuesType::Sorted | DocValuesType::SortedSet
+    ) {
+        return Err(crate::Error::IllegalState(format!(
+            "unexpected docvalues type {} for field '{field}' (expected one of [SORTED, \
+             SORTED_SET])",
+            lucene_index::document::doc_values_type_name(fi.doc_values_type)
+        )));
+    }
     let Some((meta, data)) = reader.doc_values_for_field(fi.number) else {
         return Ok(None);
     };
@@ -2479,6 +2515,20 @@ fn term_matcher(source: &MultiTermSource) -> Result<TermScan> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A segment prepares only the points its values may equal.
+    #[test]
+    fn a_segment_takes_the_part_of_a_set_its_values_span() {
+        let key = |v: u64| v.to_be_bytes().to_vec();
+        let points: Vec<Vec<u8>> = (0..1000).map(key).collect();
+        let within =
+            |min: u64, max: u64| points_within(&points, Some((&key(min)[..], &key(max)[..])));
+        assert_eq!(within(0, 0), &points[..1]);
+        assert_eq!(within(7, 9), &points[7..10]);
+        assert_eq!(within(990, 5000), &points[990..]);
+        assert!(within(2000, 5000).is_empty());
+        assert_eq!(points_within(&points, None).len(), 1000);
+    }
 
     /// A leaf run of one-byte suffixes tests each document against a mask
     /// of the set's values inside the run: the documents a point-by-point

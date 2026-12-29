@@ -122,7 +122,7 @@ impl SegmentReader {
         let codec_files = open_codec_extra_files(&files, commit)?;
 
         Ok(SegmentReader {
-            stored_serial: next_stored_serial(),
+            stored_serial: stored_files::next_stored_serial(),
             codec_files: Arc::new(codec_files),
             attachments: Arc::default(),
             simpletext: None,
@@ -450,9 +450,11 @@ fn open_doc_values(
             let dv_suffix = codec_suffix_of(&dvm_file_name, segment_name, ".dvm");
             let (version, mut meta) =
                 doc_values::parse_meta(&dvm, &segment_id, &dv_suffix, field_infos)?;
+            check_doc_values_data(&dvd, &segment_id, &dv_suffix, version)?;
             if doc_values::has_disi_file(version) {
                 let dvp = open_segment_file(dir, compound.as_ref(), &si.files, &dv_ext(".dvp"))?
                     .ok_or_else(|| missing_dvp(segment_name))?;
+                doc_values::check_disi_header_footer(&dvp, &segment_id, &dv_suffix, version)?;
                 meta.attach_disi(doc_values::DisiBytes::from_input(dvp));
             }
             let meta = Arc::new(meta);
@@ -494,8 +496,10 @@ fn open_doc_values(
         };
         let (version, mut meta) =
             doc_values::parse_meta(&meta_bytes, &segment_id, suffix, field_infos)?;
+        check_doc_values_data(&data, &segment_id, suffix, version)?;
         if doc_values::has_disi_file(version) {
             let dvp = open(".dvp")?.ok_or_else(|| missing_dvp(segment_name))?;
+            doc_values::check_disi_header_footer(&dvp, &segment_id, suffix, version)?;
             meta.attach_disi(doc_values::DisiBytes::from_input(dvp));
         }
         let meta = Arc::new(meta);
@@ -901,4 +905,21 @@ fn open_codec_extra_files(
         }
     }
     Ok(codec_files)
+}
+
+/// `Lucene90DocValuesProducer`'s checks of the `.dvd` it opens: this
+/// segment's, whole, and of the `.dvm`'s version.
+fn check_doc_values_data(
+    data: &[u8],
+    segment_id: &[u8; ID_LENGTH],
+    suffix: &str,
+    meta_version: i32,
+) -> Result<()> {
+    let version = doc_values::check_data_header_footer(data, segment_id, suffix)?;
+    if version != meta_version {
+        return Err(Error::Store(lucene_store::Error::Corrupted(format!(
+            "Format versions mismatch: meta={meta_version}, data={version}"
+        ))));
+    }
+    Ok(())
 }

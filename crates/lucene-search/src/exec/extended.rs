@@ -1858,6 +1858,7 @@ fn combined_field<'a>(
         return Ok(None);
     }
     if !mode.needs_scores() {
+        q.check_norms(ctx.reader)?;
         let should: Vec<Clause> = q
             .field_terms()
             .map(|(f, _, t)| Clause::Term(TermQuery::new(f, t)))
@@ -1948,10 +1949,17 @@ fn combined_parts<'a>(
     if members.is_empty() {
         return Ok(None);
     }
-    // `MultiNormsLeafSimScorer`: every field with norms, in field order.
+    // `MultiNormsLeafSimScorer`: every field with norms, in field order. One
+    // that omits them has a cursor too, at the norm a lone field scores with.
+    let has_norms = |f: &str| {
+        ctx.reader
+            .and_then(|r| r.field_infos().field_by_name(f))
+            .is_none_or(|info| !info.omit_norms)
+    };
     let norms: Vec<(FieldNormsCursor<'a, 'a>, f32)> = q
         .fields
         .iter()
+        .filter(|(f, _)| has_norms(f))
         .filter_map(|(f, w)| norms_cursor(ctx, f).map(|c| (c, *w)))
         .collect();
     let norms = if norms.is_empty() {

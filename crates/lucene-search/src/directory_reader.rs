@@ -85,8 +85,8 @@ mod doc_values_access;
 mod open_segment;
 mod simpletext;
 mod simpletext_search;
+pub(crate) mod snapshot;
 mod stored_files;
-pub(crate) use stored_files::next_stored_serial;
 pub use stored_files::StoredRun;
 use stored_files::{StoredFiles, SEQ_FETCH, SEQ_FETCH_GAP, SEQ_FETCH_MAX_CHUNK};
 
@@ -1073,7 +1073,7 @@ impl SegmentReader {
             None => (None, None, None),
         };
         let reader = SegmentReader {
-            stored_serial: next_stored_serial(),
+            stored_serial: stored_files::next_stored_serial(),
             codec_files: Arc::default(),
             attachments: Arc::default(),
             simpletext: None,

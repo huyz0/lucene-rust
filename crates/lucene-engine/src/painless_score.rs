@@ -65,6 +65,7 @@ use lucene_painless::vm::{DocAccess, Env, Program, Throw, Vm};
 use lucene_search::explain::Explanation;
 use lucene_search::extended_query::ExtendedQuery;
 use lucene_search::function::{FunctionMatchQuery, FunctionScoreQuery};
+use lucene_search::identity::Identity;
 use lucene_search::query::Clause;
 use lucene_search::reader::doc_values::{
     direct_numeric, direct_sorted_numeric_singleton, get_sorted_numeric, get_sorted_set,
@@ -212,7 +213,7 @@ impl JsSource {
 #[derive(Debug)]
 pub struct Spec {
     pub script: ir::Script,
-    /// For [`DoubleValuesSource::equality_key`]: the blob the script came from.
+    /// For [`DoubleValuesSource::identity`]: the blob the script came from.
     pub ir_blob: Vec<u8>,
     pub params: ir::Constant,
     pub params_blob: Vec<u8>,
@@ -609,7 +610,7 @@ impl Spec {
         let fields: Vec<String> = self
             .fields
             .iter()
-            .map(|f| format!("{}:{:?}", f.name, f.kind))
+            .map(|f| format!("{:?}:{:?}", f.name, f.kind))
             .collect();
         format!(
             "{name}(ir={}, js={:?}, expr={:?}, params={}, needs_score={}, filter={}, index={}, shard={}, fields=[{}])",
@@ -1610,8 +1611,8 @@ impl DoubleValuesSource for PainlessScoreSource {
         .to_string()
     }
 
-    fn equality_key(&self) -> String {
-        self.0.key("painless_score")
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.0.key("painless_score"));
     }
 }
 
@@ -2198,10 +2199,13 @@ impl LongValuesSource for PainlessMinimum {
         false
     }
 
-    /// The script's identity: `ScriptLongValueSource.equals` compares
-    /// the script, and `CoveringQuery`'s equality compares this.
     fn describe(&self) -> String {
         self.0.key("painless_minimum")
+    }
+
+    /// `ScriptLongValueSource.equals` compares the script.
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.describe());
     }
 }
 

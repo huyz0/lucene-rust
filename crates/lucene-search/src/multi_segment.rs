@@ -994,7 +994,12 @@ fn reader_stats(
                     walk_clause(inner, out);
                 }
             }
-            Clause::Boost(b) => walk_clause(&b.inner, out),
+            Clause::Boost(b) => {
+                if !crate::query::BoostQuery::is_valid(b.boost) {
+                    out.bad_boost.get_or_insert(b.boost);
+                }
+                walk_clause(&b.inner, out);
+            }
             // `SpanWeight.buildSimWeight`: every leaf term's statistics.
             Clause::Span(s) => {
                 let mut leaves = Vec::new();
@@ -1011,6 +1016,9 @@ fn reader_stats(
             // The extended queries' own terms, their sub-clauses, and the
             // multi-term queries whose rewrite must see every segment.
             Clause::Extended(e) => {
+                if let crate::extended_query::ExtendedQuery::CombinedField(q) = &**e {
+                    out.combined.push(q.clone());
+                }
                 let mut terms = Vec::new();
                 crate::exec::extended::collect_terms(e, &mut terms);
                 out.terms
@@ -1064,10 +1072,23 @@ fn reader_stats(
     // `searcher.createWeight(q, COMPLETE, 1)` does.
     let mut functions = Vec::new();
     crate::function::collect_functions(query, &mut functions);
-    for f in &functions {
-        for q in f.queries() {
-            walk_clause(q, &mut collected);
-        }
+    let scored: Vec<&crate::query::Clause> = functions.iter().flat_map(|f| f.queries()).collect();
+    let rewritten = crate::function::rewrite_queries(segments, &scored, similarity)?;
+    for q in scored {
+        let q = rewritten
+            .get(&std::ptr::from_ref(q).addr())
+            .map_or(q, |r| r.as_ref());
+        walk_clause(q, &mut collected);
+    }
+    // `BoostQuery`'s constructor.
+    if let Some(boost) = collected.bad_boost {
+        return Err(crate::Error::IllegalArgument(format!(
+            "boost must be a positive float, got {}",
+            crate::explain::java_float(boost)
+        )));
+    }
+    for q in &collected.combined {
+        q.check_norms(segments.iter().filter_map(|s| s.reader))?;
     }
     // Every other rewrite over the reader's terms: under a filter, a
     // `constant_score`, or a search that takes no scores. Of one segment,
@@ -1132,8 +1153,9 @@ fn reader_stats(
             map.insert_fuzzy(fuzzy, stats);
         }
     }
-    let function_stats =
+    let mut function_stats =
         crate::function::prepare_functions(segments, &functions, &map, similarity)?;
+    function_stats.set_queries(rewritten);
     map.set_functions(function_stats);
     if let Some(source) = similarity.and_then(|s| s.statistics_source()) {
         map.override_statistics(source)?;
@@ -1153,6 +1175,9 @@ struct Collected {
     fields: Vec<String>,
     /// Multi-term queries under a rewrite that needs every segment's terms.
     multi_term: Vec<crate::extended_query::MultiTermQuery>,
+    combined: Vec<crate::extended_query::CombinedFieldQuery>,
+    /// The first boost no `BoostQuery` takes.
+    bad_boost: Option<f32>,
 }
 
 /// Multi-segment sibling of [`crate::search_term_query_scored`]: runs `query`

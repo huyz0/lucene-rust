@@ -20,6 +20,7 @@ use crate::function::{
     java_float, not_weighted, BoxValues, FunctionContext, FunctionValues, MutableValue, ObjectVal,
     TopLevel, ValueLeaf, ValueSource,
 };
+use crate::identity::Identity;
 use crate::Result;
 
 /// `Math.max(float, float)`: `NaN` wins, and `0.0 > -0.0`.
@@ -160,6 +161,12 @@ impl ValueSource for SimpleFloatFunction {
     fn description(&self) -> String {
         format!("{}({})", self.name, self.source.description())
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.name)
+            .shared(&self.func)
+            .function(self.source.as_ref());
+    }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         vec![self.source.as_ref()]
     }
@@ -268,6 +275,11 @@ impl<F: DualFloatOp> ValueSource for DualFloatFunction<F> {
             self.a.description(),
             self.b.description()
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .function(self.a.as_ref())
+            .function(self.b.as_ref());
     }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         vec![self.a.as_ref(), self.b.as_ref()]
@@ -493,6 +505,9 @@ impl<F: MultiFloatOp> ValueSource for MultiFloatFunction<F> {
     fn description(&self) -> String {
         sources_description(F::NAME, &self.sources)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().functions(&self.sources);
+    }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         as_refs(&self.sources)
     }
@@ -595,6 +610,9 @@ impl ValueSource for DefFunction {
     fn description(&self) -> String {
         sources_description("def", &self.sources)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().functions(&self.sources);
+    }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         as_refs(&self.sources)
     }
@@ -681,6 +699,12 @@ impl ValueSource for LinearFloatFunction {
             java_float(self.intercept)
         )
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .float(self.slope)
+            .float(self.intercept)
+            .function(self.source.as_ref());
+    }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         vec![self.source.as_ref()]
     }
@@ -754,6 +778,13 @@ impl ValueSource for ReciprocalFloatFunction {
             self.source.description(),
             java_float(self.b)
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .float(self.m)
+            .float(self.a)
+            .float(self.b)
+            .function(self.source.as_ref());
     }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         vec![self.source.as_ref()]
@@ -869,10 +900,23 @@ impl ValueSource for RangeMapFloatFunction {
                 .map_or_else(|| "null".to_string(), |d| d.description())
         )
     }
-    /// Only the mapped source's (Java's `createWeight` skips the target and
-    /// the default).
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .float(self.min)
+            .float(self.max)
+            .function(self.source.as_ref())
+            .function(self.target.as_ref())
+            .option(self.default_val.as_ref(), |id, d| {
+                id.function(d.as_ref());
+            });
+    }
+    /// The target's and the default's too: Java's `createWeight` skips them,
+    /// and a source that needs one computes it on first use.
     fn create_weight(&self, fcx: &mut FunctionContext, top: &TopLevel<'_>) -> Result<()> {
-        self.source.create_weight(fcx, top)
+        for s in self.sources() {
+            s.create_weight(fcx, top)?;
+        }
+        Ok(())
     }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         let mut v = vec![self.source.as_ref(), self.target.as_ref()];
@@ -964,6 +1008,12 @@ impl ValueSource for ScaleFloatFunction {
             java_float(self.min),
             java_float(self.max)
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .float(self.min)
+            .float(self.max)
+            .function(self.source.as_ref());
     }
     /// The source's, then `createScaleInfo` (Java's runs on the first
     /// `getValues`, over the same context).
@@ -1057,6 +1107,12 @@ impl ValueSource for SimpleBoolFunction {
     fn description(&self) -> String {
         format!("{}({})", self.name, self.source.description())
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.name)
+            .shared(&self.func)
+            .function(self.source.as_ref());
+    }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         vec![self.source.as_ref()]
     }
@@ -1114,6 +1170,12 @@ impl ValueSource for MultiBoolFunction {
     }
     fn description(&self) -> String {
         sources_description(&self.name, &self.sources)
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.name)
+            .shared(&self.func)
+            .functions(&self.sources);
     }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         as_refs(&self.sources)
@@ -1192,6 +1254,13 @@ impl ValueSource for ComparisonBoolFunction {
             self.lhs.description(),
             self.rhs.description()
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .text(&self.name)
+            .shared(&self.compare)
+            .function(self.lhs.as_ref())
+            .function(self.rhs.as_ref());
     }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         vec![self.lhs.as_ref(), self.rhs.as_ref()]
@@ -1291,6 +1360,12 @@ impl ValueSource for IfFunction {
             self.true_source.description(),
             self.false_source.description()
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .function(self.if_source.as_ref())
+            .function(self.true_source.as_ref())
+            .function(self.false_source.as_ref());
     }
     fn sources(&self) -> Vec<&dyn ValueSource> {
         vec![

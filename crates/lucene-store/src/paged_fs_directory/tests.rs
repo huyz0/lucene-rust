@@ -301,6 +301,10 @@ impl crate::page_cache::PageCodec for SumCodec {
 struct SumDecoder;
 
 impl PageDecoder for SumDecoder {
+    fn identity(&self) -> Option<std::borrow::Cow<'static, str>> {
+        Some("sum".into())
+    }
+
     fn codec(
         &self,
         name: &str,
@@ -740,8 +744,8 @@ fn shared_whole_inputs_keep_the_same_view_alive() {
 
     let mut file = local::LocalFile::open(&path, false).unwrap();
     file.view(UNIT as u64, UNIT as u64).unwrap();
-    let member = shared::Key::of(&file, &path, UNIT, false, true).unwrap();
-    let decoded = shared::Key::of(&file, &path, UNIT, true, true).unwrap();
+    let member = shared::Key::of(&file, &path, UNIT, shared::View::Stored, true).unwrap();
+    let decoded = shared::Key::of(&file, &path, UNIT, shared::View::Decoded(None), true).unwrap();
     assert!(shared::reuse(&member).is_none());
     let input = shared::share_whole(member.clone(), file.read_whole().unwrap());
     let reopened = shared::reuse(&member).unwrap();
@@ -833,5 +837,56 @@ fn estimated_writes_keep_the_delegates_decoded_read_path() {
     } else {
         assert!(decoded.is_none());
         assert_eq!(&*wrapped.open("_x.fdt").unwrap(), &encode(&plain));
+    }
+}
+
+/// Two decoders of one file do not read each other's bytes, whether the file
+/// is read whole or by page, and one without an identity shares nothing.
+#[test]
+fn a_file_open_through_one_decoder_is_not_shared_with_another() {
+    if crate::paged_input::Pager::global().is_none() {
+        return;
+    }
+    struct Add(u8, bool);
+    struct Adding(u8, u64);
+    impl crate::page_cache::PageCodec for Adding {
+        fn layout(&self) -> crate::page_cache::UnitLayout {
+            crate::page_cache::UnitLayout {
+                origin: 0,
+                stored_unit: UNIT as u64,
+                plain_unit: UNIT as u64,
+                plain_len: self.1,
+            }
+        }
+        fn decode(&self, _: u64, stored: &[u8], out: &mut [u8]) -> Result<()> {
+            for (o, s) in out.iter_mut().zip(stored) {
+                *o = s.wrapping_add(self.0);
+            }
+            Ok(())
+        }
+    }
+    impl PageDecoder for Add {
+        fn identity(&self) -> Option<std::borrow::Cow<'static, str>> {
+            self.1.then(|| format!("add {}", self.0).into())
+        }
+        fn codec(
+            &self,
+            _: &str,
+            stored_len: u64,
+            _: &dyn Directory,
+        ) -> Result<std::sync::Arc<dyn crate::page_cache::PageCodec>> {
+            Ok(std::sync::Arc::new(Adding(self.0, stored_len)))
+        }
+    }
+    let tmp = TempDir::new("paged-fs-decoders");
+    let dir = decoded_dir(&tmp, UNIT, false);
+    for (name, len) in [("_0.fdt", UNIT), ("_1.fdt", 8 * UNIT)] {
+        write(&dir, name, &vec![1u8; len]);
+        for named in [false, true] {
+            let one = dir.open_decoded(name, &Add(1, named)).unwrap().unwrap();
+            let two = dir.open_decoded(name, &Add(2, named)).unwrap().unwrap();
+            assert!(one.iter().all(|&b| b == 2), "{name} named {named}");
+            assert!(two.iter().all(|&b| b == 3), "{name} named {named}");
+        }
     }
 }

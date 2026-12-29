@@ -1,8 +1,8 @@
-//! What an add or an update refuses before anything is buffered: a block a sorted index
-//! cannot flush, positions `IndexingChain.PerField.invert` would refuse, and
-//! doc values too long for a dictionary.
+//! What an add or an update refuses before anything is buffered: a block a
+//! sorted index cannot flush, positions `IndexingChain.PerField.invert` would
+//! refuse, and doc values too long for a dictionary.
 
-use super::{Document, Error, FieldValue, IndexingConfig, Result};
+use super::{Document, Error, FieldInfo, FieldValue, IndexingConfig, Result};
 use crate::buffered_updates::DocValuesUpdate;
 use crate::document::check_dictionary_value;
 use lucene_codecs::field_infos::DocValuesType;
@@ -127,8 +127,8 @@ impl IndexingConfig {
     /// …)`, against this port's fixed field list: the field must exist and its
     /// declared `DocValuesType` must match the update's kind. Java can *create*
     /// the field; this port cannot (the field list is fixed at
-    /// [`crate::index_writer::IndexWriter::open`], see the module doc), so an unknown field is an
-    /// error rather than an implicit schema change.
+    /// [`crate::index_writer::IndexWriter::open`], see the module doc), so an
+    /// unknown field is an error rather than an implicit schema change.
     pub(crate) fn verify_doc_values_update_field(&self, update: &DocValuesUpdate) -> Result<()> {
         let Some(info) = self.field_by_name(update.field()) else {
             return Err(Error::UnknownDocValuesUpdateField(
@@ -145,8 +145,29 @@ impl IndexingConfig {
                 declared: format!("{:?}", info.doc_values_type),
             });
         }
+        doc_values_only(info)?;
         self.verify_not_index_sort_field(update.field())
     }
+}
+
+/// That `field` holds nothing but doc values: an update rewrites those
+/// alone, and its points, postings or vectors would keep the old value. Java
+/// refuses a field with a skip index too; this writer rewrites that with the
+/// column.
+pub(super) fn doc_values_only(field: &FieldInfo) -> Result<()> {
+    let also = if field.point_dimension_count != 0 {
+        "is also indexed with points"
+    } else if field.index_options != lucene_codecs::field_infos::IndexOptions::None {
+        "is also indexed with postings"
+    } else if field.vector_dimension != 0 {
+        "is also indexed with vectors"
+    } else {
+        return Ok(());
+    };
+    Err(Error::NotDocValuesOnlyField {
+        field: field.name.clone(),
+        also,
+    })
 }
 
 #[cfg(test)]

@@ -2204,3 +2204,34 @@ fn a_full_flush_reader_waits_for_the_scheduled_merge() {
     w.commit().unwrap();
     assert_eq!(live_documents(dir).0.len(), 10);
 }
+
+/// `IndexWriter.adjustPendingNumDocs` at the end of a merge: the deleted
+/// document the merge dropped no longer counts, with nothing committed since.
+#[test]
+fn a_merge_that_drops_a_document_leaves_room_for_another() {
+    let tmp = TempDir::new("concurrent-max-docs-merge");
+    let dir = FsDirectory::open(&tmp);
+    let mut single = writer(&dir, 10);
+    single.set_merge_policy(None);
+    for ids in [["a", "b"], ["c", "d"]] {
+        for id in ids {
+            single.add_document(doc(id, 0)).unwrap();
+        }
+        single.commit().unwrap();
+    }
+    single
+        .delete_documents_by_term(&[Term::new("id", b"a".to_vec())])
+        .unwrap();
+    single.commit().unwrap();
+    single.set_max_docs(4);
+    single.set_merge_policy(Some(MergePolicyConfig {
+        max_merge_at_once: 2,
+        segments_per_tier: 1.0,
+        floor_segment_size: 1 << 30,
+        ..MergePolicyConfig::default()
+    }));
+    let w = ConcurrentIndexWriter::new(single, 1).unwrap();
+    assert_eq!(w.maybe_merge().unwrap(), 1);
+    w.add_document(doc("e", 0)).unwrap();
+    assert!(w.add_document(doc("f", 0)).is_err());
+}

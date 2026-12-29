@@ -425,3 +425,67 @@ fn advancing_the_counter_names_the_next_segment_from_it() {
         before + 101
     );
 }
+
+/// Raising the version is a change no segment shows: a reader below the new
+/// version is no longer current, until it is refreshed.
+#[test]
+fn a_reader_below_a_raised_version_is_not_current() {
+    let tmp = TempDir::new("nrt-raised-version");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = writer(&dir);
+    w.add_document(doc("a")).unwrap();
+    let s0 = w.nrt_snapshot(true, false).unwrap().segment_infos;
+    w.advance_segment_infos_version(100);
+    assert!(!w.nrt_is_current(&s0));
+    let s1 = w.nrt_snapshot(true, false).unwrap().segment_infos;
+    assert_eq!(s1.version, 101);
+    assert!(w.nrt_is_current(&s1));
+    assert!(!w.nrt_is_current(&s0));
+}
+
+/// So is commit data: the next view carries it, under a higher version.
+#[test]
+fn a_reader_with_older_commit_data_is_not_current() {
+    let tmp = TempDir::new("nrt-commit-data");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = writer(&dir);
+    let label = |v: &str| vec![("label".to_string(), v.to_string())];
+    w.add_document(doc("a")).unwrap();
+    w.set_live_commit_data(label("A"));
+    w.commit().unwrap();
+    let s0 = w.nrt_snapshot(true, false).unwrap().segment_infos;
+    assert!(w.nrt_is_current(&s0));
+    w.set_live_commit_data(label("B"));
+    w.commit().unwrap();
+    assert!(!w.nrt_is_current(&s0));
+    let s1 = w.nrt_snapshot(true, false).unwrap().segment_infos;
+    assert_eq!(s1.user_data, label("B"));
+    assert!(s1.version > s0.version);
+    assert!(w.nrt_is_current(&s1));
+    // As is a reader opened from that commit.
+    let committed = crate::segment_infos::read_latest(&dir).unwrap();
+    assert!(w.nrt_is_current(&committed));
+}
+
+/// A rollback gives back the committed segments, not the generations written
+/// since: another delete after it is another view.
+#[test]
+fn deletes_before_and_after_a_rollback_are_different_views() {
+    let tmp = TempDir::new("nrt-rollback-generation");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = writer(&dir);
+    for id in ["a", "b", "c"] {
+        w.add_document(doc(id)).unwrap();
+    }
+    w.commit().unwrap();
+    w.delete_documents_by_term(&[Term::new("id", "a")]).unwrap();
+    let s0 = w.nrt_snapshot(true, true).unwrap().segment_infos;
+    w.release_nrt_holds().unwrap();
+    w.try_rollback().unwrap();
+    w.delete_documents_by_term(&[Term::new("id", "b")]).unwrap();
+    let s1 = w.nrt_snapshot(true, true).unwrap().segment_infos;
+    assert_ne!(s0.segments[0].del_gen, s1.segments[0].del_gen);
+    assert!(s1.version > s0.version);
+    assert!(w.nrt_is_current(&s1));
+    assert!(!w.nrt_is_current(&s0));
+}

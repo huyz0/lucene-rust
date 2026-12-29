@@ -211,12 +211,21 @@ fn a_field_without_values_or_with_bad_ones_is_handled() {
     assert!(err.to_string().contains("not a multi-vector"), "{err}");
 
     use lucene_search::values_source::DoubleValuesSource;
-    let source = lucene_tensor::MaxSimValuesSource::new("bad", q);
+    let source = lucene_tensor::MaxSimValuesSource::new("bad", q.clone());
     assert_eq!(
         source.describe(),
         "MaxSimValuesSource(field=bad queryTokens=1 dim=2)"
     );
-    assert!(source.equality_key().starts_with(&source.describe()));
+    let same = |field: &str, tokens: &[Vec<f32>]| {
+        let q = MaxSimQuery::new(tokens).unwrap();
+        lucene_search::values_source::same_values(
+            &source,
+            &lucene_tensor::MaxSimValuesSource::new(field, q),
+        )
+    };
+    assert!(same("bad", &[vec![1.0, 0.0]]));
+    assert!(!same("id", &[vec![1.0, 0.0]]));
+    assert!(!same("bad", &[vec![1.0, 0.5]]));
     assert!(!source.needs_scores());
     assert!(source.is_cacheable(&ctx, 0));
 }

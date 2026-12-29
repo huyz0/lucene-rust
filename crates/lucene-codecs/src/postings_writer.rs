@@ -2851,9 +2851,9 @@ fn write_level1_span(
         let span_impacts = ctx.scratch.span.get_competitive_freq_norm_pairs();
         // See `write_full_block`'s identical assertion.
         debug_assert!(!span_impacts.is_empty());
-        write_impacts(&span_impacts, &mut level1_impacts);
+        let count = impacts::write_level1(span_impacts, &mut level1_impacts);
         ctx.maxima
-            .observe_level1(span_impacts.len() as i32, level1_impacts.len());
+            .observe_level1(count as i32, level1_impacts.len());
         level1_scratch.extend_from_slice(&level1_impacts);
         ctx.skip.write_level1(&mut level1_scratch);
     }

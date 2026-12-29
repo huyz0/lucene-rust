@@ -174,8 +174,8 @@ impl PartialEq for ParentChildrenBlockJoinQuery {
 pub enum ScoreCombiner {
     /// `Float::sum`.
     Sum,
-    /// Any other operator, identified by `name` (`Query.equals` compares the
-    /// operator object; two custom combiners are equal when their names are).
+    /// Any other operator, printed as `name`. `Query.equals` compares the
+    /// operator object: two are equal when they are the same function.
     Custom {
         name: String,
         combine: Arc<dyn Fn(f32, f32) -> f32 + Send + Sync>,
@@ -194,6 +194,19 @@ impl ScoreCombiner {
         match self {
             ScoreCombiner::Sum => "sum",
             ScoreCombiner::Custom { name, .. } => name,
+        }
+    }
+}
+
+impl PartialEq for ScoreCombiner {
+    fn eq(&self, o: &Self) -> bool {
+        match (self, o) {
+            (ScoreCombiner::Sum, ScoreCombiner::Sum) => true,
+            (
+                ScoreCombiner::Custom { combine: a, .. },
+                ScoreCombiner::Custom { combine: b, .. },
+            ) => Arc::ptr_eq(a, b),
+            _ => false,
         }
     }
 }
@@ -272,7 +285,7 @@ impl PartialEq for ParentsChildrenBlockJoinQuery {
             && self.parent == o.parent
             && self.child == o.child
             && self.child_limit_per_parent == o.child_limit_per_parent
-            && self.combiner.name() == o.combiner.name()
+            && self.combiner == o.combiner
     }
 }
 

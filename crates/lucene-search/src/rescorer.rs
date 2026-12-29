@@ -222,6 +222,15 @@ impl Rescorer for QueryRescorer {
 /// `combine(firstPassScore, valuePresent, sourceValue)`.
 pub type ValuesCombine = dyn Fn(f32, bool, f64) -> f32 + Send + Sync;
 
+/// `source.rewrite(searcher)`: a statistic of the reader becomes its value.
+fn rewritten_source(
+    source: &Arc<dyn DoubleValuesSource>,
+    searcher: &crate::index_searcher::IndexSearcher<'_, '_>,
+) -> Result<Arc<dyn DoubleValuesSource>> {
+    let top = crate::function::TopLevel::of_searcher(searcher, None);
+    Ok(source.rewrite(&top)?.unwrap_or_else(|| Arc::clone(source)))
+}
+
 /// `DoubleValuesSourceRescorer`: a values source's value for each hit,
 /// combined with the first-pass score.
 pub struct DoubleValuesSourceRescorer {
@@ -247,6 +256,7 @@ impl Rescorer for DoubleValuesSourceRescorer {
         let searcher = ctx.searcher()?;
         let mut hits = first_pass.score_docs.clone();
         hits.sort_by_key(|h| h.doc);
+        let source = rewritten_source(&self.source, searcher)?;
         // Runs of hits in one leaf with strictly ascending documents: each
         // read through one cursor (a cursor only moves forward), in batches
         // of up to `BATCH` hits when the values can be read so (a failed
@@ -257,7 +267,7 @@ impl Rescorer for DoubleValuesSourceRescorer {
             .iter()
             .map(|h| leaf_of(searcher, h.doc))
             .collect::<Result<_>>()?;
-        let batch_ok = !self.source.needs_scores();
+        let batch_ok = !source.needs_scores();
         let (mut docs, mut scores, mut out, mut has) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let mut start = 0;
@@ -267,7 +277,7 @@ impl Rescorer for DoubleValuesSourceRescorer {
             while end < hits.len() && locals[end].0 == leaf && locals[end].1 > locals[end - 1].1 {
                 end += 1;
             }
-            let mut values = self.source.get_values(ctx, leaf, None)?;
+            let mut values = source.get_values(ctx, leaf, None)?;
             let run = &mut hits[start..end];
             if batch_ok && values.batch_capable() {
                 for (hits, locals) in run.chunks_mut(BATCH).zip(locals[start..end].chunks(BATCH)) {
@@ -315,7 +325,8 @@ impl Rescorer for DoubleValuesSourceRescorer {
             })?;
         let first = Explanation::match_(first_pass.value, "first pass score")
             .with_details(vec![first_pass.clone()]);
-        let values = self.source.explain(
+        let source = rewritten_source(&self.source, searcher)?;
+        let values = source.explain(
             ctx,
             leaf,
             local,
@@ -335,7 +346,7 @@ impl Rescorer for DoubleValuesSourceRescorer {
             format!(
                 "combined score from firstPass and DoubleValuesSource={} using \
                  DoubleValuesSourceRescorer",
-                self.source.describe()
+                source.describe()
             ),
         )
         .with_details(vec![first, second]))
@@ -1017,6 +1028,7 @@ impl RescoreTopNQuery {
         // Rewritten, and its statistics gathered, once for every leaf.
         let (rewritten, global) = searcher.prepare(&self.query)?;
         let query = rewritten.as_ref().unwrap_or(&self.query);
+        let source = rewritten_source(&self.source, searcher)?;
         for leaf in 0..searcher.segments().len() {
             let matches = searcher.leaf_scores_prepared(query, &global, leaf, true)?;
             if matches.is_empty() {
@@ -1032,7 +1044,7 @@ impl RescoreTopNQuery {
                 } else {
                     None
                 };
-            let mut values = self.source.get_values(ctx, leaf, scores)?;
+            let mut values = source.get_values(ctx, leaf, scores)?;
             for &(doc, _) in &matches {
                 let v = if values.advance_exact(doc)? {
                     values.double_value()? as f32

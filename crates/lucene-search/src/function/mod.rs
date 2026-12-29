@@ -50,8 +50,7 @@
 //!
 //! # Deviations
 //!
-//! * `equals` compares [`ValueSource::description`]s; `hashCode` is not
-//!   ported.
+//! * `equals` compares [`ValueSource::identity`]s; `hashCode` is not ported.
 //! * Java's `toString(int doc)` is [`FunctionValues::to_string_doc`].
 //! * Byte vectors are `Vec<u8>` holding Java's `byte` bit patterns, printed
 //!   signed as `Arrays.toString(byte[])` prints them.
@@ -63,6 +62,7 @@ use std::sync::Arc;
 
 use crate::exec::LeafContext;
 use crate::explain::Explanation;
+use crate::identity::Identity;
 use crate::similarities::Similarity;
 use crate::{Error, Result};
 
@@ -182,29 +182,115 @@ fn number_format(s: &str) -> Error {
     Error::IllegalArgument(format!("For input string: \"{s}\""))
 }
 
-/// The decimal (or `NaN`/`Infinity`) Java's `FloatingDecimal.readJavaFormatString`
-/// accepts: surrounding whitespace trimmed, an optional sign, and an optional
-/// `f`/`F`/`d`/`D` suffix. Hexadecimal floats are not accepted.
-fn java_fp_body(s: &str) -> Result<(bool, String)> {
+/// What Java's `FloatingDecimal.readJavaFormatString` reads: surrounding
+/// whitespace trimmed, an optional sign, then `NaN`, `Infinity`, a decimal or
+/// a hexadecimal significand with its binary exponent, with an optional
+/// `f`/`F`/`d`/`D` suffix.
+enum JavaFp<'s> {
+    Nan,
+    Infinity,
+    Decimal(&'s str),
+    Hex(HexFp),
+}
+
+fn java_fp_body(s: &str) -> Result<(bool, JavaFp<'_>)> {
     let t = s.trim_matches(|c: char| c <= ' ');
     let (neg, body) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),
         Some(b'+') => (false, &t[1..]),
         _ => (false, t),
     };
-    if body == "NaN" || body == "Infinity" {
-        return Ok((neg, body.to_string()));
+    let fp = match body {
+        "NaN" => Some(JavaFp::Nan),
+        "Infinity" => Some(JavaFp::Infinity),
+        _ => {
+            let body = body.strip_suffix(['f', 'F', 'd', 'D']).unwrap_or(body);
+            match body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+                Some(hex) => HexFp::parse(hex).map(JavaFp::Hex),
+                // The sign is taken: a second one is no number.
+                None => (body.bytes().any(|b| b.is_ascii_digit())
+                    && !body.starts_with(['+', '-'])
+                    && body.bytes().all(|b| {
+                        b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-')
+                    }))
+                .then_some(JavaFp::Decimal(body)),
+            }
+        }
+    };
+    Ok((neg, fp.ok_or_else(|| number_format(s))?))
+}
+
+/// A hexadecimal significand's leading 64 bits, times `2^exp`. Its lowest bit
+/// is also set for any one dropped below it, which is all rounding needs.
+struct HexFp {
+    bits: u64,
+    exp: i64,
+}
+
+impl HexFp {
+    /// `HexDigits[.HexDigits]p[sign]Digits`, after the `0x`.
+    fn parse(s: &str) -> Option<Self> {
+        let (significand, exponent) = s.split_once(['p', 'P'])?;
+        let (whole, fraction) = significand.split_once('.').unwrap_or((significand, ""));
+        if whole.is_empty() && fraction.is_empty() {
+            return None;
+        }
+        let digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        // Past any float's range whichever way: only the sign matters.
+        let magnitude = digits
+            .parse::<i64>()
+            .unwrap_or(i64::MAX / 4)
+            .min(i64::MAX / 4);
+        let mut exp = if exponent.starts_with('-') {
+            magnitude.saturating_neg()
+        } else {
+            magnitude
+        };
+        let mut bits = 0u64;
+        for (digits, step) in [(whole, 0i64), (fraction, -4)] {
+            for c in digits.chars() {
+                let d = u64::from(c.to_digit(16)?);
+                if bits >> 60 == 0 {
+                    bits = bits << 4 | d;
+                    exp = exp.saturating_add(step);
+                } else {
+                    bits |= u64::from(d != 0);
+                    exp = exp.saturating_add(step.saturating_add(4));
+                }
+            }
+        }
+        Some(Self { bits, exp })
     }
-    let body = body.strip_suffix(['f', 'F', 'd', 'D']).unwrap_or(body);
-    let valid = !body.is_empty()
-        && body.bytes().any(|b| b.is_ascii_digit())
-        && body
-            .bytes()
-            .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'));
-    if !valid {
-        return Err(number_format(s));
+
+    /// Rounded half to even to `precision` bits, none below `2^min_exp`.
+    fn round(&self, precision: u32, min_exp: i64) -> f64 {
+        if self.bits == 0 {
+            return 0.0;
+        }
+        let width = i64::from(64u32.saturating_sub(self.bits.leading_zeros()));
+        let drop = width
+            .saturating_sub(i64::from(precision))
+            .max(min_exp.saturating_sub(self.exp))
+            .max(0);
+        // Below half of the least value.
+        if drop > 64 {
+            return 0.0;
+        }
+        let wide = u128::from(self.bits);
+        let half = (1u128 << drop) >> 1;
+        let kept = wide >> drop;
+        let rest = wide & (1u128 << drop).wrapping_sub(1);
+        let up = drop > 0 && (rest > half || (rest == half && kept & 1 == 1));
+        let kept = kept.saturating_add(u128::from(up)) as f64;
+        // Exact: `kept` fits the precision, and the first factor keeps the
+        // product normal until the second takes it to its place.
+        let exp = self.exp.saturating_add(drop).min(2000);
+        let first = exp.clamp(-1000, 1000);
+        kept * f64::powi(2.0, first as i32) * f64::powi(2.0, exp.saturating_sub(first) as i32)
     }
-    Ok((neg, body.to_string()))
 }
 
 /// `Float.parseFloat(s)`.
@@ -213,10 +299,11 @@ fn java_fp_body(s: &str) -> Result<(bool, String)> {
 /// [`Error::IllegalArgument`] (`NumberFormatException`).
 pub fn parse_java_float(s: &str) -> Result<f32> {
     let (neg, body) = java_fp_body(s)?;
-    let v = match body.as_str() {
-        "NaN" => f32::NAN,
-        "Infinity" => f32::INFINITY,
-        b => b.parse::<f32>().map_err(|_| number_format(s))?,
+    let v = match body {
+        JavaFp::Nan => f32::NAN,
+        JavaFp::Infinity => f32::INFINITY,
+        JavaFp::Decimal(b) => b.parse::<f32>().map_err(|_| number_format(s))?,
+        JavaFp::Hex(h) => h.round(24, -149) as f32,
     };
     Ok(if neg { -v } else { v })
 }
@@ -227,10 +314,11 @@ pub fn parse_java_float(s: &str) -> Result<f32> {
 /// [`Error::IllegalArgument`] (`NumberFormatException`).
 pub fn parse_java_double(s: &str) -> Result<f64> {
     let (neg, body) = java_fp_body(s)?;
-    let v = match body.as_str() {
-        "NaN" => f64::NAN,
-        "Infinity" => f64::INFINITY,
-        b => b.parse::<f64>().map_err(|_| number_format(s))?,
+    let v = match body {
+        JavaFp::Nan => f64::NAN,
+        JavaFp::Infinity => f64::INFINITY,
+        JavaFp::Decimal(b) => b.parse::<f64>().map_err(|_| number_format(s))?,
+        JavaFp::Hex(h) => h.round(53, -1074),
     };
     Ok(if neg { -v } else { v })
 }
@@ -1063,6 +1151,17 @@ pub(crate) fn leaf_context<'a>(
 /// every leaf, and the similarity.
 pub struct TopLevel<'a> {
     pub(crate) leaves: Vec<LeafContext<'a>>,
+    /// Each leaf's statistics of the fields it holds no terms of
+    /// ([`crate::multi_segment::OpenSegment::termless`]).
+    termless: Vec<Option<&'a HashMap<String, [i64; 4]>>>,
+}
+
+/// A field's statistics over a reader's leaves.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct FieldTotals {
+    pub(crate) sum_total_term_freq: i64,
+    pub(crate) sum_doc_freq: i64,
+    pub(crate) doc_count: i32,
 }
 
 impl<'a> TopLevel<'a> {
@@ -1074,6 +1173,7 @@ impl<'a> TopLevel<'a> {
     ) -> Self {
         let similarity = searcher.similarity().filter(|s| !s.is_default_bm25());
         Self {
+            termless: searcher.segments().iter().map(|s| s.termless).collect(),
             leaves: searcher
                 .segments()
                 .iter()
@@ -1115,6 +1215,28 @@ impl<'a> TopLevel<'a> {
             sum = sum.saturating_add(leaf.reader()?.num_docs());
         }
         Ok(sum)
+    }
+
+    /// The leaves' `Terms.getSumTotalTermFreq()`, `getSumDocFreq()` and
+    /// `getDocCount()` of `field`, summed: a leaf that holds none of the
+    /// field's terms though its documents have some counts all the same.
+    pub(crate) fn field_totals(&self, field: &str) -> FieldTotals {
+        let mut sum = FieldTotals::default();
+        for (leaf, termless) in self.leaves.iter().zip(&self.termless) {
+            let (ttf, sdf, docs) = if let Some(t) = leaf.fields.field(field) {
+                (t.sum_total_term_freq, t.sum_doc_freq, t.doc_count)
+            } else if let Some(s) = leaf.reader.and_then(|r| r.termless_field_stats(field)) {
+                s
+            } else if let Some(&[_, ttf, sdf, docs]) = termless.and_then(|m| m.get(field)) {
+                (ttf, sdf, i32::try_from(docs).unwrap_or(i32::MAX))
+            } else {
+                continue;
+            };
+            sum.sum_total_term_freq = sum.sum_total_term_freq.wrapping_add(ttf);
+            sum.sum_doc_freq = sum.sum_doc_freq.wrapping_add(sdf);
+            sum.doc_count = sum.doc_count.wrapping_add(docs);
+        }
+        sum
     }
 
     /// `getIndexReader().docFreq(term)`: the leaves' summed.
@@ -1212,6 +1334,16 @@ pub trait ValueSource: Send + Sync {
     /// `description()` (and `toString()`).
     fn description(&self) -> String;
 
+    /// What `equals` compares: the source's type and every parameter. By
+    /// default a source equals only itself.
+    fn identity(&self, id: &mut Identity) {
+        id.only(self);
+    }
+    /// The values source this one was made from ([`from_double_values_source`]).
+    fn wrapped_double_values(&self) -> Option<Arc<dyn crate::values_source::DoubleValuesSource>> {
+        None
+    }
+
     /// `createWeight(context, searcher)`: computes reader-wide state into the
     /// context (by default only the sub-sources').
     ///
@@ -1252,10 +1384,10 @@ impl fmt::Debug for dyn ValueSource {
     }
 }
 
-/// `equals`, by description (see the module doc).
+/// `equals`: the same type and parameters ([`ValueSource::identity`]).
 pub fn same_source(a: &dyn ValueSource, b: &dyn ValueSource) -> bool {
     std::ptr::addr_eq(a as *const dyn ValueSource, b as *const dyn ValueSource)
-        || a.description() == b.description()
+        || Identity::of_function(a) == Identity::of_function(b)
 }
 
 /// The statistics the queries inside `source` score with across `searcher`
@@ -1268,9 +1400,64 @@ pub fn queries_stats(
     searcher: &crate::index_searcher::IndexSearcher<'_, '_>,
     source: &dyn ValueSource,
 ) -> Result<crate::GlobalStats> {
+    let queries = source.queries();
+    let rewritten = rewrite_queries(searcher.segments(), &queries, searcher.similarity())?;
     let mut q = crate::query::BooleanQuery::new();
-    q.should = source.queries().into_iter().cloned().collect();
-    crate::multi_segment::global_boolean_stats(searcher.segments(), &q)
+    q.should = queries
+        .into_iter()
+        .map(|q| {
+            rewritten
+                .get(&std::ptr::from_ref(q).addr())
+                .map_or_else(|| q.clone(), |r| (**r).clone())
+        })
+        .collect();
+    let mut stats = crate::multi_segment::global_boolean_stats(searcher.segments(), &q)?;
+    if !rewritten.is_empty() {
+        let mut functions = stats.functions().clone();
+        functions.set_queries(rewritten);
+        stats.set_functions(functions);
+    }
+    Ok(stats)
+}
+
+/// `searcher.rewrite(q)` of the queries sources score that only the reader
+/// can rewrite ([`crate::rescorer::rewrite_rescore_clauses`]), by the address
+/// of each; the others are left out.
+///
+/// # Errors
+/// What such a rewrite reports.
+pub(crate) fn rewrite_queries(
+    segments: &[crate::multi_segment::OpenSegment<'_>],
+    queries: &[&crate::query::Clause],
+    similarity: Option<&dyn Similarity>,
+) -> Result<HashMap<usize, Arc<crate::query::Clause>>> {
+    use crate::query::{BooleanQuery, Clause};
+    let mut out = HashMap::new();
+    for &q in queries {
+        let lone = BooleanQuery::new().with_must([q.clone().rewrite()]);
+        if !crate::rescorer::has_rescore_clauses(&lone) {
+            continue;
+        }
+        let mut fields = Vec::new();
+        collect_query_fields(q, &mut fields);
+        fields.sort();
+        fields.dedup();
+        let norms = segment_norms(segments, &fields)?;
+        let norms: Vec<_> = norms.iter().map(Some).collect();
+        let mut searcher = crate::index_searcher::IndexSearcher::new(segments, &norms)?;
+        if let Some(s) = similarity {
+            searcher.set_similarity(s);
+        }
+        let ctx = crate::values_source::ValuesContext::new(&searcher);
+        if let Some(mut r) = crate::rescorer::rewrite_rescore_clauses(&lone, &ctx)? {
+            let r = match r.must.pop() {
+                Some(c) => c.rewrite(),
+                None => Clause::Boolean(Box::new(r)),
+            };
+            out.insert(std::ptr::from_ref(q).addr(), Arc::new(r));
+        }
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -1285,6 +1472,9 @@ pub fn queries_stats(
 pub(crate) struct FunctionStats {
     contexts: HashMap<usize, Arc<FunctionContext>>,
     sources: HashMap<usize, Arc<dyn crate::values_source::DoubleValuesSource>>,
+    /// The queries inside the sources whose own rewrite reads the reader (a
+    /// `RescoreTopNQuery`), rewritten, by the address of the query as given.
+    queries: HashMap<usize, Arc<crate::query::Clause>>,
     /// The reader-wide average length of each field the queries a function
     /// scores read, for the norms a search that takes no scores still scores
     /// those queries with.
@@ -1292,6 +1482,20 @@ pub(crate) struct FunctionStats {
 }
 
 impl FunctionStats {
+    /// `q` (the query a source holds) as `searcher.rewrite` leaves it, if
+    /// that read the reader.
+    pub(crate) fn rewritten_query(
+        &self,
+        q: &crate::query::Clause,
+    ) -> Option<&Arc<crate::query::Clause>> {
+        self.queries.get(&std::ptr::from_ref(q).addr())
+    }
+
+    /// Takes [`rewrite_queries`]' result.
+    pub(crate) fn set_queries(&mut self, queries: HashMap<usize, Arc<crate::query::Clause>>) {
+        self.queries = queries;
+    }
+
     /// The fields the function queries' scored queries read, with their
     /// reader-wide average lengths.
     pub(crate) fn avg_lengths(&self) -> &[(String, f32)] {
@@ -1535,6 +1739,7 @@ pub(crate) fn prepare_functions(
     out.avg_lengths = reader_avg_lengths(segments, &terms)?;
     let norms = segment_norms(segments, &terms)?;
     let top = TopLevel {
+        termless: segments.iter().map(|s| s.termless).collect(),
         leaves: segments
             .iter()
             .zip(&norms)
@@ -1599,12 +1804,23 @@ fn collect_query_fields(c: &crate::query::Clause, out: &mut Vec<String>) {
     }
 }
 
-/// `source.isCacheable(ctx)` over a segment's reader (`false` without one).
+/// `source.isCacheable(ctx)` over a segment's reader (`false` without one),
+/// for a source a cache's key can name ([`Identity::outlives_source`]).
 pub(crate) fn source_cacheable(
     source: &dyn crate::values_source::DoubleValuesSource,
     reader: Option<&crate::directory_reader::SegmentReader>,
 ) -> bool {
     reader.is_some_and(|r| {
         source.is_cacheable(&crate::values_source::ValuesContext::for_reader(r), 0)
-    })
+    }) && Identity::of_values(source).outlives_source()
+}
+
+/// As [`source_cacheable`].
+pub(crate) fn longs_cacheable(
+    source: &dyn crate::values_source::LongValuesSource,
+    reader: Option<&crate::directory_reader::SegmentReader>,
+) -> bool {
+    reader.is_some_and(|r| {
+        source.is_cacheable(&crate::values_source::ValuesContext::for_reader(r), 0)
+    }) && Identity::of_longs(source).outlives_source()
 }

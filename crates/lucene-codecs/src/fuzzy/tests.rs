@@ -414,12 +414,35 @@ fn the_shared_automata_are_emptied_when_over_budget() {
     let weight = cache.map.lock().unwrap().bytes;
     assert_eq!(
         weight,
-        small.0.len() + dfa.as_ref().unwrap().dfa.heap_bytes()
+        small.0.len() + SHARED_DFA_SLOT_BYTES + dfa.as_ref().unwrap().ram_bytes()
     );
-    // A key as big as the budget cannot sit beside anything else.
-    cache.put((vec![0; SHARED_DFA_BUDGET_BYTES], 1, 0, true), None);
+    // An entry of over a quarter of the budget is not kept.
+    let huge = (vec![0; SHARED_DFA_BUDGET_BYTES], 1, 0, true);
+    cache.put(huge.clone(), None);
+    assert!(cache.get(&huge).is_none());
+    assert!(cache.get(&small).is_some());
+    // The fifth of a fifth of the budget does not fit beside the others.
+    let fifth = |i: u8| (vec![i; SHARED_DFA_BUDGET_BYTES / 5], 1, 0, true);
+    for i in 0..5 {
+        cache.put(fifth(i), None);
+    }
     assert!(cache.get(&small).is_none());
     assert_eq!(cache.map.lock().unwrap().dfas.len(), 1);
+}
+
+#[test]
+fn patterns_without_an_automaton_are_charged_what_the_map_holds_for_them() {
+    let cache = SharedDfas {
+        map: std::sync::Mutex::new(SharedDfaMap::default()),
+    };
+    for i in 0..200_000u32 {
+        cache.put((i.to_be_bytes().to_vec(), 1, 0, true), None);
+        if i % 1000 == 0 {
+            let map = cache.map.lock().unwrap();
+            let slots = map.dfas.capacity() * size_of::<(DfaKey, SharedDfa)>();
+            assert!(slots <= SHARED_DFA_BUDGET_BYTES, "{i}: {slots}");
+        }
+    }
 }
 
 #[test]
