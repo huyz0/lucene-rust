@@ -141,34 +141,65 @@ fn literal_prefix_is_a_true_prefix_of_every_term_real_lucene_accepts() {
     }
 }
 
-/// `dead_prefix_len` is what lets `FieldTerms::regexp_intersect` binary-search
-/// past a whole run of the sorted term array -- the dead-state signal
-/// `ByteRunAutomaton` gives `IntersectTermsEnum`. Getting it wrong drops
-/// matches silently, so it is checked against real Lucene's own accept set:
-/// for every term this port calls dead at length `k`, no term real Lucene
-/// accepts may start with those `k` bytes.
+fn unhex(s: &str) -> Vec<u8> {
+    let digits: Vec<u8> = s
+        .chars()
+        .filter_map(|c| c.to_digit(16).map(|d| d as u8))
+        .collect();
+    digits.chunks(2).map(|p| p[0] << 4 | p[1]).collect()
+}
+
+/// `fixtures/src/GenRandomPatterns.java`: random regular expressions and
+/// wildcards over terms of any bytes. The answer, or the message of the
+/// refusal, is Lucene's, by the automaton and by a doc-values matcher.
 #[test]
-fn a_dead_prefix_excludes_every_term_real_lucene_accepts() {
-    let terms = terms();
-    for (pattern, mask) in cases() {
-        if mask == "ERR" {
-            continue;
-        }
-        let compiled =
-            RegexpPattern::parse(&pattern).unwrap_or_else(|e| panic!("{pattern:?}: {e}"));
-        for probe in &terms {
-            let Some(k) = compiled.dead_prefix_len(probe.as_bytes()) else {
-                continue;
-            };
-            let dead = &probe.as_bytes()[..k];
-            for (term, accepted) in terms.iter().zip(mask.chars()) {
-                assert!(
-                    !(accepted == '1' && term.as_bytes().starts_with(dead)),
-                    "{pattern:?}: prefix {:?} of {probe:?} declared dead, but real Lucene \
-                     accepts {term:?}",
-                    String::from_utf8_lossy(dead)
-                );
+fn random_patterns_match_as_in_lucene() {
+    let text = std::fs::read_to_string(format!("{}random.tsv", dir()))
+        .expect("run fixtures generator first (GenRandomPatterns)");
+    let mut lines = text.lines();
+    let terms: Vec<Vec<u8>> = lines
+        .next()
+        .expect("the terms")
+        .split('\t')
+        .skip(1)
+        .map(unhex)
+        .collect();
+    let (mut patterns, mut refused) = (0, 0);
+    for line in lines {
+        let f: Vec<&str> = line.split('\t').collect();
+        let [kind, flags, fold, pattern, answer] = f[..] else {
+            panic!("{line}");
+        };
+        let source = unhex(pattern);
+        let what = format!("{kind} {flags} {fold} {}", String::from_utf8_lossy(&source));
+        patterns += 1;
+        let parsed = if kind == "W" {
+            None
+        } else {
+            match RegexpPattern::with_flags(&source, flags.parse().unwrap()) {
+                Err(e) => {
+                    refused += 1;
+                    assert_eq!(format!("E{e}"), answer, "{what}");
+                    continue;
+                }
+                Ok(p) if fold == "1" => Some(p.ascii_case_insensitive()),
+                Ok(p) => Some(p),
+            }
+        };
+        assert!(!answer.starts_with('E'), "{what}: accepted, not {answer}");
+        let wildcard = lucene_codecs::wildcard::WildcardPattern::new(&source);
+        let mut by_value = parsed.clone().map(RegexpPattern::term_matcher);
+        for (i, term) in terms.iter().enumerate() {
+            let digit = answer.as_bytes()[i / 4] as char;
+            let want = digit.to_digit(16).unwrap() >> (3 - i % 4) & 1 == 1;
+            match (&parsed, &mut by_value) {
+                (Some(p), Some(m)) => {
+                    assert_eq!(p.matches(term), want, "{what} on {term:x?}");
+                    assert_eq!(m(term).unwrap(), want, "{what} by value on {term:x?}");
+                }
+                _ => assert_eq!(wildcard.matches(term), want, "{what} on {term:x?}"),
             }
         }
     }
+    assert!(patterns >= 800 && refused > 50, "{patterns} {refused}");
 }

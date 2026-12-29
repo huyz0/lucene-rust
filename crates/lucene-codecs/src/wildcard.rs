@@ -1,35 +1,20 @@
-//! Wildcard/prefix glob matching over already-decoded term bytes — the term
-//! side of what real Lucene's `o.a.l.util.automaton` + `WildcardQuery`/
-//! `PrefixQuery`/`AutomatonQuery` machinery does when it compiles a pattern
-//! into a `CompiledAutomaton`/`ByteRunAutomaton` and drives
-//! `IntersectTermsEnum` to walk only the trie blocks that can possibly
-//! contain a match.
+//! Wildcard and prefix patterns over term bytes: the term side of
+//! `WildcardQuery` and `PrefixQuery`.
 //!
-//! ## What is here
-//!
-//! A glob-style pattern (`*` = zero-or-more code points, `?` = exactly one code
-//! point, everything else literal) plus prefix matching, tested by linear scan
-//! over [`crate::blocktree::FieldTerms`]'s sorted terms
-//! ([`crate::blocktree::FieldTerms::intersect`]). This covers `PrefixQuery`
-//! and `WildcardQuery`. A prefix pattern narrows the scan to a binary-searched
-//! range first (see [`WildcardPattern::literal_prefix`]). Regular expressions and
-//! the edit-distance automaton are in [`crate::regexp`] and [`crate::fuzzy`];
-//! the compiled-automaton intersection of the block tree is in
-//! [`crate::automaton`].
-//!
-//! `\`-escaping of literal `*`/`?` **is** supported (see
-//! [`WildcardPattern::new`]'s doc comment) — this mirrors real
-//! `WildcardQuery.toAutomaton`'s `WILDCARD_ESCAPE` handling exactly.
+//! A wildcard's automaton is `WildcardQuery.toAutomaton`'s
+//! ([`lucene_util::automaton::wildcard_automaton`]). The pattern is kept as
+//! tokens too, for what a dictionary walk asks before it runs one (a literal
+//! prefix or ending, the grams every match contains) and for matching single
+//! terms.
 
-/// One token of a compiled glob pattern.
+/// One token of a pattern.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Token {
     /// A single literal byte that must match exactly.
     Literal(u8),
-    /// `?` — exactly one arbitrary Unicode codepoint (1-4 UTF-8 bytes; see
-    /// [`WildcardPattern`]'s doc for why this isn't 1 byte).
+    /// `?`: exactly one code point.
     AnyOne,
-    /// `*` — zero or more arbitrary codepoints.
+    /// `*`: any number of code points.
     AnyMany,
 }
 
@@ -42,68 +27,44 @@ pub(crate) struct LiteralTail {
     pub earlier: Option<[u8; 2]>,
 }
 
-/// Number of UTF-8 bytes the codepoint starting at `term`'s first byte
-/// occupies, or `1` as a fallback when `term` is empty or its first byte
-/// isn't a valid UTF-8 lead byte (this port's terms have no guaranteed UTF-8
-/// validity — see [`WildcardPattern`]'s doc). Only inspects the leading
-/// byte's high bits, the same cheap technique `Character.charCount`'s
-/// surrogate-pair check mirrors for UTF-16 -- doesn't validate continuation
-/// bytes, so a truncated/invalid multi-byte sequence still advances by the
-/// lead byte's nominal width rather than falling back to 1, matching "best
-/// effort at the position claimed by the lead byte" rather than full UTF-8
-/// validation (this module already doesn't validate term bytes as UTF-8
-/// anywhere else).
-fn utf8_codepoint_len(term: &[u8]) -> usize {
-    match term.first() {
-        None => 1,
-        Some(&b) if b & 0x80 == 0x00 => 1, // 0xxxxxxx: ASCII
-        Some(&b) if b & 0xE0 == 0xC0 => 2, // 110xxxxx
-        Some(&b) if b & 0xF0 == 0xE0 => 3, // 1110xxxx
-        Some(&b) if b & 0xF8 == 0xF0 => 4, // 11110xxx
-        Some(_) => 1,                      // continuation byte or invalid lead: fall back
+/// The width in bytes a UTF-8 lead byte claims.
+fn char_width(lead: u8) -> usize {
+    match lead {
+        0x00..=0x7F => 1,
+        0x80..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        0xF0..=0xFF => 4,
     }
 }
 
-/// A compiled glob-style wildcard pattern over raw term bytes: `*` matches
-/// zero or more codepoints, `?` matches exactly one Unicode **codepoint** (1-4
-/// UTF-8 bytes), every other byte matches itself literally. `?`'s width
-/// deliberately isn't 1 byte: real Lucene's `WildcardQuery.toAutomaton`
-/// (`WildcardQuery.java`) walks the pattern with `codePointAt`/`charCount`
-/// and maps `?` to `Automata.makeAnyChar()` — one arbitrary codepoint, not
-/// one encoded byte — so a `?` next to a multi-byte character (e.g. `"a?"`
-/// against `"a€"`, `€` = 3 UTF-8 bytes) must consume the whole character to
-/// match what real Lucene returns for the equivalent `WildcardQuery`.
+/// A wildcard ([`Self::new`]) or prefix ([`Self::prefix`]) pattern over
+/// whole terms.
 ///
-/// A glob ([`Self::new`]) matches only terms that are valid UTF-8, as
-/// Lucene's `WildcardQuery` automaton is built over code points and so has no
-/// path through other bytes; a [`Self::prefix`] pattern matches any bytes
-/// after the prefix, as `PrefixQuery`'s binary automaton does.
+/// A wildcard is over code points, so it matches only terms that are UTF-8.
+/// The exception is one of `*`s alone, which Lucene answers with every term
+/// of the field, whatever its bytes. A prefix matches any bytes after it. An
+/// empty wildcard matches nothing, not even the empty term, as in Lucene.
 #[derive(Debug, Clone)]
 pub struct WildcardPattern {
     tokens: Vec<Token>,
+    /// The wildcard as written; `None` for a prefix.
+    source: Option<String>,
+    /// Whether only terms that are UTF-8 can match.
     utf8: bool,
 }
 
 impl WildcardPattern {
-    /// Compiles a glob pattern from raw bytes (e.g. `b"foo*"`, `b"a?c"`),
-    /// supporting `\` as an escape character exactly the way real Lucene's
-    /// `WildcardQuery.toAutomaton` (`WILDCARD_ESCAPE = '\\'`) does: a `\`
-    /// followed by another byte forces that following byte to be treated as
-    /// a plain literal, even if it's itself `*` or `?` (`\*` matches a
-    /// literal `*`, `\?` matches a literal `?`, `\\` matches a literal `\`).
-    /// A trailing `\` with nothing after it (no byte left to escape) falls
-    /// back to matching a literal `\` itself, mirroring
-    /// `WildcardQuery.toAutomaton`'s `case WILDCARD_ESCAPE` fallthrough to
-    /// its `default` branch when `i + length >= wildcardText.length()`.
-    /// Escaping any byte other than `*`/`?`/`\` is a harmless no-op: that
-    /// byte would already have been a plain `Literal` unescaped, same as
-    /// real Lucene (escaping a non-special codepoint just re-adds it as
-    /// `Automata.makeChar`, identical to the unescaped `default` case).
+    /// `WildcardQuery(Term)`: `*` is any run of characters, `?` any one, and
+    /// `\` takes the character after it literally (itself, at the end of the
+    /// pattern). Bytes that are not UTF-8 are read as replacement characters;
+    /// Lucene has a `String` here.
     // ARITH: `i` is a byte index into `pattern` held below `pattern.len()` by
     // the loop condition, and a slice length is at most `isize::MAX`, so
     // `i + 1` and `i += 2` cannot reach `usize::MAX`.
     #[allow(clippy::arithmetic_side_effects)]
     pub fn new(pattern: &[u8]) -> Self {
+        let source = String::from_utf8_lossy(pattern).into_owned();
+        let pattern = source.as_bytes();
         let mut tokens = Vec::with_capacity(pattern.len());
         let mut i = 0;
         while i < pattern.len() {
@@ -126,19 +87,22 @@ impl WildcardPattern {
             });
             i += 1;
         }
-        Self { tokens, utf8: true }
+        let utf8 = tokens.iter().any(|t| *t != Token::AnyMany);
+        Self {
+            tokens,
+            source: Some(source),
+            utf8,
+        }
     }
 
-    /// A pure prefix pattern (`PrefixQuery`-equivalent): every term starting
-    /// with `prefix` matches, nothing else. Expressed as a `WildcardPattern`
-    /// so it shares the same `matches`/`intersect` machinery as glob
-    /// patterns (`prefix*` would do the same thing via [`Self::new`]; this
-    /// constructor just avoids relying on the caller to append `*` itself).
+    /// `PrefixQuery(Term)`: every term starting with `prefix`, whatever the
+    /// bytes after it.
     pub fn prefix(prefix: &[u8]) -> Self {
         let mut tokens: Vec<Token> = prefix.iter().map(|&b| Token::Literal(b)).collect();
         tokens.push(Token::AnyMany);
         Self {
             tokens,
+            source: None,
             utf8: false,
         }
     }
@@ -182,25 +146,16 @@ impl WildcardPattern {
     /// must be consumed — `matches` is not a "contains" or "starts with"
     /// test unless the pattern itself ends in `*`).
     pub fn matches(&self, term: &[u8]) -> bool {
-        self.accepts_bytes(term) && matches_from(&self.tokens, term)
+        !self.tokens.is_empty() && self.accepts_bytes(term) && matches_tokens(&self.tokens, term)
     }
 
-    /// Whether `term`'s bytes can match at all: any bytes for a prefix
-    /// pattern, valid UTF-8 only for a glob (see the type's doc).
+    /// Whether `term`'s bytes can match at all (see the type's doc).
     pub fn accepts_bytes(&self, term: &[u8]) -> bool {
-        !self.utf8 || std::str::from_utf8(term).is_ok()
+        !self.utf8 || crate::automaton::is_code_points(term)
     }
 
-    /// A byte DFA accepting a **superset** of this pattern's matches, for
-    /// term-dictionary intersection (see `crate::automaton`). Literals and `*`
-    /// are exact; `?` is [`crate::automaton::Nfa::lenient_char`], exact for
-    /// ASCII and a superset around multi-byte or truncated characters. Every
-    /// term it accepts is still confirmed by [`Self::matches`].
-    /// [`Self::to_dfa`], compiled once per pattern for the process: a prefix
-    /// or wildcard query is expanded in every segment of every search, and the
-    /// subset construction behind the automaton was half of a keyword prefix
-    /// query's time. Lucene compiles its automaton once per query; this keeps
-    /// the last few hundred patterns. Bounded: cleared when full.
+    /// [`Self::to_dfa`], compiled once per pattern for the process: a query is
+    /// expanded in every segment of every search. Bounded: cleared when full.
     pub(crate) fn to_dfa_cached(&self) -> Option<std::sync::Arc<crate::automaton::CompiledDfa>> {
         if let Some(hit) = DFA_CACHE
             .lock()
@@ -249,40 +204,19 @@ impl WildcardPattern {
         })
     }
 
-    /// A bounded wildcard has no loop and can prune whole term blocks.
-    pub(crate) fn bounded_wildcard(&self) -> bool {
-        self.tokens.contains(&Token::AnyOne) && !self.tokens.contains(&Token::AnyMany)
-    }
-
+    /// The wildcard's byte DFA, exactly its language; `None` when it is too
+    /// large to determinize, and for a [`Self::prefix`], which needs none.
     pub(crate) fn to_dfa(&self) -> Option<crate::automaton::ByteDfa> {
-        let mut nfa = crate::automaton::Nfa::new();
-        let start = nfa.state()?;
-        let mut s = start;
-        for token in &self.tokens {
-            s = match *token {
-                Token::Literal(b) => {
-                    let t = nfa.state()?;
-                    nfa.range(s, b, b, t);
-                    t
-                }
-                Token::AnyMany => {
-                    let hub = nfa.state()?;
-                    nfa.epsilon(s, hub);
-                    nfa.range(hub, 0x00, 0xFF, hub);
-                    hub
-                }
-                Token::AnyOne => {
-                    let t = nfa.state()?;
-                    nfa.lenient_char(s, t)?;
-                    t
-                }
-            };
+        use lucene_util::automaton::{wildcard_automaton, Utf32ToUtf8};
+        let source = self.source.as_deref()?;
+        if source.len() > crate::automaton::MAX_NFA_STATES {
+            return None;
         }
-        nfa.determinize(start, s)
+        let bytes = Utf32ToUtf8::new().convert(&wildcard_automaton(source));
+        crate::automaton::from_byte_automaton(&bytes)
     }
 
-    /// Whether the pattern is a literal run then only `*`s (`foo*`): every
-    /// term starting with [`Self::literal_prefix`] matches.
+    /// Whether the pattern is a literal run then only `*`s (`foo*`).
     pub fn is_bare_prefix(&self) -> bool {
         let lit = self
             .tokens
@@ -295,14 +229,8 @@ impl WildcardPattern {
                 .all(|t| matches!(t, Token::AnyMany))
     }
 
-    /// The pattern's longest literal leading byte run, e.g. `b"foo*ba?"` ->
-    /// `b"foo"`, `b"*abc"` -> `b""`, `b"abc"` -> `b"abc"`. Every term this
-    /// pattern can match must start with this run, since a `Literal` token
-    /// can never match a different byte and `AnyOne`/`AnyMany` only appear
-    /// after it — used by [`crate::blocktree::FieldTerms::intersect`] to
-    /// narrow its scan to a contiguous sorted range via binary search before
-    /// falling back to a per-candidate [`Self::matches`] test, rather than
-    /// scanning the field's entire term `Vec` unconditionally.
+    /// The bytes every match starts with: the literals before the first
+    /// wildcard.
     pub fn literal_prefix(&self) -> Vec<u8> {
         self.tokens
             .iter()
@@ -315,70 +243,48 @@ impl WildcardPattern {
     }
 }
 
-/// Recursive backtracking glob matcher (`tokens` against `term`). `*` is the
-/// only token that can match a variable number of bytes, so the recursion
-/// only branches there (try consuming 0, 1, 2, ... bytes of `term` for the
-/// `*`, short-circuiting as soon as one branch matches) — every other token
-/// advances both `tokens` and `term` by exactly one step (`?` by one
-/// codepoint's worth of bytes, everything else by exactly one byte). Worst
-/// case this is **multiplicative**, not additive, in the number of `*`
-/// tokens: each `*` tries up to `term.len()+1` splits and recurses into the
-/// rest of the pattern, which can itself branch at a later `*` -- `O(term.
-/// len()^k)` for `k` non-adjacent stars, not `O(k * term.len())`. Real
-/// wildcard queries are short and rarely have more than one or two `*`s, so
-/// this is not worth replacing with a DP/NFA table here (a real automaton
-/// is in [`crate::automaton`]), but a
-/// pattern with several `*`s against a long term is a genuine, unguarded
-/// pathological case, not just a theoretical one.
-fn matches_from(tokens: &[Token], term: &[u8]) -> bool {
-    match tokens.first() {
-        None => term.is_empty(),
-        Some(Token::Literal(b)) => match term.first() {
-            Some(t) if t == b => matches_from(&tokens[1..], &term[1..]),
-            _ => false,
-        },
-        Some(Token::AnyOne) => {
-            if term.is_empty() {
-                false
-            } else {
-                let n = utf8_codepoint_len(term).min(term.len());
-                matches_from(&tokens[1..], &term[n..])
-            }
-        }
-        Some(Token::AnyMany) => {
-            // Consume the run of consecutive `*`s at once (collapses
-            // `**`/`***` to the same behavior as a single `*`, avoiding
-            // exponential blowup on adjacent stars) then try every possible
-            // split of `term` between "consumed by this `*`" and "left for
-            // the rest of the pattern."
-            let mut rest_tokens = tokens;
-            while matches!(rest_tokens.first(), Some(Token::AnyMany)) {
-                rest_tokens = &rest_tokens[1..];
-            }
-            // Lucene's star is a loop over code points, so it never ends inside
-            // one: `*??` does not match the lone character `€`. A literal that
-            // follows starts a character, and so only matches at one's start.
-            let splits = 0..=term.len();
-            match rest_tokens.first() {
-                None => return true,
-                Some(Token::Literal(b)) => {
-                    for split in splits {
-                        if term.get(split) == Some(b) && matches_from(rest_tokens, &term[split..]) {
-                            return true;
-                        }
-                    }
+/// Matches the whole of `term`, which must be UTF-8 if a `?` or a further
+/// token follows a `*`. A mismatch lets the last `*` take one more character:
+/// where an earlier `*` ends never matters once a later one is reached.
+// ARITH: `at < term.len()` where a character is stepped over, and a width is
+// at most 4; `t` stays at most `tokens.len()`.
+#[allow(clippy::arithmetic_side_effects)]
+fn matches_tokens(tokens: &[Token], term: &[u8]) -> bool {
+    let (mut t, mut at) = (0usize, 0usize);
+    // After the last `*`: the token that follows it and where it was tried.
+    let mut retry: Option<(usize, usize)> = None;
+    loop {
+        match tokens.get(t) {
+            Some(Token::AnyMany) => {
+                t += 1;
+                if t == tokens.len() {
+                    return true;
                 }
-                Some(_) => {
-                    for split in splits {
-                        let inside = term.get(split).is_some_and(|b| b & 0xC0 == 0x80);
-                        if !inside && matches_from(rest_tokens, &term[split..]) {
-                            return true;
-                        }
-                    }
-                }
+                retry = Some((t, at));
+                continue;
             }
-            false
+            Some(Token::Literal(b)) if term.get(at) == Some(b) => {
+                t += 1;
+                at += 1;
+                continue;
+            }
+            Some(Token::AnyOne) if at < term.len() => {
+                t += 1;
+                at += char_width(term[at]);
+                continue;
+            }
+            None if at == term.len() => return true,
+            _ => {}
         }
+        let Some((after, from)) = retry else {
+            return false;
+        };
+        if from >= term.len() {
+            return false;
+        }
+        let from = from + char_width(term[from]);
+        retry = Some((after, from));
+        (t, at) = (after, from);
     }
 }
 

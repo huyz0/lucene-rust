@@ -254,12 +254,23 @@ pub fn minus(
 
 /// `intersection(a1, a2)`: the product automaton.
 pub fn intersection(a1: &Automaton, a2: &Automaton) -> Automaton {
+    intersection_within(a1, a2, usize::MAX).expect("no limit to exceed")
+}
+
+/// [`intersection`], or `None` once the product has more than `max_size`
+/// states and transitions together.
+pub(crate) fn intersection_within(
+    a1: &Automaton,
+    a2: &Automaton,
+    max_size: usize,
+) -> Option<Automaton> {
     if std::ptr::eq(a1, a2) || a1.get_num_states() == 0 {
-        return a1.clone();
+        return Some(a1.clone());
     }
     if a2.get_num_states() == 0 {
-        return a2.clone();
+        return Some(a2.clone());
     }
+    let mut size = 0usize;
     let t1s = a1.get_sorted_transitions();
     let t2s = a2.get_sorted_transitions();
     let mut c = Automaton::new();
@@ -298,13 +309,18 @@ pub fn intersection(a1: &Automaton, a2: &Automaton) -> Automaton {
                     let min = tr1.min.max(tr2.min);
                     let max = tr1.max.min(tr2.max);
                     c.add_transition(p.s, r, min, max);
+                    size += 1;
                 }
                 n2 += 1;
             }
         }
+        size += 1;
+        if size > max_size {
+            return None;
+        }
     }
     c.finish_state();
-    remove_dead_states(&c)
+    Some(remove_dead_states(&c))
 }
 
 /// `hasDeadStates(a)`: some state is unreachable or cannot reach an accept

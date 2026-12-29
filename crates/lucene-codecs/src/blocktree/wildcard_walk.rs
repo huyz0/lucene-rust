@@ -1,6 +1,6 @@
-//! The term walk behind a wildcard pattern: the prefix scan, the lockstep
-//! automaton walk for bounded wildcards or patterns with no prefix, or the term n-gram
-//! index when the pattern forces literal text.
+//! The term walk behind a wildcard pattern: a scan of the prefix range for
+//! `foo*`, the term n-gram index when the pattern has no literal start but
+//! forces some text, and the lockstep automaton walk otherwise.
 
 use super::*;
 
@@ -10,6 +10,10 @@ pub(super) fn open<'a>(
     pattern: &'a WildcardPattern,
 ) -> WildcardIntersect<'a> {
     let prefix = pattern.literal_prefix();
+    // Every term of the range matches: no automaton needed.
+    if pattern.is_bare_prefix() {
+        return WildcardIntersect::Prefix(Intersect::new(field, PrefixMatcher(pattern), prefix));
+    }
     if prefix.is_empty() {
         // Text every match must contain: the term n-gram index (built once
         // the field keeps being asked such queries) names the few terms
@@ -29,41 +33,24 @@ pub(super) fn open<'a>(
             }
         }
     }
-    // A bare prefix needs just the scan bound. Otherwise follow
-    // IntersectTermsEnum through shared prefixes when a scan would
-    // visit the whole field or repeatedly seek past rejected suffixes.
-    if !prefix.is_empty() && pattern.is_bare_prefix() {
-        return WildcardIntersect::Prefix(Intersect::new(field, PrefixMatcher(pattern), prefix));
-    }
-    let dfa = pattern.to_dfa_cached();
-    // A longer literal prefix usually narrows the scan to a few
-    // entries. Avoid descending from the root for those short scans.
-    if prefix.is_empty() || (prefix.len() <= 3 && pattern.bounded_wildcard()) {
-        if let Some(compiled) = dfa {
+    match pattern.to_dfa_cached() {
+        Some(compiled) => {
             let mut walk = DfaIntersect::new(field, compiled);
-            // Every accepted term shares these bytes. Before the first
-            // next(), the term buffer holds the mandatory prefix.
             walk.literal_tail = pattern.literal_tail();
+            // The walk starts below the block all matches share.
             walk.terms.st.term.copy_from(&prefix);
-            return WildcardIntersect::Walk(walk, pattern);
+            WildcardIntersect::Walk(walk)
         }
+        None => WildcardIntersect::Scan(Intersect::new(field, pattern, prefix)),
     }
-
-    WildcardIntersect::Scan(Intersect::new(
-        field,
-        DfaFiltered::new(pattern, dfa),
-        prefix,
-    ))
 }
 
-/// [`FieldTerms::intersect_states`]'s walk: the lockstep automaton walk for a
-/// bounded wildcard or a pattern without a literal prefix, the scan otherwise. The
-/// walk's automaton may accept a superset (`?` next to multi-byte characters),
-/// so each term is confirmed by the exact pattern.
+/// [`FieldTerms::intersect_states`]'s walk. `Scan` tests every term of the
+/// prefix range, for a pattern too large to determinize.
 pub(super) enum WildcardIntersect<'a> {
-    Walk(DfaIntersect<'a, Arc<CompiledDfa>>, &'a WildcardPattern),
+    Walk(DfaIntersect<'a, Arc<CompiledDfa>>),
     Prefix(Intersect<'a, PrefixMatcher<'a>>),
-    Scan(Intersect<'a, DfaFiltered<&'a WildcardPattern>>),
+    Scan(Intersect<'a, &'a WildcardPattern>),
     Ngram {
         field: &'a FieldTerms,
         index: Arc<crate::term_ngram::TermNgramIndex>,
@@ -77,16 +64,7 @@ impl Iterator for WildcardIntersect<'_> {
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            WildcardIntersect::Walk(w, pattern) => loop {
-                match w.next()? {
-                    Ok((term, state)) => {
-                        if pattern.matches(&term) {
-                            return Some(Ok((term, state)));
-                        }
-                    }
-                    Err(e) => return Some(Err(e)),
-                }
-            },
+            WildcardIntersect::Walk(w) => w.next(),
             WildcardIntersect::Prefix(w) => w.next(),
             WildcardIntersect::Scan(w) => w.next(),
             WildcardIntersect::Ngram {

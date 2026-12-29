@@ -5,16 +5,27 @@
 
 use super::*;
 
-fn dfa_of(build: impl FnOnce(&mut Nfa, u32, u32)) -> ByteDfa {
-    let mut nfa = Nfa::new();
-    let s = nfa.state().unwrap();
-    let a = nfa.state().unwrap();
-    build(&mut nfa, s, a);
-    nfa.determinize(s, a).expect("determinize")
+/// The byte DFA of a code-point automaton.
+fn dfa_of(a: &lucene_util::automaton::Automaton) -> ByteDfa {
+    from_byte_automaton(&lucene_util::automaton::Utf32ToUtf8::new().convert(a)).expect("dfa")
+}
+
+const MAX_CODE_POINT: u32 = 0x10_FFFF;
+
+/// A code point's three-byte form when it is a surrogate, else its UTF-8.
+fn encode(cp: u32) -> Vec<u8> {
+    match char::from_u32(cp) {
+        Some(c) => c.to_string().into_bytes(),
+        None => vec![
+            0xE0 | (cp >> 12) as u8,
+            0x80 | (cp >> 6 & 0x3F) as u8,
+            0x80 | (cp & 0x3F) as u8,
+        ],
+    }
 }
 
 #[test]
-fn utf8_sequences_cover_exactly_the_code_point_range() {
+fn a_code_point_range_accepts_exactly_its_encodings() {
     for (lo, hi) in [
         (0u32, 0x7F),
         (0x41, 0x5A),
@@ -26,22 +37,17 @@ fn utf8_sequences_cover_exactly_the_code_point_range() {
         (0, MAX_CODE_POINT),
         (0x10FFFE, MAX_CODE_POINT),
     ] {
-        let dfa = dfa_of(|nfa, s, a| {
-            nfa.code_points(s, lo, hi, a).unwrap();
-        });
+        let dfa = dfa_of(&lucene_util::automaton::automata::make_char_range(
+            lo as i32, hi as i32,
+        ));
         // Sample the whole space densely at the edges and sparsely inside.
         let probes = (0..0x900u32)
             .chain((0xD700..0xE100).step_by(7))
             .chain((0xF000..0x10100).step_by(13))
             .chain((0x10F000..=MAX_CODE_POINT).step_by(3));
         for cp in probes {
-            let Some(c) = char::from_u32(cp) else {
-                continue;
-            };
-            let mut buf = [0u8; 4];
-            let bytes = c.encode_utf8(&mut buf).as_bytes();
             assert_eq!(
-                dfa.run(bytes),
+                dfa.run(&encode(cp)),
                 (lo..=hi).contains(&cp),
                 "range {lo:#x}..={hi:#x}, code point {cp:#x}"
             );
@@ -50,12 +56,44 @@ fn utf8_sequences_cover_exactly_the_code_point_range() {
 }
 
 #[test]
+fn surrogates_are_code_points_and_other_ill_formed_bytes_are_not() {
+    for yes in [
+        &b""[..],
+        b"abc",
+        "é€𝄞".as_bytes(),
+        b"a\xED\xA0\x80b",
+        b"\xED\xBF\xBF",
+    ] {
+        assert!(is_code_points(yes), "{yes:?}");
+    }
+    for no in [
+        &b"\xFF"[..],
+        b"\xED",
+        b"\xED\xA0",
+        b"\xED\xA0\x80\xC3",
+        b"\x80\xED\xA0\x80",
+    ] {
+        assert!(!is_code_points(no), "{no:?}");
+    }
+}
+
+#[test]
+fn an_empty_language_starts_dead() {
+    let dfa = dfa_of(&lucene_util::automaton::automata::make_empty_string());
+    assert!(dfa.run(b"") && !dfa.run(b"x"));
+    let mut nfa = Nfa::new();
+    let (start, accept) = (nfa.state().unwrap(), nfa.state().unwrap());
+    let empty = lucene_util::automaton::automata::make_empty();
+    nfa.add_byte_automaton(&empty, start, accept).unwrap();
+    let dfa = nfa.determinize(start, accept).unwrap();
+    assert_eq!(dfa.start(), DEAD);
+    assert!(!dfa.run(b""));
+}
+
+#[test]
 fn a_dead_state_is_reported_at_the_first_dead_byte() {
-    // "ab" then any byte, anything after that dead.
-    let dfa = dfa_of(|nfa, s, a| {
-        let t = nfa.bytes(s, b"ab").unwrap();
-        nfa.range(t, 0, 255, a);
-    });
+    // "ab" then any one byte, anything after that dead.
+    let dfa = dfa_of(&lucene_util::automaton::wildcard_automaton("ab?"));
     let mut w = DfaWalker::new(&dfa);
     assert_eq!(w.feed(&dfa, b"ab"), Verdict::Reject);
     assert_eq!(w.feed(&dfa, b"abc"), Verdict::Accept);
@@ -68,26 +106,39 @@ fn a_dead_state_is_reported_at_the_first_dead_byte() {
 }
 
 #[test]
-fn an_empty_language_starts_dead() {
-    let dfa = dfa_of(|_, _, _| {});
-    assert_eq!(dfa.start(), DEAD);
-    assert!(!dfa.run(b""));
-    let mut w = DfaWalker::new(&dfa);
-    assert_eq!(w.feed(&dfa, b"x"), Verdict::DeadAt(0));
+fn an_automaton_that_does_not_fit_leaves_the_nfa_as_it_was() {
+    use lucene_util::automaton::automata::{make_binary, make_char};
+    let mut nfa = Nfa::new();
+    let (start, accept) = (nfa.state().unwrap(), nfa.state().unwrap());
+    let long = make_binary(&vec![b'x'; MAX_NFA_STATES]);
+    assert!(nfa.add_byte_automaton(&long, start, accept).is_none());
+    // A label above a byte is refused half way.
+    let wide = lucene_util::automaton::operations::concatenate(&[&make_char(97), &make_char(300)]);
+    assert!(nfa.add_byte_automaton(&wide, start, accept).is_none());
+    assert_eq!(nfa.remaining_states(), MAX_NFA_STATES - 2);
+    nfa.add_byte_automaton(&make_binary(b"ab"), start, accept)
+        .unwrap();
+    let dfa = nfa.determinize(start, accept).unwrap();
+    assert!(dfa.run(b"ab") && !dfa.run(b"a") && !dfa.run(b"xx"));
 }
 
+/// Every accepted term ends in a byte the compiled automaton allows, and a
+/// byte it rules out ends none.
 #[test]
-fn complement_ranges_is_the_exact_complement() {
-    assert_eq!(complement_ranges(&[]), vec![(0, MAX_CODE_POINT)]);
-    assert_eq!(
-        complement_ranges(&[(0x61, 0x7A), (0x30, 0x39)]),
-        vec![(0, 0x2F), (0x3A, 0x60), (0x7B, MAX_CODE_POINT)]
-    );
-    assert_eq!(complement_ranges(&[(0, MAX_CODE_POINT)]), vec![]);
-    assert_eq!(
-        complement_ranges(&[(0, 5), (3, 9)]),
-        vec![(10, MAX_CODE_POINT)]
-    );
+fn last_bytes_are_those_accepted_terms_end_in() {
+    let ends = |pattern: &str| {
+        let p = crate::regexp::RegexpPattern::parse(pattern).unwrap();
+        let c = p.compiled().unwrap();
+        (0..=255u8)
+            .filter(|&b| c.can_end_with(b))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ends("a.*(b|cd)"), b"bd");
+    assert_eq!(ends("x[0-3]?"), b"0123x");
+    assert_eq!(ends("#"), b"");
+    assert_eq!(ends("()"), b"");
+    assert_eq!(ends("a*\u{e9}"), [0xA9]);
+    assert_eq!(ends(".*").len(), 256);
 }
 
 /// Random terms over an alphabet that exercises ASCII, multi-byte UTF-8
@@ -131,10 +182,9 @@ fn random_terms(seed: u64, n: usize) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The contract every caller relies on: whatever the exact matcher
-/// accepts, the DFA accepts -- and a prefix the DFA calls dead has no
-/// accepted extension among the sample.
-fn assert_superset(dfa: &ByteDfa, terms: &[Vec<u8>], exact: impl Fn(&[u8]) -> bool, what: &str) {
+/// `dfa` accepts exactly what `exact` does, and a prefix that leads to its
+/// dead state has no accepted extension among the sample.
+fn assert_exact(dfa: &ByteDfa, terms: &[Vec<u8>], exact: impl Fn(&[u8]) -> bool, what: &str) {
     // The precomputed live runs (`prune` builds them from the range
     // transitions) against a scan of the table itself, for every state and
     // byte: the next live byte, and runs that are maximal and ordered.
@@ -162,53 +212,46 @@ fn assert_superset(dfa: &ByteDfa, terms: &[Vec<u8>], exact: impl Fn(&[u8]) -> bo
     }
     assert_eq!(dfa.live_offsets.len(), dfa.num_states() + 1, "{what}");
 
-    let mut sorted = terms.to_vec();
-    sorted.sort();
-    sorted.dedup();
-    let mut w = DfaWalker::new(dfa);
-    for t in &sorted {
-        let verdict = w.feed(dfa, t);
-        if exact(t) {
-            assert_eq!(verdict, Verdict::Accept, "{what}: exact accepts {t:?}");
-        }
-        if let Verdict::DeadAt(k) = verdict {
-            for u in sorted.iter().filter(|u| u.starts_with(&t[..k])) {
-                assert!(
-                    !exact(u),
-                    "{what}: prefix {:?} dead but {u:?} matches",
-                    &t[..k]
-                );
+    let mut dead = std::collections::BTreeSet::new();
+    for t in terms {
+        assert_eq!(dfa.run(t), exact(t), "{what} on {t:?}");
+        let mut s = dfa.start();
+        for i in 0..=t.len() {
+            if s == DEAD {
+                dead.insert(&t[..i]);
+                break;
             }
+            if let Some(&b) = t.get(i) {
+                s = dfa.step(s, b);
+            }
+        }
+    }
+    for t in terms.iter().filter(|t| exact(t)) {
+        for k in 0..=t.len() {
+            assert!(!dead.contains(&t[..k]), "{what}: {t:?} dead at {k}");
         }
     }
 }
 
 #[test]
-fn regexp_automata_accept_a_superset_and_are_exact_for_plain_patterns() {
+fn regexp_automata_are_exact() {
     let terms = random_terms(0xABCDEF, 4000);
-    for (pattern, exact_expected) in [
-        ("t1[0-9]", true),
-        ("t.9", true),
-        ("[a-c]+", true),
-        ("(ab|t)*1", true),
-        ("[^a]x?", true),
-        ("a{2,3}b", true),
-        ("é.", true),
-        ("#", true),
-        ("@", true),
-        ("\"ab\"c", true),
-        ("[a-c]+&.*b.*", true),
-        ("t<1-99>", true),
-        ("..€", true),
+    for pattern in [
+        "t1[0-9]",
+        "t.9",
+        "[a-c]+",
+        "(ab|t)*1",
+        "[^a]x?",
+        "a{2,3}b",
+        "é.",
+        "\"ab\"c",
+        "[a-c]+&.*b.*",
+        "t<1-99>",
+        "..€",
+        "@",
     ] {
         let p = crate::regexp::RegexpPattern::parse(pattern).expect("parse");
-        let dfa = p.to_dfa().expect("dfa");
-        assert_superset(&dfa, &terms, |t| p.matches(t), pattern);
-        if exact_expected {
-            for t in &terms {
-                assert_eq!(dfa.run(t), p.matches(t), "{pattern} exact on {t:?}");
-            }
-        }
+        assert_exact(&p.to_dfa().unwrap(), &terms, |t| p.tree_matches(t), pattern);
     }
 }
 
@@ -257,7 +300,7 @@ fn regexp_dfas_are_exact_for_intersection_and_intervals() {
         for t in &terms {
             assert_eq!(
                 dfa.run(t),
-                p.matches(t),
+                p.tree_matches(t),
                 "{pattern} on {:?}",
                 String::from_utf8_lossy(t)
             );
@@ -266,34 +309,19 @@ fn regexp_dfas_are_exact_for_intersection_and_intervals() {
 }
 
 #[test]
-fn wildcard_automata_accept_a_superset_and_are_exact_on_ascii() {
-    let terms = random_terms(0x1234, 4000);
+fn wildcard_automata_are_exact() {
+    let mut terms = random_terms(0x1234, 4000);
+    terms.push(b"t\xED\xA0\x809".to_vec());
     for pattern in [
-        &b"t?9"[..],
-        b"t*",
-        b"*1",
-        b"a?c*",
-        b"?",
-        b"\\*x",
-        b"*",
-        b"t??",
+        "t?9", "t*", "*1", "a?c*", "?", "\\*x", "t??", "*a*é*", "*??", "", "\\",
     ] {
-        let p = crate::wildcard::WildcardPattern::new(pattern);
-        let dfa = p.to_dfa().expect("dfa");
-        assert_superset(
-            &dfa,
-            &terms,
-            |t| p.matches(t),
-            &String::from_utf8_lossy(pattern),
-        );
-        for t in terms.iter().filter(|t| t.is_ascii()) {
-            assert_eq!(dfa.run(t), p.matches(t), "{pattern:?} exact on ascii {t:?}");
-        }
+        let p = crate::wildcard::WildcardPattern::new(pattern.as_bytes());
+        assert_exact(&p.to_dfa().unwrap(), &terms, |t| p.matches(t), pattern);
     }
 }
 
 #[test]
-fn levenshtein_automata_accept_every_term_within_the_budget() {
+fn levenshtein_automata_are_exact() {
     let terms = random_terms(0x77, 6000);
     for (target, edits, prefix, transpositions) in [
         (&b"t123"[..], 2u8, 0usize, true),
@@ -314,8 +342,8 @@ fn levenshtein_automata_accept_every_term_within_the_budget() {
         let m = crate::fuzzy::FuzzyMatch::new(target, edits, prefix, transpositions);
         let dfa = m.to_dfa(edits).expect("dfa");
         // Lucene's automaton reads UTF-8: a term that is not valid UTF-8
-        // never matches, whatever its lossy decoding is within reach of
-        assert_superset(
+        // never matches, whatever its lossy decoding is within reach of.
+        assert_exact(
             &dfa,
             &terms,
             |t| m.edits_within(t, edits).is_some(),
@@ -323,15 +351,6 @@ fn levenshtein_automata_accept_every_term_within_the_budget() {
         );
         for t in terms.iter().filter(|t| std::str::from_utf8(t).is_err()) {
             assert!(!dfa.run(t), "{target:?}~{edits} accepts ill-formed {t:?}");
-        }
-        // Lucene's parametric automaton is exact, not just a superset:
-        // it accepts what the banded distance accepts, and nothing else
-        for t in &terms {
-            assert_eq!(
-                dfa.run(t),
-                m.edits_within(t, edits).is_some(),
-                "{target:?}~{edits} prefix {prefix} on {t:?}"
-            );
         }
     }
 }
@@ -346,47 +365,17 @@ fn construction_limits_refuse_rather_than_blow_up() {
     assert!(last.is_none());
 }
 
+/// `a*a{n}` keeps one more length alive per character, so its subsets hold
+/// about n^2 / 2 states in all.
 #[test]
-fn shared_character_continuations_accept_only_the_lead_bytes_nominal_width() {
-    let dfa = dfa_of(|nfa, start, accept| {
-        let mut shared = std::collections::HashMap::new();
-        for prefix in [b"a", b"b"] {
-            let from = nfa.bytes(start, prefix).unwrap();
-            nfa.lenient_char_shared(from, accept, &mut shared).unwrap();
-        }
-        assert_eq!(shared.len(), 1);
-    });
-    for lead in 0u8..=255 {
-        let width = match lead {
-            0xc0..=0xdf => 2,
-            0xe0..=0xef => 3,
-            0xf0..=0xf7 => 4,
-            _ => 1,
-        };
-        for prefix in *b"ab" {
-            let term = [prefix, lead, 0, 0xff, b'a', 0x80];
-            for len in 0..=5 {
-                assert_eq!(
-                    dfa.run(&term[..1 + len]),
-                    (1..=width).contains(&len),
-                    "{term:?} {len}"
-                );
-            }
-        }
+fn an_eager_automaton_is_bounded_by_what_its_subsets_hold() {
+    let big = crate::regexp::RegexpPattern::parse("a*a{4000}").unwrap();
+    assert!(big.to_dfa().is_none());
+    let (nfa, start, accept) = big.to_nfa().unwrap();
+    let mut lazy = LazyDfa::new(nfa, start, accept);
+    let mut s = lazy.start();
+    for _ in 0..100 {
+        s = lazy.step(s, b'a').unwrap();
     }
-}
-
-#[test]
-fn byte_paths_can_join_the_same_accept_state_including_the_empty_string() {
-    let dfa = dfa_of(|nfa, start, accept| {
-        for word in [b"".as_slice(), b"a", b"apple"] {
-            nfa.bytes_to(start, word, accept).unwrap();
-        }
-    });
-    for word in [b"".as_slice(), b"a", b"apple"] {
-        assert!(dfa.run(word));
-    }
-    for word in [b"ap".as_slice(), b"apples", b"b"] {
-        assert!(!dfa.run(word));
-    }
+    assert!(s != DEAD && !lazy.is_accept(s));
 }

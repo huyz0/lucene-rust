@@ -49,8 +49,8 @@ fn m(pattern: &str, term: &str) -> bool {
         .matches(term.as_bytes())
 }
 
-fn err(pattern: &str) -> RegexpError {
-    RegexpPattern::parse(pattern).unwrap_err()
+fn err(pattern: &str) -> String {
+    RegexpPattern::parse(pattern).unwrap_err().to_string()
 }
 
 #[test]
@@ -82,20 +82,22 @@ fn dot_matches_any_single_codepoint() {
 }
 
 #[test]
-fn ill_formed_utf8_matches_nothing() {
-    // `UTF32ToUTF8` only ever emits well-formed UTF-8, so no compiled
-    // `RegExp` automaton accepts an ill-formed term.
-    let p = RegexpPattern::parse(".*").unwrap();
-    assert!(p.matches(b"ok"));
-    assert!(!p.matches(&[0xFF]));
-    assert!(!p.matches(&[0x80]));
-    // Truncated 3-byte sequence.
-    assert!(!p.matches(&[0xE2, 0x82]));
-    // Overlong encoding of '/'.
-    assert!(!p.matches(&[0xC0, 0xAF]));
-    // Surrogate half.
-    assert!(!p.matches(&[0xED, 0xA0, 0x80]));
-    assert!(!RegexpPattern::parse("[^a]").unwrap().matches(&[0xFF]));
+fn ill_formed_utf8_matches_only_a_pattern_for_every_string() {
+    // Not UTF-8, truncated, overlong.
+    for bad in [&[0xFF][..], &[0x80], &[0xE2, 0x82], &[0xC0, 0xAF]] {
+        for pattern in ["[^a]", ".", ".+", ".?.?"] {
+            let p = RegexpPattern::parse(pattern).unwrap();
+            assert!(!p.matches(bad), "{pattern} {bad:?}");
+        }
+        // Lucene enumerates every term for these (`AUTOMATON_TYPE.ALL`).
+        for pattern in [".*", "@", "(.*)*", "a|@", "@&.*"] {
+            let p = RegexpPattern::parse(pattern).unwrap();
+            assert!(p.matches(bad), "{pattern} {bad:?}");
+        }
+    }
+    // A surrogate is a code point.
+    let p = RegexpPattern::parse("a.").unwrap();
+    assert!(p.matches(&[b'a', 0xED, 0xA0, 0x80]));
 }
 
 #[test]
@@ -173,15 +175,9 @@ fn dash_before_the_closing_bracket_is_a_range_end_in_lucene() {
     // `[a-]` is *not* "a literal trailing dash": `parseCharExp` consumes
     // the `]` as the range's upper bound, and `makeCharRange('a', ']')`
     // throws before the unclosed class is noticed.
-    assert_eq!(err("[a-]"), RegexpError::InvalidRange { from: 97, to: 93 });
+    assert_eq!(err("[a-]"), "invalid range: from (97) cannot be > to (93)");
     // With an upper bound above `a`, the unclosed class is the error.
-    assert_eq!(
-        err("[a-~"),
-        RegexpError::ExpectedChar {
-            expected: ']',
-            pos: 4
-        }
-    );
+    assert_eq!(err("[a-~"), "expected ']' at position 4");
 }
 
 #[test]
@@ -192,7 +188,7 @@ fn escaped_bracket_inside_class_is_a_literal_class_member() {
 
 #[test]
 fn trailing_backslash_inside_class_is_an_end_of_string_error() {
-    assert_eq!(err(r"[a\"), RegexpError::UnexpectedEndOfString);
+    assert_eq!(err(r"[a\"), "unexpected end-of-string");
 }
 
 #[test]
@@ -223,9 +219,9 @@ fn predefined_classes_expand_like_javas() {
 
 #[test]
 fn an_alphabetic_escape_that_is_not_a_predefined_class_is_an_error() {
-    assert_eq!(err(r"\A"), RegexpError::InvalidCharacterClass('A'));
-    assert_eq!(err(r"\q"), RegexpError::InvalidCharacterClass('q'));
-    assert_eq!(err(r"[\A]"), RegexpError::InvalidCharacterClass('A'));
+    assert_eq!(err(r"\A"), "invalid character class \\65");
+    assert_eq!(err(r"\q"), "invalid character class \\113");
+    assert_eq!(err(r"[\A]"), "invalid character class \\65");
 }
 
 #[test]
@@ -274,13 +270,7 @@ fn quoted_string_is_a_literal_with_no_escapes_inside() {
     assert!(!m(r#""a*b""#, "aab"));
     assert!(m(r#""""#, ""));
     assert!(m(r#"x"[](){}"y"#, "x[](){}y"));
-    assert_eq!(
-        err(r#""abc"#),
-        RegexpError::ExpectedChar {
-            expected: '"',
-            pos: 4
-        }
-    );
+    assert_eq!(err(r#""abc"#), "expected '\"' at position 4");
 }
 
 #[test]
@@ -350,27 +340,18 @@ fn numeric_interval_swaps_out_of_order_bounds_and_composes() {
 
 #[test]
 fn malformed_interval_is_a_parse_error() {
-    assert_eq!(err("<-3>"), RegexpError::IntervalSyntax { pos: 3 });
-    assert_eq!(err("<1->"), RegexpError::IntervalSyntax { pos: 3 });
-    assert_eq!(err("<1-2-3>"), RegexpError::IntervalSyntax { pos: 6 });
-    assert_eq!(err("<a-b>"), RegexpError::IntervalSyntax { pos: 4 });
-    assert_eq!(
-        err("<1-2"),
-        RegexpError::ExpectedChar {
-            expected: '>',
-            pos: 4
-        }
-    );
+    assert_eq!(err("<-3>"), "interval syntax error at position 3");
+    assert_eq!(err("<1->"), "interval syntax error at position 3");
+    assert_eq!(err("<1-2-3>"), "interval syntax error at position 6");
+    assert_eq!(err("<a-b>"), "interval syntax error at position 4");
+    assert_eq!(err("<1-2"), "expected '>' at position 4");
 }
 
 #[test]
 fn named_automaton_is_not_found_because_there_is_no_provider() {
     // `RegexpQuery.DEFAULT_PROVIDER` returns null for every name, so
     // `RegExp.toAutomaton` throws `"'name' not found"`.
-    assert_eq!(
-        err("<name>"),
-        RegexpError::NamedAutomatonNotFound("name".to_string())
-    );
+    assert_eq!(err("<name>"), "'name' not found");
 }
 
 #[test]
@@ -394,7 +375,7 @@ fn escaped_metacharacter_is_a_literal() {
 #[test]
 fn trailing_unescaped_backslash_is_an_end_of_string_error() {
     // Lucene's `parseCharExp` calls `next()` past the end and throws.
-    assert_eq!(err(r"ab\"), RegexpError::UnexpectedEndOfString);
+    assert_eq!(err(r"ab\"), "unexpected end-of-string");
 }
 
 #[test]
@@ -426,79 +407,31 @@ fn a_leading_union_or_intersection_operator_is_a_literal() {
 
 #[test]
 fn a_trailing_operator_runs_off_the_end_of_the_pattern() {
-    assert_eq!(err("a|"), RegexpError::UnexpectedEndOfString);
-    assert_eq!(err("a&"), RegexpError::UnexpectedEndOfString);
+    assert_eq!(err("a|"), "unexpected end-of-string");
+    assert_eq!(err("a&"), "unexpected end-of-string");
 }
 
 #[test]
 fn unmatched_open_paren_is_a_parse_error() {
-    assert_eq!(
-        err("(cat"),
-        RegexpError::ExpectedChar {
-            expected: ')',
-            pos: 4
-        }
-    );
+    assert_eq!(err("(cat"), "expected ')' at position 4");
 }
 
 #[test]
 fn unmatched_close_paren_is_a_parse_error() {
-    assert_eq!(err("cat)"), RegexpError::EndOfStringExpected { pos: 3 });
+    assert_eq!(err("cat)"), "end-of-string expected at position 3");
 }
 
 #[test]
 fn unmatched_open_bracket_is_a_parse_error() {
-    assert_eq!(
-        err("[cat"),
-        RegexpError::ExpectedChar {
-            expected: ']',
-            pos: 4
-        }
-    );
+    assert_eq!(err("[cat"), "expected ']' at position 4");
 }
 
 #[test]
 fn empty_class_is_an_unclosed_class_error_not_an_empty_class_error() {
     // Lucene's do-while consumes the `]` as a member, then fails to find
     // the real closing bracket.
-    assert_eq!(
-        err("[]"),
-        RegexpError::ExpectedChar {
-            expected: ']',
-            pos: 2
-        }
-    );
-    assert_eq!(
-        err("[^]"),
-        RegexpError::ExpectedChar {
-            expected: ']',
-            pos: 3
-        }
-    );
-}
-
-#[test]
-fn every_error_variant_has_a_non_empty_display_message() {
-    for e in [
-        RegexpError::UnexpectedEndOfString,
-        RegexpError::ExpectedChar {
-            expected: ')',
-            pos: 1,
-        },
-        RegexpError::IntegerExpected { pos: 1 },
-        RegexpError::InvalidRepetitionRange { min: 3, max: 2 },
-        RegexpError::InvalidCharacterClass('A'),
-        RegexpError::IntervalSyntax { pos: 1 },
-        RegexpError::IllegalIdentifier { pos: 1 },
-        RegexpError::NamedAutomatonNotFound("x".to_string()),
-        RegexpError::EndOfStringExpected { pos: 1 },
-    ] {
-        assert!(!e.to_string().is_empty());
-    }
-    assert_eq!(
-        RegexpError::InvalidRepetitionRange { min: 3, max: 2 }.to_string(),
-        "invalid repetition range(out of order): 3..2"
-    );
+    assert_eq!(err("[]"), "expected ']' at position 2");
+    assert_eq!(err("[^]"), "expected ']' at position 3");
 }
 
 // -- {n,m} bounded repetition -------------------------------------
@@ -580,58 +513,42 @@ fn zero_width_repeat_inner_terminates() {
 
 #[test]
 fn malformed_repeat_missing_close_brace_is_a_parse_error() {
-    assert_eq!(
-        err("a{2,3"),
-        RegexpError::ExpectedChar {
-            expected: '}',
-            pos: 5
-        }
-    );
+    assert_eq!(err("a{2,3"), "expected '}' at position 5");
 }
 
 #[test]
 fn malformed_repeat_non_numeric_bound_is_a_parse_error() {
-    assert_eq!(err("a{x}"), RegexpError::IntegerExpected { pos: 2 });
-    assert_eq!(err("a{}"), RegexpError::IntegerExpected { pos: 2 });
+    assert_eq!(err("a{x}"), "integer expected at position 2");
+    assert_eq!(err("a{}"), "integer expected at position 2");
 }
 
 #[test]
 fn malformed_repeat_max_less_than_min_is_a_parse_error() {
     assert_eq!(
         err("a{3,2}"),
-        RegexpError::InvalidRepetitionRange { min: 3, max: 2 }
+        "invalid repetition range(out of order): 3..2"
     );
 }
 
 #[test]
 fn repeat_bound_too_large_for_u32_is_a_parse_error() {
-    assert_eq!(
-        err("a{99999999999}"),
-        RegexpError::IntegerExpected { pos: 2 }
-    );
+    assert_eq!(err("a{99999999999}"), "For input string: \"99999999999\"");
 }
 
 #[test]
 fn bounds_past_i32_max_are_errors_as_in_java() {
     // `Integer.parseInt` rejects 2^31 .. 2^32-1, which a `u32` accepts.
+    assert_eq!(err("a{3000000000}"), "For input string: \"3000000000\"");
     assert_eq!(
-        err("a{3000000000}"),
-        RegexpError::IntegerExpected { pos: 2 }
-    );
-    assert!(matches!(
         err("<0-3000000000>"),
-        RegexpError::IntervalSyntax { .. }
-    ));
+        "interval syntax error at position 13"
+    );
 }
 
 #[test]
 fn inverted_class_range_is_an_error_as_in_java() {
     let e = err("[z-a]");
-    assert_eq!(e, RegexpError::InvalidRange { from: 122, to: 97 });
-    assert_eq!(
-        e.to_string(),
-        "invalid range: from (122) cannot be > to (97)"
-    );
+    assert_eq!(e, "invalid range: from (122) cannot be > to (97)");
     assert_eq!(err("[^z-a]"), e);
     assert!(RegexpPattern::parse("[a-a]").is_ok());
 }
@@ -716,109 +633,6 @@ fn literal_prefix_is_a_true_prefix_of_every_match() {
     }
 }
 
-// -- dead-prefix skipping (the `ByteRunAutomaton` dead-state signal) ---
-
-/// The soundness property the whole skip rests on: if
-/// `could_match_prefix(p)` is false, then **no** string starting with `p`
-/// matches. Checked exhaustively over a small alphabet, which for these
-/// patterns covers every structurally distinct case.
-#[test]
-fn a_dead_prefix_has_no_matching_extension() {
-    const ALPHABET: &[u8] = b"abz0";
-    const MAX_LEN: usize = 4;
-    let patterns = [
-        "cat", "ca*t", "c.t", "a*z", "[ab]+z", "a{2,3}b", "(ab|az)+", "a.&.b", r"\d+z", "z@",
-        "<1-30>b", "\"ab\"z", "a|bz", "#", "[^a]b",
-    ];
-    // Every string over ALPHABET up to MAX_LEN, shortest first.
-    let mut words: Vec<Vec<u8>> = vec![Vec::new()];
-    let mut frontier: Vec<Vec<u8>> = vec![Vec::new()];
-    for _ in 0..MAX_LEN {
-        let mut next = Vec::new();
-        for w in &frontier {
-            for &c in ALPHABET {
-                let mut e = w.clone();
-                e.push(c);
-                next.push(e);
-            }
-        }
-        words.extend(next.iter().cloned());
-        frontier = next;
-    }
-
-    for pattern in patterns {
-        let p = RegexpPattern::parse(pattern).unwrap();
-        for word in &words {
-            if p.could_match_prefix(word) {
-                continue;
-            }
-            for candidate in &words {
-                assert!(
-                    !(candidate.starts_with(word) && p.matches(candidate)),
-                    "{pattern}: {:?} declared dead but {:?} matches",
-                    String::from_utf8_lossy(word),
-                    String::from_utf8_lossy(candidate)
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn dead_prefix_len_finds_the_shortest_dead_prefix() {
-    let p = RegexpPattern::parse("cat").unwrap();
-    // "cat" itself is alive (it matches); "cats" dies at "cats" -- the
-    // pattern is exhausted, so no longer term can match.
-    assert_eq!(p.dead_prefix_len(b"cat"), None);
-    assert_eq!(p.dead_prefix_len(b"cats"), Some(4));
-    // A mismatch at the second byte kills the 2-byte prefix.
-    assert_eq!(p.dead_prefix_len(b"cot"), Some(2));
-    assert_eq!(p.dead_prefix_len(b"dog"), Some(1));
-
-    // A trailing `.*` keeps every longer term alive.
-    let p = RegexpPattern::parse("cat.*").unwrap();
-    assert_eq!(p.dead_prefix_len(b"catalog"), None);
-    assert_eq!(p.dead_prefix_len(b"cot"), Some(2));
-
-    // `t1[0-9]` is the shape that makes this worth doing: exactly one
-    // digit may follow, so a third byte kills the whole subtree.
-    let p = RegexpPattern::parse("t1[0-9]").unwrap();
-    assert_eq!(p.dead_prefix_len(b"t1"), None);
-    assert_eq!(p.dead_prefix_len(b"t10"), None);
-    assert_eq!(p.dead_prefix_len(b"t100"), Some(4));
-    assert_eq!(p.dead_prefix_len(b"t1x"), Some(3));
-}
-
-#[test]
-fn dead_prefix_len_never_splits_a_codepoint() {
-    // `é` is two bytes; a dead prefix that cut between them would skip
-    // terms sharing only half a character.
-    let p = RegexpPattern::parse("caf.").unwrap();
-    let term = "caféx".as_bytes();
-    let k = p
-        .dead_prefix_len(term)
-        .expect("term is longer than the pattern");
-    assert!(
-        std::str::from_utf8(&term[..k]).is_ok(),
-        "dead prefix {k} splits a codepoint"
-    );
-}
-
-#[test]
-fn an_all_accepting_pattern_has_no_dead_prefix() {
-    let p = RegexpPattern::parse("@").unwrap();
-    assert_eq!(p.dead_prefix_len(b"anything at all"), None);
-    let p = RegexpPattern::parse(".*").unwrap();
-    assert_eq!(p.dead_prefix_len(b"anything at all"), None);
-}
-
-#[test]
-fn the_empty_language_kills_every_prefix() {
-    let p = RegexpPattern::parse("#").unwrap();
-    assert!(!p.could_match_prefix(b""));
-    assert_eq!(p.dead_prefix_len(b"a"), Some(0));
-}
-
 #[test]
 fn new_accepts_raw_bytes_and_decodes_them_leniently() {
     assert!(RegexpPattern::new(b"cat").unwrap().matches(b"cat"));
@@ -845,18 +659,24 @@ fn an_operator_whose_flag_is_off_is_an_ordinary_codepoint() {
     assert!(with("<1-3>", INTERVAL).matches(b"2"));
     // With neither flag `<` is a literal.
     assert!(with("<1-3>", 0).matches(b"<1-3>"));
-    assert!(matches!(
-        RegexpPattern::with_flags(b"<1-3>", super::AUTOMATON),
-        Err(RegexpError::IllegalIdentifier { .. })
-    ));
-    assert!(matches!(
-        RegexpPattern::with_flags(b"<x>", INTERVAL),
-        Err(RegexpError::IntervalSyntax { .. })
-    ));
-    assert!(matches!(
-        RegexpPattern::with_flags(b"<x>", ALL),
-        Err(RegexpError::NamedAutomatonNotFound(_))
-    ));
+    assert_eq!(
+        RegexpPattern::with_flags(b"<1-3>", super::AUTOMATON)
+            .unwrap_err()
+            .to_string(),
+        "illegal identifier at position 4"
+    );
+    assert_eq!(
+        RegexpPattern::with_flags(b"<x>", INTERVAL)
+            .unwrap_err()
+            .to_string(),
+        "interval syntax error at position 2"
+    );
+    assert_eq!(
+        RegexpPattern::with_flags(b"<x>", ALL)
+            .unwrap_err()
+            .to_string(),
+        "'x' not found"
+    );
     // The compiled-pattern cache keeps flagged and unflagged apart.
     assert_eq!(with("a&b", ALL).dfa_matches(b"a&b"), Some(false));
     assert_eq!(with("a&b", 0).dfa_matches(b"a&b"), Some(true));
@@ -926,9 +746,9 @@ fn dictionary_predicate_uses_lazy_states_or_reports_complexity() {
 
 #[test]
 fn doc_values_limit_subset_members_before_retaining_a_quadratic_dfa() {
-    // Each additional 'a' keeps one more suffix length alive. Even 600
+    // Each additional 'a' keeps one more suffix length alive. Even 1200
     // repeats exceed the cumulative budget well below the DFA state cap.
-    let text = "zza*a{600}";
+    let text = "zza*a{1200}";
     let mut pattern = RegexpPattern::parse(text).unwrap();
     let mut matcher = pattern.dictionary_matcher();
     assert!(matches!(matcher, DictionaryMatcher::Lazy(_)));
@@ -938,17 +758,16 @@ fn doc_values_limit_subset_members_before_retaining_a_quadratic_dfa() {
     assert!(matcher
         .accepts(
             &pattern.root,
-            format!("zz{}", "a".repeat(600)).as_bytes(),
+            format!("zz{}", "a".repeat(1200)).as_bytes(),
             &mut RunScratch::default()
         )
         .unwrap());
     // A limited build does not cache failure for a later indexed walk.
     assert!(RegexpPattern::parse(text).unwrap().compiled().is_some());
 
-    // Intersections normally determinize each side before taking the product.
-    let mut intersection = RegexpPattern::parse("(zza*a{600})&@").unwrap();
+    let mut intersection = RegexpPattern::parse("(zza*a{1200})&@").unwrap();
     let mut matcher = intersection.dictionary_matcher();
-    assert!(matches!(matcher, DictionaryMatcher::Tree));
+    assert!(matches!(matcher, DictionaryMatcher::Lazy(_)));
     assert!(!matcher
         .accepts(&intersection.root, b"zza", &mut RunScratch::default())
         .unwrap());
@@ -1088,12 +907,11 @@ fn folding_twice_preserves_the_tree_and_the_compile_key() {
 }
 
 #[test]
-fn dictionary_normalizes_repeated_ranges_after_case_expansion() {
+fn a_class_keeps_its_ranges_merged_after_case_expansion() {
     let source = format!("[{}b-da-c]{{9999}}", "a".repeat(1000));
-    let mut pattern = RegexpPattern::parse(&source)
+    let pattern = RegexpPattern::parse(&source)
         .unwrap()
         .ascii_case_insensitive();
-    normalize_dictionary(&mut pattern.root);
     let Node::Repeat { inner, .. } = &pattern.root else {
         panic!()
     };
@@ -1114,32 +932,78 @@ fn dictionary_limits_repeated_seek_prefixes() {
 }
 
 #[test]
-fn merged_classes_do_not_change_indexed_compilation_by_warm_order() {
-    for (letter, indexed_first) in [("é", true), ("à", false)] {
-        let pattern = format!("[{}]{{200}}", letter.repeat(100));
-        let parse = || RegexpPattern::parse(&pattern).unwrap();
-        let query = parse();
+fn a_dictionary_limit_never_reaches_an_indexed_search() {
+    // Within the indexed limit and past the dictionary's.
+    for indexed_first in [true, false] {
+        let source = format!("[é-ü]*é{{{}}}", if indexed_first { 300 } else { 301 });
+        let parse = || RegexpPattern::parse(&source).unwrap();
+        let hit = "é".repeat(400);
         if indexed_first {
-            assert!(query.compiled().is_none());
+            assert!(parse().compiled().is_some());
         }
-        assert!(query.term_matcher()(letter.repeat(200).as_bytes()).unwrap());
-        assert!(parse().compiled().is_none());
+        assert!(parse().term_matcher()(hit.as_bytes()).unwrap());
+        assert!(parse().compiled().is_some());
     }
 }
 
 #[test]
-fn repeated_intersection_builds_one_product_and_keeps_small_alternatives() {
-    let pattern = RegexpPattern::parse("(a{400}&#){0,900}").unwrap();
-    let mut nfa = crate::automaton::Nfa::new();
-    let start = nfa.state().unwrap();
-    let mut build = Construction::new(DICTIONARY_SUBSET_LIMIT);
-    node_nfa(&mut nfa, &pattern.root, start, &mut build).unwrap();
-    assert_eq!(build.products.len(), 1);
-    assert!(build.remaining > DICTIONARY_SUBSET_LIMIT - 2000);
-    for source in ["z{10000}&@|y{10000}&@|a*b", "a*b|y{10000}&@|z{10000}&@"] {
+fn repeated_intersections_keep_small_alternatives() {
+    for source in [
+        "z{10000}&@|y{10000}&@|a*b",
+        "a*b|y{10000}&@|z{10000}&@",
+        "(a{400}&#){0,900}|a*b",
+    ] {
         let mut accepts = RegexpPattern::parse(source).unwrap().term_matcher();
         assert!(accepts(("a".repeat(128) + "b").as_bytes()).unwrap());
         assert!(!accepts(("a".repeat(128) + "c").as_bytes()).unwrap());
+    }
+}
+
+/// The automaton and the tree are two readings of one pattern.
+#[test]
+fn the_tree_matcher_agrees_with_the_automaton() {
+    let words: Vec<String> = (0..5usize.pow(5))
+        .map(|mut id| {
+            let mut w = String::new();
+            while id > 0 {
+                w.push(['a', 'b', '1', 'é', 'K'][id % 5]);
+                id /= 5;
+            }
+            w
+        })
+        .collect();
+    for source in [
+        "(a|b1)*é?",
+        "[^a-b]+",
+        ".{2}&@b@",
+        "a&a&[^b]&.",
+        "<1-11>(a|())",
+        "<01-11>.*",
+        "\\w+\\W",
+        "(ab?){2,3}|k+",
+        "#|b#?",
+        "[a-bk]{1,2}\"b\"*",
+        "",
+    ] {
+        let plain = RegexpPattern::parse(source).unwrap();
+        for p in [plain.ascii_case_insensitive(), plain] {
+            for w in &words {
+                let w = w.as_bytes();
+                assert_eq!(p.dfa_matches(w), Some(p.tree_matches(w)), "{source} {w:?}");
+            }
+            for w in [
+                &b"\xED\xA0\x80a"[..],
+                b"a\xED\xBF\xBF",
+                b"a\xFF",
+                b"\xED\xA0",
+            ] {
+                let total = p.dfa_matches(b"\xFF") == Some(true);
+                assert!(
+                    total || p.dfa_matches(w) == Some(p.tree_matches(w)),
+                    "{source} {w:?}"
+                );
+            }
+        }
     }
 }
 
@@ -1354,4 +1218,49 @@ fn a_repeats_forced_text_is_bounded() {
     assert_eq!(short.required_literal(), b"xabababy");
     let open = RegexpPattern::new(b"x(ab){2,}.*").unwrap();
     assert_eq!(open.required_literal(), b"xabab");
+}
+
+/// The ending every match has, and how many bytes come before it at least.
+#[test]
+fn literal_tails_start_at_the_shortest_match() {
+    let tail = |p: &str| {
+        RegexpPattern::parse(p)
+            .unwrap()
+            .literal_tail()
+            .map(|t| (t.offset, t.pair, t.earlier))
+    };
+    for (pattern, before) in [
+        (".*ing", 0),
+        ("(a|bcd)ing", 1),
+        ("(\u{e9}x*|abcd)+ing", 2),
+        ("(abc&[a-c]{2,3})ing", 3),
+        // A lower bound: a class counts as one byte.
+        ("[\u{e9}\u{20ac}]ing", 1),
+        ("(x[0-9]){2}ing", 4),
+        ("<1-20>ing", 1),
+        ("#ing", 0),
+        ("ing", 0),
+    ] {
+        let want = Some((before + 1, *b"ng", None));
+        assert_eq!(tail(pattern), want, "{pattern}");
+    }
+    assert_eq!(tail(".*king"), Some((2, *b"ng", Some(*b"ki"))));
+    for none in ["ing.*", ".*g", "(a|b)", ".*[gh]"] {
+        assert_eq!(tail(none), None, "{none}");
+    }
+}
+
+/// Text inside groups, repeats and intersections is still required.
+#[test]
+fn literals_are_required_through_nesting() {
+    for (pattern, want) in [
+        (".*((x|y)abcd(x|y))+.*", "abcd"),
+        (".*(.*abcd.*&.*efghi.*).*", "efghi"),
+        ("((x|y)abc){2}", "abc"),
+    ] {
+        let p: RegexpPattern = pattern.parse().unwrap();
+        assert_eq!(p.required_literal(), want.as_bytes(), "{pattern}");
+        assert!(!p.required_grams().is_empty(), "{pattern}");
+        assert_eq!(p, RegexpPattern::parse(pattern).unwrap());
+    }
 }
