@@ -6,7 +6,7 @@
 //! leading (`ConjunctionUtils.intersectIterators`); [`Scorer::matches`] reads
 //! the candidate's positions and counts the phrase with the same functions the
 //! lone-phrase path uses ([`crate::phrase_freq_exact`],
-//! [`sloppy_phrase::sloppy_phrase_freq`]), so a document scores the same bits
+//! [`sloppy_phrase::sloppy_phrase_freq_in`]), so a document scores the same bits
 //! either way.
 //!
 //! An exact phrase bounds its scores as `ExactPhraseMatcher.mergeImpacts`

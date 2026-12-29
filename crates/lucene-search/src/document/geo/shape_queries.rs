@@ -258,6 +258,15 @@ impl LatLonShapeQuery {
 }
 
 impl DocumentQuery for LatLonShapeQuery {
+    /// `SpatialQuery.equals`.
+    fn equals(&self, other: &dyn DocumentQuery) -> bool {
+        crate::document::same_class::<Self>(other).is_some_and(|o| {
+            self.field == o.field
+                && self.query_relation == o.query_relation
+                && self.geometries == o.geometries
+        })
+    }
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -329,6 +338,15 @@ impl XYShapeQuery {
 }
 
 impl DocumentQuery for XYShapeQuery {
+    /// `SpatialQuery.equals`.
+    fn equals(&self, other: &dyn DocumentQuery) -> bool {
+        crate::document::same_class::<Self>(other).is_some_and(|o| {
+            self.field == o.field
+                && self.query_relation == o.query_relation
+                && self.geometries == o.geometries
+        })
+    }
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -966,6 +984,15 @@ impl LatLonShapeBoundingBoxQuery {
 }
 
 impl DocumentQuery for LatLonShapeBoundingBoxQuery {
+    /// `SpatialQuery.equals`, its geometry the rectangle.
+    fn equals(&self, other: &dyn DocumentQuery) -> bool {
+        crate::document::same_class::<Self>(other).is_some_and(|o| {
+            self.field == o.field
+                && self.query_relation == o.query_relation
+                && self.rectangle == o.rectangle
+        })
+    }
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -1144,6 +1171,15 @@ impl LatLonShapeDocValuesQuery {
 }
 
 impl DocumentQuery for LatLonShapeDocValuesQuery {
+    /// `SpatialQuery.equals`.
+    fn equals(&self, other: &dyn DocumentQuery) -> bool {
+        crate::document::same_class::<Self>(other).is_some_and(|o| {
+            self.m.field == o.m.field
+                && self.m.query_relation == o.m.query_relation
+                && self.geometries == o.geometries
+        })
+    }
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -1209,6 +1245,15 @@ impl XYShapeDocValuesQuery {
 }
 
 impl DocumentQuery for XYShapeDocValuesQuery {
+    /// `SpatialQuery.equals`.
+    fn equals(&self, other: &dyn DocumentQuery) -> bool {
+        crate::document::same_class::<Self>(other).is_some_and(|o| {
+            self.m.field == o.m.field
+                && self.m.query_relation == o.m.query_relation
+                && self.geometries == o.geometries
+        })
+    }
+
     fn reads_no_terms(&self) -> bool {
         true
     }

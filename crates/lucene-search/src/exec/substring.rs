@@ -28,8 +28,8 @@ pub(crate) fn substring<'a>(
 ) -> Result<Option<BoxScorer<'a>>> {
     let reader = ctx
         .reader
-        .ok_or_else(|| crate::Error::MissingSegmentReader(q.field.clone()))?;
-    let inner: BoxScorer<'a> = match reader.substring_index(&q.field)? {
+        .ok_or_else(|| crate::Error::MissingSegmentReader(q.field().to_string()))?;
+    let inner: BoxScorer<'a> = match reader.substring_index(q.field())? {
         Some(index) => {
             let blocks = match index.candidate_blocks(q.matcher().grams())? {
                 Candidates::All => None,
@@ -44,7 +44,7 @@ pub(crate) fn substring<'a>(
             ))
         }
         None => {
-            let Some(mut values) = reader.binary_doc_values(&q.field)? else {
+            let Some(mut values) = reader.binary_doc_values(q.field())? else {
                 return Ok(None);
             };
             let mut docs = Vec::new();

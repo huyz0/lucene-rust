@@ -963,6 +963,43 @@ fn write_then_read_many_leaves_round_trips() {
     assert_eq!(decoded, expected);
 }
 
+/// A visitor that stops inside a matching cell is given the leaf it is in
+/// and none of the cell's others.
+#[test]
+fn a_stopped_visitor_ends_the_walk_of_a_matching_cell() {
+    struct Until(usize, Vec<i32>);
+    impl IntersectVisitor for Until {
+        fn compare(&mut self, _min: &[u8], _max: &[u8]) -> Relation {
+            Relation::CellInsideQuery
+        }
+        fn visit(&mut self, doc_id: i32) {
+            self.1.push(doc_id);
+        }
+        fn visit_with_value(&mut self, _doc_id: i32, _value: &[u8]) {
+            unreachable!("every cell is inside");
+        }
+        fn stopped(&self) -> bool {
+            self.1.len() >= self.0
+        }
+    }
+    let field = WritePointsField {
+        field_number: 0,
+        num_dims: 1,
+        num_index_dims: 1,
+        bytes_per_dim: 8,
+        points: (0..64)
+            .map(|i| (i, long_sortable_bytes(i64::from(i))))
+            .collect(),
+    };
+    let (kdm, kdi, kdd) = write(&[field], 4, &id(), "").unwrap();
+    let reader = open(&kdm, &kdi, &kdd, &id(), "").unwrap();
+    for (stop, visited) in [(0, 0), (1, 4), (4, 4), (5, 8), (100, 64)] {
+        let mut v = Until(stop, Vec::new());
+        reader.intersect(0, &mut v).unwrap();
+        assert_eq!(v.1, (0..visited).collect::<Vec<_>>());
+    }
+}
+
 #[test]
 fn write_then_read_2d_multi_leaf_round_trips() {
     // LatLonPoint-shaped: 2 dimensions, 4 bytes each. 100 points, max

@@ -135,16 +135,6 @@ impl QueryRescorer {
     ) -> Result<TopDocs> {
         Self::with_weight(query, weight).rescore(ctx, top_docs, top_n)
     }
-
-    /// The second pass's score of global `doc`, if the query matches it.
-    fn second_pass(&self, searcher: &IndexSearcher<'_, '_>, doc: i32) -> Result<Option<f32>> {
-        let (leaf, local) = leaf_of(searcher, doc)?;
-        let scores = searcher.leaf_scores(&self.query, leaf, true)?;
-        Ok(scores
-            .binary_search_by_key(&local, |&(d, _)| d)
-            .ok()
-            .map(|i| scores[i].1))
-    }
 }
 
 impl Rescorer for QueryRescorer {
@@ -199,15 +189,18 @@ impl Rescorer for QueryRescorer {
         first_pass: &Explanation,
         doc: i32,
     ) -> Result<Explanation> {
-        let second = self.second_pass(ctx.searcher()?, doc)?;
-        let score = match second {
+        let searcher = ctx.searcher()?;
+        leaf_of(searcher, doc)?;
+        let second = searcher.explain(&self.query, doc)?;
+        let second = second.matched.then_some(second);
+        let score = match second.as_ref().map(|e| e.value) {
             Some(s) => (self.combine)(first_pass.value, true, s),
             None => (self.combine)(first_pass.value, false, 0.0),
         };
         let first = Explanation::match_(first_pass.value, "first pass score")
             .with_details(vec![first_pass.clone()]);
         let second = match second {
-            Some(s) => Explanation::match_(s, "second pass score"),
+            Some(e) => Explanation::match_(e.value, "second pass score").with_details(vec![e]),
             None => Explanation::no_match("no second pass score"),
         };
         Ok(Explanation::match_(

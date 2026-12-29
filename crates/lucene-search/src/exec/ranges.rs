@@ -2363,9 +2363,10 @@ pub(crate) fn doc_values_rewrite<'a>(
     };
     // `buildOrdinalSet` (Lucene 10.6, branch_10_6, #16297): the accepted
     // ordinals collected in order, then held as their `[min, max]` range when
-    // contiguous, else as a bit set spanning only that range -- memory and
-    // clearing that scale with the matching terms, not the field's ordinal
-    // count. The same ordinals either way, so the same matches.
+    // contiguous, else as a bit set spanning only that range, or as a hash
+    // set where a few ordinals lie so far apart that the bits outgrow both it
+    // and the processor's caches. The same ordinals either way, so the same
+    // matches.
     let mut collected: Vec<i64> = Vec::new();
     while ord < size {
         let term = dict.raw_term_at(ord).map_err(store)?;
@@ -2386,7 +2387,9 @@ pub(crate) fn doc_values_rewrite<'a>(
         .unwrap_or(0)
         .saturating_add(1);
     // `contiguous`: one ordinal per slot of the span (ascending, distinct).
-    let ord_set = if collected.len() == span {
+    let sparse = span > SPARSE_ORD_SPAN && span / 512 > collected.len();
+    let ord_hash = sparse.then(|| crate::document::DocValuesLongHashSet::new(&collected));
+    let ord_set = if sparse || collected.len() == span {
         None
     } else {
         let mut bits = FixedBitSet::new(span);
@@ -2415,6 +2418,7 @@ pub(crate) fn doc_values_rewrite<'a>(
         }
         Ok(buf.iter().any(|&o| {
             (min_ord..=max_ord).contains(&o)
+                && ord_hash.as_ref().is_none_or(|h| h.contains(o))
                 && ord_set.as_ref().is_none_or(|b| {
                     // FBS: `o` is in `[min_ord, max_ord]`, the set's span.
                     b.get(usize::try_from(o.saturating_sub(min_ord)).unwrap_or(0))
@@ -2432,6 +2436,9 @@ pub(crate) fn doc_values_rewrite<'a>(
         mode,
     ))
 }
+
+/// The ordinals a bit set spans at most for terms far apart: 1 MiB of bits.
+const SPARSE_ORD_SPAN: usize = if cfg!(test) { 1 << 10 } else { 1 << 23 };
 
 /// A predicate over a term's bytes.
 type TermPredicate = Box<dyn Fn(&[u8]) -> bool>;

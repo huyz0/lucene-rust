@@ -1958,7 +1958,7 @@ impl PhraseQuery {
 ///   of **every** position and hands them all to `Similarity.scorer(...)`, so
 ///   the idf is the sum over all present terms -- not per position, and not the
 ///   max. The frequency is the merged-position phrase frequency, i.e. exactly
-///   what [`crate::phrase_freq_exact`]/[`crate::sloppy_phrase::sloppy_phrase_freq`]
+///   what [`crate::phrase_freq_exact`]/[`crate::sloppy_phrase::sloppy_phrase_freq_in`]
 ///   compute over the unioned position lists.
 /// - **Degenerate shapes.** `MultiPhraseQuery.rewrite` turns an empty
 ///   `term_arrays` into a `MatchNoDocsQuery`, and a single-position one into a

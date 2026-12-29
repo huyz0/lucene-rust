@@ -80,14 +80,14 @@ fn inverted(field: &str, tokens: &[(&str, i32)]) -> InvertedField {
     }
 }
 
-fn must(clause: impl Into<Clause>) -> BooleanQuery {
+pub(crate) fn must(clause: impl Into<Clause>) -> BooleanQuery {
     BooleanQuery {
         must: vec![clause.into()],
         ..Default::default()
     }
 }
 
-fn with_searcher<T>(
+pub(crate) fn with_searcher<T>(
     reader: &DirectoryReader,
     f: impl FnOnce(&mut IndexSearcher<'_, '_>) -> T,
 ) -> T {
@@ -104,7 +104,7 @@ fn with_searcher<T>(
 }
 
 /// `(doc, score)` by document, under `similarity` or the default BM25.
-fn hits(
+pub(crate) fn hits(
     reader: &DirectoryReader,
     clause: impl Into<Clause>,
     similarity: Option<&'static dyn Similarity>,

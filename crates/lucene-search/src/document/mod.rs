@@ -86,6 +86,16 @@ impl<T: Any> AsAnyQuery for T {
     }
 }
 
+/// `equals` of a query whose Java class compares its parameters.
+macro_rules! equals_by_value {
+    () => {
+        fn equals(&self, other: &dyn $crate::document::DocumentQuery) -> bool {
+            $crate::document::same_class::<Self>(other).is_some_and(|o| self == o)
+        }
+    };
+}
+pub(crate) use equals_by_value;
+
 /// `sameClassAs(other)`: `other` as a `T`, if it is one.
 pub(crate) fn same_class<T: Any>(other: &dyn DocumentQuery) -> Option<&T> {
     other.as_any_query().downcast_ref::<T>()
@@ -424,6 +434,11 @@ impl DocumentQuery for MatchNoDocs {
 pub struct MatchAllDocs;
 
 impl DocumentQuery for MatchAllDocs {
+    /// `MatchAllDocsQuery.equals`: `sameClassAs` alone.
+    fn equals(&self, other: &dyn DocumentQuery) -> bool {
+        same_class::<Self>(other).is_some()
+    }
+
     fn score_leaf(
         &self,
         leaf: &OpenSegment<'_>,
@@ -446,6 +461,8 @@ pub struct FieldExists {
 }
 
 impl DocumentQuery for FieldExists {
+    equals_by_value!();
+
     fn score_leaf(
         &self,
         leaf: &OpenSegment<'_>,

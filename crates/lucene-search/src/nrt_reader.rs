@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use lucene_index::nrt::NrtSource;
 
-use crate::directory_reader::{DirectoryReader, Result, SegmentReader};
+use crate::directory_reader::{DirectoryReader, LeafSorter, ReaderView, Result, SegmentReader};
 
 impl DirectoryReader {
     /// `DirectoryReader.open(IndexWriter)`: `open_nrt(writer, true, false)`.
@@ -85,19 +85,29 @@ impl DirectoryReader {
     /// `IndexWriterConfig.setLeafSorter(comparator)` /
     /// `DirectoryReader.open(directory, leafSorter)`: this reader with its
     /// segments in `leaf_sorter`'s order (stable, as Java's `Arrays.sort`
-    /// over the leaves), doc bases recomputed; segments are shared, not
+    /// over the leaves), doc bases recomputed, and so every reader reopened
+    /// from it; segments are shared, not
     /// reopened, and a near-real-time reader keeps its file pin. The writer's
     /// configuration cannot carry a comparator over this crate's
     /// [`SegmentReader`], so the sorter is applied to the reader a writer
     /// hands out -- which is where Java applies it too.
     pub fn with_leaf_sorter(
         &self,
-        leaf_sorter: impl Fn(&SegmentReader, &SegmentReader) -> std::cmp::Ordering,
+        leaf_sorter: impl Fn(&SegmentReader, &SegmentReader) -> std::cmp::Ordering
+            + Send
+            + Sync
+            + 'static,
     ) -> Self {
+        self.sorted_by(Arc::new(leaf_sorter))
+    }
+
+    pub(crate) fn sorted_by(&self, leaf_sorter: Arc<LeafSorter>) -> Self {
         let segments = self.segment_readers();
         let mut order: Vec<usize> = (0..segments.len()).collect();
         order.sort_by(|&a, &b| leaf_sorter(&segments[a], &segments[b]));
-        self.with_segment_order(&order)
+        let mut sorted = self.with_segment_order(&order);
+        sorted.views.push(ReaderView::Sorted(leaf_sorter));
+        sorted
     }
 
     /// Whether this reader was opened from a writer (and pins that writer's

@@ -563,6 +563,37 @@ pub fn visit(clause: &Clause, visitor: &mut dyn QueryVisitor) {
             crate::extended_query::ExtendedQuery::VisitOnly(inner) => {
                 with_sub(visitor, Occur::Must, clause, &mut |v| visit(inner, v));
             }
+            // `FunctionScoreQuery.visit`
+            crate::extended_query::ExtendedQuery::FunctionScore(q) => {
+                with_sub(visitor, Occur::Must, clause, &mut |v| visit(&q.in_query, v));
+            }
+            // `BayesianScoreQuery.visit`
+            crate::extended_query::ExtendedQuery::BayesianScore(q) => {
+                with_sub(visitor, Occur::Must, clause, &mut |v| visit(&q.query, v));
+            }
+            // `LogOddsFusionQuery.visit`
+            crate::extended_query::ExtendedQuery::LogOddsFusion(q) => {
+                with_sub(visitor, Occur::Should, clause, &mut |v| {
+                    q.clauses.iter().for_each(|c| visit(c, v));
+                });
+            }
+            // `CoveringQuery.visit`
+            crate::extended_query::ExtendedQuery::Covering(q) => {
+                with_sub(visitor, Occur::Should, clause, &mut |v| {
+                    q.queries.iter().for_each(|c| visit(c, v));
+                });
+            }
+            // `NGramPhraseQuery.visit`: the phrase as given, not the
+            // shorter one it is searched as
+            crate::extended_query::ExtendedQuery::NGramPhrase(q) => {
+                let phrase = Clause::Phrase(q.phrase.clone());
+                with_sub(visitor, Occur::Must, clause, &mut |v| visit(&phrase, v));
+            }
+            // `CommonTermsQuery.visit`
+            crate::extended_query::ExtendedQuery::CommonTerms(q) => {
+                let terms = q.terms.iter().map(|(f, t)| (f.as_str(), t.as_slice()));
+                visit_accepted(terms, clause, visitor);
+            }
             crate::extended_query::ExtendedQuery::Visited(record) => {
                 replay(record, clause, visitor);
             }

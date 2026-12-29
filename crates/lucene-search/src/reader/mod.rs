@@ -729,6 +729,9 @@ pub trait ByteVectorValues {
 pub(crate) struct DynVisitor<'a>(pub(crate) &'a mut dyn IntersectVisitor);
 
 impl IntersectVisitor for DynVisitor<'_> {
+    fn stopped(&self) -> bool {
+        self.0.stopped()
+    }
     fn compare(&mut self, min_packed: &[u8], max_packed: &[u8]) -> Relation {
         self.0.compare(min_packed, max_packed)
     }

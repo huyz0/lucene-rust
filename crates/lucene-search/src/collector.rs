@@ -1296,35 +1296,10 @@ pub struct FieldValueDoc {
     pub value: i64,
 }
 
-/// Real Lucene's `FieldValueHitQueue`-equivalent ranking order: ranks by
-/// `value` in `direction` (ascending or descending), and — on an exact value
-/// tie — **lower doc ID wins**, the same tie-break convention
-/// [`TopDocsCollector`]'s [`rank_order`] already documents for a BM25 score
-/// tie, kept consistent here for a sort-value tie. Returns
-/// `Ordering::Greater` when `a` should rank ahead of `b`.
-fn field_rank_order(
-    a: &FieldValueDoc,
-    b: &FieldValueDoc,
-    direction: SortDirection,
-) -> std::cmp::Ordering {
-    let value_order = match direction {
-        // Ascending: the *smaller* value ranks ahead, so `a` ranking ahead of
-        // `b` (Greater) happens when `a.value < b.value`, i.e. when
-        // `b.value.cmp(&a.value)` is `Greater`.
-        SortDirection::Ascending => b.value.cmp(&a.value),
-        // Descending: the *larger* value ranks ahead -- direct `a.cmp(b)`.
-        SortDirection::Descending => a.value.cmp(&b.value),
-    };
-    match value_order {
-        std::cmp::Ordering::Equal => b.doc_id.cmp(&a.doc_id),
-        other => other,
-    }
-}
-
 /// `TopFieldCollector`-equivalent (`org.apache.lucene.search.TopFieldCollector`,
 /// scoped to a single numeric `SortField`): keeps the top `n` `(doc_id, value)`
 /// hits ranked by a numeric doc-value field, ascending or descending per
-/// [`SortDirection`], ties broken by ascending doc ID (see [`field_rank_order`]),
+/// [`SortDirection`], ties broken by ascending doc ID,
 /// discarding everything else.
 ///
 /// **Scope**: numeric doc-value fields only (`SortField.Type.LONG`/`INT`,
@@ -1347,14 +1322,14 @@ fn field_rank_order(
 /// `doc_value_query::sort_top_n_by_numeric_doc_value`) decode each candidate
 /// doc's value themselves (propagating any decode error via `Result`) and
 /// call [`TopFieldCollector::offer`] with the already-decoded `i64`, which is
-/// infallible. Internally this is the exact same bounded, always-sorted
-/// `Vec` design [`TopDocsCollector`] already uses (see that struct's doc
-/// comment for the tradeoff rationale) — same simple `O(n)`-per-insert cost.
+/// infallible. The hits are kept in `FieldValueHitQueue`'s heap, the worst on
+/// top, so a page of any size takes a logarithmic step per competitive hit.
 #[derive(Debug, Clone)]
 pub struct TopFieldCollector {
     top_n: usize,
     direction: SortDirection,
-    hits: Vec<FieldValueDoc>,
+    /// [`Self::key`] of each kept hit with its document: greater is worse.
+    hits: std::collections::BinaryHeap<(i64, i32)>,
 }
 
 impl TopFieldCollector {
@@ -1365,39 +1340,43 @@ impl TopFieldCollector {
         Self {
             top_n,
             direction,
-            hits: Vec::new(),
+            hits: std::collections::BinaryHeap::new(),
         }
     }
 
-    /// Offers one already-decoded `(doc_id, value)` pair. Only inserted if it
-    /// ranks ahead of the current worst kept hit (or there's still room) --
-    /// see [`field_rank_order`].
+    /// `value` with the best first in ascending order; its own inverse.
+    #[inline]
+    fn key(&self, value: i64) -> i64 {
+        match self.direction {
+            SortDirection::Ascending => value,
+            SortDirection::Descending => !value,
+        }
+    }
+
+    /// Offers one already-decoded `(doc_id, value)` pair. Only kept if it
+    /// ranks ahead of the current worst kept hit (or there's still room): a
+    /// tie goes to the lower document.
     pub fn offer(&mut self, doc_id: i32, value: i64) {
-        if self.top_n == 0 {
-            return;
-        }
-        let candidate = FieldValueDoc { doc_id, value };
+        let candidate = (self.key(value), doc_id);
         if self.hits.len() < self.top_n {
-            let pos = self.hits.partition_point(|h| {
-                field_rank_order(h, &candidate, self.direction) == std::cmp::Ordering::Greater
-            });
-            self.hits.insert(pos, candidate);
-            return;
-        }
-        if let Some(worst) = self.hits.last() {
-            if field_rank_order(&candidate, worst, self.direction) == std::cmp::Ordering::Greater {
-                self.hits.pop();
-                let pos = self.hits.partition_point(|h| {
-                    field_rank_order(h, &candidate, self.direction) == std::cmp::Ordering::Greater
-                });
-                self.hits.insert(pos, candidate);
+            self.hits.push(candidate);
+        } else if let Some(mut worst) = self.hits.peek_mut() {
+            if candidate < *worst {
+                *worst = candidate;
             }
         }
     }
 
-    /// The kept hits, best-first per [`SortDirection`] (see [`field_rank_order`]).
-    pub fn top_docs(&self) -> &[FieldValueDoc] {
-        &self.hits
+    /// The kept hits, best first per [`SortDirection`].
+    pub fn top_docs(&self) -> Vec<FieldValueDoc> {
+        let sorted = self.hits.clone().into_sorted_vec();
+        sorted
+            .into_iter()
+            .map(|(key, doc_id)| FieldValueDoc {
+                doc_id,
+                value: self.key(key),
+            })
+            .collect()
     }
 
     /// The worst kept value once the collector is full -- `LeafFieldComparator`'s
@@ -1408,7 +1387,7 @@ impl TopFieldCollector {
         if self.top_n == 0 || self.hits.len() < self.top_n {
             return None;
         }
-        self.hits.last().map(|h| h.value)
+        self.hits.peek().map(|&(key, _)| self.key(key))
     }
 
     /// Whether `value` strictly beats the bottom (always, while not full).
