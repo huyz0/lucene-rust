@@ -235,13 +235,17 @@ hardware counters, and their wall time moves too much for a per-PR gate.
 
 | Measure, same build twice, 87 queries on 1M docs | Median move | Largest move |
 |---|---:|---:|
-| Cachegrind instructions | 0.0001% | 0.8% |
+| Cachegrind instructions, one worker thread | 0.0% | 0.2% |
 | Wall time (0.3 s warmup, 0.7 s measured) | 2% | 75% (p90 22%) |
 
-A run takes 1m44 per layout on 4 cores, and a compile beside it leaves the
-counts unchanged. `RAYON_NUM_THREADS` is fixed at 4, so every machine plans
-the same parallel work. Valgrind exposes no AVX-512, so the counts measure
-the AVX2 paths.
+A run takes about 1m45 per layout on 4 cores (3m15 for both on a hosted
+runner). `RAYON_NUM_THREADS` is 1: with more threads, Valgrind's serialised
+scheduling decides when one segment's competitive score reaches another, and
+q57 on the segmented corpus moved from 263M to 443M instructions with the
+load beside it. Moves under 250,000 instructions are ignored. Process start-up
+costs 70-90k more or fewer instructions from one machine to another, which
+is 5% of the smallest counts. Valgrind exposes no AVX-512, so the counts
+measure the AVX2 paths.
 
 An intended change updates the baseline in the same PR. Rerun the script with
 `--update` (Valgrind 3.22, the pinned toolchain), or commit the job's
@@ -252,7 +256,7 @@ Planted slowdowns on main `88c87b08` (1M merged):
 
 | Change | Queries flagged |
 |---|---|
-| An extra scalar pass over every decoded postings block | 61 of 87, up to 1.9x |
+| An extra scalar pass over every decoded postings block | 60 of 87, up to 1.9x |
 | Term block-max skipping off | 2 (q62 1.7x, q67 2.1x) |
 | MaxScore OR pruning off, exact Boolean count shortcut off | none. No query in the mix reaches them. The lucene-search work budgets catch both |
 

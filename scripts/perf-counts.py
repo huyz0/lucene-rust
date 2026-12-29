@@ -3,9 +3,10 @@
 
 Runs the release query runner under Cachegrind, one process per query, and
 compares each query's retired instructions with
-benchmarks/baseline/counts/<layout>.tsv. Counts are deterministic to well
-under 1% (threads included), so a small threshold works on any machine
-with the same Valgrind and toolchain, including a shared CI runner. See
+benchmarks/baseline/counts/<layout>.tsv. With one worker thread the
+counts repeat to 0.2% whatever runs beside them, so a small threshold works
+on any machine with the same Valgrind and toolchain, including a shared CI
+runner. See
 docs/benchmarks/perf-gate.md#instruction-counts.
 
   scripts/perf-counts.py --runner BIN --index benchmarks/.corpus/merged
@@ -26,9 +27,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 IREFS = re.compile(r"I\s+refs:\s+([\d,]+)")
-# Fixed so a 2-core laptop, a 4-core runner and a 64-core box plan the
-# same parallel work.
-THREADS = "4"
+# One worker thread. With several, Valgrind's serialised scheduling decides
+# when one segment's competitive score reaches another's, and a
+# multi-segment top-k query (q57 segmented) moved 263M -> 443M instructions
+# with the load beside it.
+THREADS = "1"
 
 
 def queries(path):
@@ -72,6 +75,11 @@ def main():
     ap.add_argument("--queries", default=str(ROOT / "benchmarks/queries.tsv"))
     ap.add_argument("--baseline", help="default: benchmarks/baseline/counts/<index dir name>.tsv")
     ap.add_argument("--threshold", type=float, default=0.03)
+    # Process start-up differs by about 70-90k instructions between machines
+    # (measured: this cloud box vs a hosted runner), which is 5% of the
+    # smallest queries' counts.
+    ap.add_argument("--min-delta", type=int, default=250_000,
+                    help="ignore moves smaller than this many instructions")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--out", help="also write this run's counts here")
@@ -107,7 +115,7 @@ def main():
             bad.append(f"{qid}\tnew query, not in the baseline")
             continue
         r = got[qid] / base[qid]
-        if abs(r - 1) > a.threshold:
+        if abs(r - 1) > a.threshold and abs(got[qid] - base[qid]) > a.min_delta:
             word = "MORE" if r > 1 else "fewer"
             bad.append(f"{qid}\t{r:.3f}x\t{word} instructions ({base[qid]:,} -> {got[qid]:,})")
     gone = sorted(set(base) - set(got))
