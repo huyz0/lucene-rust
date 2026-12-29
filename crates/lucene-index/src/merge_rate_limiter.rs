@@ -501,6 +501,49 @@ mod tests {
         assert_eq!(limiter.pause(1 << 30), 0);
     }
 
+    /// A merge stopped in the middle of a write holds none of the pool's
+    /// threads: `broadcast` runs on every one of them.
+    #[test]
+    fn a_stopped_merge_leaves_the_pool_free() {
+        use crate::document::{Document, Store, StringField};
+        let version = crate::segment_info::LuceneVersion {
+            major: 10,
+            minor: 6,
+            bugfix: 1,
+        };
+        let dir = ByteBuffersDirectory::new();
+        let open = |d: &'static MergeDirectory<'static>| {
+            crate::index_writer::IndexWriter::open(d, Vec::new(), "Lucene104", version).unwrap()
+        };
+        let dir: &'static ByteBuffersDirectory = Box::leak(Box::new(dir));
+        let progress = Arc::new(OneMergeProgress::new());
+        let limiter = Arc::new(MergeRateLimiter::new(progress.clone()));
+        let merge_dir: &'static MergeDirectory<'static> =
+            Box::leak(Box::new(MergeDirectory::new(dir, limiter.clone())));
+        let mut w = open(merge_dir);
+        w.enable_explicit_documents().unwrap();
+        for i in 0..2 {
+            let mut d = Document::new();
+            d.add(StringField::new("id", format!("{i}"), Store::Yes));
+            w.add_fields_document(&d).unwrap();
+            w.commit().unwrap();
+        }
+        limiter.set_mb_per_sec(0.0);
+        let merge = std::thread::spawn(move || w.force_merge(1));
+        while limiter.total_stopped_ns() == 0 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let (free, freed) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            rayon::broadcast(|_| ());
+            let _ = free.send(());
+        });
+        let freed = freed.recv_timeout(Duration::from_secs(20));
+        limiter.set_mb_per_sec(f64::INFINITY);
+        merge.join().unwrap().unwrap();
+        assert!(freed.is_ok(), "a stopped merge held a pool thread");
+    }
+
     #[test]
     fn pause_nanos_accounts_by_reason_and_returns_when_the_condition_fails() {
         let p = OneMergeProgress::new();

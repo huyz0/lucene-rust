@@ -242,7 +242,7 @@ pub(super) fn merge_segments_mapped_inner(
         // of it one thread encoding) run beside the others. The file names
         // are listed in the order the stages used to run.
         let (mut beside, mut postings_files) = (Vec::new(), Vec::new());
-        let (others, postings) = rayon::join(
+        let (others, postings) = join_on_own_threads(
             || -> Result<()> {
                 writer.write_stored(&stored, &mut beside)?;
                 writer.write_doc_values(&doc_values_sources, &doc_values_groups, &mut beside)?;
@@ -328,6 +328,25 @@ pub(super) fn merge_segments_mapped_inner(
         info,
         doc_id_maps,
         files,
+    })
+}
+
+/// Runs `here` on the calling thread and `beside` on a thread of its own.
+///
+/// Not `rayon::join`: a throttled merge sleeps in its writes, and it would
+/// sleep on workers that searches, flushes and other merges need -- one of
+/// which may be the merge it is stopped for.
+fn join_on_own_threads<A, B: Send>(
+    here: impl FnOnce() -> A,
+    beside: impl FnOnce() -> B + Send,
+) -> (A, B) {
+    std::thread::scope(|scope| {
+        let beside = scope.spawn(beside);
+        let here = here();
+        match beside.join() {
+            Ok(beside) => (here, beside),
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
     })
 }
 

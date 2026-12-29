@@ -393,12 +393,21 @@ fn a_term_marks_its_documents_below_the_limit() {
     };
     assert_eq!(marked(Some(&doc_in), "body", "bird", usize::MAX), [1, 4]);
     assert_eq!(marked(Some(&doc_in), "body", "bird", 4), [1]);
-    assert_eq!(marked(Some(&doc_in), "body", "bird", 0), []);
-    assert_eq!(marked(Some(&doc_in), "body", "no such term", 9), []);
-    assert_eq!(marked(Some(&doc_in), "no such field", "bird", 9), []);
+    assert_eq!(
+        marked(Some(&doc_in), "body", "bird", 0),
+        Vec::<usize>::new()
+    );
+    assert_eq!(
+        marked(Some(&doc_in), "body", "no such term", 9),
+        Vec::<usize>::new()
+    );
+    assert_eq!(
+        marked(Some(&doc_in), "no such field", "bird", 9),
+        Vec::<usize>::new()
+    );
     assert_eq!(marked(Some(&doc_in), "id", "id0", 9), [0]);
     assert_eq!(marked(None, "id", "id0", 9), [0]);
-    assert_eq!(marked(None, "id", "id0", 0), []);
+    assert_eq!(marked(None, "id", "id0", 0), Vec::<usize>::new());
 }
 
 /// A document past the segment is corruption, not a bit out of range.

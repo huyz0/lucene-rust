@@ -504,7 +504,7 @@ fn bulk_ord_to_docs_matches_one_lookup_per_ordinal() {
         vector_bytes: 4,
         size: 3,
         similarity: VectorSimilarityFunction::Euclidean,
-        hamming: false,
+        byte_scoring: ByteScoring::Similarity,
         half: false,
         ord_to_doc: OrdToDoc::Explicit(std::sync::Arc::from(vec![2, 5, 9])),
     };
