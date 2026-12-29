@@ -359,7 +359,12 @@ pub(crate) fn build_unchecked<'a>(
             crate::require_multi_phrase_positions(ctx.fields, m)?;
             super::extended::multi_phrase(ctx, m, boost, mode)
         }
-        // `SpanWeight`/`SpanScorer`.
+        // `SpanWeight`/`SpanScorer`. Beside other clauses its documents are
+        // read as they are asked for.
+        Clause::Span(s) if !top_level => {
+            crate::require_span_positions(ctx.fields, s)?;
+            super::spans::span_node(ctx, &s.into(), boost, mode, false)
+        }
         Clause::Span(s) => super::span::span(ctx, s, boost, mode),
         // `PhraseWeight.getPhraseMatcher`'s positions check, ahead of every
         // shape below.
