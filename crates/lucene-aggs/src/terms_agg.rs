@@ -107,17 +107,34 @@ pub struct TermsSpec {
 /// terms a segment may have for its counts to be read from its postings.
 const MAX_PRECOMPUTE_CARDINALITY: usize = 30_000;
 
+/// Walking one term's dictionary entry for its `docFreq` costs about as many
+/// instructions as reading this many documents' ordinals off doc values
+/// (replayed OSB terms aggregations on 50,000-document segments: 500-700
+/// instructions per term, 27-124 per document).
+const TERM_COST_IN_DOCS: usize = 8;
+
+/// Whether `num_terms` counts read off the postings beat reading `max_doc`
+/// documents' ordinals: at most [`MAX_PRECOMPUTE_CARDINALITY`] terms, as in
+/// OpenSearch, and few enough against the documents. OpenSearch has only the
+/// first bound; with it alone, URL and station-id terms aggregations over
+/// 50,000 documents took 3x the instructions of counting the documents.
+fn postings_cheaper(num_terms: usize, max_doc: usize) -> bool {
+    num_terms <= MAX_PRECOMPUTE_CARDINALITY
+        && num_terms.saturating_mul(TERM_COST_IN_DOCS) <= max_doc
+}
+
 /// Whether a segment's counts for `field` can come from its postings alone
 /// ([`segment_counts`]' `tryCollectFromTermFrequencies`), given that every
-/// document matches: the field has postings with at most
-/// [`MAX_PRECOMPUTE_CARDINALITY`] terms.
+/// one of its `max_doc` documents matches: the field has postings, with
+/// terms few enough for [`postings_cheaper`].
 pub(crate) fn precomputable(
     postings: &lucene_codecs::blocktree::BlockTreeFields,
     field: &str,
+    max_doc: usize,
 ) -> bool {
-    postings.field(field).is_some_and(|t| {
-        usize::try_from(t.num_terms).is_ok_and(|n| n <= MAX_PRECOMPUTE_CARDINALITY)
-    })
+    postings
+        .field(field)
+        .is_some_and(|t| usize::try_from(t.num_terms).is_ok_and(|n| postings_cheaper(n, max_doc)))
 }
 
 /// Per-segment scratch for [`segment_counts`], reused across segments.
@@ -153,14 +170,15 @@ pub(crate) fn segment_counts(
     // `tryCollectFromTermFrequencies`: a segment every document of which
     // matches (a match-all, nothing deleted) is counted from its postings --
     // each term's `docFreq`, the i-th term being ordinal i -- when the field
-    // has postings and at most `MAX_PRECOMPUTE_CARDINALITY` terms.
+    // has postings and few enough terms ([`postings_cheaper`]).
     if matches!(
         read,
         ColumnRead::Stream(lucene_search::segment_match::Accept::Live(None))
     ) {
         if let Some(terms) = postings.field(field) {
             let n = usize::try_from(terms.num_terms).unwrap_or(usize::MAX);
-            if n <= MAX_PRECOMPUTE_CARDINALITY && n == map.len() {
+            let max_doc = usize::try_from(reader.max_doc).unwrap_or(0);
+            if postings_cheaper(n, max_doc) && n == map.len() {
                 let mut e = terms.iter();
                 let mut ord = 0usize;
                 while let Some((_, stats)) = e.next() {
@@ -737,9 +755,28 @@ mod tests {
         let reader = lucene_search::directory_reader::DirectoryReader::open(&dir).unwrap();
         let opened = reader.open_segments().unwrap();
         for seg in opened.as_open_segments() {
-            assert!(precomputable(seg.fields, "body"));
-            assert!(!precomputable(seg.fields, "kw"), "doc values only");
-            assert!(!precomputable(seg.fields, "no_such_field"));
+            let many = usize::MAX;
+            assert!(precomputable(seg.fields, "body", many));
+            assert!(
+                !precomputable(seg.fields, "body", 1),
+                "more terms than documents"
+            );
+            assert!(!precomputable(seg.fields, "kw", many), "doc values only");
+            assert!(!precomputable(seg.fields, "no_such_field", many));
         }
+    }
+
+    #[test]
+    fn postings_count_only_when_their_terms_are_few_against_the_documents() {
+        assert!(postings_cheaper(100, 50_000));
+        assert!(postings_cheaper(6_250, 50_000));
+        assert!(
+            !postings_cheaper(6_251, 50_000),
+            "URL-like: doc values are cheaper"
+        );
+        assert!(!postings_cheaper(
+            MAX_PRECOMPUTE_CARDINALITY + 1,
+            usize::MAX
+        ));
     }
 }

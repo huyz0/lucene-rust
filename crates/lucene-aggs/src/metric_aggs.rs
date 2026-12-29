@@ -996,10 +996,15 @@ fn unique_states(
         && matches!(clause, Clause::MatchAllDocs(_))
         && specs.iter().all(|s| s.source != Source::DocValues)
         && segments.iter().all(|s| {
+            let max_doc = s
+                .max_doc
+                .or(s.reader.map(|r| r.max_doc))
+                .and_then(|m| usize::try_from(m).ok())
+                .unwrap_or(0);
             s.live_docs.is_none()
                 && terms
                     .iter()
-                    .all(|t| crate::terms_agg::precomputable(s.fields, &t.field))
+                    .all(|t| crate::terms_agg::precomputable(s.fields, &t.field, max_doc))
         });
     if points_only || stats_only {
         return slices.iter().map(|s| one(s)).collect();
