@@ -626,6 +626,100 @@ jobs:
         run: cargo test --release -p lucene-search -p lucene-aggs --doc
 
   # ---------------------------------------------------------------------------
+  # Instruction counts of the benchmark query mix under Cachegrind, against
+  # benchmarks/baseline/counts/. Hosted runners expose no hardware counters,
+  # and their wall time moves too much to gate a pull request; Cachegrind's
+  # counts repeat to under 1%, so a 3% move in either direction fails.
+  # docs/benchmarks/perf-gate.md#instruction-counts.
+  # ---------------------------------------------------------------------------
+  perf-counts:
+    name: query mix instruction counts
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.crates == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: paths
+        with:
+          filters: |
+            perf:
+              - '.github/workflows/ci.yml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.cargo/**'
+              - 'crates/lucene-util/**'
+              - 'crates/lucene-store/**'
+              - 'crates/lucene-codecs/**'
+              - 'crates/lucene-index/**'
+              - 'crates/lucene-search/**'
+              - 'benchmarks/rust-runner/**'
+              - 'benchmarks/queries.tsv'
+              - 'benchmarks/baseline/counts/**'
+              - 'benchmarks/corpus/**'
+              - 'scripts/perf-counts.py'
+              - 'scripts/bench-corpus.sh'
+      # The runner image's package index can be stale (a 404 on a
+      # dependency), so refresh it first. Before the build: it fails fast.
+      - name: Install Valgrind
+        if: steps.paths.outputs.perf == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends valgrind >/dev/null
+          valgrind --version
+      - uses: actions/setup-java@v5
+        if: steps.paths.outputs.perf == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v5
+        if: steps.paths.outputs.perf == 'true'
+        with:
+          path: fixtures/.jars
+          key: lucene-jars-10.6.1
+      # The same corpus and cache key as the on-demand query mix.
+      - uses: actions/cache@v5
+        if: steps.paths.outputs.perf == 'true'
+        id: corpus
+        with:
+          path: benchmarks/.corpus
+          key: corpus-1m-${{ hashFiles('scripts/bench-corpus.sh', 'benchmarks/corpus/src/GenCorpus.java') }}
+      - name: Build the corpus
+        if: steps.paths.outputs.perf == 'true' && steps.corpus.outputs.cache-hit != 'true'
+        run: scripts/bench-corpus.sh --docs 1000000
+      - uses: Swatinem/rust-cache@v2
+        if: steps.paths.outputs.perf == 'true'
+        with:
+          shared-key: perf-counts
+          workspaces: benchmarks/rust-runner -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-sccache
+        if: steps.paths.outputs.perf == 'true'
+      - name: Build the query runner
+        if: steps.paths.outputs.perf == 'true'
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: '0'
+        run: cargo build -q --manifest-path benchmarks/rust-runner/Cargo.toml --no-default-features --release --bin bench-runner
+      - name: Count instructions per query
+        if: steps.paths.outputs.perf == 'true'
+        run: |
+          set -o pipefail
+          status=0
+          for layout in merged segmented; do
+            python3 scripts/perf-counts.py --runner benchmarks/rust-runner/target/release/bench-runner \
+              --index "benchmarks/.corpus/$layout" --out "counts-$layout.tsv" | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          done
+          exit $status
+      # An intended change commits these files as the new baseline.
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.paths.outputs.perf == 'true'
+        with:
+          name: perf-counts
+          path: counts-*.tsv
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
   # The FIPS build of the encryption layer: lucene-store-crypto with AWS-LC's
   # FIPS 140-3 module instead of its regular build (docs/pluggable-storage.md#fips).
   # Its own job because aws-lc-fips-sys builds the module from source (CMake,
@@ -1419,6 +1513,7 @@ jobs:
       - gate-x64
       - gate-arm64
       - release-tests
+      - perf-counts
       - fips
       - js-scripts
       - fixtures

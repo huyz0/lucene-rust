@@ -224,6 +224,51 @@ the gate script changes.
   `update_baseline` and commit the artifact's `benchmarks/baseline/ci/*.tsv`.
   Do the same after a runner change.
 
+## Instruction counts
+
+The `query mix instruction counts` CI job (`scripts/perf-counts.py`) gates
+pull requests on work, not time. It runs the release runner under Cachegrind,
+one process per query of `benchmarks/queries.tsv`, on both corpora. It fails
+when a query's instruction count moves more than 3% either way from
+`benchmarks/baseline/counts/<layout>.tsv`. GitHub's hosted runners expose no
+hardware counters, and their wall time moves too much for a per-PR gate.
+
+| Measure, same build twice, 87 queries on 1M docs | Median move | Largest move |
+|---|---:|---:|
+| Cachegrind instructions, one worker thread | 0.0% | 0.2% |
+| Wall time (0.3 s warmup, 0.7 s measured) | 2% | 75% (p90 22%) |
+
+A run takes about 1m45 per layout on 4 cores (3m15 for both on a hosted
+runner). `RAYON_NUM_THREADS` is 1: with more threads, Valgrind's serialised
+scheduling decides when one segment's competitive score reaches another, and
+q57 on the segmented corpus moved from 263M to 443M instructions with the
+load beside it. Moves under 250,000 instructions are ignored. Process start-up
+costs 70-90k more or fewer instructions from one machine to another, which
+is 5% of the smallest counts. Valgrind exposes no AVX-512, so the counts
+measure the AVX2 paths.
+
+An intended change updates the baseline in the same PR. Rerun the script with
+`--update` (Valgrind 3.22, the pinned toolchain), or commit the job's
+`perf-counts` artifact. A drop past 3% also fails, so the baseline keeps up
+with improvements.
+
+Planted slowdowns on main `88c87b08` (1M merged):
+
+| Change | Queries flagged |
+|---|---|
+| An extra scalar pass over every decoded postings block | 60 of 87, up to 1.9x |
+| Term block-max skipping off | 2 (q62 1.7x, q67 2.1x) |
+| MaxScore OR pruning off, exact Boolean count shortcut off | none. No query in the mix reaches them. The lucene-search work budgets catch both |
+
+What it cannot catch:
+
+- Cache misses, memory stalls, IO and thread contention. Cachegrind counts
+  instructions only. The timed gate above and its history cover those.
+- One-time work counts the same as per-search work. Each count covers one
+  warmup search and five measured ones. q62 and q67 doubled when term
+  block-max was off, yet their steady-state wall time didn't move.
+- Shapes outside the mix: aggregations, k-NN, exact counts, geo, nested.
+
 ## Exact term disjunctions
 
 For a mixed OR, the largest posting list can dominate the document count

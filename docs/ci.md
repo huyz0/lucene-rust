@@ -111,6 +111,12 @@ On broad Rust PRs, `Rust static analysis (x64)` runs formatting, both Clippy
 configurations, the benchmark check and rustdoc on a separate VM while
 `gate (x64)` runs workspace tests, doctests and language data-pack tests.
 Both must pass. The static job only restores dependencies and fixture jars.
+
+`query mix instruction counts` runs on every PR, focused or broad, that touches
+`lucene-util`, `lucene-store`, `lucene-codecs`, `lucene-index`, `lucene-search`, the
+query runner, the corpus generator or the count baselines. It counts each query's
+instructions under Cachegrind and fails on a 3% move. It takes about 4 minutes on a
+cached runner and corpus; see [instruction counts](benchmarks/perf-gate.md#instruction-counts).
 Main and manual runs invoke the same [static checks](../.github/actions/rust-static/action.yml)
 in `gate (x64)` before coverage. Focused PRs keep their existing selection.
 
