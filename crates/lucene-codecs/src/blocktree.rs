@@ -110,7 +110,7 @@ use std::sync::{Arc, Mutex};
 use lucene_store::codec_util::{self, ID_LENGTH};
 use lucene_store::data_input::{DataInput, SliceInput};
 
-use crate::automaton::{CompiledDfa, DfaWalker, LazyDfa, TermAutomaton, Verdict, DEAD};
+use crate::automaton::{CompiledDfa, LazyDfa, TermAutomaton, DEAD};
 use crate::field_infos::{FieldInfos, IndexOptions};
 use crate::fuzzy::FuzzyMatch;
 use crate::postings::{self, DocInput, Postings, TermMetadata};
@@ -2305,16 +2305,6 @@ impl<'a> SegmentTermsEnum<'a> {
             f.meta,
         ))
     }
-
-    /// Where the cursor sits, for the intersect iterators' skip accounting:
-    /// which frame, which block, which entry.
-    fn position(&self) -> (i32, usize, i32) {
-        if self.st.current < 0 {
-            return (-1, 0, -1);
-        }
-        let f = self.cur_ref();
-        (self.st.current, f.fp, f.next_ent)
-    }
 }
 
 /// `TermsEnum`-equivalent: ordered enumeration (`next()`) and nearest-match
@@ -3158,13 +3148,7 @@ impl FieldTerms {
     /// pattern: every term (in sorted order) matching `pattern`, with its
     /// stats.
     ///
-    /// Seeks to the pattern's literal prefix and walks forward until the
-    /// prefix runs out, so blocks outside the prefix range are never loaded —
-    /// the same pruning real Lucene's `IntersectTermsEnum` gets from its
-    /// automaton's dead states, restricted to what
-    /// [`WildcardPattern::literal_prefix`] can prove. A pattern with no
-    /// literal prefix (`*foo`) still walks the whole field; so does Lucene's,
-    /// since a leading `.*` has no dead prefix.
+    /// Walks only the blocks the pattern's automaton can reach.
     pub fn intersect<'a>(
         &'a self,
         pattern: &'a WildcardPattern,
@@ -3234,24 +3218,16 @@ impl FieldTerms {
         }
         let prefix = pattern.literal_prefix().to_vec();
         FuzzyIntersect {
-            walk: FuzzyWalk::Scan(Box::new(Intersect::new(
-                self,
-                DfaFiltered::new(matcher, None),
-                prefix,
-            ))),
+            walk: FuzzyWalk::Scan(Box::new(Intersect::new(self, matcher, prefix))),
             field: self,
             last_term: None,
             resume_after: None,
         }
     }
 
-    /// `RegexpQuery`-equivalent term matching, with the dead-prefix **block
-    /// skip**: when [`RegexpPattern::dead_prefix_len`] proves no term sharing
-    /// the current term's `k`-byte prefix can match, the walk seeks straight
-    /// past that whole prefix range, which with lazy frames means the blocks
-    /// under it are never loaded. That is what real Lucene's
-    /// `IntersectTermsEnum` gets from a `ByteRunAutomaton` entering a dead
-    /// state.
+    /// `RegexpQuery`'s matching terms, in order, with their stats: the
+    /// `IntersectTermsEnum` walk, which never loads a block whose prefix the
+    /// automaton rules out.
     pub fn regexp_intersect<'a>(
         &'a self,
         pattern: &'a RegexpPattern,
@@ -3286,7 +3262,9 @@ impl FieldTerms {
                     }
                 }
             }
-            return RegexpIntersect::Dfa(DfaIntersect::new(self, compiled));
+            let mut walk = DfaIntersect::new(self, compiled);
+            walk.literal_tail = pattern.literal_tail();
+            return RegexpIntersect::Dfa(walk);
         }
         // Too large to determinize whole: determinize only what the
         // dictionary reaches. Too large even as an NFA: refused, as Lucene
@@ -3764,44 +3742,9 @@ impl BlockTreeFields {
 // Automaton-free term intersection over the lazy enum.
 // ---------------------------------------------------------------------------
 
-/// What a term-intersection walk needs from a pattern: accept/reject one
-/// term, and (optionally) prove that a whole prefix range cannot match.
+/// What [`Intersect`] asks of a pattern.
 trait TermMatcher {
-    /// Whether this matcher can ever prove a prefix dead. `false` makes the
-    /// whole skip path -- the virtual call, the attempt counter and the
-    /// give-up test -- fold away at monomorphization, rather than being
-    /// re-evaluated per non-matching term to reach a compile-time constant.
-    const CAN_SKIP: bool = false;
-
-    /// Whether [`Self::dead_prefix_len`] is free -- answered from state
-    /// [`Self::matches`] already computed, as a DFA's dead state is. Then
-    /// asking costs nothing, and only a skip actually taken counts toward
-    /// [`Intersect`]'s give-up heuristic.
-    const FREE_DEAD_PREFIX: bool = false;
-
-    /// [`Self::FREE_DEAD_PREFIX`] for this instance: a matcher whose answer
-    /// is free only when it holds some state (a DFA that may have been too
-    /// large to build) overrides this.
-    fn free_dead_prefix(&self) -> bool {
-        Self::FREE_DEAD_PREFIX
-    }
-
     fn matches(&mut self, term: &[u8]) -> bool;
-
-    /// `k` such that no term starting with `term[..k]` can match, or `None`.
-    /// The [`IntersectTermsEnum`-equivalent](FieldTerms::regexp_intersect)
-    /// skip; a matcher that cannot prove this simply never skips.
-    fn dead_prefix_len(&self, _term: &[u8]) -> Option<usize> {
-        None
-    }
-
-    /// Where to seek after the non-matching `term`, when the matcher can say
-    /// exactly: `Some(Some(target))` seeks to `target`, the smallest term that
-    /// could still match; `Some(None)` means no later term can match. `None`
-    /// leaves the choice to [`Self::dead_prefix_len`].
-    fn skip_target(&self, _term: &[u8]) -> Option<Option<Vec<u8>>> {
-        None
-    }
 }
 
 struct FuzzyMatcher<'a, 'b> {
@@ -3874,21 +3817,21 @@ enum FuzzyWalk<'a> {
     ),
     /// A pattern too large for a DFA: the forward scan, every term tested.
     /// Boxed like the DFA walk: both carry a terms enum's frame stack.
-    Scan(Box<Intersect<'a, DfaFiltered<FuzzyMatcher<'a, 'a>>>>),
+    Scan(Box<Intersect<'a, FuzzyMatcher<'a, 'a>>>),
 }
 
 impl<'a> FuzzyIntersect<'a> {
     fn matcher(&self) -> &FuzzyMatcher<'a, 'a> {
         match &self.walk {
             FuzzyWalk::Dfa(_, m) => m,
-            FuzzyWalk::Scan(scan) => &scan.matcher.inner,
+            FuzzyWalk::Scan(scan) => &scan.matcher,
         }
     }
 
     fn matcher_mut(&mut self) -> &mut FuzzyMatcher<'a, 'a> {
         match &mut self.walk {
             FuzzyWalk::Dfa(_, m) => m,
-            FuzzyWalk::Scan(scan) => &mut scan.matcher.inner,
+            FuzzyWalk::Scan(scan) => &mut scan.matcher,
         }
     }
 
@@ -3930,117 +3873,14 @@ impl<'a> FuzzyIntersect<'a> {
     }
 }
 
-/// A [`TermMatcher`] with a superset [`crate::automaton::ByteDfa`] in front of it -- what
-/// `CompiledAutomaton` gives `IntersectTermsEnum`.
-///
-/// The DFA is walked incrementally over the sorted terms ([`DfaWalker`]), so
-/// each term costs only the bytes it does not share with the one before. A
-/// term the DFA rejects is rejected without asking the exact matcher; a term
-/// it accepts is confirmed by the exact matcher, which stays the authority
-/// (the DFA may accept a superset -- see `crate::automaton`). And a prefix
-/// the DFA proves dead becomes the skip [`Intersect`] seeks past, exactly and
-/// for free, where the automaton-free matchers had to search for it.
-///
-/// `dfa` is `None` when the pattern could not be determinized within
-/// `automaton`'s limits; the wrapper then defers to the exact matcher alone.
-struct DfaFiltered<M: TermMatcher> {
-    inner: M,
-    dfa: Option<(std::sync::Arc<CompiledDfa>, DfaWalker)>,
-    /// The dead-prefix length [`Self::matches`] found for the term it was
-    /// last handed, for [`TermMatcher::dead_prefix_len`] on the same term.
-    last_dead: Option<usize>,
-}
-
-impl<M: TermMatcher> DfaFiltered<M> {
-    fn new(inner: M, dfa: Option<std::sync::Arc<CompiledDfa>>) -> Self {
-        Self {
-            inner,
-            dfa: dfa.map(|d| {
-                let w = DfaWalker::new(&d.dfa);
-                (d, w)
-            }),
-            last_dead: None,
-        }
-    }
-}
-
-impl<M: TermMatcher> TermMatcher for DfaFiltered<M> {
-    const CAN_SKIP: bool = true;
-    const FREE_DEAD_PREFIX: bool = true;
-
-    /// Free only with a DFA: without one (the pattern was too large to
-    /// determinize) the question goes to the inner matcher's own
-    /// `dead_prefix_len`, which is not free and must count toward the walk's
-    /// give-up heuristic like any other matcher's.
-    fn free_dead_prefix(&self) -> bool {
-        self.dfa.is_some()
-    }
-
-    fn matches(&mut self, term: &[u8]) -> bool {
-        if let Some((dfa, walker)) = self.dfa.as_mut() {
-            match walker.feed(&dfa.dfa, term) {
-                Verdict::DeadAt(k) => {
-                    self.last_dead = Some(k);
-                    return false;
-                }
-                Verdict::Reject => {
-                    self.last_dead = None;
-                    return false;
-                }
-                Verdict::Accept => self.last_dead = None,
-            }
-        }
-        self.inner.matches(term)
-    }
-
-    fn dead_prefix_len(&self, term: &[u8]) -> Option<usize> {
-        if self.dfa.is_some() {
-            self.last_dead
-        } else {
-            self.inner.dead_prefix_len(term)
-        }
-    }
-
-    fn skip_target(&self, term: &[u8]) -> Option<Option<Vec<u8>>> {
-        let (dfa, walker) = self.dfa.as_ref()?;
-        let dead_at = self.last_dead?;
-        Some(walker.next_live_after(&dfa.dfa, term, dead_at))
-    }
-}
-/// Attempts before [`Intersect`] judges whether skipping is paying.
-const SKIP_WARMUP: u32 = 128;
-
-/// Entries a skip must save on average to be worth its cost. A skip is a
-/// fresh `seekCeil` -- a trie descent plus, usually, a block load -- where
-/// staying put is one `next()`.
-const SKIP_MIN_SAVING: u64 = 16;
-
-/// Credit given to a skip that left the block it started in: it provably
-/// avoided loading at least the rest of that block, and typically several
-/// whole blocks, which no entry count can express.
-const SKIP_BLOCK_CREDIT: u64 = 64;
-
-/// The saving [`SKIP_WARMUP`] attempts have to have produced for the skip
-/// heuristic to stay on. A compile-time constant, so the multiplication is
-/// not arithmetic on any value that came off disk.
-// ARITH: both factors are literals; `128 * 16 = 2048` is evaluated at compile
-// time and cannot overflow `u64`.
-#[allow(clippy::arithmetic_side_effects)]
-const SKIP_WARMUP_BUDGET: u64 = SKIP_WARMUP as u64 * SKIP_MIN_SAVING;
-
-/// The shared body of [`FieldTerms::intersect`]/[`FieldTerms::fuzzy_intersect`]/
-/// [`FieldTerms::regexp_intersect`]: seek to the literal prefix, walk forward
-/// while the prefix holds, and skip provably-dead prefix ranges with a
-/// `seekCeil` that never loads the blocks it jumps over.
+/// Seeks to a literal prefix and tests each term that has it: the walk for
+/// patterns that need no automaton, or are too large for one.
 struct Intersect<'a, M: TermMatcher> {
     enum_: TermsEnum<'a>,
     matcher: M,
     prefix: Vec<u8>,
     started: bool,
     done: bool,
-    skip_attempts: u32,
-    skipped: u64,
-    skip_enabled: bool,
 }
 
 impl<'a, M: TermMatcher> Intersect<'a, M> {
@@ -4051,9 +3891,6 @@ impl<'a, M: TermMatcher> Intersect<'a, M> {
             prefix,
             started: false,
             done: false,
-            skip_attempts: 0,
-            skipped: 0,
-            skip_enabled: true,
         }
     }
 
@@ -4121,86 +3958,9 @@ impl<'a, M: TermMatcher> Intersect<'a, M> {
                 return Ok(Some((bytes, seeked)));
             }
 
-            // Not a match. Either step to the next term, or -- when the
-            // pattern proves this whole prefix range is dead -- seek past it.
-            if !M::CAN_SKIP || !self.skip_enabled {
-                if self.enum_.try_next_term()?.is_none() {
-                    self.done = true;
-                    return Ok(None);
-                }
-                continue;
-            }
-
-            // Asking the matcher is itself the cost the give-up below
-            // measures: a pattern whose language is prefix-closed (`cat.*`,
-            // `t.*99`) never yields a dead prefix, so every one of these
-            // calls is pure loss. Count the *question*, not just the jumps.
-            // A matcher that can name the next viable term (a DFA's
-            // `nextString`) is asked first; `Some(None)` means no later term can
-            // match at all, which ends the walk outright.
-            let target = match self.matcher.skip_target(term) {
-                Some(None) => {
-                    self.done = true;
-                    return Ok(None);
-                }
-                Some(Some(target)) => Some(target),
-                None => self
-                    .matcher
-                    .dead_prefix_len(term)
-                    .filter(|&k| k <= term.len())
-                    .and_then(|k| prefix_upper_bound(&term[..k])),
-            };
-            // A heuristic counter: `saturating_add` is the honest semantics
-            // here, because a saturated attempt count can only leave the
-            // skip heuristic permanently on or off -- it can never change
-            // which terms the intersection yields.
-            if target.is_some() || !self.matcher.free_dead_prefix() {
-                self.skip_attempts = self.skip_attempts.saturating_add(1);
-            }
-
-            match target {
-                None => {
-                    if self.enum_.try_next_term()?.is_none() {
-                        self.done = true;
-                        return Ok(None);
-                    }
-                }
-                Some(upper) => {
-                    let before = self.enum_.ste().position();
-                    match self.enum_.try_seek_ceil(&upper)? {
-                        SeekStatus::Found | SeekStatus::NotFound => {}
-                        SeekStatus::End => {
-                            self.done = true;
-                            return Ok(None);
-                        }
-                    }
-                    let after = self.enum_.ste().position();
-                    let credit = if before.0 == after.0 && before.1 == after.1 {
-                        // Same block: the entry cursor says exactly how many
-                        // terms the jump stepped over. Both operands are
-                        // `next_ent` values, bounded only by a block's
-                        // `entCount`, so their difference can leave `i32`;
-                        // `saturating_sub` is honest for a counter that only
-                        // ever steers the heuristic.
-                        let stepped = after.2.saturating_sub(before.2).max(1);
-                        // ARITH: `stepped >= 1` after `.max(1)` and is
-                        // non-negative, so the cast is exact and `- 1` cannot
-                        // underflow.
-                        #[allow(clippy::arithmetic_side_effects)]
-                        let credit = stepped as u64 - 1;
-                        credit
-                    } else {
-                        // A different block: the jump provably avoided
-                        // loading at least the rest of the one it started in,
-                        // which no entry count can express.
-                        SKIP_BLOCK_CREDIT
-                    };
-                    self.skipped = self.skipped.saturating_add(credit);
-                }
-            }
-
-            if self.skip_attempts == SKIP_WARMUP && self.skipped < SKIP_WARMUP_BUDGET {
-                self.skip_enabled = false;
+            if self.enum_.try_next_term()?.is_none() {
+                self.done = true;
+                return Ok(None);
             }
         }
     }
@@ -4245,9 +4005,6 @@ impl<M: TermMatcher> Iterator for Intersect<'_, M> {
 /// dictionary. Nothing is copied into the term buffer until an entry is
 /// kept, and no term is compared with the one before it.
 ///
-/// This replaces [`Intersect`]'s forward scan for regexp, which fed every
-/// term (all of its bytes, found by comparing it with the previous one)
-/// through a [`DfaWalker`] and could only skip by re-seeking from the root.
 pub struct DfaIntersect<'a, A: TermAutomaton> {
     // Reuse the field's frame buffers just as a prefix scan does.
     terms: TermsEnum<'a>,
@@ -4416,9 +4173,16 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
                 let mut s = prefix_state;
                 let suffix = f.suffix();
                 if !is_sub && total {
-                    if std::str::from_utf8(suffix).is_ok() {
+                    if crate::automaton::is_code_points(suffix) {
                         break (false, s);
                     }
+                    continue;
+                }
+                if !is_sub
+                    && suffix
+                        .last()
+                        .is_some_and(|&last| !self.compiled.can_end_with(last))
+                {
                     continue;
                 }
                 if let Some(&first) = suffix.first() {
@@ -4671,30 +4435,6 @@ impl Iterator for RegexpIntersect<'_> {
             RegexpIntersect::TooComplex(e) => e.take().map(Err),
         }
     }
-}
-
-/// The exclusive upper bound of the sorted range whose bytes all start with
-/// `prefix`: `prefix` with its last byte incremented (dropping any trailing
-/// `0xFF` bytes first, since those can't be incremented in place -- e.g.
-/// `[0x61, 0xFF]` -> `[0x62]`). `None` when `prefix` is empty (no useful
-/// bound -- every term is in range) or entirely `0xFF` bytes (no finite byte
-/// string is an upper bound).
-fn prefix_upper_bound(prefix: &[u8]) -> Option<Vec<u8>> {
-    let mut upper = prefix.to_vec();
-    while let Some(&last) = upper.last() {
-        if last == 0xFF {
-            upper.pop();
-        } else {
-            // ARITH: the `last == 0xFF` branch above took every byte that
-            // cannot be incremented, so `last <= 0xFE` here.
-            #[allow(clippy::arithmetic_side_effects)]
-            {
-                *upper.last_mut().unwrap() += 1;
-            }
-            return Some(upper);
-        }
-    }
-    None
 }
 
 /// `Lucene103BlockTreeTermsReader.readBytesRef` -- the `.tmd`'s

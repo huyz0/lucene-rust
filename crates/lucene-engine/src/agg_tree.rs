@@ -1548,7 +1548,9 @@ fn collector_matches(
     min: Option<&MinScore<'_, '_>>,
 ) -> lucene_search::Result<Vec<u8>> {
     use lucene_search::segment_match::{self, ScoredRanges};
-    let global = lucene_search::multi_segment::leaf_stats(segments, query, min.is_some(), None)?;
+    let (merged, global) =
+        lucene_search::multi_segment::merged_stats(segments, query, min.is_some(), None)?;
+    let query = merged.as_ref();
     let clause = segment_match::lone_clause(query);
     let mut out = Vec::new();
     let mut words = Vec::new();

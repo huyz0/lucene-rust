@@ -2867,7 +2867,7 @@ pub fn knn_seed_docs(
         }
     }
     let q = crate::query::BooleanQuery::new().with_must([seed.clone()]);
-    let global = crate::multi_segment::global_boolean_stats(open, &q)?;
+    let (q, global) = crate::multi_segment::merged_stats(open, &q, true, None)?;
     let mut out = Vec::with_capacity(open.len());
     for (i, seg) in open.iter().enumerate() {
         let mut all = All(Vec::new());
@@ -2875,7 +2875,7 @@ pub fn knn_seed_docs(
             seg,
             &q,
             norms.get(i).copied().flatten(),
-            Some(&global),
+            global.as_ref(),
             &mut all,
         )?;
         let mut hits: Vec<(i32, f32)> = all

@@ -90,6 +90,7 @@ pub fn profile_query(
         }
     };
     let global = global_boolean_stats(segments, &stats_query)?;
+    let clause = crate::multi_segment::merge_in(Some(&global), &clause)?;
     let mut count = Count(0);
     let session = Session::new();
     let _installed = Guard::install(&session);

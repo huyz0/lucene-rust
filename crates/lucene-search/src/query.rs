@@ -292,31 +292,9 @@ impl FuzzyQuery {
     }
 }
 
-/// `RegexpQuery`-equivalent (`org.apache.lucene.search.RegexpQuery`), task
-/// #43's addition: a field plus a `pattern` string (Lucene-regexp-subset
-/// syntax — see [`lucene_codecs::regexp::RegexpPattern`]'s module doc for
-/// exactly which operators are supported: literals, `.`, `*`/`+`/`?`,
-/// `[...]` classes, `(...)` grouping, `|` alternation, `{n}`/`{n,}`/`{n,m}`
-/// bounded repetition; no `~`, `&`, no named classes) matched **in full**
-/// against every term indexed for
-/// `field` — real `RegexpQuery` always matches a term's entire length, never
-/// a substring (see that module's "whole-term-match convention" section).
-/// The matched set is the **union** of every matching term's postings (see
-/// [`crate::resolve_clause_docs`]'s `Clause::Regexp` arm), the same "match
-/// any term the automaton/predicate accepts" `MultiTermQuery` contract
-/// `WildcardQuery`/`PrefixQuery`/`FuzzyQuery` already have.
-///
-/// **Why `pattern: String` instead of `Vec<u8>`**: unlike
-/// [`WildcardQuery::pattern`]/[`FuzzyQuery::term`] (raw glob/target bytes
-/// with no syntax to parse), a regexp pattern is itself a small language
-/// that must be parsed before it can match anything, and
-/// [`lucene_codecs::regexp::RegexpPattern::new`] can fail on unsupported or
-/// malformed syntax (surfaced via [`crate::Error::Regexp`] when this clause
-/// is resolved — see [`crate::resolve_clause_docs`]'s `Clause::Regexp` arm)
-/// — a `String` keeps the un-parsed pattern text human-readable in error
-/// messages and in `Debug`/`PartialEq` output, while the *terms* this
-/// pattern is matched against remain the usual raw `Vec<u8>` inside
-/// `RegexpPattern::matches` itself.
+/// `RegexpQuery`: every document with a term `pattern` matches in full, in
+/// Lucene's `RegExp` syntax ([`lucene_codecs::regexp`]). A malformed pattern
+/// is reported when the query runs ([`crate::Error::Regexp`]).
 ///
 /// **Scoring**: unscored/constant (flat `1.0` per match), same choice
 /// `WildcardQuery`/`PrefixQuery`/`FuzzyQuery` make and for the same reason —
@@ -1650,7 +1628,8 @@ impl BooleanQuery {
         // `ConstantScoreQuery` over the filters and prohibitions, and the
         // `SHOULD` clauses are re-attached around it. A `BoostQuery` wrapper on
         // the `MatchAllDocsQuery` carries its boost onto the constant.
-        if must.len() == 1 && !filter.is_empty() {
+        // With too few `SHOULD` clauses for the minimum, rule 9 below decides.
+        if must.len() == 1 && !filter.is_empty() && should.len() >= minimum_should_match {
             let (inner_must, boost) = match &must[0] {
                 Clause::Boost(b) => (b.inner.as_ref(), b.boost),
                 other => (other, 1.0f32),

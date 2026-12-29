@@ -1016,7 +1016,7 @@ fn run_dfa(c: &CompiledDfa, v: &[u8]) -> bool {
             return false;
         }
         if c.utf8_total.get(state as usize) == Some(&true) {
-            return std::str::from_utf8(v.get(i..).unwrap_or_default()).is_ok();
+            return crate::automaton::is_code_points(v.get(i..).unwrap_or_default());
         }
         state = dfa.step(state, b);
     }

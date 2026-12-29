@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use lucene_codecs::field_infos::DocValuesType;
 
 use super::{
-    global_stats, key_needs_scores, leaf_bulk, open_leaf, passes, FieldDoc, Leaf, Pruning,
+    key_needs_scores, leaf_bulk, merged_stats, open_leaf, passes, FieldDoc, Leaf, Pruning,
     SortError, SortField, TopField,
 };
 use crate::collector::{ScoreMode, ScoringCollector};
@@ -164,7 +164,15 @@ fn search_collapsed_in(
     let by_score = sort[0] == SortField::score();
     let track = track_max_score && !by_score;
     let sort = &*super::reader_sort(segments, sort)?;
-    let global = global_stats(segments, query, sort, track || min_score.is_some(), None)?;
+    let (merged, global) = merged_stats(
+        segments,
+        query,
+        sort,
+        track || min_score.is_some(),
+        None,
+        None,
+    )?;
+    let query = merged.as_ref();
     let run = Run {
         segments,
         readers,

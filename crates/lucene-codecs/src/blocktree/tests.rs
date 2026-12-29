@@ -604,16 +604,6 @@ fn regexp_intersect_skip_agrees_with_a_brute_force_scan() {
 }
 
 #[test]
-fn prefix_upper_bound_handles_ff_bytes_and_empty() {
-    assert_eq!(prefix_upper_bound(b""), None);
-    assert_eq!(prefix_upper_bound(&[0xFF]), None);
-    assert_eq!(prefix_upper_bound(&[0xFF, 0xFF]), None);
-    assert_eq!(prefix_upper_bound(b"a"), Some(b"b".to_vec()));
-    assert_eq!(prefix_upper_bound(&[b'a', 0xFF]), Some(vec![b'b']));
-    assert_eq!(prefix_upper_bound(b"app"), Some(b"apq".to_vec()));
-}
-
-#[test]
 fn single_term_field() {
     let b = Builder::new();
     let (tim, tip, tmd) = b.build(IndexOptions::Docs, &[("only", 1, 1)]);
@@ -2291,23 +2281,6 @@ fn tmd_record_level_validations_rejected() {
     }
 }
 
-/// `TermMatcher`'s default `dead_prefix_len` -- the "this matcher can
-/// never prove a prefix dead" answer that `CAN_SKIP == false` folds the
-/// call site away for. Instantiated here so the default body is still
-/// compiled and checked even though no production matcher reaches it.
-#[test]
-fn a_matcher_that_cannot_skip_reports_no_dead_prefix() {
-    struct NeverSkips;
-    impl TermMatcher for NeverSkips {
-        fn matches(&mut self, term: &[u8]) -> bool {
-            term == b"yes"
-        }
-    }
-    const { assert!(!NeverSkips::CAN_SKIP) };
-    assert!(NeverSkips.matches(b"yes"));
-    assert_eq!(NeverSkips.dead_prefix_len(b"anything"), None);
-}
-
 /// Every postings-facing entry point must report a term that is not in
 /// the dictionary as "nothing here" rather than erroring or reaching for
 /// a `.doc`/`.pos` file -- the miss path each of them takes off the same
@@ -3928,7 +3901,7 @@ fn bounded_wildcard_starts_below_the_dictionary_root() {
     assert!(!expected.is_empty());
     let mut walk = wildcard_walk::open(field, &pattern);
     assert_eq!(walk.by_ref().collect::<Result<Vec<_>>>().unwrap(), expected);
-    let wildcard_walk::WildcardIntersect::Walk(w, _) = walk else {
+    let wildcard_walk::WildcardIntersect::Walk(w) = walk else {
         panic!("expected a bounded block walk");
     };
     let root = field.index.root().unwrap();
@@ -3976,7 +3949,7 @@ fn wildcard_pair_filter_covers_boundaries_and_skips_empty_leaf_scans() {
     let pattern = WildcardPattern::new(b"a?XX");
     let mut walk = wildcard_walk::open(field, &pattern);
     assert!(walk.next().is_none());
-    let wildcard_walk::WildcardIntersect::Walk(w, _) = walk else {
+    let wildcard_walk::WildcardIntersect::Walk(w) = walk else {
         panic!("expected a bounded block walk");
     };
     assert!(!w.visited.is_empty());

@@ -121,7 +121,7 @@ impl<'a> LeafContext<'a> {
 /// search, where they are the same).
 fn sim_stats(
     ctx: &LeafContext<'_>,
-    field: &str,
+    reader: Option<crate::CollectionStats>,
     term: &[u8],
     field_terms: &lucene_codecs::blocktree::FieldTerms,
     stats: lucene_codecs::blocktree::TermStats,
@@ -129,17 +129,14 @@ fn sim_stats(
     crate::similarities::CollectionStatistics,
     crate::similarities::TermStatistics,
 ) {
-    let g = match ctx.global.and_then(|g| g.term(field, term)) {
-        Some(g) => *g,
-        None => crate::CollectionStats {
-            doc_freq: i64::from(stats.doc_freq),
-            doc_count: i64::from(field_terms.doc_count),
-            total_term_freq: stats.total_term_freq,
-            max_doc: i64::from(ctx.max_doc.unwrap_or(0)),
-            sum_total_term_freq: field_terms.sum_total_term_freq,
-            sum_doc_freq: field_terms.sum_doc_freq,
-        },
-    };
+    let g = reader.unwrap_or_else(|| crate::CollectionStats {
+        doc_freq: i64::from(stats.doc_freq),
+        doc_count: i64::from(field_terms.doc_count),
+        total_term_freq: stats.total_term_freq,
+        max_doc: i64::from(ctx.max_doc.unwrap_or(0)),
+        sum_total_term_freq: field_terms.sum_total_term_freq,
+        sum_doc_freq: field_terms.sum_doc_freq,
+    });
     (g.collection_statistics(), g.term_statistics(term))
 }
 
@@ -601,7 +598,8 @@ fn sim_phrase<'a>(
         let Some(stats) = field_terms.try_seek_exact(term)? else {
             return Ok(PhraseForm::Absent);
         };
-        let (c, t) = sim_stats(ctx, &p.field, term, field_terms, stats);
+        let reader = ctx.global.and_then(|g| g.term(&p.field, term)).copied();
+        let (c, t) = sim_stats(ctx, reader, term, field_terms, stats);
         collection.get_or_insert(c);
         term_stats.push(t);
         found.push(stats);
@@ -856,7 +854,8 @@ fn term<'a>(
     });
     if let Some(sim) = sim {
         // `TermWeight`: `similarity.scorer(boost, collectionStats, termStats)`.
-        let (collection, term_stats) = sim_stats(ctx, &t.field, &t.term, field_terms, stats);
+        let reader = ctx.global.and_then(|g| g.term_query(t));
+        let (collection, term_stats) = sim_stats(ctx, reader, &t.term, field_terms, stats);
         let scorer = sim.scorer(&t.field, boost, &collection, &[term_stats]);
         let field_norms = leaf_norms_cursor(ctx, &t.field)?;
         return Ok(TermForm::Leg(Box::new(TermLeg::scoring_sim(
@@ -866,7 +865,7 @@ fn term<'a>(
             cost,
         ))));
     }
-    let (doc_freq, doc_count) = match ctx.global.and_then(|g| g.term(&t.field, &t.term)) {
+    let (doc_freq, doc_count) = match ctx.global.and_then(|g| g.term_query(t)) {
         Some(g) => (g.doc_freq, g.doc_count),
         None => (cost, field_terms.doc_count as i64),
     };

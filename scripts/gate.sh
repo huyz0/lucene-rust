@@ -77,6 +77,16 @@ python3 scripts/check-wire-constants.py
 echo "gate: check-dev-notes (code comments carry no milestone, batch or task references)"
 python3 scripts/check-dev-notes.py
 
+echo "gate: check-rules (every standing rule and skill claim is enforced or marked judgment)"
+python3 scripts/check-rules.py
+python3 scripts/test-check-rules.py
+
+echo "gate: check-user-names (user-facing names never say rust)"
+python3 scripts/check-user-names.py
+
+echo "gate: commit-check (the fast checks the commit hook runs, and which commands it intercepts)"
+python3 scripts/test-commit-check.py
+
 echo "gate: check-file-size (no source file over 3000 production lines grows)"
 python3 scripts/check-file-size.py
 echo "gate: check-test-targets (every tests/*.rs is in a test binary)"
