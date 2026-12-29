@@ -51,7 +51,7 @@ fn spatial_walks_set_clear_and_exclude_as_java() {
     assert!(w.error.is_some());
     let mut w = SpatialWalk::new(&bad, QueryRelation::Contains, Walk::Forward, 8);
     w.visit_with_value(4, &p);
-    assert!(w.error.is_some() && !get_doc(&w.result, 4));
+    assert!(w.error.is_some() && w.hits.is_empty());
     // The estimate walk only relates; any-hits stops at the first hit.
     let mut w = SpatialWalk::new(&v, QueryRelation::Within, Walk::Estimate, 8);
     w.visit(0);
@@ -76,6 +76,7 @@ fn spatial_walks_set_clear_and_exclude_as_java() {
     assert!(get_doc(&w.excluded, 6) && get_doc(&w.result, 7));
     // The shallow inverse walk clears inside cells only.
     let mut w = SpatialWalk::new(&v, QueryRelation::Disjoint, Walk::ShallowInverse, 8);
+    w.result = FixedBitSet::new(8);
     w.result.set_range(0, 8);
     w.visit_with_value(1, &p);
     w.visit(2);
@@ -85,15 +86,14 @@ fn spatial_walks_set_clear_and_exclude_as_java() {
     let mut w = SpatialWalk::new(&v, QueryRelation::Intersects, Walk::Forward, 8);
     w.visit(9);
     w.visit(-1);
-    assert_eq!(w.result.cardinality(), 0);
-    assert_eq!(w.bad, Some(9));
-    let e = check_walk(w.bad, "f", 8).unwrap_err();
+    let e = w.hits.finish("f").err().unwrap();
     assert!(
         e.to_string()
             .contains("points of field f name document 9, outside the segment's 0..8"),
         "{e}"
     );
     let mut w = SpatialWalk::new(&v, QueryRelation::Disjoint, Walk::Inverse, 8);
+    w.result = FixedBitSet::new(8);
     w.visit_many(&[3, 99]);
     assert_eq!(w.bad, Some(99));
     let mut w = SpatialWalk::new(&v, QueryRelation::Within, Walk::ContainsDense, 8);
@@ -107,15 +107,14 @@ fn spatial_walks_set_clear_and_exclude_as_java() {
     w.visit_run(&[1, 2], &p);
     assert!(w.visit_range(10, 5));
     assert!(w.visit_bitset(&[0b101], 128, 2));
-    let want: Vec<usize> = vec![1, 2, 10, 11, 12, 13, 14, 128, 130];
-    let got: Vec<usize> = (0..200).filter(|&i| w.result.get(i)).collect();
-    assert_eq!(got, want);
-    assert_eq!(w.bad, None);
+    let got: Vec<i32> = (0..200).filter(|&d| w.hits.seen(d)).collect();
+    assert_eq!(got, [1, 2, 10, 11, 12, 13, 14, 128, 130]);
     // A bit-set leaf off a word boundary falls back to the id list.
     assert!(!w.visit_bitset(&[1], 3, 1));
     // The inverse walk clears; a run failing the leaf test (under
     // DISJOINT, one that intersects) is cleared, one passing it kept.
     let mut w = SpatialWalk::new(&v, QueryRelation::Disjoint, Walk::Inverse, 200);
+    w.result = FixedBitSet::new(200);
     w.result.set_range(0, 200);
     w.visit_run(&[4], &p);
     assert!(w.visit_range(10, 5));
@@ -123,6 +122,7 @@ fn spatial_walks_set_clear_and_exclude_as_java() {
     assert_eq!(w.result.cardinality(), 200 - 1 - 5 - 64);
     assert!(!w.result.get(4) && !w.result.get(12) && !w.result.get(100));
     let mut w = SpatialWalk::new(&miss, QueryRelation::Disjoint, Walk::Inverse, 200);
+    w.result = FixedBitSet::new(200);
     w.result.set_range(0, 200);
     w.visit_run(&[4], &p);
     assert!(w.result.get(4));
@@ -135,10 +135,11 @@ fn spatial_walks_set_clear_and_exclude_as_java() {
     // the walk.
     let mut w = SpatialWalk::new(&v, QueryRelation::Intersects, Walk::Forward, 100);
     assert!(w.visit_range(98, 5));
-    assert_eq!((w.result.cardinality(), w.bad), (0, Some(98)));
+    assert!(w.hits.finish("f").is_err());
     let mut w = SpatialWalk::new(&v, QueryRelation::Intersects, Walk::Forward, 100);
     assert!(w.visit_bitset(&[u64::MAX], 64, 64));
-    assert_eq!((w.result.cardinality(), w.bad), (36, Some(64)));
+    assert_eq!((0..100).filter(|&d| w.hits.seen(d)).count(), 36);
+    assert!(w.hits.finish("f").is_err());
     let mut w = SpatialWalk::new(&v, QueryRelation::Within, Walk::AnyHits, 8);
     assert!(w.visit_range(0, 1));
     assert!(w.found);
@@ -226,22 +227,20 @@ fn distance_bulk_visits_set_and_clear_only_the_requested_documents() {
     let q = LatLonPointDistanceQuery::new("p", 0., 0., 1.).unwrap();
     let mut forward = DistanceVisitor {
         q: &q,
-        result: FixedBitSet::new(128),
-        bad: None,
+        hits: DocHits::new(102_400),
     };
     assert!(forward.visit_range(62, 4));
+    assert!(forward.visit_range(200, 1));
     assert!(!forward.visit_bitset(&[1], 1, 1));
     assert!(forward.visit_bitset(&[0b1100], 64, 2));
-    assert_eq!(forward.bad, None);
-    assert_eq!(
-        (0..128)
-            .filter(|&i| forward.result.get(i))
-            .collect::<Vec<_>>(),
-        [62, 63, 64, 65, 66, 67]
-    );
+    let forward = forward.hits.finish("p").unwrap();
+    let found: Vec<i32> = (0..102_400).filter(|&d| forward.seen(d)).collect();
+    assert_eq!(found, [62, 63, 64, 65, 66, 67, 200]);
+    let mut all = FixedBitSet::new(128);
+    all.set_range(62, 68);
     let mut inverse = InverseDistanceVisitor {
         q: &q,
-        result: forward.result,
+        result: all,
         bad: None,
     };
     assert!(inverse.visit_range(63, 2));

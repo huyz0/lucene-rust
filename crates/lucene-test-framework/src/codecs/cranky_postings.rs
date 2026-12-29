@@ -574,7 +574,7 @@ impl FieldsConsumer for Lucene104FieldsConsumer<'_> {
             .iter()
             .map(|(field_number, values)| FieldNorms {
                 field_number: *field_number,
-                values,
+                values: values.into(),
             })
             .collect();
         let options = self

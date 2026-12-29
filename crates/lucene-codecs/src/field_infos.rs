@@ -32,6 +32,8 @@
 //! Footer
 //! ```
 
+use std::collections::HashMap;
+
 use lucene_store::codec_util::{self, ID_LENGTH};
 use lucene_store::data_input::{DataInput, SliceInput};
 use lucene_store::data_output::DataOutput;
@@ -550,7 +552,12 @@ impl FieldInfos {
     }
 
     pub fn field_by_number(&self, number: i32) -> Option<&FieldInfo> {
-        self.fields.iter().find(|f| f.number == number)
+        // A `.fnm` lists its fields by number, so the search nearly always
+        // finds it; a list in another order is scanned.
+        match self.fields.binary_search_by_key(&number, |f| f.number) {
+            Ok(at) => self.fields.get(at),
+            Err(_) => self.fields.iter().find(|f| f.number == number),
+        }
     }
 
     /// Port of `FieldInfos.fieldInfo(String)`.
@@ -591,6 +598,8 @@ impl FieldInfos {
     fn check_consistency(&self) -> Result<()> {
         let mut soft_deletes: Option<&str> = None;
         let mut parent: Option<&str> = None;
+        let mut names: HashMap<&str, usize> = HashMap::with_capacity(self.fields.len());
+        let mut numbers: HashMap<i32, usize> = HashMap::with_capacity(self.fields.len());
         for (i, f) in self.fields.iter().enumerate() {
             if f.number < 0 {
                 return Err(Error::InvalidFieldInfos(format!(
@@ -598,19 +607,20 @@ impl FieldInfos {
                     f.number, f.name
                 )));
             }
-            for previous in &self.fields[..i] {
-                if previous.name == f.name {
-                    return Err(Error::InvalidFieldInfos(format!(
-                        "duplicate field names: {} and {} have: {}",
-                        previous.number, f.number, f.name
-                    )));
-                }
-                if previous.number == f.number {
-                    return Err(Error::InvalidFieldInfos(format!(
-                        "duplicate field numbers: {} and {} have: {}",
-                        previous.name, f.name, f.number
-                    )));
-                }
+            let same_name = names.insert(f.name.as_str(), i);
+            let same_number = numbers.insert(f.number, i);
+            // The earliest field that clashes, by name before number.
+            if let Some(at) = same_name.filter(|&n| same_number.is_none_or(|m| n <= m)) {
+                return Err(Error::InvalidFieldInfos(format!(
+                    "duplicate field names: {} and {} have: {}",
+                    self.fields[at].number, f.number, f.name
+                )));
+            }
+            if let Some(at) = same_number {
+                return Err(Error::InvalidFieldInfos(format!(
+                    "duplicate field numbers: {} and {} have: {}",
+                    self.fields[at].name, f.name, f.number
+                )));
             }
             if f.soft_deletes_field {
                 if let Some(existing) = soft_deletes {

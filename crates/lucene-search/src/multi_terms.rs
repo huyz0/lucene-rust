@@ -10,11 +10,6 @@
 //!
 //! # What differs from Java
 //!
-//! - `MultiTermsEnum` keeps its subs in a priority queue; here the smallest
-//!   current term is found by a scan of the subs -- the same answers, and a
-//!   reader has few leaves.
-//! - [`MultiPostingsEnum`] is filled from each leaf's postings when it is
-//!   created rather than stepping through them lazily; it answers the same.
 //! - Like Java's, the postings and statistics include deleted documents:
 //!   `PostingsEnum` never filters live docs (see [`crate::multi_bits`]).
 //! - `ord()`/`seekExact(long)` are unsupported, and `impacts()` is a
@@ -22,10 +17,11 @@
 
 use lucene_codecs::automaton::ByteDfa;
 use lucene_codecs::blocktree::SeekStatus;
+use lucene_util::heads::Heads;
 
 use crate::reader::{
-    DocIdSetIterator, ImpactsEnum, IndexReader, MaterializedPostings, Position, PostingsEnum,
-    PostingsFlags, SlowImpactsEnum, Terms, TermsEnum,
+    DocIdSetIterator, ImpactsEnum, IndexReader, Position, PostingsEnum, PostingsFlags,
+    SlowImpactsEnum, Terms, TermsEnum,
 };
 use crate::Result;
 
@@ -117,6 +113,7 @@ impl<'a> MultiTerms<'a> {
                 .collect(),
             current: None,
             top: Vec::new(),
+            queue: Heads::new(std::iter::empty(), |_, _| false),
             last_seek: None,
             started: false,
         }
@@ -223,7 +220,14 @@ struct Sub<'a> {
 
 impl Sub<'_> {
     fn advance(&mut self) -> Result<()> {
-        self.term = self.te.next()?.map(<[u8]>::to_vec);
+        match self.te.next()? {
+            Some(t) => {
+                let term = self.term.get_or_insert_default();
+                term.clear();
+                term.extend_from_slice(t);
+            }
+            None => self.term = None,
+        }
         Ok(())
     }
 
@@ -243,6 +247,9 @@ pub struct MultiTermsEnum<'a> {
     current: Option<Vec<u8>>,
     /// `top`: the subs standing on `current`, ascending (leaf order).
     top: Vec<usize>,
+    /// `queue`: the subs that have a term, the smallest first. Those in
+    /// `top` stay on it until the enum moves.
+    queue: Heads,
     started: bool,
     /// `lastSeek`: the last target sought, while no sub has moved since.
     last_seek: Option<Vec<u8>>,
@@ -251,35 +258,56 @@ pub struct MultiTermsEnum<'a> {
 impl MultiTermsEnum<'_> {
     /// `pullTop()`: the smallest term among the subs, and every sub on it.
     fn pull_top(&mut self) {
-        let min = self
-            .subs
-            .iter()
-            .filter_map(|s| s.term.as_deref())
-            .min()
-            .map(<[u8]>::to_vec);
-        self.top = match &min {
-            None => Vec::new(),
-            Some(m) => (0..self.subs.len())
-                .filter(|&i| self.subs[i].term.as_deref() == Some(m.as_slice()))
-                .collect(),
+        self.top.clear();
+        let Some(first) = self.queue.top() else {
+            self.current = None;
+            return;
         };
-        self.current = min;
+        let term = self.subs[first].term.as_deref().unwrap_or_default();
+        self.queue.for_each_tied(
+            |sub| self.subs[sub].term.as_deref() == Some(term),
+            |sub| self.top.push(sub),
+        );
+        self.top.sort_unstable();
+        let current = self.current.get_or_insert_default();
+        current.clear();
+        current.extend_from_slice(term);
     }
+
+    /// The queue over every sub, wherever it stands.
+    fn fill_queue(&mut self) {
+        let live = (0..self.subs.len()).filter(|&i| self.subs[i].term.is_some());
+        self.queue = Heads::new(live, |a, b| before(&self.subs, a, b));
+    }
+}
+
+/// Whether sub `a` comes before sub `b`: by term, then by leaf.
+fn before(subs: &[Sub<'_>], a: usize, b: usize) -> bool {
+    (&subs[a].term, a) < (&subs[b].term, b)
 }
 
 impl TermsEnum for MultiTermsEnum<'_> {
     fn next(&mut self) -> Result<Option<&[u8]>> {
         self.last_seek = None;
-        if !self.started {
+        if self.started {
+            // `pushTop()`: the subs on the current term move on. They come
+            // off the queue in leaf order.
+            for &i in &self.top {
+                debug_assert_eq!(self.queue.top(), Some(i));
+                self.subs[i].advance()?;
+                let subs = &self.subs;
+                if subs[i].term.is_some() {
+                    self.queue.update_top(|a, b| before(subs, a, b));
+                } else {
+                    self.queue.drop_top(|a, b| before(subs, a, b));
+                }
+            }
+        } else {
             self.started = true;
             for sub in &mut self.subs {
                 sub.advance()?;
             }
-        } else {
-            // `pushTop()`: the subs on the current term move on.
-            for &i in &self.top {
-                self.subs[i].advance()?;
-            }
+            self.fill_queue();
         }
         self.pull_top();
         Ok(self.current.as_deref())
@@ -303,6 +331,7 @@ impl TermsEnum for MultiTermsEnum<'_> {
             }
         }
         if moved {
+            self.fill_queue();
             self.pull_top();
         }
         self.last_seek = Some(target.to_vec());
@@ -338,17 +367,16 @@ impl TermsEnum for MultiTermsEnum<'_> {
     /// `postings(null, flags)`: the current term's documents across the
     /// leaves holding it, in top-level doc ids.
     fn postings(&mut self, flags: PostingsFlags) -> Result<Box<dyn PostingsEnum>> {
-        let mut docs = Vec::new();
-        let mut freqs = Vec::new();
-        let mut positions: Option<Vec<Vec<Position>>> = flags.wants_positions().then(Vec::new);
+        let mut subs = Vec::with_capacity(self.top.len());
         for &i in &self.top {
             let sub = &mut self.subs[i];
-            let pe = sub.te.postings(flags)?;
-            drain_into(pe, sub.doc_base, &mut docs, &mut freqs, positions.as_mut())?;
+            subs.push((sub.te.postings(flags)?, sub.doc_base));
         }
-        Ok(Box::new(MultiPostingsEnum(MaterializedPostings::new(
-            docs, freqs, positions,
-        )?)))
+        Ok(Box::new(MultiPostingsEnum {
+            subs,
+            at: 0,
+            doc: -1,
+        }))
     }
 
     /// `impacts(flags)`: a `SlowImpactsEnum`, "implemented to not fail
@@ -392,39 +420,80 @@ pub(crate) fn drain_into(
 }
 
 /// `MultiPostingsEnum`: a term's postings across leaves, in top-level doc
-/// ids.
-#[derive(Debug, Clone)]
-pub struct MultiPostingsEnum(MaterializedPostings);
+/// ids: each leaf's in turn.
+pub struct MultiPostingsEnum {
+    /// Each leaf's postings, with its doc base.
+    subs: Vec<(Box<dyn PostingsEnum>, i32)>,
+    /// The leaf being read.
+    at: usize,
+    doc: i32,
+}
+
+impl MultiPostingsEnum {
+    /// The next document at or after `target`, from the current leaf on.
+    fn seek(&mut self, target: i32) -> Result<i32> {
+        while let Some((pe, base)) = self.subs.get_mut(self.at) {
+            let local = target.saturating_sub(*base);
+            let doc = if local <= pe.doc_id().saturating_add(1) {
+                pe.next_doc()?
+            } else {
+                pe.advance(local)?
+            };
+            if doc != NO_MORE_DOCS {
+                self.doc = doc.saturating_add(*base);
+                return Ok(self.doc);
+            }
+            self.at = self.at.saturating_add(1);
+        }
+        self.doc = NO_MORE_DOCS;
+        Ok(NO_MORE_DOCS)
+    }
+
+    /// The postings standing on the current document.
+    fn leaf_at(&self) -> Option<&dyn PostingsEnum> {
+        if self.doc < 0 {
+            return None;
+        }
+        self.subs.get(self.at).map(|(pe, _)| &**pe)
+    }
+}
 
 impl DocIdSetIterator for MultiPostingsEnum {
     fn doc_id(&self) -> i32 {
-        self.0.doc_id()
+        self.doc
     }
     fn next_doc(&mut self) -> Result<i32> {
-        self.0.next_doc()
+        self.seek(0)
     }
     fn advance(&mut self, target: i32) -> Result<i32> {
-        self.0.advance(target)
+        self.seek(target)
     }
     fn cost(&self) -> i64 {
-        self.0.cost()
+        self.subs
+            .iter()
+            .fold(0i64, |acc, (pe, _)| acc.saturating_add(pe.cost()))
     }
 }
 
 impl PostingsEnum for MultiPostingsEnum {
     fn freq(&self) -> i32 {
-        self.0.freq()
+        self.leaf_at().map_or(0, PostingsEnum::freq)
     }
+    // SENTINEL: `-1` = no positions, `PostingsEnum.nextPosition`'s contract;
+    // callers compare it, never index with it.
     fn next_position(&mut self) -> Result<i32> {
-        self.0.next_position()
+        match self.subs.get_mut(self.at) {
+            Some((pe, _)) if self.doc >= 0 => pe.next_position(),
+            _ => Ok(-1),
+        }
     }
     fn start_offset(&self) -> i32 {
-        self.0.start_offset()
+        self.leaf_at().map_or(-1, PostingsEnum::start_offset)
     }
     fn end_offset(&self) -> i32 {
-        self.0.end_offset()
+        self.leaf_at().map_or(-1, PostingsEnum::end_offset)
     }
     fn payload(&self) -> Option<&[u8]> {
-        self.0.payload()
+        self.leaf_at().and_then(PostingsEnum::payload)
     }
 }

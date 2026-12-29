@@ -463,3 +463,32 @@ fn write_direct_monotonic_meta(out: &mut Vec<u8>, num_values: i64) {
         out.push(0); // bpv
     }
 }
+
+/// Going back within a block replays its decompressed body.
+#[test]
+fn a_block_is_decompressed_once_while_lookups_stay_in_it() {
+    let id = [7u8; 16];
+    let values: Vec<Vec<u8>> = (0..300)
+        .map(|i| format!("key-{:05}-{}", i * 7, "x".repeat(i % 9)).into_bytes())
+        .collect();
+    let (meta, data, _) =
+        crate::doc_values::write_single_dense_sorted_field(0, &values, 300, &id, "").unwrap();
+    let mut info = crate::field_infos::FieldInfo::new("f", 0);
+    info.doc_values_type = crate::field_infos::DocValuesType::Sorted;
+    let infos = crate::field_infos::FieldInfos { fields: vec![info] };
+    let (_, meta) = crate::doc_values::parse_meta(&meta, &id, "", &infos).unwrap();
+    let mut dict = TermsDict::open(&data, &meta.sorted_entry(0).unwrap().terms).unwrap();
+    DECODED.set(0);
+    for ord in [63usize, 0, 63, 5, 5, 40, 0] {
+        assert_eq!(dict.lookup_ord(ord as i64).unwrap(), values[ord]);
+        assert_eq!(dict.lookup_term(&values[ord]).unwrap(), ord as i64);
+    }
+    assert_eq!(DECODED.get(), 1);
+    for ord in [64usize, 63, 299, 256, 64, 200, 128, 127, 129] {
+        assert_eq!(dict.lookup_ord(ord as i64).unwrap(), values[ord], "{ord}");
+    }
+    // The walk goes on past a block read twice.
+    for ord in (0..64).chain(0..300) {
+        assert_eq!(dict.lookup_ord(ord as i64).unwrap(), values[ord], "{ord}");
+    }
+}

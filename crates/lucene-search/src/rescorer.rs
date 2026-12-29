@@ -407,12 +407,16 @@ fn store_err(e: lucene_store::Error) -> Error {
 /// One sort key's value for leaf-local `doc` of `leaf`, in
 /// [`crate::top_field`]'s encoding: the comparable long, and for a keyword
 /// key the term (`None` when the document has none).
-fn key_value(
-    searcher: &IndexSearcher<'_, '_>,
+///
+/// `dict` is `key`'s dictionary in `leaf`, opened by the first document that
+/// needs it: its decompressed block serves the next.
+fn key_value<'r>(
+    searcher: &'r IndexSearcher<'_, '_>,
     leaf: usize,
     doc: i32,
     key: &SortField,
     score: f32,
+    dict: &mut Option<TermsDict<'r>>,
 ) -> Result<(i64, Option<Vec<u8>>)> {
     let seg = &searcher.segments()[leaf];
     match key.ty {
@@ -487,7 +491,10 @@ fn key_value(
         let Some(ord) = ord else {
             return Ok((0, None));
         };
-        let mut dict = TermsDict::open(data, terms).map_err(store_err)?;
+        let dict = match dict {
+            Some(d) => d,
+            None => dict.insert(TermsDict::open(data, terms).map_err(store_err)?),
+        };
         let term = dict.lookup_ord(ord).map_err(store_err)?.to_vec();
         return Ok((0, Some(term)));
     }
@@ -645,12 +652,17 @@ impl SortRescorer {
         let mut hits = first_pass.score_docs.clone();
         hits.sort_by_key(|h| h.doc);
         let mut collected: Vec<ShardFieldDoc> = Vec::with_capacity(hits.len());
+        let mut dicts: Vec<Option<TermsDict<'_>>> = self.sort.iter().map(|_| None).collect();
+        let mut in_leaf = None;
         for hit in &hits {
             let (leaf, local) = leaf_of(searcher, hit.doc)?;
+            if in_leaf.replace(leaf) != Some(leaf) {
+                dicts.fill_with(|| None);
+            }
             let mut values = crate::sort_keys::SortKeys::new();
             let mut terms = Vec::with_capacity(self.sort.len());
-            for key in &self.sort {
-                let (v, t) = key_value(searcher, leaf, local, key, hit.score)?;
+            for (key, dict) in self.sort.iter().zip(&mut dicts) {
+                let (v, t) = key_value(searcher, leaf, local, key, hit.score, dict)?;
                 values.push(v);
                 terms.push(t);
             }

@@ -54,16 +54,16 @@ fn check_field(
     Ok(())
 }
 
-/// A field's vectors by document: the ordinals walked forward as the
+/// A field's vectors by document: the ordinals moved forward as the
 /// documents are (`KnnVectorValues.DocIndexIterator`).
-struct VectorCursor {
+pub(crate) struct VectorCursor {
     size: i32,
-    ord: i32,
-    doc: i32,
+    pub(crate) ord: i32,
+    pub(crate) doc: i32,
 }
 
 impl VectorCursor {
-    fn new(size: i32) -> Self {
+    pub(crate) fn new(size: i32) -> Self {
         Self {
             size,
             ord: -1,
@@ -71,19 +71,39 @@ impl VectorCursor {
         }
     }
 
-    /// `advance(target)` over `ord_to_doc`.
-    fn advance(&mut self, target: i32, ord_to_doc: impl Fn(i32) -> Result<i32>) -> Result<i32> {
-        loop {
-            self.ord += 1;
-            if self.ord >= self.size {
-                self.doc = crate::reader::NO_MORE_DOCS;
-                return Ok(self.doc);
-            }
-            self.doc = ord_to_doc(self.ord)?;
-            if self.doc >= target {
-                return Ok(self.doc);
+    /// `advance(target)`, for a `target` past the current document, over
+    /// `ord_to_doc`. Documents ascend with ordinals, so `target`'s ordinal is
+    /// at most `target - doc` further on -- where a field every document has
+    /// holds it -- and the rest is a binary search.
+    pub(crate) fn advance(
+        &mut self,
+        target: i32,
+        ord_to_doc: impl Fn(i32) -> Result<i32>,
+    ) -> Result<i32> {
+        let mut lo = self.ord.saturating_add(1);
+        let mut hi = self
+            .ord
+            .saturating_add(target.saturating_sub(self.doc))
+            .min(self.size);
+        // `hi`'s document is at or past `target`, or `hi` is the end.
+        let mut at = if hi < self.size {
+            ord_to_doc(hi)?
+        } else {
+            crate::reader::NO_MORE_DOCS
+        };
+        if at != target {
+            while lo < hi {
+                let mid = lo.midpoint(hi);
+                let doc = ord_to_doc(mid)?;
+                if doc < target {
+                    lo = mid.saturating_add(1);
+                } else {
+                    (hi, at) = (mid, doc);
+                }
             }
         }
+        (self.ord, self.doc) = (hi, at);
+        Ok(at)
     }
 }
 
@@ -514,5 +534,45 @@ impl ValueSource for VectorValueSource {
 impl MultiValueSource for VectorValueSource {
     fn dimension(&self) -> usize {
         self.sources.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    /// Every target from every position lands where a scan would, in a
+    /// logarithm of the distance.
+    #[test]
+    fn a_vector_cursor_jumps_to_the_next_document() {
+        let sparse: Vec<i32> = (0..400).map(|i| i * 3 + i / 7).collect();
+        let dense: Vec<i32> = (0..400).collect();
+        for docs in [sparse, dense, vec![5], vec![]] {
+            let reads = Cell::new(0);
+            let ord_to_doc = |ord: i32| {
+                reads.set(reads.get() + 1);
+                Ok(docs[ord as usize])
+            };
+            for step in [1, 2, 9, 250, 5_000] {
+                let mut cursor = VectorCursor::new(docs.len() as i32);
+                let mut target = 0;
+                while target < 1_500 {
+                    reads.set(0);
+                    let doc = cursor.advance(target, ord_to_doc).unwrap();
+                    let ord = docs.partition_point(|&d| d < target);
+                    let want = docs
+                        .get(ord)
+                        .copied()
+                        .unwrap_or(crate::reader::NO_MORE_DOCS);
+                    assert_eq!((cursor.ord, doc, cursor.doc), (ord as i32, want, want));
+                    assert!(reads.get() <= 10, "{}", reads.get());
+                    if doc == crate::reader::NO_MORE_DOCS {
+                        break;
+                    }
+                    target = doc + step;
+                }
+            }
+        }
     }
 }

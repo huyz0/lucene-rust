@@ -102,6 +102,8 @@ pub struct IndexSearcher<'s, 'a> {
     similarity: Option<&'s dyn Similarity>,
     statistics: Option<&'s dyn StatisticsSource>,
     slices: Vec<Vec<usize>>,
+    /// Whether `segments` ascend by `docBase`, as a reader's leaves do.
+    in_order: bool,
     /// `queryTimeout`.
     timeout: Option<Arc<dyn QueryTimeout>>,
     /// `partialResult`: set by the first search a timeout stopped.
@@ -132,6 +134,7 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
             similarity: None,
             statistics: None,
             slices: vec![(0..segments.len()).collect()],
+            in_order: segments.is_sorted_by_key(|s| s.doc_base),
             timeout: None,
             partial_result: AtomicBool::new(false),
             #[cfg(any(test, feature = "asserting"))]
@@ -184,6 +187,7 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
             similarity: self.similarity,
             statistics: self.statistics,
             slices: self.slices.clone(),
+            in_order: self.in_order,
             timeout: Some(Arc::clone(timeout)),
             partial_result: AtomicBool::new(false),
             #[cfg(any(test, feature = "asserting"))]
@@ -329,12 +333,14 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
 
     /// `ReaderUtil.subIndex(doc, leaves)`: the segment holding global `doc`.
     pub fn segment_of(&self, doc: i32) -> Option<usize> {
-        let mut best: Option<usize> = None;
-        for (i, s) in self.segments.iter().enumerate() {
-            if s.doc_base <= doc && best.is_none_or(|b| self.segments[b].doc_base <= s.doc_base) {
-                best = Some(i);
-            }
-        }
+        let best = if self.in_order {
+            let after = self.segments.partition_point(|s| s.doc_base <= doc);
+            after.checked_sub(1)
+        } else {
+            (0..self.segments.len())
+                .filter(|&i| self.segments[i].doc_base <= doc)
+                .max_by_key(|&i| self.segments[i].doc_base)
+        };
         best.filter(|&i| {
             let s = &self.segments[i];
             s.max_doc.is_none_or(|m| doc - s.doc_base < m)

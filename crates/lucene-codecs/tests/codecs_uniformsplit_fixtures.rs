@@ -665,7 +665,7 @@ fn rebuild_group(seg: &Segment, suffix: &str, names: &[String], ctx: &str) {
         .filter_map(|name| {
             norms.get(name).map(|values| FieldNorms {
                 field_number: seg.infos.field_by_name(name).unwrap().number,
-                values,
+                values: values.into(),
             })
         })
         .collect();

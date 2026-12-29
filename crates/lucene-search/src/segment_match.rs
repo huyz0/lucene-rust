@@ -60,6 +60,20 @@ pub fn segment_matches<'b>(
     }
     // The bulk scorer, as `IndexSearcher.search` collects an aggregation:
     // a disjunction a window at a time, not a heap step per document.
+    let Some(bulk) = exec::bulk_boolean(ctx, query, 1.0, Mode::NoScores)? else {
+        return Ok(None);
+    };
+    list_matches(bulk, live, ctx.max_doc, buf)?;
+    Ok(Some(Some(&buf[..])))
+}
+
+/// `bulk`'s live matches, ascending, in `buf`.
+fn list_matches(
+    mut bulk: exec::Bulk<'_>,
+    live: Option<&FixedBitSet>,
+    max_doc: Option<i32>,
+    buf: &mut Vec<i32>,
+) -> Result<()> {
     struct Docs<'v>(&'v mut Vec<i32>);
     impl crate::collector::ScoringCollector for Docs<'_> {
         fn collect(&mut self, doc_id: i32, _score: f32) {
@@ -69,11 +83,8 @@ pub fn segment_matches<'b>(
             crate::collector::ScoreMode::CompleteNoScores
         }
     }
-    let Some(mut bulk) = exec::bulk_boolean(ctx, query, 1.0, Mode::NoScores)? else {
-        return Ok(None);
-    };
     buf.clear();
-    exec::score_segment(&mut bulk, Mode::NoScores, live, &mut Docs(buf), ctx.max_doc)?;
+    exec::score_segment(&mut bulk, Mode::NoScores, live, &mut Docs(buf), max_doc)?;
     // The readers downstream walk forward and count each document once; a
     // bulk scorer hands documents out strictly ascending, and this keeps that
     // a checked fact rather than an assumption.
@@ -81,14 +92,15 @@ pub fn segment_matches<'b>(
         buf.sort_unstable();
         buf.dedup();
     }
-    Ok(Some(Some(&buf[..])))
+    Ok(())
 }
 
 /// [`segment_matches`] read as [`column_read`] reads them, in one pass over
 /// the matches: the bulk scorer marks each match in the segment's bit set
 /// as it collects it (no list of the matches is built and walked again),
 /// and the matches are listed from the bits only when they are sparse
-/// enough to seek. The same documents, so the same reads, as
+/// enough to seek. A scorer expecting fewer matches than the set has words
+/// lists them at once. The same documents, so the same reads, as
 /// `column_read(segment_matches(..))`; also the live match count. `None`
 /// when the query matches nothing in the segment.
 #[allow(clippy::too_many_arguments)]
@@ -112,6 +124,11 @@ pub fn segment_match_read<'b>(
     let Some(bulk) = exec::bulk_boolean(ctx, query, 1.0, Mode::NoScores)? else {
         return Ok(None);
     };
+    if usize::try_from(bulk.cost()).is_ok_and(|cost| cost < max >> 6) {
+        list_matches(bulk, live, ctx.max_doc, docs)?;
+        let count = u64::try_from(docs.len()).unwrap_or(u64::MAX);
+        return Ok(Some((column_read(Some(docs), live, max_doc, words), count)));
+    }
     words.clear();
     words.resize(max.div_ceil(64), 0);
     mark_matches(bulk, live, ctx.max_doc, words)?;

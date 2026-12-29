@@ -20,8 +20,8 @@ use std::sync::{Arc, Mutex, RwLock};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::buffer_vectors::{
-    count_set, AppendOnly, BufferHit, BufferQuery, BufferSearch, BufferVector, Column,
-    ColumnScorer, EXACT_COMPONENTS,
+    count_set, next_accepted, AppendOnly, BufferHit, BufferQuery, BufferSearch, BufferVector,
+    Column, ColumnScorer, EXACT_COMPONENTS,
 };
 use crate::field_infos::{VectorEncoding, VectorSimilarityFunction};
 use crate::hnsw::{KnnCollector, VectorScorer};
@@ -381,12 +381,10 @@ impl BufferLists {
         }
         // The ordinals the lists do not hold yet (all of them for an exact
         // search), scored one by one.
-        let mut ord = exact_from;
+        let mut ord = next_accepted(accept, exact_from);
         while ord < count {
-            if accepts(ord) {
-                best.collect(ord, scorer.score(ord)?);
-            }
-            ord = ord.saturating_add(1);
+            best.collect(ord, scorer.score(ord)?);
+            ord = next_accepted(accept, ord.saturating_add(1));
         }
         let mut hits: Vec<BufferHit> = best
             .top_docs()

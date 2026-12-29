@@ -1002,7 +1002,10 @@ impl DocAndScoreQuery {
     /// The segment whose `docBase` is `doc_base`: its documents (local ids)
     /// and scores.
     pub fn segment(&self, doc_base: i32) -> Option<(Vec<i32>, &[f32])> {
-        let i = self.doc_bases.iter().position(|&b| b == doc_base)?;
+        let i = self.doc_bases.partition_point(|&b| b < doc_base);
+        if self.doc_bases.get(i) != Some(&doc_base) {
+            return None;
+        }
         let (lo, hi) = (self.segment_starts[i], self.segment_starts[i + 1]);
         let docs = self.docs[lo..hi].iter().map(|&d| d - doc_base).collect();
         Some((docs, &self.scores[lo..hi]))

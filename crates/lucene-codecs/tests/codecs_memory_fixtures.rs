@@ -496,7 +496,7 @@ fn check_fst_rebuild(which: &str) {
         .filter_map(|name| {
             norms.get(*name).map(|values| FieldNorms {
                 field_number: seg.infos.field_by_name(name).unwrap().number,
-                values,
+                values: values.into(),
             })
         })
         .collect();
@@ -839,7 +839,7 @@ fn check_direct_rebuild(which: &str) {
         .filter_map(|name| {
             norms.get(*name).map(|values| FieldNorms {
                 field_number: seg.infos.field_by_name(name).unwrap().number,
-                values,
+                values: values.into(),
             })
         })
         .collect();

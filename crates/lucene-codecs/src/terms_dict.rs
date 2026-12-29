@@ -185,6 +185,10 @@ pub struct TermsCursor<'a> {
     /// that reassigns it.
     block_body: Vec<u8>,
     block_pos: usize,
+    /// Where the block `block_body` holds starts and ends in the terms
+    /// region: `TermsDict.currentCompressedBlockStart` and `-End`, so going
+    /// back within a block reads its terms again without decompressing it.
+    decoded: Option<(usize, usize)>,
     /// The current term, and the previous one until it is overwritten: the
     /// prefix a prefix-compressed term keeps is its own predecessor's, so
     /// truncate-and-extend is both the cheapest and the most direct
@@ -218,6 +222,7 @@ impl<'a> TermsCursor<'a> {
             ord: 0,
             block_body: Vec::new(),
             block_pos: 0,
+            decoded: None,
             term: Vec::new(),
         })
     }
@@ -254,6 +259,7 @@ impl<'a> TermsCursor<'a> {
     // ARITH: see [`Self::next_term`]; `ord + 1` cannot overflow.
     #[allow(clippy::arithmetic_side_effects)]
     fn read_block_first_term(&mut self) -> Result<()> {
+        let start = self.input.position();
         let first_len = self.input.read_vint()?;
         // Java allocates `term.bytes` at `maxTermLength` once and would
         // throw on an over-long length; `first_len as usize` on a
@@ -271,6 +277,15 @@ impl<'a> TermsCursor<'a> {
         let read = self.input.read_bytes(&mut term);
         self.term = term;
         read?;
+
+        if let Some((from, end)) = self.decoded.take() {
+            if from == start {
+                self.input.seek(end)?;
+                self.decoded = Some((from, end));
+                self.block_pos = 0;
+                return Ok(());
+            }
+        }
 
         // Only decompress a block body if more terms remain after this
         // block's first term (mirrors Java's `decompressBlock`, which
@@ -309,6 +324,9 @@ impl<'a> TermsCursor<'a> {
             lz4::decompress_slice(&mut self.input, block_len, &mut buffer, self.term.len())?;
             buffer.drain(..self.term.len());
             self.block_body = buffer;
+            self.decoded = Some((start, self.input.position()));
+            #[cfg(test)]
+            DECODED.with(|n| n.set(n.get().saturating_add(1)));
         } else {
             self.block_body.clear();
         }
@@ -379,6 +397,12 @@ impl<'a> TermsCursor<'a> {
         self.block_pos = suffix_end;
         Ok(())
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Block bodies [`TermsCursor`] decompressed.
+    static DECODED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl TermsCursor<'_> {
@@ -495,6 +519,13 @@ impl<'a> TermsDict<'a> {
         }
     }
 
+    /// Moves the cursor before the first term of `block`.
+    fn seek_block(&mut self, block: i64) -> Result<()> {
+        let address = direct_monotonic::get(self.addresses, &self.index.addresses_meta, block)?;
+        self.cursor
+            .seek_block(block, usize_of(address, "terms block address")?)
+    }
+
     /// `seekExact(ord)`: the term of ordinal `ord` as stored, whatever the mask -- what a
     /// `TermsEnum` compares and seeks by. Never for showing.
     // ARITH: `0 <= ord < size <= i64::MAX` (checked first), so `ord >> 6`
@@ -510,9 +541,7 @@ impl<'a> TermsDict<'a> {
         }
         let block = ord >> TERMS_DICT_BLOCK_LZ4_SHIFT;
         if ord < self.ord || block != self.ord >> TERMS_DICT_BLOCK_LZ4_SHIFT {
-            let address = direct_monotonic::get(self.addresses, &self.index.addresses_meta, block)?;
-            self.cursor
-                .seek_block(block, usize_of(address, "terms block address")?)?;
+            self.seek_block(block)?;
             self.ord = (block << TERMS_DICT_BLOCK_LZ4_SHIFT) - 1;
         }
         while self.ord < ord {
@@ -611,9 +640,7 @@ impl<'a> TermsDict<'a> {
             }
         }
         let block = hi.max(0);
-        let address = direct_monotonic::get(self.addresses, &self.index.addresses_meta, block)?;
-        self.cursor
-            .seek_block(block, usize_of(address, "terms block address")?)?;
+        self.seek_block(block)?;
         if self.cursor.next_term()?.is_none() {
             return Ok(SeekStatus::End);
         }
@@ -632,6 +659,12 @@ impl<'a> TermsDict<'a> {
             }
             self.ord += 1;
         }
+    }
+
+    /// Whether [`Self::lookup_ord`] shows terms through a mask, and so not as
+    /// their ordinals order them.
+    pub fn is_masked(&self) -> bool {
+        self.mask.is_some()
     }
 
     /// `SortedDocValues.lookupTerm`: `key`'s ordinal, or `-insertionPoint - 1`.

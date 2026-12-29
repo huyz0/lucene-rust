@@ -177,10 +177,7 @@ fn only_order_preserving_doc_maps_allow_the_native_points_merge() {
 #[test]
 fn concat_doc_order_walks_sources_in_order() {
     let live = vec![vec![0, 2], vec![], vec![1]];
-    assert_eq!(
-        concat_doc_order(&live),
-        vec![(0usize, 0i32), (0, 2), (2, 1)]
-    );
+    assert_eq!(concat_doc_order(&live), vec![(0u32, 0i32), (0, 2), (2, 1)]);
 }
 
 #[test]
@@ -3245,15 +3242,26 @@ fn merge_norms_reuses_sparse_readers_across_forward_interleaved_and_backward_vis
         (2, 1),
     ];
     for order in [sequential, interleaved, backward] {
-        let reverse = invert_field_number_maps(&maps);
-        let merged = merge_norms(&sources, &merged_fields, &reverse, &live_ids, &order).unwrap();
+        let doc_id_maps = build_doc_id_maps(&[4; 3], &order);
+        let merge_order = MergeOrder {
+            per_source_live_ids: &live_ids,
+            doc_order: &order,
+            doc_id_maps: &doc_id_maps,
+        };
+        let merged = merge_norms(&sources, &merged_fields, &maps, merge_order).unwrap();
         let expected: Vec<_> = order
             .iter()
-            .map(|&(source, doc)| expected_by_source[source][doc as usize])
+            .map(|&(source, doc)| expected_by_source[source as usize][doc as usize])
             .collect();
         let merged: Vec<_> = merged
             .iter()
-            .map(|m| (m.field_number, m.options()))
+            .map(|(number, column)| {
+                let mut norms = vec![None; order.len()];
+                for (doc, norm) in column.pairs() {
+                    norms[doc as usize] = Some(norm);
+                }
+                (*number, norms)
+            })
             .collect();
         assert_eq!(merged, [(9, expected)], "order={order:?}");
     }
@@ -6236,7 +6244,7 @@ impl FlushedSortedSetDv {
 /// Resolves every merged doc's full (sorted, deduped) value set, doc by
 /// doc, through the *unmodified* reader stack ([`sorted_set_doc_ordinals`]
 /// and [`sorted_set_source_dict`], the same helpers
-/// [`merge_sorted_set_doc_values`] itself uses) -- the critical
+/// [`DocValuesSources::merge_sorted_set`] itself uses) -- the critical
 /// correctness check: not just "some valid ordinals", but the actual
 /// right resolved terms per doc, read back exactly as a real caller
 /// would.
@@ -6732,16 +6740,16 @@ fn the_doc_id_maps_invert_the_doc_order_for_both_merge_orders() {
         let maps = build_doc_id_maps(&max_doc, order);
         for (merged, &(src, doc)) in order.iter().enumerate() {
             assert_eq!(
-                mapped_doc_id(&maps[src], doc),
+                mapped_doc_id(&maps[src as usize], doc),
                 Some(merged as i32),
                 "source {src} doc {doc}"
             );
         }
         // Every doc the order does *not* name maps to nothing.
-        let named: HashSet<(usize, i32)> = order.iter().copied().collect();
+        let named: HashSet<(u32, i32)> = order.iter().copied().collect();
         for (src, &max) in max_doc.iter().enumerate() {
             for doc in 0..max {
-                if !named.contains(&(src, doc)) {
+                if !named.contains(&(src as u32, doc)) {
                     assert_eq!(mapped_doc_id(&maps[src], doc), None, "src {src} doc {doc}");
                 }
             }
@@ -9551,11 +9559,9 @@ fn fully_deleted_source_contributes_no_points() {
         reconcile_field_numbers(&[&stored0.fields, &stored1.fields]).unwrap();
     let merged_points = merge_points(
         &sources,
-        &maps,
-        &[vec![0], vec![]],
+        &invert_field_number_maps(&maps),
         &[vec![0], vec![-1]],
-        &merged_fields,
-        None,
+        &points_candidates(&merged_fields),
     )
     .unwrap();
     assert_eq!(merged_points[0].max_point_count, 2);

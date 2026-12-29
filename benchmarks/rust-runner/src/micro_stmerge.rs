@@ -95,7 +95,7 @@ pub fn bench(warmup: Duration, measure: Duration, root: &str) {
         .iter()
         .map(|row| FieldNorms {
             field_number: row[0] as i32,
-            values: &row[1..],
+            values: lucene_codecs::norms::DocNorms::Dense(&row[1..]),
         })
         .collect();
     let docs: Vec<_> = segments

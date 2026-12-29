@@ -11,7 +11,7 @@
 //! points say few enough documents lie within it, replaces its iterator by
 //! those documents (after the current one).
 
-use lucene_codecs::doc_values::{self, NumericEntry, SortedNumericEntry};
+use lucene_codecs::doc_values::{NumericReader, SortedNumericReader};
 use lucene_codecs::field_infos::DocValuesType;
 use lucene_codecs::points::{IntersectVisitor, PointsReader, Relation};
 use lucene_index::document::sortable_bytes_to_long;
@@ -103,10 +103,10 @@ impl LongDistanceFeatureQuery {
     }
 }
 
-/// The field's values, singleton or multi-valued.
+/// The field's values, singleton or multi-valued (with a document's values).
 enum Values<'a> {
-    Numeric(&'a NumericEntry),
-    Sorted(&'a SortedNumericEntry),
+    Numeric(NumericReader<'a>),
+    Sorted(SortedNumericReader<'a>, Vec<i64>),
 }
 
 /// The documents the scorer still iterates.
@@ -317,16 +317,27 @@ impl DocumentQuery for LongDistanceFeatureQuery {
         }
         let r = reader(leaf)?;
         let points: PointsReader<'_> = r.points_reader()?;
-        let (data, values) = match info.doc_values_type {
+        // The values, and `docValues.cost()`: the documents with one -- the
+        // lead cost of a top-level query. The values are read only for the
+        // documents the iterator reaches.
+        let (mut values, lead_cost, mut all) = match info.doc_values_type {
             DocValuesType::None => return Ok(()),
             DocValuesType::Numeric | DocValuesType::SortedNumeric => {
                 let Some((meta, data)) = r.doc_values_for_field(info.number) else {
                     return Ok(());
                 };
                 if let Some(e) = meta.numeric_entry(info.number) {
-                    (data, Values::Numeric(e))
+                    (
+                        Values::Numeric(NumericReader::new(data, e)),
+                        e.num_values,
+                        e.present_docs(data, r.max_doc)?,
+                    )
                 } else if let Some(e) = meta.sorted_numeric_entry(info.number) {
-                    (data, Values::Sorted(e))
+                    (
+                        Values::Sorted(SortedNumericReader::new(data, e), Vec::new()),
+                        i64::from(e.num_docs_with_field),
+                        e.present_docs(data, r.max_doc)?,
+                    )
                 } else {
                     return Ok(());
                 }
@@ -340,20 +351,14 @@ impl DocumentQuery for LongDistanceFeatureQuery {
                 )))
             }
         };
-        let value_of = |doc: i32| -> Result<Option<i64>> {
-            Ok(match &values {
-                Values::Numeric(e) => doc_values::numeric_value(data, e, doc)?,
-                Values::Sorted(e) => {
-                    self.select_value(&doc_values::sorted_numeric_values(data, e, doc)?)
+        let mut value_of = |doc: i32| -> Result<Option<i64>> {
+            Ok(match &mut values {
+                Values::Numeric(r) => r.value(doc)?,
+                Values::Sorted(r, row) => {
+                    r.values(doc, row)?;
+                    self.select_value(row)
                 }
             })
-        };
-        // `docValues.cost()`: the documents with a value -- the lead cost of
-        // a top-level query. The values are read only for the documents the
-        // iterator reaches.
-        let lead_cost = match &values {
-            Values::Numeric(e) => e.num_values,
-            Values::Sorted(e) => i64::from(e.num_docs_with_field),
         };
         let mut candidates = Candidates::All;
         let mut state = Pruning {
@@ -363,8 +368,6 @@ impl DocumentQuery for LongDistanceFeatureQuery {
             set_min_competitive_score_counter: 0,
             last_min: 0.0,
         };
-        // `Candidates::All`'s next document to read.
-        let mut next_all = 0i32;
         // `docID()`: -1 before the first document.
         let mut doc = -1;
         loop {
@@ -440,9 +443,8 @@ impl DocumentQuery for LongDistanceFeatureQuery {
                     Candidates::All => {
                         // `docValues.nextDoc()`: the next document with a value.
                         let mut found = None;
-                        while next_all < r.max_doc {
-                            let d = next_all;
-                            next_all = next_all.saturating_add(1);
+                        for d in all.by_ref() {
+                            let d = d?;
                             if let Some(v) = value_of(d)? {
                                 found = Some((d, v));
                                 break;

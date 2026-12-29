@@ -1,5 +1,53 @@
 //! `CompetitiveImpactAccumulator`: the `(freq, norm)` frontier of a block.
 
+use crate::norms::DocNorms;
+
+/// One field's per-document norms, as `Lucene104PostingsWriter` receives them
+/// from `NormsProducer.getNorms(fieldInfo)` -- the input
+/// [`super::write_fields_with_norms`] needs to emit real impacts rather than
+/// `(maxFreq, 1)` ones.
+pub struct FieldNorms<'a> {
+    /// The field these norms belong to; matched against
+    /// [`super::FieldPostingsInput::field_number`].
+    pub field_number: i32,
+    pub values: DocNorms<'a>,
+}
+
+/// The competitive impacts of one run of `(doc_id, freq)` pairs, against
+/// `norms`; `None` means norm `1` throughout, Java's
+/// `fieldHasNorms == false`.
+///
+/// Returns the accumulator, not its pairs: a level-1 span folds its 32
+/// level-0 blocks' accumulators with `add_all`, as Java does, instead of
+/// adding its 8192 documents again. The frontier of a union is the frontier
+/// of the union of the frontiers, so the pairs are the same either way.
+pub(super) fn accumulate_impacts(
+    docs: &[(i32, i32)],
+    norms: Option<DocNorms<'_>>,
+) -> CompetitiveImpactAccumulator {
+    let mut acc = CompetitiveImpactAccumulator::default();
+    norms
+        .unwrap_or(DocNorms::Dense(&[]))
+        .for_each(docs, |doc_id, freq, norm| {
+            // Java's `assert norm != 0 : docID`. A norm of 0 decodes to a
+            // field length of 0, which out-scores every other norm -- so an
+            // impact carrying it is still a sound *bound*, but
+            // `CheckIndex.checkImpacts` rejects the segment ("First impact had
+            // a norm == 0"). It is unreachable by construction: a norm of 0
+            // is what a document that carries the field with no tokens gets,
+            // and such a document has no posting for the field to be bounded.
+            debug_assert!(norm != 0, "doc {doc_id} has a posting but a norm of 0");
+            acc.add(freq, norm);
+        });
+    acc
+}
+
+/// [`accumulate_impacts`]'s frontier, as the pairs a block writes.
+#[cfg(test)]
+pub(super) fn competitive_impacts(docs: &[(i32, i32)], norms: Option<DocNorms<'_>>) -> Vec<Impact> {
+    accumulate_impacts(docs, norms).get_competitive_freq_norm_pairs()
+}
+
 /// Port of `org.apache.lucene.codecs.CompetitiveImpactAccumulator`: the set
 /// of `(freq, norm)` pairs from a block (or a level-1 span) of documents that
 /// can possibly produce a competitive score.

@@ -156,7 +156,7 @@ use lucene_codecs::field_infos::{
     DocValuesType, FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
 };
 use lucene_codecs::hnsw_vectors::{self, HnswVectorsField};
-use lucene_codecs::norms;
+use lucene_codecs::norms::{self, NormsColumn};
 use lucene_codecs::per_field_doc_values;
 use lucene_codecs::per_field_knn_vectors;
 use lucene_codecs::per_field_postings;
@@ -169,12 +169,14 @@ use lucene_store::codec_util::ID_LENGTH;
 use lucene_store::data_output::DataOutput;
 use lucene_store::directory::{pending_segments_file_name, Directory, Input};
 use lucene_util::fixed_bit_set::FixedBitSet;
+use lucene_util::fx_hash::FxHashMap;
 
 mod add_indexes;
 mod buffered_segment;
 pub use buffered_segment::BufferedDocument;
 mod delete_resolve;
 mod document_buffer;
+pub(crate) use delete_resolve::FlushDeletes;
 use delete_resolve::*;
 pub(crate) use document_buffer::DocumentBuffer;
 mod add_checks;
@@ -806,41 +808,6 @@ pub(crate) fn retarget_update(update: &DocValuesUpdate, term: &Term) -> DocValue
             field: field.clone(),
             value: value.clone(),
         },
-    }
-}
-
-/// A flushing buffer's own term deletes, for
-/// [`IndexingConfig::build_and_write_segment`] to resolve against the terms it
-/// has just inverted, before they are written -- `FreqProxTermsWriter.applyDeletes`,
-/// which Java runs during the flush over the in-RAM postings for the same
-/// reason: most of a buffer's delete terms (an update issued on another
-/// thread, say) match nothing in it, and a miss in memory is a binary search
-/// where a miss against the written segment is a term-dictionary seek.
-pub(crate) struct FlushDeletes<'a> {
-    /// Term -> the buffer position the delete was issued at.
-    pub(crate) terms: &'a std::collections::HashMap<std::sync::Arc<Term>, i32>,
-    /// Whether a document of the built segment is below a delete's limit
-    /// (through the flush's sort map, when it sorted).
-    pub(crate) below_limit: &'a dyn Fn(i32, i32) -> bool,
-    /// The documents the terms delete; meaningful only once `resolved`.
-    pub(crate) deleted: Vec<i32>,
-    /// Set when the build resolved `terms` -- only the fast inversion path
-    /// does; after any other the caller resolves them against the segment.
-    pub(crate) resolved: bool,
-}
-
-impl FlushDeletes<'_> {
-    /// Resolves the delete terms naming `field` against its postings, sorted
-    /// by term bytes as [`crate::inverter::FieldInverter::into_term_postings`]
-    /// returns them.
-    fn resolve_field(&mut self, field: &str, terms: &[TermPostings]) {
-        for (term, &limit) in self.terms.iter().filter(|(t, _)| t.field == field) {
-            if let Ok(i) = terms.binary_search_by(|p| p.term.as_slice().cmp(&term.bytes)) {
-                let docs = terms[i].docs.iter().map(|&(doc, _)| doc);
-                self.deleted
-                    .extend(docs.filter(|&doc| (self.below_limit)(doc, limit)));
-            }
-        }
     }
 }
 
@@ -1544,8 +1511,8 @@ pub(crate) struct ChunkColumns {
     /// The fields some document has in any role but stored, and none
     /// stores term vectors.
     pub(crate) present: Vec<i32>,
-    /// Each norms field's norm by document, `None` where it has none.
-    pub(crate) norms: Vec<(i32, Vec<Option<i64>>)>,
+    /// Each norms field's norms.
+    pub(crate) norms: Vec<(i32, NormsColumn)>,
     pub(crate) doc_values: Vec<(i32, PrebuiltDocValues)>,
     /// The points fields some document has.
     pub(crate) points: Vec<lucene_codecs::points::PackedPointsField>,
@@ -2480,22 +2447,26 @@ impl IndexingConfig {
             })
             .map(|c| c.field_number)
             .collect();
-        let mut columns: Vec<Vec<i64>> = vec![Vec::with_capacity(docs.len()); numbers.len()];
-        let mut single = vec![true; numbers.len()];
-        let mut counts = vec![0u32; numbers.len()];
-        for doc in docs {
-            counts.fill(0);
+        let slot_of: FxHashMap<i32, usize> = (numbers.iter().copied()).zip(0..).collect();
+        // A column a document skips or repeats is dropped at once and stays
+        // empty: only one with a value from every document is sampled.
+        let mut columns: Vec<Vec<i64>> = vec![Vec::new(); numbers.len()];
+        for (d, doc) in docs.iter().enumerate() {
             for f in doc.dv_fields() {
-                let (Some(i), lucene_codecs::stored_fields::FieldValue::Long(v)) =
-                    (numbers.iter().position(|&n| n == f.field_number), &f.value)
+                let (Some(&i), lucene_codecs::stored_fields::FieldValue::Long(v)) =
+                    (slot_of.get(&f.field_number), &f.value)
                 else {
                     continue;
                 };
-                counts[i] = counts[i].saturating_add(1);
-                columns[i].push(*v);
-            }
-            for (ok, &c) in single.iter_mut().zip(&counts) {
-                *ok &= c == 1;
+                let column = &mut columns[i];
+                if column.len() == d {
+                    if d == 0 {
+                        column.reserve_exact(docs.len());
+                    }
+                    column.push(*v);
+                } else if !column.is_empty() {
+                    *column = Vec::new();
+                }
             }
         }
         auto.observe(
@@ -2503,9 +2474,8 @@ impl IndexingConfig {
             numbers
                 .iter()
                 .zip(&columns)
-                .zip(&single)
-                .filter(|(_, &ok)| ok)
-                .map(|((&n, c), _)| (n, c.as_slice())),
+                .filter(|(_, c)| c.len() == docs.len())
+                .map(|(&n, c)| (n, c.as_slice())),
         );
     }
 
@@ -3184,7 +3154,7 @@ impl IndexingConfig {
             vectors_output = vectors?;
 
             term_vectors_output = None;
-            let impact_norms: &[(i32, Vec<i64>)] = norms_output
+            let impact_norms: &[(i32, NormsColumn)] = norms_output
                 .as_ref()
                 .map(|output| output.impact_norms.as_slice())
                 .unwrap_or(&[]);
@@ -3247,7 +3217,7 @@ impl IndexingConfig {
             // Borrowed out of `norms_output` before the postings consume
             // `inverted`, because the postings writer needs them for its
             // impacts.
-            let impact_norms: &[(i32, Vec<i64>)] = norms_output
+            let impact_norms: &[(i32, NormsColumn)] = norms_output
                 .as_ref()
                 .map(|output| output.impact_norms.as_slice())
                 .unwrap_or(&[]);
@@ -3477,13 +3447,10 @@ impl IndexingConfig {
         configs: &[NormsFieldConfig],
         state: lucene_codecs::norms_writer::NormsWriteState<'_>,
     ) -> Result<NormsOutput> {
-        let fields: Vec<_> = configs
+        let impact_norms: Vec<(i32, NormsColumn)> = configs
             .iter()
-            .zip(&columns)
-            .map(|(config, column)| match &column.sparse {
-                None => norms::NormsField::Dense(config.field_number, &column.dense),
-                Some(pairs) => norms::NormsField::Sparse(config.field_number, pairs),
-            })
+            .map(|config| config.field_number)
+            .zip(columns)
             .collect();
         let factory = self
             .codec
@@ -3492,12 +3459,12 @@ impl IndexingConfig {
         let (bytes, files) = if let Some(factory) = factory {
             (
                 None,
-                crate::norms_writer::write_installed(factory, state, &self.fields, &fields)?,
+                crate::norms_writer::write_installed(factory, state, &self.fields, &impact_norms)?,
             )
         } else {
             (
-                Some(norms::write_fields(
-                    &fields,
+                Some(norms::write_columns(
+                    impact_norms.iter().map(|(n, c)| (*n, c)),
                     state.max_doc,
                     state.id,
                     state.suffix,
@@ -3505,11 +3472,6 @@ impl IndexingConfig {
                 Vec::new(),
             )
         };
-        let impact_norms = configs
-            .iter()
-            .zip(columns)
-            .map(|(config, column)| (config.field_number, column.dense))
-            .collect();
         Ok(NormsOutput {
             bytes,
             files,
@@ -4017,7 +3979,7 @@ struct TermVectorsOutput {
 struct NormsOutput {
     bytes: Option<(Vec<u8>, Vec<u8>)>,
     files: Vec<String>,
-    impact_norms: Vec<(i32, Vec<i64>)>,
+    impact_norms: Vec<(i32, NormsColumn)>,
 }
 
 /// for, resolved once by [`IndexWriter::set_postings_field`]/
@@ -4117,57 +4079,6 @@ struct NormsFieldConfig {
     /// `FieldInvertState`'s index options: a `DOCS` field's norm counts
     /// distinct terms, not tokens.
     docs_only: bool,
-}
-
-/// One field's finished norm column, in whichever of
-/// [`norms::NormsField`]'s two shapes `Lucene90NormsConsumer` would pick for
-/// it: `Dense` when every document carries the field, `Sparse` otherwise.
-/// This owns the values so [`IndexWriter::build_norms_output`] can build all
-/// of them before borrowing them into one `norms::write_fields` call.
-struct NormsColumn {
-    /// The field's norm for **every** doc id, absent ones filled with `1`.
-    ///
-    /// One column, read twice: `norms::NormsField::Dense` borrows it as-is
-    /// (only taken when no doc is absent, so no filler is on the wire), and
-    /// `postings_writer::FieldNorms` needs exactly this dense-by-doc-id shape
-    /// for its impacts. Keeping one `Vec<i64>` rather than a dense column
-    /// plus a clone of it is what stops item 18 from costing 8 bytes per
-    /// document per normed field across the window
-    /// `build_and_write_segment`'s ordering exists to keep small.
-    ///
-    /// `1` for an absent doc is Java's own `advanceExact == false` fallback,
-    /// and is never read: a document with no norm for the field has no
-    /// posting for it either.
-    dense: Vec<i64>,
-    /// `Some` only when at least one doc is absent -- the sparse `.nvd` shape,
-    /// which lists just the present docs.
-    sparse: Option<Vec<(i32, i64)>>,
-}
-
-impl NormsColumn {
-    /// The column for one field's per-document norms (`None`: the document
-    /// has no value for the field).
-    fn from_values(values: Vec<Option<i64>>) -> Self {
-        let sparse = (!values.iter().all(Option::is_some)).then(|| {
-            values
-                .iter()
-                .enumerate()
-                .filter_map(|(doc, v)| v.map(|v| (doc as i32, v)))
-                .collect()
-        });
-        NormsColumn {
-            // The filler is the norm `1`, **not** `norm(0)`: an absent doc
-            // has no norm at all, and `norm(0) == 0` is the one value
-            // `CheckIndex.checkImpacts` rejects outright ("First impact had a
-            // norm == 0"). A present-but-empty doc still gets its legitimate
-            // explicit `0`, which is what Lucene writes for it.
-            //
-            // The filler never fires for a column with no absent doc, so the
-            // `Dense` arm writes exactly the values computed.
-            dense: values.into_iter().map(|v| v.unwrap_or(1)).collect(),
-            sparse,
-        }
-    }
 }
 
 /// `IndexingChain.PerField.finish`'s norm: `0` for a field present without
@@ -4367,9 +4278,10 @@ enum DenseColumn {
     SparseSorted(i32, Vec<(i32, Vec<u8>)>),
     SparseSortedNumeric(i32, Vec<(i32, Vec<i64>)>),
     SparseSortedSet(i32, Vec<(i32, Vec<Vec<u8>>)>),
-    /// A SORTED_NUMERIC column, dense or sparse, in flat form.
+    /// Flat columns, dense or sparse; the ordinal ones with their dictionary.
+    BinaryColumn(i32, doc_values::BinaryColumn),
+    SortedOrds(i32, doc_values::SortedOrdsColumn),
     SortedNumericColumn(i32, doc_values::SortedNumericColumn),
-    /// A SORTED_SET column, dense or sparse, with its dictionary built.
     SortedSetOrds(i32, doc_values::SortedSetOrdsColumn),
 }
 
@@ -4388,6 +4300,8 @@ impl DenseColumn {
                 doc_values::DenseField::SparseSortedNumeric(*n, v)
             }
             DenseColumn::SparseSortedSet(n, v) => doc_values::DenseField::SparseSortedSet(*n, v),
+            DenseColumn::BinaryColumn(n, c) => doc_values::DenseField::BinaryColumn(*n, c),
+            DenseColumn::SortedOrds(n, c) => doc_values::DenseField::SortedOrds(*n, c),
             DenseColumn::SortedNumericColumn(n, c) => {
                 doc_values::DenseField::SortedNumericColumn(*n, c)
             }
@@ -8182,7 +8096,7 @@ impl IndexWriter<'_> {
         routing: &IndexingConfig,
         configs: &[PostingsFieldConfig],
         inverted: InMemoryInvertedIndex,
-        norms: &[(i32, Vec<i64>)],
+        norms: &[(i32, NormsColumn)],
         state: lucene_codecs::postings_consumer::PostingsWriteState<'_>,
     ) -> Result<Option<PostingsGroups>> {
         struct FieldData {
@@ -8357,7 +8271,7 @@ impl IndexWriter<'_> {
             .iter()
             .map(|(number, values)| postings_writer::FieldNorms {
                 field_number: *number,
-                values,
+                values: values.into(),
             })
             .collect();
         let output = routing.write_postings_groups(&inputs, &norms_for_impacts, state)?;
@@ -8438,7 +8352,7 @@ impl IndexWriter<'_> {
                         norm_value(similarity, &config.name, &state).map(Some)
                     })
                     .collect::<Result<_>>()?;
-                Ok(NormsColumn::from_values(values))
+                Ok(NormsColumn::from_options(values))
             })
             .collect::<Result<_>>()?;
 
@@ -8451,7 +8365,7 @@ impl IndexWriter<'_> {
         routing: &IndexingConfig,
         configs: &[PostingsFieldConfig],
         inverters: Vec<(i32, crate::inverter::InvertedField)>,
-        norms: &[(i32, Vec<i64>)],
+        norms: &[(i32, NormsColumn)],
         state: lucene_codecs::postings_consumer::PostingsWriteState<'_>,
         mut flush_deletes: Option<&mut FlushDeletes<'_>>,
     ) -> Result<Option<PostingsGroups>> {
@@ -8487,7 +8401,7 @@ impl IndexWriter<'_> {
             .iter()
             .map(|(number, values)| postings_writer::FieldNorms {
                 field_number: *number,
-                values,
+                values: values.into(),
             })
             .collect();
         Ok(Some(routing.write_postings_groups(
@@ -8670,7 +8584,7 @@ impl IndexWriter<'_> {
                                 .transpose()
                         })
                         .collect::<Result<_>>()?;
-                    return Ok(NormsColumn::from_values(values));
+                    return Ok(NormsColumn::from_options(values));
                 }
                 // `None` == this doc does not carry the field at all, so it
                 // gets no norm; `Some(0)` == it carries it but produced no
@@ -8748,7 +8662,7 @@ impl IndexWriter<'_> {
                         .transpose()
                     })
                     .collect::<Result<_>>()?;
-                Ok(NormsColumn::from_values(values))
+                Ok(NormsColumn::from_options(values))
             })
             .collect::<Result<_>>()?;
 
@@ -9509,12 +9423,16 @@ impl IndexWriter<'_> {
                 ..Default::default()
             })
             .collect();
+        // Last to first, so a number listed twice keeps its first slot.
+        let slot_of: FxHashMap<i32, usize> = configs
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(slot, c)| (c.field_number, slot))
+            .collect();
         for (doc_id, doc) in docs.iter().enumerate() {
             for field in doc.dv_fields() {
-                let Some(slot) = configs
-                    .iter()
-                    .position(|c| c.field_number == field.field_number)
-                else {
+                let Some(&slot) = slot_of.get(&field.field_number) else {
                     continue;
                 };
                 encode_point(
@@ -10229,12 +10147,12 @@ impl IndexWriter<'_> {
     /// A source may have lost documents after [`IndexWriter::begin_merge`]
     /// snapshotted it -- only with a
     /// [`crate::concurrent_writer::ConcurrentIndexWriter`], whose merges run
-    /// without the writer's lock. Those deletes are carried onto the merged
-    /// segment through the merge's doc-id maps, as Java carries them. A source
-    /// whose *doc values* were updated meanwhile, or that is gone (a
-    /// `delete_all`), abandons the merge instead: its files are deleted and
-    /// the sources stay, to be merged again later. Java carries doc-values
-    /// updates too; this port does not yet, and says so by not merging.
+    /// without the writer's lock. Those deletes, and the doc values updated
+    /// meanwhile, are carried onto the merged segment through the merge's
+    /// doc-id maps, as Java carries them. A source that is gone (a
+    /// `delete_all`, or every document of it deleted) abandons the merge
+    /// instead: its files are deleted and the sources left stay, to be merged
+    /// again later.
     ///
     /// Returns whether the merge was published (`false`: abandoned).
     pub(crate) fn finish_merge(&mut self, plan: MergePlan, outcome: MergeOutcome) -> Result<bool> {
@@ -10291,25 +10209,23 @@ impl IndexWriter<'_> {
             .filter(|&&d| d >= 0)
             .count();
         let mut carried: Vec<i32> = Vec::new();
+        let mut values = delete_resolve::CarriedValues::default();
         for (i, snapshot) in plan.sources.iter().enumerate() {
             let current = self
                 .segment_infos
                 .segments
                 .iter()
                 .find(|s| s.segment_name == snapshot.segment_name);
-            let unchanged_values = current.is_some_and(|c| {
-                c.field_infos_gen == snapshot.field_infos_gen
-                    && c.doc_values_gen == snapshot.doc_values_gen
-            });
-            let Some(current) = current.filter(|_| unchanged_values) else {
+            let Some(current) = current else {
                 // Abandoned: nothing references these files yet.
                 self.deleter.delete_new_files(&merged.files)?;
                 return Ok(false);
             };
+            let map = &merged.doc_id_maps[i];
+            values.add(self.dir, snapshot, current, map, &self.cfg)?;
             if current.del_gen == snapshot.del_gen {
                 continue;
             }
-            let map = &merged.doc_id_maps[i];
             let liv = self.dir.open(&deletes::liv_file_name(
                 &current.segment_name,
                 current.del_gen,
@@ -10338,6 +10254,7 @@ impl IndexWriter<'_> {
                 self.cfg.codec.as_deref(),
             )?;
         }
+        values.write(self.dir, &mut info, &self.cfg)?;
 
         // `merge_segments` stamps the merged `.si` with this writer's version.
         self.segment_versions.insert(

@@ -36,6 +36,8 @@ pub struct LeafCtx<'a> {
 pub struct LeafTerms<'a> {
     pub(crate) fields: &'a lucene_codecs::blocktree::BlockTreeFields,
     pub(crate) doc_in: Option<&'a lucene_codecs::postings::DocInput<'a>>,
+    /// The segment whole, where the comparator is opened over one.
+    pub(crate) leaf: Option<crate::exec::LeafContext<'a>>,
 }
 
 impl<'a> LeafTerms<'a> {
@@ -44,6 +46,7 @@ impl<'a> LeafTerms<'a> {
         Self {
             fields: seg.fields,
             doc_in: seg.doc_in,
+            leaf: Some(crate::function::leaf_context(seg, None, None, None)),
         }
     }
 }

@@ -682,6 +682,25 @@ fn skipping_by_term_never_changes_the_keyword_hits() {
     );
 }
 
+/// A lone keyword key whose queue is full of documents without a value, which
+/// sort first, stops counting there; beside another key it may not.
+#[test]
+fn a_queue_full_of_missing_values_ends_the_search() {
+    let reader = fixture("keyword_sort_index");
+    for reverse in [false, true] {
+        let first = keyword("k", reverse, reverse);
+        let exact = run(&reader, &all(), std::slice::from_ref(&first), 2, None).unwrap();
+        assert!(exact.hits.iter().all(|h| h.terms == [None]));
+        let lone = run_t(&reader, &all(), std::slice::from_ref(&first), 2, 0, None).unwrap();
+        assert_eq!(lone.hits, exact.hits);
+        assert!(lone.total.value < exact.total.value / 2, "{:?}", lone.total);
+        let id = keyword("id", true, true);
+        let tied = run_t(&reader, &all(), &[first.clone(), id.clone()], 2, 0, None).unwrap();
+        let want = run(&reader, &all(), &[first, id], 2, None).unwrap();
+        assert_eq!(tied.hits, want.hits);
+    }
+}
+
 #[test]
 fn a_keyword_key_needs_a_sorted_column_and_a_numeric_key_a_numeric_one() {
     let reader = fixture("keyword_sort_index");

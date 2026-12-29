@@ -11,12 +11,15 @@
 //! the `SimScorer`. The arithmetic is Java's, `float` where Java's is and
 //! `double` (`Math.log`, `Math.pow`) where Java's is.
 
+use std::collections::BinaryHeap;
+
 use lucene_codecs::blocktree::FieldTerms;
+use lucene_codecs::postings::{LazyDocsCursor, NO_MORE_DOCS};
 use lucene_index::document::FeatureField;
 
 use super::point_queries::boxed_boost;
-use super::{reader, DocumentQuery, SimTerm};
-use crate::collector::ScoringCollector;
+use super::{DocumentQuery, SimTerm};
+use crate::collector::{ScoreMode, ScoringCollector};
 use crate::multi_segment::OpenSegment;
 use crate::{Error, Result};
 
@@ -229,27 +232,96 @@ impl FeatureSortField {
         query: &dyn DocumentQuery,
         n: usize,
     ) -> Result<Vec<(i32, f32)>> {
-        let hits = super::search_all(leaves, query)?;
-        let mut valued = Vec::with_capacity(hits.len());
-        let mut hit = hits.iter().peekable();
+        let rewritten = super::rewrite(query, leaves)?;
+        let query: &dyn DocumentQuery = rewritten.as_deref().unwrap_or(query);
+        let mut queue = BinaryHeap::with_capacity(n.min(1 << 16));
         for leaf in leaves {
-            let mut values = self.values(leaf)?;
-            let end = leaf.doc_base.saturating_add(reader(leaf)?.max_doc);
-            while let Some(h) = hit.next_if(|h| h.doc_id < end) {
-                let local = h.doc_id.saturating_sub(leaf.doc_base);
-                valued.push((h.doc_id, values.value_for_doc(local)));
+            let mut top = FeatureTopN {
+                queue: &mut queue,
+                n,
+                values: self.values(leaf)?,
+                doc_base: leaf.doc_base,
+                error: None,
+            };
+            query.score_leaf(leaf, 1.0, &mut top)?;
+            if let Some(e) = top.error {
+                return Err(e);
             }
         }
-        // `FeatureComparator` under `reverse = true`: `Float.compare`, highest
-        // first; `FieldValueHitQueue` breaks ties by doc id.
-        valued.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        valued.truncate(n);
-        Ok(valued)
+        Ok(queue
+            .into_sorted_vec()
+            .into_iter()
+            .map(|s| (s.doc, s.value))
+            .collect())
     }
 
     /// `FeatureComparator.doSetNextReader`: the leaf's feature values.
-    pub fn values(&self, leaf: &OpenSegment<'_>) -> Result<FeatureDoubleValues> {
+    pub fn values<'a>(&self, leaf: &OpenSegment<'a>) -> Result<FeatureDoubleValues<'a>> {
         FeatureDoubleValuesSource::new(self.field.clone(), self.feature.clone()).get_values(leaf)
+    }
+}
+
+/// A hit by its feature value: the greater the later in the order, the
+/// highest value first, ties by document (`FeatureComparator` under
+/// `reverse = true`, `Float.compare`, and `FieldValueHitQueue`).
+struct FeatureHit {
+    value: f32,
+    doc: i32,
+}
+
+impl Ord for FeatureHit {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .value
+            .total_cmp(&self.value)
+            .then(self.doc.cmp(&other.doc))
+    }
+}
+impl PartialOrd for FeatureHit {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl PartialEq for FeatureHit {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+impl Eq for FeatureHit {}
+
+/// The best `n` hits so far, the worst on top, and a leaf's values.
+struct FeatureTopN<'q, 'a> {
+    queue: &'q mut BinaryHeap<FeatureHit>,
+    n: usize,
+    values: FeatureDoubleValues<'a>,
+    doc_base: i32,
+    error: Option<Error>,
+}
+
+impl ScoringCollector for FeatureTopN<'_, '_> {
+    fn collect(&mut self, doc_id: i32, _score: f32) {
+        let value = match self.values.value_for_doc(doc_id) {
+            Ok(v) => v,
+            Err(e) => {
+                self.error.get_or_insert(e);
+                return;
+            }
+        };
+        let hit = FeatureHit {
+            value,
+            doc: self.doc_base.saturating_add(doc_id),
+        };
+        if self.queue.len() < self.n {
+            self.queue.push(hit);
+        } else if let Some(mut worst) = self.queue.peek_mut() {
+            if hit < *worst {
+                *worst = hit;
+            }
+        }
+    }
+
+    fn score_mode(&self) -> ScoreMode {
+        ScoreMode::CompleteNoScores
     }
 }
 
@@ -276,63 +348,80 @@ impl FeatureDoubleValuesSource {
 
     /// `getValues(ctx, scores)`: the leaf's values (deleted documents
     /// included, as a postings enum without live docs reads them).
-    pub fn get_values(&self, leaf: &OpenSegment<'_>) -> Result<FeatureDoubleValues> {
-        let postings = match feature_terms(leaf, &self.field) {
-            None => Vec::new(),
-            Some(terms) => match terms.postings(self.feature.as_bytes(), leaf.doc_in)? {
-                None => Vec::new(),
-                Some(p) => p.docs.into_iter().zip(p.freqs).collect(),
-            },
+    pub fn get_values<'a>(&self, leaf: &OpenSegment<'a>) -> Result<FeatureDoubleValues<'a>> {
+        let term = self.feature.as_bytes();
+        let postings = match (feature_terms(leaf, &self.field), leaf.doc_in) {
+            (None, _) => None,
+            (Some(terms), Some(doc_in)) => terms
+                .lazy_postings(term, doc_in)?
+                .map(|c| Postings::Lazy(Box::new(c))),
+            // Every term of a segment without a `.doc` file is in one
+            // document.
+            (Some(terms), None) => terms.postings(term, None)?.map(|p| {
+                Postings::One(
+                    p.docs.first().copied().unwrap_or(NO_MORE_DOCS),
+                    p.freqs.first().copied().unwrap_or(0),
+                )
+            }),
         };
         Ok(FeatureDoubleValues {
             postings,
-            at: 0,
             current: -1,
         })
     }
 }
 
+enum Postings<'a> {
+    Lazy(Box<LazyDocsCursor<'a>>),
+    /// The one document and its frequency.
+    One(i32, i32),
+}
+
 /// `FeatureDoubleValues`: a forward-only cursor over a leaf's postings.
-#[derive(Debug, Clone)]
-pub struct FeatureDoubleValues {
-    postings: Vec<(i32, i32)>,
-    at: usize,
+pub struct FeatureDoubleValues<'a> {
+    postings: Option<Postings<'a>>,
     /// The doc id the cursor sits on (`-1` before the first).
     current: i32,
 }
 
-impl FeatureDoubleValues {
+impl FeatureDoubleValues<'_> {
     /// `advanceExact(doc)`: whether `doc` holds the feature. Targets must not
     /// go backwards (a target behind the cursor answers `false`, as Java's
     /// does).
-    pub fn advance_exact(&mut self, doc: i32) -> bool {
-        if doc < self.current {
-            return false;
+    ///
+    /// # Errors
+    /// Corrupt postings.
+    pub fn advance_exact(&mut self, doc: i32) -> Result<bool> {
+        if doc > self.current {
+            self.current = match &mut self.postings {
+                Some(Postings::Lazy(cursor)) => cursor.advance(doc)?,
+                Some(Postings::One(d, _)) if *d >= doc => *d,
+                _ => NO_MORE_DOCS,
+            };
         }
-        while let Some(&(d, _)) = self.postings.get(self.at) {
-            if d >= doc {
-                self.current = d;
-                return d == doc;
-            }
-            self.at = self.at.saturating_add(1);
-        }
-        self.current = i32::MAX;
-        false
+        Ok(doc == self.current && doc != NO_MORE_DOCS)
     }
 
     /// `doubleValue()`: the value at the cursor.
     pub fn double_value(&self) -> f64 {
-        let freq = self.postings.get(self.at).map_or(0, |p| p.1);
+        let freq = match &self.postings {
+            Some(Postings::Lazy(cursor)) => cursor.freq().unwrap_or(0),
+            Some(Postings::One(_, freq)) => *freq,
+            None => 0,
+        };
         f64::from(FeatureField::decode_feature_value(freq as f32))
     }
 
     /// `FeatureComparator.getValueForDoc`: the value, `0` without one.
-    pub fn value_for_doc(&mut self, doc: i32) -> f32 {
-        if self.advance_exact(doc) {
+    ///
+    /// # Errors
+    /// What [`Self::advance_exact`] reports.
+    pub fn value_for_doc(&mut self, doc: i32) -> Result<f32> {
+        Ok(if self.advance_exact(doc)? {
             self.double_value() as f32
         } else {
             0.0
-        }
+        })
     }
 }
 

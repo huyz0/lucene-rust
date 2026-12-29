@@ -102,8 +102,10 @@ mod escalating;
 mod leaf_bound;
 mod newest_n;
 mod opensearch;
+mod selector;
 mod skip_iter;
 mod stats;
+mod str_competitive;
 mod walk;
 use cached_columns::{cache_longs, cache_ords, longs_bytes};
 pub(crate) use collapse::GroupColumn;
@@ -244,75 +246,6 @@ pub enum Selector {
     /// `SortedSetSelector.Type.MIDDLE_MAX`: the middle ordinal, the upper of
     /// the two middle ones for an even count (`ords[n / 2]`).
     MiddleMax,
-}
-
-impl Selector {
-    /// `SortedSetSelector`'s choice among a document's ascending ordinals
-    /// (`MIN`, `MAX`, `MIDDLE_MIN`, `MIDDLE_MAX`); the numeric modes pick
-    /// the least, as a keyword key sorts only by those four.
-    pub fn pick_ord(self, ords: &[i64]) -> Option<i64> {
-        let n = ords.len();
-        match self {
-            Selector::Max => ords.last().copied(),
-            Selector::MiddleMin => ords.get(n.checked_sub(1)? / 2).copied(),
-            Selector::MiddleMax => ords.get(n / 2).copied(),
-            _ => ords.first().copied(),
-        }
-    }
-}
-
-impl Selector {
-    /// The value this selector sorts a document with `values` (ascending,
-    /// at least one) by, in the key's comparable encoding: `MultiValueMode`'s
-    /// `pick` over longs for a `Long`/`Int` key (an `Int` key's cast to `int`
-    /// follows, as `IntValuesComparatorSource` casts), over doubles for a
-    /// `Double`/`Float` one (a `Float` key's result cast to `float`).
-    pub fn pick(self, ty: SortType, values: &[i64]) -> Option<i64> {
-        let (first, last) = (*values.first()?, *values.last()?);
-        let n = values.len();
-        let mid = (n - 1) / 2;
-        Some(match (self, ty) {
-            (Selector::Min, _) => first,
-            (Selector::Max, _) => last,
-            (Selector::MiddleMin, _) => values[mid],
-            (Selector::MiddleMax, _) => values[n / 2],
-            (_, SortType::Double | SortType::Float) => {
-                let float = ty == SortType::Float;
-                let d = |v: i64| {
-                    if float {
-                        f64::from(sortable_int_to_float(v))
-                    } else {
-                        sortable_long_to_double(v)
-                    }
-                };
-                let sum = || values.iter().fold(0.0f64, |s, &v| s + d(v));
-                let r = match self {
-                    Selector::Sum => sum(),
-                    Selector::Avg => sum() / n as f64,
-                    _ if n.is_multiple_of(2) => (d(values[mid]) + d(values[mid + 1])) / 2.0,
-                    _ => d(values[mid]),
-                };
-                if float {
-                    i64::from(float_to_sortable_int(r as f32))
-                } else {
-                    double_to_sortable_long(r)
-                }
-            }
-            (Selector::Sum, _) => values.iter().fold(0i64, |s, &v| s.wrapping_add(v)),
-            (Selector::Avg, _) => {
-                let total = values.iter().fold(0i64, |s, &v| s.wrapping_add(v));
-                if n > 1 {
-                    java_round(total as f64 / n as f64)
-                } else {
-                    total
-                }
-            }
-            (Selector::Median, _) if n.is_multiple_of(2) => {
-                java_round((values[mid] as f64 + values[mid + 1] as f64) / 2.0)
-            }
-            (Selector::Median, _) => values[mid],
-        })
-    }
 }
 
 /// `Math.round(double)`: the closest long, ties toward positive infinity;
@@ -1404,6 +1337,12 @@ impl Column<'_> {
         Ok(match self {
             Column::Absent => None,
             Column::Single(r) => r.value(doc).map_err(crate::Error::from)?,
+            Column::Multi(r, _, selector, _, ChildConvert::None)
+                if !matches!(selector, Selector::Sum | Selector::Avg | Selector::Median) =>
+            {
+                r.picked_value(doc, |n| selector.index(n))
+                    .map_err(crate::Error::from)?
+            }
             Column::Multi(r, buf, selector, ty, convert) => {
                 r.values(doc, buf).map_err(crate::Error::from)?;
                 if *convert != ChildConvert::None {
@@ -2641,7 +2580,7 @@ fn open_binary<'a>(
 enum OrdColumn<'a> {
     Absent,
     Single(NumericReader<'a>),
-    Multi(SortedNumericReader<'a>, Vec<i64>, Selector),
+    Multi(SortedNumericReader<'a>, Selector),
     /// The segment's decoded copy ([`SortColumn::Ords`]).
     Cached(Arc<SortColumn>),
 }
@@ -2674,12 +2613,11 @@ impl OrdColumn<'_> {
                     .ok_or_else(|| SortError::Ordinal(i64::from(doc)).into());
             }
             OrdColumn::Single(r) => r.value(doc).map_err(crate::Error::from)?,
-            OrdColumn::Multi(r, buf, selector) => {
-                r.values(doc, buf).map_err(crate::Error::from)?;
-                // `SortedSetSelector.wrap`: the least, greatest or a middle
-                // ordinal.
-                selector.pick_ord(buf)
-            }
+            // `SortedSetSelector.wrap`: the least, greatest or a middle
+            // ordinal.
+            OrdColumn::Multi(r, selector) => r
+                .picked_value(doc, |n| selector.index(n))
+                .map_err(crate::Error::from)?,
         };
         Ok(match v {
             Some(o) => i32::try_from(o).map_err(|_| crate::Error::from(SortError::Ordinal(o)))?,
@@ -2911,190 +2849,6 @@ impl<'a> LeafStr<'a> {
         }
         Ok(())
     }
-
-    /// `updateCompetitiveIterator`: the ordinals that can still compete,
-    /// from the top (search after) to the bottom, or nothing while missing
-    /// values still compete.
-    fn update_competitive(&mut self, c: &Comparator) -> Result<()> {
-        let Some(st) = c.strs.as_deref() else {
-            return Ok(());
-        };
-        let Some(comp) = self.competitive.as_ref() else {
-            return Ok(());
-        };
-        if !c.hits_threshold_reached || st.bottom_slot.is_none() {
-            return Ok(());
-        }
-        let dense = comp.dense;
-        let missing_last = self.missing_ord == i32::MAX;
-        let value_count = self.value_count();
-        let single = c.single_sort;
-        let top_set = st.top.is_some();
-        let (min_ord, max_ord): (i64, i64) = if !c.field.reverse {
-            let min_ord = if top_set {
-                if self.top_same_reader {
-                    i64::from(self.top_ord)
-                } else {
-                    i64::from(self.top_ord) + 1
-                }
-            } else if missing_last || dense {
-                0
-            } else {
-                -1
-            };
-            let max_ord = if self.bottom_ord == self.missing_ord {
-                if single {
-                    value_count - 1
-                } else {
-                    i64::from(i32::MAX)
-                }
-            } else if self.bottom_same_reader && single {
-                i64::from(self.bottom_ord) - 1
-            } else {
-                i64::from(self.bottom_ord)
-            };
-            (min_ord, max_ord)
-        } else {
-            let min_ord = if self.bottom_ord == self.missing_ord {
-                if single {
-                    0
-                } else {
-                    -1
-                }
-            } else if self.bottom_same_reader {
-                i64::from(self.bottom_ord) + i64::from(single)
-            } else {
-                i64::from(self.bottom_ord) + 1
-            };
-            let max_ord = if top_set {
-                i64::from(self.top_ord)
-            } else if !missing_last || dense {
-                value_count - 1
-            } else {
-                i64::from(i32::MAX)
-            };
-            (min_ord, max_ord)
-        };
-        if min_ord == -1 || max_ord == i64::from(i32::MAX) {
-            // Missing values still compete: nothing can be skipped yet.
-            return Ok(());
-        }
-        self.update_state(min_ord, max_ord)
-    }
-
-    /// `getValueCount`.
-    fn value_count(&self) -> i64 {
-        self.dict.as_ref().map_or(0, Dict::size)
-    }
-
-    /// `CompetitiveState.update(minOrd, maxOrd)`.
-    fn update_state(&mut self, min_ord: i64, max_ord: i64) -> Result<()> {
-        let Some(comp) = self.competitive.as_mut() else {
-            return Ok(());
-        };
-        if let Some(sk) = comp.skipper.as_mut() {
-            // `SkipperBasedCompetitiveState.update`.
-            if let Iter::Adaptive(a) = &comp.iter {
-                sk.state = a.state;
-            }
-            if sk.state == SkipState::Disabled || (min_ord, max_ord) == sk.prev {
-                return Ok(());
-            }
-            sk.prev = (min_ord, max_ord);
-            comp.iter = Iter::Adaptive(Box::new(AdaptiveSkip {
-                inner: SkipIter {
-                    skipper: lucene_codecs::doc_values::DocValuesSkipper::new(sk.index),
-                    min: min_ord,
-                    max: max_ord,
-                    doc: -1,
-                },
-                state: sk.state,
-                block_end_doc: -1,
-                boundary_crossings: 0,
-                max_doc: comp.max_doc,
-                doc: -1,
-            }));
-            return Ok(());
-        }
-        let Some((terms, doc_in)) = comp.postings else {
-            // `EmptyCompetitiveState`.
-            comp.iter = Iter::Docs {
-                docs: Vec::new(),
-                next: 0,
-                doc: -1,
-            };
-            return Ok(());
-        };
-        let size = (max_ord - min_ord + 1).max(0);
-        if size > MAX_COMPETITIVE_TERMS {
-            if !comp.dense && !comp.docs_with_field_set {
-                comp.docs_with_field_set = true;
-                comp.iter = comp.with_value.iter(comp.max_doc)?;
-            }
-            return Ok(());
-        }
-        if !comp.initialized {
-            comp.initialized = true;
-            let mut legs = Vec::with_capacity(size as usize);
-            let mut doc_freqs = Vec::with_capacity(size as usize);
-            if size > 0 {
-                // `init`: the doc-values term of `minOrd`, found in the terms
-                // index, and the next `size - 1` terms after it.
-                let dict = self.dict.as_mut().ok_or(SortError::Ordinal(min_ord))?;
-                let min_term = dict.lookup_ord(min_ord)?;
-                let mut te = terms.iter();
-                let pe = |e| crate::Error::from(e);
-                if te.try_seek_ceil(&min_term).map_err(pe)? != crate::blocktree::SeekStatus::Found {
-                    return Err(SortError::TermsIndex(min_term).into());
-                }
-                let mut ord = min_ord;
-                loop {
-                    let seeked = te
-                        .try_seeked_term()
-                        .map_err(pe)?
-                        .ok_or_else(|| SortError::TermsIndex(min_term.clone()))?;
-                    let cursor = terms
-                        .lazy_postings_for(&seeked, doc_in, PostingsFlags::DocsOnly)
-                        .map_err(pe)?;
-                    legs.push((cursor, ord as i32));
-                    doc_freqs.push(i64::from(seeked.stats.doc_freq));
-                    if ord == max_ord {
-                        break;
-                    }
-                    ord += 1;
-                    if te.try_next_term().map_err(pe)?.is_none() {
-                        return Err(SortError::TermsIndex(min_term).into());
-                    }
-                }
-            }
-            let hi = legs.len();
-            let mut u = Union {
-                legs,
-                doc_freqs,
-                cost: 0,
-                lo: 0,
-                hi,
-                heap: Vec::with_capacity(hi),
-                doc: -1,
-            };
-            u.rebuild();
-            comp.iter = Iter::Union(Box::new(u));
-            return Ok(());
-        }
-        if let Iter::Union(u) = &mut comp.iter {
-            if (size as usize) < u.hi - u.lo {
-                // One or more ordinals left the range.
-                while u.lo < u.hi && i64::from(u.legs[u.lo].1) < min_ord {
-                    u.lo += 1;
-                }
-                while u.lo < u.hi && i64::from(u.legs[u.hi - 1].1) > max_ord {
-                    u.hi -= 1;
-                }
-                u.rebuild();
-            }
-        }
-        Ok(())
-    }
 }
 
 /// `TopFieldLeafCollector` for one segment.
@@ -3304,11 +3058,7 @@ fn open_str<'a>(
                         WithValue::of(data, &se.ords),
                     ),
                     SortedSetKind::Multi { ords, terms } => (
-                        OrdColumn::Multi(
-                            SortedNumericReader::new(data, ords),
-                            Vec::new(),
-                            f.selector,
-                        ),
+                        OrdColumn::Multi(SortedNumericReader::new(data, ords), f.selector),
                         Some(Dict::Dv(Box::new(
                             TermsDict::open(data, terms).map_err(store_err)?,
                         ))),
@@ -3349,7 +3099,8 @@ fn open_str<'a>(
     };
     let missing_last = f.missing != 0;
     let top_set = c.strs.as_ref().is_some_and(|st| st.top.is_some());
-    let should_skip = |dense: bool| dense || top_set || f.reverse != missing_last;
+    // (A lone key also stops at a queue full of documents without a value.)
+    let should_skip = |dense: bool| dense || top_set || f.reverse != missing_last || c.single_sort;
     let competitive = match info {
         _ if c.pruning == Pruning::None => None,
         // The postings hold the encoded terms, not the decoded ids this key orders by.

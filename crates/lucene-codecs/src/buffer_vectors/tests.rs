@@ -390,6 +390,7 @@ fn a_flush_graph_refuses_bad_vectors_and_retires() {
         .unwrap();
     assert!(format!("{g:?}").contains("FlushGraph"));
     g.retire();
+    assert!(g.graph(1).is_err());
     assert!(g
         .add(1, BufferVector::Float32(Arc::new(vec![0.0, 1.0, 0.0, 0.0])))
         .is_err());
@@ -403,6 +404,34 @@ fn a_flush_graph_refuses_bad_vectors_and_retires() {
         DEFAULT_RAND_SEED
     )
     .is_err());
+}
+
+/// A field too small for a graph gets none while it is indexed, and is
+/// charged for none; the first vector that makes it large enough brings the
+/// ones before it in.
+#[test]
+fn a_flush_graph_starts_when_the_field_is_large_enough() {
+    let g = FlushGraph::new(
+        VectorEncoding::Float32,
+        VectorSimilarityFunction::Euclidean,
+        8,
+        16,
+        100,
+        DEFAULT_RAND_SEED,
+    )
+    .unwrap();
+    let worth = |n| crate::hnsw::should_create_graph(crate::hnsw::HNSW_GRAPH_THRESHOLD, n);
+    let first = (1..).find(|&n| worth(n)).unwrap();
+    assert!(first > 500);
+    let vs = vectors(first as usize + 1, 8);
+    for (i, v) in vs.iter().enumerate() {
+        let n = i as i32 + 1;
+        g.add(i as i32, BufferVector::Float32(Arc::new(v.clone())))
+            .unwrap();
+        assert_eq!(g.state().inserted, if n < first { 0 } else { n });
+        assert_eq!(g.ram_bytes() > n as usize * 33 * 8, n >= first);
+    }
+    assert_eq!(g.graph(first + 1).unwrap().size(), first + 1);
 }
 
 /// A failed graph is never handed to a flush and schedules no more

@@ -116,10 +116,11 @@ fn positional_phrases_without_postings_have_no_scorer() {
         .is_none());
 }
 
-/// A positional phrase over a real segment: a pulsed singleton term
-/// (no `.doc` stream to walk) resolves the matches up front -- through
-/// [`eager_phrase`], counted by [`EAGER_PHRASES`] -- a segment opened
-/// without `.pos` cannot run it, and an absent field has no term cursor.
+/// A positional phrase over a real segment: a term in one document is walked
+/// like any other, only a segment without a `.doc` file resolves the matches
+/// up front -- through [`eager_phrase`], counted by [`EAGER_PHRASES`] -- a
+/// segment opened without `.pos` cannot run it, and an absent field has no
+/// term cursor.
 #[test]
 fn positional_phrases_over_a_real_segment() {
     let dir = std::path::Path::new(concat!(
@@ -131,7 +132,7 @@ fn positional_phrases_over_a_real_segment() {
             .unwrap();
     let opened = reader.open_segments().unwrap();
     let segs = opened.as_open_segments();
-    let mut eager = 0;
+    let mut matched = 0;
     let eager_before = EAGER_PHRASES.with(std::cell::Cell::get);
     for seg in &segs {
         let ctx = LeafContext {
@@ -151,7 +152,7 @@ fn positional_phrases_over_a_real_segment() {
         assert!(cursor(&ctx, "no_such_field", b"a", PostingsFlags::Freqs)
             .unwrap()
             .is_none());
-        // `zeta` is in one document: a pulsed singleton where present.
+        // `zeta` is in one document.
         for w in [
             "apple", "ape", "bank", "band", "cat", "car", "dog", "egg", "fig",
         ] {
@@ -161,13 +162,14 @@ fn positional_phrases_over_a_real_segment() {
                     if let Some(mut s) = positional_phrase(&ctx, &q, 1.0, Mode::Complete).unwrap() {
                         let doc = super::super::exact_next(&mut *s).unwrap();
                         if doc != NO_MORE_DOCS {
-                            eager += 1;
+                            matched += 1;
                             assert!(s.score().unwrap() > 0.0);
                         }
                     }
                 }
             }
         }
+        assert_eq!(EAGER_PHRASES.with(std::cell::Cell::get), eager_before);
         let without_pos = LeafContext {
             pos_in: None,
             ..ctx
@@ -178,11 +180,7 @@ fn positional_phrases_over_a_real_segment() {
             Err(crate::Error::MissingPosInput)
         ));
     }
-    assert!(eager > 0, "zeta's document has neighbours");
-    assert!(
-        EAGER_PHRASES.with(std::cell::Cell::get) > eager_before,
-        "the pulsed singleton's phrases resolve up front"
-    );
+    assert!(matched > 0, "zeta's document has neighbours");
 }
 
 /// A multi-phrase with one wide position (a prefix's expansion) matches

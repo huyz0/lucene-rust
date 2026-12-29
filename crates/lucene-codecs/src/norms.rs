@@ -35,8 +35,13 @@ use lucene_store::codec_util::{self, ID_LENGTH};
 use lucene_store::data_input::{DataInput, SliceInput};
 use lucene_store::data_output::DataOutput;
 
-use crate::field_infos::{FieldInfos, IndexOptions};
+use lucene_util::fx_hash::{FxHashMap, FxHashSet};
+
+use crate::field_infos::{FieldInfo, FieldInfos, IndexOptions};
 use crate::indexed_disi;
+
+mod column;
+pub use column::{DocNorms, NormsColumn};
 
 const DATA_CODEC: &str = "Lucene90NormsData";
 const METADATA_CODEC: &str = "Lucene90NormsMetadata";
@@ -223,12 +228,10 @@ fn entries_to_norms(entries: Vec<NormsEntry>) -> Norms {
 /// has none (`indexOptions == NONE` or `omitNorms`), which means the two
 /// files disagree about what the segment contains.
 pub fn validate_fields(norms: &Norms, field_infos: &FieldInfos) -> Result<()> {
+    let by_number: FxHashMap<i32, &FieldInfo> =
+        field_infos.fields.iter().map(|f| (f.number, f)).collect();
     for entry in &norms.entries {
-        let Some(info) = field_infos
-            .fields
-            .iter()
-            .find(|f| f.number == entry.field_number)
-        else {
+        let Some(info) = by_number.get(&entry.field_number) else {
             return Err(Error::UnknownFieldNumber(entry.field_number));
         };
         // `FieldInfo.hasNorms()`.
@@ -512,24 +515,8 @@ pub fn write_fields(
     segment_id: &[u8; ID_LENGTH],
     segment_suffix: &str,
 ) -> WriteResult<(Vec<u8>, Vec<u8>)> {
-    if fields.is_empty() {
-        return Err(WriteError::EmptyFieldList);
-    }
-    // ARITH: `i` and `j` index `fields`, whose length is bounded by
-    // `isize::MAX`, so `i + 1` cannot overflow.
-    #[allow(clippy::arithmetic_side_effects)]
-    for i in 0..fields.len() {
-        for j in (i + 1)..fields.len() {
-            if fields[i].field_number() == fields[j].field_number() {
-                return Err(WriteError::DuplicateFieldNumber(fields[i].field_number()));
-            }
-        }
-    }
-
-    // Normalise every field to `(doc ids or None for dense, values)` and
-    // validate before touching either buffer, same "fail before writing"
-    // order `doc_values`'s writers use.
-    let mut prepared: Vec<(i32, Option<Vec<i32>>, Vec<i64>)> = Vec::with_capacity(fields.len());
+    let mut out = NormsOutput::new(fields.iter().map(NormsField::field_number))?;
+    out.start(segment_id, segment_suffix);
     for field in fields {
         match field {
             NormsField::Dense(number, values) => {
@@ -539,109 +526,154 @@ pub fn write_fields(
                         max_doc,
                     });
                 }
-                prepared.push((*number, None, values.to_vec()));
+                out.field(*number, None, values.iter().copied());
             }
-            NormsField::Sparse(number, doc_values) => {
-                let mut sorted: Vec<(i32, i64)> = doc_values.to_vec();
-                sorted.sort_unstable_by_key(|&(doc, _)| doc);
-                // ARITH: the range starts at 1, so `i - 1` is in bounds.
-                #[allow(clippy::arithmetic_side_effects)]
-                for i in 1..sorted.len() {
-                    if sorted[i - 1].0 == sorted[i].0 {
-                        return Err(WriteError::DocIdsNotAscending(sorted[i].0));
-                    }
+            NormsField::Sparse(number, pairs) => {
+                let sorted;
+                let pairs = if pairs.is_sorted_by_key(|&(doc, _)| doc) {
+                    *pairs
+                } else {
+                    let mut own = pairs.to_vec();
+                    own.sort_unstable_by_key(|&(doc, _)| doc);
+                    sorted = own;
+                    &sorted
+                };
+                if let Some(w) = pairs.windows(2).find(|w| w[0].0 == w[1].0) {
+                    return Err(WriteError::DocIdsNotAscending(w[1].0));
                 }
-                for &(doc, _) in &sorted {
-                    if doc < 0 || doc >= max_doc {
-                        return Err(WriteError::DocIdOutOfRange(doc, max_doc));
-                    }
+                if let Some(&(doc, _)) = pairs.iter().find(|p| p.0 < 0 || p.0 >= max_doc) {
+                    return Err(WriteError::DocIdOutOfRange(doc, max_doc));
                 }
-                // A sparse list that happens to cover every doc *is* the dense
-                // case on disk: `addNormsField` branches on
+                // A list that happens to cover every doc *is* the dense case
+                // on disk: `addNormsField` branches on
                 // `numDocsWithValue == maxDoc`, not on how the caller phrased
                 // it, and the reader's `is_dense()` depends on that marker.
-                let dense = sorted.len() == max_doc as usize;
-                let docs = if dense {
-                    None
-                } else {
-                    Some(sorted.iter().map(|&(doc, _)| doc).collect())
-                };
-                prepared.push((*number, docs, sorted.iter().map(|&(_, v)| v).collect()));
+                let docs: Option<Vec<i32>> = (pairs.len() != max_doc as usize)
+                    .then(|| pairs.iter().map(|&(doc, _)| doc).collect());
+                out.field(*number, docs.as_deref(), pairs.iter().map(|&(_, v)| v));
             }
         }
     }
+    Ok(out.finish())
+}
 
-    let mut meta: Vec<u8> = Vec::new();
-    codec_util::write_index_header(
-        &mut meta,
-        METADATA_CODEC,
-        VERSION_CURRENT,
-        segment_id,
-        segment_suffix,
-    );
-
-    let mut data: Vec<u8> = Vec::new();
-    codec_util::write_index_header(
-        &mut data,
-        DATA_CODEC,
-        VERSION_CURRENT,
-        segment_id,
-        segment_suffix,
-    );
-
-    for (field_number, docs, values) in &prepared {
-        meta.write_i32(*field_number);
-
-        match docs {
-            // `numDocsWithValue == 0`: meta[-2, 0]. `numDocsWithValue ==
-            // maxDoc`: meta[-1, 0]. Neither writes an IndexedDISI structure.
-            None if values.is_empty() => {
-                meta.write_i64(DOCS_WITH_FIELD_EMPTY);
-                meta.write_i64(0);
-                meta.write_i16(-1); // jumpTableEntryCount
-                meta.push(0xFF); // denseRankPower (-1 as u8)
+/// [`write_fields`] over [`NormsColumn`]s, in the order given.
+pub fn write_columns<'a>(
+    columns: impl Iterator<Item = (i32, &'a NormsColumn)> + Clone,
+    max_doc: i32,
+    segment_id: &[u8; ID_LENGTH],
+    segment_suffix: &str,
+) -> WriteResult<(Vec<u8>, Vec<u8>)> {
+    let mut out = NormsOutput::new(columns.clone().map(|(number, _)| number))?;
+    out.start(segment_id, segment_suffix);
+    for (number, column) in columns {
+        let past = |doc: i32| Err(WriteError::DocIdOutOfRange(doc, max_doc));
+        match column.docs() {
+            None if column.len() == max_doc as usize => {
+                out.field(number, None, column.values());
             }
             None => {
-                meta.write_i64(DOCS_WITH_FIELD_DENSE);
-                meta.write_i64(0);
-                meta.write_i16(-1);
-                meta.push(0xFF);
+                let len = i32::try_from(column.len()).unwrap_or(i32::MAX);
+                if len > max_doc {
+                    return past(max_doc);
+                }
+                let docs: Vec<i32> = (0..len).collect();
+                out.field(number, Some(&docs), column.values());
             }
-            Some(doc_ids) if doc_ids.is_empty() => {
-                meta.write_i64(DOCS_WITH_FIELD_EMPTY);
-                meta.write_i64(0);
-                meta.write_i16(-1);
-                meta.push(0xFF);
+            Some(docs) => {
+                if let Some(&last) = docs.last().filter(|&&d| d >= max_doc) {
+                    return past(last);
+                }
+                out.field(number, Some(docs), column.values());
             }
-            Some(doc_ids) => {
+        }
+    }
+    Ok(out.finish())
+}
+
+/// `Lucene90NormsConsumer`: the two files as fields are added.
+struct NormsOutput {
+    meta: Vec<u8>,
+    data: Vec<u8>,
+}
+
+impl NormsOutput {
+    /// Checks the field `numbers`: at least one, each once.
+    fn new(numbers: impl Iterator<Item = i32>) -> WriteResult<Self> {
+        let mut seen: FxHashSet<i32> = FxHashSet::default();
+        for number in numbers {
+            if !seen.insert(number) {
+                return Err(WriteError::DuplicateFieldNumber(number));
+            }
+        }
+        if seen.is_empty() {
+            return Err(WriteError::EmptyFieldList);
+        }
+        Ok(Self {
+            meta: Vec::new(),
+            data: Vec::new(),
+        })
+    }
+
+    fn start(&mut self, id: &[u8; ID_LENGTH], suffix: &str) {
+        for (out, codec) in [
+            (&mut self.meta, METADATA_CODEC),
+            (&mut self.data, DATA_CODEC),
+        ] {
+            codec_util::write_index_header(out, codec, VERSION_CURRENT, id, suffix);
+        }
+    }
+
+    /// `addNormsField`: the values of the documents `docs`, ascending, or of
+    /// every document for `None`.
+    fn field(
+        &mut self,
+        field_number: i32,
+        docs: Option<&[i32]>,
+        values: impl Iterator<Item = i64> + Clone,
+    ) {
+        let Self { meta, data } = self;
+        meta.write_i32(field_number);
+        let (mut count, mut min, mut max) = (0i32, i64::MAX, i64::MIN);
+        for v in values.clone() {
+            count = count.saturating_add(1);
+            min = min.min(v);
+            max = max.max(v);
+        }
+        match docs {
+            // meta[-2, 0] for no document at all, meta[-1, 0] for every
+            // one: neither writes an IndexedDISI structure.
+            Some(doc_ids) if !doc_ids.is_empty() => {
                 // `IndexedDISI.writeBitSet(it, data)`, which is what
-                // `Lucene90NormsConsumer.addNormsField` calls, defaults to
+                // `addNormsField` calls, defaults to
                 // `DEFAULT_DENSE_RANK_POWER`: 256 bytes per DENSE block for a
-                // ~26x faster cold lookup inside one.
+                // ~26x faster cold lookup inside one. `docsWithFieldLength`
+                // spans the jump table too: it is what the reader subtracts
+                // the table's bytes from.
                 let (disi_bytes, jump_table_entry_count) =
                     indexed_disi::write_with_dense_rank_power(
                         doc_ids,
                         indexed_disi::DEFAULT_DENSE_RANK_POWER,
                     );
-                let offset = data.len() as i64;
+                meta.write_i64(data.len() as i64);
                 data.extend_from_slice(&disi_bytes);
-                meta.write_i64(offset);
-                // ARITH: `offset` was `data.len()` immediately before the
-                // `extend_from_slice` above and a `Vec` only grows there.
-                // `docsWithFieldLength` spans the jump table too -- it is what
-                // the reader subtracts the table's bytes from.
-                #[allow(clippy::arithmetic_side_effects)]
-                let disi_len = data.len() as i64 - offset;
-                meta.write_i64(disi_len);
+                meta.write_i64(disi_bytes.len() as i64);
                 meta.write_i16(jump_table_entry_count);
-                meta.push(indexed_disi::DEFAULT_DENSE_RANK_POWER); // denseRankPower
+                meta.push(indexed_disi::DEFAULT_DENSE_RANK_POWER);
+            }
+            _ => {
+                meta.write_i64(if count == 0 {
+                    DOCS_WITH_FIELD_EMPTY
+                } else {
+                    DOCS_WITH_FIELD_DENSE
+                });
+                meta.write_i64(0);
+                meta.write_i16(-1); // jumpTableEntryCount
+                meta.push(0xFF); // denseRankPower (-1 as u8)
             }
         }
 
-        meta.write_i32(values.len() as i32); // numDocsWithValue
-
-        let min = values.iter().copied().min().unwrap_or(i64::MAX);
-        let max = values.iter().copied().max().unwrap_or(i64::MIN);
+        meta.write_i32(count); // numDocsWithValue
         let bytes_per_value = num_bytes_per_value(min, max);
         meta.push(bytes_per_value);
         if bytes_per_value == 0 {
@@ -649,24 +681,23 @@ pub fn write_fields(
             // `Long.MAX_VALUE`; nothing ever reads it, since an empty field
             // never resolves a doc to an ordinal.
             meta.write_i64(min);
-        } else {
-            meta.write_i64(data.len() as i64); // normsOffset
-            for &v in values {
-                match bytes_per_value {
-                    1 => data.push(v as i8 as u8),
-                    2 => data.write_i16(v as i16),
-                    4 => data.write_i32(v as i32),
-                    _ => data.write_i64(v),
-                }
-            }
+            return;
+        }
+        meta.write_i64(data.len() as i64); // normsOffset
+        match bytes_per_value {
+            1 => data.extend(values.map(|v| v as i8 as u8)),
+            2 => values.for_each(|v| data.write_i16(v as i16)),
+            4 => values.for_each(|v| data.write_i32(v as i32)),
+            _ => values.for_each(|v| data.write_i64(v)),
         }
     }
 
-    meta.write_i32(-1); // field list terminator
-    codec_util::write_footer(&mut meta);
-    codec_util::write_footer(&mut data);
-
-    Ok((meta, data))
+    fn finish(mut self) -> (Vec<u8>, Vec<u8>) {
+        self.meta.write_i32(-1); // field list terminator
+        codec_util::write_footer(&mut self.meta);
+        codec_util::write_footer(&mut self.data);
+        (self.meta, self.data)
+    }
 }
 
 /// Port of `Lucene90NormsConsumer.addNormsField` for **a single norms field,

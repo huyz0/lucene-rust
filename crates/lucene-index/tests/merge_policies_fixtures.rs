@@ -368,5 +368,41 @@ fn temporal_policy_reads_date_ranges_from_real_segments() {
         let op = &p[&format!("case.{case}.op")];
         let got = run_op(&policy, op, "temporal", &segments, &ctx, &all);
         assert_eq!(got, p[&format!("case.{case}.expected")], "case {case}");
+        // Read as the policy asks, from each segment's own files.
+        let live = std::sync::Arc::new(FsDirectory::open(data("temporal_index")));
+        policy.with_date_range_resolver(DirectoryDateRanges::live(live, "ts"));
+        for _ in 0..2 {
+            let got = run_op(&policy, op, "temporal", &segments, &ctx, &all);
+            assert_eq!(got, p[&format!("case.{case}.expected")], "live {case}");
+        }
     }
+}
+
+/// A writer's natural merges see the segments it flushed after the policy was
+/// installed.
+#[test]
+fn temporal_policy_merges_newly_flushed_segments() {
+    use lucene_index::document::{Document, LongPoint};
+    let dir = std::sync::Arc::new(lucene_store::ByteBuffersDirectory::new());
+    let version = lucene_index::segment_info::LuceneVersion {
+        major: 10,
+        minor: 6,
+        bugfix: 1,
+    };
+    let mut w =
+        lucene_index::index_writer::IndexWriter::open(&*dir, Vec::new(), "Lucene104", version)
+            .unwrap();
+    w.enable_explicit_documents().unwrap();
+    let mut policy = TemporalMergePolicy::new();
+    policy.set_temporal_field("ts").unwrap();
+    policy.set_now_millis(Some(2_000_000_000_000));
+    policy.with_date_range_resolver(DirectoryDateRanges::live(dir.clone(), "ts"));
+    w.set_pluggable_merge_policy(Some(std::sync::Arc::new(policy)));
+    for i in 0..4i64 {
+        let mut d = Document::new();
+        d.add(LongPoint::new("ts", &[1_999_999_999_000 + i]).unwrap());
+        w.add_fields_document(&d).unwrap();
+        w.commit().unwrap();
+    }
+    assert_eq!(w.segment_count(), 1);
 }

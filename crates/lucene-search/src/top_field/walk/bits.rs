@@ -60,6 +60,8 @@ fn walk_bits(
     let nwords = words.len();
     let mut wi = (doc >> 6) as usize;
     let mut w = words.get(wi).copied().unwrap_or(0) & (u64::MAX << (doc & 63));
+    // Every word before this one, from the current one on, is full.
+    let mut full_to = 0usize;
     loop {
         if let Some(l) = live {
             // FBS: `l` is the live docs' word slice; `slice::get` bounds the
@@ -143,10 +145,13 @@ fn walk_bits(
         // rejected in bulk while nothing narrows the documents to visit,
         // as the document-at-a-time loop's runs are.
         if words[wi] == u64::MAX && leaf.visits_all() {
-            let mut ew = wi;
-            while ew + 1 < nwords && words[ew + 1] == u64::MAX {
-                ew += 1;
+            if full_to <= wi {
+                full_to = wi + 1;
+                while full_to < nwords && words[full_to] == u64::MAX {
+                    full_to += 1;
+                }
             }
+            let ew = full_to - 1;
             if ew > wi {
                 let from = (wi << 6) as i32;
                 let to = (((ew + 1) << 6) as i32).min(bits.len() as i32);

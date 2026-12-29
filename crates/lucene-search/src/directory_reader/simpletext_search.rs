@@ -265,7 +265,7 @@ impl SimpleTextCore {
             .iter()
             .map(|(number, values)| postings_writer::FieldNorms {
                 field_number: *number,
-                values,
+                values: values.into(),
             })
             .collect();
         let output =

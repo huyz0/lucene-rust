@@ -717,14 +717,8 @@ mod configured {
                     .docs(),
                 [(0, 2), (1, 1), (2, 2)]
             );
-            assert_eq!(
-                norms
-                    .iter()
-                    .find(|norms| norms.field_number == 1)
-                    .unwrap()
-                    .values,
-                [2, 1, 3]
-            );
+            let body = norms.iter().find(|norms| norms.field_number == 1).unwrap();
+            assert_eq!([0, 1, 2].map(|doc| body.values.get(doc)), [2, 1, 3]);
             self.delegate.write(inputs, norms)
         }
         fn close(&mut self) -> postings_writer::Result<()> {

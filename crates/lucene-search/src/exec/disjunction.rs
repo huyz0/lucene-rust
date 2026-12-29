@@ -705,14 +705,19 @@ impl<S: Scorer + ?Sized> Scorer for DisjunctionScorer<'_, S> {
         let subs = &self.subs;
         self.unverified
             .sort_by(|&a, &b| subs[a].match_cost.total_cmp(&subs[b].match_cost));
-        while !self.unverified.is_empty() {
-            let i = self.unverified.remove(0);
+        let mut asked = 0;
+        let mut found = false;
+        while !found && asked < self.unverified.len() {
+            let i = self.unverified[asked];
+            asked += 1;
             if self.subs[i].scorer.matches()? {
                 self.verified.push(i);
-                return Ok(true);
+                found = true;
             }
         }
-        Ok(false)
+        // A score asks the rest.
+        self.unverified.drain(..asked);
+        Ok(found)
     }
 
     fn match_cost(&self) -> f32 {

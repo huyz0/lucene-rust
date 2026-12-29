@@ -16,9 +16,10 @@
 //! # What differs from Java
 //!
 //! - Module-level, like `IDVersionPostingsFormat`, the bloom filter and the
-//!   `memory` formats: the files go in and come out as bytes, this port's
-//!   `IndexWriter` routes no field here and `DirectoryReader` does not open
-//!   these files.
+//!   `memory` formats: the files go in and come out as bytes, and this port's
+//!   `IndexWriter` routes no field here. `DirectoryReader` opens the files of
+//!   an index Lucene wrote and scores them as this module does
+//!   ([`vectors::BIT_VECTORS_FORMAT_NAME`]).
 //! - A merge is not ported: [`HnswBitVectorsFormat::write`] builds every
 //!   graph from scratch (a flush), where Java's `mergeOneField` seeds the
 //!   merged graph from the largest incoming one. The merged segment's
@@ -38,7 +39,6 @@ mod tests;
 use std::fmt;
 
 use lucene_store::codec_util::ID_LENGTH;
-use lucene_util::vector_util::xor_bit_count;
 
 use crate::field_infos::VectorEncoding;
 use crate::hnsw::{self, UpdateableVectorScorer, VectorScorer};
@@ -115,18 +115,13 @@ impl FlatBitVectorsScorer {
 #[derive(Debug, Clone)]
 pub struct BitVectorScorer<'a> {
     values: ByteVectorValues<'a>,
-    bit_dimensions: i32,
     query: Vec<u8>,
 }
 
 impl<'a> BitVectorScorer<'a> {
     fn new(values: &ByteVectorValues<'a>, query: Vec<u8>) -> Self {
-        // `saturating_mul`: a dimension past `i32::MAX / 8` (which no `.vemf`
-        // the flat reader accepts carries) cannot overflow.
-        let bit_dimensions = (values.dimension() as i32).saturating_mul(8);
         BitVectorScorer {
             values: values.clone(),
-            bit_dimensions,
             query,
         }
     }
@@ -143,12 +138,7 @@ impl<'a> BitVectorScorer<'a> {
 impl VectorScorer for BitVectorScorer<'_> {
     fn score(&mut self, node: i32) -> vectors::Result<f32> {
         let candidate = self.values.vector(node)?;
-        let distance = xor_bit_count(&self.query, candidate);
-        // ARITH: `distance` counts differing bits of two `dimension`-byte
-        // vectors, so it is at most `bit_dimensions`.
-        #[allow(clippy::arithmetic_side_effects)]
-        let same = self.bit_dimensions - distance;
-        Ok(same as f32 / self.bit_dimensions as f32)
+        Ok(vectors::bit_vectors_score(&self.query, candidate))
     }
 
     fn max_ord(&self) -> i32 {

@@ -35,7 +35,7 @@
 //! `deletes.rs`'s module doc for why.
 
 use lucene_codecs::blocktree::{BlockTreeFields, FieldTerms, SeekedTerm};
-use lucene_codecs::postings::{DocInput, PostingsFlags};
+use lucene_codecs::postings::{DocInput, PostingsFlags, NO_MORE_DOCS};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 use lucene_store::directory::Directory;
@@ -100,6 +100,55 @@ pub fn resolve_term_doc_ids(
         Some(found) => found_term_doc_ids(field_terms, &found, doc_in, live_docs),
         None => Ok(Vec::new()),
     }
+}
+
+/// Marks every document of `(field, term)` below `end` in `docs`, a bit set
+/// of the segment's documents, deleted ones included: the walk
+/// `FrozenBufferedUpdates.applyTermDeletes` makes, with no list of the
+/// term's documents beside the postings block being read.
+pub(crate) fn mark_term_docs(
+    fields: &BlockTreeFields,
+    doc_in: Option<&DocInput<'_>>,
+    field: &str,
+    term: &[u8],
+    end: usize,
+    docs: &mut FixedBitSet,
+) -> Result<()> {
+    let max_doc = docs.len();
+    let end = end.min(max_doc);
+    let Some(field_terms) = fields.field(field) else {
+        return Ok(());
+    };
+    let Some(found) = field_terms.seek_term_state(term)? else {
+        return Ok(());
+    };
+    let out_of_range = |doc_id| Error::from(deletes::Error::DocOutOfRange { doc_id, max_doc });
+    let Some(doc_in) = doc_in else {
+        for doc_id in found_term_doc_ids(field_terms, &found, None, None)? {
+            let doc = usize::try_from(doc_id).ok().filter(|&d| d < max_doc);
+            let doc = doc.ok_or_else(|| out_of_range(doc_id))?;
+            if doc < end {
+                docs.set(doc);
+            }
+        }
+        return Ok(());
+    };
+    let mut postings = field_terms.lazy_postings_for(&found, doc_in, PostingsFlags::DocsOnly)?;
+    let first = postings
+        .next_doc()
+        .map_err(lucene_codecs::blocktree::Error::from)?;
+    if first < 0 {
+        return Err(out_of_range(first));
+    }
+    let limit = i32::try_from(end).unwrap_or(i32::MAX);
+    let next = postings
+        .into_window(0, limit, docs.words_mut())
+        .map_err(lucene_codecs::blocktree::Error::from)?;
+    // Whatever comes after the last document of the segment is corruption.
+    if end == max_doc && next != NO_MORE_DOCS {
+        return Err(out_of_range(next));
+    }
+    Ok(())
 }
 
 /// [`resolve_term_doc_ids`] for a term the dictionary already found.

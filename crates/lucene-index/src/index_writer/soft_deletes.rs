@@ -219,29 +219,29 @@ pub(super) fn count_soft_deletes(
         None
     };
     let column_err = Error::DocValuesRead;
-    let Some(mut values) = marker.reader() else {
+    let Some(entry) = presence_entry(&marker.meta, marker.number) else {
         return Ok(Some(0));
     };
-    let mut count = 0i32;
-    for doc in 0..si.doc_count {
-        if live.as_ref().is_some_and(|l| !l.get_doc(doc)) {
-            continue;
-        }
-        if values.value(doc).map_err(column_err)?.is_none() {
-            continue;
-        }
-        if let Some(retention) = retention {
-            let seq_no = match seq_values.as_mut() {
-                Some(reader) => reader.value(doc).map_err(column_err)?,
-                None => None,
-            };
-            if seq_no.is_some_and(|s| s >= retention.min_retained_seq_no) {
-                continue;
-            }
-        }
-        count = count.saturating_add(1);
+    let mut marked = entry
+        .docs_with_field(&marker.data, max_doc)
+        .map_err(column_err)?;
+    if let Some(live) = &live {
+        marked.and(live);
     }
-    Ok(Some(count))
+    let mut count = marked.cardinality();
+    if let (Some(retention), Some(seq_nos)) = (retention, seq_values.as_mut()) {
+        let mut at = marked.next_set_bit(0);
+        while let Some(doc) = at {
+            let seq_no = seq_nos
+                .value(i32::try_from(doc).unwrap_or(i32::MAX))
+                .map_err(column_err)?;
+            if seq_no.is_some_and(|s| s >= retention.min_retained_seq_no) {
+                count = count.saturating_sub(1);
+            }
+            at = marked.next_set_bit(doc.saturating_add(1));
+        }
+    }
+    Ok(Some(i32::try_from(count).unwrap_or(i32::MAX)))
 }
 
 impl IndexWriter<'_> {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::buffered_updates::MAX_DOC_ID_UPTO;
 
 // A query can read a column updated by the same batch. On a partial failure
 // replaying against the new values could delete additional documents.
@@ -168,6 +169,8 @@ impl IndexingConfig {
         // A bitset over the segment's docs: one bit test per lookup, and it
         // comes out in doc id order for `apply_deletes`.
         let mut deleted = FixedBitSet::new(max_doc);
+        // The deletes matched something; whether it was still live is asked
+        // once, at the end.
         let mut any_deleted = false;
         // field number -> updates in ascending packet-generation order, so the
         // last write for a doc wins (`DocValuesFieldUpdates.mergedIterator`).
@@ -180,6 +183,18 @@ impl IndexingConfig {
         for packet in &applicable {
             for (term, entry_limit) in &packet.delete_terms {
                 let limit = packet.limit_for(seg_gen, *entry_limit);
+                if sort_map.is_none() || limit == MAX_DOC_ID_UPTO {
+                    term_delete::mark_term_docs(
+                        opened.fields,
+                        opened.doc_in.as_ref(),
+                        &term.field,
+                        &term.bytes,
+                        query_bound(limit),
+                        &mut deleted,
+                    )?;
+                    any_deleted = true;
+                    continue;
+                }
                 let docs = term_delete::resolve_term_doc_ids(
                     opened.fields,
                     opened.doc_in.as_ref(),
@@ -288,6 +303,12 @@ impl IndexingConfig {
             soft_mask.end_packet();
         }
 
+        if any_deleted {
+            if let Some(live) = opened.live_docs {
+                deleted.and(live);
+            }
+            any_deleted = !deleted.scan_is_empty();
+        }
         if any_deleted {
             // Ascending doc id order, straight off the bitset; every set bit
             // is below `max_doc`, which fits an `i32` (it is a `.si` count).
@@ -582,6 +603,76 @@ pub(super) type PerFieldNumericUpdates = (i32, Vec<(i32, Option<i64>)>);
 /// One field's resolved BINARY doc-values updates for one generation.
 pub(super) type PerFieldBinaryUpdates = (i32, Vec<(i32, Option<Vec<u8>>)>);
 
+/// The doc values a merge's sources gained while it ran, by the merged
+/// segment's documents.
+#[derive(Default)]
+pub(super) struct CarriedValues {
+    numeric: Vec<PerFieldNumericUpdates>,
+    binary: Vec<PerFieldBinaryUpdates>,
+}
+
+impl CarriedValues {
+    /// Takes what changed in one source between `snapshot`, which the merge
+    /// read, and `current`.
+    pub(super) fn add(
+        &mut self,
+        dir: &dyn Directory,
+        snapshot: &SegmentCommitInfo,
+        current: &SegmentCommitInfo,
+        doc_id_map: &[i32],
+        cfg: &IndexingConfig,
+    ) -> Result<()> {
+        use crate::field_updates::{changed_values, ChangedValues};
+        if current.field_infos_gen == snapshot.field_infos_gen
+            && current.doc_values_gen == snapshot.doc_values_gen
+        {
+            return Ok(());
+        }
+        for (name, changed) in changed_values(dir, snapshot, current, doc_id_map)? {
+            // An update names a field of the writer's schema.
+            let number = cfg
+                .field_by_name(&name)
+                .ok_or_else(|| {
+                    Error::from(crate::field_updates::Error::MissingFieldInfos(format!(
+                        "{} (field {name})",
+                        current.segment_name
+                    )))
+                })?
+                .number;
+            match changed {
+                ChangedValues::Numeric(v) if !v.is_empty() => {
+                    super::entry_for(&mut self.numeric, number).extend(v);
+                }
+                ChangedValues::Binary(v) if !v.is_empty() => {
+                    super::entry_for(&mut self.binary, number).extend(v);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes them as the merged segment's first update generation.
+    pub(super) fn write(
+        &self,
+        dir: &dyn Directory,
+        info: &mut SegmentCommitInfo,
+        cfg: &IndexingConfig,
+    ) -> Result<()> {
+        if self.numeric.is_empty() && self.binary.is_empty() {
+            return Ok(());
+        }
+        IndexingConfig::write_doc_values_update_generation(
+            dir,
+            info,
+            &self.numeric,
+            &self.binary,
+            &cfg.fields,
+            cfg.codec.as_deref(),
+        )
+    }
+}
+
 /// What [`resolve_term_span`]'s classifier decides for one term.
 pub(super) enum TermSpan {
     /// The term is in the query's span: take its documents.
@@ -859,5 +950,43 @@ impl IndexWriter<'_> {
         // moves forward.
         self.rollback_segments = self.segment_infos.segments.clone();
         Ok(())
+    }
+}
+
+/// A flushing buffer's own term deletes, for
+/// [`IndexingConfig::build_and_write_segment`] to resolve against the terms it
+/// has just inverted, before they are written -- `FreqProxTermsWriter.applyDeletes`,
+/// which Java runs during the flush over the in-RAM postings for the same
+/// reason: most of a buffer's delete terms (an update issued on another
+/// thread, say) match nothing in it, and a miss in memory is a binary search
+/// where a miss against the written segment is a term-dictionary seek.
+pub(crate) struct FlushDeletes<'a> {
+    /// Term -> the buffer position the delete was issued at.
+    pub(crate) terms: &'a std::collections::HashMap<std::sync::Arc<Term>, i32>,
+    /// Whether a document of the built segment is below a delete's limit
+    /// (through the flush's sort map, when it sorted).
+    pub(crate) below_limit: &'a dyn Fn(i32, i32) -> bool,
+    /// The documents the terms delete; meaningful only once `resolved`.
+    pub(crate) deleted: FixedBitSet,
+    /// Set when the build resolved `terms` -- only the fast inversion path
+    /// does; after any other the caller resolves them against the segment.
+    pub(crate) resolved: bool,
+}
+
+impl FlushDeletes<'_> {
+    /// Resolves the delete terms naming `field` against its postings, sorted
+    /// by term bytes as [`crate::inverter::FieldInverter::into_term_postings`]
+    /// returns them.
+    pub(super) fn resolve_field(&mut self, field: &str, terms: &[TermPostings]) {
+        for (term, &limit) in self.terms.iter().filter(|(t, _)| t.field == field) {
+            if let Ok(i) = terms.binary_search_by(|p| p.term.as_slice().cmp(&term.bytes)) {
+                for &(doc, _) in &terms[i].docs {
+                    if (self.below_limit)(doc, limit) {
+                        // FBS: a document of the buffer the set was sized for.
+                        self.deleted.set(doc as usize);
+                    }
+                }
+            }
+        }
     }
 }

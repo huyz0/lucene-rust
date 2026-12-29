@@ -56,6 +56,8 @@ pub(crate) use conjunction::shared_norm_reads;
 pub(crate) use conjunction::ConjunctionBulk;
 mod req_opt;
 pub(crate) use req_opt::ReqOptBulk;
+#[cfg(test)]
+pub(crate) use req_opt::OPT_BATCHES;
 mod unit_scores;
 mod window;
 use window::{PooledScores, WindowBits};

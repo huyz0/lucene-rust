@@ -377,3 +377,48 @@ fn missing_term_delete_is_a_no_op_round_that_still_bumps_gen() {
     assert_eq!(updated.del_gen, 1);
     assert_eq!(updated.del_count, 0);
 }
+
+/// A term's documents are marked up to the limit, with and without the
+/// `.doc` file a single-document term does not need.
+#[test]
+fn a_term_marks_its_documents_below_the_limit() {
+    let f = open_fixture();
+    let doc_in = f.doc_in();
+    let marked = |doc_in: Option<&DocInput<'_>>, field: &str, term: &str, end: usize| {
+        let mut docs = FixedBitSet::new(f.max_doc);
+        mark_term_docs(&f.fields, doc_in, field, term.as_bytes(), end, &mut docs).unwrap();
+        let mut out = Vec::new();
+        docs.for_each_set_bit(|d| out.push(d));
+        out
+    };
+    assert_eq!(marked(Some(&doc_in), "body", "bird", usize::MAX), [1, 4]);
+    assert_eq!(marked(Some(&doc_in), "body", "bird", 4), [1]);
+    assert_eq!(
+        marked(Some(&doc_in), "body", "bird", 0),
+        Vec::<usize>::new()
+    );
+    assert_eq!(
+        marked(Some(&doc_in), "body", "no such term", 9),
+        Vec::<usize>::new()
+    );
+    assert_eq!(
+        marked(Some(&doc_in), "no such field", "bird", 9),
+        Vec::<usize>::new()
+    );
+    assert_eq!(marked(Some(&doc_in), "id", "id0", 9), [0]);
+    assert_eq!(marked(None, "id", "id0", 9), [0]);
+    assert_eq!(marked(None, "id", "id0", 0), Vec::<usize>::new());
+}
+
+/// A document past the segment is corruption, not a bit out of range.
+#[test]
+fn a_marked_document_past_the_segment_is_an_error() {
+    let f = open_fixture();
+    let doc_in = f.doc_in();
+    let mut docs = FixedBitSet::new(3);
+    let err = mark_term_docs(&f.fields, Some(&doc_in), "body", b"bird", 3, &mut docs).unwrap_err();
+    assert!(
+        matches!(err, Error::Deletes(deletes::Error::DocOutOfRange { .. })),
+        "{err:?}"
+    );
+}

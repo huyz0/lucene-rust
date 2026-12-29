@@ -229,19 +229,12 @@ pub(crate) fn to_parent<'a>(
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
     let (child_score_mode, child_mode) = child_weight(q.score_mode, mode);
-    let child_boost = if child_score_mode == ScoreMode::None {
-        0.0
+    let child = if child_score_mode == ScoreMode::None {
+        build::constant(ctx, &q.child, 0.0, child_mode)?
     } else {
-        boost
+        build::build(ctx, &q.child, boost, child_mode, false)?
     };
-    let Some(child) = build::build(
-        ctx,
-        &child_clause(q, child_score_mode),
-        child_boost,
-        child_mode,
-        false,
-    )?
-    else {
+    let Some(child) = child else {
         return Ok(None);
     };
     let Some(parents) = parent_bits(ctx, q.parents.as_ref())? else {
@@ -828,6 +821,7 @@ fn parents_children_scorer<'a>(
         parent_doc: 0,
         child_doc: -1,
         child_count: 0,
+        block: (0, 0),
     }))
 }
 
@@ -845,6 +839,9 @@ struct ParentsChildrenScorer<'a> {
     parent_doc: i32,
     child_doc: i32,
     child_count: i32,
+    /// A parent and where its block starts: a block's children are aligned
+    /// with one parent, one at a time.
+    block: (i32, i32),
 }
 
 impl ParentsChildrenScorer<'_> {
@@ -871,7 +868,11 @@ impl ParentsChildrenScorer<'_> {
     /// `alignParentAndChildIterator()`.
     fn align(&mut self) -> Result<()> {
         while !self.exhausted() {
-            let first_child = block_start(&self.parents, self.parent_doc.saturating_sub(1));
+            if self.block.0 != self.parent_doc {
+                let start = block_start(&self.parents, self.parent_doc.saturating_sub(1));
+                self.block = (self.parent_doc, start);
+            }
+            let first_child = self.block.1;
             if self.child_doc >= first_child && self.child_doc < self.parent_doc {
                 break;
             } else if self.child_doc < first_child {

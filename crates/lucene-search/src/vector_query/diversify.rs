@@ -298,11 +298,13 @@ pub(super) fn diversified_exact_search<S: VectorScorer>(
         }
         let ord = o as i32;
         let doc = ord_to_doc(ord)?;
-        let parent = usize::try_from(doc)
-            .ok()
-            .and_then(|d| parents.next_set_bit(d))
-            .map_or(i64::MAX, |p| p as i64);
-        if parent != current_parent {
+        // Ordinals ascend by document, so a document before the current parent
+        // is its child too.
+        if i64::from(doc) > current_parent {
+            let parent = usize::try_from(doc)
+                .ok()
+                .and_then(|d| parents.next_set_bit(d))
+                .map_or(i64::MAX, |p| p as i64);
             if let Some(hit) = current.take() {
                 offer(&mut queue, hit);
             }

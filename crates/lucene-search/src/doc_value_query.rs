@@ -528,7 +528,8 @@ pub fn search_multi_valued_range<C: Collector>(
     max: i64,
     collector: &mut C,
 ) -> Result<()> {
-    for doc_id in 0..max_doc {
+    for doc_id in entry.present_docs(doc_values_data, max_doc)? {
+        let doc_id = doc_id?;
         if !live_docs.is_none_or(|bits| bits.get_doc(doc_id)) {
             continue;
         }
@@ -582,7 +583,8 @@ pub fn search_sorted_numeric_range<C: Collector>(
     if min > max {
         return Ok(());
     }
-    for doc_id in 0..max_doc {
+    for doc_id in entry.present_docs(doc_values_data, max_doc)? {
+        let doc_id = doc_id?;
         if !live_docs.is_none_or(|bits| bits.get_doc(doc_id)) {
             continue;
         }
@@ -726,11 +728,19 @@ pub fn search_field_exists<C: Collector>(
     max_doc: i32,
     collector: &mut C,
 ) -> Result<()> {
-    for doc_id in 0..max_doc {
-        if !live_docs.is_none_or(|bits| bits.get_doc(doc_id)) {
-            continue;
-        }
-        if doc_has_value(doc_values_data, field, doc_id)? {
+    let docs = match field {
+        DocValuesField::Numeric(e) => e.present_docs(doc_values_data, max_doc)?,
+        DocValuesField::Binary(e) => e.present_docs(doc_values_data, max_doc)?,
+        DocValuesField::Sorted(e) => e.ords.present_docs(doc_values_data, max_doc)?,
+        DocValuesField::SortedNumeric(e) => e.present_docs(doc_values_data, max_doc)?,
+        DocValuesField::SortedSet(e) => match &e.kind {
+            SortedSetKind::Single(e) => e.ords.present_docs(doc_values_data, max_doc)?,
+            SortedSetKind::Multi { ords, .. } => ords.present_docs(doc_values_data, max_doc)?,
+        },
+    };
+    for doc_id in docs {
+        let doc_id = doc_id?;
+        if live_docs.is_none_or(|bits| bits.get_doc(doc_id)) {
             collector.collect(doc_id);
         }
     }

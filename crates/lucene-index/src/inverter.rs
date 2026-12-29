@@ -68,7 +68,7 @@ pub fn hash_bytes(bytes: &[u8]) -> u64 {
 /// 0.31x of Lucene. The high bits take every input bit into account.
 #[inline]
 fn home_slot(h: u64, size: usize) -> usize {
-    // `size` is a power of two >= 1024 (`TermHash::new`, doubled by
+    // `size` is a power of two >= 32 (`TermHash::new`, doubled by
     // `grow`), so the shift is in `1..=54`; `checked_shr` would only answer
     // `None` for a shift of 64, i.e. a one-slot table.
     let shift = u64::BITS.saturating_sub(size.trailing_zeros());
@@ -88,6 +88,10 @@ fn entry(h: u64, id: u32) -> u64 {
     tag(h) << 32 | u64::from(id.wrapping_add(1))
 }
 
+/// The slots of an empty [`TermHash`]. A concurrent writer inverts each
+/// document into tables of its own, one per field, and most hold few terms.
+const INITIAL_SLOTS: usize = 32;
+
 /// `BytesRefHash`: term bytes in one arena, dense ids, open addressing.
 #[derive(Debug, Default)]
 pub(crate) struct TermHash {
@@ -106,7 +110,7 @@ impl TermHash {
         TermHash {
             arena: Vec::new(),
             starts: vec![0],
-            table: vec![0; 1024],
+            table: vec![0; INITIAL_SLOTS],
             hashes: Vec::new(),
         }
     }
@@ -186,7 +190,7 @@ impl TermHash {
     // Run once per token, by few callers.
     #[inline(always)]
     pub(crate) fn add_hashed(&mut self, bytes: &[u8], h: u64) -> (u32, bool) {
-        // `table.len()` is a power of two, at least 1024.
+        // `table.len()` is a power of two, at least `INITIAL_SLOTS`.
         let mask = self.table.len().wrapping_sub(1);
         let mut slot = home_slot(h, self.table.len());
         loop {

@@ -70,12 +70,16 @@ use crate::blocktree::{
 use crate::blocktree_writer;
 use crate::field_infos::IndexOptions;
 use crate::for_util;
+use crate::norms::DocNorms;
 use crate::postings::{
     BLOCK_SIZE, DOC_CODEC, LEVEL1_NUM_DOCS, META_CODEC, PAY_CODEC, POS_CODEC,
     VERSION_CURRENT as DOC_VERSION_CURRENT,
 };
+#[cfg(test)]
+use impacts::competitive_impacts;
 pub(crate) use impacts::CompetitiveImpactAccumulator;
-use impacts::Impact;
+pub use impacts::FieldNorms;
+use impacts::{accumulate_impacts, Impact};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -443,72 +447,6 @@ fn write_impacts(impacts: &[Impact], out: &mut Vec<u8>) {
         }
         prev = *impact;
     }
-}
-
-/// The competitive impacts of one run of `(doc_id, freq)` pairs, against
-/// `norms`.
-///
-/// `norms` is the field's per-document norm column (see
-/// [`FieldNorms::values`]); `None`, or a doc id past its end, means norm `1`
-/// -- respectively Java's `fieldHasNorms == false` and its
-/// `norms.advanceExact(docID) == false` branch, both of which use `1L`.
-///
-/// Returns the accumulator, not its pairs: a level-1 span folds its 32
-/// level-0 blocks' accumulators with `add_all`, as Java does, instead of
-/// adding its 8192 documents again. The frontier of a union is the frontier
-/// of the union of the frontiers, so the pairs are the same either way.
-fn accumulate_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> CompetitiveImpactAccumulator {
-    let mut acc = CompetitiveImpactAccumulator::default();
-    for &(doc_id, freq) in docs {
-        let norm = norm_of(norms, doc_id);
-        // Java's `assert norm != 0 : docID`. A norm of 0 decodes to a field
-        // length of 0, which out-scores every other norm -- so an impact
-        // carrying it is still a sound *bound*, but `CheckIndex.checkImpacts`
-        // rejects the segment ("First impact had a norm == 0"). It is
-        // unreachable by construction: a norm of 0 is what a document that
-        // carries the field with no tokens gets, and such a document has no
-        // posting for the field to be bounded.
-        debug_assert!(norm != 0, "doc {doc_id} has a posting but a norm of 0");
-        acc.add(freq, norm);
-    }
-    acc
-}
-
-/// [`accumulate_impacts`]'s frontier, as the pairs a block writes.
-#[cfg(test)]
-fn competitive_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> Vec<Impact> {
-    accumulate_impacts(docs, norms).get_competitive_freq_norm_pairs()
-}
-
-/// One document's norm, with both of Java's fallbacks folded in -- see
-/// [`accumulate_impacts`].
-fn norm_of(norms: Option<&[i64]>, doc_id: i32) -> i64 {
-    let Some(values) = norms else { return 1 };
-    if doc_id < 0 {
-        return 1;
-    }
-    values.get(doc_id as usize).copied().unwrap_or(1)
-}
-
-/// One field's per-document norms, as `Lucene104PostingsWriter` receives them
-/// from `NormsProducer.getNorms(fieldInfo)` -- the input
-/// [`write_fields_with_norms`] needs to emit real impacts rather than
-/// `(maxFreq, 1)` ones.
-pub struct FieldNorms<'a> {
-    /// The field these norms belong to; matched against
-    /// [`FieldPostingsInput::field_number`].
-    pub field_number: i32,
-    /// The norm of document `d` at index `d` -- a **dense** column addressed
-    /// by doc id, which is what `NumericDocValues.advanceExact(docID)` /
-    /// `longValue()` amounts to for the writer's purposes.
-    ///
-    /// A doc id past the end reads as norm `1`, which is Java's
-    /// `advanceExact == false` branch ("this can happen if indexing hits a
-    /// problem after adding a doc to the postings but before buffering the
-    /// norm"). A document that carries no norm because it carries no
-    /// occurrence of the field never appears in that field's postings, so the
-    /// value stored for it is never read -- callers may put anything there.
-    pub values: &'a [i64],
 }
 
 /// Input to [`write_single_field`]: one field's whole term dictionary,
@@ -1939,7 +1877,7 @@ impl<'a> PostingsWriter<'a> {
         // `Lucene104PostingsWriter.setField`'s `fieldHasNorms`: this field's
         // norms if the caller supplied them, `None` (norm 1 everywhere) if
         // not. Resolved once per field, not once per document.
-        let field_norms: Option<&[i64]> = norms
+        let field_norms: Option<DocNorms<'_>> = norms
             .iter()
             .find(|n| n.field_number == input.field_number)
             .map(|n| n.values);
@@ -2509,7 +2447,7 @@ impl PostingsMaxima {
 /// travels as one borrow instead of four parameters.
 struct BlockWriteCtx<'n, 'p> {
     index_has_freq: bool,
-    norms: Option<&'n [i64]>,
+    norms: Option<DocNorms<'n>>,
     maxima: &'n mut PostingsMaxima,
     skip: &'n mut PosSkipWriter<'p>,
     scratch: &'n mut BlockScratch,

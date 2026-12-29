@@ -959,3 +959,44 @@ fn a_float_target_must_be_finite() {
         }
     }
 }
+
+/// A similarity scan with a filter scores the vectors the filter passes, and
+/// a filter over deletions counts its live documents.
+#[test]
+fn an_exact_similarity_scan_looks_at_the_accepted_vectors() {
+    use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+    let reader = sparse_graph_reader(KnnVectorsFormat::faiss(false, 16, 100).unwrap());
+    let segment = &reader.segment_readers()[0];
+    let number = segment.field_infos().field_by_name("v").unwrap().number;
+    let few = bits(GRAPH_DOCS, &[0, 1, 2, 100, 128, 130]);
+    let mut live = FixedBitSet::new(GRAPH_DOCS);
+    live.set_range(0, GRAPH_DOCS);
+    live.clear(100);
+    let target = vec![0.5f32; 16];
+    // Decay one: every accepted vector is compared with the threshold.
+    let query = FloatVectorSimilarityQuery::new("v", target.clone(), 0.0, 1.0).unwrap();
+    let mut input = VectorsInput {
+        flat: segment.flat_vectors_reader_for(number).unwrap().unwrap(),
+        field_infos: segment.field_infos(),
+        max_doc: segment.max_doc,
+        filter: Some(&few),
+        live_docs: Some(&live),
+        hnsw: None,
+    };
+    let hits = |input: &VectorsInput<'_>| {
+        similarity_leaf::EXACT_ORDS.set(0);
+        let hits = similarity_leaf(
+            input,
+            &query,
+            Target::Float(&target),
+            VectorEncoding::Float32,
+        );
+        let docs: Vec<i32> = hits.unwrap().iter().map(|h| h.0).collect();
+        (docs, similarity_leaf::EXACT_ORDS.get())
+    };
+    assert_eq!(hits(&input), (vec![0, 2, 128, 130], 4));
+    input.live_docs = None;
+    assert_eq!(hits(&input), (vec![0, 2, 100, 128, 130], 5));
+    input.filter = None;
+    assert_eq!(hits(&input).1, GRAPH_DOCS / 2);
+}

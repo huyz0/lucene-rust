@@ -12,8 +12,8 @@
 //! 1. [`TemporalMergePolicy::set_segment_date_range_overrides`] -- Java's
 //!    `setSegmentDateRangeOverrides`, keyed by segment name;
 //! 2. a resolver installed with [`TemporalMergePolicy::with_date_range_resolver`],
-//!    normally [`DirectoryDateRanges`] -- which does exactly what Java's
-//!    extraction does, against a [`Directory`] and the commit's segments.
+//!    normally [`DirectoryDateRanges::live`] -- which does exactly what Java's
+//!    extraction does, against a [`Directory`].
 //!
 //! A segment the source cannot answer for is left out, as Java leaves out a
 //! segment whose extraction throws or finds no points.
@@ -34,8 +34,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use lucene_store::codec_util::{self, ID_LENGTH};
 use lucene_store::directory::Directory;
 
 use super::api::{
@@ -730,6 +731,13 @@ pub fn segment_date_range(
     Ok(Some(to_millis(min, max)))
 }
 
+/// The id in `segment`'s own `.si` header, which its other files repeat.
+fn own_segment_id(dir: &dyn Directory, segment: &str) -> Option<[u8; ID_LENGTH]> {
+    let si = dir.open(&format!("{segment}.si")).ok()?;
+    let at = codec_util::header_length(crate::segment_info::CODEC_NAME);
+    si.get(at..at.checked_add(ID_LENGTH)?)?.try_into().ok()
+}
+
 /// `LongPoint.decodeDimension(packed, 0)`: big-endian with the sign bit
 /// flipped.
 fn decode_long_dimension(packed: &[u8]) -> Option<i64> {
@@ -762,7 +770,35 @@ impl DirectoryDateRanges {
         self.ranges.get(segment).copied()
     }
 
-    /// This as a [`DateRangeResolver`].
+    /// A resolver over `dir` as it is when a merge is looked for, so segments
+    /// a writer flushes or merges later are seen too: each segment's range is
+    /// read the first time it is asked for and kept. A segment that cannot be
+    /// read is left out and tried again. For segments of Lucene 9.9 on, which
+    /// name their own id; [`Self::read`] serves a commit's older ones.
+    pub fn live(dir: Arc<dyn Directory>, field: impl Into<String>) -> DateRangeResolver {
+        let field = field.into();
+        let known: Mutex<HashMap<String, Option<SegmentDateRange>>> = Mutex::default();
+        Arc::new(move |s: &MergeSegment| {
+            // A panic elsewhere while this was held leaves whole entries.
+            let mut known = known
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(range) = known.get(&s.name) {
+                return *range;
+            }
+            let sci = SegmentCommitInfo {
+                segment_name: s.name.clone(),
+                segment_id: own_segment_id(&*dir, &s.name)?,
+                codec_name: "Lucene104".to_string(),
+                ..Default::default()
+            };
+            let range = segment_date_range(&*dir, &sci, &field).ok()?;
+            known.insert(s.name.clone(), range);
+            range
+        })
+    }
+
+    /// This as a [`DateRangeResolver`]: it knows only the segments read.
     pub fn into_resolver(self) -> DateRangeResolver {
         Arc::new(move |s: &MergeSegment| self.ranges.get(&s.name).copied())
     }

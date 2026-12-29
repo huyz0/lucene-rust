@@ -318,11 +318,11 @@ fn main() {
     let norms = [
         FieldNorms {
             field_number: 2,
-            values: &c.tag_norms,
+            values: (&c.tag_norms).into(),
         },
         FieldNorms {
             field_number: 3,
-            values: &c.body_norms,
+            values: (&c.body_norms).into(),
         },
     ];
     let write = SegmentWriteState {
@@ -1109,11 +1109,11 @@ fn write_indexed(
     let norms = [
         FieldNorms {
             field_number: 13,
-            values: &body_norms,
+            values: (&body_norms).into(),
         },
         FieldNorms {
             field_number: 14,
-            values: &tag_norms,
+            values: (&tag_norms).into(),
         },
     ];
     let state = SegmentWriteState {

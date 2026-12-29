@@ -18,6 +18,7 @@ pub mod gemm;
 pub mod geo;
 pub mod group_top;
 pub mod half_float;
+pub mod heads;
 pub mod hit_compact;
 pub mod inflate;
 pub mod java_random;

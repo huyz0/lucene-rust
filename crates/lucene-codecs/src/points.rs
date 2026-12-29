@@ -604,10 +604,10 @@ impl<'d> PointsReader<'d> {
     }
 
     pub fn field(&self, field_number: i32) -> Option<&PointsField> {
-        self.fields
-            .iter()
-            .find(|(n, _)| *n == field_number)
-            .map(|(_, f)| f)
+        // Usually written in field-number order; scanned when they were not.
+        let at = self.fields.partition_point(|f| f.0 < field_number);
+        let mut fields = self.fields[at..].iter().chain(self.fields.iter());
+        fields.find(|f| f.0 == field_number).map(|f| &f.1)
     }
 
     /// Decodes every point (doc id + full packed value) for `field_number`,

@@ -148,7 +148,7 @@ pub fn to_simpletext(
             .iter()
             .map(|(number, values)| FieldNorms {
                 field_number: *number,
-                values,
+                values: values.into(),
             })
             .collect();
         files.push((
