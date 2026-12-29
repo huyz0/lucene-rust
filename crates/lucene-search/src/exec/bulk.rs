@@ -189,7 +189,6 @@ impl<'a> Bulk<'a> {
     /// `BulkScorer.cost()`: each variant's Java bulk scorer's, the sum of
     /// a disjunction's clauses, the cheapest of a conjunction's, the
     /// required clause's of a `ReqOptSumScorer` or `ReqExclBulkScorer`.
-    #[cfg_attr(not(any(test, feature = "asserting")), allow(dead_code))]
     pub(crate) fn cost(&self) -> i64 {
         fn sum(costs: impl Iterator<Item = i64>) -> i64 {
             costs.fold(0i64, i64::saturating_add)

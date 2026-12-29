@@ -320,6 +320,8 @@ struct RangeMatches<'a> {
     source: RangeSource<'a>,
     lo: i64,
     hi: i64,
+    /// Documents decoded between two hand-offs to the bulk scorer.
+    span: i32,
     hits: Vec<i32>,
 }
 
@@ -329,7 +331,6 @@ enum RangeSource<'a> {
 }
 
 impl<'a> RangeMatches<'a> {
-    /// Docs decoded between two hand-offs to the bulk scorer.
     const SPAN: i32 = 4096;
 
     fn single(data: &'a [u8], entry: &'a NumericEntry, lo: i64, hi: i64) -> Self {
@@ -337,6 +338,7 @@ impl<'a> RangeMatches<'a> {
             source: RangeSource::Single(doc_values::NumericReader::new(data, entry)),
             lo,
             hi,
+            span: Self::SPAN,
             hits: Vec::new(),
         }
     }
@@ -346,6 +348,13 @@ impl<'a> RangeMatches<'a> {
             source: RangeSource::Multi(doc_values::SortedNumericReader::new(data, entry)),
             lo,
             hi,
+            // A sparse column streams from its first document only, so it is
+            // asked for the whole range once.
+            span: if entry.numeric.is_dense() {
+                Self::SPAN * 16
+            } else {
+                i32::MAX
+            },
             hits: Vec::new(),
         }
     }
@@ -409,16 +418,10 @@ impl<'a> RangeMatches<'a> {
         // An exhaustive collector never saturates, so the bulk scorer has
         // nothing to stop for or to window: every live hit is collected.
         let exhaustive = collector.score_mode().is_exhaustive();
-        // A multi-valued column streams from the start of what it is asked
-        // for, so it is asked for the whole range once.
-        let span = match self.source {
-            RangeSource::Single(_) => Self::SPAN,
-            RangeSource::Multi(_) => i32::MAX,
-        };
         let mut start = from;
         let mut next = from;
         while start < to {
-            let end = start.saturating_add(span).min(to);
+            let end = start.saturating_add(self.span).min(to);
             self.hits.clear();
             self.decode(start, end)?;
             if exhaustive {

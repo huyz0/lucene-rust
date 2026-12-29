@@ -1096,6 +1096,18 @@ impl<'a> ValueLeaf<'a> {
         Self::new(leaf_context(seg, None, None, None))
     }
 
+    /// The segment a sort's comparator reads.
+    ///
+    /// # Errors
+    /// [`Error::IllegalState`] when the comparator was opened over a reader
+    /// alone.
+    pub(crate) fn of_sort(leaf: crate::top_field::LeafCtx<'a>) -> Result<Self> {
+        leaf.terms
+            .and_then(|t| t.leaf)
+            .map(Self::new)
+            .ok_or_else(|| Error::IllegalState("a value source sort needs its segment".into()))
+    }
+
     /// The segment's reader.
     ///
     /// # Errors

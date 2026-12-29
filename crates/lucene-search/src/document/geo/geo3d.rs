@@ -30,11 +30,11 @@ use lucene_spatial3d::{
     GeoAreaRelationship, GeoBBox, GeoCircle, GeoPath, GeoPoint, GeoPolygon, GeoShape, PlanetModel,
     XYZBounds,
 };
-use lucene_util::fixed_bit_set::FixedBitSet;
+
 use lucene_util::geo::{GeoUtils, Polygon};
 
 use super::point_queries::points_of;
-use super::{check_walk, collect_bits, idx, illegal, set_doc, write_doc_bitset, write_doc_range};
+use super::{hits::DocHits, illegal};
 use crate::collector::ScoringCollector;
 use crate::document::{reader, DocumentQuery};
 use crate::multi_segment::OpenSegment;
@@ -347,8 +347,7 @@ struct ShapeVisitor<'s> {
     maximum_y: f64,
     minimum_z: f64,
     maximum_z: f64,
-    result: FixedBitSet,
-    bad: Option<i32>,
+    hits: DocHits,
     /// An exception relating a cell (`makeGeoArea`'s or the relation's).
     error: Option<lucene_spatial3d::Error>,
 }
@@ -411,7 +410,7 @@ impl IntersectVisitor for ShapeVisitor<'_> {
     }
 
     fn visit(&mut self, doc_id: i32) {
-        set_doc(&mut self.result, doc_id, &mut self.bad);
+        self.hits.add(doc_id);
     }
 
     fn visit_run(&mut self, doc_ids: &[i32], packed: &[u8]) {
@@ -421,17 +420,17 @@ impl IntersectVisitor for ShapeVisitor<'_> {
     }
 
     fn visit_range(&mut self, start: i32, count: usize) -> bool {
-        write_doc_range(&mut self.result, start, count, true, &mut self.bad);
+        self.hits.add_range(start, count);
         true
     }
 
     fn visit_bitset(&mut self, words: &[u64], base: i32, _count: usize) -> bool {
-        write_doc_bitset(&mut self.result, words, base, true, &mut self.bad)
+        self.hits.add_words(words, base)
     }
 
     fn visit_with_value(&mut self, doc_id: i32, packed: &[u8]) {
         if self.matches(packed) {
-            set_doc(&mut self.result, doc_id, &mut self.bad);
+            self.hits.add(doc_id);
         }
     }
 }
@@ -499,15 +498,15 @@ impl DocumentQuery for PointInGeo3DShapeQuery {
             maximum_y: e.round_up_y(b.maximum_y().ok_or_else(unset)?),
             minimum_z: e.round_down_z(b.minimum_z().ok_or_else(unset)?),
             maximum_z: e.round_up_z(b.maximum_z().ok_or_else(unset)?),
-            result: FixedBitSet::new(idx(max_doc)),
-            bad: None,
+            hits: DocHits::new(max_doc),
             error: None,
         };
         let walked = catch(|| points.intersect(info.number, &mut v));
         walked.map_err(s3d)??;
         v.error.take().map_or(Ok(()), |e| Err(s3d(e)))?;
-        check_walk(v.bad, &info.name, max_doc)?;
-        collect_bits(leaf, &v.result, boost, collector);
+        v.hits
+            .finish(&info.name)?
+            .collect_into(leaf, boost, collector);
         Ok(())
     }
 }
@@ -766,8 +765,7 @@ mod tests {
             maximum_y: 0.0,
             minimum_z: 0.0,
             maximum_z: 0.0,
-            result: FixedBitSet::new(1),
-            bad: None,
+            hits: DocHits::new(1),
             error: None,
         };
         let packed = |value: f64| {

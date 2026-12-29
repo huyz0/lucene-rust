@@ -327,7 +327,7 @@ impl DoubleValuesSource for TermFreqDoubleValuesSource {
         leaf: usize,
         _scores: Option<BoxDoubleValues<'c>>,
     ) -> Result<BoxDoubleValues<'c>> {
-        let crate::top_field::LeafTerms { fields, doc_in } = ctx.terms(leaf)?;
+        let crate::top_field::LeafTerms { fields, doc_in, .. } = ctx.terms(leaf)?;
         let Some(ft) = fields.field(&self.field) else {
             return Ok(Box::new(EmptyDoubleValues));
         };

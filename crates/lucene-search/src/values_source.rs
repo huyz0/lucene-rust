@@ -206,6 +206,7 @@ impl<'c> ValuesContext<'c> {
             return Ok(crate::top_field::LeafTerms {
                 fields: lc.fields,
                 doc_in: lc.doc_in,
+                leaf: Some(lc),
             });
         }
         if let Some(terms) = self.terms {

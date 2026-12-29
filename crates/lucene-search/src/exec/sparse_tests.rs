@@ -297,6 +297,48 @@ fn a_document_is_found_in_its_segment_whatever_their_order() {
     assert_eq!(of(&b), want(1, 2, 0));
 }
 
+/// The few matches of a rare term are listed as they are collected: no bit
+/// set of the segment is cleared for them, counted and walked.
+#[test]
+fn few_matches_are_listed_without_a_bit_set() {
+    use crate::segment_match::{lone_clause, plain_context, segment_match_read, ColumnRead};
+    for deletes in [false, true] {
+        let dir = index(deletes);
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segs = opened.as_open_segments();
+        let seg = &segs[0];
+        for (field, listed) in [("rare", true), ("third", false)] {
+            let query = must(vec![term(field)]);
+            let (mut words, mut docs) = (Vec::new(), Vec::new());
+            let (read, count) = segment_match_read(
+                &plain_context(seg),
+                &query,
+                &lone_clause(&query),
+                seg.live_docs,
+                DOCS as i32,
+                &mut words,
+                &mut docs,
+            )
+            .unwrap()
+            .unwrap();
+            let every = if listed { 500 } else { 3 };
+            let want: Vec<i32> = (0..DOCS as i32)
+                .filter(|i| i % every == 0 && !(deletes && i % 5 == 0))
+                .collect();
+            assert_eq!(count, want.len() as u64);
+            match read {
+                ColumnRead::Seek(got) => assert_eq!(got, want),
+                ColumnRead::Stream(accept) => {
+                    let got: Vec<i32> = (0..DOCS as i32).filter(|&d| accept.test(d)).collect();
+                    assert_eq!(got, want);
+                }
+            }
+            assert_eq!(words.is_empty(), listed, "{field}, deletes {deletes}");
+        }
+    }
+}
+
 /// A term found in one document leads a phrase or a span as any other does:
 /// its positions, several blocks of them, come from the cursor, and the
 /// frequent term beside it is read in that document alone.
