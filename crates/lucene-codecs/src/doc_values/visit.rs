@@ -147,7 +147,7 @@ impl NumericReader<'_> {
     /// every sequential consumer (a range filter, a sort, a facet count) reads
     /// a column.
     ///
-    /// On a dense single-width field (the shape [`FastDense`] resolves) values
+    /// On a dense single-width field (the shape `FastDense` resolves) values
     /// are decoded a chunk at a time by [`PackedLongs::decode_range`] -- one
     /// range check per chunk and a branch-free loop -- instead of one checked,
     /// `Result`-returning call per document. That is this port's answer to

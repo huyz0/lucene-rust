@@ -450,7 +450,7 @@ impl MultiPostingsEnum {
     }
 
     /// The postings standing on the current document.
-    fn current(&self) -> Option<&dyn PostingsEnum> {
+    fn leaf_at(&self) -> Option<&dyn PostingsEnum> {
         if self.doc < 0 {
             return None;
         }
@@ -477,7 +477,7 @@ impl DocIdSetIterator for MultiPostingsEnum {
 
 impl PostingsEnum for MultiPostingsEnum {
     fn freq(&self) -> i32 {
-        self.current().map_or(0, PostingsEnum::freq)
+        self.leaf_at().map_or(0, PostingsEnum::freq)
     }
     // SENTINEL: `-1` = no positions, `PostingsEnum.nextPosition`'s contract;
     // callers compare it, never index with it.
@@ -488,12 +488,12 @@ impl PostingsEnum for MultiPostingsEnum {
         }
     }
     fn start_offset(&self) -> i32 {
-        self.current().map_or(-1, PostingsEnum::start_offset)
+        self.leaf_at().map_or(-1, PostingsEnum::start_offset)
     }
     fn end_offset(&self) -> i32 {
-        self.current().map_or(-1, PostingsEnum::end_offset)
+        self.leaf_at().map_or(-1, PostingsEnum::end_offset)
     }
     fn payload(&self) -> Option<&[u8]> {
-        self.current().and_then(PostingsEnum::payload)
+        self.leaf_at().and_then(PostingsEnum::payload)
     }
 }

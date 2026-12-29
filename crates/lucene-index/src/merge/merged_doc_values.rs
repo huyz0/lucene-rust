@@ -437,7 +437,7 @@ impl<'a> DocValuesSources<'a> {
     /// `.fnm`, which for an **index-sort tier** leaves a segment whose `.si`
     /// claims an order no reader can re-derive: `CheckIndex.testSort` fails,
     /// and `execute_merge` could never merge the segment again
-    /// ([`Error::MergeSortColumnMissing`]).
+    /// (`MergeSortColumnMissing`).
     fn merge_numeric(
         &self,
         field_number: i32,
