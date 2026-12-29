@@ -339,6 +339,23 @@ fn a_deferring_writer_waits_for_the_take() {
 }
 
 #[test]
+fn a_deferring_writer_that_never_takes_flushes_at_twice_the_buffer() {
+    let tmp = TempDir::new("taken-flush-cap");
+    let dir = FsDirectory::open(&tmp);
+    let (mut w, f) = open(&dir);
+    w.set_ram_buffer_size_mb(0.01).unwrap();
+    w.set_defer_flush(true);
+    let cap = 2 * 10 * 1024 + 2048;
+    for i in 0..2_000 {
+        index(&mut w, &f, i, i64::from(i));
+        assert!(w.ram_bytes_used() < cap, "buffer past twice the limit");
+    }
+    assert!(w.segment_count() > 0, "the adds flushed in place");
+    w.commit().unwrap();
+    assert_eq!(live(&dir), 2_000);
+}
+
+#[test]
 fn a_failed_build_is_abandoned_and_its_files_deleted() {
     let tmp = TempDir::new("taken-flush-fail");
     let dir = CrashingDirectory::new(tmp.path(), 3);

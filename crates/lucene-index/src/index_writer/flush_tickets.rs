@@ -178,9 +178,10 @@ impl TakenFlush {
 impl IndexWriter<'_> {
     /// Whether a buffer past its flush thresholds waits for
     /// [`Self::take_flush`] instead of flushing inside the add that crossed
-    /// them; [`Self::flush_wanted`] then says one is due. A deferring
-    /// writer's buffer still flushes in the add past the per-buffer hard
-    /// limit (`hardMaxBytesPerDWPT`) when no flush is in flight. While one
+    /// them; [`Self::flush_wanted`] then says one is due. With no flush in
+    /// flight, a deferring writer's buffer still flushes in the add once it
+    /// holds twice the RAM buffer, or past the per-buffer hard limit
+    /// (`hardMaxBytesPerDWPT`), so a caller that never takes holds no more. While one
     /// is, nothing stalls the adds as Java's stall control would: the
     /// caller bounds the buffer, publishing before it takes more. Off by
     /// default.
@@ -198,6 +199,17 @@ impl IndexWriter<'_> {
     /// either is a change no reader or commit has yet.
     pub(super) fn buffered_or_in_flight(&self) -> bool {
         self.buffered_docs() > 0 || self.in_flight.is_some()
+    }
+
+    /// Whether a deferring writer's buffer is past twice its RAM buffer, or
+    /// past the per-buffer hard limit: a caller that never takes the flush
+    /// still holds no more than that.
+    pub(super) fn deferred_past_cap(&self) -> bool {
+        let active = self.buffered_ram_bytes();
+        active > crate::concurrent_writer::HARD_MAX_BYTES_PER_SLOT
+            || self
+                .ram_buffer_bytes()
+                .is_some_and(|limit| active >= limit.saturating_mul(2))
     }
 
     /// Whether a taken flush is not yet published or abandoned.

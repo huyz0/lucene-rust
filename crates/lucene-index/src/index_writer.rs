@@ -6878,9 +6878,7 @@ impl IndexWriter<'_> {
         if self.defer_flush || self.in_flight.is_some() {
             // `hardMaxBytesPerDWPT` still holds a deferring writer's buffer:
             // past it, and with nothing in flight, the add flushes itself.
-            if self.in_flight.is_none()
-                && self.buffered_ram_bytes() > crate::concurrent_writer::HARD_MAX_BYTES_PER_SLOT
-            {
+            if self.in_flight.is_none() && self.deferred_past_cap() {
                 return self.flush();
             }
             self.flush_wanted |= self.over_flush_thresholds();
