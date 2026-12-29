@@ -155,7 +155,6 @@ use lucene_codecs::doc_values;
 use lucene_codecs::field_infos::{
     DocValuesType, FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
 };
-use lucene_codecs::hnsw;
 use lucene_codecs::hnsw_vectors::{self, HnswVectorsField};
 use lucene_codecs::norms;
 use lucene_codecs::per_field_doc_values;
@@ -165,6 +164,7 @@ use lucene_codecs::postings_writer::{self, FieldPostingsInput, TermPostings};
 use lucene_codecs::stored_fields::{self, Document, FieldValue};
 use lucene_codecs::term_vectors::{self, TermVectorField, TermVectorTerm, TermVectorsDocument};
 use lucene_codecs::vectors::{self, FieldVectorData, FlatVectorsField};
+use lucene_codecs::{buffer_vectors::FinishedGraph, hnsw};
 use lucene_store::codec_util::ID_LENGTH;
 use lucene_store::data_output::DataOutput;
 use lucene_store::directory::{pending_segments_file_name, Directory, Input};
@@ -1485,9 +1485,8 @@ impl KeptGraph {
         }
     }
 
-    /// The graph over its `n` vectors, as the flush writes it: a flush-only
-    /// graph is taken, a live one is written where searches read it.
-    pub(crate) fn finished(&self, n: i32) -> lucene_codecs::vectors::Result<FinishedGraph<'_>> {
+    /// The graph over its `n` vectors as a flush writes it (taken, or live).
+    pub(crate) fn finished(&self, n: i32) -> vectors::Result<FinishedGraph<'_>> {
         match self {
             KeptGraph::Live(g) => g.finished(n).map(FinishedGraph::Live),
             KeptGraph::Flush(g) => g.graph(n).map(FinishedGraph::Built),
@@ -1509,62 +1508,6 @@ impl KeptGraph {
             KeptGraph::Live(g) => g.retire(),
             KeptGraph::Flush(g) => g.retire(),
         }
-    }
-}
-
-/// A field's graph as a flush writes it: built for the flush or taken from
-/// the buffer, or a buffer's live graph, read in place.
-#[derive(Debug)]
-pub(crate) enum FinishedGraph<'g> {
-    Built(hnsw::OnHeapHnswGraph),
-    Live(lucene_codecs::hnsw_concurrent::PublishedGraph<'g>),
-}
-
-impl FinishedGraph<'_> {
-    fn view(&self) -> &dyn hnsw::HnswGraphView {
-        match self {
-            FinishedGraph::Built(g) => g,
-            FinishedGraph::Live(g) => g,
-        }
-    }
-}
-
-impl hnsw::HnswGraphView for FinishedGraph<'_> {
-    fn size(&self) -> i32 {
-        self.view().size()
-    }
-
-    fn num_levels(&self) -> i32 {
-        self.view().num_levels()
-    }
-
-    fn entry_node(&self) -> i32 {
-        self.view().entry_node()
-    }
-
-    fn max_conn(&self) -> i32 {
-        self.view().max_conn()
-    }
-
-    fn max_node_id(&self) -> i32 {
-        self.view().max_node_id()
-    }
-
-    fn neighbors_into(
-        &self,
-        level: i32,
-        node: i32,
-        out: &mut Vec<i32>,
-    ) -> lucene_codecs::vectors::Result<()> {
-        self.view().neighbors_into(level, node, out)
-    }
-
-    fn prefetch_neighbors(&self, level: i32, node: i32) {
-        self.view().prefetch_neighbors(level, node);
-    }
-
-    fn sorted_nodes_on_level(&self, level: i32) -> lucene_codecs::vectors::Result<Vec<i32>> {
-        self.view().sorted_nodes_on_level(level)
     }
 }
 

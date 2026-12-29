@@ -4708,11 +4708,9 @@ pub(crate) fn search_sorted_leaves_with_statistics(
     search_segments(&run, &all)
 }
 
-/// [`search_sorted`] as a concurrent segment search runs it: one collector
-/// per slice (segment indices, each slice searched in doc-base order, or last
-/// first when every slice is handed over that way:
-/// [`crate::slices::visits_last_first`]), on rayon's pool, their hits merged
-/// as `TopFieldCollectorManager.reduce` merges them (`TopDocs.merge`: the
+/// [`search_sorted`] as a concurrent segment search runs it: one collector per slice
+/// (segment indices, in doc-base order unless every slice runs last first), on rayon's pool,
+/// their hits merged as `TopFieldCollectorManager.reduce` merges them (`TopDocs.merge`: the
 /// sort, then the document). In doc-base order the hits are the ones
 /// a single collector keeps; the total is the slices' totals summed, a lower
 /// bound if any slice's is -- Lucene's shared threshold stops counting at a
@@ -4749,9 +4747,8 @@ pub fn search_sorted_sliced(
     )
 }
 
-/// [`search_sorted_sliced`] (or, beside a tracked max score, one pass as
-/// [`search_sorted_tracking`] runs it, unless the slices visit their segments
-/// last first, when each slice tracks its own) behind OpenSearch's `min_score`: its
+/// [`search_sorted_sliced`] (or, beside a tracked max score unless the slices run last
+/// first, one pass as [`search_sorted_tracking`] runs it) behind OpenSearch's `min_score`: its
 /// `MinimumScoreCollector` wraps the sort's collector (and the
 /// `MaxScoreCollector` beside it), handing on only the matches scoring at
 /// least `min_score` -- counted, collected and tracked -- and no competitive
@@ -4837,13 +4834,7 @@ pub fn search_sorted_min_score(
     })
     .into_iter()
     .collect::<Result<Vec<_>>>()?;
-    // `MaxScoreCollector`'s reduce: the largest of the slices' scores, NaN when none matched.
-    let max_score = parts.iter().map(|p| p.max_score).fold(f32::NAN, f32::max);
-    let mut top = merge_top_docs(sort, top_n, parts);
-    if track_max_score {
-        top.max_score = max_score;
-    }
-    Ok(top)
+    Ok(merge_top_docs(sort, top_n, parts))
 }
 
 /// Two hits in the sort's order (`FieldComparator.compareValues` times
