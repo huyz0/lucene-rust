@@ -42,7 +42,7 @@ Use Linux or WSL with Git, a full checkout of the revisions, Python 3.11+, JDK 2
 ```sh
 python3 -m venv ~/.venvs/lucene-validate
 source ~/.venvs/lucene-validate/bin/activate
-python -m pip install zstandard==0.25.0
+python -m pip install zstandard==0.25.0 pyarrow
 scripts/bench-validate.sh --base origin/main --candidate HEAD --mode quick
 scripts/bench-validate.sh --base origin/main --candidate change=HEAD \
   --datasets big5,wiki,http_logs --queries boolean,term,phrase --profile
@@ -117,6 +117,7 @@ Timing samples and per-round instruction counts remain in the artifact.
 | big5 | First messages from the OpenSearch Benchmark synthetic Big5 corpus |
 | http_logs | Request strings from the first HTTP Logs file |
 | nyc_taxis | Categories and coarse pickup and drop-off grid cells from NYC Taxis |
+| wikipedia | Whole articles (4.5 KB on average, 156,289 in the file) from `wikimedia/wikipedia` 20231101.en, first parquet file, pinned by revision and SHA-256; needs `pyarrow` |
 | wiki | Up to twenty 120-word passages per article from the first English Wikipedia multistream shard, retaining markup words |
 | synthetic | 80 seeded draws per document from a uniform vocabulary of 5,000 tokens |
 
