@@ -222,12 +222,27 @@ fn a_slice_visits_its_segments_in_the_order_it_is_given() {
     let last_first = first_docs(&[(0..n).rev().collect()]);
     assert_eq!(last_first.len(), 5);
     assert!(last_first.iter().all(|&d| d >= last_base), "{last_first:?}");
-    // Several slices each visit their own segments in the order given, their hits merged.
-    let first_slice_reversed = first_docs(&[vec![1, 0], (2..n).collect()]);
-    assert_eq!(first_slice_reversed.len(), 5);
-    assert!(first_slice_reversed.iter().all(|&d| d < last_base + 5));
-    // A max-score search over several slices, the first not in natural order, still collects
-    // every segment (it runs as one collector over all of them, not over the first slice alone).
+    assert_eq!(n, 3, "three-segment fixture");
+    let in_segment = |docs: &[i32], s: usize| {
+        let end = segments.get(s + 1).map_or(i32::MAX, |next| next.doc_base);
+        docs.len() == 5
+            && docs
+                .iter()
+                .all(|&d| (segments[s].doc_base..end).contains(&d))
+    };
+    // Slices that all run downwards each visit their segments last first, as OpenSearch's
+    // searcher does on every slice of a concurrent search: the slice [1, 0] keeps segment 1's
+    // first documents, the slice [2] segment 2's, and the merge the lower of them.
+    let every_slice_reversed = first_docs(&[vec![1, 0], vec![2]]);
+    assert!(
+        in_segment(&every_slice_reversed, 1),
+        "{every_slice_reversed:?}"
+    );
+    // Slices in no particular order are visited by doc base, as `LeafSlice` keeps them.
+    assert_eq!(first_docs(&[vec![0, 2], vec![1]]), ascending);
+    assert_eq!(first_docs(&[vec![2, 0, 1]]), ascending);
+    // A max-score search over several slices still collects every segment: one collector over
+    // all of them, or one per slice when they visit their segments last first.
     let tracked = |slices: &[Vec<usize>]| {
         let top = search_sorted_min_score(
             &segments,
@@ -249,8 +264,34 @@ fn a_slice_visits_its_segments_in_the_order_it_is_given() {
         )
     };
     let whole = tracked(&[(0..n).collect()]);
-    assert_eq!(tracked(&[vec![1, 0], (2..n).collect()]), whole);
     assert_eq!(tracked(&[vec![n - 1], (0..n - 1).collect()]), whole);
+    assert_eq!(tracked(&[vec![0, 2], vec![1]]), whole);
+    let (total, hits) = tracked(&[vec![1, 0], vec![2]]);
+    assert_eq!(total, whole.0);
+    assert!(in_segment(&hits, 1), "{hits:?}");
+    assert_eq!(tracked(&[(0..n).rev().collect()]), (whole.0, last_first));
+    // The slices' max scores reduce to the one collector's (a score-led sort tracks none).
+    let max_score = |slices: &[Vec<usize>]| {
+        search_sorted_min_score(
+            &segments,
+            reader.segment_readers(),
+            &all,
+            &norms,
+            &sort("l:long:min:false:0"),
+            5,
+            1_000_000,
+            None,
+            true,
+            slices,
+            None,
+        )
+        .unwrap()
+        .max_score
+    };
+    let one_collector = max_score(&[(0..n).collect()]);
+    assert!(one_collector.is_finite());
+    assert_eq!(max_score(&[vec![1, 0], vec![2]]), one_collector);
+    assert_eq!(max_score(&[(0..n).rev().collect()]), one_collector);
 }
 
 #[test]

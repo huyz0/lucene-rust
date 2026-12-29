@@ -265,6 +265,70 @@ fn slices_each_collapse_on_their_own() {
     }
 }
 
+/// A time-series shard's slices visit their segments last first: of a group's documents tied
+/// on the sort, the one kept is the first visited, as OpenSearch's collector keeps it.
+#[test]
+fn slices_visiting_last_first_keep_each_groups_first_visited_tie() {
+    let reader = fixture("sorted_search_index");
+    // Every document scores the same under match-all: each group's documents are all tied.
+    let sort = vec![SortField::score()];
+    let by_doc = values(&reader, "i", CollapseKind::Numeric);
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    // Each group's first live document over `order`'s segments, documents ascending in each.
+    let first_visited = |order: &[usize]| {
+        let mut first = std::collections::HashMap::new();
+        for &i in order {
+            let (seg, r) = (&segments[i], &reader.segment_readers()[i]);
+            for doc in 0..r.max_doc {
+                if seg
+                    .live_docs
+                    .is_none_or(|live| live.get(usize::try_from(doc).unwrap()))
+                {
+                    let global = seg.doc_base + doc;
+                    first
+                        .entry(by_doc[usize::try_from(global).unwrap()].clone())
+                        .or_insert(global);
+                }
+            }
+        }
+        first
+    };
+    let kept = |slices: &[Vec<usize>]| {
+        collapsed(
+            &reader,
+            &all(),
+            &sort,
+            "i",
+            CollapseKind::Numeric,
+            5000,
+            None,
+            slices,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|part| {
+            part.values
+                .into_iter()
+                .zip(part.hits.iter().map(|h| h.doc))
+                .collect::<std::collections::HashMap<_, _>>()
+        })
+        .collect::<Vec<_>>()
+    };
+    assert_ne!(first_visited(&[2, 1, 0]), first_visited(&[0, 1, 2]));
+    assert_eq!(kept(&[vec![2, 1, 0]]), [first_visited(&[2, 1, 0])]);
+    assert_eq!(
+        kept(&[vec![1, 0], vec![2]]),
+        [first_visited(&[1, 0]), first_visited(&[2])]
+    );
+    // Slices in no particular order are visited by doc base, as `LeafSlice` keeps them.
+    assert_eq!(kept(&[vec![2, 0, 1]]), [first_visited(&[0, 1, 2])]);
+    assert_eq!(
+        kept(&[vec![0, 2], vec![1]]),
+        [first_visited(&[0, 2]), first_visited(&[1])]
+    );
+}
+
 #[test]
 fn search_after_continues_past_the_previous_page() {
     let reader = fixture("keyword_sort_index");
