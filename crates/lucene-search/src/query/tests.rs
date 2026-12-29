@@ -1556,3 +1556,27 @@ fn wide_duplicate_terms_obey_minimum_should_match() {
     let rewritten = GROUP_PROBES.check(1024..=1024, || q.rewrite());
     assert_eq!(rewritten, BoostQuery::new(term, 1024.0).into());
 }
+
+/// `PhraseQuery.rewrite` and `MultiPhraseQuery.rewrite`: a phrase of one
+/// position is its term, or any of that position's terms.
+#[test]
+fn a_phrase_of_one_position_rewrites_to_its_terms() {
+    let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+    let one = Clause::Phrase(PhraseQuery::new("body", vec![b"cat".to_vec()]));
+    assert_eq!(one.rewrite(), term("cat"));
+    let two = PhraseQuery::new("body", vec![b"a".to_vec(), b"b".to_vec()]);
+    assert_eq!(Clause::Phrase(two.clone()).rewrite(), Clause::Phrase(two));
+
+    let multi =
+        |slots: Vec<Vec<Vec<u8>>>| Clause::MultiPhrase(MultiPhraseQuery::new("body", slots));
+    assert_eq!(multi(vec![vec![b"cat".to_vec()]]).rewrite(), term("cat"));
+    let any = multi(vec![vec![b"cat".to_vec(), b"dog".to_vec()]]).rewrite();
+    let Clause::Boolean(any) = any else {
+        panic!("one position of two terms is a disjunction: {any:?}");
+    };
+    assert_eq!(any.should, vec![term("cat"), term("dog")]);
+    assert!(matches!(
+        multi(vec![Vec::new()]).rewrite(),
+        Clause::MatchNoDocs(_)
+    ));
+}
