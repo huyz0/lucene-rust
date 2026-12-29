@@ -64,7 +64,7 @@ public final class Patterns {
     }
 
     static SpanQuery span(String field, String word) { return new SpanTermQuery(new Term(field, dec(word))); }
-    static SpanQuery near(String field, String a, String b) { return new SpanNearQuery(new SpanQuery[]{span(field, a), span(field, b)}, 2, true); }
+    static SpanQuery near(String field, String words, String slop, String order) { return new SpanNearQuery(Arrays.stream(words.split(",")).map(w -> span(field, w)).toArray(SpanQuery[]::new), Integer.parseInt(slop), order.equals("ordered")); }
 
     static Query clause(String spec) {
         String[] p = spec.split(":");
@@ -76,7 +76,7 @@ public final class Patterns {
             case "mphrase": { var b = new MultiPhraseQuery.Builder(); for (String slot : p[3].split(",")) b.add(Arrays.stream(slot.split("\\|")).map(w -> new Term(p[2], dec(w))).toArray(Term[]::new)); return b.build(); }
             case "spannear": { var b = new SpanNearQuery.Builder(p[2], p[5].equals("ordered")); for (String w : p[3].split(",")) b.addClause(span(p[2], w)); b.setSlop(Integer.parseInt(p[4])); return b.build(); }
             case "spanor": return new SpanOrQuery(Arrays.stream(p[3].split(",")).map(w -> span(p[2], w)).toArray(SpanQuery[]::new));
-            case "spannested": { String[] w = p[3].split(","); return new SpanOrQuery(near(p[2], w[0], w[1]), near(p[2], w[1], w[2])); }
+            case "spannested": return new SpanOrQuery(Arrays.stream(p[3].split("\\|")).map(g -> near(p[2], g, p[4], p[5])).toArray(SpanQuery[]::new));
             case "ivgap": return new IntervalQuery(p[2], Intervals.maxgaps(Integer.parseInt(p[4]), Intervals.ordered(Arrays.stream(p[3].split(",")).map(w -> Intervals.term(dec(w))).toArray(IntervalsSource[]::new))));
             case "fuzzy": return new FuzzyQuery(new Term(p[2], dec(p[3])), 1);
             case "prefix": return new PrefixQuery(new Term(p[2], dec(p[3])));

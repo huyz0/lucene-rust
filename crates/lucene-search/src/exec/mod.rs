@@ -56,6 +56,7 @@ mod req;
 mod sort_prefix;
 mod substring;
 pub use sort_prefix::pinned_sort_keys;
+mod near_union;
 pub(crate) mod span;
 pub(crate) mod spans;
 mod term_dismax;

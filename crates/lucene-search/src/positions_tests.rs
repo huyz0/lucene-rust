@@ -17,10 +17,10 @@ use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
 const FIELDS: [&str; 2] = ["f", "g"];
 
 /// A document: each field's tokens as `(term, position)`.
-type Doc<'a> = &'a [(&'a str, &'a [(&'a str, i32)])];
+pub(crate) type Doc<'a> = &'a [(&'a str, &'a [(&'a str, i32)])];
 
 /// One segment per entry of `segments`.
-fn index(segments: &[&[Doc<'_>]]) -> (ByteBuffersDirectory, DirectoryReader) {
+pub(crate) fn index(segments: &[&[Doc<'_>]]) -> (ByteBuffersDirectory, DirectoryReader) {
     let dir = ByteBuffersDirectory::new();
     let mut w = IndexWriter::open(
         &dir,

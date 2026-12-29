@@ -8,6 +8,7 @@ use lucene_search::multi_segment::search_boolean_query_multi_segment_maxscore_co
 use lucene_search::query::{Clause, FuzzyQuery, MatchAllDocsQuery, MultiPhraseQuery, PhraseQuery, PointsRangeQuery, PrefixQuery, SpanQuery};
 use lucene_search::extended_query::{ExtendedQuery, SynonymQuery};
 use lucene_search::intervals::{IntervalQuery, Intervals};
+use lucene_search::spans::SpanNode;
 use lucene_search::top_field::{search_sorted, SortField, SortType};
 use lucene_search::{BooleanQuery, TermQuery};
 use lucene_store::FsDirectory;
@@ -50,11 +51,14 @@ fn clause(spec: &str) -> Clause {
         "mphrase" => Clause::MultiPhrase(MultiPhraseQuery::new(p[2], p[3].split(',').map(|slot| slot.split('|').map(dec).collect()).collect::<Vec<Vec<Vec<u8>>>>())),
         "spannear" => Clause::Span(SpanQuery::span_near(words(p[3]).into_iter().map(|w| SpanQuery::span_term(p[2], w)), p[4].parse().unwrap(), p[5] == "ordered")),
         "spanor" => Clause::Span(SpanQuery::span_or(words(p[3]).into_iter().map(|w| SpanQuery::span_term(p[2], w)))),
-        // span_near over two span_ors, sharing the second term
-        "spannested" => {
-            let t = |i: usize| SpanQuery::span_term(p[2], words(p[3])[i].clone());
-            let near = |a, b| SpanQuery::span_near([t(a), t(b)], 2, true);
-            Clause::Span(SpanQuery::span_or([near(0, 1), near(1, 2)]))
+        // An or of span nears, `a,b|b,c:slop:ordered`: as the core query, or
+        // ("lazy") as OpenSearch's span clauses build it.
+        "spannested" => Clause::Span(SpanQuery::span_or(p[3].split('|').map(|g| {
+            SpanQuery::span_near(words(g).into_iter().map(|w| SpanQuery::span_term(p[2], w)), p[4].parse().unwrap(), p[5] == "ordered")
+        }))),
+        "spannestedlazy" => {
+            let near = |g: &str| SpanNode::near(words(g).into_iter().map(|w| SpanNode::term(p[2], w)).collect(), p[4].parse().unwrap(), p[5] == "ordered").unwrap();
+            Clause::Extended(Box::new(ExtendedQuery::Span(if p[3].contains('|') { SpanNode::or(p[3].split('|').map(near).collect()).unwrap() } else { near(p[3]) })))
         }
         "ivgap" => {
             let ordered = Intervals::ordered(words(p[3]).into_iter().map(Intervals::term).collect());
