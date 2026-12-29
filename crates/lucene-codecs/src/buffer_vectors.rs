@@ -24,10 +24,10 @@ use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::field_infos::{VectorEncoding, VectorSimilarityFunction};
 use crate::hnsw::{
-    HnswGraphBuilder, HnswGraphSearcher, KnnCollector, NeighborArray, OnHeapHnswGraph,
-    UpdateableVectorScorer, VectorScorer,
+    HnswGraphBuilder, HnswGraphSearcher, HnswGraphView, KnnCollector, NeighborArray,
+    OnHeapHnswGraph, UpdateableVectorScorer, VectorScorer,
 };
-use crate::hnsw_concurrent::{ConcurrentHnswGraph, GraphInserter};
+use crate::hnsw_concurrent::{ConcurrentHnswGraph, GraphInserter, PublishedGraph};
 use crate::vectors::{cosine_with_norm, normalize_to_unit_interval, query_norm, Error, Result};
 
 /// Slots per chunk of an [`AppendOnly`].
@@ -501,18 +501,20 @@ impl BufferGraph {
     }
 
     /// The graph over all `n` vectors appended, inserting what is still
-    /// pending first: what `HnswGraphBuilder` builds over them.
+    /// pending first: what `HnswGraphBuilder` builds over them, read where it
+    /// is. A flush writes it list by list while searches go on reading it,
+    /// with no copy: the buffer takes no vector once its flush starts, so no
+    /// insertion changes a list after this returns.
     ///
     /// # Errors
     /// Not `n` vectors appended, or an insertion failing (now or before).
-    pub fn graph(&self, n: i32) -> Result<OnHeapHnswGraph> {
+    pub fn finished(&self, n: i32) -> Result<PublishedGraph<'_>> {
         if n != self.len() {
             return Err(Error::InvalidGraphParameter(format!(
                 "a graph of {n} vectors from a buffer of {}",
                 self.len()
             )));
         }
-        // Held across the copy: no insertion changes a list mid-copy.
         let mut inserter = self.inserter()?;
         let mut next = inserter.graph().published().len();
         while next < n {
@@ -527,6 +529,15 @@ impl BufferGraph {
                 "{next} vectors inserted, {n} wanted"
             )));
         }
+        Ok(self.graph.published())
+    }
+
+    /// [`Self::finished`] copied into an on-heap graph.
+    ///
+    /// # Errors
+    /// What [`Self::finished`] reports.
+    pub fn graph(&self, n: i32) -> Result<OnHeapHnswGraph> {
+        self.finished(n)?;
         self.graph.to_graph(n)
     }
 
@@ -728,6 +739,57 @@ impl UpdateableVectorScorer for ListScorer {
             }
         }
         Ok(())
+    }
+}
+
+/// A field's graph as a flush writes it: built for the flush or taken from a
+/// [`FlushGraph`], or a [`BufferGraph`] that searches read, written in place.
+#[derive(Debug)]
+pub enum FinishedGraph<'g> {
+    Built(OnHeapHnswGraph),
+    Live(PublishedGraph<'g>),
+}
+
+impl FinishedGraph<'_> {
+    fn view(&self) -> &dyn HnswGraphView {
+        match self {
+            FinishedGraph::Built(g) => g,
+            FinishedGraph::Live(g) => g,
+        }
+    }
+}
+
+impl HnswGraphView for FinishedGraph<'_> {
+    fn size(&self) -> i32 {
+        self.view().size()
+    }
+
+    fn num_levels(&self) -> i32 {
+        self.view().num_levels()
+    }
+
+    fn entry_node(&self) -> i32 {
+        self.view().entry_node()
+    }
+
+    fn max_conn(&self) -> i32 {
+        self.view().max_conn()
+    }
+
+    fn max_node_id(&self) -> i32 {
+        self.view().max_node_id()
+    }
+
+    fn neighbors_into(&self, level: i32, node: i32, out: &mut Vec<i32>) -> Result<()> {
+        self.view().neighbors_into(level, node, out)
+    }
+
+    fn prefetch_neighbors(&self, level: i32, node: i32) {
+        self.view().prefetch_neighbors(level, node);
+    }
+
+    fn sorted_nodes_on_level(&self, level: i32) -> Result<Vec<i32>> {
+        self.view().sorted_nodes_on_level(level)
     }
 }
 

@@ -50,6 +50,23 @@ fn edges(g: &OnHeapHnswGraph) -> Vec<Vec<Vec<i32>>> {
         .collect()
 }
 
+/// The `.vex` and `.vem` a flush writes for `graph`, a 24-dimension field.
+fn graph_files<G: HnswGraphView>(
+    graph: &G,
+    similarity: VectorSimilarityFunction,
+) -> (Vec<u8>, Vec<u8>) {
+    let field = crate::hnsw_vectors::HnswVectorsField {
+        field_number: 0,
+        encoding: VectorEncoding::Float32,
+        similarity,
+        dimension: 24,
+        count: graph.size(),
+        graph: Some(graph),
+        m: 16,
+    };
+    crate::hnsw_vectors::write_hnsw_vectors(&[field], b"buffervectors005", "").unwrap()
+}
+
 fn exact(vs: &[Vec<f32>], q: &[f32], k: usize, keep: impl Fn(usize) -> bool) -> Vec<i32> {
     let mut scored: Vec<(i32, f32)> = vs
         .iter()
@@ -102,6 +119,12 @@ fn the_graph_is_the_flush_builders() {
         assert_eq!(edges(&ours), edges(&built), "{similarity:?}");
         assert_eq!(ours.entry_node(), built.entry_node());
         assert_eq!(ours.num_levels(), built.num_levels());
+        // A flush writes the graph where searches read it: the builder's bytes.
+        assert_eq!(
+            graph_files(&g.finished(1500).unwrap(), similarity),
+            graph_files(&built, similarity),
+            "{similarity:?}"
+        );
         g.insert_pending(64).unwrap();
         assert_eq!(g.inserted(), 1500);
         assert!(!g.schedule());

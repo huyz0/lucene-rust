@@ -155,7 +155,6 @@ use lucene_codecs::doc_values;
 use lucene_codecs::field_infos::{
     DocValuesType, FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
 };
-use lucene_codecs::hnsw;
 use lucene_codecs::hnsw_vectors::{self, HnswVectorsField};
 use lucene_codecs::norms;
 use lucene_codecs::per_field_doc_values;
@@ -165,6 +164,7 @@ use lucene_codecs::postings_writer::{self, FieldPostingsInput, TermPostings};
 use lucene_codecs::stored_fields::{self, Document, FieldValue};
 use lucene_codecs::term_vectors::{self, TermVectorField, TermVectorTerm, TermVectorsDocument};
 use lucene_codecs::vectors::{self, FieldVectorData, FlatVectorsField};
+use lucene_codecs::{buffer_vectors::FinishedGraph, hnsw};
 use lucene_store::codec_util::ID_LENGTH;
 use lucene_store::data_output::DataOutput;
 use lucene_store::directory::{pending_segments_file_name, Directory, Input};
@@ -1485,11 +1485,11 @@ impl KeptGraph {
         }
     }
 
-    /// The graph over its `n` vectors.
-    pub(crate) fn graph(&self, n: i32) -> lucene_codecs::vectors::Result<hnsw::OnHeapHnswGraph> {
+    /// The graph over its `n` vectors as a flush writes it (taken, or live).
+    pub(crate) fn finished(&self, n: i32) -> vectors::Result<FinishedGraph<'_>> {
         match self {
-            KeptGraph::Live(g) => g.graph(n),
-            KeptGraph::Flush(g) => g.graph(n),
+            KeptGraph::Live(g) => g.finished(n).map(FinishedGraph::Live),
+            KeptGraph::Flush(g) => g.graph(n).map(FinishedGraph::Built),
         }
     }
 

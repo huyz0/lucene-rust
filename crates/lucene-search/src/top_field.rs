@@ -4708,10 +4708,10 @@ pub(crate) fn search_sorted_leaves_with_statistics(
     search_segments(&run, &all)
 }
 
-/// [`search_sorted`] as a concurrent segment search runs it: one collector
-/// per slice (segment indices, each slice searched in doc-base order), on
-/// rayon's pool, their hits merged as `TopFieldCollectorManager.reduce` merges
-/// them (`TopDocs.merge`: the sort, then the document). The hits are the ones
+/// [`search_sorted`] as a concurrent segment search runs it: one collector per slice
+/// (segment indices, in doc-base order unless every slice runs last first), on rayon's pool,
+/// their hits merged as `TopFieldCollectorManager.reduce` merges them (`TopDocs.merge`: the
+/// sort, then the document). In doc-base order the hits are the ones
 /// a single collector keeps; the total is the slices' totals summed, a lower
 /// bound if any slice's is -- Lucene's shared threshold stops counting at a
 /// different point, but both are at least the threshold, which is all
@@ -4747,8 +4747,8 @@ pub fn search_sorted_sliced(
     )
 }
 
-/// [`search_sorted_sliced`] (or, beside a tracked max score, one pass as
-/// [`search_sorted_tracking`] runs it) behind OpenSearch's `min_score`: its
+/// [`search_sorted_sliced`] (or, beside a tracked max score unless the slices run last
+/// first, one pass as [`search_sorted_tracking`] runs it) behind OpenSearch's `min_score`: its
 /// `MinimumScoreCollector` wraps the sort's collector (and the
 /// `MaxScoreCollector` beside it), handing on only the matches scoring at
 /// least `min_score` -- counted, collected and tracked -- and no competitive
@@ -4769,11 +4769,11 @@ pub fn search_sorted_min_score(
     slices: &[Vec<usize>],
     min_score: Option<f32>,
 ) -> Result<TopFieldDocs> {
-    // A slice visiting its segments last first (a time-series shard sorted by its timestamp):
-    // ties keep the documents collected first, so the visit order is the answer's.
-    let reversed =
-        slices.len() == 1 && slices[0].len() > 1 && slices[0].windows(2).all(|w| w[0] > w[1]);
-    if (slices.len() <= 1 && !reversed) || top_n == 0 || track_max_score {
+    // Slices visiting their segments last first (a time-series shard sorted by its timestamp):
+    // ties keep the documents collected first, so the visit order is the answer's. Each slice
+    // then gets its own collector even beside a tracked max score, as OpenSearch's do.
+    let reversed = crate::slices::visits_last_first(slices);
+    if (slices.len() <= 1 && !reversed) || top_n == 0 || (track_max_score && !reversed) {
         return search_sorted_leaves(
             segments,
             readers,
@@ -4806,7 +4806,7 @@ pub fn search_sorted_min_score(
         top_n,
         total_hits_threshold,
         after,
-        track: false,
+        track: track_max_score,
         global: global.as_ref(),
         until: None,
         min_score,
@@ -4824,8 +4824,8 @@ pub fn search_sorted_min_score(
         crate::slices::estimated_matches(segments, query) >= crate::slices::SEQUENTIAL_BELOW;
     let parts = crate::slices::run_slices_if(parallel, slices, |slice| {
         // `LeafSlice` keeps its partitions by doc base: a collector breaks ties assuming
-        // ascending documents. A time-series shard's one slice arrives last segment first,
-        // the order its collector visits them, which decides which of the ties it keeps.
+        // ascending documents. A time-series shard's slices arrive last segment first,
+        // the order their collectors visit them, which decides which of the ties they keep.
         let mut order = slice.to_vec();
         if !reversed {
             order.sort_unstable();

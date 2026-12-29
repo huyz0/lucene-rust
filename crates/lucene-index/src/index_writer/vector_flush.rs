@@ -258,14 +258,15 @@ impl IndexWriter<'_> {
     /// (`old_to_new`) it is renumbered to the sorted ordinals, as Lucene
     /// writes the graph its `FieldWriter` built in arrival order. A
     /// half-float format's flush graph is built over the vectors as
-    /// indexed, as the kept one is.
-    fn kept_graph(
-        graphs: &[BufferGraphField],
+    /// indexed, as the kept one is. A graph live searches read is written
+    /// where it is, not copied.
+    fn kept_graph<'g>(
+        graphs: &'g [BufferGraphField],
         old_to_new: Option<&[usize]>,
         field: &FlatVectorsField,
         params: (i32, i32),
         #[cfg_attr(not(test), allow(unused_variables))] segment_id: &[u8; ID_LENGTH],
-    ) -> Option<hnsw::OnHeapHnswGraph> {
+    ) -> Option<FinishedGraph<'g>> {
         let kept = graphs
             .iter()
             .find(|g| g.field_number == field.field_number)?;
@@ -302,10 +303,13 @@ impl IndexWriter<'_> {
                 Some(ords)
             }
         };
-        let graph = graph.graph(count).ok()?;
-        let graph = match renumber {
-            None => graph,
-            Some(ords) => graph.renumbered(&ords).ok()?,
+        let graph = match (graph.finished(count).ok()?, renumber) {
+            (graph, None) => graph,
+            (FinishedGraph::Built(graph), Some(ords)) => {
+                FinishedGraph::Built(graph.renumbered(&ords).ok()?)
+            }
+            // Under an index sort no live graph is kept (`buffer_graph_for`).
+            (FinishedGraph::Live(_), Some(_)) => return None,
         };
         #[cfg(test)]
         KEPT_GRAPHS
@@ -518,7 +522,7 @@ impl IndexWriter<'_> {
                     };
                 }
             }
-            let graphs: Vec<Option<hnsw::OnHeapHnswGraph>> = {
+            let graphs: Vec<Option<FinishedGraph<'_>>> = {
                 use rayon::prelude::*;
                 // A half-float instance's flush graph is built over the
                 // vectors as indexed, as `Lucene99HnswVectorsWriter` builds
@@ -531,7 +535,7 @@ impl IndexWriter<'_> {
                 } else {
                     vectors::FlatVectorsReader::open(&vemf_bytes, &vec_input, segment_id, suffix)?
                 };
-                let build = |field: &FlatVectorsField| -> Result<Option<hnsw::OnHeapHnswGraph>> {
+                let build = |field: &FlatVectorsField| -> Result<Option<FinishedGraph<'_>>> {
                     let count = field.docs.len() as i32;
                     // `Lucene99HnswVectorsWriter.shouldCreateGraph`: a segment
                     // too small for a graph to beat an exhaustive scan gets
@@ -570,13 +574,13 @@ impl IndexWriter<'_> {
                             .build(count)?
                         }
                     };
-                    Ok(Some(graph))
+                    Ok(Some(FinishedGraph::Built(graph)))
                 };
-                let built: Vec<Result<Option<hnsw::OnHeapHnswGraph>>> =
+                let built: Vec<Result<Option<FinishedGraph<'_>>>> =
                     flat_fields.par_iter().map(build).collect();
                 built.into_iter().collect::<Result<_>>()?
             };
-            let hnsw_fields: Vec<HnswVectorsField<'_>> = flat_fields
+            let hnsw_fields: Vec<HnswVectorsField<'_, FinishedGraph<'_>>> = flat_fields
                 .iter()
                 .zip(&graphs)
                 .map(|(field, graph)| HnswVectorsField {
@@ -594,23 +598,24 @@ impl IndexWriter<'_> {
             files.push(("vex", vex_bytes));
             files.push(("vem", vem_bytes));
             if indexes && format.hnsw_disk_quantizer().is_some() {
-                let disk: Vec<crate::disk_hnsw_vectors::DiskField<'_>> = flat_fields
-                    .iter()
-                    .zip(&graphs)
-                    .filter_map(|(field, graph)| match (&field.values, graph) {
-                        (FieldVectorData::Float32(values), Some(graph)) => {
-                            Some(crate::disk_hnsw_vectors::DiskField {
-                                number: field.field_number,
-                                similarity: field.similarity,
-                                dimension: usize::try_from(field.dimension).unwrap_or(0),
-                                docs: &field.docs,
-                                vectors: values,
-                                graph,
-                            })
-                        }
-                        _ => None,
-                    })
-                    .collect();
+                let disk: Vec<crate::disk_hnsw_vectors::DiskField<'_, FinishedGraph<'_>>> =
+                    flat_fields
+                        .iter()
+                        .zip(&graphs)
+                        .filter_map(|(field, graph)| match (&field.values, graph) {
+                            (FieldVectorData::Float32(values), Some(graph)) => {
+                                Some(crate::disk_hnsw_vectors::DiskField {
+                                    number: field.field_number,
+                                    similarity: field.similarity,
+                                    dimension: usize::try_from(field.dimension).unwrap_or(0),
+                                    docs: &field.docs,
+                                    vectors: values,
+                                    graph,
+                                })
+                            }
+                            _ => None,
+                        })
+                        .collect();
                 if let Some(written) =
                     crate::disk_hnsw_vectors::write(format, &disk, segment_id, suffix)?
                 {

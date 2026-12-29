@@ -80,8 +80,10 @@ pub const MULTI_VALUED: &str = "failed to collapse";
 /// sort, topN, after))` -- beside a `MaxScoreCollector` when
 /// `track_max_score`, behind OpenSearch's `MinimumScoreCollector` when
 /// `min_score` -- one collector per slice of a concurrent search (each
-/// slice's segments in doc-base order; one collector over every segment
-/// without slices), as `CollapsingTopDocsCollectorContext` runs them. The
+/// slice's segments in doc-base order, or last first when every slice is
+/// handed over that way: [`crate::slices::visits_last_first`]; one collector
+/// over every segment without slices), as `CollapsingTopDocsCollectorContext`
+/// runs them. The
 /// caller merges the slices' answers (`CollapseTopFieldDocs.merge`).
 ///
 /// `readers`, `norms` and the opened `segments` as for
@@ -187,13 +189,19 @@ fn search_collapsed_in(
         global: global.as_ref(),
         min_score,
     };
+    // A time-series shard's slices arrive last segment first, the order their collectors
+    // visit them: which document of a group's ties is kept is the first one visited.
+    let reversed = crate::slices::visits_last_first(slices);
+    let visit = |slice: &[usize]| {
+        let mut order = slice.to_vec();
+        if !reversed {
+            order.sort_unstable();
+        }
+        order
+    };
     if slices.len() <= 1 {
         let all: Vec<usize> = match slices.first() {
-            Some(s) => {
-                let mut s = s.clone();
-                s.sort_unstable();
-                s
-            }
+            Some(s) => visit(s),
             None => (0..segments.len().min(readers.len())).collect(),
         };
         return Ok(vec![collapse_segments(&run, &all, until)?]);
@@ -201,9 +209,7 @@ fn search_collapsed_in(
     let parallel =
         crate::slices::estimated_matches(segments, query) >= crate::slices::SEQUENTIAL_BELOW;
     crate::slices::run_slices_if(parallel, slices, |slice| {
-        let mut order = slice.to_vec();
-        order.sort_unstable();
-        collapse_segments(&run, &order, None)
+        collapse_segments(&run, &visit(slice), None)
     })
     .into_iter()
     .collect()
