@@ -1,5 +1,5 @@
 use lucene_codecs::norms::NormsColumn;
-use lucene_codecs::terms_dict::{TermsCursor, TermsDictEntry};
+use lucene_codecs::terms_dict::{TermsCursor, TermsDictEntry, BLOCK_SIZE};
 
 use super::*;
 
@@ -776,11 +776,14 @@ pub(super) struct SourceDict<'a> {
 }
 
 impl<'a> SourceDict<'a> {
-    /// How many terms it has: every one costs at least a byte, which bounds
-    /// the count the file claims.
+    /// How many terms it has. A block of them costs at least a byte, which
+    /// bounds the count the file claims; a term alone may cost less.
     fn size(&self) -> usize {
-        let most = self.entry.terms_data_length.max(0);
-        self.entry.terms_dict_size.clamp(0, most) as usize
+        let blocks = usize::try_from(self.entry.terms_data_length).unwrap_or(0);
+        let most = blocks
+            .min(self.data.len())
+            .saturating_mul(BLOCK_SIZE as usize);
+        usize::try_from(self.entry.terms_dict_size).map_or(0, |size| size.min(most))
     }
 
     fn terms(&self) -> Result<TermsCursor<'a>> {

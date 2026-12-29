@@ -130,3 +130,39 @@ fn a_sparse_column_costs_its_values() {
     assert!(visited >= sparse, "{visited}");
     assert!(visited <= DOCS + 2 * sparse, "{visited}");
 }
+
+/// A repetitive dictionary compresses to less than a byte a term; a source
+/// with deletions still hands over every term its live documents use.
+#[test]
+fn a_dictionary_with_more_terms_than_bytes_merges_whole() {
+    let gone = |i: usize| i % 1_000 == 5;
+    let merged = |deletes: bool| {
+        let dir = ByteBuffersDirectory::new();
+        let mut w = writer(&dir, false);
+        for i in 0..2_000 {
+            if deletes || !gone(i) {
+                let mut d = Document::new();
+                let id = if gone(i) { "gone" } else { "kept" };
+                d.add(StringField::new("id", id, Store::No));
+                let term = |k: usize| format!("{:04}", (i + k) % 1_000).into_bytes();
+                d.add(SortedDocValuesField::new("sorted", term(0)));
+                for k in 0..2 {
+                    d.add(SortedSetDocValuesField::new("set", term(k)));
+                }
+                w.add_fields_document(&d).unwrap();
+            }
+            if i % 1_000 == 999 {
+                w.commit().unwrap();
+            }
+        }
+        if deletes {
+            w.delete_documents_by_term(&[Term::new("id", "gone")])
+                .unwrap();
+            w.commit().unwrap();
+        }
+        w.force_merge(1).unwrap();
+        w.commit().unwrap();
+        columns(&dir)
+    };
+    assert!(merged(true) == merged(false));
+}
