@@ -90,7 +90,7 @@ pub struct FuzzyCollectionStats {
 }
 
 /// The frequencies a `TermQuery` brings along in its own `TermStates`.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) struct OwnFreqs {
     doc_freq: Option<i64>,
     total_term_freq: Option<i64>,
@@ -102,6 +102,10 @@ impl OwnFreqs {
             doc_freq: query.doc_freq,
             total_term_freq: query.total_term_freq,
         }
+    }
+
+    pub(crate) fn is_none(self) -> bool {
+        self == Self::default()
     }
 
     /// `searcher.termStatistics(term, states.docFreq(),
@@ -128,6 +132,9 @@ pub(super) struct TermEntry {
 #[derive(Debug, Clone, Default, PartialEq)]
 struct FieldEntries {
     terms: HashMap<Vec<u8>, TermEntry>,
+    /// A term's statistics under the frequencies some clause brings for it,
+    /// beside the reader's: one query may hold both.
+    carried: HashMap<Vec<u8>, Vec<(OwnFreqs, CollectionStats)>>,
     ordinals: lucene_util::fx_hash::FxHashMap<usize, usize>,
 }
 
@@ -288,8 +295,15 @@ impl GlobalStats {
             let collection = source
                 .collection_statistics(field, Some(local))?
                 .unwrap_or(local);
-            for (term, entry) in terms.iter_mut() {
-                let stats = &mut entry.stats;
+            let carried = entries
+                .carried
+                .iter_mut()
+                .flat_map(|(term, own)| own.iter_mut().map(move |(_, stats)| (term, stats)));
+            for (term, stats) in terms
+                .iter_mut()
+                .map(|(term, entry)| (term, &mut entry.stats))
+                .chain(carried)
+            {
                 if stats.doc_freq <= 0 {
                     continue;
                 }
@@ -315,16 +329,44 @@ impl GlobalStats {
         Ok(())
     }
 
-    /// Scores `term` from the frequencies its query brings along, wherever it
-    /// occurs.
-    pub(crate) fn carry_freqs(&mut self, field: &str, term: &[u8], own: OwnFreqs) {
-        let entry = self
-            .terms
-            .get_mut(field)
-            .and_then(|t| t.terms.get_mut(term));
-        if let Some(entry) = entry {
-            own.apply(&mut entry.stats);
+    /// Records what a clause bringing `own` for `term` scores with. The
+    /// reader's statistics of the term must be in already.
+    pub(crate) fn insert_carried(&mut self, field: &str, term: &[u8], own: OwnFreqs) {
+        let Some(entries) = self.terms.get_mut(field) else {
+            return;
+        };
+        let Some(mut stats) = entries.terms.get(term).map(|e| e.stats) else {
+            return;
+        };
+        own.apply(&mut stats);
+        let carried = entries.carried.entry(term.to_vec()).or_default();
+        if carried.iter().all(|(o, _)| *o != own) {
+            carried.push((own, stats));
         }
+    }
+
+    /// Forgets what [`Self::insert_carried`] recorded: a clause's own
+    /// frequencies then stand in for the term's current ones.
+    pub(crate) fn drop_carried(&mut self) {
+        for entries in self.terms.values_mut() {
+            entries.carried.clear();
+        }
+    }
+
+    /// The statistics `query` scores with: the reader's, under the
+    /// frequencies the query brings along.
+    pub(crate) fn term_query(&self, query: &TermQuery) -> Option<CollectionStats> {
+        let entries = self.terms.get(&query.field)?;
+        let own = OwnFreqs::of(query);
+        if !own.is_none() {
+            let carried = entries.carried.get(&query.term);
+            if let Some((_, stats)) = carried.and_then(|c| c.iter().find(|(o, _)| *o == own)) {
+                return Some(*stats);
+            }
+        }
+        let mut stats = entries.terms.get(&query.term)?.stats;
+        own.apply(&mut stats);
+        Some(stats)
     }
 
     /// One term's reader-wide statistics, or `None` when the caller did not

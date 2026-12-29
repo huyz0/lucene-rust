@@ -60,7 +60,8 @@ runner minutes, 60 of them arm64. So the runs are tiered:
 
 | run | what runs |
 |---|---|
-| pull request | everything the change touches, **x64 only**, tests plain (no coverage) |
+| pull request push | the [light set](#tiers) the change touches, **x64 only**, tests plain (no coverage) |
+| pull request labelled `full-ci`, and the merge queue (`merge_group`) | every job the change touches (the queue: every job), x64 only, tests plain |
 | push to `main` | `checks`, `gate (x64)` **with the coverage gate**, `lucene-search in release (x64)`, `fips`, FFI and Java cache warming for plugin changes and fuzz dependency warming for Rust changes |
 | `workflow_dispatch` (manual) | every job, x64 and arm64, regardless of what changed |
 
@@ -70,6 +71,31 @@ OpenSearch jobs, which a pull request has already run on its own head. Nothing
 schedules it: run `ci` by hand from the Actions tab to check `main`, or a
 pull request, on arm64 before a change that touches SIMD, atomics
 or unsafe code; a manual run gets its own concurrency group.
+
+## Tiers
+
+A full pull request run is 22-23 jobs and about 221 runner-minutes, and it fills the
+20-job pool of a free public repository by itself. On 2026-12-28, 42% of the
+day's 9,227 runner-minutes went on runs cancelled by the next push or on
+re-runs after merging main into a branch. So a pull request push runs only the
+light set, and the full set runs once per merge candidate.
+
+| set | when | jobs |
+|---|---|---|
+| light | every pull request push | `changes`, `checks`, Rust static analysis, `gate (x64)` or `focused`, lucene-search in release, the ffi library, `opensearch plugin` and `opensearch engine`, `js scripts`; about 66 runner-minutes |
+| full | the merge queue, a manual run, a pull request with the `full-ci` label | the light set plus FIPS, fuzzing, fixtures, snowball, write-path, the OpenSearch YAML, FIPS, upgrade, k-NN and ML jobs |
+
+The `ci-ok` summary names the set that ran. With the merge queue, `ci-ok` is
+required on both runs: the light one on the pull request, the full one on the
+queue's merge of main and the queued pull requests. Without the queue, add
+`full-ci` when the work is done and the light set is green, and merge after
+the full run passes on that head. A `pull_request` run already tests the
+merge with main, so merge main into a branch only when GitHub reports a
+conflict.
+
+The queue is a ruleset on `main`: `ci-ok` required (not strict), squash
+merges, groups of up to 3, no bypass list. Enqueue a green pull request with
+auto-merge; the queue then runs `merge_group` on `gh-readonly-queue/main/*`.
 
 ## Main runs are not cancelled
 

@@ -345,17 +345,24 @@ fn rewrite_of_a_must_clause_with_an_unreachable_minimum_should_match_is_match_no
     // `cat` clause would silently turn "matches nothing" into "matches
     // whatever cat matches"; real Lucene instead reports it, via the same
     // `shoulds.size() < minimumNumberShouldMatch` rule.
-    let q = BooleanQuery::new()
-        .with_must([TermQuery::new("body", "cat")])
-        .with_minimum_should_match(1);
-    let rewritten = q.rewrite();
-    let Clause::MatchNoDocs(reason) = rewritten else {
-        panic!("expected MatchNoDocs, got {rewritten:?}");
-    };
-    assert_eq!(
-        reason.reason.as_str(),
-        "SHOULD clause count less than minimumNumberShouldMatch"
-    );
+    // So does a match-all `must` over a filter, which is a constant score
+    // over the filter only when the minimum is reachable.
+    let cat = TermQuery::new("body", "cat");
+    for q in [
+        BooleanQuery::new().with_must([cat.clone()]),
+        BooleanQuery::new()
+            .with_must([MatchAllDocsQuery::new(5)])
+            .with_filter([cat]),
+    ] {
+        let rewritten = q.with_minimum_should_match(1).rewrite();
+        let Clause::MatchNoDocs(reason) = rewritten else {
+            panic!("expected MatchNoDocs, got {rewritten:?}");
+        };
+        assert_eq!(
+            reason.reason.as_str(),
+            "SHOULD clause count less than minimumNumberShouldMatch"
+        );
+    }
 }
 
 #[test]

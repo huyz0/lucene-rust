@@ -4147,7 +4147,7 @@ pub fn aggregate_tree_cached(
     min_score: Option<&segment_match::MinScore<'_, '_>>,
     cache: Option<&segment_cache::CacheRequest<'_>>,
 ) -> Result<Vec<Vec<AggResult>>> {
-    let nodes_asked = nodes;
+    let asked = nodes;
     let resolved = Globals {
         ords: globals.ords,
         missing: resolve_missing(nodes, globals, readers)?,
@@ -4171,15 +4171,15 @@ pub fn aggregate_tree_cached(
     } else {
         nodes
     };
-    let asked = nodes_asked;
     let original = query;
     let rewritten = lucene_search::multi_segment::rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
-    let clause = segment_match::lone_clause(query);
     // Scoring, for `min_score`: the reader's statistics, once; without it,
     // the function queries' reader-wide preparation alone.
-    let global =
-        lucene_search::multi_segment::leaf_stats(segments, query, min_score.is_some(), None)?;
+    let (merged, global) =
+        lucene_search::multi_segment::merged_stats(segments, query, min_score.is_some(), None)?;
+    let query = merged.as_ref();
+    let clause = segment_match::lone_clause(query);
     let scoring = min_score.zip(global.as_ref());
     // A `top_hits` reads each match's score: the pass scores the query,
     // behind `min_score` or none (`-inf`), the caller's norms with it.

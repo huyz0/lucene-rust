@@ -60,8 +60,10 @@ hardcode) and stay tracked.
    Before every optimisation, including changes to existing fast paths, trace
    the same case through the pinned Java source and measure its strategy as
    the baseline. See **port-workflow**, then **rust-performance** for stage 3.
-4. **`unsafe` only in `lucene-util`, `lucene-store`, and `lucene-ffi`.** Every
-   other crate is `#![forbid(unsafe_code)]`. See **ffi-safety**.
+4. **`unsafe` anywhere, for a measured reason.** `lucene-util`, `lucene-store` and
+   `lucene-ffi` hold it by design. Any other crate that uses it states the
+   measurement on an `// UNSAFE-REASON:` line in its `lib.rs`; a crate without
+   `unsafe` is `#![forbid(unsafe_code)]`. See **ffi-safety**.
 5. **A Rust panic must never cross the FFI boundary into the JVM.** Every
    exported `lucene-ffi` function wraps in `catch_unwind`. See **ffi-safety**.
 6. **No decoder ships without a Java-fixture differential test.** Byte-level
@@ -262,6 +264,7 @@ Skills are the process source of truth; `docs/` has the deep-dives.
 | Arithmetic on a length/count read off disk | `code-review` + [`docs/arithmetic-gate.md`](docs/arithmetic-gate.md) |
 | Indexing a `FixedBitSet`, returning a `-1` sentinel | [`docs/mechanical-gates.md`](docs/mechanical-gates.md) |
 | Editing skills | `manage-skills` |
+| Finishing a unit of work, after a correction, or when the same fix lands twice | [`reflect`](.agents/skills/reflect/SKILL.md) |
 
 ## Workflow
 
@@ -277,5 +280,10 @@ Skills are the process source of truth; `docs/` has the deep-dives.
 - **Before declaring work done**, after the gate is green, run the Tier 2
   semantic review: spawn the `quality-reviewer` subagent or run
   `/quality-review`.
+- **Then reflect** (the **reflect** skill): a correction or fix seen twice
+  becomes a script check with a row in `scripts/rules.tsv`, not more prose.
+- **Commits run fast checks.** `.claude/settings.json` runs
+  `scripts/commit-check.py` before every agent `git commit` (about 2 s). Fix what
+  it reports; `--no-verify` skips it and needs a reason in the PR.
 - **Update the parity ledger, the docs (`docs/`, `site/`) and the skills in the same change** —
   drift is a bug. A new setting must be named in the docs (`scripts/check-settings-docs.py`).

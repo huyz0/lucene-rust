@@ -1514,9 +1514,7 @@ fn term_doc_scores(
     // do -- see `CollectionStats`. Without this a boolean query whose shape
     // does not fit a lazy path still scored every term from its own segment's
     // counters, which is the multi-segment bug that fix was for.
-    let resolved = global
-        .and_then(|g| g.term(&query.field, &query.term))
-        .copied();
+    let resolved = global.and_then(|g| g.term_query(query));
     term_doc_scores_with_collection_stats(fields, doc_in, live_docs, query, norms, resolved)
 }
 

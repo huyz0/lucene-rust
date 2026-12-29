@@ -810,8 +810,9 @@ impl DoubleValuesSource for QuerySource {
                 .global
                 .and_then(|g| g.functions().rewritten_query(&self.1));
             let q = bound.map_or(&self.1, |r| r.as_ref());
+            let q = crate::multi_segment::merge_in(lc.global, q)?;
             let scorer =
-                crate::exec::build::build(&lc, q, 1.0, crate::exec::Mode::Complete, false)?;
+                crate::exec::build::build(&lc, &q, 1.0, crate::exec::Mode::Complete, false)?;
             return Ok(match scorer {
                 None => Box::new(EmptyDoubleValues),
                 Some(scorer) => Box::new(WeightScores {
@@ -852,6 +853,7 @@ impl DoubleValuesSource for QuerySource {
         _score_explanation: &Explanation,
     ) -> Result<Explanation> {
         if let Some(lc) = ctx.exec_leaf() {
+            let clause = crate::multi_segment::merge_in(lc.global, &self.1)?;
             return crate::explain::explain_clause_with_stats(
                 lc.fields,
                 lc.doc_in,
@@ -859,7 +861,7 @@ impl DoubleValuesSource for QuerySource {
                 lc.pay_in,
                 lc.live_docs,
                 lc.points,
-                &self.1,
+                &clause,
                 doc,
                 lc.norms,
                 lc.global,

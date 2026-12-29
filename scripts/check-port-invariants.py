@@ -1027,15 +1027,17 @@ def rule_bench_not_asserting(_files, problems, stats):
             )
 
 
-# The `unsafe`-scoping invariant (AGENTS.md): only these crates may contain
-# `unsafe`; every other crate's lib.rs declares `#![forbid(unsafe_code)]`, so a
-# stray block is a compile error. `UNSAFE_BURNDOWN` lists crates that still
-# hold `unsafe` and so cannot forbid it yet; a crate leaves the list when its
-# `unsafe` is gone, and the rule fails when a listed crate no longer needs it.
+# The `unsafe`-scoping invariant (AGENTS.md): `unsafe` may live in any crate
+# for a measured reason. `lucene-util`, `lucene-store` and `lucene-ffi` hold it
+# by design. Any other crate that uses `unsafe` carries an `// UNSAFE-REASON:`
+# line in its `lib.rs` that states the measurement (it must contain a number),
+# so the first `unsafe` block of a crate is a visible, reviewed lib.rs edit. A
+# crate with no `unsafe` declares `#![forbid(unsafe_code)]`, so the next block
+# there has to make that edit too.
 
 UNSAFE_CRATES = {"lucene-util", "lucene-store", "lucene-ffi"}
-UNSAFE_BURNDOWN: set[str] = set()
 FORBID_UNSAFE = re.compile(r"^\s*#!\[forbid\(unsafe_code\)\]", re.M)
+UNSAFE_REASON = re.compile(r"^\s*//!?\s*UNSAFE-REASON:.*\d", re.M)
 UNSAFE_USE = re.compile(r"\bunsafe\s*(\{|fn\b|impl\b|trait\b|extern\b)")
 
 
@@ -1049,29 +1051,30 @@ def rule_unsafe_scoped(files, problems, stats):
             continue
         stats["unsafe_crates_checked"] += 1
         with open(lib, encoding="utf-8") as fh:
-            forbids = bool(FORBID_UNSAFE.search(fh.read()))
+            text = fh.read()
+        forbids = bool(FORBID_UNSAFE.search(text))
         uses = any(
             UNSAFE_USE.search(strip_comment(line))
             for _rel, lines in by_crate.get(crate, [])
             for line in blank_cfg_test(lines)
         )
         rel_lib = f"crates/{crate}/src/lib.rs"
-        if crate in UNSAFE_BURNDOWN:
-            if not uses:
-                problems.append(
-                    f"{rel_lib}: {crate} has no `unsafe` left; drop it from UNSAFE_BURNDOWN "
-                    "and add #![forbid(unsafe_code)]. (docs/mechanical-gates.md#unsafe-scoped)"
-                )
-        elif not forbids:
+        if uses and not UNSAFE_REASON.search(text):
             problems.append(
-                f"{rel_lib}: missing #![forbid(unsafe_code)]; only lucene-util, "
-                "lucene-store and lucene-ffi may contain `unsafe`. "
+                f"{rel_lib}: {crate} uses `unsafe` with no `// UNSAFE-REASON:` line stating "
+                "the measured gain (it must contain a number, e.g. `-22% instructions on "
+                "random fetch`). (docs/mechanical-gates.md#unsafe-scoped)"
+            )
+        elif not uses and not forbids:
+            problems.append(
+                f"{rel_lib}: {crate} has no `unsafe`; declare #![forbid(unsafe_code)]. "
                 "(docs/mechanical-gates.md#unsafe-scoped)"
             )
 
 
 # The number of `unsafe` sites in the repo, reported and never enforced.
-# `unsafe-scoped` above keeps `unsafe` in three crates, and the clippy denies
+# `unsafe-scoped` above makes every crate's first `unsafe` an explicit lib.rs
+# edit, and the clippy denies
 # in `[workspace.lints]` require a `// SAFETY:` comment on every block and a
 # `# Safety` section on every public `unsafe fn`; a kernel that wins a
 # benchmark adds sites with no number to edit.

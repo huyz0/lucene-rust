@@ -75,7 +75,8 @@ pub fn search_sorted_escalating(
     let rewritten = crate::multi_segment::rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
     let sort = &*reader_sort(segments, sort)?;
-    let global = global_stats(segments, query, sort, min_score.is_some(), None)?;
+    let (merged, global) = merged_stats(segments, query, sort, min_score.is_some(), None, None)?;
+    let query = merged.as_ref();
     let run = Run {
         segments,
         readers,

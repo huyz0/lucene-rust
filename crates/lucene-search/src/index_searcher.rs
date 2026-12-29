@@ -631,6 +631,17 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
         if let Some(source) = self.statistics {
             global.override_statistics(source)?;
         }
+        let merged = match structure {
+            true => crate::multi_segment::merge_terms(
+                Some(&global),
+                rewritten.as_ref().unwrap_or(query),
+            )?,
+            false => return Ok((rewritten, global)),
+        };
+        let rewritten = match merged {
+            std::borrow::Cow::Owned(q) => Some(q),
+            std::borrow::Cow::Borrowed(_) => rewritten,
+        };
         Ok((rewritten, global))
     }
 
