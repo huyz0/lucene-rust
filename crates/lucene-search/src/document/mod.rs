@@ -174,6 +174,20 @@ pub trait DocumentQuery: AsAnyQuery + fmt::Debug + Send + Sync {
         self.score_leaf(leaf, boost, &mut kept)
     }
 
+    /// `Weight.scorer`, for a query that finds and scores its documents as it
+    /// is asked for them; `None` for one whose matches [`Self::score_leaf`]
+    /// lists up front. Only with `top_scores` may a minimum competitive score
+    /// leave documents out.
+    fn leaf_scorer<'a>(
+        &self,
+        leaf: &OpenSegment<'a>,
+        boost: f32,
+        top_scores: bool,
+    ) -> Result<Option<LeafScorer<'a>>> {
+        let _ = (leaf, boost, top_scores);
+        Ok(None)
+    }
+
     /// Whether this query scores `leaf` itself; `false` runs its clause's
     /// fallback there instead.
     fn scores_leaf(&self, leaf: &OpenSegment<'_>) -> Result<bool> {
@@ -214,6 +228,16 @@ pub trait DocumentQuery: AsAnyQuery + fmt::Debug + Send + Sync {
     /// overrides it with Java's value equality.
     fn equals(&self, other: &dyn DocumentQuery) -> bool {
         std::ptr::addr_eq(self.as_any_query(), other.as_any_query())
+    }
+}
+
+/// What [`DocumentQuery::leaf_scorer`] answers: the leaf's scorer, or none
+/// when nothing in the leaf matches.
+pub struct LeafScorer<'a>(pub(crate) Option<crate::exec::BoxScorer<'a>>);
+
+impl<'a> LeafScorer<'a> {
+    pub(crate) fn of(scorer: Option<impl crate::exec::Scorer + 'a>) -> Self {
+        Self(scorer.map(|s| Box::new(s) as crate::exec::BoxScorer<'a>))
     }
 }
 
@@ -389,6 +413,15 @@ impl DocumentQuery for Boosted {
         collector: &mut dyn ScoringCollector,
     ) -> Result<()> {
         self.query.score_leaf(leaf, boost * self.boost, collector)
+    }
+
+    fn leaf_scorer<'a>(
+        &self,
+        leaf: &OpenSegment<'a>,
+        boost: f32,
+        top_scores: bool,
+    ) -> Result<Option<LeafScorer<'a>>> {
+        self.query.leaf_scorer(leaf, boost * self.boost, top_scores)
     }
 
     // `BoostQuery.createWeight` is the inner query's own weight: what that

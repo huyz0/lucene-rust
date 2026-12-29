@@ -424,16 +424,90 @@ pub fn binary_value_with_generations<'d>(
 // Lucene's actual on-disk representation of a doc-values update
 // ---------------------------------------------------------------------------
 
-/// `ReadersAndUpdates.handleDVUpdates`' merge step for one NUMERIC field:
-/// materialises the field's **whole** column as it will look after `updates`
-/// are applied, so the caller can hand it to
-/// [`write_numeric_generation`] and get the `.dvm`/`.dvd`/`.dvs` triple real
-/// Lucene writes for a doc-values update generation.
+/// A field's whole column as it will be written: the documents with a value,
+/// ascending, and their values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergedColumn<T> {
+    pub docs: Vec<i32>,
+    pub values: Vec<T>,
+    pub max_doc: i32,
+}
+
+impl<T> MergedColumn<T> {
+    /// Whether every document has a value.
+    fn is_dense(&self) -> bool {
+        i32::try_from(self.docs.len()) == Ok(self.max_doc)
+    }
+
+    fn into_pairs(self) -> Vec<(i32, T)> {
+        self.docs.into_iter().zip(self.values).collect()
+    }
+}
+
+/// `MergedDocValues`: a column being merged from the base's values, given in
+/// document order, and the updates, which replace or remove them.
+struct Merge<'u, T> {
+    /// One update a document, ascending.
+    updates: std::iter::Peekable<std::vec::IntoIter<&'u (i32, Option<T>)>>,
+    out: MergedColumn<T>,
+}
+
+impl<'u, T: Clone> Merge<'u, T> {
+    /// The last of `updates` for each document counts.
+    fn new(updates: &'u [(i32, Option<T>)], max_doc: i32) -> doc_values::Result<Self> {
+        if let Some(&(doc, _)) = updates.iter().find(|u| u.0 < 0 || u.0 >= max_doc) {
+            return Err(doc_values::Error::DocOutOfRange(doc, i64::from(max_doc)));
+        }
+        let mut last: Vec<&(i32, Option<T>)> = updates.iter().rev().collect();
+        // Stable: of one document's updates the last given comes first.
+        last.sort_by_key(|u| u.0);
+        last.dedup_by_key(|u| u.0);
+        Ok(Self {
+            updates: last.into_iter().peekable(),
+            out: MergedColumn {
+                docs: Vec::new(),
+                values: Vec::new(),
+                max_doc,
+            },
+        })
+    }
+
+    fn push(&mut self, doc: i32, value: T) {
+        self.out.docs.push(doc);
+        self.out.values.push(value);
+    }
+
+    /// The updates of the documents before `doc`.
+    fn updates_before(&mut self, doc: i32) {
+        while let Some((d, value)) = self.updates.next_if(|u| u.0 < doc) {
+            if let Some(value) = value {
+                self.push(*d, value.clone());
+            }
+        }
+    }
+
+    /// The base's value of `doc`.
+    fn base(&mut self, doc: i32, value: impl FnOnce() -> T) {
+        self.updates_before(doc);
+        // An update of `doc` itself takes its place at the next call.
+        if self.updates.peek().is_none_or(|u| u.0 != doc) {
+            self.push(doc, value());
+        }
+    }
+
+    fn finish(mut self) -> MergedColumn<T> {
+        self.updates_before(self.out.max_doc);
+        self.out
+    }
+}
+
+/// `ReadersAndUpdates.handleDVUpdates`' merge step for one NUMERIC field: the
+/// field's **whole** column as it will look after `updates` are applied, for
+/// [`write_numeric_generation`].
 ///
 /// This is Java's `MergedDocValues` over `reader.getNumericDocValues(field)`
-/// and `DocValuesFieldUpdates.mergedIterator(subs)`, collapsed into an array
-/// because the whole column is being rewritten anyway: Java's merge-sort of
-/// two iterators exists to avoid materialising, not to change the answer.
+/// and `DocValuesFieldUpdates.mergedIterator(subs)`: it costs what the column
+/// holds, not the segment's documents.
 ///
 /// - `base` is the field's current column (`None` when the segment carries no
 ///   doc values for this field at all, which is Java's
@@ -443,38 +517,18 @@ pub fn binary_value_with_generations<'d>(
 ///   produced them. A later entry for the same doc wins (Java's
 ///   `mergedIterator` breaks ties on `delGen`, and the caller appends in
 ///   ascending packet order), and `None` is
-///   `DocValuesFieldUpdates.reset(doc)` -- the doc's value is *removed*, which
-///   is why the result is `Option<i64>` per doc rather than `i64`.
-///
-/// The returned vector always has exactly `max_doc` entries.
+///   `DocValuesFieldUpdates.reset(doc)` -- the doc's value is *removed*.
 pub fn merge_numeric_column(
     base: Option<(&NumericEntry, &[u8])>,
     updates: &[(i32, Option<i64>)],
     max_doc: i32,
-) -> doc_values::Result<Vec<Option<i64>>> {
-    let mut column: Vec<Option<i64>> = match base {
-        Some((entry, data)) => {
-            // A **cursor**, not `numeric_value` per document: the free
-            // function re-derives everything on every call, so a sparse
-            // column would cost one walk of the `IndexedDISI` block headers
-            // per document -- `O(maxDoc x blocks)` where Java's
-            // `MergedDocValues` makes one forward pass. `doc_values.rs`'s own
-            // module doc calls this out as the rule for any multi-lookup
-            // caller, and a whole-column rewrite is the largest one there is.
-            let mut reader = doc_values::NumericReader::new(data, entry);
-            (0..max_doc)
-                .map(|doc| reader.value(doc))
-                .collect::<doc_values::Result<Vec<_>>>()?
-        }
-        None => vec![None; max_doc.max(0) as usize],
-    };
-    for &(doc, value) in updates {
-        if doc < 0 || doc >= max_doc {
-            return Err(doc_values::Error::DocOutOfRange(doc, max_doc as i64));
-        }
-        column[doc as usize] = value;
+) -> doc_values::Result<MergedColumn<i64>> {
+    let mut merge = Merge::new(updates, max_doc)?;
+    if let Some((entry, data)) = base {
+        doc_values::NumericReader::new(data, entry)
+            .for_each_value(0, max_doc, |doc, v| merge.base(doc, || v))?;
     }
-    Ok(column)
+    Ok(merge.finish())
 }
 
 /// [`merge_numeric_column`] for BINARY doc values -- same contract, same
@@ -484,25 +538,18 @@ pub fn merge_binary_column(
     base: Option<(&doc_values::BinaryEntry, &[u8])>,
     updates: &[(i32, Option<Vec<u8>>)],
     max_doc: i32,
-) -> doc_values::Result<Vec<Option<Vec<u8>>>> {
-    let mut column: Vec<Option<Vec<u8>>> = match base {
-        Some((entry, data)) => {
-            // Same rule as the numeric side: one forward cursor, not one
-            // `binary_value` re-derivation per document.
-            let mut reader = doc_values::BinaryReader::new(data, entry);
-            (0..max_doc)
-                .map(|doc| reader.value_ref(doc).map(|v| v.map(<[u8]>::to_vec)))
-                .collect::<doc_values::Result<Vec<_>>>()?
+) -> doc_values::Result<MergedColumn<Vec<u8>>> {
+    let mut merge = Merge::new(updates, max_doc)?;
+    if let Some((entry, data)) = base {
+        let mut reader = doc_values::BinaryReader::new(data, entry);
+        for doc in entry.present_docs(data, max_doc)? {
+            let doc = doc?;
+            if let Some(v) = reader.value_ref(doc)? {
+                merge.base(doc, || v.to_vec());
+            }
         }
-        None => vec![None; max_doc.max(0) as usize],
-    };
-    for (doc, value) in updates {
-        if *doc < 0 || *doc >= max_doc {
-            return Err(doc_values::Error::DocOutOfRange(*doc, max_doc as i64));
-        }
-        column[*doc as usize] = value.clone();
     }
-    Ok(column)
+    Ok(merge.finish())
 }
 
 /// Writes one NUMERIC doc-values **update generation**: the field's whole
@@ -523,37 +570,26 @@ pub fn merge_binary_column(
 /// legitimately yields the empty (`meta[-2, 0]`) shape.
 pub fn write_numeric_generation(
     field_number: i32,
-    column: &[Option<i64>],
+    column: &MergedColumn<i64>,
     segment_id: &[u8; ID_LENGTH],
     segment_suffix: &str,
 ) -> doc_values::WriteResult<(Vec<u8>, Vec<u8>, Vec<u8>)> {
-    let max_doc = column.len() as i32;
-    if column.iter().all(Option::is_some) {
-        let dense: Vec<i64> = column
-            .iter()
-            .map(|v| v.expect("checked all-some"))
-            .collect();
-        doc_values::write_single_dense_numeric_field(
+    if column.is_dense() {
+        return doc_values::write_single_dense_numeric_field(
             field_number,
-            &dense,
-            max_doc,
+            &column.values,
+            column.max_doc,
             segment_id,
             segment_suffix,
-        )
-    } else {
-        let sparse: Vec<(i32, i64)> = column
-            .iter()
-            .enumerate()
-            .filter_map(|(doc, v)| v.map(|v| (doc as i32, v)))
-            .collect();
-        doc_values::write_single_sparse_numeric_field(
-            field_number,
-            &sparse,
-            max_doc,
-            segment_id,
-            segment_suffix,
-        )
+        );
     }
+    doc_values::write_single_sparse_numeric_column(
+        field_number,
+        &column.docs,
+        &column.values,
+        segment_id,
+        segment_suffix,
+    )
 }
 
 /// [`write_numeric_generation`] for a field with a doc-values skip index:
@@ -562,19 +598,15 @@ pub fn write_numeric_generation(
 /// whose `FieldInfo` asks for it.
 pub fn write_numeric_generation_with_skip_index(
     field_number: i32,
-    column: &[Option<i64>],
+    column: &MergedColumn<i64>,
     segment_id: &[u8; ID_LENGTH],
     segment_suffix: &str,
 ) -> doc_values::WriteResult<(Vec<u8>, Vec<u8>, Vec<u8>)> {
-    let sparse: Vec<(i32, i64)> = column
-        .iter()
-        .enumerate()
-        .filter_map(|(doc, v)| v.map(|v| (doc as i32, v)))
-        .collect();
+    let pairs = column.clone().into_pairs();
     doc_values::write_fields_with_skip_indexes(
-        &[doc_values::DenseField::SparseNumeric(field_number, &sparse)],
+        &[doc_values::DenseField::SparseNumeric(field_number, &pairs)],
         &[field_number],
-        column.len() as i32,
+        column.max_doc,
         segment_id,
         segment_suffix,
     )
@@ -586,34 +618,27 @@ pub fn write_numeric_generation_with_skip_index(
 /// being copied one allocation per document.
 pub fn write_binary_generation(
     field_number: i32,
-    column: Vec<Option<Vec<u8>>>,
+    column: MergedColumn<Vec<u8>>,
     segment_id: &[u8; ID_LENGTH],
     segment_suffix: &str,
 ) -> doc_values::WriteResult<(Vec<u8>, Vec<u8>, Vec<u8>)> {
-    let max_doc = column.len() as i32;
-    if column.iter().all(Option::is_some) {
-        let dense: Vec<Vec<u8>> = column.into_iter().flatten().collect();
-        doc_values::write_single_dense_binary_field(
+    let max_doc = column.max_doc;
+    if column.is_dense() {
+        return doc_values::write_single_dense_binary_field(
             field_number,
-            &dense,
+            &column.values,
             max_doc,
             segment_id,
             segment_suffix,
-        )
-    } else {
-        let sparse: Vec<(i32, Vec<u8>)> = column
-            .into_iter()
-            .enumerate()
-            .filter_map(|(doc, v)| v.map(|v| (doc as i32, v)))
-            .collect();
-        doc_values::write_single_sparse_binary_field(
-            field_number,
-            &sparse,
-            max_doc,
-            segment_id,
-            segment_suffix,
-        )
+        );
     }
+    doc_values::write_single_sparse_binary_field(
+        field_number,
+        &column.into_pairs(),
+        max_doc,
+        segment_id,
+        segment_suffix,
+    )
 }
 
 #[cfg(test)]

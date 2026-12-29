@@ -384,10 +384,29 @@ impl crate::directory_reader::DirectoryReader {
     /// [`crate::directory_reader::Error::SoftDeletes`] when a segment's
     /// docs-with-field region for `field` does not decode.
     pub fn soft_deletes_wrapper(&self, field: &str) -> crate::directory_reader::Result<Self> {
+        self.soft_deletes_wrapper_after(field, &[])
+    }
+
+    /// [`Self::soft_deletes_wrapper`] of a reader reopened from one with the
+    /// segments `wrapped`: those it still has are wrapped already
+    /// (`SoftDeletesSubReaderWrapper`'s map of the old subreaders).
+    pub(crate) fn soft_deletes_wrapper_after(
+        &self,
+        field: &str,
+        wrapped: &[crate::directory_reader::SegmentReader],
+    ) -> crate::directory_reader::Result<Self> {
+        let key = |r: &crate::directory_reader::SegmentReader| r.reader_cache_helper().key_id();
+        let done: std::collections::HashSet<usize> = wrapped.iter().map(key).collect();
         let mut segments = Vec::with_capacity(self.segment_readers().len());
         for reader in self.segment_readers() {
-            let wrapped = soft_deletes_leaf(reader, field)
-                .map_err(|e| crate::directory_reader::Error::SoftDeletes(Box::new(e)))?;
+            let wrapped = if done.contains(&key(reader)) {
+                None
+            } else {
+                #[cfg(test)]
+                LEAVES_WRAPPED.with(|n| n.set(n.get() + 1));
+                soft_deletes_leaf(reader, field)
+                    .map_err(|e| crate::directory_reader::Error::SoftDeletes(Box::new(e)))?
+            };
             let wrapped = wrapped.unwrap_or_else(|| reader.clone());
             if wrapped.num_docs() != 0 {
                 segments.push(wrapped);
@@ -398,6 +417,12 @@ impl crate::directory_reader::DirectoryReader {
             crate::directory_reader::ReaderView::SoftDeletes(field.into()),
         ))
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Segments whose soft deletes were read.
+    static LEAVES_WRAPPED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// `SoftDeletesDirectoryReaderWrapper.wrap(reader, field)`: `reader` with

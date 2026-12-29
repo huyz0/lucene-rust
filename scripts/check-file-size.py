@@ -26,7 +26,7 @@ OVER = {
     "crates/lucene-codecs/src/postings.rs": 6758,
     "crates/lucene-index/src/merge.rs": 4052,
     "crates/lucene-index/src/check_index.rs": 5588,
-    "crates/lucene-codecs/src/doc_values.rs": 5632,
+    "crates/lucene-codecs/src/doc_values.rs": 5617,
     "crates/lucene-search/src/top_field.rs": 4882,
     "crates/lucene-codecs/src/blocktree.rs": 5278,
     "crates/lucene-search/src/directory_reader.rs": 3517,

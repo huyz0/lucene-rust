@@ -1171,6 +1171,93 @@ fn a_dense_skipper_primary_sort_with_blocks_is_not_a_doc_id_range() {
     }
 }
 
+/// A distance feature inside a boolean query scores the documents it is asked
+/// for, and leaves out only those that cannot make the top hits.
+#[test]
+fn distance_features_score_alike_in_a_boolean_query() {
+    use crate::extended_query::DocumentClause;
+    use crate::index_searcher::{IndexSearcher, SegmentNorms};
+    use crate::query::{BooleanQuery, Clause, TermQuery};
+    use lucene_index::buffered_updates::Term;
+    use std::sync::Arc;
+
+    let tmp = TempDir::new("doc-clause-distance");
+    let doc = |i: i64| {
+        let mut doc = vec![b(d::StringField::new(
+            "tag",
+            if i % 97 == 0 { "rare" } else { "often" },
+            Store::No,
+        ))];
+        if i % 11 == 0 {
+            doc.push(b(d::StringField::new("gone", "yes", Store::No)));
+        }
+        if i % 5 != 0 {
+            let v = (i * 7919) % 10_007;
+            let (lat, lon) = ((v % 170) as f64 - 85.0, (v % 350) as f64 - 175.0);
+            doc.push(b(d::LongField::new("n", v, Store::No)));
+            doc.push(b(d::LatLonPoint::new("g", lat, lon).unwrap()));
+            doc.push(b(d::LatLonDocValuesField::new("g", lat, lon).unwrap()));
+        }
+        doc
+    };
+    index(
+        &tmp,
+        vec![
+            (0..4_000).map(doc).collect(),
+            (4_000..4_100).map(doc).collect(),
+        ],
+    );
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.delete_documents_by_term(&[Term::new("gone", "yes")])
+        .unwrap();
+    w.commit().unwrap();
+    let r = DirectoryReader::open(&dir).unwrap();
+    assert_eq!(r.num_docs(), 3_727);
+    let mut opened = r.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let leaves = opened.as_open_segments();
+    let norms: Vec<SegmentNorms<'_, '_>> = leaves.iter().map(|_| None).collect();
+    let searcher = IndexSearcher::new(&leaves, &norms).unwrap();
+    let queries: [Arc<dyn DocumentQuery>; 2] = [
+        long_field::new_distance_feature_query("n", 3.0, 5_000, 100)
+            .unwrap()
+            .into(),
+        geo::lat_lon_point::new_distance_feature_query("g", 3.0, 10.0, 10.0, 1e5)
+            .unwrap()
+            .into(),
+    ];
+    for (i, query) in queries.into_iter().enumerate() {
+        let scores: std::collections::HashMap<i32, f32> = search_all(&leaves, query.as_ref())
+            .unwrap()
+            .into_iter()
+            .map(|h| (h.doc_id, h.score))
+            .collect();
+        let near = || Clause::from(DocumentClause::new(format!("near{i}"), Arc::clone(&query)));
+        let tag = |t: &str| Clause::from(TermQuery::new("tag", t.as_bytes().to_vec()));
+        for (must, should) in [
+            (vec![near()], vec![]),
+            (vec![tag("rare")], vec![near()]),
+            (vec![tag("often")], vec![near()]),
+            (vec![tag("often"), near()], vec![]),
+            (vec![], vec![tag("rare"), near()]),
+        ] {
+            let mut query = BooleanQuery::new();
+            (query.must, query.should) = (must, should);
+            let hits = |n: usize| -> Vec<(i32, f32)> {
+                let top = searcher.search(&query, n).unwrap();
+                top.score_docs.iter().map(|h| (h.doc, h.score)).collect()
+            };
+            let (all, top) = (hits(5_000), hits(10));
+            assert_eq!(top, all[..10], "{query:?}");
+            if query.must.len() + query.should.len() == 1 {
+                assert_eq!(all.len(), scores.len());
+                assert!(all.iter().all(|(doc, score)| scores[doc] == *score));
+            }
+        }
+    }
+}
+
 /// Scores the feature only on segments of at least two documents.
 #[derive(Debug)]
 struct LargeSegmentsOnly(FeatureQuery);

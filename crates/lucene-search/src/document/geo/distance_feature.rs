@@ -18,10 +18,10 @@ use lucene_index::document::{doc_value_high, doc_value_low, sortable_bytes_to_in
 use lucene_util::geo::{GeoEncodingUtils, GeoUtils, Rectangle};
 use lucene_util::sloppy_math;
 
-use super::{geo, illegal, sorted_numeric};
+use super::{geo, illegal, sorted_numeric, GeoValues};
 use crate::collector::ScoringCollector;
-use crate::document::distance_feature::BuilderCost;
-use crate::document::{field_info, reader, DocumentQuery};
+use crate::document::distance_feature::{documents_in, BuilderCost, DistanceScorer, Near};
+use crate::document::{field_info, reader, DocumentQuery, LeafScorer};
 use crate::multi_segment::OpenSegment;
 use crate::Result;
 
@@ -116,15 +116,6 @@ impl LatLonPointDistanceFeatureQuery {
     }
 }
 
-/// The documents the scorer still iterates.
-enum Candidates {
-    /// Every document with a value.
-    All,
-    /// These, ascending, from this index on (`DocIdSetBuilder`'s set), and
-    /// that set's cost.
-    List(Vec<i32>, usize, i64),
-}
-
 /// The `IntersectVisitor` of `setMinCompetitiveScore`: documents after
 /// `doc` with a point inside the encoded box.
 struct NearVisitor {
@@ -203,6 +194,103 @@ impl IntersectVisitor for NearVisitor {
     }
 }
 
+/// [`LatLonPointDistanceFeatureQuery`]'s part of its scorer.
+struct GeoNear<'a> {
+    query: LatLonPointDistanceFeatureQuery,
+    boost: f32,
+    values: GeoValues<'a>,
+    /// The document's values.
+    row: Vec<i64>,
+    points: PointsReader<'a>,
+    field: i32,
+    max_doc: i32,
+    max_distance: f64,
+}
+
+impl Near for GeoNear<'_> {
+    fn score(&mut self, doc: i32) -> Result<Option<f32>> {
+        self.values.values(doc, &mut self.row)?;
+        let q = &self.query;
+        Ok(q.select_value(&self.row).map(|v| {
+            let distance = sloppy_math::haversin_meters_from_sort_key(q.distance_key(v));
+            q.score(self.boost, distance)
+        }))
+    }
+
+    fn asks(&self, rises: i32) -> bool {
+        rises <= 256 || (rises & 0x1f) == 0x1f
+    }
+
+    #[allow(clippy::float_cmp)]
+    fn narrow(&mut self, min_score: f32) -> bool {
+        let previous = self.max_distance;
+        self.max_distance = self
+            .query
+            .compute_max_distance(self.boost, min_score, previous);
+        self.max_distance != previous
+    }
+
+    fn documents(&self, doc: i32, threshold: i64) -> Result<Option<(Vec<i32>, i64)>> {
+        let q = &self.query;
+        let b = Rectangle::from_point_distance(q.origin_lat, q.origin_lon, self.max_distance)
+            .map_err(geo)?;
+        let visitor = NearVisitor {
+            doc,
+            min_lat: GeoEncodingUtils::encode_latitude(b.min_lat).map_err(geo)?,
+            max_lat: GeoEncodingUtils::encode_latitude(b.max_lat).map_err(geo)?,
+            min_lon: GeoEncodingUtils::encode_longitude(b.min_lon).map_err(geo)?,
+            max_lon: GeoEncodingUtils::encode_longitude(b.max_lon).map_err(geo)?,
+            cross_dateline: b.crosses_dateline(),
+            docs: Vec::new(),
+            builder: BuilderCost::new(self.max_doc),
+        };
+        documents_in(&self.points, self.field, visitor, threshold, |v| {
+            (v.docs, v.builder)
+        })
+    }
+}
+
+impl LatLonPointDistanceFeatureQuery {
+    /// `Weight.scorer`: `None` when no document of the leaf has a value.
+    fn scorer<'a>(
+        &self,
+        leaf: &OpenSegment<'a>,
+        boost: f32,
+        top_scores: bool,
+    ) -> Result<Option<DistanceScorer<'a, GeoNear<'a>>>> {
+        let Some(info) = field_info(leaf, &self.field)? else {
+            return Ok(None);
+        };
+        if info.point_dimension_count == 0 {
+            return Ok(None);
+        }
+        let r = reader(leaf)?;
+        let points = r.points_reader()?;
+        let Some(pf) = points.field(info.number) else {
+            return Ok(None);
+        };
+        super::point_queries::check_points_shape(&info.name, pf)?;
+        // `DocValues.emptySortedNumeric()`: no document to score.
+        let Some(values) = sorted_numeric(leaf, info)? else {
+            return Ok(None);
+        };
+        let all = values.present_docs(r.max_doc)?;
+        let near = GeoNear {
+            query: self.clone(),
+            boost,
+            values,
+            row: Vec::new(),
+            points,
+            field: info.number,
+            max_doc: r.max_doc,
+            max_distance: GeoUtils::EARTH_MEAN_RADIUS_METERS * std::f64::consts::PI,
+        };
+        Ok(Some(DistanceScorer::new(
+            near, boost, all, r.max_doc, top_scores,
+        )))
+    }
+}
+
 impl DocumentQuery for LatLonPointDistanceFeatureQuery {
     crate::document::equals_by_value!();
 
@@ -221,145 +309,19 @@ impl DocumentQuery for LatLonPointDistanceFeatureQuery {
         boost: f32,
         collector: &mut dyn ScoringCollector,
     ) -> Result<()> {
-        let Some(info) = field_info(leaf, &self.field)? else {
-            return Ok(());
-        };
-        if info.point_dimension_count == 0 {
-            return Ok(());
+        match self.scorer(leaf, boost, true)? {
+            Some(scorer) => scorer.score_live(leaf, collector),
+            None => Ok(()),
         }
-        let r = reader(leaf)?;
-        let points: PointsReader<'_> = r.points_reader()?;
-        let Some(pf) = points.field(info.number) else {
-            return Ok(());
-        };
-        super::point_queries::check_points_shape(&info.name, pf)?;
-        let Some(mut values) = sorted_numeric(leaf, info)? else {
-            // `DocValues.emptySortedNumeric()`: no document to score.
-            return Ok(());
-        };
-        // `docValues.cost()`, also the lead cost of a top-level query. The
-        // values themselves are read only for the documents the iterator
-        // reaches, as `docValues.nextDoc()` / `advanceExact()` read them.
-        let lead_cost = values.cost();
-        let mut buf = Vec::new();
-        let mut candidates = Candidates::All;
-        let mut max_distance = GeoUtils::EARTH_MEAN_RADIUS_METERS * std::f64::consts::PI;
-        let mut counter = 0i32;
-        // The leaf collector's `minCompetitiveScore`: the last push.
-        let mut last_min = 0.0f32;
-        // `Candidates::All`'s documents.
-        let mut all = values.present_docs(r.max_doc)?;
-        // `docID()`: -1 before the first document.
-        let mut doc = -1;
-        loop {
-            // `setMinCompetitiveScore(minScore)`, which `TopScoreDocCollector`
-            // calls when a leaf starts (`setScorer`) and after a collected
-            // document raises its bar: `Math.nextUp` of the worst kept score,
-            // since a tie loses to the earlier document -- and only when that
-            // is above the leaf's last push, 0 to start with
-            // (`localMinScore > minCompetitiveScore`). So a NaN score (a NaN
-            // pivot) is never pushed and nothing is pruned.
-            'update: {
-                let min_score = crate::bulk_scorer::min_competitive_score(collector);
-                // Negated so a NaN threshold fails the test, as in Java.
-                #[allow(clippy::neg_cmp_op_on_partial_ord)]
-                if !(min_score > last_min) {
-                    break 'update;
-                }
-                last_min = min_score;
-                if min_score > boost {
-                    // `it = DocIdSetIterator.empty()`.
-                    return Ok(());
-                }
-                counter = counter.saturating_add(1);
-                if counter > 256 && (counter & 0x1f) != 0x1f {
-                    break 'update;
-                }
-                let previous = max_distance;
-                max_distance = self.compute_max_distance(boost, min_score, previous);
-                #[allow(clippy::float_cmp)]
-                if max_distance == previous {
-                    break 'update;
-                }
-                let b =
-                    Rectangle::from_point_distance(self.origin_lat, self.origin_lon, max_distance)
-                        .map_err(geo)?;
-                let mut visitor = NearVisitor {
-                    doc,
-                    min_lat: GeoEncodingUtils::encode_latitude(b.min_lat).map_err(geo)?,
-                    max_lat: GeoEncodingUtils::encode_latitude(b.max_lat).map_err(geo)?,
-                    min_lon: GeoEncodingUtils::encode_longitude(b.min_lon).map_err(geo)?,
-                    max_lon: GeoEncodingUtils::encode_longitude(b.max_lon).map_err(geo)?,
-                    cross_dateline: b.crosses_dateline(),
-                    docs: Vec::new(),
-                    builder: BuilderCost::new(r.max_doc),
-                };
-                let it_cost = match &candidates {
-                    Candidates::All => lead_cost,
-                    Candidates::List(_, _, cost) => *cost,
-                };
-                let threshold = lead_cost.min(it_cost) >> 3;
-                let estimate =
-                    points.estimate_point_count_bounded(info.number, &mut visitor, threshold)?;
-                if estimate >= threshold {
-                    break 'update;
-                }
-                points.intersect(info.number, &mut visitor)?;
-                let mut docs = visitor.docs;
-                docs.sort_unstable();
-                docs.dedup();
-                let cost = visitor.builder.cost(docs.len());
-                candidates = Candidates::List(docs, 0, cost);
-            }
-            // `nextDoc()`, skipping deleted documents (`DefaultBulkScorer`
-            // with the live docs as accept bits). Every document is read at
-            // most once: the candidates ascend.
-            let selected = loop {
-                doc = match &mut candidates {
-                    Candidates::All => {
-                        // `docValues.nextDoc()`: the next document with a value.
-                        let mut found = None;
-                        for d in all.by_ref() {
-                            let d = d?;
-                            values.values(d, &mut buf)?;
-                            if let Some(v) = self.select_value(&buf) {
-                                found = Some((d, v));
-                                break;
-                            }
-                        }
-                        let Some((d, v)) = found else {
-                            return Ok(());
-                        };
-                        if leaf.live_docs.is_none_or(|bits| bits.get_doc(d)) {
-                            doc = d;
-                            break Some(v);
-                        }
-                        continue;
-                    }
-                    Candidates::List(docs, at, _) => match docs.get(*at) {
-                        Some(&d) => {
-                            *at = at.saturating_add(1);
-                            d
-                        }
-                        None => return Ok(()),
-                    },
-                };
-                if leaf.live_docs.is_none_or(|bits| bits.get_doc(doc)) {
-                    // `score()`: `docValues.advanceExact(docID())`; a
-                    // candidate the points found without a doc value scores 0.
-                    values.values(doc, &mut buf)?;
-                    break self.select_value(&buf);
-                }
-            };
-            let score = match selected {
-                Some(v) => self.score(
-                    boost,
-                    sloppy_math::haversin_meters_from_sort_key(self.distance_key(v)),
-                ),
-                None => 0.0,
-            };
-            collector.collect(doc, score);
-        }
+    }
+
+    fn leaf_scorer<'a>(
+        &self,
+        leaf: &OpenSegment<'a>,
+        boost: f32,
+        top_scores: bool,
+    ) -> Result<Option<LeafScorer<'a>>> {
+        Ok(Some(LeafScorer::of(self.scorer(leaf, boost, top_scores)?)))
     }
 }
 

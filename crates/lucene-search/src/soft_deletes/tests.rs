@@ -729,3 +729,54 @@ fn malformed_sparse_bounds_must_not_hide_documents() {
     };
     assert!(e.to_string().contains("negative docsWithFieldLength -1"));
 }
+
+/// A reopened wrapper reads the soft deletes of the segments it did not have,
+/// and shares the others as they are.
+#[test]
+fn a_reopened_wrapper_keeps_the_segments_it_has() {
+    use crate::directory_reader::DirectoryReader;
+    use lucene_index::document::{Document, NumericDocValuesField, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_store::ByteBuffersDirectory;
+
+    let dir = ByteBuffersDirectory::new();
+    let version = lucene_index::segment_info::LuceneVersion {
+        major: 10,
+        minor: 6,
+        bugfix: 1,
+    };
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
+    let mut segment = |docs: i64| {
+        for i in 0..docs {
+            let mut doc = Document::new();
+            doc.add(StringField::new(
+                "id",
+                i.to_string(),
+                lucene_index::document::Store::No,
+            ));
+            if i % 2 == 1 {
+                doc.add(NumericDocValuesField::new("soft", 1));
+            }
+            w.add_fields_document(&doc).unwrap();
+        }
+        w.commit().unwrap();
+    };
+    segment(6);
+    segment(4);
+    let wrapped = DirectoryReader::open(&dir)
+        .unwrap()
+        .soft_deletes_wrapper("soft")
+        .unwrap();
+    assert_eq!(wrapped.num_docs(), 5);
+    segment(2);
+    LEAVES_WRAPPED.with(|n| n.set(0));
+    let reopened = wrapped
+        .open_if_changed(&dir)
+        .unwrap()
+        .expect("a new commit");
+    assert_eq!(reopened.num_docs(), 6);
+    assert_eq!(LEAVES_WRAPPED.with(std::cell::Cell::get), 1);
+    let key = |r: &DirectoryReader, i: usize| r.segment_readers()[i].reader_cache_helper().key_id();
+    assert_eq!(key(&reopened, 0), key(&wrapped, 0));
+    assert_eq!(key(&reopened, 1), key(&wrapped, 1));
+}

@@ -1650,10 +1650,14 @@ fn bench_lucene90_terms_index_seek(c: &mut Criterion) {
 /// A BINARY doc-values update generation over 100,000 documents of 24
 /// bytes each, as `IndexWriter.updateBinaryDocValue` flushes it.
 fn bench_binary_update_generation(c: &mut Criterion) {
-    use lucene_codecs::doc_values_updates::write_binary_generation;
-    let column: Vec<Option<Vec<u8>>> = (0..100_000u32)
-        .map(|d| Some(format!("value-{d:018}").into_bytes()))
-        .collect();
+    use lucene_codecs::doc_values_updates::{write_binary_generation, MergedColumn};
+    let column = MergedColumn {
+        docs: (0..100_000).collect(),
+        values: (0..100_000u32)
+            .map(|d| format!("value-{d:018}").into_bytes())
+            .collect(),
+        max_doc: 100_000,
+    };
     let mut group = c.benchmark_group("doc_values_updates");
     group.sample_size(20);
     group.bench_function("binary_generation_100k", |b| {
