@@ -8,7 +8,7 @@ use std::cell::Cell;
 use lucene_index::buffered_updates::Term;
 use lucene_index::document::{
     Document, LongPoint, NumericDocValuesField, SortedDocValuesField, SortedNumericDocValuesField,
-    Store, StringField,
+    Store, StringField, TextField,
 };
 use lucene_index::index_writer::IndexWriter;
 use lucene_index::merge_policy::upgrade::LATEST;
@@ -21,7 +21,10 @@ use crate::extended_query::{
     MultiTermQuery, MultiTermSource, NumericDocValuesRangeQuery, RewriteMethod,
 };
 use crate::index_searcher::IndexSearcher;
-use crate::query::{BooleanQuery, Clause, PointsRangeQuery, PrefixQuery, TermQuery};
+use crate::query::{
+    BooleanQuery, Clause, PhraseQuery, PointsRangeQuery, PrefixQuery, SpanQuery, TermQuery,
+};
+use crate::similarities::ClassicSimilarity;
 
 thread_local! {
     /// Documents a column's two-phase scorer moved to.
@@ -292,4 +295,77 @@ fn a_document_is_found_in_its_segment_whatever_their_order() {
     };
     assert_eq!(of(&a), want(0, 2, 3));
     assert_eq!(of(&b), want(1, 2, 0));
+}
+
+/// A term found in one document leads a phrase or a span as any other does:
+/// its positions, several blocks of them, come from the cursor, and the
+/// frequent term beside it is read in that document alone.
+#[test]
+fn a_term_in_one_document_leads_a_phrase() {
+    const N: usize = 3_000;
+    const HOME: usize = 1_234;
+    const REPEATS: usize = 700;
+    let dir = ByteBuffersDirectory::new();
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    w.enable_explicit_documents().unwrap();
+    for i in 0..N {
+        let text = if i == HOME {
+            "once common gap common ".repeat(REPEATS)
+        } else {
+            "common filler common".to_string()
+        };
+        let mut d = Document::new();
+        d.add(TextField::new("t", text, Store::No));
+        w.add_fields_document(&d).unwrap();
+    }
+    w.commit().unwrap();
+    drop(w);
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segs = opened.as_open_segments();
+    let classic = ClassicSimilarity::default();
+    let run = |clause: Clause, other: bool| {
+        let mut searcher = IndexSearcher::new(&segs, &[None]).unwrap();
+        if other {
+            searcher.set_similarity(&classic);
+        }
+        let mut hits = Hits::default();
+        searcher
+            .search_collector(&must(vec![clause]), &mut hits)
+            .unwrap();
+        hits.0
+    };
+    let phrase = |terms: &[&str]| Clause::Phrase(PhraseQuery::new("t", terms.iter().copied()));
+    for other in [false, true] {
+        for (clause, matches) in [
+            (phrase(&["once", "common"]), true),
+            (phrase(&["common", "gap"]), true),
+            (phrase(&["once", "gap"]), false),
+            (phrase(&["gap", "once"]), false),
+            (
+                Clause::Phrase(PhraseQuery::new("t", ["once", "gap"]).with_slop(1)),
+                true,
+            ),
+            (
+                Clause::Phrase(
+                    PhraseQuery::with_positions("t", [("once", 0), ("gap", 2)]).unwrap(),
+                ),
+                true,
+            ),
+            (
+                Clause::from(SpanQuery::span_near(
+                    ["once", "common"].map(|t| SpanQuery::span_term("t", t)),
+                    0,
+                    true,
+                )),
+                true,
+            ),
+        ] {
+            let hits = run(clause.clone(), other);
+            let docs: Vec<i32> = hits.iter().map(|h| h.0).collect();
+            let want: &[i32] = if matches { &[HOME as i32] } else { &[] };
+            assert_eq!(docs, want, "{clause:?}");
+            assert!(hits.iter().all(|h| h.1 > 0.0));
+        }
+    }
 }

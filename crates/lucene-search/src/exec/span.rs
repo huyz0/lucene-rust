@@ -77,14 +77,14 @@ pub(crate) enum LeafPositions<'a> {
     Absent,
     /// `TermsEnum.postings(POSITIONS)`: decoded only for the documents asked.
     Lazy(Box<lucene_codecs::postings::PositionsCursor<'a>>),
-    /// A pulsed singleton's one posting (live documents only), decoded up
-    /// front, and the entry the leaf is on.
+    /// The live postings, decoded up front, and the entry the leaf is on: for
+    /// a segment without a `.doc` file (every term in one document).
     Flat(crate::TermDocPositions, usize),
 }
 
 impl<'a> LeafPositions<'a> {
-    /// `field:term`'s positions in this segment: a lazy cursor when the term
-    /// has a `.doc` stream, else its one (live) posting decoded.
+    /// `field:term`'s positions in this segment: a lazy cursor when the
+    /// segment has a `.doc` file, else its one (live) posting decoded.
     pub(crate) fn open(
         ctx: &LeafContext<'a>,
         pos_in: &lucene_codecs::postings::PosInput<'a>,
@@ -93,9 +93,7 @@ impl<'a> LeafPositions<'a> {
     ) -> Result<Self> {
         Ok(match (ctx.fields.field(field), ctx.doc_in) {
             (Some(field_terms), Some(doc_in))
-                if field_terms
-                    .try_seek_exact(term)?
-                    .is_some_and(|stats| stats.doc_freq > 1) =>
+                if field_terms.index_options().subsumes_positions() =>
             {
                 field_terms
                     .lazy_positions(term, doc_in, pos_in)?

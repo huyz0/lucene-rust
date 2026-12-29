@@ -1382,6 +1382,20 @@ fn enum_accessors_agree_with_lookups_by_term() {
                     }
                 }
                 assert!(flat.document(positions.len()).is_none());
+                // The lazy cursor reads the same, a term with one document's
+                // from its dictionary entry.
+                let mut lazy = field.lazy_positions(&t, &doc_in, &pos_in).unwrap().unwrap();
+                for (&doc, expected) in want.docs.iter().zip(&positions) {
+                    assert_eq!(lazy.next_doc().unwrap(), doc);
+                    assert_eq!(lazy.freq() as usize, expected.len());
+                    for p in expected {
+                        assert_eq!(lazy.next_position().unwrap(), p.position);
+                    }
+                }
+                assert_eq!(
+                    lazy.next_doc().unwrap(),
+                    lucene_codecs::postings::NO_MORE_DOCS
+                );
                 assert_eq!(
                     Some(positions),
                     field

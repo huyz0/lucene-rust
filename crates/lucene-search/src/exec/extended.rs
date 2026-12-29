@@ -555,7 +555,7 @@ pub(crate) fn positional_phrase<'a>(
     };
     let scorer = sim_scorer(ctx, &p.field, boost, &collection, &stats);
     let repeats = sloppy_phrase::PhraseRepeats::for_phrase_positions(&p.terms, &offsets);
-    if let Some(doc_in) = ctx.doc_in.filter(|_| found.iter().all(|s| s.doc_freq > 1)) {
+    if let Some(doc_in) = ctx.doc_in {
         let mut match_cost = 0.0f32;
         let mut terms = Vec::with_capacity(p.terms.len());
         for (slot, (term, s)) in p.terms.iter().zip(&found).enumerate() {

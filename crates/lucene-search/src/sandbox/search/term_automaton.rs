@@ -24,8 +24,6 @@
 //! length), this crate having no `TokenStream` (`lucene-analysis` sits
 //! beside it, not below).
 
-use std::cmp::Reverse;
-use std::collections::binary_heap::{BinaryHeap, PeekMut};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -450,30 +448,22 @@ pub(crate) fn scorer<'a>(
     let (mut docs, mut scores) = (Vec::new(), Vec::new());
     let mut events: Vec<(i32, i32)> = Vec::new();
     let mut scratch = Vec::new();
-    // `docIDQueue`: each term's document, the first of equal ones first.
-    let mut queue = BinaryHeap::with_capacity(subs.len());
-    let mut on_doc: Vec<usize> = (0..subs.len()).collect();
     let mut doc = -1i32;
     loop {
-        for i in on_doc.drain(..) {
-            let next = subs[i].1.advance(doc.saturating_add(1))?;
-            if next != NO_MORE_DOCS {
-                queue.push(Reverse((next, i)));
-            }
+        // The union's next document (`docIDQueue`).
+        let mut next = NO_MORE_DOCS;
+        for (_, leaf) in subs.iter_mut() {
+            next = next.min(leaf.advance(doc.saturating_add(1))?);
         }
-        let Some(&Reverse((next, _))) = queue.peek() else {
-            break;
-        };
         doc = next;
-        while let Some(top) = queue.peek_mut().filter(|top| top.0 .0 == doc) {
-            on_doc.push(PeekMut::pop(top).0 .1);
+        if doc == NO_MORE_DOCS {
+            break;
         }
         if !ctx.live_docs.is_none_or(|l| l.get_doc(doc)) {
             continue;
         }
         events.clear();
-        for &i in &on_doc {
-            let (id, leaf) = &mut subs[i];
+        for (id, leaf) in subs.iter_mut() {
             scratch.clear();
             leaf.positions_at(doc, &mut scratch)?;
             events.extend(scratch.iter().map(|&p| (p, *id)));

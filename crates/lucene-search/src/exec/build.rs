@@ -548,11 +548,6 @@ fn phrase<'a>(
         let Some(stats) = field_terms.try_seek_exact(term)? else {
             return Ok(PhraseForm::Absent);
         };
-        // A pulsed singleton keeps its one posting in the term dictionary,
-        // with no `.doc` stream for a lazy cursor to walk.
-        if stats.doc_freq <= 1 {
-            return Ok(PhraseForm::Other);
-        }
         let (df, dc) = match ctx.global.and_then(|g| g.term(&p.field, term)) {
             Some(g) => (g.doc_freq, g.doc_count),
             None => (stats.doc_freq as i64, field_terms.doc_count as i64),
@@ -584,8 +579,8 @@ fn phrase<'a>(
 /// [`phrase`] under a similarity other than the default BM25:
 /// `PhraseWeight.getStats`' `similarity.scorer(boost, collectionStats,
 /// termStats[])` over every term, then the same [`PhraseScorer`] scoring
-/// through it. A phrase with a pulsed-singleton term (no `.doc` stream for a
-/// lazy cursor) is resolved eagerly ([`crate::phrase_doc_freqs`]) and scored
+/// through it. In a segment without a `.doc` file (every term in one
+/// document) it is resolved eagerly ([`crate::phrase_doc_freqs`]) and scored
 /// through the same `SimScorer`.
 fn sim_phrase<'a>(
     ctx: &LeafContext<'a>,
@@ -619,8 +614,7 @@ fn sim_phrase<'a>(
         return Err(crate::Error::MissingPosInput);
     };
     let field_norms = leaf_norms_cursor(ctx, &p.field)?;
-    let lazy = ctx.doc_in.filter(|_| found.iter().all(|s| s.doc_freq > 1));
-    let Some(doc_in) = lazy else {
+    let Some(doc_in) = ctx.doc_in else {
         let matched = crate::phrase_doc_freqs(
             field_terms,
             ctx.doc_in,
