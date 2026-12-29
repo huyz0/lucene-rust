@@ -92,6 +92,7 @@ use std::time::Duration;
 
 use lucene_codecs::stored_fields::Document;
 use lucene_store::Directory;
+use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::buffered_updates::{
     BufferedUpdates, DeleteQuery, DocValuesUpdate, FrozenBufferedUpdates, SeqNo, Term,
@@ -2191,7 +2192,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let mut flush_deletes = FlushDeletes {
             terms: &private.delete_terms,
             below_limit: &below_limit,
-            deleted: Vec::new(),
+            deleted: FixedBitSet::new(docs.len()),
             resolved: false,
         };
         let (mut sci, si_files) = cfg.build_and_write_segment(
@@ -2202,21 +2203,19 @@ impl<'d> ConcurrentIndexWriter<'d> {
             (!private.delete_terms.is_empty()).then_some(&mut flush_deletes),
         )?;
         let FlushDeletes {
-            mut deleted,
-            resolved,
-            ..
+            deleted, resolved, ..
         } = flush_deletes;
         if resolved {
             private.delete_terms.clear();
-            if !deleted.is_empty() {
-                deleted.sort_unstable();
-                deleted.dedup();
+            if !deleted.scan_is_empty() {
+                let mut ids = vec![0; deleted.cardinality()];
+                deleted.into_array(0, deleted.len(), 0, &mut ids);
                 sci = deletes::apply_deletes_with_codec(
                     tracking,
                     &sci,
                     None,
                     docs.len(),
-                    deleted,
+                    ids,
                     self.cfg().codec.as_deref(),
                 )?;
             }

@@ -91,7 +91,7 @@ use crate::document::check_dictionary_value;
 use crate::segment_infos::SegmentCommitInfo;
 use crate::segment_writer;
 use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions};
-use lucene_codecs::norms;
+use lucene_codecs::norms::{self, NormsColumn};
 use lucene_codecs::per_field_doc_values;
 use lucene_codecs::per_field_postings;
 use lucene_codecs::postings_writer::{self, FieldPostingsInput};
@@ -978,12 +978,12 @@ impl IndexingConfig {
         // the fields present, the norms, and whether any term vectors are
         // written (`TermVectorsConsumer.hasVectors`: some document inverts a
         // field that stores them, even one that produced no term).
-        let mut norm_values: BTreeMap<i32, Vec<Option<i64>>> = BTreeMap::new();
+        let mut norm_values: BTreeMap<i32, NormsColumn> = BTreeMap::new();
         let mut has_vectors = false;
         let decoding = std::time::Instant::now();
         let columns = buf.limit.and_then(|l| l.columns.as_ref());
         let decode = |present: &mut DocFieldNumbers,
-                      norm_values: &mut BTreeMap<i32, Vec<Option<i64>>>,
+                      norm_values: &mut BTreeMap<i32, NormsColumn>,
                       has_vectors: &mut bool| {
             explicit.for_each_with_roles(|i, fields| {
                 if let Some(doc) = buf.docs.get(i) {
@@ -997,7 +997,8 @@ impl IndexingConfig {
                     if let Some(norm) = inv.norm {
                         norm_values
                             .entry(inv.field_number)
-                            .or_insert_with(|| vec![None; max_doc])[i] = Some(norm);
+                            .or_default()
+                            .push(i32::try_from(i).unwrap_or(i32::MAX), norm);
                     }
                     *has_vectors |= self
                         .explicit_field(inv.field_number)
@@ -1107,16 +1108,10 @@ impl IndexingConfig {
                 && field.index_options != IndexOptions::None
                 && !field.omit_norms
             {
-                norm_values
-                    .entry(field.number)
-                    .or_insert_with(|| vec![None; max_doc]);
+                norm_values.entry(field.number).or_default();
             }
         }
-        // Dense impact values and sparse presence share one owned column.
-        let norm_columns: Vec<_> = norm_values
-            .into_iter()
-            .map(|(number, values)| (number, super::NormsColumn::from_values(values)))
-            .collect();
+        let norm_columns: Vec<(i32, NormsColumn)> = norm_values.into_iter().collect();
         let postings_field_numbers: BTreeSet<i32> =
             postings_fields.iter().map(|(f, _)| f.number).collect();
         // This segment's FieldInfos before the per-field attributes: the
@@ -1135,13 +1130,6 @@ impl IndexingConfig {
             if norm_columns.is_empty() {
                 return Ok(None);
             }
-            let fields: Vec<_> = norm_columns
-                .iter()
-                .map(|(number, column)| match &column.sparse {
-                    None => norms::NormsField::Dense(*number, &column.dense),
-                    Some(pairs) => norms::NormsField::Sparse(*number, pairs),
-                })
-                .collect();
             let factory = self
                 .codec
                 .as_deref()
@@ -1157,13 +1145,13 @@ impl IndexingConfig {
                         max_doc: max_doc as i32,
                     },
                     &segment_fields,
-                    &fields,
+                    &norm_columns,
                 )?;
                 (None, files)
             } else {
                 (
-                    Some(norms::write_fields(
-                        &fields,
+                    Some(norms::write_columns(
+                        norm_columns.iter().map(|(n, c)| (*n, c)),
                         max_doc as i32,
                         &segment_id,
                         "",
@@ -1199,7 +1187,7 @@ impl IndexingConfig {
                 .iter()
                 .map(|(n, column)| postings_writer::FieldNorms {
                     field_number: *n,
-                    values: &column.dense,
+                    values: column.into(),
                 })
                 .collect();
             Ok(Some(self.write_pending_postings(
@@ -1635,34 +1623,25 @@ impl IndexingConfig {
     ) -> Result<LeanParts> {
         let mut present = DocFieldNumbers::default();
         columns.present.iter().for_each(|&n| present.insert(n));
-        let docs = usize::try_from(max_doc).map_err(|_| explicit_error("a negative run"))?;
-        let mut norm_values: BTreeMap<i32, Vec<Option<i64>>> =
-            columns.norms.iter().cloned().collect();
+        let mut norm_values: BTreeMap<i32, NormsColumn> = columns.norms.iter().cloned().collect();
         for field in &self.fields {
             if present.contains(&field.number)
                 && field.index_options != IndexOptions::None
                 && !field.omit_norms
             {
-                norm_values
-                    .entry(field.number)
-                    .or_insert_with(|| vec![None; docs]);
+                norm_values.entry(field.number).or_default();
             }
         }
-        let norm_columns: Vec<_> = norm_values
-            .into_iter()
-            .map(|(number, values)| (number, super::NormsColumn::from_values(values)))
-            .collect();
+        let norm_columns: Vec<(i32, NormsColumn)> = norm_values.into_iter().collect();
         let norms = if norm_columns.is_empty() {
             None
         } else {
-            let fields: Vec<_> = norm_columns
-                .iter()
-                .map(|(number, column)| match &column.sparse {
-                    None => norms::NormsField::Dense(*number, &column.dense),
-                    Some(pairs) => norms::NormsField::Sparse(*number, pairs),
-                })
-                .collect();
-            Some(norms::write_fields(&fields, max_doc, &segment_id, "")?)
+            Some(norms::write_columns(
+                norm_columns.iter().map(|(n, c)| (*n, c)),
+                max_doc,
+                &segment_id,
+                "",
+            )?)
         };
         let points = if points {
             let point_configs: Vec<PointsFieldConfig> = self

@@ -3625,64 +3625,10 @@ impl FieldTerms {
 /// All fields' term dictionaries for one segment, keyed by field name.
 #[derive(Debug, Clone, Default)]
 pub struct BlockTreeFields {
+    /// In `.tmd` order.
     fields: Vec<(String, FieldTerms)>,
-}
-
-impl BlockTreeFields {
-    /// A dictionary of already-opened fields, in `.tmd` order.
-    pub(crate) fn from_fields(fields: Vec<(String, FieldTerms)>) -> Self {
-        BlockTreeFields { fields }
-    }
-
-    /// This dictionary with `terms` of `field` not found by an exact lookup: a reader that hides
-    /// fields hides their names in `_field_names`, whose terms are the names of the fields a
-    /// document has. Lookups by term see nothing of them; a walk over the field's terms still
-    /// lists them, which nothing a search runs does for that field.
-    #[must_use]
-    pub fn without_terms(&self, field: &str, terms: std::collections::HashSet<Vec<u8>>) -> Self {
-        let terms = Arc::new(terms);
-        let mut out = self.clone();
-        for (name, f) in &mut out.fields {
-            if name == field {
-                f.hidden_terms = Some(Arc::clone(&terms));
-            }
-        }
-        out
-    }
-
-    /// This dictionary without the fields `hidden` names: what a reader that hides them sees
-    /// (`Terms` for such a field is `null`). The other fields are shared, not re-read.
-    #[must_use]
-    pub fn without(&self, hidden: &std::collections::HashSet<String>) -> Self {
-        BlockTreeFields {
-            fields: self
-                .fields
-                .iter()
-                .filter(|(name, _)| !hidden.contains(name))
-                .cloned()
-                .collect(),
-        }
-    }
-
-    /// `PerFieldPostingsFormat.FieldsReader`: one dictionary over the
-    /// dictionaries of every postings format a segment's fields were routed
-    /// to (one `.tim`/`.tip`/`.tmd` per format and suffix), each group's
-    /// fields decoding their postings at `base` -- where that group's
-    /// `.doc`/`.pos`/`.pay` begin in the buffers the caller concatenated.
-    /// A field named by two groups is corrupt ([`Error::DuplicateField`]).
-    pub fn combine(groups: Vec<(BlockTreeFields, [u64; 3])>) -> Result<Self> {
-        let mut fields: Vec<(String, FieldTerms)> = Vec::new();
-        for (group, base) in groups {
-            for (name, mut terms) in group.fields {
-                if fields.iter().any(|(n, _)| *n == name) {
-                    return Err(Error::DuplicateField(name));
-                }
-                terms.postings_base = base;
-                fields.push((name, terms));
-            }
-        }
-        Ok(BlockTreeFields { fields })
-    }
+    /// Indexes into `fields`, by name.
+    by_name: Vec<u32>,
 }
 
 impl FieldTerms {
@@ -3739,7 +3685,8 @@ impl BlockTreeFields {
         sum_doc_freq: i64,
         doc_count: i32,
     ) {
-        if let Some((_, f)) = self.fields.iter_mut().find(|(n, _)| n == name) {
+        if let Some(at) = self.position(name) {
+            let f = &mut self.fields[at].1;
             f.sum_total_term_freq = sum_total_term_freq;
             f.sum_doc_freq = sum_doc_freq;
             f.doc_count = doc_count;
@@ -3747,7 +3694,7 @@ impl BlockTreeFields {
     }
 
     pub fn field(&self, name: &str) -> Option<&FieldTerms> {
-        self.fields.iter().find(|(n, _)| n == name).map(|(_, f)| f)
+        self.position(name).map(|at| &self.fields[at].1)
     }
 
     /// Every field's name paired with its term dictionary, in the order
@@ -3809,7 +3756,7 @@ impl BlockTreeFields {
     /// lookup on this behaves exactly like a real segment whose term
     /// dictionary happens to be empty.
     pub fn empty() -> Self {
-        BlockTreeFields { fields: Vec::new() }
+        BlockTreeFields::default()
     }
 }
 
@@ -5540,6 +5487,7 @@ pub fn open_shared(
     }
 
     let mut fields: Vec<(String, FieldTerms)> = Vec::with_capacity(num_fields as usize);
+    let mut names = std::collections::HashSet::with_capacity(num_fields as usize);
     for _ in 0..num_fields {
         let field_number = tmd_input.read_vint()?;
         let num_terms = tmd_input.read_vlong()?;
@@ -5601,7 +5549,7 @@ pub fn open_shared(
             None
         };
 
-        if fields.iter().any(|(n, _)| n == &field_info.name) {
+        if !names.insert(field_info.name.as_str()) {
             return Err(Error::DuplicateField(field_info.name.clone()));
         }
         fields.push((
@@ -5650,10 +5598,11 @@ pub fn open_shared(
     codec_util::retrieve_checksum_with_expected_length(tip_bytes, index_length as usize)?;
     codec_util::retrieve_checksum_with_expected_length(tim_bytes, terms_length as usize)?;
 
-    Ok(BlockTreeFields { fields })
+    Ok(BlockTreeFields::from_fields(fields))
 }
 
 mod ahead;
+mod fields;
 mod fuzzy_walk;
 mod wildcard_walk;
 

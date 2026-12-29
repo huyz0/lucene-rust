@@ -183,7 +183,7 @@ pub fn to_native(
             .iter()
             .map(|(number, values)| FieldNorms {
                 field_number: *number,
-                values,
+                values: values.into(),
             })
             .collect();
         let out = lucene_codecs::postings_writer::write_fields_with_norms(

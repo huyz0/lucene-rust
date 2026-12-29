@@ -3,6 +3,7 @@
 use super::skip::{SimpleTextSkipWriter, BLOCK_SIZE};
 use super::util;
 use super::{Error, Result};
+use crate::norms::DocNorms;
 use crate::postings_writer::{
     CompetitiveImpactAccumulator, FieldNorms, FieldPostingsInput, TermSource,
 };
@@ -68,14 +69,9 @@ pub struct SimpleTextFieldsWriter<'s> {
     last_doc_file_pointer: i64,
 }
 
-/// `getNorm(doc, norms)`: 1 without norms or past the column.
-fn get_norm(doc: i32, norms: Option<&[i64]>) -> i64 {
-    let Some(values) = norms else { return 1 };
-    usize::try_from(doc)
-        .ok()
-        .and_then(|d| values.get(d))
-        .copied()
-        .unwrap_or(1)
+/// `getNorm(doc, norms)`: 1 without norms or for a document without one.
+fn get_norm(doc: i32, norms: Option<DocNorms<'_>>) -> i64 {
+    norms.map_or(1, |n| n.get(doc))
 }
 
 fn illegal(msg: String) -> Error {

@@ -119,6 +119,7 @@ use lucene_codecs::term_vectors;
 use lucene_codecs::vectors;
 use lucene_store::codec_util;
 use lucene_store::directory::{last_commit_generation, open_commit_file, Directory};
+use lucene_util::fixed_bit_set::FixedBitSet;
 mod doc_values_columns;
 use doc_values_columns::{cached_base_column, column_groups, BaseColumns, DocValuesColumn};
 mod exorcise;
@@ -3485,53 +3486,38 @@ fn doc_values_presence(
     meta: &doc_values::DocValuesMeta,
     fi: &field_infos::FieldInfo,
     max_doc: i32,
-) -> Result<Vec<bool>, String> {
+) -> Result<FixedBitSet, String> {
     use field_infos::DocValuesType;
-    let mut present = Vec::with_capacity(max_doc.max(0) as usize);
+    let max_doc = usize::try_from(max_doc).unwrap_or(0);
     let missing = || format!("no {:?} doc-values entry", fi.doc_values_type);
     // SORTED and single-valued SORTED_SET columns are read by their ordinals,
     // a NUMERIC column; multi-valued ones are a SORTED_NUMERIC column.
-    let (mut single, mut multi) = (None, None);
-    match fi.doc_values_type {
-        DocValuesType::Numeric => {
-            single = Some(meta.numeric_entry(fi.number).ok_or_else(missing)?);
-        }
-        DocValuesType::Sorted => {
-            single = Some(&meta.sorted_entry(fi.number).ok_or_else(missing)?.ords);
-        }
+    let column = match fi.doc_values_type {
+        DocValuesType::Numeric => meta.numeric_entry(fi.number).ok_or_else(missing)?,
+        DocValuesType::Sorted => &meta.sorted_entry(fi.number).ok_or_else(missing)?.ords,
         DocValuesType::SortedNumeric => {
-            multi = Some(meta.sorted_numeric_entry(fi.number).ok_or_else(missing)?);
+            &meta
+                .sorted_numeric_entry(fi.number)
+                .ok_or_else(missing)?
+                .numeric
         }
         DocValuesType::SortedSet => {
             match &meta.sorted_set_entry(fi.number).ok_or_else(missing)?.kind {
-                doc_values::SortedSetKind::Single(sorted) => single = Some(&sorted.ords),
-                doc_values::SortedSetKind::Multi { ords, .. } => multi = Some(ords),
+                doc_values::SortedSetKind::Single(sorted) => &sorted.ords,
+                doc_values::SortedSetKind::Multi { ords, .. } => &ords.numeric,
             }
         }
         DocValuesType::Binary => {
             let entry = meta.binary_entry(fi.number).ok_or_else(missing)?;
-            let mut reader = doc_values::BinaryReader::new(dvd, entry);
-            for doc in 0..max_doc {
-                present.push(reader.value(doc).map_err(|e| e.to_string())?.is_some());
-            }
+            return entry
+                .docs_with_field(dvd, max_doc)
+                .map_err(|e| e.to_string());
         }
         DocValuesType::None => return Err("field has no doc values".to_string()),
-    }
-    if let Some(entry) = single {
-        let mut reader = doc_values::NumericReader::new(dvd, entry);
-        for doc in 0..max_doc {
-            present.push(reader.value(doc).map_err(|e| e.to_string())?.is_some());
-        }
-    }
-    if let Some(entry) = multi {
-        let mut reader = doc_values::SortedNumericReader::new(dvd, entry);
-        let mut values = Vec::new();
-        for doc in 0..max_doc {
-            reader.values(doc, &mut values).map_err(|e| e.to_string())?;
-            present.push(!values.is_empty());
-        }
-    }
-    Ok(present)
+    };
+    column
+        .docs_with_field(dvd, max_doc)
+        .map_err(|e| e.to_string())
 }
 
 /// Reads one field's per-doc sort key as a single `Option<i64>` -- the shape
@@ -3844,13 +3830,12 @@ fn check_soft_deletes(
                 .map_err(|e| e.to_string())?,
             )
         };
-        let present = doc_values_presence(&dvd, &meta, fi, si.doc_count)
+        let mut present = doc_values_presence(&dvd, &meta, fi, si.doc_count)
             .map_err(|e| format!("soft-deletes field {:?}: {e}", fi.name))?;
-        Ok(present
-            .iter()
-            .enumerate()
-            .filter(|(doc, has_value)| **has_value && is_live_at(live.as_ref(), *doc))
-            .count() as i32)
+        if let Some(live) = &live {
+            present.and(live);
+        }
+        Ok(i32::try_from(present.cardinality()).unwrap_or(i32::MAX))
     })();
 
     match result {

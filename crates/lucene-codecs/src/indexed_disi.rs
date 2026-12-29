@@ -47,6 +47,7 @@
 
 use lucene_store::data_input::{DataInput, SliceInput};
 use lucene_store::DataOutput;
+use lucene_util::fixed_bit_set::{bits2words, next_set_bit_in_words, FixedBitSet};
 
 const MAX_ARRAY_LENGTH: u32 = (1 << 12) - 1; // 4095
 const BLOCK_SIZE: u32 = 65536;
@@ -278,6 +279,20 @@ pub fn or_into_words(data: &[u8], dense_rank_power: u8, words: &mut [u64]) -> Re
             }
         }
     }
+}
+
+/// The documents with a value in a segment of `max_doc` of them, as a bit
+/// set: [`or_into_words`] into an empty one, with a document at or past
+/// `max_doc` refused.
+pub fn doc_bits(data: &[u8], dense_rank_power: u8, max_doc: usize) -> Result<FixedBitSet> {
+    let mut words = vec![0u64; bits2words(max_doc)];
+    or_into_words(data, dense_rank_power, &mut words)?;
+    if let Some(doc) = next_set_bit_in_words(&words, max_doc) {
+        return Err(lucene_store::Error::Corrupted(format!(
+            "IndexedDISI document {doc} in a segment of {max_doc}"
+        )));
+    }
+    Ok(FixedBitSet::from_words(words, max_doc))
 }
 
 /// A forward-only cursor over an `IndexedDISI` region -- a port of Lucene's

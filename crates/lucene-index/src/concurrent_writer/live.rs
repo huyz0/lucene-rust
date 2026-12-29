@@ -42,6 +42,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, MutexGuard, RwLockReadGuard};
 
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions};
+use lucene_codecs::norms::NormsColumn;
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 
 use super::{lock, read_slot, write_slot, ConcurrentIndexWriter, Core, Dwpt};
@@ -543,23 +544,20 @@ impl LiveColumns {
         points: bool,
     ) -> Option<crate::index_writer::ChunkColumns> {
         let (present, points) = self.chunk.range(start, end, points)?;
-        let (from, to) = (usize::try_from(start).ok()?, usize::try_from(end).ok()?);
+        let from = usize::try_from(start).ok()?;
         let norms = self
             .norms
             .iter()
             .filter_map(|(&n, column)| {
-                let mut values: Vec<Option<i64>> = vec![None; to.saturating_sub(from)];
-                let mut any = false;
+                let mut values = NormsColumn::default();
                 for (s, e) in self.chunk.normed_in(n, start, end) {
                     let (s, e) = (usize::try_from(s).ok()?, usize::try_from(e).ok()?);
                     for d in s..e {
-                        if let Some(v) = values.get_mut(d.saturating_sub(from)) {
-                            *v = Some(column.get(d).unwrap_or(0));
-                            any = true;
-                        }
+                        let doc = i32::try_from(d.saturating_sub(from)).ok()?;
+                        values.push(doc, column.get(d).unwrap_or(0));
                     }
                 }
-                any.then_some((n, values))
+                (!values.is_empty()).then_some((n, values))
             })
             .collect();
         Some(crate::index_writer::ChunkColumns {

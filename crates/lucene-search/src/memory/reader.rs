@@ -181,7 +181,7 @@ impl MemorySegment {
             .iter()
             .map(|(n, v)| postings_writer::FieldNorms {
                 field_number: *n,
-                values: v,
+                values: v.into(),
             })
             .collect();
         let output =

@@ -86,7 +86,7 @@ fn success_publishes_actual_files_and_preserves_metadata_and_sparse_zero() {
         &factory,
         state(&dir),
         &[field()],
-        &[NormsField::Sparse(7, &[(1, 0)])],
+        &[(7, NormsColumn::from_options([None, Some(0)]))],
     )
     .unwrap();
     assert_eq!(files, ["_test.nvd", "_test.nvm"]);
@@ -106,7 +106,7 @@ fn returned_errors_clean_only_the_operation_outputs() {
             &factory,
             state(&dir),
             &[field()],
-            &[NormsField::Sparse(7, &[(1, 0)])],
+            &[(7, NormsColumn::from_options([None, Some(0)]))],
         )
         .unwrap_err();
         assert_eq!(error.to_string(), stage);
@@ -148,8 +148,13 @@ fn existing_output_is_preserved_and_missing_field_closes_and_cleans() {
         fail: Some("close"),
         ..Factory::default()
     };
-    let error =
-        write_installed(&factory, state(&dir), &[], &[NormsField::Dense(7, &[1, 2])]).unwrap_err();
+    let error = write_installed(
+        &factory,
+        state(&dir),
+        &[],
+        &[(7, NormsColumn::from_options([Some(1), Some(2)]))],
+    )
+    .unwrap_err();
     assert!(matches!(error, norms::Error::UnknownFieldNumber(7)));
     assert!(dir.list_all().unwrap().is_empty());
     assert_eq!(*factory.events.lock().unwrap(), ["open", "close"]);

@@ -5397,3 +5397,23 @@ fn the_tuple_writers_refuse_a_format_that_needs_a_dvp() {
         Err(WriteError::DisiFileNotReturned)
     ));
 }
+
+#[test]
+fn a_column_lists_its_documents_at_once() {
+    let id = [12u8; ID_LENGTH];
+    let max_doc = 1000;
+    for docs in [vec![], vec![5, 70, 999], (0..max_doc).collect::<Vec<i32>>()] {
+        let values: Vec<(i32, i64)> = docs.iter().map(|&d| (d, i64::from(d) * 3)).collect();
+        let (meta, data, _) =
+            write_single_sparse_numeric_field(0, &values, max_doc, &id, "").unwrap();
+        let (_, meta) = parse_meta(&meta, &id, "", &field_infos_with(&[0])).unwrap();
+        let entry = meta.numeric_entry(0).unwrap();
+        let mut got = Vec::new();
+        let bits = entry.docs_with_field(&data, 1000).unwrap();
+        bits.for_each_set_bit(|d| got.push(d as i32));
+        assert_eq!(got, docs);
+        if docs.len() == 3 {
+            assert!(entry.docs_with_field(&data, 999).is_err());
+        }
+    }
+}

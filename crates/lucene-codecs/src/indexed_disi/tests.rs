@@ -704,3 +704,16 @@ fn write_spans_a_block_boundary_correctly() {
     let (data, _) = write(&doc_ids);
     assert_eq!(decode_doc_ids(&data, NO_RANK).unwrap(), doc_ids);
 }
+
+#[test]
+fn doc_bits_refuses_a_document_past_the_segment() {
+    let (bytes, _) = write(&[3, 64, 99]);
+    let docs = doc_bits(&bytes, NO_RANK, 100).unwrap();
+    assert_eq!(docs.len(), 100);
+    let mut got = Vec::new();
+    docs.for_each_set_bit(|d| got.push(d));
+    assert_eq!(got, [3, 64, 99]);
+    // In the last word but past the segment, and past the last word.
+    assert!(doc_bits(&bytes, NO_RANK, 99).is_err());
+    assert!(doc_bits(&bytes, NO_RANK, 64).is_err());
+}

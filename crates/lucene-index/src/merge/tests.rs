@@ -3245,15 +3245,26 @@ fn merge_norms_reuses_sparse_readers_across_forward_interleaved_and_backward_vis
         (2, 1),
     ];
     for order in [sequential, interleaved, backward] {
-        let reverse = invert_field_number_maps(&maps);
-        let merged = merge_norms(&sources, &merged_fields, &reverse, &live_ids, &order).unwrap();
+        let doc_id_maps = build_doc_id_maps(&[4; 3], &order);
+        let merge_order = MergeOrder {
+            per_source_live_ids: &live_ids,
+            doc_order: &order,
+            doc_id_maps: &doc_id_maps,
+        };
+        let merged = merge_norms(&sources, &merged_fields, &maps, merge_order).unwrap();
         let expected: Vec<_> = order
             .iter()
             .map(|&(source, doc)| expected_by_source[source][doc as usize])
             .collect();
         let merged: Vec<_> = merged
             .iter()
-            .map(|m| (m.field_number, m.options()))
+            .map(|(number, column)| {
+                let mut norms = vec![None; order.len()];
+                for (doc, norm) in column.pairs() {
+                    norms[doc as usize] = Some(norm);
+                }
+                (*number, norms)
+            })
             .collect();
         assert_eq!(merged, [(9, expected)], "order={order:?}");
     }
@@ -6236,7 +6247,7 @@ impl FlushedSortedSetDv {
 /// Resolves every merged doc's full (sorted, deduped) value set, doc by
 /// doc, through the *unmodified* reader stack ([`sorted_set_doc_ordinals`]
 /// and [`sorted_set_source_dict`], the same helpers
-/// [`merge_sorted_set_doc_values`] itself uses) -- the critical
+/// [`DocValuesSources::merge_sorted_set`] itself uses) -- the critical
 /// correctness check: not just "some valid ordinals", but the actual
 /// right resolved terms per doc, read back exactly as a real caller
 /// would.
@@ -9551,11 +9562,9 @@ fn fully_deleted_source_contributes_no_points() {
         reconcile_field_numbers(&[&stored0.fields, &stored1.fields]).unwrap();
     let merged_points = merge_points(
         &sources,
-        &maps,
-        &[vec![0], vec![]],
+        &invert_field_number_maps(&maps),
         &[vec![0], vec![-1]],
-        &merged_fields,
-        None,
+        &points_candidates(&merged_fields),
     )
     .unwrap();
     assert_eq!(merged_points[0].max_point_count, 2);

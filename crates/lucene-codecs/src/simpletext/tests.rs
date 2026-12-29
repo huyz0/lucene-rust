@@ -109,11 +109,11 @@ fn sample() -> Vec<u8> {
         &[
             FieldNorms {
                 field_number: 0,
-                values: &norms,
+                values: (&norms).into(),
             },
             FieldNorms {
                 field_number: 1,
-                values: &norms,
+                values: (&norms).into(),
             },
         ],
         &write_state(&fis, MAX_DOC),

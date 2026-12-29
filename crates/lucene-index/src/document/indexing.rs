@@ -1157,35 +1157,24 @@ impl IndexWriter<'_> {
     ) -> Result<(ExplicitDocument, Vec<DocumentVector>)> {
         let doc_id = self.pending_doc_id_upto();
         let checkpoint = self.pending_postings.checkpoint(doc_id);
-        let (mut e, vectors) = self.invert_fields_document_at(doc, doc_id, None)?;
-        for inv in &mut e.fields.inverted {
-            inv.terms = self
-                .pending_postings
-                .doc_terms(inv.field_number, doc_id)
-                .into();
+        let mut inverted = self.invert_fields_document_at(doc, doc_id, None);
+        if let Ok((e, _)) = &mut inverted {
+            for inv in &mut e.fields.inverted {
+                inv.terms = self
+                    .pending_postings
+                    .doc_terms(inv.field_number, doc_id)
+                    .into();
+            }
         }
         self.pending_postings.rollback(checkpoint);
-        Ok((e, vectors))
+        inverted
     }
 
     /// `IndexingChain.processDocument` for one document, which will be
     /// buffered as `doc_id`; see the module doc. Its terms go straight into
-    /// the buffered postings, and out again if it fails.
+    /// the buffered postings; the caller, which marked where they stood,
+    /// takes them out again if it fails.
     fn invert_fields_document_at(
-        &mut self,
-        doc: &Document,
-        doc_id: i32,
-        batch: Option<&RegisteredSchemas<'_>>,
-    ) -> Result<(ExplicitDocument, Vec<DocumentVector>)> {
-        let checkpoint = self.pending_postings.checkpoint(doc_id);
-        let inverted = self.invert_fields_into_postings(doc, doc_id, batch);
-        if inverted.is_err() {
-            self.pending_postings.rollback(checkpoint);
-        }
-        inverted
-    }
-
-    fn invert_fields_into_postings(
         &mut self,
         doc: &Document,
         doc_id: i32,
