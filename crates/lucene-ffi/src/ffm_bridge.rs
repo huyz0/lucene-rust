@@ -139,7 +139,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_doc_freq(
     term_len: usize,
     out: *mut i64,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         if out.is_null() {
             return Err(FfiStatus::NullPointer);
         }
@@ -151,7 +151,21 @@ pub unsafe extern "C" fn ffi_jvm_reader_doc_freq(
         // SAFETY: caller contract.
         unsafe { *out = n };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_reader_doc_freq",
+            rc,
+            &[
+                U(handle),
+                B(unsafe { bytes(field, field_len) }),
+                B(unsafe { bytes(term, term_len) }),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// The nested queries' parent bit-set cache
@@ -212,7 +226,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_sorted_alloc(
     out_terms: *mut *mut u8,
     out_terms_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_terms, out_terms_len)? };
         if out_docs.is_null() || out_values.is_null() || out_counts.is_null() {
@@ -263,7 +277,25 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_sorted_alloc(
         // SAFETY: caller contract.
         unsafe { give(out.terms, out_terms, out_terms_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_reader_search_sorted_alloc",
+            rc,
+            &[
+                U(handle),
+                B(unsafe { bytes(query, query_len) }),
+                B(unsafe { bytes(sort, sort_len) }),
+                U(top_n as u64),
+                I(count_limit),
+                U(docs_cap as u64),
+                U(values_cap as u64),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// Slots of [`ffi_jvm_reader_aggregate_alloc`]'s `out_total`.
@@ -304,7 +336,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_alloc(
     out_terms: *mut *mut u8,
     out_terms_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_terms, out_terms_len)? };
         if out_counts.is_null()
@@ -361,7 +393,25 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_alloc(
         // SAFETY: caller contract.
         unsafe { give(terms, out_terms, out_terms_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        record(
+            "ffi_jvm_reader_aggregate_alloc",
+            rc,
+            &[
+                U(handle),
+                B(unsafe { bytes(query, query_len) }),
+                B(unsafe { bytes(aggs, aggs_len) }),
+                I(count_limit),
+                U(counts_cap as u64),
+                U(values_cap as u64),
+                U(seg_cap as u64),
+            ],
+            &[unsafe { read_out(out_total) }],
+        );
+    }
+    rc
 }
 
 /// [`crate::jvm_aggs::ffi_jvm_reader_aggregate_tree`], the encoded results as
@@ -380,7 +430,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_tree_alloc(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_ptr, out_len)? };
         // SAFETY: caller contract.
@@ -391,7 +441,21 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_tree_alloc(
         // SAFETY: caller contract.
         unsafe { give(encoded, out_ptr, out_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_reader_aggregate_tree_alloc",
+            rc,
+            &[
+                U(handle),
+                B(unsafe { bytes(query, query_len) }),
+                B(unsafe { bytes(tree, tree_len) }),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// [`ffi_jvm_reader_aggregate_tree_alloc`], each committed segment's
@@ -411,7 +475,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_tree_cached_alloc(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_ptr, out_len)? };
         // SAFETY: caller contract.
@@ -422,7 +486,21 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_tree_cached_alloc(
         // SAFETY: caller contract.
         unsafe { give(encoded, out_ptr, out_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_reader_aggregate_tree_cached_alloc",
+            rc,
+            &[
+                U(handle),
+                B(unsafe { bytes(query, query_len) }),
+                B(unsafe { bytes(tree, tree_len) }),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// [`jvm_reader::search_hybrid_blobs`]: a hybrid query's shard phase, its
@@ -439,7 +517,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_hybrid_alloc(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_ptr, out_len)? };
         // SAFETY: caller contract.
@@ -448,7 +526,17 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_hybrid_alloc(
         // SAFETY: caller contract.
         unsafe { give(encoded, out_ptr, out_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_reader_search_hybrid_alloc",
+            rc,
+            &[U(handle), B(unsafe { bytes(blob, blob_len) })],
+            &[],
+        );
+    }
+    rc
 }
 
 /// [`jvm_reader::profile_blobs`]: a request's query run once more with a timer around each
@@ -507,7 +595,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_collapsed_alloc(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_ptr, out_len)? };
         // SAFETY: caller contract.
@@ -521,7 +609,23 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_collapsed_alloc(
         // SAFETY: caller contract.
         unsafe { give(encoded, out_ptr, out_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_reader_search_collapsed_alloc",
+            rc,
+            &[
+                U(handle),
+                B(unsafe { bytes(query, query_len) }),
+                B(unsafe { bytes(sort, sort_len) }),
+                B(unsafe { bytes(collapse, collapse_len) }),
+                U(top_n as u64),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// [`crate::jvm_fetch::ffi_jvm_reader_document`], the encoded fields as an
@@ -538,14 +642,29 @@ pub unsafe extern "C" fn ffi_jvm_reader_document_alloc(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_ptr, out_len)? };
         let encoded = crate::jvm_fetch::document_blob_with(handle, segment, doc, flags)?;
         // SAFETY: caller contract.
         unsafe { give(encoded, out_ptr, out_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{record, Arg::*};
+        record(
+            "ffi_jvm_reader_document_alloc",
+            rc,
+            &[
+                U(handle),
+                I(i64::from(segment)),
+                I(i64::from(doc)),
+                U(u64::from(flags)),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// [`crate::jvm_fetch::doc_values_blob`]: segment `segment`'s document
@@ -565,7 +684,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_doc_values_alloc(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_ptr, out_len)? };
         if fields.is_null() && count > 0 {
@@ -581,7 +700,22 @@ pub unsafe extern "C" fn ffi_jvm_reader_doc_values_alloc(
         // SAFETY: caller contract.
         unsafe { give(encoded, out_ptr, out_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_reader_doc_values_alloc",
+            rc,
+            &[
+                U(handle),
+                I(i64::from(segment)),
+                I(i64::from(doc)),
+                B(unsafe { bytes(fields, count) }),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// [`crate::jvm_fetch::source_blob`]: a derived-source document's `_source`, its vectors put
@@ -665,7 +799,7 @@ pub unsafe extern "C" fn ffi_jvm_analysis_register(
     blob_len: usize,
     out_id: *mut i32,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         if out_id.is_null() {
             return Err(FfiStatus::NullPointer);
         }
@@ -675,7 +809,17 @@ pub unsafe extern "C" fn ffi_jvm_analysis_register(
         // SAFETY: caller contract.
         unsafe { *out_id = i32::try_from(id).map_err(|_| FfiStatus::InvalidArgument)? };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        record(
+            "ffi_jvm_analysis_register",
+            rc,
+            &[B(unsafe { bytes(blob, blob_len) })],
+            &[unsafe { read_out(out_id) }],
+        );
+    }
+    rc
 }
 
 /// [`lucene_engine::ingest::register`]: a mapping's field plan, its id into `*out_id`.
@@ -688,7 +832,7 @@ pub unsafe extern "C" fn ffi_jvm_ingest_register(
     blob_len: usize,
     out_id: *mut i32,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         if out_id.is_null() {
             return Err(FfiStatus::NullPointer);
         }
@@ -698,7 +842,17 @@ pub unsafe extern "C" fn ffi_jvm_ingest_register(
         // SAFETY: caller contract.
         unsafe { *out_id = i32::try_from(id).map_err(|_| FfiStatus::InvalidArgument)? };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        record(
+            "ffi_jvm_ingest_register",
+            rc,
+            &[B(unsafe { bytes(blob, blob_len) })],
+            &[unsafe { read_out(out_id) }],
+        );
+    }
+    rc
 }
 
 /// [`lucene_engine::ingest::parse`]: `src` read against plan `plan`. `*out_len` is 0
@@ -716,7 +870,7 @@ pub unsafe extern "C" fn ffi_jvm_ingest_parse(
     out_cap: usize,
     out_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         if out_len.is_null() || (out.is_null() && out_cap != 0) {
             return Err(FfiStatus::NullPointer);
         }
@@ -744,7 +898,21 @@ pub unsafe extern "C" fn ffi_jvm_ingest_parse(
             }
         });
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_ingest_parse",
+            rc,
+            &[
+                I(i64::from(plan)),
+                B(unsafe { bytes(src, src_len) }),
+                U(out_cap as u64),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// [`lucene_engine::ingest::prepare`]: `src` read against plan `plan` into the documents of
@@ -766,7 +934,7 @@ pub unsafe extern "C" fn ffi_jvm_ingest_prepare(
     out: *mut i64,
     out_cap: usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         if out.is_null() || out_cap < 3 {
             return Err(FfiStatus::NullPointer);
         }
@@ -797,7 +965,22 @@ pub unsafe extern "C" fn ffi_jvm_ingest_prepare(
             });
         }
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        record(
+            "ffi_jvm_ingest_prepare",
+            rc,
+            &[
+                I(i64::from(plan)),
+                B(unsafe { bytes(src, src_len) }),
+                B(unsafe { bytes(id, id_len) }),
+                U(out_cap as u64),
+            ],
+            &[unsafe { read_out(out) }],
+        );
+    }
+    rc
 }
 
 /// Compares the document held under `token` -- given the values the engine assigned -- with
@@ -938,7 +1121,7 @@ pub unsafe extern "C" fn ffi_jvm_analyze_alloc(
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_ptr, out_len)? };
         // SAFETY: caller contract.
@@ -953,7 +1136,21 @@ pub unsafe extern "C" fn ffi_jvm_analyze_alloc(
         // SAFETY: caller contract.
         unsafe { give(encoded, out_ptr, out_len) };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        record(
+            "ffi_jvm_analyze_alloc",
+            rc,
+            &[
+                B(unsafe { bytes(spec, spec_len) }),
+                B(unsafe { bytes(field, field_len) }),
+                B(unsafe { bytes(text, text_len) }),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 #[cfg(test)]
