@@ -1533,9 +1533,10 @@ pub fn inet_bytes(v: std::net::IpAddr) -> [u8; 16] {
 /// scorer does), every one scored the boost.
 ///
 /// `key` is the query's identity, which Java's `Query.equals` is: two
-/// clauses are equal exactly when their keys, filters and fallbacks are, and
-/// those are what [`std::fmt::Debug`] prints, so the query cache (which keys
-/// a clause by its debug form) tells two geo queries apart by them. The caller builds it from
+/// clauses are equal exactly when their keys, filters and fallbacks are (and
+/// what [`crate::document::DocumentQuery::identity`] adds). Those are what
+/// [`std::fmt::Debug`] prints, so the query cache (which keys a clause by its
+/// debug form and those identities) tells two geo queries apart by them. The caller builds it from
 /// everything the query depends on -- the FFI decoder uses the query's own
 /// wire bytes.
 #[derive(Clone)]
@@ -1559,6 +1560,13 @@ impl DocumentClause {
             filter: None,
             fallback: None,
         }
+    }
+
+    /// What the query adds to the key.
+    pub(crate) fn identity(&self) -> crate::identity::Identity {
+        let mut id = crate::identity::Identity::default();
+        self.query.identity(&mut id);
+        id
     }
 
     /// This clause restricted to `filter`'s documents.
@@ -1591,7 +1599,10 @@ impl std::fmt::Debug for DocumentClause {
 
 impl PartialEq for DocumentClause {
     fn eq(&self, other: &Self) -> bool {
-        self.key == other.key && self.filter == other.filter && self.fallback == other.fallback
+        self.key == other.key
+            && self.filter == other.filter
+            && self.fallback == other.fallback
+            && self.identity() == other.identity()
     }
 }
 

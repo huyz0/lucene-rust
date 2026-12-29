@@ -1023,3 +1023,30 @@ fn the_keys_a_thread_keeps_are_bounded_in_bytes() {
     assert_eq!(clause_key(&huge), clause_key(&huge));
     assert_eq!(held(), before);
 }
+
+#[test]
+fn a_joins_key_holds_its_parents_functions() {
+    use crate::function::FunctionMatchQuery;
+    use crate::join::{QueryBitSetProducer, ScoreMode, ToParentBlockJoinQuery};
+    use crate::query::{BooleanQuery, TermQuery};
+    let join = |min: f64| {
+        let parents = FunctionMatchQuery::new(
+            crate::values_source::constant(1.0),
+            Arc::new(move |v| v >= min),
+        );
+        let parents = QueryBitSetProducer::new(BooleanQuery::new().with_filter([parents]));
+        let child = TermQuery::new("body", "a");
+        Clause::from(ToParentBlockJoinQuery::new(
+            child,
+            Arc::new(parents),
+            ScoreMode::None,
+        ))
+    };
+    let (a, mut b) = (
+        CacheKey::for_clause(&join(1.0)),
+        CacheKey::for_clause(&join(2.0)),
+    );
+    assert_eq!(a.text, b.text);
+    b.hash = a.hash;
+    assert_ne!(a, b);
+}

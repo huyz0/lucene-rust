@@ -28,8 +28,5 @@ fn a_wrapped_single_valued_source_queries_as_one() {
     let single = r.get_query_multi(None, from_single_valued(long_from_long_field("f")));
     let multi = r.get_query_multi(None, from_long_field("f"));
     assert_eq!(single.to_string(), multi.to_string());
-    assert_ne!(
-        format!("{:?}", single.clause()),
-        format!("{:?}", multi.clause())
-    );
+    assert_ne!(single.clause(), multi.clause());
 }

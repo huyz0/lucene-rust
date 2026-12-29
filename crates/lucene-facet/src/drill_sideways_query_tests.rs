@@ -5,8 +5,11 @@
 use crate::test_index::{basic_config, basic_index};
 use crate::{FacetsCollector, FacetsCollectorManager};
 use lucene_search::drill_sideways_query::DrillSidewaysQuery;
+use lucene_search::index_searcher::IndexSearcher;
 use lucene_search::query::{BooleanQuery, Clause, MatchAllDocsQuery, TermQuery};
+use lucene_search::reader::exitable::QueryTimeout;
 use lucene_search::Error;
+use std::sync::Arc;
 
 fn term(field: &str, value: &str) -> Clause {
     Clause::Term(TermQuery::new(field, value))
@@ -109,5 +112,39 @@ fn refuses_a_manager_count_other_than_the_dims() {
             matches!(&err, Error::IllegalArgument(m) if m.contains("at least one dim")),
             "{err:?}"
         );
+    });
+}
+
+/// Time up from the `n`th question on.
+#[derive(Debug)]
+struct ExpiresAfter(std::sync::atomic::AtomicI32);
+
+impl QueryTimeout for ExpiresAfter {
+    fn should_exit(&self) -> bool {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::Relaxed) <= 0
+    }
+}
+
+#[test]
+fn a_timeout_ends_the_search_with_what_it_has() {
+    let index = basic_index();
+    index.with(|searcher, _, _| {
+        let norms = vec![None; searcher.segments().len()];
+        let search = |questions: i32| {
+            let mut timed = IndexSearcher::new(searcher.segments(), &norms).unwrap();
+            timed.set_timeout(Some(Arc::new(ExpiresAfter(questions.into()))));
+            let dsq = DrillSidewaysQuery::new(
+                Clause::MatchAllDocs(MatchAllDocsQuery::new(0)),
+                vec![drill("Publish Date", "2010")],
+                false,
+            );
+            let fcm = FacetsCollectorManager::new(false);
+            let (main, per_segment) = dsq.search(&timed, &fcm, &[fcm]).unwrap();
+            (total(&main), per_segment.len(), timed.timed_out())
+        };
+        assert_eq!(search(0), (0, 0, true));
+        let (_, segments, timed_out) = search(2);
+        assert!(segments < 3 && timed_out);
+        assert_eq!(search(i32::MAX), (2, 3, false));
     });
 }

@@ -124,12 +124,12 @@ pub fn search_sorted_escalating(
     }
     let rest = &order[done..];
     if rest.is_empty() {
-        return Ok(state.finish(&run));
+        return reported(sort, state.finish(&run));
     }
     let n = (escalation.slices)().min(rest.len()).max(1);
     if n < 2 {
         search_segments_into(&run, rest, &mut state)?;
-        return Ok(state.finish(&run));
+        return reported(sort, state.finish(&run));
     }
     // Largest segment first onto the lightest slice.
     let mut by_size: Vec<usize> = rest.to_vec();
@@ -154,7 +154,7 @@ pub fn search_sorted_escalating(
     for part in crate::slices::run_slices_if(true, &slices, |slice| search_segments(&run, slice)) {
         parts.push(part?);
     }
-    Ok(merge_top_docs(sort, top_n, parts))
+    reported(sort, merge_top_docs(sort, top_n, parts))
 }
 
 /// `TopDocs.merge(sort, topN, shardHits)` for slices of one index: the hits

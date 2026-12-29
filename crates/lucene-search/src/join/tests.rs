@@ -319,6 +319,47 @@ fn queries_compare_and_print_as_java_identifies_them() {
 }
 
 #[test]
+fn producers_over_different_predicates_are_different() {
+    use crate::function::{DoublePredicate, FunctionMatchQuery};
+    use crate::values_source::from_long_field;
+    let at_least = |min: f64| -> Arc<DoublePredicate> { Arc::new(move |v| v >= min) };
+    let level = |filter: &Arc<DoublePredicate>| -> Arc<dyn BitSetProducer> {
+        let q = FunctionMatchQuery::new(from_long_field("level"), Arc::clone(filter));
+        Arc::new(QueryBitSetProducer::new(one(q.into())))
+    };
+    let join = |p| -> Clause { ToParentBlockJoinQuery::new(body("a"), p, ScoreMode::Max).into() };
+    let (one_up, two_up) = (at_least(1.0), at_least(2.0));
+    let (a, b) = (join(level(&one_up)), join(level(&two_up)));
+    assert_eq!(format!("{a:?}"), format!("{b:?}"));
+    assert_ne!(a, b);
+    assert_eq!(a, join(level(&one_up)));
+    // Two required clauses stay two.
+    let both = BooleanQuery::new().with_must([a.clone(), b]);
+    assert!(matches!(both.rewrite(), Clause::Boolean(q) if q.must.len() == 2));
+}
+
+#[test]
+fn a_parent_sort_built_again_is_equal() {
+    let sort = |parents: &str, field: &str| {
+        ToParentBlockJoinSortField::new(
+            field,
+            JoinSortType::Long,
+            true,
+            false,
+            None,
+            Some(JoinMissing::Long(3)),
+            Arc::new(QueryBitSetProducer::new(term("type", parents))),
+            producer(),
+        )
+        .unwrap()
+        .sort_field()
+    };
+    assert_eq!(sort("parent", "price"), sort("parent", "price"));
+    assert_ne!(sort("parent", "price"), sort("other", "price"));
+    assert_ne!(sort("parent", "price"), sort("parent", "cost"));
+}
+
+#[test]
 fn every_query_finds_its_blocks() {
     with_searcher("join-small", |s, _| {
         let p = producer();
@@ -436,6 +477,10 @@ fn explanations_follow_java() {
                 )
             );
             assert_eq!(e.details.len(), 1);
+            if mode == ScoreMode::None {
+                assert_eq!(e.details[0].value, 0.0);
+                assert_eq!(e.details[0].description, "ConstantScore(body:a)^0.0");
+            }
             let _ = best;
             assert!(!s.explain(&q, 5).unwrap().matched);
         }
@@ -887,5 +932,121 @@ fn query_time_mode(scores: bool) -> ScoreMode {
         ScoreMode::Max
     } else {
         ScoreMode::None
+    }
+}
+
+/// A join's scorers read no live docs: a deleted child still matches for its
+/// live parent, and a deleted parent for its live children, whichever way the
+/// clause is matched. Only `BlockJoinBulkScorer` hands the live docs to the
+/// child, so a scored join on its own drops the deleted child.
+#[test]
+fn joins_see_deleted_documents_on_the_other_side() {
+    use crate::query::PhraseQuery;
+    let tmp = small_index("bjq-deleted");
+    let dir = FsDirectory::open(tmp.path());
+    let phrase = |a: &str, b: &str| {
+        Clause::Phrase(PhraseQuery::new(
+            "body",
+            vec![a.as_bytes().to_vec(), b.as_bytes().to_vec()],
+        ))
+    };
+    let run = |deleted: &str, q: Clause| {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+        w.delete_documents_by_term(&[Term::new("id", deleted)])
+            .unwrap();
+        w.commit().unwrap();
+        drop(w);
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let owned = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let norms: Vec<_> = owned.iter().map(Some).collect();
+        hits(&IndexSearcher::new(&segments, &norms).unwrap(), q)
+    };
+    for child in [phrase("a", "b"), body("b")] {
+        for mode in [ScoreMode::None, ScoreMode::Max, ScoreMode::Total] {
+            let q = ToParentBlockJoinQuery::new(child.clone(), producer(), mode);
+            let alone = run("c1", q.clone().into());
+            let mut found = vec![2];
+            if child == body("b") {
+                found.push(5);
+            }
+            if mode == ScoreMode::None {
+                assert_eq!(alone, found, "{mode}");
+            } else {
+                assert_eq!(alone, found[1..], "{mode}");
+            }
+            let within = BooleanQuery {
+                must: vec![q.into(), Clause::Term(TermQuery::new("type", "parent"))],
+                ..Default::default()
+            };
+            let within = run("c1", Clause::Boolean(Box::new(within)));
+            assert_eq!(within, found, "{mode}");
+        }
+    }
+    let q = ToChildBlockJoinQuery::new(phrase("x", "y"), producer());
+    assert_eq!(run("p1", q.into()), Vec::<i32>::new());
+    let q = ToChildBlockJoinQuery::new(body("x"), producer());
+    assert_eq!(run("p0", q.into()), [0]);
+}
+
+/// An exact total counted apart from the ranking agrees with the hits, where
+/// a scored join drops a parent whose only matching child is deleted.
+#[test]
+fn an_exact_total_counts_the_parents_a_scored_join_finds() {
+    let tmp = small_index("bjq-split-total");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.delete_documents_by_term(&[Term::new("id", "c2")])
+        .unwrap();
+    w.commit().unwrap();
+    drop(w);
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let owned = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+    let norms: Vec<_> = owned.iter().map(Some).collect();
+    let q = one(ToParentBlockJoinQuery::new(body("b"), producer(), ScoreMode::Total).into());
+    let (hits, total) =
+        crate::multi_segment::maxscore_counting_split_at(&segments, &q, &norms, 10, u64::MAX, 1)
+            .unwrap();
+    assert_eq!(hits.iter().map(|h| h.doc_id).collect::<Vec<_>>(), [2]);
+    assert_eq!(total.value, 1);
+}
+
+/// Where a parent is deleted and its children are not, every scoring search
+/// of a scored join finds the parent, as `BlockJoinBulkScorer` reads the live
+/// documents for the children alone, and a search without scores does not.
+#[test]
+fn a_sort_reading_scores_finds_what_a_scored_join_finds() {
+    use crate::query::DisjunctionMaxQuery;
+    use crate::top_field::{search_sorted, SortField};
+    let tmp = small_index("bjq-sorted-deleted-parent");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.delete_documents_by_term(&[Term::new("id", "p0")])
+        .unwrap();
+    w.commit().unwrap();
+    drop(w);
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let owned = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+    let norms: Vec<_> = owned.iter().map(Some).collect();
+    let join: Clause = ToParentBlockJoinQuery::new(body("b"), producer(), ScoreMode::Total).into();
+    let lone = Clause::DisjunctionMax(Box::new(DisjunctionMaxQuery {
+        disjuncts: vec![join.clone()],
+        tie_breaker: 0.0,
+    }));
+    for q in [one(join), one(lone)] {
+        let docs = |sort: &[SortField]| {
+            let readers = reader.segment_readers();
+            let top = search_sorted(&segments, readers, &q, &norms, sort, 10, u64::MAX, None);
+            let hits = top.unwrap().hits;
+            hits.iter().map(|h| h.doc).collect::<Vec<_>>()
+        };
+        assert_eq!(docs(&[SortField::score()]), [5, 2]);
+        assert_eq!(docs(&[SortField::doc(), SortField::score()]), [2, 5]);
+        assert_eq!(docs(&[SortField::doc()]), [5]);
     }
 }

@@ -2767,6 +2767,7 @@ dependencies = [
  "lucene-monitor",
  "lucene-queryparser",
  "lucene-search",
+ "lucene-spatial3d",
  "lucene-store",
  "lucene-suggest",
  "lucene-util",

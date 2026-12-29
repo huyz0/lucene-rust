@@ -15,25 +15,28 @@
 //!   partitions into one, as Java does, but keeps the segments in the order
 //!   they were first seen; Java collects them into a `HashMap` keyed by
 //!   identity and returns its values in that map's (unspecified) order.
-//! * `search`/`searchAfter` with a `Sort` are not ported (the field-sorted
-//!   top docs collector is not driven here); the score-ordered ones are.
 
 use std::borrow::Borrow;
 
 use lucene_util::fixed_bit_set::FixedBitSet;
 
+use super::drill_sideways::Pair;
 use lucene_search::collector::TotalHitsRelation;
 use lucene_search::collector::{
     ScoreDoc, ScoreMode, ScoringCollector, TopDocsCollector, TotalHits,
 };
-use lucene_search::directory_reader::SegmentReader;
 use lucene_search::index_searcher::IndexSearcher;
-use lucene_search::leaf_collector::{search_slice, PerSegment, SegmentCollector};
+use lucene_search::leaf_collector::{
+    search_slice, PerSegment, SegmentCollector, SegmentCollectorManager,
+};
+
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::query::BooleanQuery;
 use lucene_search::reader::{DocIdSetIterator, IndexReader, LeafReaderContext, NO_MORE_DOCS};
 use lucene_search::top_docs::{ShardScoreDoc, TopDocs};
-use lucene_search::top_field::{FieldDoc, SortField, TopFieldDocs};
+use lucene_search::top_field::{
+    key_needs_scores, FieldDoc, SortField, TopFieldCollectorManager, TopFieldDocs,
+};
 use lucene_search::{Error, Result};
 
 /// A set of a segment's document ids: what `DocIdSetBuilder.build()` hands
@@ -514,24 +517,14 @@ impl FacetsCollectorManager {
         searcher: &IndexSearcher<'_, 'a>,
         query: &BooleanQuery,
     ) -> Result<FacetsCollector<'a>> {
-        let slices = searcher.slices();
-        if slices.is_empty() {
+        if searcher.slices().is_empty() {
             return self.reduce(vec![self.new_collector()]);
         }
-        // The slices are independent (each its own collector, merged by
-        // `reduce` in slice order), so several run concurrently, as Java's
-        // `IndexSearcher` hands them to its executor; a search too small to
-        // be worth a pool thread's wake-up runs them in turn here.
-        let parallel = slices.len() > 1
-            && lucene_search::slices::estimated_matches(searcher.segments(), query)
-                >= lucene_search::slices::SEQUENTIAL_BELOW;
-        let collectors = lucene_search::slices::run_slices_if(parallel, slices, |slice| {
+        let collectors = each_slice(searcher, query, |slice| {
             let mut c = self.new_collector();
             search_slice(searcher, query, slice, &mut c)?;
             Ok(c)
-        })
-        .into_iter()
-        .collect::<Result<Vec<_>>>()?;
+        })?;
         self.reduce(collectors)
     }
 
@@ -559,7 +552,6 @@ impl FacetsCollectorManager {
 
     /// `FacetsCollectorManager.search(searcher, q, n, sort, doDocScores,
     /// fcm)`: the top `n` documents by `sort` and the facets collector.
-    /// `readers[i]` is segment `i`'s reader (its doc values).
     ///
     /// # Errors
     /// [`Error::IllegalArgument`] for an empty `sort` (Java's `null`);
@@ -567,14 +559,13 @@ impl FacetsCollectorManager {
     #[allow(clippy::too_many_arguments)]
     pub fn search_sorted<'a>(
         searcher: &IndexSearcher<'_, 'a>,
-        readers: &[SegmentReader],
         query: &BooleanQuery,
         n: i32,
         sort: &[SortField],
         do_doc_scores: bool,
         fcm: &FacetsCollectorManager,
     ) -> Result<SortedFacetsResult<'a>> {
-        do_search_sorted(searcher, readers, None, query, n, sort, do_doc_scores, fcm)
+        do_search_sorted(searcher, None, query, n, sort, do_doc_scores, fcm)
     }
 
     /// `FacetsCollectorManager.searchAfter(searcher, after, q, n, sort,
@@ -586,7 +577,6 @@ impl FacetsCollectorManager {
     #[allow(clippy::too_many_arguments)]
     pub fn search_after_sorted<'a>(
         searcher: &IndexSearcher<'_, 'a>,
-        readers: &[SegmentReader],
         after: &FieldDoc,
         query: &BooleanQuery,
         n: i32,
@@ -594,17 +584,26 @@ impl FacetsCollectorManager {
         do_doc_scores: bool,
         fcm: &FacetsCollectorManager,
     ) -> Result<SortedFacetsResult<'a>> {
-        do_search_sorted(
-            searcher,
-            readers,
-            Some(after),
-            query,
-            n,
-            sort,
-            do_doc_scores,
-            fcm,
-        )
+        do_search_sorted(searcher, Some(after), query, n, sort, do_doc_scores, fcm)
     }
+}
+
+/// What `search` returns for each slice of `searcher`, in order. The slices
+/// are independent (each its own collector), so several run concurrently, as
+/// Java's `IndexSearcher` hands them to its executor; a search too small to be
+/// worth a pool thread's wake-up runs them in turn here.
+fn each_slice<R: Send>(
+    searcher: &IndexSearcher<'_, '_>,
+    query: &BooleanQuery,
+    search: impl Fn(&[usize]) -> Result<R> + Sync,
+) -> Result<Vec<R>> {
+    let slices = searcher.slices();
+    let parallel = slices.len() > 1
+        && lucene_search::slices::estimated_matches(searcher.segments(), query)
+            >= lucene_search::slices::SEQUENTIAL_BELOW;
+    lucene_search::slices::run_slices_if(parallel, slices, |slice| search(slice))
+        .into_iter()
+        .collect()
 }
 
 /// `FacetsCollectorManager.FacetsResult` of a sorted search: the hits, their
@@ -618,17 +617,14 @@ pub struct SortedFacetsResult<'a> {
     pub facets_collector: FacetsCollector<'a>,
 }
 
-/// `FacetsCollectorManager.doSearch` with a sort. The hits and the facets
-/// collector come from two searches of the query (the same documents) --
-/// the field-sorted collector is driven by `top_field`, which takes no
-/// second collector -- run concurrently when the query is large enough to be
-/// worth a pool thread. The scores (`doDocScores`) are the facets
-/// collector's own: it keeps them for that search, and drops them again when
-/// `fcm` does not keep scores, rather than the query running a third time.
+/// `FacetsCollectorManager.doSearch` with a sort: the hits and the facets
+/// collector in one pass (`MultiCollectorManager`). The scores
+/// (`doDocScores`) are the facets collector's own: it keeps them for that
+/// search, and drops them again when `fcm` does not keep scores, where Java's
+/// `populateScores` scores each hit once more.
 #[allow(clippy::too_many_arguments)]
 fn do_search_sorted<'a>(
     searcher: &IndexSearcher<'_, 'a>,
-    readers: &[SegmentReader],
     after: Option<&FieldDoc>,
     query: &BooleanQuery,
     n: i32,
@@ -679,19 +675,28 @@ fn do_search_sorted<'a>(
         ));
     };
     // Scores for `populateScores` come from the facets collector of this
-    // same search, which keeps them when either side wants them.
-    let collect_manager = FacetsCollectorManager::new(fcm.keep_scores || do_doc_scores);
-    let facets = || collect_manager.collect(searcher, query);
-    let sorted = || searcher.search_sorted_counting_all(readers, query, top_n, sort, after);
-    let parallel = lucene_search::slices::estimated_matches(searcher.segments(), query)
-        >= lucene_search::slices::SEQUENTIAL_BELOW;
-    let (facets_collector, top_docs) = if parallel {
-        rayon::join(facets, sorted)
-    } else {
-        (facets(), sorted())
-    };
-    let (mut facets_collector, top_docs) = (facets_collector?, top_docs?);
-    let scores = if do_doc_scores {
+    // same search, which keeps them when either side wants them -- unless
+    // reading scores finds other documents.
+    let apart = do_doc_scores
+        && !fcm.keep_scores
+        && !sort.iter().any(key_needs_scores)
+        && searcher.scores_change_matches(query);
+    let collect_manager = FacetsCollectorManager::new(fcm.keep_scores || (do_doc_scores && !apart));
+    let hits = TopFieldCollectorManager::new(searcher, sort, top_n, after)?;
+    let slices = each_slice(searcher, query, |slice| {
+        let mut both = Pair {
+            first: collect_manager.new_collector(),
+            second: hits.new_collector()?,
+        };
+        search_slice(searcher, query, slice, &mut both)?;
+        Ok((both.first, both.second.collected()))
+    })?;
+    let (facets, tops) = slices.into_iter().unzip();
+    let mut facets_collector = collect_manager.reduce(facets)?;
+    let top_docs = hits.reduce_collected(tops)?;
+    let scores = if apart {
+        explained_scores(searcher, query, &top_docs.hits)?
+    } else if do_doc_scores {
         populate_scores(&top_docs.hits, &facets_collector)
     } else {
         vec![f32::NAN; top_docs.hits.len()]
@@ -705,6 +710,17 @@ fn do_search_sorted<'a>(
         scores,
         facets_collector,
     })
+}
+
+/// `TopFieldCollector.populateScores`, one hit at a time by the query's scorer.
+pub(crate) fn explained_scores(
+    searcher: &IndexSearcher<'_, '_>,
+    query: &BooleanQuery,
+    hits: &[FieldDoc],
+) -> Result<Vec<f32>> {
+    hits.iter()
+        .map(|h| Ok(searcher.explain(query, h.doc)?.value))
+        .collect()
 }
 
 /// `TopFieldCollector.populateScores`: each hit's score, read off a

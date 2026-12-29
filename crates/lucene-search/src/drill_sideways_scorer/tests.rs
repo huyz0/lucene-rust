@@ -208,7 +208,7 @@ fn run(
             DocsAndCost::new(s, i)
         })
         .collect();
-    let mut scorer = DrillSidewaysScorer::new(c.max_doc, base, dims, at_once, needs_scores);
+    let mut scorer = DrillSidewaysScorer::new(c.max_doc, base, dims, at_once, needs_scores, None);
     let mut main = Recorder::default();
     let mut sideways: Vec<Recorder> = (0..c.dims.len()).map(|_| Recorder::default()).collect();
     STRATEGIES.with(|v| v.borrow_mut().clear());
@@ -397,7 +397,8 @@ fn an_empty_dim_leaves_only_its_near_misses() {
         DocsAndCost::new(Box::new(list(&c.dims[0], 3)), 0),
         DocsAndCost::new(Box::new(EmptyScorer), 1),
     ];
-    let mut scorer = DrillSidewaysScorer::new(50, Box::new(list(&c.base, 4)), dims, false, true);
+    let mut scorer =
+        DrillSidewaysScorer::new(50, Box::new(list(&c.base, 4)), dims, false, true, None);
     let mut main = Recorder::default();
     let mut sideways = vec![Recorder::default(), Recorder::default()];
     scorer
@@ -421,6 +422,7 @@ fn refuses_a_partial_range() {
         vec![DocsAndCost::new(Box::new(list(&[1], 1)), 0)],
         false,
         true,
+        None,
     );
     let mut main = Recorder::default();
     let mut sideways = vec![Recorder::default()];
@@ -444,8 +446,14 @@ fn finishes_the_sideways_collectors_when_scoring_fails() {
             DocsAndCost::new(Box::new(list(&c.dims[0], costs[0])), 0),
             DocsAndCost::new(Box::new(list(&c.dims[1], costs[1])), 1),
         ];
-        let mut scorer =
-            DrillSidewaysScorer::new(200, Box::new(list(&c.base, base_cost)), dims, false, true);
+        let mut scorer = DrillSidewaysScorer::new(
+            200,
+            Box::new(list(&c.base, base_cost)),
+            dims,
+            false,
+            true,
+            None,
+        );
         let mut main = Recorder {
             fail_collect: true,
             ..Recorder::default()
@@ -462,7 +470,8 @@ fn finishes_the_sideways_collectors_when_scoring_fails() {
         DocsAndCost::new(Box::new(list(&c.dims[0], 100)), 0),
         DocsAndCost::new(Box::new(list(&c.dims[1], 100)), 1),
     ];
-    let mut scorer = DrillSidewaysScorer::new(200, Box::new(list(&c.base, 10)), dims, false, true);
+    let mut scorer =
+        DrillSidewaysScorer::new(200, Box::new(list(&c.base, 10)), dims, false, true, None);
     let mut main = Recorder::default();
     let mut sideways = vec![
         Recorder {
@@ -502,7 +511,7 @@ fn a_failing_scorer_is_reported() {
             DocsAndCost::new(Box::new(d0), 0),
             DocsAndCost::new(Box::new(d1), 1),
         ];
-        let mut scorer = DrillSidewaysScorer::new(200, Box::new(base), dims, false, true);
+        let mut scorer = DrillSidewaysScorer::new(200, Box::new(base), dims, false, true, None);
         let mut main = Recorder::default();
         let mut sideways = vec![Recorder::default(), Recorder::default()];
         let r = scorer.score(&mut main, &mut sideways, None, 0, i32::MAX);
@@ -517,4 +526,47 @@ fn a_missing_sideways_collector_is_skipped() {
     collect_in(&mut none, 2, 1, 0.0).unwrap();
     assert_eq!(slot_of(2049), 1);
     assert_eq!(slot_of(NO_MORE_DOCS), 2047);
+}
+
+#[derive(Debug)]
+struct Expired;
+
+impl crate::reader::exitable::QueryTimeout for Expired {
+    fn should_exit(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn every_strategy_stops_a_window_after_the_time_is_up() {
+    let all: Vec<i32> = (0..20_000).collect();
+    for (base_cost, dim_costs, at_once, want) in [
+        (10, &[10_000][..], false, Strategy::QueryFirstSingle),
+        (10, &[10_000, 10_000], false, Strategy::QueryFirst),
+        (10_000, &[10, 10], false, Strategy::DrillDownAdvance),
+        (10_000, &[10_000, 10_000], false, Strategy::Union),
+    ] {
+        let dims = dim_costs
+            .iter()
+            .enumerate()
+            .map(|(i, &cost)| DocsAndCost::new(Box::new(list(&all, cost)), i))
+            .collect();
+        let partial = std::sync::atomic::AtomicBool::new(false);
+        let limit = crate::reader::exitable::TimeLimit {
+            timeout: &Expired,
+            partial: &partial,
+        };
+        let base = Box::new(list(&all, base_cost));
+        let mut scorer = DrillSidewaysScorer::new(20_000, base, dims, at_once, true, Some(limit));
+        let mut main = Recorder::default();
+        let mut sideways: Vec<Recorder> = dim_costs.iter().map(|_| Recorder::default()).collect();
+        STRATEGIES.with(|v| v.borrow_mut().clear());
+        scorer
+            .score(&mut main, &mut sideways, None, 0, i32::MAX)
+            .unwrap();
+        assert_eq!(STRATEGIES.with(|v| v.borrow()[0]), want);
+        assert_eq!(main.docs.len(), CHUNK, "{want:?}");
+        assert!(sideways.iter().all(|s| s.finished == 1));
+        assert!(partial.load(std::sync::atomic::Ordering::Relaxed));
+    }
 }

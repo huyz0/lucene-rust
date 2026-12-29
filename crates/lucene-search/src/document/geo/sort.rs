@@ -690,6 +690,13 @@ impl LatLonPointSortField {
     pub fn comparator_source(&self) -> Arc<dyn FieldComparatorSource> {
         Arc::new(Source::LatLon(self.clone()))
     }
+
+    /// [`Self::comparator_source`] whose hits carry the haversine sort key
+    /// instead of the distance, for a caller that computes the metres itself.
+    /// The search-after value is still a distance in metres.
+    pub fn key_comparator_source(&self) -> Arc<dyn FieldComparatorSource> {
+        Arc::new(Source::LatLonKeys(self.clone()))
+    }
 }
 
 /// `XYPointSortField` (`XYDocValuesField.newDistanceSort`): by the
@@ -901,9 +908,23 @@ fn check_missing(missing: f64) -> Result<()> {
 #[derive(Debug, Clone)]
 enum Source {
     LatLon(LatLonPointSortField),
+    LatLonKeys(LatLonPointSortField),
     XY(XYPointSortField),
     Geo3D(Geo3DPointSortField),
     Geo3DOutside(Geo3DPointOutsideSortField),
+}
+
+impl Source {
+    fn distance(&self) -> Box<dyn Distance> {
+        match self {
+            Source::LatLon(s) | Source::LatLonKeys(s) => {
+                Box::new(LatLonDistance::new(s.latitude, s.longitude))
+            }
+            Source::XY(s) => Box::new(XYDistance::new(s.x, s.y)),
+            Source::Geo3D(s) => Box::new(s.distance()),
+            Source::Geo3DOutside(s) => Box::new(s.distance()),
+        }
+    }
 }
 
 impl FieldComparatorSource for Source {
@@ -930,18 +951,13 @@ struct Comparator {
 impl FieldComparator for Comparator {
     fn leaf<'a>(&self, ctx: LeafCtx<'a>) -> Result<Box<dyn LeafFieldComparator + 'a>> {
         let r = ctx.reader;
-        let distance: Box<dyn Distance> = match &self.source {
-            Source::LatLon(s) => Box::new(LatLonDistance::new(s.latitude, s.longitude)),
-            Source::XY(s) => Box::new(XYDistance::new(s.x, s.y)),
-            Source::Geo3D(s) => Box::new(s.distance()),
-            Source::Geo3DOutside(s) => Box::new(s.distance()),
-        };
+        let distance = self.source.distance();
         distance.check(r, &self.field)?;
         let values = GeoColumn::open(r, &self.field)?;
         Ok(Box::new(LeafComparator {
             // Lucene's own `compareBottom` (the bottom's bounding box) for
             // the lat/lon sort, the one the plugin runs.
-            bounded: matches!(self.source, Source::LatLon(_)),
+            bounded: matches!(self.source, Source::LatLon(_) | Source::LatLonKeys(_)),
             distance,
             values,
             buf: Vec::new(),
@@ -955,28 +971,25 @@ impl FieldComparator for Comparator {
         }
     }
 
-    /// `LatLonPointDistanceComparator.value(slot)`: metres. The geo3d
-    /// comparators keep the arc they compare the top value with, which
-    /// Java's multiply by the planet's radius on the way out only.
+    /// `value(slot)`: the distance a key stands for, in metres on a planet.
     fn hit_value(&self, value: i64) -> i64 {
-        match &self.source {
-            Source::LatLon(_) => double_to_sortable_long(haversin2(
-                lucene_util::numeric_utils::sortable_long_to_double(value),
-            )),
-            _ => value,
+        if matches!(self.source, Source::LatLonKeys(_)) {
+            return value;
         }
+        let key = lucene_util::numeric_utils::sortable_long_to_double(value);
+        double_to_sortable_long(self.source.distance().value(key))
     }
 
-    /// `LatLonPointDistanceComparator.compareTop`: the top value is a
-    /// distance in metres (the sort values a hit reports), compared with the
-    /// document's `haversin2` of its key.
+    /// `compareTop`: the top value is a reported distance, so the document's
+    /// key is compared as one. Java's geo3d comparators compare the reported
+    /// metres with the document's arc, which ends the paging after one page.
     fn compare_top(&self, top: &SortValue, v: &SortValue) -> Ordering {
-        match (&self.source, top, v) {
-            (Source::LatLon(_), SortValue::Long(top), SortValue::Long(key)) => {
-                let metres = haversin2(lucene_util::numeric_utils::sortable_long_to_double(*key));
-                top.cmp(&lucene_util::numeric_utils::double_to_sortable_long(metres))
+        match (top, v) {
+            (SortValue::Long(top), SortValue::Long(key)) => {
+                let key = lucene_util::numeric_utils::sortable_long_to_double(*key);
+                top.cmp(&double_to_sortable_long(self.source.distance().value(key)))
             }
-            _ => self.compare_values(top, v),
+            _ => Ordering::Equal,
         }
     }
 }

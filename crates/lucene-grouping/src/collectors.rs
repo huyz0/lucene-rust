@@ -170,7 +170,9 @@ impl<'a, S: GroupSelector<'a>> FirstPassGroupingCollector<'a, S> {
                 .skip(offset)
                 .map(|&g| SearchGroup {
                     group_value: self.groups[g].group_value.clone(),
-                    sort_values: self.slots[self.groups[g].comparator_slot].clone(),
+                    sort_values: self
+                        .sort
+                        .report(self.slots[self.groups[g].comparator_slot].clone()),
                 })
                 .collect(),
         )
@@ -725,7 +727,11 @@ impl<'a> GroupTopDocs<'a> {
             return Vec::new();
         }
         let end = start.saturating_add(how_many).min(self.hits.len());
-        self.hits[start..end].to_vec()
+        let mut hits = self.hits[start..end].to_vec();
+        for fields in hits.iter_mut().filter_map(|h| h.fields.as_mut()) {
+            *fields = self.sort.report(std::mem::take(fields));
+        }
+        hits
     }
 
     /// Every hit kept, best first (`topDocs()`).

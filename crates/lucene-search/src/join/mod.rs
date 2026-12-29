@@ -76,6 +76,23 @@ pub trait BitSetProducer: fmt::Debug + Send + Sync {
     /// queries over equal producers are equal, and the query cache tells
     /// them apart by it.
     fn key(&self) -> String;
+
+    /// The query a producer of its documents wraps. Two such producers are
+    /// equal when their queries are: a [`Self::key`] made of the query's text
+    /// leaves out what a function in it depends on.
+    fn source_query(&self) -> Option<&BooleanQuery> {
+        None
+    }
+}
+
+/// `BitSetProducer.equals`.
+fn same(a: &Arc<dyn BitSetProducer>, b: &Arc<dyn BitSetProducer>) -> bool {
+    Arc::ptr_eq(a, b)
+        || match (a.source_query(), b.source_query()) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => a.key() == b.key(),
+            _ => false,
+        }
 }
 
 /// A producer's cache: a segment core (its name and id) to its bit set.
@@ -184,6 +201,10 @@ impl BitSetProducer for QueryBitSetProducer {
 
     fn key(&self) -> String {
         format!("{self:?}")
+    }
+
+    fn source_query(&self) -> Option<&BooleanQuery> {
+        Some(&self.query)
     }
 }
 

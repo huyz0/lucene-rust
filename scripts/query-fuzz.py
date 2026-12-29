@@ -3,10 +3,10 @@
 
 Each seed makes up an index (text with holes and stacked tokens, keywords, numbers,
 points, doc values, several values a document, deletions, one to five segments, perhaps
-an index sort) and queries over it. Lucene writes the index and answers
+an index sort, blocks of children, geo points and shapes, facets) and queries over it. Lucene writes the index and answers
 (fixtures/src/QueryFuzz.java); this port answers the same searches over the same bytes
-through every path that serves them (crates/lucene-search/examples/query_fuzz.rs).
-Hits, scores, totals, sort values and errors are compared, neither side with a query cache.
+through every path that serves them (crates/lucene-search-integration/examples/query_fuzz).
+Hits, scores, totals, sort values, facets, groups and errors are compared, neither side with a query cache.
 
 A difference is cut down to a small query over few documents, and differences that cut
 down to the same shape are reported once.
@@ -37,12 +37,20 @@ import threading
 import time
 from pathlib import Path
 
+import query_fuzz_domains as domains
+
 ROOT = Path(__file__).resolve().parent.parent
 KNOWN = ROOT / "scripts/query-fuzz-known.tsv"
+STACKED = re.compile(r"[= ](\S+)(?: \S+@0)* \1@0(?!\S)")
 JAVA_SOURCES = [
     "QueryFuzz", "GenExtendedQueries", "GenSpans", "GenIntervals", "GenSortedSearch",
-    "GenMixedBooleanScoring",
+    "GenMixedBooleanScoring", "FuzzGeo", "FuzzJoins", "FuzzFacets", "FuzzGrouping", "GeoCorpus",
+    "GenGeoShapes", "VerifyGeoPoints", "VerifyGeoShapes", "ShapeAccess", "GenDrillDown",
+    "GenValueFacets", "GenGrouping",
 ]
+JARS = ["core", "queries", "analysis-common", "facet", "grouping", "join", "spatial3d"]
+# The queries whose text gives the size of each group.
+COUNTED = ("BQ", "DM", "IA", "KQ", "VQ", "FR")
 EXACT = 2147483647
 
 
@@ -52,6 +60,9 @@ EXACT = 2147483647
 class Node:
     """A query: `op`, its leading arguments, a counted list of items (each a list of
     tokens) and child queries, grouped (a boolean's four occurs)."""
+
+    # Whether this is one side of a block join: its query and, required, its kind of document.
+    side = False
 
     def __init__(self, op, args=(), items=None, groups=()):
         self.op, self.args, self.items = op, [str(a) for a in args], items
@@ -63,7 +74,7 @@ class Node:
             out.append(str(len(self.items)))
             for item in self.items:
                 out += [str(t) for t in item]
-        if self.op in ("BQ", "DM", "IA", "KQ", "VQ"):
+        if self.op in COUNTED:
             out += [str(len(g)) for g in self.groups]
         for g in self.groups:
             out += [k.text() for k in g]
@@ -83,6 +94,10 @@ class Node:
             head += ":" + re.sub(r"[^(),]*(?=[,)]|$)", "_", self.args[-1])
         elif self.op in ("PF", "W", "RE", "R", "A"):
             head += ":" + self.args[-1].split(":")[0]
+        elif self.op == "GQ":
+            head += ":" + self.args[0].split("~")[0]
+        elif self.op in ("TP", "JT", "JN", "JG"):
+            head += ":" + ("None" if "None" in self.args else "scored")
         if not self.groups:
             return head
         groups = ["+".join(sorted({k.shape() for k in g})) for g in self.groups]
@@ -90,10 +105,18 @@ class Node:
 
     def smaller(self):
         """Queries one step simpler than this one."""
+        if self.side:
+            # A join over documents of the wrong kind has no defined answer.
+            yield copy.deepcopy(self.groups[1][0])
+            for s in self.groups[0][0].smaller():
+                n = copy.deepcopy(self)
+                n.groups[0][0] = s
+                yield n
+            return
         for g in self.groups:
             yield from (copy.deepcopy(k) for k in g)
         least = 1 if self.op in ("DM", "IA") else 0
-        if self.op in ("BQ", "DM", "IA", "KQ", "VQ"):
+        if self.op in COUNTED:
             for gi, g in enumerate(self.groups):
                 for ki in range(len(g)):
                     if len(g) > least:
@@ -193,11 +216,21 @@ class Index:
             order = r.choice(("asc", "desc"))
             key = r.choice(("mnum:long", "tag:string"))
             self.lines.append(f"O\t{key}:min:{order}:{r.choice(('first', 'last'))}")
+        self.geo = domains.Geo(r) if r.random() < 0.3 else None
+        self.facets = r.random() < 0.4
+        # An index sort would take a block apart.
+        self.blocks = not self.lines and r.random() < 0.35
         cuts = set(r.sample(range(1, docs), min(docs - 1, r.randint(0, 4)))) if docs > 1 else ()
+        ids = 0
         for d in range(docs):
             if d in cuts:
                 self.lines.append("S")
-            self.lines.append(self.document(d))
+            for _ in range(r.choice((0, 1, 2, 5)) if self.blocks else 0):
+                self.lines.append("C\t" + self.document(ids, "child"))
+                ids += 1
+            self.lines.append("D\t" + self.document(ids, "parent" if self.blocks else None))
+            ids += 1
+        docs = ids
         self.dead = []
         if r.random() < 0.6:
             share = r.choice((0.02, 0.1, 0.5))
@@ -232,9 +265,11 @@ class Index:
             out.append(t)
         return " ".join(out)
 
-    def document(self, d):
+    def document(self, d, kind):
         r = self.r
         cells = [f"id={d}"]
+        if kind:
+            cells.append(f"kind={kind}")
         if r.random() < 0.95:
             cells.append("body=" + self.tokens(r.randint(1, self.length)))
         if r.random() < 0.7:
@@ -260,7 +295,15 @@ class Index:
         for f in ("vec", "bvec") if self.dims else ():
             if r.random() < 0.9:
                 cells.append(f"{f}={self.metric}:{self.vector(f)}")
-        return "D\t" + "\t".join(cells)
+        if r.random() < 0.8:
+            cells.append(f"g2={r.choice(self.words[:9])}")
+        if r.random() < 0.8:
+            cells.append(f"dd={r.choice((0.0, -0.0, r.uniform(-9, 9), float(r.randint(-3, 3))))}")
+        if self.geo:
+            cells += self.geo.cells()
+        if self.facets:
+            cells += domains.facet_cells(self)
+        return "\t".join(cells)
 
     def vector(self, field):
         if field == "bvec":
@@ -330,6 +373,13 @@ class Index:
         r = self.r
         if self.dims and r.random() < 0.06:
             return self.vectors()
+        if self.geo and r.random() < 0.3:
+            return Node("GQ", (self.geo.query(),))
+        if r.random() < 0.04:
+            fast = [self.leaf()] if r.random() < 0.4 else []
+            if r.random() < 0.5:
+                return Node("FR", ("double", "dd", domains.double_range(self)), groups=[fast])
+            return Node("FR", ("long", "num", domains.long_range(self, "num")), groups=[fast])
         kind = r.choices(
             ("T", "PP", "MP", "S", "CF", "FX", "multi", "R", "TS", "points", "dv", "EX", "ALL",
              "NONE", "SP", "IV", "BT"),
@@ -448,6 +498,8 @@ class Index:
         r = self.r
         if depth == 0 or r.random() < 0.25:
             return self.leaf()
+        if r.random() < (0.3 if self.blocks else 0.06):
+            return domains.join_query(self, Node, lambda: self.query(depth - 1))
         op = r.choices(("BQ", "DM", "CS", "X"), (75, 9, 6, 10))[0]
         if op == "CS":
             return Node("CS", groups=[[self.query(depth - 1)]])
@@ -468,6 +520,12 @@ class Index:
         r = self.r
         keys = []
         for _ in range(r.choice((1, 1, 2, 3))):
+            if self.geo and r.random() < 0.3:
+                keys.append(self.geo.sort())
+                continue
+            if self.blocks and r.random() < 0.3:
+                keys.append(domains.join_sort(self))
+                continue
             f, t = r.choice((("num", "long"), ("mnum", "long"), ("i", "int"), ("d", "double"),
                              ("sk", "long"), ("kw", "string"), ("tag", "string"), ("score", ""),
                              ("score!", ""), ("doc", "")))
@@ -490,6 +548,12 @@ class Index:
         if self.dims and r.random() < 0.3:
             f = r.choice(("vec", "bvec"))
             out.append(f"exact {f} {r.choice((1, 10, 50))} {self.vector(f)}")
+        if r.random() < (0.8 if self.facets else 0.15):
+            out.append(domains.facet_mode(self))
+        if r.random() < 0.3:
+            out.append(domains.group_mode(self))
+        if self.geo and r.random() < 0.1:
+            out.append("nearest {} {} {}".format(*self.geo.near(), r.choice((1, 5, 100))))
         return out
 
 
@@ -577,9 +641,13 @@ class Pair:
             if path == "recall" and "!" not in java[0] + got[0]:
                 self.recall(query, mode, java, got)
                 continue
-            if exact is None and " gte" in java + got and java[0] != "!":
+            if exact is None and mode.split(" ")[0] not in domains.OPAQUE and " gte" in java + got and java[0] != "!":
                 exact = int(self.java.ask("run", "count", text).split()[0])
             kind = compare(java, got, mode, exact)
+            if kind and path in ("exhaustive", "concurrent"):
+                # With no total to count these skip from the start, as Lucene does at a threshold of 0.
+                skipping = " ".join([*mode.split(" ")[:2], "0"])
+                kind = compare(self.java.ask("run", skipping, text), got, mode, exact)
             if kind:
                 out[path] = (kind, java, got)
         return out
@@ -604,11 +672,20 @@ def close_enough(a, b):
     return abs(a - b) <= 2e-5 * max(abs(a), abs(b), 1e-3)
 
 
+def close_bits(a, b):
+    """Whether two scores' bits, in hex, are the same give or take rounding."""
+    return close_enough(*(struct.unpack(">f", bytes.fromhex(x.zfill(8)))[0] for x in (a, b)))
+
+
 def same_keys(a, b, keys):
     """Whether two sorted hits' values agree, the scores among them give or take rounding."""
     def one(key, x, y):
-        if key not in ("score", "score!") or x == y:
-            return x == y
+        if x == y:
+            return True
+        if key.startswith("geo:g3"):
+            return domains.close_doubles(x, y)
+        if key not in ("score", "score!"):
+            return False
         return close_enough(*(struct.unpack(">f", struct.pack(">I", int(v) & 0xFFFFFFFF))[0] for v in (x, y)))
     return all(map(one, ["doc", *keys.split(",")], a.split(":"), b.split(":")))
 
@@ -619,6 +696,8 @@ def compare(java, rust, mode, exact):
         if java[0] == rust[0]:
             return None
         return "error" if rust[0] == "!" else "no-error"
+    if mode.split(" ")[0] in domains.OPAQUE:
+        return domains.compare(java, rust, close_bits, mode)
     jt, jr, *jh = java.split(" ")
     rt, rr, *rh = rust.split(" ")
     m = mode.split(" ")
@@ -684,7 +763,7 @@ class Shrinker:
         return query
 
     def loads(self, lines, query, mode):
-        if not any(line.startswith("D") for line in lines):
+        if not any(line[0] in "CD" for line in lines):
             return False
         try:
             self.pair.load(lines, self.pair.sim)
@@ -709,7 +788,7 @@ class Shrinker:
             for i, line in enumerate(lines):
                 cells = line.split("\t")
                 k = 2
-                while cells[0] == "D" and k < len(cells) and not self.late():
+                while cells[0] in "CD" and k < len(cells) and not self.late():
                     fewer = cells[:k] + cells[k + 1:]
                     trial = lines[:i] + ["\t".join(fewer)] + lines[i + 1:]
                     if self.loads(trial, query, mode):
@@ -721,16 +800,21 @@ class Shrinker:
 
     def run(self, lines, query, mode):
         query = self.query(query, mode)
-        for simpler in simpler_modes(mode):
-            if self.fails(query, simpler):
-                mode = simpler
-                break
+        again = True
+        while again and not self.late():
+            again = False
+            for simpler in simpler_modes(mode):
+                if simpler != mode and self.fails(query, simpler):
+                    mode, again = simpler, True
+                    break
         lines = self.documents(lines, query, mode)
         return lines, self.query(query, mode), mode
 
 
 def simpler_modes(mode):
     m = mode.split(" ")
+    if m[0] in domains.OPAQUE:
+        yield from domains.simpler_modes(mode)
     if m[0] == "sort":
         keys = m[1].split(",")
         for page in dict.fromkeys(("first", m[4])):
@@ -750,7 +834,7 @@ def build_tools(work, jars):
     classes.mkdir()
     script = (
         'set -euo pipefail; source scripts/lib-lucene-jars.sh; '
-        'lucene_classpath lucene-core lucene-queries lucene-analysis-common')
+        'lucene_classpath ' + ' '.join(f'lucene-{j}' for j in JARS))
     cp = subprocess.run(
         ["bash", "-c", script], cwd=ROOT, env={**os.environ, "JARS": str(jars)},
         check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
@@ -759,7 +843,7 @@ def build_tools(work, jars):
          *(f"fixtures/src/{n}.java" for n in JAVA_SOURCES)],
         cwd=ROOT, check=True, stderr=subprocess.DEVNULL)
     subprocess.run(
-        ["cargo", "build", "--quiet", "--release", "-p", "lucene-search", "--example", "query_fuzz"],
+        ["cargo", "build", "--quiet", "--release", "-p", "lucene-search-integration", "--example", "query_fuzz"],
         cwd=ROOT, check=True)
     target = json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--no-deps"],
@@ -770,7 +854,8 @@ def build_tools(work, jars):
 
 
 def known_differences():
-    """(name, pattern) of each line of the known list: a case is matched cut down, as `kind mode: query`."""
+    """(name, pattern) of each line of the known list: a case is matched cut down, as `kind mode: query`,
+    with ` [stacked]` after it where a document has a term twice at one position."""
     out = []
     for line in KNOWN.read_text(encoding="utf-8").splitlines():
         if line and not line.startswith("#"):
@@ -861,8 +946,9 @@ class Run:
         with self.lock:
             self.done += 1
 
-    def why_known(self, kind, mode, query):
-        text = f"{kind} {mode}: {query}"
+    def why_known(self, kind, mode, query, lines):
+        stacked = any(STACKED.search(line) for line in lines)
+        text = f"{kind} {mode}: {query}{' [stacked]' if stacked else ''}"
         return next((name for name, pattern in self.known if pattern.search(text)), None)
 
     def record(self, pair, seed, sim, lines, query, mode, diff):
@@ -879,7 +965,7 @@ class Run:
                 # A run bounded by time gives what is left over to cutting down.
                 seconds = min(seconds, self.stop + 20 - time.monotonic())
                 if seconds <= 0:
-                    if not self.why_known(kind, mode, query.text()):
+                    if not self.why_known(kind, mode, query.text(), lines):
                         with self.lock:
                             self.uncut += 1
                     return
@@ -892,11 +978,11 @@ class Run:
         if not diff:
             return
         kind, java, rust = diff.get(path) or next(iter(diff.values()))
-        key = (kind, mode.split(" ")[0], query.shape())
+        key = (kind, " ".join(mode.split(" ")[: 2 if mode.split(" ")[0] in domains.OPAQUE else 1]), query.shape())
         case = {
             "kind": kind, "seed": seed, "similarity": sim, "mode": mode, "query": query.text(),
             "paths": sorted(diff), "lucene": java, "ours": rust, "shape": query.shape(),
-            "documents": sum(line.startswith("D") for line in lines), "count": 1,
+            "documents": sum(line[0] in "CD" for line in lines), "count": 1,
         }
         with self.lock:
             old = self.found.get(key)
@@ -910,7 +996,7 @@ class Run:
     def report(self):
         cases, unsettled, new = [], 0, 0
         for case, lines in sorted(self.found.values(), key=lambda c: (-c[0]["count"], c[0]["query"])):
-            case["known"] = self.why_known(case["kind"], case["mode"], case["query"])
+            case["known"] = self.why_known(case["kind"], case["mode"], case["query"], lines)
             if not case["known"] and not settled(self.tools, self.work / "settle", case, lines):
                 unsettled += 1
                 continue

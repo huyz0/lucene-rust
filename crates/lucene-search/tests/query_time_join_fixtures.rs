@@ -357,6 +357,16 @@ fn query_time_join_edges() {
             assert_eq!(e.value.to_bits(), bits, "{e:?}");
             assert!(e.description.starts_with(desc), "{e:?}");
         }
+        // Boosted, too: the points join scores without the boost.
+        let boosted: Clause = BoostQuery::new(join.clone(), 3.0).into();
+        for (doc, bits) in search(&searcher, boosted.clone(), 5).unwrap() {
+            let e = searcher.explain(&all(boosted.clone()), doc).unwrap();
+            assert_eq!(e.value.to_bits(), bits, "{e:?}");
+        }
+        let nothing: Clause = BoostQuery::new(join.clone(), 0.0).into();
+        for (_, bits) in search(&searcher, nothing, 5).unwrap() {
+            assert_eq!(bits, 0);
+        }
         // A from document is never a match.
         let f = search(&searcher, term("type", "from"), 1).unwrap()[0].0;
         let miss = searcher.explain(&all(join.clone()), f).unwrap();

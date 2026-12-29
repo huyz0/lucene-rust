@@ -559,7 +559,8 @@ impl Decoder {
         }
     }
 
-    fn identity(&self, id: &mut Identity) {
+    /// Which decoder it is, for the identity of a source that uses it.
+    pub fn identity(&self, id: &mut Identity) {
         match self {
             Decoder::Long => id.num(0),
             Decoder::Double => id.num(1),

@@ -1516,6 +1516,10 @@ pub(crate) fn bulk_clause<'a>(
         other => (boost, other),
     };
     if let Clause::DisjunctionMax(d) = inner {
+        // `DisjunctionMaxQuery.rewrite`: one disjunct is that query.
+        if let [only] = &d.disjuncts[..] {
+            return bulk_clause(ctx, only, dismax_boost, mode);
+        }
         if let Some(bulk) = bulk_dismax(ctx, d, dismax_boost, mode)? {
             return Ok(bulk);
         }

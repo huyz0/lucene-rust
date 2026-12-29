@@ -160,7 +160,10 @@ fn run_extended_cases(
             op, field, arg, clause, &reader, &segments, &norms, &vectors, qvec,
         )
     };
-    let ctx = extended_grammar::Ctx { knn: &knn };
+    let ctx = extended_grammar::Ctx {
+        knn: &knn,
+        more: &extended_grammar::no_more,
+    };
 
     let mut groups: BTreeMap<String, Vec<Search>> = BTreeMap::new();
     for (sim, text, top) in lines {

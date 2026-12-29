@@ -1925,6 +1925,11 @@ fn takes_boost(clause: &Clause) -> bool {
         // theirs.
         Clause::Boolean(b) => b.must.iter().chain(&b.should).all(takes_boost),
         Clause::DisjunctionMax(d) => d.disjuncts.iter().all(takes_boost),
+        // It scores without any boost, and its explanation says so.
+        Clause::Extended(e) => matches!(
+            e.as_ref(),
+            crate::extended_query::ExtendedQuery::PointInSetIncludingScore(_)
+        ),
         _ => false,
     }
 }

@@ -306,10 +306,12 @@ fn point_docs_and_scores(
 }
 
 /// `PointInSetIncludingScoreQuery.createWeight(...).scorerSupplier(context)`:
-/// scored without the boost, as Java's scorer is.
+/// scored without the boost, as Java's scorer is, unless that is zero
+/// (`BoostQuery.rewrite` makes such a query a constant one).
 pub(crate) fn point_in_set_including_score<'a>(
     ctx: &LeafContext<'a>,
     q: &PointInSetIncludingScoreQuery,
+    boost: f32,
 ) -> Result<Option<BoxScorer<'a>>> {
     let Some((bits, scores)) = point_docs_and_scores(ctx, q)? else {
         return Ok(None);
@@ -317,7 +319,7 @@ pub(crate) fn point_in_set_including_score<'a>(
     Ok(Some(Box::new(BitsScorer {
         bits,
         scores,
-        boost: 1.0,
+        boost: if boost == 0.0 { 0.0 } else { 1.0 },
         doc: -1,
         cost: 10,
     })))
@@ -807,7 +809,7 @@ pub(crate) fn explain(
             not_a_match()
         }
         ExtendedQuery::PointInSetIncludingScore(q) => {
-            let Some(mut s) = point_in_set_including_score(ctx, q)? else {
+            let Some(mut s) = point_in_set_including_score(ctx, q, 1.0)? else {
                 return Ok(Some(not_a_match()));
             };
             if s.advance(doc)? == doc {
