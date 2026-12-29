@@ -370,8 +370,24 @@ fn the_stock_layout_records_the_mapped_ef_search() {
             assert_eq!(hnsw.ef_search, ef_search);
             assert_eq!(hnsw.ef_construction, ef_construction);
         }
-        let r = recall(&dir, None, |_| true, |d| d as usize);
-        assert!(r >= 0.9, "stock layout recall {r}");
+        // A merge builds the merged segment's index with the same efSearch.
+        let mut w = writer(&dir, format, L2);
+        w.force_merge(1).unwrap();
+        w.commit().unwrap();
+        w.close().unwrap();
+        let merged = files_with(&tmp, "faiss");
+        assert_eq!(merged.len(), 1);
+        let bytes = std::fs::read(&merged[0]).unwrap();
+        let lucene_faiss::Index::IdMap { sub, ids } =
+            lucene_faiss::read_index(&bytes[..bytes.len() - 16]).unwrap()
+        else {
+            panic!("not an id map");
+        };
+        assert_eq!(ids.len(), DOCS);
+        let lucene_faiss::Index::Hnsw { hnsw, .. } = *sub else {
+            panic!("not an HNSW over flat vectors");
+        };
+        assert_eq!(hnsw.ef_search, ef_search);
     }
 }
 

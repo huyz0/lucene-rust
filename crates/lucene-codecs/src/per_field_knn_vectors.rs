@@ -216,7 +216,9 @@ pub enum KnnVectorsFormat {
         /// The `efSearch` an `HNSW` index records, which a Faiss reader
         /// searches with when a query names none; `None` records Faiss's
         /// default, 16. The stock k-NN plugin records the field's
-        /// `ef_search` (100 unless mapped).
+        /// `ef_search` (100 unless mapped). Only [`Self::faiss_stock_hnsw`]
+        /// sets it: IVF and product-quantized indexes, and the engine's
+        /// `faiss_stock` wire spelling, keep 16.
         ef_search: Option<i32>,
     },
     /// A format that wraps `format` without changing its files
