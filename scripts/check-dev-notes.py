@@ -4,7 +4,10 @@ task ids (`M12`, `T12.4`), sweep batch names, links into docs/milestones or
 docs/sweep, PR or task numbers, or parity-ledger references. Comments say what
 the code does; history belongs in git and docs/.
 
-Usage: scripts/check-dev-notes.py [--list]
+Usage: scripts/check-dev-notes.py [--list] [PATH ...]
+
+With paths, only those tracked files are read (the commit hook passes the
+staged ones).
 """
 import pathlib
 import re
@@ -59,7 +62,10 @@ def is_comment(ext, line, in_docstring):
 
 def main():
     hits = []
+    only = {a for a in sys.argv[1:] if not a.startswith("--")}
     for rel in tracked():
+        if only and rel not in only:
+            continue
         ext = pathlib.Path(rel).suffix
         try:
             text = (ROOT / rel).read_text(encoding="utf-8")

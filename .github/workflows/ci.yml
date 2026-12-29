@@ -243,6 +243,17 @@ jobs:
       - name: No dev-process notes in code comments
         run: python3 scripts/check-dev-notes.py
 
+      # Every standing rule (scripts/rules.tsv) and every skill's Enforced-by
+      # script names a check that runs, or is marked a judgment call.
+      - name: Every rule is enforced or marked judgment
+        run: python3 scripts/check-rules.py && python3 scripts/test-check-rules.py
+
+      - name: User-facing names never say rust
+        run: python3 scripts/check-user-names.py
+
+      - name: The commit hook intercepts commits and blocks on a failing check
+        run: python3 scripts/test-commit-check.py
+
       # A source file over 3,000 production lines is listed with its size and
       # may not grow. See docs/mechanical-gates.md#file-size.
       - name: Source files stay review-sized

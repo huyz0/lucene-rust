@@ -60,7 +60,10 @@ the installed Java writer fixture also exercises real zero-token segments.
 | [`crate-layers`](#crate-layers) | `check-port-invariants.py` | upward and peer production dependencies between workspace crates | external packages, dev dependencies and crates outside the workspace |
 | [`test-framework-dev-only`](#test-framework-dev-only) | `check-port-invariants.py` | a `lucene-test-framework` key (inline or `[*.lucene-test-framework]` table) in the root or a `crates/*/Cargo.toml` under any section but a `dev-dependencies` one | an edge written through `package = "lucene-test-framework"` under another key; a manifest outside `crates/`; feature unification in a whole-workspace build (see the section) |
 | [`bench-not-asserting`](#bench-not-asserting) | `check-port-invariants.py` | an `asserting` entry in any `features = [...]` list of `benchmarks/rust-runner/Cargo.toml` | a feature enabling `asserting` transitively; a `--workspace` benchmark build |
-| [`unsafe-scoped`](#unsafe-scoped) | `check-port-invariants.py` | a crate other than `lucene-util`, `lucene-store`, `lucene-ffi` whose `src/lib.rs` lacks `#![forbid(unsafe_code)]`; a crate listed in `UNSAFE_BURNDOWN` that no longer holds `unsafe` | `unsafe` in a crate that forbids it is a compile error already; blind to an `unsafe` hidden behind a macro, and to `#![forbid]` placed outside `lib.rs` |
+| [`rules-enforced`](#rules-enforced) | `check-rules.py` | a `scripts/rules.tsv` row whose enforcer script is missing, run by nothing, or lacks its `--only=` rule; an unconfigured lint; an empty field; a `scripts/` path in a skill's Enforced-by section that nothing runs and whose bullet does not say it is manual | a rule nobody wrote a row for; a `judgment` row that a script could decide; an enforcer that runs but no longer checks what its row says |
+| [`user-names`](#user-names) | `check-user-names.py` | a string literal in the plugin's main Java or a resource line holding `rust` as a word or name part | a name built from pieces at runtime; user-facing text outside the plugin (the docs site) |
+| [`commit-check`](#commit-check) | `commit-check.py` (Claude Code PreToolUse hook) | an agent `git commit` while one of nine fast checks fails, or a dev note in a staged file | a commit made outside Claude Code or with `--no-verify`/`-n`; staged content (it reads the working tree, before the command runs); the slow checks (port invariants 27 s, binary size 12 s), which stay in the gate |
+| [`unsafe-scoped`](#unsafe-scoped) | `check-port-invariants.py` | a crate other than `lucene-util`, `lucene-store`, `lucene-ffi` that uses `unsafe` with no `// UNSAFE-REASON:` line holding a number in its `src/lib.rs`, or holds no `unsafe` and lacks `#![forbid(unsafe_code)]` | whether the stated number is true or still current; `unsafe` in a crate that forbids it is a compile error already; blind to an `unsafe` hidden behind a macro, and to `#![forbid]` placed outside `lib.rs` |
 | [fixture source selection](#fixture-source-selection) | `test-test-framework-fixture-selection.py` | `--only` compiling unrelated broken sources, missing source dependencies, incomplete full checks, fixture drift or changed early argument handling | runtime dependencies loaded by reflection, actual Lucene behavior or fixture determinism; the full Java fixture check covers the real generators |
 | [`preflight`](#preflight) | `preflight.sh` | a docker engine that does not answer in 30 s; under 25 GB free where Docker keeps its disk; a Docker virtual disk over 300 GB on a drive with under 150 GB free (over 300 GB with more room only warns); under 5 GB free on the repo's drive; (in the container) under 15 GB free under the target dir | a drive that fills *during* a run (it checks the start, not the trend); a second project's disk use between checks; free space that is real but fragmented |
 | [random comparison](#random-comparison-with-lucene) | `query-fuzz.py`, `analysis-fuzz.py` | a search over a random index, or an analyzer over random text, that answers differently from Lucene, by any path that serves it | a path the example does not drive (the phrase helpers, facets, grouping, joins, geo); differences on the known list; graph search beyond its recall |
@@ -1100,29 +1103,55 @@ feature that turns `asserting` on transitively (none does); a benchmark
 built with `--workspace`, which unifies the feature in from
 `lucene-test-framework`.
 
+## rules-enforced
+
+`check-rules.py` reads `scripts/rules.tsv`: one row per standing rule, naming a
+`script:` or `lint:` enforcer or marked `judgment` with the reason no check can
+decide it. A script counts as run when the code (not a comment or docstring) of `scripts/gate.sh`, `commit-check.py`,
+`.claude/settings.json`, a workflow or a git hook names it. **Seen to fail** on
+the tree it was added to: four skill bullets named `scripts/verify-arrow-flight.sh`,
+`verify-arrow-flight-clients.sh`, `setup-hooks.sh` and `check-algorithms.py`,
+which nothing runs (all four are manual; their bullets now say so), and the
+ffi-safety skill claimed Miri enforced `unsafe` soundness while nothing ran it.
+`scripts/test-check-rules.py` covers each failure shape.
+
+## user-names
+
+`check-user-names.py`. **Seen to fail** on a planted
+`"lucene_rust.store.mmap.read_advice"` literal, the setting's name before the
+rename, and on the one real hit, the AES-GCM additional data of wrapped local
+keys, which is stored bytes and is exempt.
+
+## commit-check
+
+`scripts/commit-check.py --hook` runs from `.claude/settings.json` before every
+Bash call and acts only on `git commit`. The nine checks run in parallel in about
+2 s. Exit 2 blocks the call and shows the first 20 lines of each failure.
+It reads the working tree before the command runs, so in `git add f && git
+commit` it has not seen `f` staged; the gate and CI check the commit itself.
+`scripts/test-commit-check.py` covers which commands it intercepts.
+
 ## unsafe-scoped
 
-`check-port-invariants.py --only=unsafe-scoped`. AGENTS.md invariant 4 keeps
-`unsafe` in `lucene-util` (SIMD), `lucene-store` (mmap) and `lucene-ffi` (C
-ABI); every other crate declares `#![forbid(unsafe_code)]` so a stray block
-fails to compile. Nothing checked the declaration: twelve crates had
-silently never carried it, and `lucene-expressions` held six `unsafe` blocks
-in `vector.rs` (raw register views of its batch evaluator; now safe). The rule reads
-each other crate's `src/lib.rs` for the attribute. `UNSAFE_BURNDOWN` (empty now)
-lists a crate that still holds `unsafe` and so cannot forbid it yet; the rule
-fails once a listed crate has no `unsafe` left, so the list only shrinks. **Seen to
-fail** on both shapes: the attribute deleted from `lucene-misc`
-(`missing #![forbid(unsafe_code)]`), and `lucene-misc` planted in the
-burn-down list (`has no unsafe left`). Blind to: `unsafe` produced by a macro
-body; an `#![forbid]` that sits in a module rather than `lib.rs`.
+`check-port-invariants.py --only=unsafe-scoped`. AGENTS.md invariant 4 allows
+`unsafe` in any crate for a measured reason. `lucene-util` (SIMD),
+`lucene-store` (mmap) and `lucene-ffi` (C ABI) hold it by design. Any other
+crate that uses `unsafe` needs an `// UNSAFE-REASON:` line in its `src/lib.rs`
+that contains a number, and a crate without `unsafe` declares
+`#![forbid(unsafe_code)]`, so a crate's first block is always a visible lib.rs
+edit. **Seen to fail** on three shapes in `lucene-misc`: the attribute deleted
+(`has no unsafe; declare #![forbid(unsafe_code)]`), an `unsafe` block added with
+no reason line, and a reason line with no number. Blind to: whether the number
+is true; `unsafe` produced by a macro body; an `#![forbid]` that sits in a
+module rather than `lib.rs`.
 
 ## unsafe sites
 
-`unsafe-scoped` keeps `unsafe` in three crates, and a kernel that wins a
-benchmark may add `unsafe` there with no number to edit: the count over
-`crates/`, `benchmarks/` and `opensearch-plugin/` is only reported
+A kernel that wins a benchmark may add `unsafe` with no number to edit: the
+count over `crates/`, `benchmarks/` and `opensearch-plugin/` is only reported
 (`unsafe_sites` in the script's `--verbose` output). Soundness is argued at
-each site and enforced by the lints below and by miri.
+each site and enforced by the lints below. Miri is not in the gate; the
+ffi-safety skill gives the manual command.
 
 What each site must say is the clippy denies in `[workspace.lints]` (and the
 same three in `lucene-util`'s own manifest, which does not use the workspace
