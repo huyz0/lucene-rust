@@ -520,7 +520,9 @@ impl<C: KnnCollect> AdaptiveBeamCollector<C> {
         };
         Some(Self {
             delegate,
-            best: std::collections::BinaryHeap::with_capacity(hits.saturating_add(1)),
+            best: std::collections::BinaryHeap::with_capacity(
+                hits.min(INITIAL_HEAP).saturating_add(1),
+            ),
             hits: hits.max(1),
             slack: slack.max(0.0),
             euclidean,
@@ -607,6 +609,10 @@ impl<C> AdaptiveBeamCollector<C> {
 // FloatHeap, BlockingFloatHeap, MultiLeafKnnCollector
 // ---------------------------------------------------------------------------
 
+/// Scores a heap has room for at once: a caller may ask for more hits than
+/// the field has vectors.
+const INITIAL_HEAP: usize = 1024;
+
 /// `FloatHeap`: a bounded min-heap of floats, 1-based as Java's.
 #[derive(Debug, Clone)]
 pub struct FloatHeap {
@@ -616,7 +622,7 @@ pub struct FloatHeap {
 
 impl FloatHeap {
     pub fn new(max_size: usize) -> Self {
-        let mut heap = Vec::with_capacity(max_size + 1);
+        let mut heap = Vec::with_capacity(max_size.min(INITIAL_HEAP) + 1);
         heap.push(0.0);
         Self { max_size, heap }
     }

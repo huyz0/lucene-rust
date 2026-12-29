@@ -745,6 +745,9 @@ fn decode_long_dimension(packed: &[u8]) -> Option<i64> {
     Some((u64::from_be_bytes(bytes) ^ 0x8000_0000_0000_0000) as i64)
 }
 
+/// The segments [`DirectoryDateRanges::live`] keeps the ranges of.
+const KNOWN_RANGES: usize = 4096;
+
 /// Java's extraction as a resolver: every commit's segment's date range,
 /// read once from `dir` and served by segment name.
 #[derive(Debug, Clone, Default)]
@@ -793,6 +796,11 @@ impl DirectoryDateRanges {
                 ..Default::default()
             };
             let range = segment_date_range(&*dir, &sci, &field).ok()?;
+            // Merged-away segments are never asked for again: forgetting all
+            // of them now and then costs one read of each live one.
+            if known.len() >= KNOWN_RANGES {
+                known.clear();
+            }
             known.insert(s.name.clone(), range);
             range
         })

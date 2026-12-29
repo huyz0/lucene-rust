@@ -746,6 +746,45 @@ fn sparse_vector_acceptance_uses_document_ids_even_when_the_live_mask_is_short()
     }
 }
 
+/// **Few vectors in a large segment**: each one's document is asked of the
+/// live set, which gives what walking every deleted document gives.
+#[test]
+fn few_vectors_ask_the_live_set_about_their_own_documents() {
+    let dir = lucene_store::FsDirectory::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/data/vectors_index"
+    ));
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let segment = &reader.segment_readers()[0];
+    let fields = segment.field_infos();
+    let number = fields.field_by_name("sparse_f32").unwrap().number;
+    let flat = segment.flat_vectors_reader_for(number).unwrap().unwrap();
+    let values = flat.float_vector_values(number).unwrap();
+    let maps = OrdDocMaps {
+        ord_to_doc: &|ord| Ok(values.ord_to_doc(ord)?),
+        ord_to_docs: &|docs| Ok(values.ord_to_docs(docs)?),
+        doc_to_ord: &|| Ok(values.doc_to_ord()?),
+    };
+    let n = values.size();
+    // Every second document is live, in a set of few and of many words.
+    for len in [64 * (n as usize) - 1, 64 * (n as usize) + 1] {
+        let live = bits(len, &(0..len).step_by(2).collect::<Vec<_>>());
+        let input = VectorsInput {
+            flat: flat.clone(),
+            hnsw: None,
+            field_infos: fields,
+            live_docs: Some(&live),
+            filter: None,
+            max_doc: len as i32,
+        };
+        let accepted = accept_ords_from_docs(&input, n, &maps).unwrap().unwrap();
+        for ord in 0..n {
+            let doc = values.ord_to_doc(ord).unwrap();
+            assert_eq!(accepted.get_doc(ord), doc % 2 == 0, "{ord} of {len}");
+        }
+    }
+}
+
 #[test]
 fn a_deadline_marks_a_patient_search_partial_even_when_the_queue_is_full() {
     let mut scores = Table(vec![0.25, 0.75, 0.5]);

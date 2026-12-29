@@ -1168,6 +1168,10 @@ impl Ord for Candidate {
     }
 }
 
+/// Candidates a search has room for at once: a caller may ask for more than
+/// the segment has vectors.
+const INITIAL_HITS: usize = 4096;
+
 /// The best `size` candidates offered. With `distinct`, a slot offered
 /// again (a spilled vector met in a second cluster) is kept once, at the
 /// first score offered.
@@ -1181,7 +1185,7 @@ impl TopN {
     fn new(size: usize, distinct: bool) -> Self {
         TopN {
             size,
-            heap: BinaryHeap::with_capacity(size.saturating_add(1)),
+            heap: BinaryHeap::with_capacity(size.min(INITIAL_HITS).saturating_add(1)),
             held: distinct.then(std::collections::HashSet::new),
         }
     }
@@ -1250,7 +1254,7 @@ impl Shortlist {
     fn new(size: usize) -> Self {
         Shortlist {
             size,
-            buffer: Vec::with_capacity(size.saturating_mul(2)),
+            buffer: Vec::with_capacity(size.min(INITIAL_HITS).saturating_mul(2)),
             cutoff: f32::NEG_INFINITY,
         }
     }

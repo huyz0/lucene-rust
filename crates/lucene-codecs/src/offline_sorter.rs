@@ -240,12 +240,11 @@ impl<'d> OfflineSorter<'d> {
     // ARITH: a temp-file counter.
     #[allow(clippy::arithmetic_side_effects)]
     fn create_temp_output(&mut self) -> Result<FsIndexOutput> {
-        let existing = self.dir.list_all()?;
         loop {
             let n = self.next_temp;
             self.next_temp += 1;
             let name = format!("{}_sort_{}.tmp", self.temp_prefix, base36(n));
-            if !existing.contains(&name) {
+            if self.dir.file_length(&name).is_err() {
                 return Ok(self.dir.create_output(&name)?);
             }
         }

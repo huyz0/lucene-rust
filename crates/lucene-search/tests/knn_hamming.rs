@@ -13,6 +13,8 @@ use lucene_index::index_writer::{DocumentVector, ExplicitDocument, IndexWriter};
 use lucene_index::segment_info::LuceneVersion;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::knn_search::{knn_top_hits, KnnTarget};
+use lucene_search::values_source::{byte_vector_similarity, ValuesContext};
+use lucene_search::vector_query::VectorsInput;
 use lucene_store::FsDirectory;
 use lucene_util::test_support::TempDir;
 
@@ -132,6 +134,31 @@ fn check(merge: bool) {
         let kth = exact[k - 1];
         recalled += hits.iter().filter(|h| h.score >= kth).count();
     }
+    // So does a values source over the vectors.
+    let target = vector(100_000);
+    let source = byte_vector_similarity("v", target.clone());
+    let mut id = 0;
+    for seg in reader.segment_readers() {
+        let number = seg.field_infos().field_by_name("v").unwrap().number;
+        let input = VectorsInput {
+            flat: seg.flat_vectors_reader_for(number).unwrap().unwrap(),
+            hnsw: None,
+            field_infos: seg.field_infos(),
+            live_docs: None,
+            filter: None,
+            max_doc: seg.max_doc,
+        };
+        let vectors = [Some(&input)];
+        let ctx = ValuesContext::for_reader(seg).with_vectors(&vectors);
+        let mut values = source.get_values(&ctx, 0, None).unwrap();
+        for doc in 0..seg.max_doc {
+            assert!(values.advance_exact(doc).unwrap());
+            let want = f64::from(hamming(&target, &vector(id)));
+            assert_eq!(values.double_value().unwrap(), want, "doc {id} value");
+            id += 1;
+        }
+    }
+    assert_eq!(id, DOCS);
     // The graph is built by Hamming distance: a Euclidean-on-bytes graph
     // would rank these neighbours far worse.
     assert!(

@@ -706,19 +706,25 @@ impl SegmentWriter<'_> {
                     );
                     // A few columns at a time, as the files are written, so a
                     // merge holds a handful of columns and not the segment's
-                    // whole doc-values data.
+                    // whole doc-values data. A codec that checks the written
+                    // files is shown them whole.
+                    let file_name =
+                        |ext: &str| format!("{merged_segment_name}_{codec_suffix}.{ext}");
+                    if options.codec.is_none() {
+                        writer.stream_data_to(dir.create_output(&file_name("dvd"))?);
+                    }
                     let remap = options.sorted_numeric_remap.as_deref();
                     for window in group.field_numbers.chunks(DOC_VALUES_MERGE_WINDOW) {
-                        let columns: Vec<Vec<MergedDocValuesField>> = window
+                        let columns: Vec<Vec<MergedDocValuesField<'_>>> = window
                             .par_iter()
                             .map(|&n| doc_values_sources.merge_field(n, merged_fields, remap))
                             .collect::<Result<_>>()?;
-                        for column in columns.iter().flatten() {
-                            writer.write_field(&column.as_dense_field())?;
+                        for column in columns.into_iter().flatten() {
+                            column.write(&mut writer, doc_values_sources)?;
                         }
                     }
-                    let doc_values::DocValuesFiles { dvm, dvd, dvs, dvp } =
-                        writer.finish_files()?;
+                    let (files_written, dvd_out) = writer.finish_streamed()?;
+                    let doc_values::DocValuesFiles { dvm, dvd, dvs, dvp } = files_written;
                     let field_infos = field_infos::FieldInfos {
                         fields: merged_fields
                             .iter()
@@ -740,14 +746,18 @@ impl SegmentWriter<'_> {
                             dvp: dvp.as_deref(),
                         },
                     )?;
-                    let dvp_file = dvp.as_ref().map(|dvp| ("dvp", dvp));
-                    for (ext, bytes) in [("dvm", &dvm), ("dvd", &dvd), ("dvs", &dvs)]
-                        .into_iter()
-                        .chain(dvp_file)
-                    {
-                        let name = format!("{merged_segment_name}_{codec_suffix}.{ext}");
-                        write_file(dir, &name, bytes)?;
-                        files.push(name);
+                    let mut whole = vec![("dvm", &dvm), ("dvs", &dvs)];
+                    match dvd_out {
+                        Some(out) => {
+                            out.close()?;
+                            files.push(file_name("dvd"));
+                        }
+                        None => whole.push(("dvd", &dvd)),
+                    }
+                    whole.extend(dvp.as_ref().map(|dvp| ("dvp", dvp)));
+                    for (ext, bytes) in whole {
+                        write_file(dir, &file_name(ext), bytes)?;
+                        files.push(file_name(ext));
                     }
                     Ok(())
                 },
@@ -790,7 +800,12 @@ impl SegmentWriter<'_> {
                     .any(|f| f.point_dimension_count > 0)
             }) && doc_id_maps.iter().all(|map| doc_map_is_monotonic(map));
             let reverse_maps = invert_field_number_maps(per_source_maps);
-            let fields = points_candidates(merged_fields);
+            let fields = merge_points(
+                sources,
+                &reverse_maps,
+                doc_id_maps,
+                &points_candidates(merged_fields),
+            )?;
             if let Some(factory) = points_factory {
                 files.extend(crate::points_writer::merge(
                     factory,
@@ -801,19 +816,15 @@ impl SegmentWriter<'_> {
                         suffix: "",
                         max_doc: doc_count,
                     },
-                    merge_points(sources, &reverse_maps, doc_id_maps, &fields)?,
+                    fields
+                        .into_iter()
+                        .map(points::MergePointsField::gather)
+                        .collect::<std::result::Result<_, _>>()?,
                     native_merge,
                 )?);
             } else {
-                // One field's points are gathered at a time, as its tree is
-                // written.
-                let fields = fields.iter().flat_map(|&f| {
-                    match merge_points(sources, &reverse_maps, doc_id_maps, &[f]) {
-                        Ok(found) => found.into_iter().map(Ok).collect::<Vec<_>>(),
-                        Err(e) => vec![Err(e)],
-                    }
-                });
-                let (kdm, kdi, kdd) = points::write_merged_streaming(
+                let name = |ext: &str| format!("{merged_segment_name}.{ext}");
+                let ((kdm, kdi, _), kdd) = points::write_merged_streaming(
                     fields,
                     points::DEFAULT_MAX_POINTS_IN_LEAF_NODE,
                     doc_count,
@@ -822,11 +833,15 @@ impl SegmentWriter<'_> {
                     &merged_segment_id,
                     "",
                     native_merge,
+                    dir.create_output(&name("kdd"))?,
                 )?;
-                for (ext, bytes) in [("kdm", &kdm), ("kdi", &kdi), ("kdd", &kdd)] {
-                    let name = format!("{merged_segment_name}.{ext}");
-                    write_file(dir, &name, bytes)?;
-                    files.push(name);
+                if let Some(kdd) = kdd {
+                    kdd.close()?;
+                }
+                files.push(name("kdd"));
+                for (ext, bytes) in [("kdm", &kdm), ("kdi", &kdi)] {
+                    write_file(dir, &name(ext), bytes)?;
+                    files.push(name(ext));
                 }
             }
         }

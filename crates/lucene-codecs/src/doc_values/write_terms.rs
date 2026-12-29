@@ -15,61 +15,99 @@ use super::*;
 /// field-number/type byte" shape -- appends exactly what
 /// [`terms_dict::read_term_dict_entry`] expects to read right after a
 /// SORTED/SORTED_SET field's ords entry.
-// ARITH: `terms` is sorted ascending with no duplicates -- the doc comment
-// above states it and every caller builds it from a `BTreeSet` or a
-// `sort_unstable` + `dedup`. That is what makes `later.len() - prefix_len`
-// non-negative (a common prefix never exceeds either operand's length),
-// `suffix_len - 1` safe (distinct sorted terms differ, so a later term has at
-// least one byte past the common prefix), and `&term[..sort_key_len]` in
-// range (`sampled_previous < term` and neither is a prefix of the other in
-// the wrong direction). The two `debug_assert!`s below make `cargo test`
-// exercise both claims rather than leaving them as prose. Everything else is
-// a `Vec` length or an offset recorded from an earlier `data.len()`.
-#[allow(clippy::arithmetic_side_effects)]
-pub(super) fn write_terms_dict<T: AsRef<[u8]>>(
-    meta: &mut Vec<u8>,
-    data: &mut Vec<u8>,
-    terms: &[T],
-) {
-    let terms: Vec<&[u8]> = terms.iter().map(AsRef::as_ref).collect();
-    let size = terms.len() as i64;
-    meta.write_vlong(size);
-    meta.write_i32(TERMS_DICT_DIRECT_MONOTONIC_BLOCK_SHIFT as i32);
+pub(super) fn write_terms_dict<T: AsRef<[u8]>>(meta: &mut Vec<u8>, data: &mut DvData, terms: &[T]) {
+    let mut writer = TermsDictWriter::new(meta, data, terms.len());
+    for term in terms {
+        writer.add(term.as_ref());
+    }
+    writer.finish(meta);
+}
 
-    let start = data.len() as i64;
-    let mut max_length = 0i32;
-    let mut max_block_length = 0i32;
-    let mut block_addresses: Vec<i64> = Vec::new();
-    // `termsDictBuffer`: the block's first term (the preset dictionary)
-    // followed by the rest of the block, prefix-compressed. One hash table
-    // for the whole field, as Java's `addTermsDict` keeps.
-    let mut block_buf: Vec<u8> = Vec::new();
-    let mut ht = lz4::FastCompressionHashTable::new();
+/// [`write_terms_dict`] one term at a time: it holds a block of terms and
+/// the sampled reverse index, not the dictionary.
+pub struct TermsDictWriter<'d> {
+    data: &'d mut DvData,
+    size: usize,
+    /// Terms added so far.
+    ord: usize,
+    start: i64,
+    max_length: i32,
+    max_block_length: i32,
+    block_addresses: Vec<i64>,
+    /// `termsDictBuffer`: the block's first term (the preset dictionary)
+    /// followed by the rest of the block, prefix-compressed.
+    block_buf: Vec<u8>,
+    dict_len: usize,
+    /// One hash table for the whole field, as Java's `addTermsDict` keeps.
+    ht: lz4::FastCompressionHashTable,
+    prev: Vec<u8>,
+    /// `writeTermsIndex`: a coarser reverse index, one sampled address + a
+    /// short disambiguating prefix every `TERMS_DICT_REVERSE_INDEX_MASK + 1`
+    /// ordinals.
+    index: Vec<u8>,
+    index_addresses: Vec<i64>,
+    sampled_previous: Vec<u8>,
+}
 
-    let mut ord = 0usize;
-    while ord < terms.len() {
-        let term = &terms[ord];
-        block_addresses.push(data.len() as i64 - start);
-        data.write_vint(term.len() as i32);
-        data.extend_from_slice(term);
-        max_length = max_length.max(term.len() as i32);
+impl<'d> TermsDictWriter<'d> {
+    pub(super) fn new(meta: &mut Vec<u8>, data: &'d mut DvData, size: usize) -> Self {
+        meta.write_vlong(size as i64);
+        meta.write_i32(TERMS_DICT_DIRECT_MONOTONIC_BLOCK_SHIFT as i32);
+        Self {
+            start: data.len() as i64,
+            data,
+            size,
+            ord: 0,
+            max_length: 0,
+            max_block_length: 0,
+            block_addresses: Vec::new(),
+            block_buf: Vec::new(),
+            dict_len: 0,
+            ht: lz4::FastCompressionHashTable::new(),
+            prev: Vec::new(),
+            index: Vec::new(),
+            index_addresses: Vec::new(),
+            sampled_previous: Vec::new(),
+        }
+    }
 
-        // The rest of this 64-term block, prefix-compressed against its
-        // immediate predecessor.
-        block_buf.clear();
-        block_buf.extend_from_slice(term);
-        let dict_len = term.len();
-        let block_end = terms
-            .len()
-            .min(ord + (TERMS_DICT_BLOCK_LZ4_MASK as usize) + 1);
-        let mut prev: &[u8] = term;
-        for later in &terms[ord + 1..block_end] {
-            let prefix_len = common_prefix_len(prev, later);
+    /// The next term, greater than the one before it.
+    // ARITH: terms arrive in ascending order with no duplicates (every
+    // caller builds them from a `BTreeSet`, a `sort_unstable` + `dedup` or a
+    // merge of such lists). That is what makes `term.len() - prefix_len`
+    // non-negative (a common prefix never exceeds either operand's length),
+    // `suffix_len - 1` safe (distinct sorted terms differ, so a later term
+    // has at least one byte past the common prefix), and
+    // `&term[..sort_key_len]` in range (`sampled_previous < term` and
+    // neither is a prefix of the other in the wrong direction). The two
+    // `debug_assert!`s below make `cargo test` exercise both claims rather
+    // than leaving them as prose. Everything else is a length or an offset
+    // recorded from an earlier `data.len()`.
+    #[allow(clippy::arithmetic_side_effects)]
+    pub fn add(&mut self, term: &[u8]) {
+        let ord = self.ord as i64;
+        self.ord += 1;
+        self.max_length = self.max_length.max(term.len() as i32);
+        if ord & TERMS_DICT_BLOCK_LZ4_MASK == 0 {
+            self.end_block();
+            self.block_addresses
+                .push(self.data.len() as i64 - self.start);
+            self.data.write_vint(term.len() as i32);
+            self.data.extend_from_slice(term);
+            self.block_buf.clear();
+            self.block_buf.extend_from_slice(term);
+            self.dict_len = term.len();
+            self.prev.clear();
+            self.prev.extend_from_slice(term);
+        } else {
+            // Prefix-compressed against its immediate predecessor.
+            let prefix_len = common_prefix_len(&self.prev, term);
             debug_assert!(
-                prefix_len < later.len(),
+                prefix_len < term.len(),
                 "write_terms_dict requires strictly ascending, deduplicated terms"
             );
-            let suffix_len = later.len() - prefix_len;
+            let suffix_len = term.len() - prefix_len;
+            let block_buf = &mut self.block_buf;
             block_buf.push((prefix_len.min(15) as u8) | (((suffix_len - 1).min(15) as u8) << 4));
             if prefix_len >= 15 {
                 block_buf.write_vint((prefix_len - 15) as i32);
@@ -77,84 +115,98 @@ pub(super) fn write_terms_dict<T: AsRef<[u8]>>(
             if suffix_len >= 16 {
                 block_buf.write_vint((suffix_len - 16) as i32);
             }
-            block_buf.extend_from_slice(&later[prefix_len..]);
-            max_length = max_length.max(later.len() as i32);
-            prev = later;
+            block_buf.extend_from_slice(&term[prefix_len..]);
+            self.prev.truncate(prefix_len);
+            self.prev.extend_from_slice(&term[prefix_len..]);
         }
 
-        let body_len = block_buf.len() - dict_len;
-        if body_len > 0 {
-            // `compressAndGetTermsDictBlockLength`: the first term is LZ4's
-            // preset dictionary, so a suffix repeating bytes of it compresses
-            // to a back-reference exactly where Java's does.
-            data.write_vint(body_len as i32);
-            lz4::compress_with_dictionary(&block_buf, 0, dict_len, body_len, data, &mut ht);
-        }
-        max_block_length = max_block_length.max(body_len as i32);
-        ord = block_end;
-    }
-
-    // `DirectMonotonicWriter` flushes each completed block's meta entry as
-    // soon as it fills (`DirectMonotonicWriter.flush`), i.e. interleaved
-    // with the term loop above and always finished before `maxLength` is
-    // written -- see `read_term_dict_entry`'s read order, which expects this
-    // meta array right after `block_shift`, before `max_term_length`.
-    let (addr_meta, addr_data) =
-        direct_monotonic::write(&block_addresses, TERMS_DICT_DIRECT_MONOTONIC_BLOCK_SHIFT);
-    meta.extend_from_slice(&addr_meta);
-
-    meta.write_i32(max_length);
-    meta.write_i32(max_block_length);
-    meta.write_i64(start);
-    meta.write_i64(data.len() as i64 - start);
-
-    let addresses_start = data.len() as i64;
-    data.extend_from_slice(&addr_data);
-    meta.write_i64(addresses_start);
-    meta.write_i64(data.len() as i64 - addresses_start);
-
-    // `writeTermsIndex`: a coarser reverse index, one sampled address + a
-    // short disambiguating prefix every `TERMS_DICT_REVERSE_INDEX_MASK + 1`
-    // ordinals.
-    meta.write_i32(TERMS_DICT_REVERSE_INDEX_SHIFT as i32);
-    let index_start = data.len() as i64;
-    let mut offset = 0i64;
-    let mut index_addresses: Vec<i64> = Vec::new();
-    let mut sampled_previous: Vec<u8> = Vec::new();
-    for (ord, term) in terms.iter().enumerate() {
-        let ord = ord as i64;
         if ord & TERMS_DICT_REVERSE_INDEX_MASK == 0 {
-            index_addresses.push(offset);
+            self.index_addresses.push(self.index.len() as i64);
             let sort_key_len = if ord == 0 {
                 0
             } else {
-                common_prefix_len(&sampled_previous, term) + 1
+                common_prefix_len(&self.sampled_previous, term) + 1
             };
             debug_assert!(
                 sort_key_len <= term.len(),
                 "write_terms_dict requires strictly ascending, deduplicated terms"
             );
-            offset += sort_key_len as i64;
-            data.extend_from_slice(&term[..sort_key_len]);
+            self.index.extend_from_slice(&term[..sort_key_len]);
         } else if ord & TERMS_DICT_REVERSE_INDEX_MASK == TERMS_DICT_REVERSE_INDEX_MASK {
-            sampled_previous.clear();
-            sampled_previous.extend_from_slice(term);
+            self.sampled_previous.clear();
+            self.sampled_previous.extend_from_slice(term);
         }
     }
-    index_addresses.push(offset);
 
-    // Same interleaving note as the block-address writer above: its meta
-    // entries are already fully flushed by this point, so they can be
-    // written now, before `indexOffset`/`indexLength`.
-    let (index_addr_meta, index_addr_data) =
-        direct_monotonic::write(&index_addresses, TERMS_DICT_DIRECT_MONOTONIC_BLOCK_SHIFT);
-    meta.extend_from_slice(&index_addr_meta);
+    /// `compressAndGetTermsDictBlockLength`: the first term is LZ4's preset
+    /// dictionary, so a suffix repeating bytes of it compresses to a
+    /// back-reference exactly where Java's does.
+    // ARITH: `block_buf` starts with the `dict_len` bytes of its first term.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn end_block(&mut self) {
+        let body_len = self.block_buf.len() - self.dict_len;
+        if body_len > 0 {
+            self.data.write_vint(body_len as i32);
+            lz4::compress_with_dictionary(
+                &self.block_buf,
+                0,
+                self.dict_len,
+                body_len,
+                &mut self.data.buf,
+                &mut self.ht,
+            );
+        }
+        self.max_block_length = self.max_block_length.max(body_len as i32);
+        self.data.settle();
+    }
 
-    meta.write_i64(index_start);
-    meta.write_i64(data.len() as i64 - index_start);
+    // ARITH: offsets recorded from earlier `data.len()`s.
+    #[allow(clippy::arithmetic_side_effects)]
+    pub(super) fn finish(mut self, meta: &mut Vec<u8>) {
+        debug_assert_eq!(self.ord, self.size, "the dictionary's announced size");
+        self.end_block();
+        let data = self.data;
+        // `DirectMonotonicWriter` flushes each completed block's meta entry as
+        // soon as it fills (`DirectMonotonicWriter.flush`), i.e. interleaved
+        // with the terms and always finished before `maxLength` is
+        // written -- see `read_term_dict_entry`'s read order, which expects this
+        // meta array right after `block_shift`, before `max_term_length`.
+        let (addr_meta, addr_data) = direct_monotonic::write(
+            &self.block_addresses,
+            TERMS_DICT_DIRECT_MONOTONIC_BLOCK_SHIFT,
+        );
+        meta.extend_from_slice(&addr_meta);
 
-    let index_addresses_start = data.len() as i64;
-    data.extend_from_slice(&index_addr_data);
-    meta.write_i64(index_addresses_start);
-    meta.write_i64(data.len() as i64 - index_addresses_start);
+        meta.write_i32(self.max_length);
+        meta.write_i32(self.max_block_length);
+        meta.write_i64(self.start);
+        meta.write_i64(data.len() as i64 - self.start);
+
+        let addresses_start = data.len() as i64;
+        data.extend_from_slice(&addr_data);
+        meta.write_i64(addresses_start);
+        meta.write_i64(data.len() as i64 - addresses_start);
+
+        meta.write_i32(TERMS_DICT_REVERSE_INDEX_SHIFT as i32);
+        let index_start = data.len() as i64;
+        data.extend_from_slice(&self.index);
+        self.index_addresses.push(self.index.len() as i64);
+
+        // Same interleaving note as the block-address writer above: its meta
+        // entries are already fully flushed by this point, so they can be
+        // written now, before `indexOffset`/`indexLength`.
+        let (index_addr_meta, index_addr_data) = direct_monotonic::write(
+            &self.index_addresses,
+            TERMS_DICT_DIRECT_MONOTONIC_BLOCK_SHIFT,
+        );
+        meta.extend_from_slice(&index_addr_meta);
+
+        meta.write_i64(index_start);
+        meta.write_i64(data.len() as i64 - index_start);
+
+        let index_addresses_start = data.len() as i64;
+        data.extend_from_slice(&index_addr_data);
+        meta.write_i64(index_addresses_start);
+        meta.write_i64(data.len() as i64 - index_addresses_start);
+    }
 }

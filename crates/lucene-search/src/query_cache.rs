@@ -444,6 +444,7 @@ impl CachingCost for TermQuery {
 /// policy -- Java's reasoning exactly ("this may cause rare false positives,
 /// but at worst this just means we cache a query that was not in fact used
 /// enough").
+#[derive(Clone)]
 struct FrequencyRingBuffer {
     capacity: usize,
     window: VecDeque<u64>,
@@ -482,6 +483,7 @@ impl FrequencyRingBuffer {
 /// `org.apache.lucene.search.UsageTrackingQueryCachingPolicy`: cache a query
 /// only once it has been seen often enough in the recent past to believe it
 /// will be seen again.
+#[derive(Clone)]
 pub struct UsageTrackingPolicy {
     recently_used: FrequencyRingBuffer,
 }

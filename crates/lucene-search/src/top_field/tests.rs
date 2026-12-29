@@ -62,7 +62,6 @@ fn cmp_bytes_is_unsigned_lexicographic_order() {
     }
 }
 
-use super::comparator::registered_source;
 use super::*;
 
 /// Whether a key's comparator reverses the value order (`reverseMul`).
@@ -214,7 +213,7 @@ fn keys_and_values_print_as_java() {
     let SortType::Custom(id) = double.ty else {
         unreachable!()
     };
-    let plain = Plain(registered_source(id).unwrap());
+    let plain = Plain(key_source(&double, id).unwrap());
     let _ = plain.new_comparator("x", 1, false);
     let held = SortField::with_source("x", Arc::new(plain), true);
     assert_eq!(sort_field_string(&held), "<custom:\"x\">!");

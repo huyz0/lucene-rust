@@ -1312,7 +1312,21 @@ fn bench_fuzzy_edits(c: &mut Criterion) {
 /// The one-dimensional BKD merge (`BKDWriter.merge`) of 10 sorted 50k-point
 /// sources, as an IntPoint/LongPoint merge runs it.
 fn bench_bkd_merge_1d(c: &mut Criterion) {
-    use lucene_codecs::bkd_writer::{BkdConfig, BkdWriter, VERSION_CURRENT};
+    use lucene_codecs::bkd_writer::{
+        BkdConfig, BkdError, BkdWriter, SortedPoints, VERSION_CURRENT,
+    };
+    struct Sorted<'a>(&'a [(Vec<u8>, i32)], usize);
+    impl SortedPoints for Sorted<'_> {
+        type Error = BkdError;
+        fn advance(&mut self) -> Result<bool, BkdError> {
+            self.1 += 1;
+            Ok(self.1 <= self.0.len())
+        }
+        fn point(&self) -> (&[u8], i32) {
+            let (value, doc) = &self.0[self.1 - 1];
+            (value, *doc)
+        }
+    }
     const SOURCES: usize = 10;
     const PER: usize = 50_000;
     let segs: Vec<Vec<(Vec<u8>, i32)>> = (0..SOURCES)
@@ -1330,13 +1344,7 @@ fn bench_bkd_merge_1d(c: &mut Criterion) {
     let config = BkdConfig::new(1, 1, 4, 512).unwrap();
     c.bench_function("points/merge_1d_10x50k", |b| {
         b.iter(|| {
-            let sources: Vec<Box<dyn Iterator<Item = (Vec<u8>, i32)>>> = segs
-                .iter()
-                .map(|s| {
-                    Box::new(s.iter().map(|(v, d)| (v.clone(), *d)))
-                        as Box<dyn Iterator<Item = (Vec<u8>, i32)>>
-                })
-                .collect();
+            let sources: Vec<Sorted<'_>> = segs.iter().map(|s| Sorted(s, 0)).collect();
             let mut w = BkdWriter::new(
                 SOURCES * PER,
                 None,
@@ -1347,7 +1355,7 @@ fn bench_bkd_merge_1d(c: &mut Criterion) {
                 VERSION_CURRENT,
             )
             .unwrap();
-            let mut data = Vec::new();
+            let mut data = lucene_codecs::spill_output::SpillOutput::default();
             black_box(w.merge(&mut data, sources).unwrap());
             black_box(data.len())
         })
@@ -1406,7 +1414,7 @@ fn bench_bkd_offline_2d(c: &mut Criterion) {
             for (doc, p) in points.iter().enumerate() {
                 w.add(p, doc as i32).unwrap();
             }
-            let mut data = Vec::new();
+            let mut data = lucene_codecs::spill_output::SpillOutput::default();
             black_box(w.finish(&mut data).unwrap());
             black_box(data.len())
         })

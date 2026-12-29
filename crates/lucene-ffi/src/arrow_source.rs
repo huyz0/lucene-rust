@@ -23,7 +23,7 @@ use lucene_search::directory_reader::DirectoryReader;
 use lucene_sql::arrow::ffi_stream::FFI_ArrowArrayStream;
 use lucene_sql::export::{Filter, Literal, Op, Scan, ScanOptions};
 use lucene_sql::{Snapshot, TableSpec};
-use lucene_store::FsDirectory;
+use lucene_store::MmapDirectory;
 use serde_json::Value;
 
 use crate::error::{guard, set_last_error, FfiStatus};
@@ -174,7 +174,7 @@ fn parse_request(json: &str) -> Result<ScanOptions, FfiStatus> {
 pub(crate) fn open_table(path: &str, spec: &str) -> Result<u64, FfiStatus> {
     let spec = parse_spec(spec)?;
     let mut reader =
-        DirectoryReader::open(&FsDirectory::open(path.to_string())).map_err(invalid)?;
+        DirectoryReader::open(&MmapDirectory::open(path.to_string())).map_err(invalid)?;
     // An engine soft-deletes the earlier version of an updated or deleted
     // document and keeps it on disk; a search never sees it, nor may a scan.
     let soft = reader
@@ -400,6 +400,7 @@ mod tests {
     use lucene_index::index_writer::IndexWriter;
     use lucene_index::segment_info::LuceneVersion;
     use lucene_sql::arrow::ffi_stream::RecordBatchStreamReader;
+    use lucene_store::FsDirectory;
     use lucene_util::test_support::TempDir;
 
     const SPEC: &str = r#"{"name":"t","columns":[{"name":"id","kind":"key"},

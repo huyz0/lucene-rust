@@ -141,7 +141,7 @@ fn flat_occurrences_empty_documents_and_wrapping_accumulators() {
     )
     .unwrap();
     for index in 0..2 {
-        assert_eq!(zero_docs.document(index).unwrap().positions, []);
+        assert!(zero_docs.document(index).unwrap().positions.is_empty());
         assert!(zero_docs.document(index).unwrap().payload_bytes.is_empty());
     }
 }

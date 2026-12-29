@@ -1024,6 +1024,44 @@ fn the_keys_a_thread_keeps_are_bounded_in_bytes() {
     assert_eq!(held(), before);
 }
 
+/// **A doc-values update keeps what no doc value decides**: the sets of
+/// postings and points clauses and the usage history go on to the reopened
+/// segment; a set read from doc values does not, and a set the older reader
+/// builds afterwards stays with it.
+#[test]
+fn a_doc_values_update_keeps_the_sets_of_postings_and_points() {
+    use crate::extended_query::NumericDocValuesRangeQuery;
+    let node: &'static Node = Box::leak(Box::new(Node::new(1 << 20)));
+    let cache = SegmentQueryCache::in_node(node);
+    let max_doc = MIN_SEGMENT_SIZE;
+    let ask = |cache: &SegmentQueryCache, q: &Clause| {
+        cache.scorer(q, max_doc, || Ok(None)).unwrap().is_some()
+    };
+    let prefix = Clause::Prefix(PrefixQuery::new("f", "q"));
+    let either = {
+        let mut b = crate::query::BooleanQuery::new();
+        b.should = vec![prefix.clone(), Clause::Prefix(PrefixQuery::new("f", "r"))];
+        Clause::Boolean(Box::new(b))
+    };
+    let range = Clause::from(NumericDocValuesRangeQuery::new("n", 1, 2));
+    for q in [&prefix, &either, &range] {
+        while !ask(&cache, q) {}
+    }
+    let twice = Clause::Prefix(PrefixQuery::new("f", "seen once"));
+    assert!(!ask(&cache, &twice));
+    assert_eq!(cache.stats().0, 3);
+
+    let next = cache.after_doc_values_update();
+    assert_eq!(next.stats().0, 2);
+    assert!(ask(&next, &prefix) && ask(&next, &either));
+    assert_eq!(node.bytes.load(Relaxed), cache.stats().1 + next.stats().1);
+    // Its second use overall: the history went along too.
+    assert!(ask(&next, &twice));
+    assert_eq!((cache.stats().0, next.stats().0), (3, 3));
+    cache.disable_query_results();
+    assert!(cache.after_doc_values_update().query_results_disabled());
+}
+
 #[test]
 fn a_joins_key_holds_its_parents_functions() {
     use crate::function::FunctionMatchQuery;

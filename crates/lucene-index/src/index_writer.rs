@@ -10281,11 +10281,9 @@ impl IndexWriter<'_> {
     /// produce a segment that is `CheckIndex`-clean and in the wrong order.
     ///
     /// This reads the **base** column, not the newest generation, which is
-    /// sound twice over: a writer refuses a doc-values update of a field of
-    /// its own sort (`IndexWriter.updateDocValues`' guard), the only sort it
-    /// merges by, and
-    /// [`IndexWriter::segment_stats`] withholds any segment with a
-    /// doc-values generation from the merge policy at all.
+    /// sound: a writer refuses a doc-values update of a field of its own sort
+    /// (`IndexWriter.updateDocValues`' guard), the only sort it merges by, so
+    /// no generation holds a sort field's column.
     ///
     /// Deleted documents' keys are read too. They are never compared --
     /// `sorted_doc_order` walks only live doc ids -- but the slice is indexed

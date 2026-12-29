@@ -1308,7 +1308,8 @@ fn bench_bkd_build(w: Duration, m: Duration) {
             let mut t = tree.clone();
             let mut bw =
                 BkdWriter::new(N, None, "_0", config, 16.0, N as u64, VERSION_CURRENT).unwrap();
-            let (mut meta, mut index, mut data) = (Vec::new(), Vec::new(), Vec::new());
+            let (mut meta, mut index) = (Vec::new(), Vec::new());
+            let mut data = lucene_codecs::spill_output::SpillOutput::default();
             let plan = bw.write_field(&mut data, &mut t).unwrap().unwrap();
             bw.write_index(&mut meta, &mut index, &plan);
             black_box((meta.len(), index.len(), data.len()));

@@ -2785,7 +2785,7 @@ fn sorted_numeric_and_sorted_set_doc_values_share_one_merged_dvm() {
     );
     let set_entry = meta.sorted_set_entry(1).unwrap();
     let ords = sorted_set_doc_ordinals(&dvd, set_entry, 0).unwrap();
-    let dict = sorted_set_source_dict(&dvd, set_entry).unwrap();
+    let dict = terms_dict::decode_all_terms(&dvd, sorted_set_terms(set_entry)).unwrap();
     assert_eq!(
         ords.iter()
             .map(|&o| dict[o as usize].clone())
@@ -6265,7 +6265,7 @@ fn read_back_sorted_set_values(
     )
     .unwrap();
     let entry = meta.sorted_set_entry(field_number).unwrap();
-    let dict = sorted_set_source_dict(dvd, entry).unwrap();
+    let dict = terms_dict::decode_all_terms(dvd, sorted_set_terms(entry)).unwrap();
     (0..doc_count)
         .map(|d| {
             sorted_set_doc_ordinals(dvd, entry, d)
@@ -6374,7 +6374,7 @@ fn sorted_set_doc_values_merge_with_overlapping_terms_dedupes_into_one_shared_di
     )
     .unwrap();
     let entry = meta.sorted_set_entry(0).unwrap();
-    let dict = sorted_set_source_dict(&dvd, entry).unwrap();
+    let dict = terms_dict::decode_all_terms(&dvd, sorted_set_terms(entry)).unwrap();
     // "red" is shared across both sources -- the merged dictionary must
     // dedupe it into exactly one entry, so the distinct dictionary size
     // is 3 ("red", "blue", "green"), not 4.
@@ -6677,7 +6677,7 @@ fn two_sorted_set_doc_values_fields_land_in_one_merged_dvm() {
     for (field_number, expected) in [(0, &b"x"[..]), (1, &b"y"[..])] {
         let entry = meta.sorted_set_entry(field_number).unwrap();
         let ords = sorted_set_doc_ordinals(&dvd, entry, 0).unwrap();
-        let dict = sorted_set_source_dict(&dvd, entry).unwrap();
+        let dict = terms_dict::decode_all_terms(&dvd, sorted_set_terms(entry)).unwrap();
         assert_eq!(
             ords.iter()
                 .map(|&o| dict[o as usize].clone())
@@ -9557,13 +9557,17 @@ fn fully_deleted_source_contributes_no_points() {
     let sources = [source0, source1];
     let (merged_fields, maps) =
         reconcile_field_numbers(&[&stored0.fields, &stored1.fields]).unwrap();
-    let merged_points = merge_points(
+    let doc_id_maps = [vec![0], vec![-1]];
+    let merged_points: Vec<points::MergePointsField> = merge_points(
         &sources,
         &invert_field_number_maps(&maps),
-        &[vec![0], vec![-1]],
+        &doc_id_maps,
         &points_candidates(&merged_fields),
     )
-    .unwrap();
+    .unwrap()
+    .into_iter()
+    .map(|field| field.gather().unwrap())
+    .collect();
     assert_eq!(merged_points[0].max_point_count, 2);
     assert_eq!(merged_points[0].sources.len(), 2);
     assert!(merged_points[0].sources[1].docs.is_empty());

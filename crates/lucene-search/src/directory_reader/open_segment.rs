@@ -30,6 +30,44 @@ struct OpenedDocValues {
 }
 
 impl SegmentReader {
+    /// Java's "only liveDocs changed" reopen branch
+    /// (`new SegmentReader(commitInfo, oldReader, liveDocs, ...)`): the segment
+    /// itself is byte-identical, only its `.liv` file moved on, so the shared
+    /// core -- term dictionary, field infos, postings buffers, doc values,
+    /// norms -- is carried over by reference and *only* the new `.liv` is read.
+    ///
+    /// Without this, a delete-only commit re-read and re-decoded every one of
+    /// the segment's files (`.tim`/`.tip`/`.tmd` FST decode included) to change
+    /// one bitset, which is the whole cost `openIfChanged` exists to avoid.
+    pub(super) fn reopen_with_new_live_docs(
+        &self,
+        dir: &dyn Directory,
+        commit: &segment_infos::SegmentCommitInfo,
+    ) -> Result<Self> {
+        let live_docs = if self.simpletext.is_some() {
+            simpletext::read_live_docs(dir, commit, self.max_doc)?
+        } else if commit.del_gen != -1 {
+            let liv_name = liv_file_name(&self.segment_name, commit.del_gen);
+            let liv_bytes = dir.open(&liv_name)?;
+            Some(Arc::new(live_docs::parse(
+                &liv_bytes,
+                &self.segment_id,
+                commit.del_gen,
+                self.max_doc as usize,
+                commit.del_count as usize,
+            )?))
+        } else {
+            None
+        };
+        let mut reader = self.clone_reader();
+        reader.del_gen = commit.del_gen;
+        reader.num_docs = crate::reader::num_docs_of(self.max_doc, live_docs.as_deref());
+        reader.live_docs = live_docs;
+        // Same core, new reader: `SegmentReader(commitInfo, oldReader, ...)`.
+        reader.reader_cache = crate::reader::CacheHelper::new();
+        Ok(reader)
+    }
+
     /// Opens one segment: reads its `.si`, then whichever of `.fnm`/
     /// `.tim`/`.tip`/`.tmd`/`.doc`/`.pos`/`.pay`/`.liv` it actually has
     /// (checked via `SegmentInfo.files` -- a segment missing postings, e.g.

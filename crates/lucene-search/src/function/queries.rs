@@ -1040,10 +1040,8 @@ pub fn sort_field(source: Arc<dyn ValueSource>, reverse: bool) -> crate::top_fie
         return f;
     }
     let field = source.description();
-    let id = crate::top_field::register_comparator_source(Arc::new(ValueSourceComparatorSource {
-        source,
-    }));
-    crate::top_field::SortField::custom(&field, id, reverse)
+    let source = Arc::new(ValueSourceComparatorSource { source });
+    crate::top_field::SortField::with_source(&field, source, reverse)
 }
 
 /// `ValueSourceComparatorSource`, rewritten per searcher.

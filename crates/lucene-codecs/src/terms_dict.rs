@@ -27,7 +27,7 @@ use crate::lz4;
 const TERMS_DICT_BLOCK_LZ4_SHIFT: u32 = 6;
 
 /// 64 terms per LZ4 block (`1 << TERMS_DICT_BLOCK_LZ4_SHIFT`).
-const BLOCK_SIZE: i64 = 1 << TERMS_DICT_BLOCK_LZ4_SHIFT;
+pub const BLOCK_SIZE: i64 = 1 << TERMS_DICT_BLOCK_LZ4_SHIFT;
 
 #[derive(Debug, Clone)]
 pub struct TermsDictEntry {

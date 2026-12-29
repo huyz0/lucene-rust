@@ -37,7 +37,9 @@ pub(super) fn write_substring_entry_body<'v>(
         None => None,
     };
     let data_offset = data.len() as i64;
-    let substring_meta = crate::substring::write_data(data, doc_ids, value, max_doc, block_shift);
+    let spilled = data.spilled() as i64;
+    let substring_meta =
+        crate::substring::write_data(&mut data.buf, spilled, doc_ids, value, max_doc, block_shift);
     meta.write_i64(data_offset);
     meta.write_i64(data.len() as i64 - data_offset);
     write_docs_with_field(meta, data, doc_ids, max_doc);

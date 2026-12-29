@@ -203,12 +203,14 @@ pub fn points_range_lowest_docs(
         #[allow(clippy::arithmetic_side_effects)]
         docs.select_nth_unstable(n - 1);
         docs.truncate(n);
+        docs.shrink_to_fit();
         docs.sort_unstable();
         return Ok((docs, total));
     }
     lucene_util::doc_id_sort::sort_dedup_doc_ids(&mut docs);
     let total = docs.len();
     docs.truncate(n);
+    docs.shrink_to_fit();
     Ok((docs, total))
 }
 

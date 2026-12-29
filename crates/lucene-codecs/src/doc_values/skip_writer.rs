@@ -43,6 +43,11 @@ impl DenseField<'_> {
                     visit(*doc, std::slice::from_ref(v));
                 }
             }
+            DenseField::NumericColumn(_, docs, values) => {
+                for (&doc, v) in docs.iter().zip(*values) {
+                    visit(doc, std::slice::from_ref(v));
+                }
+            }
             DenseField::Sorted(_, values) => {
                 for (doc, o) in ords(values.iter()).enumerate() {
                     visit(doc as i32, &[o]);

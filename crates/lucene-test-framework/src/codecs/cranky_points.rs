@@ -25,8 +25,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use lucene_codecs::bkd_writer::{BkdError, SortedPoints};
 use lucene_codecs::field_infos::{FieldInfo, FieldInfos};
 use lucene_codecs::points;
+use lucene_codecs::spill_output::SpillOutput;
 use lucene_util::java_random::JavaRandom;
 
 /// The exact message used by every Java injection site.
@@ -832,6 +834,24 @@ impl Iterator for NativeMergeSource<'_, '_, '_> {
         }
     }
 }
+/// One source of a merge and its current point.
+struct MergeCursor<'a, 'b, 'c> {
+    source: NativeMergeSource<'a, 'b, 'c>,
+    point: (Vec<u8>, i32),
+}
+impl SortedPoints for MergeCursor<'_, '_, '_> {
+    type Error = BkdError;
+    fn advance(&mut self) -> std::result::Result<bool, BkdError> {
+        let Some(point) = self.source.next() else {
+            return Ok(false);
+        };
+        self.point = point;
+        Ok(true)
+    }
+    fn point(&self) -> (&[u8], i32) {
+        (&self.point.0, self.point.1)
+    }
+}
 impl PointsWriter for Lucene90PointsWriter<'_> {
     fn write_field<R: PointsReader>(&mut self, field: &FieldInfo, reader: &R) -> Result<()> {
         use lucene_store::DataOutput;
@@ -846,9 +866,9 @@ impl PointsWriter for Lucene90PointsWriter<'_> {
             map: None,
         })?;
         // BKDWriter borrows only the directory, not the adapter buffers.
-        let mut data = std::mem::take(&mut self.data);
+        let mut data = SpillOutput::from(std::mem::take(&mut self.data));
         let plan = writer.finish(&mut data);
-        self.data = data;
+        self.data = data.into_bytes();
         let plan = plan?;
         if let Some(plan) = plan {
             self.meta.write_i32(field.number);
@@ -907,7 +927,7 @@ impl PointsWriter for Lucene90PointsWriter<'_> {
                 }
             }
             let mut writer = self.bkd(field, count)?;
-            let mut merged: Vec<Box<dyn Iterator<Item = (Vec<u8>, i32)> + '_>> = Vec::new();
+            let mut merged: Vec<MergeCursor<'_, '_, '_>> = Vec::new();
             let merge_error = Rc::new(RefCell::new(None));
             for source in state.sources {
                 if !source
@@ -932,13 +952,16 @@ impl PointsWriter for Lucene90PointsWriter<'_> {
                         .field_by_name(&field.name)
                         .expect("source field checked above")
                         .number;
-                    merged.push(Box::new(NativeMergeSource::new(
-                        native,
-                        number,
-                        field,
-                        source.doc_map,
-                        merge_error.clone(),
-                    )?));
+                    merged.push(MergeCursor {
+                        source: NativeMergeSource::new(
+                            native,
+                            number,
+                            field,
+                            source.doc_map,
+                            merge_error.clone(),
+                        )?,
+                        point: Default::default(),
+                    });
                 } else {
                     let mut tree = values.point_tree()?;
                     tree.visit_doc_values(&mut AddVisitor {
@@ -947,13 +970,13 @@ impl PointsWriter for Lucene90PointsWriter<'_> {
                     })?;
                 }
             }
-            let mut data = std::mem::take(&mut self.data);
+            let mut data = SpillOutput::from(std::mem::take(&mut self.data));
             let plan = if optimized && field.point_dimension_count == 1 {
                 writer.merge(&mut data, merged)
             } else {
                 writer.finish(&mut data)
             };
-            self.data = data;
+            self.data = data.into_bytes();
             if let Some(error) = merge_error.borrow_mut().take() {
                 return Err(error);
             }
