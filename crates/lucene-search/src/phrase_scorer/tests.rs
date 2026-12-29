@@ -358,3 +358,43 @@ fn exact_phrase_freq_stops_reading_once_a_term_runs_out() {
         assert!(read <= 8, "{rare:?} read {read} positions");
     }
 }
+
+/// Two terms each in the document `BULK_PAIR_FREQ` times or more are read
+/// whole and counted as the lazy walk counts them, for either lead and any
+/// offsets.
+#[test]
+fn frequent_pair_reads_whole_lists_and_counts_the_same() {
+    // "of the" in a long document: interleaved, with some phrase matches.
+    let of: Vec<i32> = (0..40).map(|i| i * 7).collect();
+    let the: Vec<i32> = (0..30).map(|i| i * 9 + 1).collect();
+    let want = crate::phrase_freq_exact(&[&of, &the]);
+    assert!(want > 0);
+    for lead in 0..2 {
+        let mut l = legs(&[&of, &the]);
+        let mut at = vec![(0, 0); 2];
+        assert_eq!(
+            exact_phrase_freq(&mut l, &mut at, |s| s as i32, lead, false).unwrap(),
+            want,
+            "lead {lead}"
+        );
+        assert_eq!(
+            l.iter().map(|l| l.read).sum::<usize>(),
+            of.len() + the.len()
+        );
+    }
+    // The second term three positions after the first.
+    let later: Vec<i32> = the.iter().map(|&p| p + 2).collect();
+    let mut l = legs(&[&of, &later]);
+    let mut at = vec![(0, 0); 2];
+    assert_eq!(
+        exact_phrase_freq(&mut l, &mut at, |s| 3 * s as i32, 0, false).unwrap(),
+        want
+    );
+    // Asked only whether it occurs, the walk stays lazy.
+    let mut l = legs(&[&of, &the]);
+    assert_eq!(
+        exact_phrase_freq(&mut l, &mut at, |s| s as i32, 0, true).unwrap(),
+        1
+    );
+    assert!(l.iter().map(|l| l.read).sum::<usize>() < of.len() + the.len());
+}

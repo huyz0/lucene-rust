@@ -123,6 +123,9 @@ impl crate::phrase_scorer::ExactLeg for PhraseTerm<'_> {
     fn slot(&self) -> usize {
         self.slot
     }
+    fn positions_into(&mut self, out: &mut Vec<i32>) -> Result<()> {
+        self.cursor.positions_into(out)
+    }
 }
 
 /// `Integer.MAX_VALUE, 1L`: the impacts Lucene reports where it knows

@@ -256,6 +256,13 @@ pub(crate) trait ExactLeg {
     fn next_position(&mut self) -> Result<i32>;
     /// The term's index in the phrase.
     fn slot(&self) -> usize;
+    /// Every position of the document not yet read, appended to `out`.
+    fn positions_into(&mut self, out: &mut Vec<i32>) -> Result<()> {
+        for _ in 0..self.freq() {
+            out.push(self.next_position()?);
+        }
+        Ok(())
+    }
 }
 
 impl ExactLeg for PhraseLeg<'_> {
@@ -270,6 +277,11 @@ impl ExactLeg for PhraseLeg<'_> {
     }
     fn slot(&self) -> usize {
         self.slot
+    }
+    fn positions_into(&mut self, out: &mut Vec<i32>) -> Result<()> {
+        self.cursor
+            .positions_into(out)
+            .map_err(|e| blocktree::Error::Postings(e).into())
     }
 }
 
@@ -347,6 +359,9 @@ fn exact_pair_freq<L: ExactLeg>(
     stop_at_first: bool,
 ) -> Result<i32> {
     let (mut left_a, mut left_b) = (a.freq(), b.freq());
+    if !stop_at_first && left_a >= BULK_PAIR_FREQ && left_b >= BULK_PAIR_FREQ {
+        return bulk_pair_freq(a, b, oa, ob);
+    }
     let mut ra = a.next_position()?.wrapping_sub(oa);
     let mut rb = b.next_position()?.wrapping_sub(ob);
     // Most documents of a short field hold each term once.
@@ -376,6 +391,47 @@ fn exact_pair_freq<L: ExactLeg>(
             ra = a.next_position()?.wrapping_sub(oa);
         }
     }
+}
+
+/// From this many positions of each term in a document, a counted pair reads
+/// both lists whole and merges them without branches: two frequent words of
+/// a long document ("of the") take most positions either way, and reading
+/// them one at a time cost 30% on Wikipedia articles.
+const BULK_PAIR_FREQ: i32 = 8;
+
+thread_local! {
+    /// [`bulk_pair_freq`]'s position buffers, reused across documents.
+    static PAIR_POSITIONS: std::cell::RefCell<(Vec<i32>, Vec<i32>)> =
+        const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+}
+
+/// [`exact_pair_freq`]'s count over both terms' whole position lists: the
+/// matches of `a`'s positions, as the lazy walk counts them.
+#[inline(never)]
+fn bulk_pair_freq<L: ExactLeg>(a: &mut L, b: &mut L, oa: i32, ob: i32) -> Result<i32> {
+    PAIR_POSITIONS.with_borrow_mut(|(pa, pb)| {
+        pa.clear();
+        pb.clear();
+        a.positions_into(pa)?;
+        b.positions_into(pb)?;
+        // `b` at `p - oa + ob` for each position `p` of `a`; positions wrap as
+        // Java's `int` arithmetic does.
+        let shift = ob.wrapping_sub(oa);
+        let (mut i, mut j, mut freq) = (0usize, 0usize, 0i32);
+        while i < pa.len() && j < pb.len() {
+            let target = pa[i].wrapping_add(shift);
+            let p = pb[j];
+            let behind = p < target;
+            freq = freq.wrapping_add(i32::from(p == target));
+            // ARITH: `i < pa.len()` and `j < pb.len()`, so neither overflows.
+            #[allow(clippy::arithmetic_side_effects)]
+            {
+                j += usize::from(behind);
+                i += usize::from(!behind);
+            }
+        }
+        Ok(freq)
+    })
 }
 
 /// One `ImpactsDISI.advanceTarget` step of [`score_phrase`], out of line so
