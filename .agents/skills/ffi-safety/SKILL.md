@@ -18,10 +18,11 @@ test. This boundary gets more scrutiny than anything else in the workspace.
   last-error message in a TLS slot, never a propagated unwind.
 - **All exported calls return a status code**, results via out-buffers/handles
   — no exceptions-as-control-flow across the boundary.
-- **`unsafe` lives only in `lucene-util` (SIMD), `lucene-store` (mmap, the `fcntl` write lock), and
-  `lucene-ffi` (C ABI).** Every other crate keeps `#![forbid(unsafe_code)]`.
-  An `unsafe` block outside those three crates is a design smell — fix the
-  boundary instead of adding more `unsafe`.
+- **`unsafe` goes where a measurement says it pays.** `lucene-util` (SIMD),
+  `lucene-store` (mmap, the `fcntl` write lock) and `lucene-ffi` (C ABI) hold it by
+  design. Another crate may use it when a benchmark shows the gain: remove its
+  `#![forbid(unsafe_code)]` and add an `// UNSAFE-REASON:` line to its `lib.rs`
+  with the number. Remove `unsafe` that a benchmark shows gains nothing.
 - **Validate handles before use.** A stale/unknown handle returns an error
   code, never a dereference — the slotmap's generation tag exists precisely
   to catch use-after-free/close races from the Java side.
@@ -38,8 +39,9 @@ test. This boundary gets more scrutiny than anything else in the workspace.
 
 ## Enforced by
 
-- `cargo clippy --workspace` (`forbid(unsafe_code)` outside the three allowed
-  crates fails the build), run by CI on **both** `x86_64` and `aarch64` —
+- `check-port-invariants.py --only=unsafe-scoped` (a crate with `unsafe` and no
+  `// UNSAFE-REASON:` number, or without `unsafe` and no `forbid`, fails).
+- `cargo clippy --workspace`, run by CI on **both** `x86_64` and `aarch64` —
   target-dependent defects like `c_char` signedness are invisible on one
   architecture alone. Reproduce locally before touching this crate with
   `cargo clippy --workspace --all-targets --target aarch64-unknown-linux-gnu
@@ -53,9 +55,10 @@ test. This boundary gets more scrutiny than anything else in the workspace.
   Prefer a safe wrapper kernel (one small `unsafe` core with the contract
   stated once, safe callers) over another block at a call site, and remove an
   `unsafe` block that a benchmark shows gains nothing.
-- Miri on `lucene-util`/`lucene-store`'s `unsafe` blocks (`cargo +nightly miri
-  test -p lucene-util -p lucene-store`) — run before landing any SIMD/mmap
-  change.
+- Not in the gate yet: Miri. Run it by hand before landing a SIMD/mmap
+  change: `MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly miri test -p
+  lucene-util --lib -- <module>` (proptest writes its failure file, which
+  Miri's isolation refuses; six lucene-util modules take about 9 minutes).
 - Code review: no exported `lucene-ffi` function without a `catch_unwind`
   wrapper and a handle-validation check.
 - **The JVM side** (`opensearch-plugin/`'s `NativeBridge` and `Native*` classes) calls the C ABI
@@ -75,7 +78,7 @@ test. This boundary gets more scrutiny than anything else in the workspace.
 - For [managed Flight SQL](../../../site/src/guides/flight.md), keep the host
   searcher and memory scope alive until stream close. Bind the in-process service
   to secure-transport-grpc and run each pull through the authorized node action.
-  Build with `-Pflight`. Run `bash scripts/verify-arrow-flight.sh`
+  Build with `-Pflight`. Run by hand `bash scripts/verify-arrow-flight.sh`
   for policy changes, refresh, merge and encrypted readers. Run
   `bash scripts/verify-arrow-flight-clients.sh` for disconnect cleanup.
   The disposable provider cannot verify cloud KMS behavior.

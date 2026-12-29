@@ -1,0 +1,25 @@
+id	rule	source	enforcer	proof
+crate-layers	Crate dependencies point downward only; siblings never depend on each other	AGENTS.md 1	script:scripts/check-port-invariants.py --only=crate-layers	docs/mechanical-gates.md#crate-layers
+unsafe-reason	unsafe is allowed in any crate for a measured reason, stated on an UNSAFE-REASON line; crates without unsafe forbid it	AGENTS.md 4; owner 2026-12-26	script:scripts/check-port-invariants.py --only=unsafe-scoped	lucene-misc: forbid deleted, block with no reason, reason with no number all fail
+unsafe-safety-comment	Every unsafe block has a SAFETY comment	ffi-safety	lint:undocumented_unsafe_blocks	clippy deny in [workspace.lints]
+ffi-no-unwind	No Rust panic crosses the FFI boundary	AGENTS.md 5	judgment	needs a review of each exported fn; no static check sees catch_unwind coverage yet
+decoder-differential	No decoder ships without a Java-fixture differential test	AGENTS.md 6	judgment	whether a fixture exercises a decoder is not decidable from paths alone
+parity-ledger	The parity ledger names only Rust items and tools that exist	AGENTS.md 7	script:scripts/check-parity.py	docs/mechanical-gates.md#parity-item
+docs-not-obvious	Docs say only what readers do not already know	AGENTS.md 8; owner 2026-12-14	judgment	needs a reader's judgment of what is obvious
+coverage	Over 95% line coverage	AGENTS.md 8	script:scripts/coverage.sh	--fail-under-lines 95 fails the gate
+gate-seen-to-fail	A new check is shown failing on the defect it targets before it is trusted	AGENTS.md 10	judgment	the proof column of this table records it per rule; review checks the column
+no-dev-notes	Code comments carry no milestone, batch, task or PR references	owner 2026-11-19	script:scripts/check-dev-notes.py	docs/mechanical-gates.md and scripts/test-quality-checks.py
+no-rust-in-user-names	User-facing names never say rust (settings, REST paths, env, messages)	owner 2026-11-12	script:scripts/check-user-names.py	a planted lucene_rust.store.mmap.read_advice literal (the pre-#278 setting name) fails
+no-large-binaries	No tracked binary over 64 KiB outside the shrink-only baseline	owner 2026-11-19	script:scripts/check-binary-size.py	scripts/test-storage-checks.py
+file-size	No source file over 3000 production lines grows	AGENTS.md commands	script:scripts/check-file-size.py	main went red on it before #830
+wire-constants	Plugin wire constants equal the lucene-ffi ones they mirror	AGENTS.md commands	script:scripts/check-wire-constants.py	renumbered kind on one side fails
+settings-documented	Every setting of ours is named in the docs	AGENTS.md workflow	script:scripts/check-settings-docs.py	an undocumented setting fails
+no-new-fallback	No new Lucene fallback reason	owner 2026-11-16	script:scripts/check-fallbacks.py	a new fallback reason fails
+java-refs	Comments cite Java that exists in the pinned Lucene tree	AGENTS.md commands	script:scripts/check-java-refs.py	a cited class missing from the pinned tree fails
+rules-enforced	Every rule here and every skill's Enforced-by script is enforced or marked judgment	this table	script:scripts/check-rules.py	scripts/test-check-rules.py
+small-cargo-output	Agents read digested cargo output, not raw logs	owner 2026-12-28	script:scripts/digest.py	scripts/test-digest.py
+green-before-merge	PR builds are green before merge	owner 2026-12-15	judgment	enforced by the GitHub ruleset and merge queue, outside the repo (ci/merge-queue in project files)
+bench-duration	Benchmarks take 5-10 minutes unless there is a strong reason	owner 2026-11-10	judgment	the run length is chosen per question
+default-on	An optimisation with no real downside is on by default or the only path	owner 2026-11-20	judgment	a downside (changed results, compat, memory) is a judgment
+stock-compat	Stay compatible with stock settings, formats, APIs and defaults we replace; new features of ours may break	owner	judgment	covered in part by the YAML suites and compat e2e, not by one check
+commit-fsync	fsync once at commit; page-alignment base defined once in the storage layer	owner	judgment	no static check yet
