@@ -98,8 +98,7 @@ pub trait FieldComparator: Send + Sync {
     fn compare_top(&self, top: &SortValue, v: &SortValue) -> std::cmp::Ordering {
         self.compare_values(top, v)
     }
-    /// `value(slot)` of the comparable long a slot holds: the form a hit of
-    /// an [`IndexSearcher`](crate::index_searcher::IndexSearcher) reports,
+    /// `value(slot)` of the comparable long a slot holds: the form a hit reports,
     /// and the one [`Self::compare_top`] takes back as the search-after value.
     fn hit_value(&self, value: i64) -> i64 {
         value
@@ -133,6 +132,17 @@ pub trait FieldComparatorSource: Send + Sync {
     fn prepare(&self, segments: &[OpenSegment<'_>]) -> Result<()> {
         let _ = segments;
         Ok(())
+    }
+
+    /// `equals`, of two sources that are not the same object.
+    fn same_as(&self, other: &dyn FieldComparatorSource) -> bool {
+        let _ = other;
+        false
+    }
+
+    /// The parent sort this source is, for [`Self::same_as`].
+    fn as_join_sort(&self) -> Option<&crate::join::ToParentBlockJoinSortField> {
+        None
     }
 
     /// `newComparator(fieldname, numHits, pruning, reversed)`.
@@ -182,7 +192,7 @@ pub(super) fn key_source(
 
 /// A custom key's comparator source after [`rewrite_sort`]: held by the key
 /// itself (a rewritten source is bound to one reader, so it is not
-/// registered process-wide). Equal only to itself.
+/// registered process-wide). Equal as [`FieldComparatorSource::same_as`] says.
 #[derive(Clone)]
 pub struct RewrittenSource(pub Arc<dyn FieldComparatorSource>);
 
@@ -194,7 +204,7 @@ impl std::fmt::Debug for RewrittenSource {
 
 impl PartialEq for RewrittenSource {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
+        Arc::ptr_eq(&self.0, &other.0) || self.0.same_as(other.0.as_ref())
     }
 }
 

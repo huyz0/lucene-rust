@@ -1,6 +1,7 @@
 //! This port's half of the random query comparison: answers
 //! `scripts/query-fuzz.py`'s searches over an index real Lucene wrote, in the
-//! query grammar the fixture tests share (`tests/extended_grammar`).
+//! query grammar the fixture tests share (`lucene-search/tests/extended_grammar`),
+//! with joins, geo, facets and grouping beside it.
 //! `fixtures/src/QueryFuzz.java` is the other half and documents the requests.
 //!
 //! Lucene answers a search once. This port has several ways to run the same
@@ -10,8 +11,16 @@
 // Example code: see `docs/arithmetic-gate.md`'s "Test code" section.
 #![allow(clippy::arithmetic_side_effects)]
 
-#[path = "../tests/extended_grammar/mod.rs"]
+#[path = "../../../lucene-search/tests/extended_grammar/mod.rs"]
 mod extended_grammar;
+mod facets;
+mod geo;
+#[path = "../../../lucene-grouping/tests/support/mod.rs"]
+mod grouping;
+mod joins;
+#[allow(dead_code)]
+#[path = "../../../lucene-search/tests/support/geo_shapes.rs"]
+mod shapes;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -19,7 +28,9 @@ use std::io::{BufRead as _, Write as _};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Duration;
 
-use extended_grammar::{query, sim, Ctx};
+use extended_grammar::{query, sim, Ctx, Tokens};
+use lucene_facet::taxonomy::directory::DirectoryTaxonomyReader;
+use lucene_grouping::Sort;
 use lucene_search::collector::{TopDocsCollector, TotalHits, TotalHitsRelation};
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::field_norms::FieldNorms;
@@ -53,6 +64,7 @@ struct Open<'s, 'a> {
     norms: &'s Norms<'s, 'a>,
     /// The similarity, unless it is the default BM25; the segments hold it too.
     sim: Option<&'s dyn Similarity>,
+    taxo: &'s DirectoryTaxonomyReader<'s>,
 }
 
 fn total(t: TotalHits) -> String {
@@ -89,6 +101,8 @@ fn sort_keys(spec: &str) -> Vec<SortField> {
                 ..SortField::score()
             },
             "doc" => SortField::doc(),
+            _ if k.starts_with("geo:") => geo::sort(&k[4..]),
+            _ if k.starts_with("join:") => joins::sort(&k[5..]),
             _ => {
                 let p: Vec<&str> = k.split(':').collect();
                 let (reverse, last) = (p[3] == "desc", p[4] == "last");
@@ -125,21 +139,50 @@ fn sort_keys(spec: &str) -> Vec<SortField> {
         .collect()
 }
 
-fn sorted(keys: &[SortField], top: &TopFieldDocs) -> String {
+/// `QueryFuzz.sorted`, with the hits' scores when there are any.
+fn sorted(keys: &[SortField], top: &TopFieldDocs, scores: Option<&[f32]>) -> String {
     let mut out = total(top.total);
-    for h in &top.hits {
+    for (n, h) in top.hits.iter().enumerate() {
         write!(out, " {}", h.doc).unwrap();
         for (i, k) in keys.iter().enumerate() {
-            match (&k.ty, h.terms.get(i)) {
-                (SortType::String, Some(Some(t))) => {
-                    write!(out, ":s{}", String::from_utf8_lossy(t)).unwrap();
-                }
-                (SortType::String, _) => out.push_str(":n"),
-                _ => write!(out, ":{}", h.values[i]).unwrap(),
+            let term = match (&k.ty, h.terms.get(i)) {
+                (SortType::String, t) => Some(t.and_then(Option::as_ref)),
+                (SortType::Custom(_), Some(t)) if is_term_key(k) => Some(t.as_ref()),
+                _ => None,
+            };
+            match term {
+                Some(Some(t)) => write!(out, ":s{}", String::from_utf8_lossy(t)).unwrap(),
+                Some(None) => out.push_str(":n"),
+                None => write!(out, ":{}", h.values[i]).unwrap(),
             }
+        }
+        if let Some(scores) = scores {
+            write!(out, ":{:x}", canonical(scores[n])).unwrap();
         }
     }
     out
+}
+
+/// `Float.floatToIntBits`.
+fn canonical(f: f32) -> u32 {
+    if f.is_nan() {
+        0x7fc0_0000
+    } else {
+        f.to_bits()
+    }
+}
+
+/// Whether a custom key's values are terms: a parent sort by a string.
+fn is_term_key(key: &SortField) -> bool {
+    lucene_search::top_field::custom_comparator(
+        match key.ty {
+            SortType::Custom(id) => id,
+            _ => return false,
+        },
+        key,
+        1,
+    )
+    .is_ok_and(|c| c.values_are_bytes())
 }
 
 /// One path's answer; a panic or an error is an answer that starts with `!`.
@@ -248,11 +291,22 @@ fn run(o: &Open<'_, '_>, mode: &str, text: &str) -> String {
     let knn = |op: &str, field: &str, arg: &str, filter: Option<Clause>| {
         Some(vector_clause(o, op, field, arg, filter.as_ref()).unwrap())
     };
-    let q = query(text, &Ctx { knn: &knn }).expect("a query of the grammar");
     let mut searcher = IndexSearcher::new(o.segments, o.norms).unwrap();
     if let Some(sim) = o.sim {
         searcher.set_similarity(sim);
     }
+    let more = |op: &str, tok: &mut Tokens<'_>, ctx: &Ctx<'_>| match op {
+        "GQ" => Some(geo::clause(tok.next().unwrap())),
+        "FR" => facets::range(tok, ctx),
+        _ => joins::clause(op, tok, ctx, &searcher),
+    };
+    let ctx = Ctx {
+        knn: &knn,
+        more: &more,
+    };
+    let q = query(text, &ctx).expect("a query of the grammar");
+    let (mode, fast) = mode.split_once(" | ").unwrap_or((mode, ""));
+    let fast = (!fast.is_empty()).then(|| query(fast, &ctx).expect("a query of the grammar"));
     let m: Vec<&str> = mode.split(' ').collect();
     let mut out = String::new();
     match m[0] {
@@ -291,9 +345,38 @@ fn run(o: &Open<'_, '_>, mode: &str, text: &str) -> String {
                 knn_top_hits(o.segments, field, &target, n, n, filter.as_ref()).map(hits)
             });
         }
+        "facet" => facets::run(o, &searcher, o.taxo, &m, fast, &q, &mut out),
+        "group" => group(&mut searcher, o, &m, &q, &mut out),
+        "nearest" => answer(&mut out, "nearest", || geo::nearest(o.segments, &m)),
         other => panic!("mode {other}"),
     }
     out
+}
+
+/// `FuzzGrouping`.
+fn group<'a>(
+    searcher: &mut IndexSearcher<'_, 'a>,
+    o: &Open<'_, 'a>,
+    m: &[&str],
+    q: &BooleanQuery,
+    out: &mut String,
+) {
+    let p = grouping::params(m[2]);
+    if p.get("sliced").is_some_and(|s| *s == "1") {
+        let every_other = |first| (first..o.segments.len()).step_by(2).collect();
+        let slices = (0..o.segments.len().min(2)).map(every_other).collect();
+        searcher.set_slices(slices).unwrap();
+    }
+    let on = grouping::Search {
+        query: q,
+        sort: &|s| match s {
+            "REL" => Sort::relevance(),
+            "IDX" => Sort::index_order(),
+            _ => Sort::new(sort_keys(s)),
+        },
+        last: &joins::kind("parent"),
+    };
+    answer(out, "grouping", || grouping::run(searcher, m[1], &p, &on));
 }
 
 fn count(o: &Open<'_, '_>, searcher: &IndexSearcher<'_, '_>, q: &BooleanQuery, out: &mut String) {
@@ -389,11 +472,11 @@ fn sort(o: &Open<'_, '_>, q: &BooleanQuery, m: &[&str], out: &mut String) {
     let mut path = |name: &str, run: &dyn Fn(Option<&FieldDoc>) -> _| {
         answer(out, name, || {
             if m[4] == "first" {
-                return Ok(sorted(&keys, &run(None)?));
+                return Ok(sorted(&keys, &run(None)?, None));
             }
             match cursor()? {
                 None => Ok("0 eq".into()),
-                Some(after) => Ok(sorted(&keys, &run(Some(&after))?)),
+                Some(after) => Ok(sorted(&keys, &run(Some(&after))?, None)),
             }
         });
     };
@@ -437,14 +520,17 @@ fn serve(dir: &str, sim_name: &str, lines: &mut impl Iterator<Item = String>) ->
     for s in &mut segments {
         s.similarity = sim;
     }
-    let fields = ["body", "title", "freq", "kw", "tag", "id"].map(str::to_string);
+    let fields = ["body", "title", "freq", "kw", "tag", "id", "kind"].map(str::to_string);
     let owned = reader.field_norms_by_field(&fields).unwrap();
     let norms: Vec<_> = owned.iter().map(Some).collect();
+    let taxo_dir = FsDirectory::open(format!("{dir}-taxo"));
+    let taxo = DirectoryTaxonomyReader::open(&taxo_dir).unwrap();
     let open = Open {
         reader: &reader,
         segments: &segments,
         norms: &norms,
         sim,
+        taxo: &taxo,
     };
     reply(&format!("ok {} {}", segments.len(), reader.num_docs()));
     for line in lines {

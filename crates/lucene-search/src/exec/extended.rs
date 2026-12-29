@@ -234,7 +234,7 @@ pub(crate) fn build<'a>(
             super::query_join::global_ordinals_with_score(ctx, q, boost, mode)
         }
         ExtendedQuery::PointInSetIncludingScore(q) => {
-            super::query_join::point_in_set_including_score(ctx, q)
+            super::query_join::point_in_set_including_score(ctx, q, boost)
         }
         ExtendedQuery::Function(q) => super::function::function_query(ctx, q, boost),
         ExtendedQuery::FunctionRange(q) => super::function::function_range(ctx, q),

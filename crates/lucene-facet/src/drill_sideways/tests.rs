@@ -294,12 +294,12 @@ fn refusals() {
         )];
         // An empty sort stands in for Java's `null`, refused after `numHits`.
         assert_eq!(
-            ia_message(ds.search_sorted(&[], &q, None, None, 5, &[], false)),
+            ia_message(ds.search_sorted(&q, None, None, 5, &[], false)),
             "sort must not be null"
         );
         for (n, s) in [(0, &sort[..]), (-1, &sort[..]), (0, &[][..])] {
             assert_eq!(
-                ia_message(ds.search_sorted(&[], &q, None, None, n, s, false)),
+                ia_message(ds.search_sorted(&q, None, None, n, s, false)),
                 "numHits must be > 0; please use TotalHitCountCollector if you just need \
                  the total hit count"
             );
@@ -355,5 +355,27 @@ fn any_hit_collector_manager() {
         };
         let c = SegmentCollectorManager::new_collector(&pair).unwrap();
         assert_eq!(c.score_mode(), ScoreMode::Complete);
+    });
+}
+
+/// A drilled dim that counts nothing is a `null` in Java's list of dims, and
+/// takes one of `getTopDims`' places when it comes first there.
+#[test]
+fn a_drilled_dim_without_counts_takes_a_place_among_the_top_dims() {
+    let index = basic_index();
+    let config = basic_config();
+    index.with(|searcher, _, taxo| {
+        for ds in modes(searcher, &config, taxo) {
+            let dims = |author: &str, year: &str| {
+                let mut q = DrillDownQuery::new(&config);
+                q.add("Author", &[author]).unwrap();
+                q.add("Publish Date", &[year]).unwrap();
+                let facets = ds.search(&q, 10).unwrap().facets;
+                assert_eq!(facets.get_all_dims(10).unwrap().len(), 1);
+                facets.get_top_dims(1, 10).unwrap().len()
+            };
+            // Only the dim whose own value is missing has counts.
+            assert_eq!(dims("Nobody", "2010") + dims("Lisa", "1900"), 1);
+        }
     });
 }

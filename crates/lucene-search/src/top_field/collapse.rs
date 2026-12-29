@@ -204,12 +204,12 @@ fn search_collapsed_in(
             Some(s) => visit(s),
             None => (0..segments.len().min(readers.len())).collect(),
         };
-        return Ok(vec![collapse_segments(&run, &all, until)?]);
+        return Ok(vec![reported(sort, collapse_segments(&run, &all, until)?)?]);
     }
     let parallel =
         crate::slices::estimated_matches(segments, query) >= crate::slices::SEQUENTIAL_BELOW;
     crate::slices::run_slices_if(parallel, slices, |slice| {
-        collapse_segments(&run, &visit(slice), None)
+        reported(sort, collapse_segments(&run, &visit(slice), None)?)
     })
     .into_iter()
     .collect()
@@ -255,6 +255,12 @@ pub fn search_collapsed_until(
         until,
     )?;
     Ok((out.remove(0), cut))
+}
+
+/// `part` with its values as the comparators report them.
+fn reported(sort: &[SortField], mut part: CollapseTopDocs) -> Result<CollapseTopDocs> {
+    super::comparator::report_hit_values(sort, part.hits.iter_mut())?;
+    Ok(part)
 }
 
 /// What one collapsing search over a list of segments needs.

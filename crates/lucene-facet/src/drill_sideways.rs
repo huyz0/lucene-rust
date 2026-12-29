@@ -13,11 +13,9 @@
 //! * the executor's searches run one after the other on the calling thread
 //!   (the results are the same);
 //! * `search(query, filter, after, topN, sort, doDocScores)` is
-//!   [`DrillSideways::search_sorted`]: the facets come from the drill-sideways
-//!   search, the sorted hits from a second search of the drill-down query
-//!   (the same documents), and `populateScores` from a third that keeps
-//!   scores; a `null` sort (Java's fall-back to the score search) is
-//!   [`DrillSideways::search_filtered`], so an empty sort is refused;
+//!   [`DrillSideways::search_sorted`]; a `null` sort (Java's fall-back to the
+//!   score search) is [`DrillSideways::search_filtered`], so an empty sort is
+//!   refused;
 //! * the `create*FacetsCollectorManager` and `buildFacetsResult` hooks are
 //!   not overridable; [`DrillSideways::with_score_sub_docs_at_once`] is the
 //!   `scoreSubDocsAtOnce` one;
@@ -33,17 +31,17 @@ use crate::{
     FacetsCollectorManager, FacetsConfig, MultiFacets, SortedSetDocValuesFacetCounts,
 };
 use lucene_search::collector::{ScoreDoc, ScoreMode, ScoringCollector, TopDocsCollector};
-use lucene_search::directory_reader::SegmentReader;
 use lucene_search::index_searcher::IndexSearcher;
 use lucene_search::leaf_collector::SegmentCollector;
 use lucene_search::leaf_collector::{search_manager, SegmentCollectorManager};
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::query::{Clause, MatchAllDocsQuery};
 use lucene_search::top_docs::{self, ShardScoreDoc, TieBreaker, TopDocs};
-use lucene_search::top_field::{FieldDoc, SortField, TopFieldDocs};
+use lucene_search::top_field::{FieldDoc, SortField, TopFieldCollectorManager, TopFieldDocs};
 use lucene_search::{Error, Result};
 
 use super::drill_down_query::DrillDownQuery;
+use super::facets_collector::{explained_scores, populate_scores};
 use lucene_search::drill_sideways_query::DrillSidewaysQuery;
 
 /// `DrillSideways`.
@@ -129,6 +127,10 @@ impl Facets for DrillSidewaysFacets<'_> {
 
     fn get_all_dims(&self, top_n: i32) -> Result<Vec<FacetResult>> {
         self.with(|f| f.get_all_dims(top_n))
+    }
+
+    fn get_top_dims(&self, top_n_dims: i32, top_n_children: i32) -> Result<Vec<FacetResult>> {
+        self.with(|f| f.get_top_dims(top_n_dims, top_n_children))
     }
 }
 
@@ -247,7 +249,6 @@ impl<'r, 's, 'a, 't> DrillSideways<'r, 's, 'a, 't> {
     /// the top `top_n` hits by `sort` (below `after`), every hit counted,
     /// and the facets. The hits' scores (`populateScores`) are the
     /// drill-down query's when `do_doc_scores`, else `NaN`, one per hit.
-    /// `readers[i]` is segment `i`'s reader (its doc values).
     ///
     /// # Errors
     /// [`Error::IllegalArgument`] for an empty `sort` (`sort must not be
@@ -256,7 +257,6 @@ impl<'r, 's, 'a, 't> DrillSideways<'r, 's, 'a, 't> {
     #[allow(clippy::too_many_arguments)]
     pub fn search_sorted(
         &self,
-        readers: &[SegmentReader],
         query: &DrillDownQuery<'_>,
         filter: Option<Clause>,
         after: Option<&FieldDoc>,
@@ -289,21 +289,33 @@ impl<'r, 's, 'a, 't> DrillSideways<'r, 's, 'a, 't> {
         if sort.is_empty() {
             return Err(Error::IllegalArgument("sort must not be null".into()));
         }
-        let result = self.search_with(query, &NoHitsManager)?;
+        let hits = TopFieldCollectorManager::new(self.searcher, sort, top_n, after)?;
+        // The search scores a document by its base query, as the drill-down
+        // query does unless it has none and the search browses every document.
         let rewritten = query.rewrite();
-        let top = self
-            .searcher
-            .search_sorted_counting_all(readers, &rewritten, top_n, sort, after)?;
-        let scores = if do_doc_scores {
-            let scored = FacetsCollectorManager::new(true).collect(self.searcher, &rewritten)?;
-            super::facets_collector::populate_scores(&top.hits, &scored)
+        let same_scores = if query.dims().is_empty() {
+            !self.searcher.scores_change_matches(&rewritten)
         } else {
-            vec![f32::NAN; top.hits.len()]
+            query.base_query().is_some()
         };
+        let result = self.search_keeping(query, &hits, do_doc_scores && same_scores)?;
+        let top = result.hits;
+        let mut drill_downs = result.drill_down_facets_collector;
+        let scores = if !do_doc_scores {
+            vec![f32::NAN; top.hits.len()]
+        } else if same_scores {
+            populate_scores(&top.hits, &drill_downs)
+        } else if query.dims().is_empty() {
+            explained_scores(self.searcher, &rewritten, &top.hits)?
+        } else {
+            let scored = FacetsCollectorManager::new(true).collect(self.searcher, &rewritten)?;
+            populate_scores(&top.hits, &scored)
+        };
+        drill_downs.drop_scores();
         Ok(DrillSidewaysResult {
             facets: result.facets,
             hits: (top, scores),
-            drill_down_facets_collector: result.drill_down_facets_collector,
+            drill_down_facets_collector: drill_downs,
             drill_sideways_facets_collector: result.drill_sideways_facets_collector,
             drill_sideways_dims: result.drill_sideways_dims,
         })
@@ -319,7 +331,18 @@ impl<'r, 's, 'a, 't> DrillSideways<'r, 's, 'a, 't> {
         query: &DrillDownQuery<'_>,
         hit_manager: &M,
     ) -> Result<DrillSidewaysResult<'t, 'a, M::Output>> {
-        let facets_manager = FacetsCollectorManager::new(false);
+        self.search_keeping(query, hit_manager, false)
+    }
+
+    /// [`Self::search_with`], the drill-down documents' collector keeping
+    /// their scores with `keep_scores`.
+    fn search_keeping<M: SegmentCollectorManager<'a>>(
+        &self,
+        query: &DrillDownQuery<'_>,
+        hit_manager: &M,
+        keep_scores: bool,
+    ) -> Result<DrillSidewaysResult<'t, 'a, M::Output>> {
+        let facets_manager = FacetsCollectorManager::new(keep_scores);
         // `MultiCollectorManager(drillDownFacetsCollectorManager,
         // hitCollectorManager)`.
         let main = PairManager {
@@ -550,9 +573,9 @@ struct PairManager<'m, A, B> {
 }
 
 /// `MultiCollector` of two collectors.
-struct Pair<A, B> {
-    first: A,
-    second: B,
+pub(crate) struct Pair<A, B> {
+    pub(crate) first: A,
+    pub(crate) second: B,
 }
 
 impl<'a, A: SegmentCollector<'a>, B: SegmentCollector<'a>> SegmentCollector<'a> for Pair<A, B> {
@@ -607,40 +630,6 @@ where
         let (firsts, seconds): (Vec<_>, Vec<_>) =
             collectors.into_iter().map(|p| (p.first, p.second)).unzip();
         Ok((self.first.reduce(firsts)?, self.second.reduce(seconds)?))
-    }
-}
-
-/// A hit manager that keeps nothing: [`DrillSideways::search_sorted`] takes
-/// its hits from a sorted search of its own.
-struct NoHitsManager;
-
-/// [`NoHitsManager`]'s collector.
-struct NoHits;
-
-impl<'a> SegmentCollector<'a> for NoHits {
-    fn score_mode(&self) -> ScoreMode {
-        ScoreMode::CompleteNoScores
-    }
-
-    fn set_next_reader(&mut self, _ord: usize, _leaf: &OpenSegment<'a>) -> Result<()> {
-        Ok(())
-    }
-
-    fn collect(&mut self, _doc: i32, _score: f32) -> Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> SegmentCollectorManager<'a> for NoHitsManager {
-    type Collector = NoHits;
-    type Output = ();
-
-    fn new_collector(&self) -> Result<NoHits> {
-        Ok(NoHits)
-    }
-
-    fn reduce(&self, _collectors: Vec<NoHits>) -> Result<()> {
-        Ok(())
     }
 }
 

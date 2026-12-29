@@ -509,7 +509,7 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
         let query = rewrite_structure(rescored.unwrap_or_else(|| query.clone()));
         let sort =
             crate::top_field::rewrite_sort(sort, &crate::values_source::ValuesContext::new(self))?;
-        let mut top = crate::top_field::search_sorted_leaves_with_statistics(
+        crate::top_field::search_sorted_leaves_with_statistics(
             self.segments,
             readers,
             &query,
@@ -526,12 +526,10 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
             self.statistics,
             self.scorer_only_enabled(),
             self.time_limit(),
-        )?;
-        crate::top_field::report_hit_values(&sort, top.hits.iter_mut())?;
-        Ok(top)
+        )
     }
 
-    fn time_limit(&self) -> Option<TimeLimit<'_>> {
+    pub(crate) fn time_limit(&self) -> Option<TimeLimit<'_>> {
         self.timeout.as_deref().map(|timeout| TimeLimit {
             timeout,
             partial: &self.partial_result,
@@ -905,6 +903,14 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
         }
         self.search_collector(query, &mut c)?;
         Ok(c.0)
+    }
+
+    /// Whether a search of `query` that reads scores can find other documents
+    /// than one that does not: a scored block join's bulk scorer reads the
+    /// live documents for the children, its scorer for the parents.
+    pub fn scores_change_matches(&self, query: &BooleanQuery) -> bool {
+        self.segments.iter().any(|s| s.live_docs.is_some())
+            && crate::multi_segment::has_block_join(query)
     }
 
     /// `explain(query, doc)` for a global document id: the query rewritten

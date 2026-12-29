@@ -669,21 +669,28 @@ The fixture tests hold this port to Lucene's answers for queries somebody though
 scripts reuse their query grammar, analyzer chains and generators with inputs made up from a seed.
 
 - `scripts/query-fuzz.py` makes an index (stacked tokens and holes, keywords, numbers, points,
-  vectors, deletions, one to five segments, perhaps an index sort), lets Lucene write it, and asks
-  both engines the same searches: counts, top hits at several thresholds, pages, sorts, and nearest
-  vectors, exact and by the graph. This port answers by every path that serves a search, since the
+  vectors, geo points and shapes, blocks of children, facets, deletions, one to five segments, perhaps
+  an index sort), lets Lucene write it, and asks
+  both engines the same searches: counts, top hits at several thresholds, pages, sorts, groups, facets,
+  drill-sideways, joins (block, query-time and by global ordinals), and nearest points and vectors,
+  exact and by the graph. This port answers by every path that serves a search, since the
   mistakes found so far were in some of them and not in others. Neither side has a query cache. Graph
   search is judged by its recall, which may fall 0.01 short of Lucene's over the same graph.
 - `scripts/analysis-fuzz.py` runs the analysis fixture generators and tests over random lines.
+
+**Seen to fail** within two minutes on each of four mistakes put in together: a join's average 0.1% too
+high, a distance sort's metres 0.01 off, a range facet that counts its excluded upper end, and a group
+total one too high from the eighth hit.
 
 A failing search is cut down to a few documents and clauses and kept as a folder that `--replay`
 takes. A longer hunt is a run with other seeds, bounded by time:
 `scripts/query-fuzz.py --seeds 1000..100000 --minutes 8`, or the "Random comparison with Lucene"
 workflow. CI runs fixed seeds.
 
-`scripts/query-fuzz-known.tsv` lists the differences found and not fixed yet, as patterns over cut-down
-cases. They do not fail a run unless it is `--strict`. The patterns are wide, so a listed family is
-blind to a second mistake in it: a fix takes its line out in the same change, and runs with `--strict`.
+`scripts/query-fuzz-known.tsv` lists the differences found and not fixed yet, and Lucene's own
+mistakes (`lucene-`), as patterns over cut-down cases. They do not fail a run unless it is
+`--strict`. The patterns are wide, so a listed family is blind to a second mistake in it: a fix
+takes its line out in the same change, and runs with `--strict`.
 
 ## write-path verifiers of the geo modules (M9)
 

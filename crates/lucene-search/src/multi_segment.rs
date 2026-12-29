@@ -971,6 +971,11 @@ pub(crate) fn clause_has_reader_rewrite(c: &Clause) -> bool {
     }
 }
 
+pub(crate) fn has_block_join(q: &BooleanQuery) -> bool {
+    let mut clauses = q.must.iter().chain(&q.should).chain(&q.filter);
+    !clauses.all(|c| visit_reader_rewrites(c, &mut |r| !matches!(r, ReaderRewrite::Parents(_))))
+}
+
 /// [`clause_has_reader_rewrite`] over a boolean's clauses.
 pub fn has_reader_rewrite(q: &BooleanQuery) -> bool {
     q.must
@@ -1485,8 +1490,11 @@ fn plan_exact_count(
     // so do spans and intervals the positions of every candidate.
     // Terms that rarely meet (all required, or enough optional ones) leave
     // both passes walking the same lists to score few documents.
+    // A block join's two passes see different matches where documents are
+    // deleted (`exec::join::BlockJoinBulk`).
     if lone_term_dismax(query)
         || lone_unbounded_leaf(query)
+        || (segments.iter().any(|s| s.live_docs.is_some()) && has_block_join(query))
         || crate::slices::independent_term_matches(segments, query).is_some_and(|n| n < min_matches)
     {
         return Ok(None);

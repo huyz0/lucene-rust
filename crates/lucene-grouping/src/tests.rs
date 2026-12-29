@@ -894,3 +894,84 @@ mod test_index {
         }
     }
 }
+
+/// A distance key's group and hit values are the comparator's `value(slot)`:
+/// metres, once each, also where the same key appears twice.
+#[test]
+fn distance_sorts_report_metres() {
+    use self::test_index::{id_doc, match_all, plain_index};
+    use lucene_index::document::{LatLonDocValuesField, SortedDocValuesField};
+    use lucene_search::document::geo::LatLonPointSortField;
+    use lucene_search::top_field::SortField;
+    let docs: Vec<_> = [2.0, 1.0, 3.0]
+        .iter()
+        .enumerate()
+        .map(|(i, &lat)| {
+            let mut d = id_doc(&i.to_string());
+            d.add(LatLonDocValuesField::new("p", lat, 0.0).unwrap());
+            d.add(SortedDocValuesField::new("g", vec![b'a' + (i % 2) as u8]));
+            d
+        })
+        .collect();
+    plain_index(docs, &[1]).with(|searcher, reader, _| {
+        let source = LatLonPointSortField::new("p", 0.0, 0.0)
+            .unwrap()
+            .comparator_source();
+        let near = SortField::with_source("p", source, false);
+        let sort = Sort::new(vec![near.clone(), near]);
+        let groups = GroupingSearch::new(|| TermGroupSelector::new("g"))
+            .set_group_sort(sort.clone())
+            .set_sort_within_group(sort)
+            .search(searcher, &match_all(reader), 0, 2)
+            .unwrap()
+            .top_groups
+            .groups;
+        assert_eq!(groups.len(), 2);
+        for (group, degrees) in groups.iter().zip([1.0, 2.0]) {
+            let hit = group.score_docs[0].fields.as_ref().unwrap();
+            assert_eq!(hit, &group.group_sort_values);
+            assert_eq!(hit[0], hit[1]);
+            let V::Long(value) = hit[0] else {
+                panic!("{hit:?}");
+            };
+            let metres = lucene_util::numeric_utils::sortable_long_to_double(value);
+            assert!((metres / degrees - 111_195.0).abs() < 10.0, "{metres}");
+        }
+    });
+}
+
+/// Two groups whose nearest documents are far apart, over enough documents
+/// that a distance comparator refreshes its bounding box only now and then:
+/// each group's head is still its own nearest document.
+#[test]
+fn a_groups_head_is_its_nearest_document() {
+    use self::test_index::{id_doc, match_all, plain_index};
+    use lucene_index::document::{LatLonDocValuesField, SortedDocValuesField};
+    use lucene_search::document::geo::LatLonPointSortField;
+    use lucene_search::leaf_collector::search_segments;
+    use lucene_search::top_field::SortField;
+    let docs: Vec<_> = (0..3000)
+        .map(|i| {
+            let near = i % 2 == 0;
+            let lat = (if near { 1.0 } else { 60.0 }) + f64::from(3000 - i) / 200.0;
+            let mut d = id_doc(&i.to_string());
+            d.add(LatLonDocValuesField::new("p", lat, 0.0).unwrap());
+            d.add(SortedDocValuesField::new(
+                "g",
+                if near { b"near" } else { &b"far"[..] }.to_vec(),
+            ));
+            d
+        })
+        .collect();
+    plain_index(docs, &[]).with(|searcher, reader, _| {
+        let source = LatLonPointSortField::new("p", 0.0, 0.0)
+            .unwrap()
+            .comparator_source();
+        let sort = Sort::new(vec![SortField::with_source("p", source, false)]);
+        let mut heads = AllGroupHeadsCollector::new(TermGroupSelector::new("g"), sort);
+        search_segments(searcher, &match_all(reader), &mut heads).unwrap();
+        let mut docs = heads.retrieve_group_heads();
+        docs.sort_unstable();
+        assert_eq!(docs, [2998, 2999]);
+    });
+}

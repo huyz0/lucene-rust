@@ -15,6 +15,7 @@ import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.DoublePoint;
+import org.apache.lucene.document.DoubleDocValuesField;
 import org.apache.lucene.document.Field;
 import org.apache.lucene.document.FieldType;
 import org.apache.lucene.document.IntPoint;
@@ -27,6 +28,9 @@ import org.apache.lucene.document.SortedNumericDocValuesField;
 import org.apache.lucene.document.SortedSetDocValuesField;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.document.TextField;
+import org.apache.lucene.facet.taxonomy.TaxonomyReader;
+import org.apache.lucene.facet.taxonomy.directory.DirectoryTaxonomyReader;
+import org.apache.lucene.facet.taxonomy.directory.DirectoryTaxonomyWriter;
 import org.apache.lucene.index.ByteVectorValues;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.FloatVectorValues;
@@ -72,8 +76,9 @@ import org.apache.lucene.util.NumericUtils;
  * Lucene's half of the random query comparison ({@code scripts/query-fuzz.py}): builds an index
  * from the documents the script generated and answers its queries, in the prefix grammar of {@link
  * GenExtendedQueries#parse} with {@link GenSpans#query} ({@code SP spec}) and {@link
- * GenIntervals#source} ({@code IV field spec}) and vectors ({@link #vectors}) added. {@code
- * crates/lucene-search/examples/query_fuzz.rs} is the other half.
+ * GenIntervals#source} ({@code IV field spec}), vectors ({@link #vectors}), {@link FuzzJoins}, {@link FuzzGeo} ({@code GQ spec}) and facet
+ * ranges ({@link FuzzFacets#range}) added. {@code
+ * crates/lucene-search-integration/examples/query_fuzz} is the other half.
  *
  * <p>One request a line on standard input, tab-separated, one answer a line:
  *
@@ -83,11 +88,13 @@ import org.apache.lucene.util.NumericUtils;
  *   run    mode  query                 {@code top n threshold}, {@code page n threshold} (the page
  *                                      after the first), {@code count}, {@code sort keys n
  *                                      threshold page}, {@code exact field n vector} (the
- *                                      nearest of the documents the query matches, by a scan)
+ *                                      nearest of the documents the query matches, by a scan),
+ *                                      {@link FuzzFacets}'s {@code facet}, {@link FuzzGrouping}'s
+ *                                      {@code group}, {@link FuzzGeo}'s {@code nearest}
  * </pre>
  *
  * <p>The documents file has a line per document ({@code D}, then {@code field=value} cells), {@code
- * S} where a segment ends, {@code X ids} for the deletions made at the end, and {@code O key} first
+ * C} for the children of the next one, indexed with it as a block, {@code S} where a segment ends, {@code X ids} for the deletions made at the end, and {@code O key} first
  * for an index sort.
  */
 public final class QueryFuzz {
@@ -236,17 +243,31 @@ public final class QueryFuzz {
         String[] p = v.split(",");
         doc.add(new IntPoint(field, Integer.parseInt(p[0]), Integer.parseInt(p[1])));
       }
+      case "kind" -> doc.add(new StringField(field, v, Field.Store.NO));
+      case "g2" -> doc.add(new SortedDocValuesField(field, new BytesRef(v)));
+      case "dd" -> doc.add(new DoubleDocValuesField(field, Double.parseDouble(v)));
+      case "ll", "xy", "g3", "shape", "xs" -> FuzzGeo.add(doc, field, v);
+      case "fc", "fs", "fia", "ffa" -> FuzzFacets.add(doc, field, v);
       default -> throw new IllegalArgumentException(field);
     }
   }
 
-  static String build(Path documents, Path out) throws IOException {
-    if (Files.exists(out)) {
-      try (Stream<Path> s = Files.walk(out)) {
+  static Path taxonomy(Path index) {
+    return index.resolveSibling(index.getFileName() + "-taxo");
+  }
+
+  static void clean(Path dir) throws IOException {
+    if (Files.exists(dir)) {
+      try (Stream<Path> s = Files.walk(dir)) {
         s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
       }
     }
-    Files.createDirectories(out);
+    Files.createDirectories(dir);
+  }
+
+  static String build(Path documents, Path out) throws IOException {
+    clean(out);
+    clean(taxonomy(out));
     List<String> lines = Files.readAllLines(documents);
     IndexWriterConfig cfg = new IndexWriterConfig(new StandardAnalyzer());
     cfg.setUseCompoundFile(false);
@@ -257,11 +278,19 @@ public final class QueryFuzz {
       cfg.setIndexSort(sort(lines.remove(0).substring(2)));
     }
     try (Directory dir = FSDirectory.open(out);
-        IndexWriter w = new IndexWriter(dir, cfg)) {
+        Directory taxo = FSDirectory.open(taxonomy(out));
+        IndexWriter w = new IndexWriter(dir, cfg);
+        DirectoryTaxonomyWriter tw = new DirectoryTaxonomyWriter(taxo)) {
+      List<Document> block = new ArrayList<>();
       for (String line : lines) {
         String[] cells = line.split("\t");
         switch (cells[0]) {
-          case "S" -> w.commit();
+          case "S" -> {
+            // Children the cutting down left without a parent.
+            if (!block.isEmpty()) w.addDocuments(block);
+            block.clear();
+            w.commit();
+          }
           case "X" -> {
             for (String id : cells[1].split(",")) w.deleteDocuments(new Term("id", id));
           }
@@ -271,19 +300,38 @@ public final class QueryFuzz {
               int eq = cells[k].indexOf('=');
               add(doc, cells[k].substring(0, eq), cells[k].substring(eq + 1));
             }
-            w.addDocument(doc);
+            block.add(FuzzFacets.CONFIG.build(tw, doc));
+            if (cells[0].equals("D")) {
+              if (block.size() == 1) w.addDocument(block.get(0));
+              else w.addDocuments(block);
+              block.clear();
+            }
           }
         }
       }
+      if (!block.isEmpty()) w.addDocuments(block);
+      tw.commit();
       w.commit();
     }
     return "ok";
   }
 
-  /** {@code score}, {@code doc} or {@code field:type:min|max:asc|desc:first|last}, by commas. */
+  /**
+   * {@code score}, {@code doc} or {@code field:type:min|max:asc|desc:first|last},
+   * {@link FuzzGeo#sort}'s after {@code geo:} or {@link FuzzJoins#sort}'s after {@code join:}, by
+   * commas.
+   */
   static Sort sort(String spec) {
     List<SortField> keys = new ArrayList<>();
     for (String k : spec.split(",")) {
+      if (k.startsWith("geo:")) {
+        keys.add(FuzzGeo.sort(k.substring(4)));
+        continue;
+      }
+      if (k.startsWith("join:")) {
+        keys.add(FuzzJoins.sort(k.substring(5)));
+        continue;
+      }
       if (k.contains(":string:")) {
         String[] p = k.split(":");
         SortedSetSortField f =
@@ -305,18 +353,57 @@ public final class QueryFuzz {
         + (td.totalHits.relation() == TotalHits.Relation.EQUAL_TO ? " eq" : " gte");
   }
 
-  static String run(IndexSearcher searcher, String mode, String text) throws IOException {
+  static String scored(TopDocs td) {
+    StringBuilder out = new StringBuilder(total(td));
+    for (ScoreDoc sd : td.scoreDocs) {
+      out.append(' ').append(sd.doc).append(':');
+      out.append(Integer.toHexString(Float.floatToRawIntBits(sd.score)));
+    }
+    return out.toString();
+  }
+
+  static Object value(SortField f, Object v) {
+    if (v == null) return "n";
+    if (v instanceof BytesRef b) return "s" + b.utf8ToString();
+    if (f.getType() == SortField.Type.CUSTOM && !(f instanceof SortedNumericSortField)) {
+      return v instanceof Double d ? NumericUtils.doubleToSortableLong(d) : v;
+    }
+    return GenSortedSearch.comparable(f, v);
+  }
+
+  static String sorted(Sort sort, TopDocs td, boolean scores) {
+    StringBuilder out = new StringBuilder(total(td));
+    for (ScoreDoc sd : td.scoreDocs) {
+      out.append(' ').append(sd.doc);
+      Object[] values = ((FieldDoc) sd).fields;
+      for (int k = 0; k < values.length; k++) {
+        out.append(':').append(value(sort.getSort()[k], values[k]));
+      }
+      if (scores) out.append(':').append(Integer.toHexString(Float.floatToIntBits(sd.score)));
+    }
+    return out.toString();
+  }
+
+  static Query query(String text) {
     String[] tok = text.split(" ");
     GenExtendedQueries.pos = 0;
     Query q = GenExtendedQueries.parse(tok);
     if (GenExtendedQueries.pos != tok.length) throw new IllegalStateException("trailing tokens");
+    return q;
+  }
+
+  static String run(IndexSearcher searcher, TaxonomyReader taxo, String mode, String text)
+      throws Exception {
+    Query q = query(text);
     String[] m = mode.split(" ");
+    if (m[0].equals("facet")) return FuzzFacets.run(searcher, taxo, mode, q);
+    if (m[0].equals("group")) return FuzzGrouping.run(searcher, m[1], m[2], q);
+    if (m[0].equals("nearest")) return FuzzGeo.nearest(searcher, m);
     if (m[0].equals("count")) return searcher.count(q) + " eq";
     if (m[0].equals("exact")) return exact(searcher, m[1], Integer.parseInt(m[2]), m[3], q);
     int from = m[0].equals("sort") ? 2 : 1;
     int n = Integer.parseInt(m[from]);
     int threshold = Integer.parseInt(m[from + 1]);
-    StringBuilder out = new StringBuilder();
     if (!m[0].equals("sort")) {
       TopDocs td = searcher.search(q, new TopScoreDocCollectorManager(n, threshold));
       if (m[0].equals("page")) {
@@ -324,12 +411,7 @@ public final class QueryFuzz {
         ScoreDoc last = td.scoreDocs[td.scoreDocs.length - 1];
         td = searcher.search(q, new TopScoreDocCollectorManager(n, last, threshold));
       }
-      out.append(total(td));
-      for (ScoreDoc sd : td.scoreDocs) {
-        out.append(' ').append(sd.doc).append(':');
-        out.append(Integer.toHexString(Float.floatToRawIntBits(sd.score)));
-      }
-      return out.toString();
+      return scored(td);
     }
     Sort sort = sort(m[1]);
     TopDocs td = searcher.search(q, new TopFieldCollectorManager(sort, n, null, threshold));
@@ -339,22 +421,11 @@ public final class QueryFuzz {
       if (m[4].equals("values")) last = new FieldDoc(Integer.MAX_VALUE, Float.NaN, last.fields);
       td = searcher.search(q, new TopFieldCollectorManager(sort, n, last, threshold));
     }
-    out.append(total(td));
-    for (ScoreDoc sd : td.scoreDocs) {
-      out.append(' ').append(sd.doc);
-      Object[] values = ((FieldDoc) sd).fields;
-      for (int k = 0; k < values.length; k++) {
-        SortField f = sort.getSort()[k];
-        out.append(':');
-        if (f instanceof SortedSetSortField) {
-          out.append(values[k] == null ? "n" : "s" + ((BytesRef) values[k]).utf8ToString());
-        } else {
-          out.append(GenSortedSearch.comparable(f, values[k]));
-        }
-      }
-    }
-    return out.toString();
+    return sorted(sort, td, false);
   }
+
+  /** What is open: the joins of a query search it too. */
+  private static IndexSearcher searcher;
 
   public static void main(String[] args) throws IOException {
     GenExtendedQueries.more =
@@ -367,6 +438,9 @@ public final class QueryFuzz {
                       tok[GenExtendedQueries.pos++],
                       GenIntervals.source(tok[GenExtendedQueries.pos++]));
               case "KQ", "VQ" -> vectors(op, tok);
+              case "GQ" -> FuzzGeo.query(tok[GenExtendedQueries.pos++]);
+              case "FR" -> FuzzFacets.range(tok);
+              case "TP", "TC", "PC", "PCS", "JT", "JN", "JG" -> FuzzJoins.query(op, tok, searcher);
               default -> throw new IllegalArgumentException(op);
             };
           } catch (IOException e) {
@@ -378,7 +452,8 @@ public final class QueryFuzz {
     PrintStream out = new PrintStream(System.out, false, StandardCharsets.UTF_8);
     Directory dir = null;
     DirectoryReader reader = null;
-    IndexSearcher searcher = null;
+    Directory taxoDir = null;
+    TaxonomyReader taxo = null;
     for (String line; (line = in.readLine()) != null; ) {
       String[] c = line.split("\t", 3);
       String answer;
@@ -386,8 +461,14 @@ public final class QueryFuzz {
         switch (c[0]) {
           case "build" -> answer = build(Path.of(c[1]), Path.of(c[2]));
           case "open" -> {
-            if (reader != null) reader.close();
-            if (dir != null) dir.close();
+            if (reader != null) {
+              reader.close();
+              dir.close();
+              taxo.close();
+              taxoDir.close();
+            }
+            taxoDir = FSDirectory.open(taxonomy(Path.of(c[1])));
+            taxo = new DirectoryTaxonomyReader(taxoDir);
             dir = FSDirectory.open(Path.of(c[1]));
             reader = DirectoryReader.open(dir);
             searcher = new IndexSearcher(reader);
@@ -395,7 +476,7 @@ public final class QueryFuzz {
             searcher.setSimilarity(GenExtendedQueries.sims().get(c[2]));
             answer = "ok " + reader.leaves().size() + " " + reader.numDocs();
           }
-          case "run" -> answer = run(searcher, c[1], c[2]);
+          case "run" -> answer = run(searcher, taxo, c[1], c[2]);
           default -> throw new IllegalArgumentException(line);
         }
       } catch (Exception | StackOverflowError | AssertionError e) {

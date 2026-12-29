@@ -117,6 +117,20 @@ impl Sort {
         compare_values(field, a, b)
     }
 
+    /// Puts a slot's custom values in the form `value(slot)` returns.
+    pub(crate) fn report(&self, mut values: Vec<GroupSortValue>) -> Vec<GroupSortValue> {
+        if self.custom.is_empty() {
+            return values;
+        }
+        for (field, value) in self.fields.iter().zip(&mut values) {
+            let order = self.custom.iter().find(|order| &order.field == field);
+            if let (Some(order), GroupSortValue::Long(v)) = (order, value) {
+                *v = order.comparator.hit_value(*v);
+            }
+        }
+        values
+    }
+
     /// Whether this is `Sort.RELEVANCE` itself (Java's `==`).
     pub fn is_relevance_singleton(&self) -> bool {
         self.relevance
@@ -494,20 +508,10 @@ impl<'a> LeafKeys<'a> {
     ) -> Result<Ordering> {
         let f = &sort.fields[i];
         match (&mut self.keys[i], slot) {
-            (LeafKey::Custom(c), _) => {
-                let bottom = match slot {
-                    GroupSortValue::Long(v) => SortValue::Long(*v),
-                    GroupSortValue::Bytes(v) => SortValue::Bytes(v.clone()),
-                    _ => {
-                        return Err(Error::IllegalState(
-                            "invalid custom grouping sort value".into(),
-                        ))
-                    }
-                };
-                c.set_bottom(&bottom)?;
-                if let Some(order) = c.compare_bottom(&bottom, doc, score)? {
-                    return Ok(order);
-                }
+            // Not `compareBottom`: a comparator may keep state for its one
+            // bottom (a distance's bounding box, refreshed now and then),
+            // and here the slots of many groups take turns.
+            (LeafKey::Custom(_), _) => {
                 let v = self.value(sort, i, doc, score)?;
                 Ok(sort.compare(f, slot, &v))
             }

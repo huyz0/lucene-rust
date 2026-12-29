@@ -25,6 +25,7 @@ use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::exec::{exact_advance, exact_next, BoxScorer, Scorer, NO_MORE_DOCS};
 use crate::leaf_collector::SegmentCollector;
+use crate::reader::exitable::TimeLimit;
 use crate::{Error, Result};
 
 /// `CHUNK`: the window of the two windowed strategies.
@@ -136,6 +137,8 @@ pub(crate) struct DrillSidewaysScorer<'a> {
     score_sub_docs_at_once: bool,
     /// Whether the main collector reads scores (the base scorer has them).
     needs_scores: bool,
+    /// The searcher's timeout, asked between windows.
+    limit: Option<TimeLimit<'a>>,
 }
 
 impl<'a> DrillSidewaysScorer<'a> {
@@ -147,6 +150,7 @@ impl<'a> DrillSidewaysScorer<'a> {
         dims: Vec<DocsAndCost<'a>>,
         score_sub_docs_at_once: bool,
         needs_scores: bool,
+        limit: Option<TimeLimit<'a>>,
     ) -> Self {
         DrillSidewaysScorer {
             base_two_phase: base.two_phase(),
@@ -155,7 +159,24 @@ impl<'a> DrillSidewaysScorer<'a> {
             max_doc,
             score_sub_docs_at_once,
             needs_scores,
+            limit,
         }
+    }
+
+    /// Whether the search must stop: its time is up.
+    fn stopped(&self) -> bool {
+        self.limit.is_some_and(|limit| limit.expired())
+    }
+
+    /// [`Self::stopped`], asked where `doc` is the first past `next_chunk`,
+    /// which then moves on: the query-first strategies have no windows.
+    #[inline]
+    fn stopped_at(&self, doc: i32, next_chunk: &mut i32) -> bool {
+        if doc < *next_chunk {
+            return false;
+        }
+        *next_chunk = doc.saturating_add(CHUNK as i32);
+        self.stopped()
     }
 
     /// The base scorer's score on its current document (when it is needed).
@@ -256,7 +277,11 @@ impl<'a> DrillSidewaysScorer<'a> {
     {
         record(Strategy::QueryFirstSingle);
         let mut doc = self.base.doc_id();
+        let mut next_chunk = doc.saturating_add(CHUNK as i32);
         while doc != NO_MORE_DOCS {
+            if self.stopped_at(doc, &mut next_chunk) {
+                break;
+            }
             if accept_docs.is_some_and(|live| !live.get_doc(doc)) {
                 doc = self.base.next_doc()?;
                 continue;
@@ -308,7 +333,11 @@ impl<'a> DrillSidewaysScorer<'a> {
         // advanced past the document the others are on.
         let mut runaway_dim: Option<usize> = None;
         let mut doc = self.base.doc_id();
+        let mut next_chunk = doc.saturating_add(CHUNK as i32);
         'next_doc: while doc != NO_MORE_DOCS {
+            if self.stopped_at(doc, &mut next_chunk) {
+                break;
+            }
             if accept_docs.is_some_and(|live| !live.get_doc(doc)) {
                 doc = self.base.next_doc()?;
                 continue;
@@ -459,7 +488,7 @@ impl<'a> DrillSidewaysScorer<'a> {
                 }
                 if base_doc == dd_doc {
                     w.scores[slot] = self.base_score()?;
-                    w.filled_slots[filled_count] = slot;
+                    w.filled_slots[filled_count] = narrow(slot);
                     filled_count = filled_count.saturating_add(1);
                     w.counts[slot] = w.counts[slot].saturating_add(1);
                 } else {
@@ -475,7 +504,7 @@ impl<'a> DrillSidewaysScorer<'a> {
                 self.mark_dims(&mut w, 2, next_chunk_start)?;
                 self.collect_window(&w, filled_count, collector, sideways)?;
             }
-            if next_chunk_start >= max_doc {
+            if next_chunk_start >= max_doc || self.stopped() {
                 break;
             }
             next_chunk_start = next_chunk_start.saturating_add(CHUNK as i32);
@@ -506,7 +535,7 @@ impl<'a> DrillSidewaysScorer<'a> {
                     let slot = slot_of(doc);
                     w.doc_ids[slot] = doc;
                     w.scores[slot] = self.base_score()?;
-                    w.filled_slots[filled_count] = slot;
+                    w.filled_slots[filled_count] = narrow(slot);
                     filled_count = filled_count.saturating_add(1);
                     w.missing_dims[slot] = 0;
                     w.counts[slot] = 1;
@@ -529,7 +558,7 @@ impl<'a> DrillSidewaysScorer<'a> {
                 self.mark_dims(&mut w, 1, next_chunk_start)?;
                 self.collect_window(&w, filled_count, collector, sideways)?;
             }
-            if next_chunk_start >= max_doc {
+            if next_chunk_start >= max_doc || self.stopped() {
                 break;
             }
             next_chunk_start = next_chunk_start.saturating_add(CHUNK as i32);
@@ -544,6 +573,7 @@ impl<'a> DrillSidewaysScorer<'a> {
     fn mark_dims(&mut self, w: &mut Window, first: usize, next_chunk_start: i32) -> Result<()> {
         for dim in first..self.dims.len() {
             let dc = &mut self.dims[dim];
+            let dim = dim_count(dim);
             let mut doc = dc.doc_id();
             while doc < next_chunk_start {
                 let slot = slot_of(doc);
@@ -574,8 +604,9 @@ impl<'a> DrillSidewaysScorer<'a> {
         C: SegmentCollector<'c> + ?Sized,
         K: SegmentCollector<'c>,
     {
-        let num_dims = self.dims.len();
+        let num_dims = dim_count(self.dims.len());
         for &slot in &w.filled_slots[..filled_count] {
+            let slot = usize::from(slot);
             let doc = w.doc_ids[slot];
             let score = w.scores[slot];
             if w.counts[slot] == num_dims.saturating_add(1) {
@@ -584,7 +615,8 @@ impl<'a> DrillSidewaysScorer<'a> {
                     collect_in(sideways, dim.collector, doc, score)?;
                 }
             } else if w.counts[slot] == num_dims {
-                if let Some(dim) = self.dims.get(w.missing_dims[slot]) {
+                let missing = usize::try_from(w.missing_dims[slot]).unwrap_or(usize::MAX);
+                if let Some(dim) = self.dims.get(missing) {
                     collect_in(sideways, dim.collector, doc, score)?;
                 }
             }
@@ -598,9 +630,9 @@ impl<'a> DrillSidewaysScorer<'a> {
 struct Window {
     doc_ids: Vec<i32>,
     scores: Vec<f32>,
-    missing_dims: Vec<usize>,
-    counts: Vec<usize>,
-    filled_slots: Vec<usize>,
+    missing_dims: Vec<u32>,
+    counts: Vec<u32>,
+    filled_slots: Vec<u16>,
 }
 
 impl Window {
@@ -622,6 +654,18 @@ impl Window {
 fn slot_of(doc: i32) -> usize {
     // In `0..CHUNK` for any document.
     usize::try_from(doc & MASK).unwrap_or(0)
+}
+
+/// A slot as the window lists it.
+#[inline]
+fn narrow(slot: usize) -> u16 {
+    // Below `CHUNK`, as `slot_of` and the window's bit set give them.
+    u16::try_from(slot).unwrap_or(0)
+}
+
+/// A number of dims as the window counts them.
+fn dim_count(dims: usize) -> u32 {
+    u32::try_from(dims).unwrap_or(u32::MAX)
 }
 
 /// `advanceIfBehind(docID, iterator)`.

@@ -295,7 +295,7 @@ impl<'a> BlockGroupingCollector<'a> {
                 },
                 score_docs,
                 group_value: None,
-                group_sort_values: self.slots[og.comparator_slot].clone(),
+                group_sort_values: self.sort.report(self.slots[og.comparator_slot].clone()),
             });
         }
         if group_sort_by_relevance {

@@ -295,6 +295,111 @@ fn a_distance_sorts_hit_continues_the_search() {
 }
 
 #[test]
+fn every_sorted_search_reports_a_distance_sorts_metres() {
+    use lucene_index::document::Geo3DDocValuesField;
+    use lucene_search::document::geo::geo3d::geo3d_doc_values_field;
+    use lucene_search::index_searcher::Escalation;
+    use lucene_search::top_field::{search_sorted_escalating, search_sorted_min_score, FieldDoc};
+    use lucene_spatial3d::GeoPoint;
+    let wgs84 = lucene_spatial3d::PlanetModel::wgs84();
+    with_segments(
+        "distance-entries",
+        3,
+        |w| {
+            for lat in [2.0, 1.0, 3.0] {
+                let p = LatLonDocValuesField::new("p", lat, 0.0).unwrap();
+                let g = Geo3DDocValuesField::new(
+                    "g",
+                    &GeoPoint::from_lat_lon(&wgs84, lat.to_radians(), 0.0).unwrap(),
+                    &wgs84,
+                )
+                .unwrap();
+                w.add_fields_document(&doc![p, g]).unwrap();
+                w.commit().unwrap();
+            }
+        },
+        |searcher, reader| {
+            let flat = LatLonPointSortField::new("p", 0.0, 0.0).unwrap();
+            let round =
+                geo3d_doc_values_field::new_distance_sort("g", 0.0, 0.0, 1_000_000.0, &wgs84)
+                    .unwrap();
+            let keys = [SortField::with_source(
+                "p",
+                flat.key_comparator_source(),
+                false,
+            )];
+            let metres = [SortField::with_source("p", flat.comparator_source(), false)];
+            let page = |sort: &[SortField], after: Option<&FieldDoc>| {
+                let top =
+                    searcher.search_sorted(reader.segment_readers(), &must(all()), 2, sort, after);
+                top.unwrap().hits
+            };
+            // Hits that carry sort keys are paged by metres all the same.
+            let last = page(&metres, None).pop();
+            assert!(page(&keys, None)[1].values < last.as_ref().unwrap().values);
+            let next = page(&keys, last.as_ref());
+            assert_eq!(next.iter().map(|h| h.doc).collect::<Vec<_>>(), [2]);
+            for (field, source) in [
+                ("p", flat.comparator_source()),
+                ("g", round.comparator_source()),
+            ] {
+                let sort = [SortField::with_source(field, source, false)];
+                let segments = searcher.segments();
+                let readers = reader.segment_readers();
+                let norms = vec![None; segments.len()];
+                let q = must(all());
+                let sliced = |after: Option<&FieldDoc>, slices: &[Vec<usize>]| {
+                    search_sorted_min_score(
+                        segments, readers, &q, &norms, &sort, 2, 100, after, false, slices, None,
+                    )
+                    .unwrap()
+                    .hits
+                };
+                let escalating = |after: Option<&FieldDoc>| {
+                    let now = Escalation {
+                        after: std::time::Duration::ZERO,
+                        min_left: std::time::Duration::ZERO,
+                        slices: || 2,
+                        step: 1,
+                    };
+                    search_sorted_escalating(
+                        segments,
+                        readers,
+                        &q,
+                        &norms,
+                        &sort,
+                        (2, 100),
+                        after,
+                        None,
+                        now,
+                    )
+                    .unwrap()
+                    .hits
+                };
+                let want = searcher
+                    .search_sorted(readers, &q, 2, &sort, None)
+                    .unwrap()
+                    .hits;
+                assert_eq!(want.iter().map(|h| h.doc).collect::<Vec<_>>(), [1, 0]);
+                for (hit, degrees) in want.iter().zip([1.0, 2.0]) {
+                    let metres = lucene_util::numeric_utils::sortable_long_to_double(hit.values[0]);
+                    assert!((metres / degrees - 111_195.0).abs() < 200.0, "{metres}");
+                }
+                let halves = [vec![0], (1..segments.len()).collect()];
+                for page in [sliced(None, &[]), sliced(None, &halves), escalating(None)] {
+                    assert_eq!(page, want);
+                }
+                // The last hit continues the search in each of them.
+                let last = want.last();
+                for page in [sliced(last, &[]), sliced(last, &halves), escalating(last)] {
+                    assert_eq!(page.iter().map(|h| h.doc).collect::<Vec<_>>(), [2]);
+                }
+            }
+        },
+    );
+}
+
+#[test]
 fn a_sort_rescore_counts_the_hits_it_reranked() {
     with_index(
         "sort-rescore",
@@ -935,6 +1040,49 @@ fn a_view_that_moves_nothing_searches_its_readers_graph() {
                 .unwrap();
             assert!(!early);
             assert_eq!(hits.iter().map(|h| h.doc_id).collect::<Vec<_>>(), [1999]);
+        },
+    );
+}
+
+/// The sorted collector run on its own as any manager is, and what it refuses.
+#[test]
+fn a_top_field_manager_searches_alone_and_checks_its_sort() {
+    use lucene_search::leaf_collector::{
+        search_manager, SegmentCollector, SegmentCollectorManager,
+    };
+    use lucene_search::top_field::{FieldDoc, TopFieldCollectorManager};
+    with_segments(
+        "top-field-manager",
+        3,
+        |w| {
+            for n in [2, 3, 1] {
+                w.add_fields_document(&doc![NumericDocValuesField::new("n", n)])
+                    .unwrap();
+                w.commit().unwrap();
+            }
+        },
+        |searcher, reader| {
+            let sort = [SortField::numeric("n", SortType::Long, true)];
+            let manager = |sort: &[SortField], after: Option<&FieldDoc>| {
+                TopFieldCollectorManager::new(searcher, sort, 2, after).map(|_| ())
+            };
+            let q = must(all());
+            let top = TopFieldCollectorManager::new(searcher, &sort, 2, None).unwrap();
+            let got = search_manager(searcher, &q, &top).unwrap();
+            let want = searcher
+                .search_sorted(reader.segment_readers(), &q, 2, &sort, None)
+                .unwrap();
+            assert_eq!(got.hits, want.hits);
+            assert_eq!(got.total.value, 3);
+            assert!(manager(&[], None).is_err());
+            let two = [sort[0].clone(), SortField::doc()];
+            assert!(manager(&two, want.hits.last()).is_err());
+            let term = [SortField::string("k", false)];
+            assert!(manager(&term, want.hits.last()).is_err());
+            // Outside a segment there is nothing to collect from.
+            let mut idle = top.new_collector().unwrap();
+            assert!(idle.collect(0, 0.0).is_err());
+            idle.finish().unwrap();
         },
     );
 }

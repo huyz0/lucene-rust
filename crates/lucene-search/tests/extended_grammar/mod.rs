@@ -56,6 +56,17 @@ pub struct Ctx<'a> {
     /// `(op, field, argument, the filter or seed clause)` to the rewritten
     /// clause.
     pub knn: &'a KnnRewrite<'a>,
+    /// The ops this grammar has not: [`no_more`] where there are none.
+    pub more: &'a More<'a>,
+}
+
+pub type Tokens<'t> = std::iter::Peekable<std::slice::Iter<'t, &'t str>>;
+
+/// `(op, the tokens after it, the context)` to its clause.
+pub type More<'a> = dyn Fn(&str, &mut Tokens<'_>, &Ctx<'_>) -> Option<Clause> + 'a;
+
+pub fn no_more(op: &str, _: &mut Tokens<'_>, _: &Ctx<'_>) -> Option<Clause> {
+    panic!("query op {op}")
 }
 
 pub type KnnRewrite<'a> = dyn Fn(&str, &str, &str, Option<Clause>) -> Option<Clause> + 'a;
@@ -86,10 +97,7 @@ pub fn floats(s: &str) -> Option<Vec<f32>> {
 
 /// `GenExtendedQueries.parse`: the queries' prefix syntax. `None` for an op this
 /// test does not run.
-pub fn parse(
-    tok: &mut std::iter::Peekable<std::slice::Iter<'_, &str>>,
-    ctx: &Ctx<'_>,
-) -> Option<Clause> {
+pub fn parse(tok: &mut Tokens<'_>, ctx: &Ctx<'_>) -> Option<Clause> {
     let op = *tok.next().expect("truncated query");
     let mut next = || *tok.next().expect("truncated query");
     let f = |s: &str| -> f32 { s.parse().unwrap() };
@@ -441,7 +449,7 @@ pub fn parse(
             let filter = parse(tok, ctx)?;
             (ctx.knn)(op, field, &format!("{k}:{threshold}"), Some(filter))?
         }
-        other => panic!("query op {other}"),
+        other => (ctx.more)(other, tok, ctx)?,
     })
 }
 

@@ -33,14 +33,15 @@ pub trait Facets {
     /// `List.subList` does.
     fn get_top_dims(&self, top_n_dims: i32, top_n_children: i32) -> Result<Vec<FacetResult>> {
         let mut all = self.get_all_dims(top_n_children)?;
-        let Ok(keep) = usize::try_from(top_n_dims) else {
-            return Err(Error::IllegalArgument(format!(
-                "fromIndex(0) > toIndex({top_n_dims})"
-            )));
-        };
-        all.truncate(keep);
+        all.truncate(sub_list_end(top_n_dims)?);
         Ok(all)
     }
+}
+
+/// `List.subList(0, end)`'s check of a negative `end`.
+pub(crate) fn sub_list_end(end: i32) -> Result<usize> {
+    usize::try_from(end)
+        .map_err(|_| Error::IllegalArgument(format!("fromIndex(0) > toIndex({end})")))
 }
 
 /// `Facets.validateTopN(topN)`.

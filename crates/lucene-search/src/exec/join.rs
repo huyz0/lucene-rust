@@ -21,6 +21,7 @@ use lucene_util::fixed_bit_set::FixedBitSet;
 use super::build::{self, LeafContext};
 use super::{exact_advance, exact_next, BoxScorer, Mode, Scorer, NO_MORE_DOCS};
 use crate::collector::ScoringCollector;
+use crate::extended_query::ExtendedQuery;
 use crate::join::{
     ParentChildrenBlockJoinQuery, ParentsChildrenBlockJoinQuery, ScoreMode, ToChildBlockJoinQuery,
     ToParentBlockJoinQuery,
@@ -59,6 +60,32 @@ fn parent_bits(
     producer: &dyn crate::join::BitSetProducer,
 ) -> Result<Option<Arc<FixedBitSet>>> {
     producer.bit_set(&leaf_segment(ctx))
+}
+
+/// `ctx` as a join's scorers read it for its `sides`, without the live docs: a
+/// deleted child still brings its parent, and a deleted parent its children.
+/// [`BlockJoinBulk::score`] alone hands the child the live docs it is given.
+///
+/// A side that searches for its best live documents keeps them: Java's k-NN
+/// query has picked its hits before any join scorer exists.
+fn with_deleted<'a>(ctx: &LeafContext<'a>, sides: &[&Clause]) -> LeafContext<'a> {
+    let keep = ctx.live_docs.is_some() && sides.iter().any(|c| picks_live_docs(c));
+    LeafContext {
+        live_docs: ctx.live_docs.filter(|_| keep),
+        ..*ctx
+    }
+}
+
+fn picks_live_docs(clause: &Clause) -> bool {
+    match clause {
+        Clause::Extended(e) => match e.as_ref() {
+            ExtendedQuery::Document(d) => d.query.needs_live_docs(),
+            other => other.children().into_iter().any(picks_live_docs),
+        },
+        other => super::profile::children(other)
+            .into_iter()
+            .any(picks_live_docs),
+    }
 }
 
 /// `BitSet.prevSetBit(index) + 1`: where the block holding `index + 1`
@@ -228,6 +255,7 @@ pub(crate) fn to_parent<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
+    let ctx = &with_deleted(ctx, &[&q.child]);
     let (child_score_mode, child_mode) = child_weight(q.score_mode, mode);
     let child = if child_score_mode == ScoreMode::None {
         build::constant(ctx, &q.child, 0.0, child_mode)?
@@ -257,6 +285,7 @@ pub(crate) fn to_parent_bulk<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<Option<super::Bulk<'a>>>> {
+    let ctx = &with_deleted(ctx, &[&q.child]);
     let (child_score_mode, child_mode) = child_weight(q.score_mode, mode);
     if child_score_mode == ScoreMode::None {
         return Ok(None);
@@ -275,6 +304,25 @@ pub(crate) fn to_parent_bulk<'a>(
             mode: child_score_mode,
         },
     )))))
+}
+
+/// Whether a scoring search of `clause` runs [`BlockJoinBulk`], which unlike
+/// the scorer reads the live documents for the children and not the parents.
+/// Boosted by zero it does not: `BoostQuery.rewrite` makes it a
+/// `ConstantScoreQuery`, which reads no scores.
+pub(crate) fn runs_bulk_join(clause: &Clause) -> bool {
+    let clause = match clause {
+        Clause::Boost(b) => match super::build::boost_chain(b) {
+            (0.0, _) => return false,
+            (_, inner) => inner,
+        },
+        other => other,
+    };
+    if let Clause::DisjunctionMax(d) = clause {
+        return matches!(&d.disjuncts[..], [only] if runs_bulk_join(only));
+    }
+    matches!(clause, Clause::Extended(e)
+        if matches!(e.as_ref(), ExtendedQuery::ToParentBlockJoin(q) if q.score_mode != ScoreMode::None))
 }
 
 /// `ToParentBlockJoinQuery.BlockJoinScorer`: its iterator is
@@ -573,6 +621,7 @@ pub(crate) fn to_child<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
+    let ctx = &with_deleted(ctx, &[&q.parent]);
     let Some(parent) = build::build(ctx, &q.parent, boost, mode, false)? else {
         return Ok(None);
     };
@@ -707,6 +756,7 @@ pub(crate) fn parent_children<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
+    let ctx = &with_deleted(ctx, &[&q.child]);
     let Some(reader) = ctx.reader else {
         return Err(Error::MissingSegmentReader(
             "ParentChildrenBlockJoinQuery".into(),
@@ -800,6 +850,7 @@ fn parents_children_scorer<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<ParentsChildrenScorer<'a>>> {
+    let ctx = &with_deleted(ctx, &[&q.parent, &q.child]);
     let Some(parents) = parent_bits(ctx, q.parents.as_ref())? else {
         return Ok(None);
     };
@@ -996,7 +1047,6 @@ pub(crate) fn explain(
     doc_base: i32,
 ) -> Result<Option<crate::explain::Explanation>> {
     use crate::explain::Explanation;
-    use crate::extended_query::ExtendedQuery;
     let not_a_match = || Explanation::no_match("Not a match");
     if let Some(e) = super::query_join::explain(ctx, q, doc)? {
         return Ok(Some(e));
@@ -1004,6 +1054,7 @@ pub(crate) fn explain(
     if let Some(e) = super::function::explain(ctx, q, doc)? {
         return Ok(Some(e));
     }
+    let ctx = &with_deleted(ctx, &q.children());
     Ok(Some(match q {
         // `BlockJoinWeight.explain` -> `BlockJoinScorer.explain`.
         ExtendedQuery::ToParentBlockJoin(q) => {
@@ -1025,6 +1076,15 @@ pub(crate) fn explain(
                 return Ok(Some(not_a_match()));
             }
             let (start, end) = s.current_range();
+            // An unscored child's weight is made with a boost of 0.
+            let clause = if child_boost == 0.0 {
+                std::borrow::Cow::Owned(Clause::ConstantScore(Box::new(ConstantScoreQuery {
+                    inner: q.child.clone(),
+                    score: child_boost,
+                })))
+            } else {
+                clause
+            };
             let (mut best, mut worst): (Option<Explanation>, Option<Explanation>) = (None, None);
             let mut matches = 0;
             for child_doc in start..=end {
@@ -1136,21 +1196,23 @@ pub(crate) fn explain_extended(
     doc: i32,
 ) -> Result<Option<crate::explain::Explanation>> {
     let leaf = crate::explain::leaf();
-    let ctx = LeafContext {
-        fields,
-        doc_in,
-        pos_in,
-        pay_in,
-        live_docs,
-        points,
-        norms,
-        global,
-        max_doc: leaf.map(|(max_doc, _)| max_doc),
-        cache: None,
-        reader: None,
-        similarity: None,
-    };
-    explain(&ctx, q, doc, leaf.map_or(0, |(_, base)| base))
+    crate::explain::with_leaf_reader(|reader, similarity| {
+        let ctx = LeafContext {
+            fields,
+            doc_in,
+            pos_in,
+            pay_in,
+            live_docs,
+            points,
+            norms,
+            global,
+            max_doc: leaf.map(|(max_doc, _)| max_doc),
+            cache: None,
+            reader,
+            similarity,
+        };
+        explain(&ctx, q, doc, leaf.map_or(0, |(_, base)| base))
+    })
 }
 
 #[cfg(test)]

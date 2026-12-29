@@ -219,7 +219,6 @@ fn bench_search_sorted(c: &mut Criterion) {
                 black_box(
                     FacetsCollectorManager::search_sorted(
                         &searcher,
-                        reader.segment_readers(),
                         &query,
                         10,
                         &sort,

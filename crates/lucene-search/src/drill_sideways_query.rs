@@ -11,15 +11,18 @@
 //! sideways collectors of every segment.
 //!
 //! Differs: `toString`, `equals`/`hashCode` and `explain` are not ported (the
-//! query is internal to `lucene_facet::DrillSideways`). The searcher's
-//! `QueryTimeout` is not applied (Java wraps the bulk scorer in a
-//! `TimeLimitingBulkScorer`), and the slices are searched in turn.
+//! query is internal to `lucene_facet::DrillSideways`), and the slices are
+//! searched in turn. The searcher's `QueryTimeout` is asked before each
+//! segment and each window of it, and a search it stops returns what it has,
+//! marked partial; Java's `TimeLimitingBulkScorer` asks the scorer for part of
+//! a segment, which `DrillSidewaysScorer` refuses unless time was up already.
 
 use crate::collector::ScoreMode;
 use crate::exec::{build::build, BoxScorer, LeafContext, Mode};
 use crate::index_searcher::IndexSearcher;
 use crate::leaf_collector::SegmentCollector;
 use crate::leaf_collector::SegmentCollectorManager;
+use crate::multi_segment::merge_in;
 use crate::query::{BooleanQuery, Clause};
 use crate::{Error, Result};
 
@@ -104,6 +107,7 @@ impl DrillSidewaysQuery {
             .map(Clause::rewrite);
         // The rewrite keeps each clause in its place: the base is the first.
         let base = parts.next().unwrap_or_else(|| self.base_query.clone());
+        let base = merge_in(Some(&global), &base)?;
         let dims: Vec<Clause> = parts.collect();
 
         let similarity = searcher.similarity().filter(|s| !s.is_default_bm25());
@@ -122,6 +126,9 @@ impl DrillSidewaysQuery {
             let mut order = slice.clone();
             order.sort_by_key(|&i| segments.get(i).map_or(i32::MAX, |s| s.doc_base));
             for i in order {
+                if searcher.time_limit().is_some_and(|limit| limit.expired()) {
+                    break;
+                }
                 let seg = segments.get(i).ok_or(Error::SliceOutOfRange {
                     segment: i,
                     segments: segments.len(),
@@ -174,6 +181,7 @@ impl DrillSidewaysQuery {
                             docs_and_costs,
                             self.score_sub_docs_at_once,
                             mode.needs_scores(),
+                            searcher.time_limit(),
                         );
                         scorer.score(&mut main, &mut collectors, seg.live_docs, 0, i32::MAX)?;
                     }

@@ -544,12 +544,12 @@ fn distance_sorts_as_custom_keys_order_as_lucene_orders() {
             continue;
         }
         let n: usize = a[4].parse().unwrap();
-        let (source, latlon) = if a[0] == "sort" {
+        let source = if a[0] == "sort" {
             let s = lat_lon_doc_values_field::new_distance_sort(a[1], d(a[2]), d(a[3])).unwrap();
-            (s.comparator_source(), true)
+            s.comparator_source()
         } else {
             let s = xy_doc_values_field::new_distance_sort(a[1], f(a[2]), f(a[3]));
-            (s.comparator_source(), false)
+            s.comparator_source()
         };
         let id = register_comparator_source(source);
         let td = search_sorted(
@@ -567,12 +567,7 @@ fn distance_sorts_as_custom_keys_order_as_lucene_orders() {
             .hits
             .iter()
             .map(|h| {
-                let key = sortable_long_to_double(h.values[0]);
-                let v = if latlon && key.is_finite() {
-                    lucene_util::sloppy_math::haversin_meters_from_sort_key(key)
-                } else {
-                    key
-                };
+                let v = sortable_long_to_double(h.values[0]);
                 format!("{}:{:x}", h.doc, v.to_bits())
             })
             .collect();

@@ -5,7 +5,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use super::BitSetProducer;
+use super::{same, BitSetProducer};
 use crate::extended_query::ExtendedQuery;
 use crate::query::Clause;
 use crate::{Error, Result};
@@ -37,12 +37,6 @@ impl fmt::Display for ScoreMode {
             ScoreMode::Min => "Min",
         })
     }
-}
-
-/// A producer compared by its identity (`BitSetProducer.equals`), so the
-/// queries holding one are `Query.equals` to each other.
-fn same(a: &Arc<dyn BitSetProducer>, b: &Arc<dyn BitSetProducer>) -> bool {
-    Arc::ptr_eq(a, b) || a.key() == b.key()
 }
 
 /// `ToParentBlockJoinQuery`: the parents of the children `child` matches,

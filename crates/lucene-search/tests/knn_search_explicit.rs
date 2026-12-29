@@ -475,3 +475,63 @@ fn knn_leaf_queries_validate_parameters_and_require_segment_readers() {
         Err(Error::MissingSegmentReader(_))
     ));
 }
+
+/// A k-NN query under a block join picks its hits among the live documents,
+/// though the join itself lets a deleted child bring its parent.
+#[test]
+fn a_joined_knn_query_passes_over_deleted_children() {
+    use lucene_search::extended_query::DocumentClause;
+    use lucene_search::index_searcher::IndexSearcher;
+    use lucene_search::join::{QueryBitSetProducer, ScoreMode, ToParentBlockJoinQuery};
+    use lucene_search::query::BooleanQuery;
+    let tmp = TempDir::new("knn-search-joined-deletes");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, KnnVectorsFormat::default());
+    let version = LuceneVersion {
+        major: 10,
+        minor: 5,
+        bugfix: 0,
+    };
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
+    w.delete_documents_by_term(&[Term::new("parity", "odd")])
+        .unwrap();
+    w.commit().unwrap();
+    w.close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let one = |c: Clause| BooleanQuery {
+        must: vec![c],
+        ..Default::default()
+    };
+    let even = one(Clause::Term(TermQuery::new("parity", "even")));
+    for odd in [5, 21, 47] {
+        let kind = KnnLeafKind::TopK {
+            k: 1,
+            ef_search: 100,
+        };
+        let knn = KnnLeafQuery::new("v", KnnTarget::Float(vector(odd)), kind).unwrap();
+        let knn: Clause = DocumentClause::new("knn", std::sync::Arc::new(knn)).into();
+        let parents = std::sync::Arc::new(QueryBitSetProducer::new(even.clone()));
+        let join = ToParentBlockJoinQuery::new(knn, parents, ScoreMode::None);
+        let join = one(join.into());
+        let hits = searcher.search_sorted(
+            reader.segment_readers(),
+            &join,
+            10,
+            &[lucene_search::top_field::SortField::doc()],
+            None,
+        );
+        let nearest = exact_top(&vector(odd), 1, |id| id < PER_SEGMENT && id % 2 == 0)[0].0;
+        assert_ne!(nearest + 2, odd + 1);
+        // The parent after the live document the k-NN query found.
+        let hit = hits.unwrap().hits[0].doc;
+        assert_eq!(hit as usize, nearest + 2);
+        // The k-NN query reads the segment's reader, explained too. (Its
+        // document is a parent itself, so advancing to the next one's block
+        // finds no child, in Java as well.)
+        assert!(!searcher.explain(&join, hit).unwrap().matched);
+    }
+}

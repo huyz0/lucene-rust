@@ -4,14 +4,15 @@
 //! The static factories are this module's functions ([`from_long_field`],
 //! [`from_single_valued`], ...); `toMultiDoubleValuesSource()` is
 //! [`to_multi_double_values_source`]. A source reads a leaf through a
-//! [`ValuesContext`], as [`LongValuesSource`] does. `hashCode`/`equals` are
-//! not ported; `toString` is [`MultiLongValuesSource::describe`].
+//! [`ValuesContext`], as [`LongValuesSource`] does. `equals` compares
+//! [`MultiLongValuesSource::identity`]; `toString` is [`MultiLongValuesSource::describe`].
 
 use std::sync::Arc;
 
 use super::multi_double_values_source::{
     BoxMultiDoubleValues, MultiDoubleValues, MultiDoubleValuesSource,
 };
+use lucene_search::identity::Identity;
 use lucene_search::reader::doc_values::get_sorted_numeric;
 use lucene_search::reader::SortedNumericDocValues;
 use lucene_search::values_source::{
@@ -47,6 +48,12 @@ pub trait MultiLongValuesSource: Send + Sync {
 
     /// `toString()`.
     fn describe(&self) -> String;
+
+    /// What `equals` compares: the source's type and every parameter. By
+    /// default a source equals only itself.
+    fn identity(&self, id: &mut Identity) {
+        id.only(self);
+    }
 
     /// The single-valued source this one wraps ([`from_single_valued`]),
     /// which [`unwrap_singleton`] returns.
@@ -128,6 +135,9 @@ impl MultiLongValuesSource for FieldMultiValueSource {
     fn describe(&self) -> String {
         format!("multi-long({})", self.0)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.0);
+    }
 }
 
 /// `SingleValuedAsMultiValued`.
@@ -161,6 +171,9 @@ impl MultiLongValuesSource for SingleValuedAsMultiValued {
     }
     fn describe(&self) -> String {
         format!("multi-long({})", self.0.describe())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().longs(self.0.as_ref());
     }
     fn single_valued(&self) -> Option<Arc<dyn LongValuesSource>> {
         Some(Arc::clone(&self.0))
@@ -200,6 +213,10 @@ impl MultiDoubleValuesSource for DoubleLongValuesSources {
     }
     fn describe(&self) -> String {
         format!("multi-long({})", self.0.describe())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>();
+        self.0.identity(id);
     }
 }
 

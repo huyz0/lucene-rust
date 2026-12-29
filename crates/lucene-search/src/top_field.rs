@@ -100,6 +100,7 @@ mod collapse;
 mod comparator;
 mod escalating;
 mod leaf_bound;
+mod manager;
 mod newest_n;
 mod opensearch;
 mod selector;
@@ -123,6 +124,8 @@ use comparator::{key_source, sort_value_of, sort_value_parts, UNREGISTERED};
 use escalating::merge_top_docs;
 pub use escalating::search_sorted_escalating;
 pub use leaf_bound::numeric_bounds;
+use manager::{check_sort, reported};
+pub use manager::{CollectedTopFields, TopFieldCollector, TopFieldCollectorManager};
 use opensearch::decode_id;
 pub use opensearch::{HalfFloatSort, ScaledFloatSort, ShardDocSort, UnsignedLongSort};
 use skip_iter::{AdaptiveSkip, SkipIter, SkipState};
@@ -4374,26 +4377,7 @@ pub(crate) fn search_sorted_leaves_with_statistics(
     limit: Option<TimeLimit<'_>>,
 ) -> Result<TopFieldDocs> {
     let similarity = similarity.or_else(|| segments.first().and_then(|s| s.similarity));
-    if sort.is_empty() {
-        return Err(SortError::NoKeys.into());
-    }
-    if let Some(a) = after {
-        if a.values.len() != sort.len() {
-            return Err(SortError::AfterArity {
-                got: a.values.len(),
-                want: sort.len(),
-            }
-            .into());
-        }
-        // A keyword key's search-after value is its term: one slot per key.
-        if sort.iter().any(|k| k.ty == SortType::String) && a.terms.len() != sort.len() {
-            return Err(SortError::AfterArity {
-                got: a.terms.len(),
-                want: sort.len(),
-            }
-            .into());
-        }
-    }
+    check_sort(sort, after)?;
     let empty = TotalHits {
         value: 0,
         relation: TotalHitsRelation::EqualTo,
@@ -4456,7 +4440,7 @@ pub(crate) fn search_sorted_leaves_with_statistics(
             return Ok(top);
         }
     }
-    search_segments(&run, &all)
+    reported(sort, search_segments(&run, &all)?)
 }
 
 /// [`search_sorted`] as a concurrent segment search runs it: one collector per slice
@@ -4585,7 +4569,7 @@ pub fn search_sorted_min_score(
     })
     .into_iter()
     .collect::<Result<Vec<_>>>()?;
-    Ok(merge_top_docs(sort, top_n, parts))
+    reported(sort, merge_top_docs(sort, top_n, parts))
 }
 
 /// Two hits in the sort's order (`FieldComparator.compareValues` times
@@ -4828,7 +4812,9 @@ fn search_segments_into(
             leaf.finish(tf)?;
             continue;
         }
-        if track || min_score.is_some() {
+        let bulk_join =
+            want_scores && seg.live_docs.is_some() && exec::join::runs_bulk_join(&clause);
+        if track || min_score.is_some() || bulk_join {
             // Every match is scored for the max score (`MultiCollector` with
             // a `MaxScoreCollector`, which prunes nothing) or for the minimum
             // (`MinimumScoreCollector`'s leaf passes on no competitive
