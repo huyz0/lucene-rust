@@ -15,3 +15,5 @@ lucene-search = { path = "../lucene-search" }
 [dev-dependencies]
 lucene-util = { path = "../lucene-util", features = ["test-support"] }
 lucene-analysis = { path = "../lucene-analysis" }
+
+[lints]

@@ -213,3 +213,5 @@ path = "tests/integration.rs"
 [[test]]
 name = "word2vec_bounded_memory"
 path = "tests/word2vec_bounded_memory.rs"
+
+[lints]

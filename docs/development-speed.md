@@ -166,6 +166,34 @@ A second expensive operation deserves scrutiny even when the command is short.
 | Repeated Docker setup | Use the repo runner, factor shared options into a local wrapper if needed | Working directory, environment differences, command and result |
 | Repeated log reads | Wait for completion and extract the decisive lines locally | Full log, exit status, failed case and count actually run |
 
+### Digest cargo output
+
+`scripts/digest.py` shrinks cargo output to what decides the next step. It
+keeps every error diagnostic, failing test output and panic in full, lists
+each distinct warning once with its location, folds the `test result:` lines
+into one total, and drops progress lines and passing tests. It keeps lines it
+does not recognise, capped at the first and last 20, and leaves other commands
+alone. The full output always goes to a log file named in the last line.
+
+`.claude/settings.json` runs it as a `PostToolUse` hook on Bash. Claude Code
+lets a hook replace only the output of a command that succeeded, so the hook
+digests a successful cargo command that printed over 2 KB
+(`DIGEST_MIN_BYTES`), at about 50 ms per Bash call. A command that fails reaches the agent unchanged. To
+digest a run that may fail, run it through the script, which keeps the exit
+code:
+
+```bash
+scripts/digest.py cargo test -p lucene-util
+```
+
+Prefix a command with `DIGEST=0` to read its raw output. On `lucene-util`:
+
+| Run | Raw | Digest |
+| --- | --- | --- |
+| `cargo test`, passing | 27,464 bytes | 207 bytes |
+| `cargo test`, one failing test | 26,073 bytes | 494 bytes |
+| `cargo build`, one error and one warning | 883 bytes | 537 bytes |
+
 ### Batch discovery, then inspect the algorithm
 
 From the repo root, locate both implementations in one pass. Set
