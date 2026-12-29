@@ -1,3 +1,7 @@
+#![cfg(test)]
+#![allow(clippy::arithmetic_side_effects)]
+
+use lucene_store::index_output::FsIndexOutput;
 use lucene_store::{ByteBuffersDirectory, Directory};
 
 use super::super::*;

@@ -109,6 +109,44 @@ pub fn is_cacheable(clause: &Clause, reader: Option<&SegmentReader>) -> bool {
     }
 }
 
+/// Whether `clause`'s matches come from the segment's postings and points
+/// alone, so that they stand after a doc-values update of any field. A clause
+/// not known to is not.
+pub(crate) fn reads_only_core(clause: &Clause) -> bool {
+    use crate::extended_query::ExtendedQuery as E;
+    match clause {
+        Clause::Boolean(b) => b
+            .must
+            .iter()
+            .chain(&b.filter)
+            .chain(&b.should)
+            .chain(&b.must_not)
+            .all(reads_only_core),
+        Clause::DisjunctionMax(d) => d.disjuncts.iter().all(reads_only_core),
+        Clause::ConstantScore(c) => reads_only_core(&c.inner),
+        Clause::Boost(b) => reads_only_core(&b.inner),
+        Clause::Term(_)
+        | Clause::Phrase(_)
+        | Clause::Wildcard(_)
+        | Clause::Prefix(_)
+        | Clause::Fuzzy(_)
+        | Clause::Regexp(_)
+        | Clause::PointsRange(_)
+        | Clause::MatchAllDocs(_)
+        | Clause::MatchNoDocs(_)
+        | Clause::TermInSet(_)
+        | Clause::MultiPhrase(_) => true,
+        Clause::Extended(e) => match e.as_ref() {
+            E::Synonym(_) | E::PointRange(_) | E::PointInSet(_) => true,
+            E::MultiTerm(q) => {
+                !matches!(q.rewrite, crate::extended_query::RewriteMethod::DocValues)
+            }
+            _ => false,
+        },
+        Clause::Span(_) | Clause::Exists(_) => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

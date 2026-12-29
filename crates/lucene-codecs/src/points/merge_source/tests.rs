@@ -1,3 +1,6 @@
+#![cfg(test)]
+#![allow(clippy::arithmetic_side_effects)]
+
 use lucene_store::codec_util::ID_LENGTH;
 use lucene_store::{ByteBuffersDirectory, Directory};
 

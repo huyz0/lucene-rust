@@ -138,7 +138,7 @@
 //!
 //! **NUMERIC**, **BINARY**, **SORTED**, **SORTED_NUMERIC**, and
 //! **SORTED_SET** doc-values are all merged here ([`DocValuesSources::merge_numeric`],
-//! [`DocValuesSources::merge_binary`], [`DocValuesSources::merge_sorted`],
+//! [`DocValuesSources::each_binary`], [`DocValuesSources::merge_sorted`],
 //! [`DocValuesSources::merge_sorted_numeric`], [`DocValuesSources::merge_sorted_set`]) --
 //! BINARY needed no ordinal remapping, so it was a straightforward mirror of
 //! the NUMERIC logic (same per-source concatenation, same "sparse across

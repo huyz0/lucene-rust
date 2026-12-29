@@ -4861,7 +4861,7 @@ fn a_terms_dictionary_seeks_by_ordinal_and_by_term() {
     write_terms_dict(&mut meta, &mut data, &terms);
     let data = data.bytes();
     let entry = terms_dict::read_term_dict_entry(&mut SliceInput::new(&meta)).unwrap();
-    let mut dict = terms_dict::TermsDict::open(&data, &entry).unwrap();
+    let mut dict = terms_dict::TermsDict::open(data, &entry).unwrap();
     assert_eq!(dict.size(), n);
     let ords: Vec<i64> = (0..n)
         .step_by(7)
@@ -4899,13 +4899,13 @@ fn a_terms_dictionary_seeks_by_ordinal_and_by_term() {
         index: None,
         ..entry.clone()
     };
-    assert!(terms_dict::TermsDict::open(&data, &no_index).is_err());
+    assert!(terms_dict::TermsDict::open(data, &no_index).is_err());
     // An empty dictionary has no term to land on.
     let (mut meta, mut data) = (Vec::new(), DvData::default());
     write_terms_dict::<Vec<u8>>(&mut meta, &mut data, &[]);
     let data = data.bytes();
     let empty = terms_dict::read_term_dict_entry(&mut SliceInput::new(&meta)).unwrap();
-    if let Ok(mut d) = terms_dict::TermsDict::open(&data, &empty) {
+    if let Ok(mut d) = terms_dict::TermsDict::open(data, &empty) {
         assert_eq!(d.seek_ceil(b"a").unwrap(), SeekStatus::End);
         assert_eq!(d.lookup_term(b"a").unwrap(), -1);
     }
@@ -4947,7 +4947,7 @@ fn a_masked_terms_dictionary_shows_masked_terms_and_seeks_by_stored_ones() {
         mask: Some(std::sync::Arc::new(Tag) as SharedMask),
         ..entry.clone()
     };
-    let mut dict = terms_dict::TermsDict::open(&data, &masked).unwrap();
+    let mut dict = terms_dict::TermsDict::open(data, &masked).unwrap();
     for ord in [0i64, 1, 63, 64, 65, 199, 100] {
         let mut want = b"#".to_vec();
         want.extend_from_slice(&terms[ord as usize]);
@@ -4961,14 +4961,14 @@ fn a_masked_terms_dictionary_shows_masked_terms_and_seeks_by_stored_ones() {
     assert_eq!(dict.seek_ceil(b"t00004").unwrap(), SeekStatus::NotFound);
     assert_eq!(dict.raw_term(), b"t00006");
     // The sequential cursor, which builds ordinal maps, reads the stored terms.
-    let mut cursor = terms_dict::TermsCursor::open(&data, &masked).unwrap();
+    let mut cursor = terms_dict::TermsCursor::open(data, &masked).unwrap();
     assert_eq!(cursor.next_term().unwrap(), Some(&terms[0][..]));
     // A mask that fails never falls back to the stored bytes.
     let broken = terms_dict::TermsDictEntry {
         mask: Some(std::sync::Arc::new(Broken) as SharedMask),
         ..entry
     };
-    assert!(terms_dict::TermsDict::open(&data, &broken)
+    assert!(terms_dict::TermsDict::open(data, &broken)
         .unwrap()
         .lookup_ord(3)
         .is_err());

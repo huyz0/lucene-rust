@@ -155,6 +155,20 @@ fn the_last_few_requests_are_kept_and_shared() {
 }
 
 #[test]
+fn a_kept_request_is_charged_for_its_own_terms() {
+    let b = buffer(1_024);
+    let mask = b.versions.visible_at(1);
+    // Two take more than half of what is allowed each, all in terms.
+    let long = |c: &str| request(&c.repeat(LEAST_BYTES / 2 + 1));
+    for r in [request("a"), long("y"), long("z")] {
+        view(&b, &r, &mask);
+    }
+    let entries = b.chunks.lock();
+    assert_eq!(entries.len(), 1);
+    assert!(entries[0].request.same(&long("z")));
+}
+
+#[test]
 fn runs_past_the_bytes_allowed_are_dropped_but_the_latest() {
     let b = buffer(2_000);
     let mask = b.versions.visible_at(1);

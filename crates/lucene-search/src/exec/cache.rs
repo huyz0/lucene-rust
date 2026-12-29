@@ -125,6 +125,9 @@ struct Entry {
     set: Arc<CachedSet>,
     last_used: u64,
     bytes: usize,
+    /// Doc-values updates leave it standing
+    /// ([`crate::segment_cacheable::reads_only_core`]).
+    core: bool,
 }
 
 impl Entry {
@@ -780,6 +783,30 @@ impl SegmentQueryCache {
         }
     }
 
+    /// The cache of the same segment after a doc-values update: the usage
+    /// history and the sets that no doc value decides. Lucene keys its cache
+    /// by the segment's core, which such an update keeps. The sets are
+    /// shared; the maps are not, so a set the older reader still builds from
+    /// its own doc values never reaches the newer one.
+    pub(crate) fn after_doc_values_update(&self) -> Self {
+        let next = self.empty_view();
+        let mut kept: Vec<(u64, CacheKey, i64, Arc<CachedSet>)> = {
+            let inner = lock(&self.inner);
+            lock(&next.inner).policy = inner.policy.clone();
+            inner
+                .entries
+                .iter()
+                .filter(|(_, e)| e.core)
+                .map(|(k, e)| (e.last_used, k.clone(), e.cost, Arc::clone(&e.set)))
+                .collect()
+        };
+        kept.sort_unstable_by_key(|(used, ..)| *used);
+        for (_, key, cost, set) in kept {
+            next.insert_with_cost(key, set, cost, true);
+        }
+        next
+    }
+
     /// The cached scorer for `clause` on a segment of `max_doc` documents:
     /// from the cache, or built by `uncached` and stored when the policy
     /// says so. `None` means run `uncached`'s scorer as is.
@@ -934,15 +961,16 @@ impl SegmentQueryCache {
         if !cache {
             return Ok(None);
         }
+        let core = crate::segment_cacheable::reads_only_core(clause);
         // Build outside the lock. Concurrent inserts replace one another.
         // None declines caching, whereas an empty set is a reusable answer.
         let result = build()?;
         match &result {
             Some((CacheResult::Hit(set), cost)) => {
-                self.insert_with_cost(key, Arc::clone(set), *cost)
+                self.insert_with_cost(key, Arc::clone(set), *cost, core)
             }
             Some((CacheResult::Empty, _)) => {
-                self.insert_with_cost(key, Arc::new(CachedSet::Docs(Vec::new())), 0)
+                self.insert_with_cost(key, Arc::new(CachedSet::Docs(Vec::new())), 0, core)
             }
             None => {}
         }
@@ -1066,10 +1094,10 @@ impl SegmentQueryCache {
 
     #[cfg(test)]
     fn insert(&self, key: CacheKey, set: Arc<CachedSet>) {
-        self.insert_with_cost(key, set, 0);
+        self.insert_with_cost(key, set, 0, false);
     }
 
-    fn insert_with_cost(&self, key: CacheKey, set: Arc<CachedSet>, cost: i64) {
+    fn insert_with_cost(&self, key: CacheKey, set: Arc<CachedSet>, cost: i64, core: bool) {
         let bytes = Entry::charge(&key, &set);
         // A set the node's budget cannot hold beside a few others is not
         // kept at all (`LRUQueryCache`'s maxRamBytesUsed / 1000 rule, on the
@@ -1090,6 +1118,7 @@ impl SegmentQueryCache {
                     set,
                     last_used: now,
                     bytes,
+                    core,
                 },
             ) {
                 let freed = old.bytes;

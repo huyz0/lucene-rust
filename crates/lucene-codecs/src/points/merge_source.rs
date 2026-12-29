@@ -5,9 +5,40 @@ use lucene_store::data_input::SliceInput;
 
 use super::{
     decode_leaf_pointers, read_leaf_block_into, seek_leaf_block, Error, LeafBuf, LeafSink,
-    MergePointsField, PointsField, PointsMergeSource, PointsReader, Result,
+    PointsField, PointsReader, Result,
 };
 use crate::bkd_writer::SortedPoints;
+
+/// One source segment's points for one merged field, in its tree's leaf
+/// order with doc ids already mapped into the merged segment and deleted
+/// documents dropped -- what `BKDWriter.MergeReader` and
+/// `PointsWriter.mergeOneField`'s visitor both walk. Point `i` is `docs[i]`
+/// with value `values[i * stride..]`.
+#[derive(Debug, Clone, Default)]
+pub struct PointsMergeSource {
+    pub docs: Vec<i32>,
+    pub values: Vec<u8>,
+}
+
+/// One merged field for [`super::write_merged`], its points gathered, or for
+/// [`super::write_merged_streaming`], still in the sources' files.
+#[derive(Debug, Clone, Default)]
+pub struct MergePointsField<S = PointsMergeSource> {
+    pub field_number: i32,
+    /// The merged field's name, which a `writeField` override may key on
+    /// (`RandomCodec` seeds its split choices from its hash).
+    pub field_name: String,
+    pub num_dims: i32,
+    pub num_index_dims: i32,
+    pub bytes_per_dim: i32,
+    /// The contributing sources, in merge order.
+    pub sources: Vec<S>,
+    /// `totMaxSize`/`maxPointCount`: the sum of the sources' `size()`,
+    /// *including* points of deleted documents -- `BKDWriter` decides from it
+    /// whether `add` buffers on heap or spills to a temp file, which decides
+    /// the bytes.
+    pub max_point_count: u64,
+}
 
 /// One source segment's points for one merged field, still in its files.
 #[derive(Debug, Clone, Copy)]

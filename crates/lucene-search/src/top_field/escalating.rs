@@ -182,6 +182,7 @@ pub(super) fn merge_top_docs(
     let order = KeyOrder::new(sort);
     hits.sort_by(|a, b| compare_hits(&order, a, b));
     hits.truncate(top_n);
+    hits.shrink_to_fit();
     TopFieldDocs {
         hits,
         total,

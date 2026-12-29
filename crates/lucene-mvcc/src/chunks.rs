@@ -343,7 +343,8 @@ impl Chunks {
             kept,
         });
         let bytes = |e: &Entry| {
-            let terms = e.kept.matched.iter().flat_map(|m| &m.terms);
+            let asked = e.request.live.fields.iter().flat_map(|f| &f.terms);
+            let terms = e.kept.matched.iter().flat_map(|m| &m.terms).chain(asked);
             let terms = terms.map(|t| t.capacity().saturating_add(size_of::<Vec<u8>>()));
             let chunks = e.kept.chunks.iter().map(|c| c.bytes());
             chunks.chain(terms).fold(0, usize::saturating_add)

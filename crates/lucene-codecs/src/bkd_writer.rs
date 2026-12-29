@@ -662,12 +662,12 @@ impl<'d> BkdWriter<'d> {
         let dir = self
             .temp_dir
             .ok_or_else(|| illegal("spilling points needs a temp directory"))?;
-        let existing = dir.list_all()?;
         loop {
             let n = self.next_temp;
             self.next_temp += 1;
             let name = format!("{}_bkd_{desc}_{}.tmp", self.temp_prefix, base36(n));
-            if !existing.contains(&name) {
+            // Asked of the one name: a listing per spill grows with the index.
+            if dir.file_length(&name).is_err() {
                 let out = dir.create_output(&name)?;
                 self.temp_files.push(name.clone());
                 return Ok(OfflinePoints {

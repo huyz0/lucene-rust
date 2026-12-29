@@ -89,6 +89,7 @@ fn by_score_then_doc(a: &ShardScoreDoc, b: &ShardScoreDoc) -> Ordering {
 fn select_sorted(mut hits: Vec<ShardScoreDoc>, top_n: usize) -> Vec<ShardScoreDoc> {
     hits.sort_by(by_score_then_doc);
     hits.truncate(top_n);
+    hits.shrink_to_fit();
     hits
 }
 
@@ -688,6 +689,7 @@ impl SortRescorer {
                 .then(a.fields.doc.cmp(&b.fields.doc))
         });
         collected.truncate(top_n);
+        collected.shrink_to_fit();
         // `rescoredDocsClone` sorted by document gets `hits[i].score`: the
         // i-th lowest rescored document takes the i-th lowest first-pass
         // hit's score.
@@ -1090,6 +1092,7 @@ impl RescoreTopNQuery {
         let total = hits.len() as u64;
         hits.sort_by(|a, b| java_float_compare(b.score, a.score).then(a.doc.cmp(&b.doc)));
         hits.truncate(top_n);
+        hits.shrink_to_fit();
         Ok(TopDocs {
             total_hits: TotalHits {
                 value: total,

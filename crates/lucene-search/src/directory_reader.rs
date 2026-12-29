@@ -1131,44 +1131,6 @@ impl SegmentReader {
         Ok(reader.with_lazy_doc_values(lazy))
     }
 
-    /// Java's "only liveDocs changed" reopen branch
-    /// (`new SegmentReader(commitInfo, oldReader, liveDocs, ...)`): the segment
-    /// itself is byte-identical, only its `.liv` file moved on, so the shared
-    /// core -- term dictionary, field infos, postings buffers, doc values,
-    /// norms -- is carried over by reference and *only* the new `.liv` is read.
-    ///
-    /// Without this, a delete-only commit re-read and re-decoded every one of
-    /// the segment's files (`.tim`/`.tip`/`.tmd` FST decode included) to change
-    /// one bitset, which is the whole cost `openIfChanged` exists to avoid.
-    fn reopen_with_new_live_docs(
-        &self,
-        dir: &dyn Directory,
-        commit: &segment_infos::SegmentCommitInfo,
-    ) -> Result<Self> {
-        let live_docs = if self.simpletext.is_some() {
-            simpletext::read_live_docs(dir, commit, self.max_doc)?
-        } else if commit.del_gen != -1 {
-            let liv_name = liv_file_name(&self.segment_name, commit.del_gen);
-            let liv_bytes = dir.open(&liv_name)?;
-            Some(Arc::new(live_docs::parse(
-                &liv_bytes,
-                &self.segment_id,
-                commit.del_gen,
-                self.max_doc as usize,
-                commit.del_count as usize,
-            )?))
-        } else {
-            None
-        };
-        let mut reader = self.clone_reader();
-        reader.del_gen = commit.del_gen;
-        reader.num_docs = crate::reader::num_docs_of(self.max_doc, live_docs.as_deref());
-        reader.live_docs = live_docs;
-        // Same core, new reader: `SegmentReader(commitInfo, oldReader, ...)`.
-        reader.reader_cache = crate::reader::CacheHelper::new();
-        Ok(reader)
-    }
-
     /// `LeafReader.getPointValues`'s reader over every points field of this
     /// segment (an empty one when it has none), its `.kdm` parsed once and
     /// shared with [`OpenedSegments::open_points`].
@@ -2871,7 +2833,17 @@ impl DirectoryReader {
                 {
                     r.reopen_with_new_live_docs(dir, commit)
                 }
-                _ => SegmentReader::open(dir, commit, 0),
+                _ => {
+                    let mut reader = SegmentReader::open(dir, commit, 0)?;
+                    // A masked reader, or one over other postings, matches
+                    // other documents than the segment opened here.
+                    if let Some(r) =
+                        candidate.filter(|r| r.masked.is_none() && r.postings_stats.is_none())
+                    {
+                        reader.query_cache = Arc::new(r.query_cache.after_doc_values_update());
+                    }
+                    Ok(reader)
+                }
             }
         };
         // Each segment's files are independent, so the opens (and `.liv`

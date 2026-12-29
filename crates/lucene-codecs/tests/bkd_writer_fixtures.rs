@@ -32,8 +32,11 @@ impl SortedPoints for Sorted {
     }
 }
 
+/// A point's packed value and its document.
+type Point = (Vec<u8>, i32);
+
 /// A point under its document's merged id, `None` for a deleted document.
-fn live(map: impl Fn(i32) -> i32) -> impl FnMut((Vec<u8>, i32)) -> Option<(Vec<u8>, i32)> {
+fn live(map: impl Fn(i32) -> i32) -> impl FnMut(Point) -> Option<Point> {
     move |(value, doc)| Some((value, map(doc))).filter(|&(_, doc)| doc != -1)
 }
 

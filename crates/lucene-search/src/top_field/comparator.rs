@@ -214,10 +214,13 @@ pub fn rewrite_sort(
     for f in sort {
         let mut f = f.clone();
         if let SortType::Custom(id) = f.ty {
-            if f.rewritten.is_none() {
-                if let Some(r) = registered_source(id)?.rewrite(ctx)? {
-                    f.rewritten = Some(RewrittenSource(r));
-                }
+            let source = match &f.rewritten {
+                None => Some(registered_source(id)?),
+                Some(own) if id == UNREGISTERED => Some(Arc::clone(&own.0)),
+                Some(_) => None,
+            };
+            if let Some(r) = source.map(|s| s.rewrite(ctx)).transpose()?.flatten() {
+                f.rewritten = Some(RewrittenSource(r));
             }
         }
         out.push(f);

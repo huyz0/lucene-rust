@@ -49,6 +49,7 @@ use crate::index_searcher::IndexSearcher;
 use crate::query::BooleanQuery;
 use crate::vector_query::VectorsInput;
 use crate::{Error, Result};
+use lucene_codecs::hnsw::VectorScorer;
 
 /// `DoubleValues`: a per-leaf cursor over `double` values.
 pub trait DoubleValues {
@@ -1402,22 +1403,20 @@ impl DoubleValuesSource for ByteVectorSource {
         leaf: usize,
         _scores: Option<BoxDoubleValues<'c>>,
     ) -> Result<BoxDoubleValues<'c>> {
-        let Some((vectors, number, sim, dim)) =
+        let Some((vectors, number, _, dim)) =
             vector_field(ctx, leaf, &self.field, VectorEncoding::Byte)?
         else {
             return Ok(Box::new(EmptyDoubleValues));
         };
         check_dimension(self.query.len(), dim)?;
         let values = vectors.flat.byte_vector_values(number)?;
-        let query = self.query.clone();
-        let ords = values.clone();
+        // `vectorValues.scorer(query)`: a bit-vector format scores its bytes
+        // its own way, whatever similarity the field records.
+        let mut scorer = values.scorer(&self.query)?;
         Ok(Box::new(VectorScores {
             at: VectorCursor::new(values.size()),
-            ord_to_doc: move |ord| Ok(ords.ord_to_doc(ord)?),
-            score: move |ord| {
-                let v = values.vector(ord)?;
-                Ok(f64::from(sim.score_bytes(&query, v)))
-            },
+            ord_to_doc: move |ord| Ok(values.ord_to_doc(ord)?),
+            score: move |ord| Ok(f64::from(scorer.score(ord)?)),
         }))
     }
     fn needs_scores(&self) -> bool {
@@ -1836,6 +1835,19 @@ enum ValuesSortKind {
     Long(Arc<dyn LongValuesSource>),
 }
 
+fn values_sort_string(field: &str, reverse: bool) -> String {
+    format!("<{field}>{}", if reverse { "!" } else { "" })
+}
+
+/// A `Double` (or `Long`) sort value.
+fn sort_value_text(double: bool, value: i64) -> String {
+    if double {
+        crate::function::java_double(lucene_util::numeric_utils::sortable_long_to_double(value))
+    } else {
+        value.to_string()
+    }
+}
+
 impl crate::top_field::FieldComparatorSource for ValuesSortSource {
     fn new_comparator(
         &self,
@@ -1851,17 +1863,11 @@ impl crate::top_field::FieldComparatorSource for ValuesSortSource {
 
     /// `DoubleValuesSortField.toString()` (and the long one's): `<source>`.
     fn sort_field_string(&self, field: &str, reverse: bool) -> String {
-        format!("<{field}>{}", if reverse { "!" } else { "" })
+        values_sort_string(field, reverse)
     }
 
-    /// A `Double` (or `Long`) sort value.
     fn value_string(&self, value: i64) -> String {
-        match self.source {
-            ValuesSortKind::Double(_) => crate::function::java_double(
-                lucene_util::numeric_utils::sortable_long_to_double(value),
-            ),
-            ValuesSortKind::Long(_) => value.to_string(),
-        }
+        sort_value_text(matches!(self.source, ValuesSortKind::Double(_)), value)
     }
 
     /// `DoubleValuesSortField.rewrite(searcher)` (and the long one's): a
@@ -1943,6 +1949,7 @@ impl crate::top_field::FieldComparatorSource for ValuesSortSource {
         Ok(Some(Arc::new(RewrittenValuesSortSource {
             leaves: Arc::new(leaves),
             missing: self.missing,
+            double: matches!(self.source, ValuesSortKind::Double(_)),
         })))
     }
 }
@@ -1952,6 +1959,8 @@ impl crate::top_field::FieldComparatorSource for ValuesSortSource {
 struct RewrittenValuesSortSource {
     leaves: Arc<HashMap<i32, Arc<Vec<Option<i64>>>>>,
     missing: i64,
+    /// Whether the values are doubles.
+    double: bool,
 }
 
 impl crate::top_field::FieldComparatorSource for RewrittenValuesSortSource {
@@ -1964,7 +1973,16 @@ impl crate::top_field::FieldComparatorSource for RewrittenValuesSortSource {
         Box::new(RewrittenValuesSortSource {
             leaves: Arc::clone(&self.leaves),
             missing: self.missing,
+            double: self.double,
         })
+    }
+
+    fn sort_field_string(&self, field: &str, reverse: bool) -> String {
+        values_sort_string(field, reverse)
+    }
+
+    fn value_string(&self, value: i64) -> String {
+        sort_value_text(self.double, value)
     }
 }
 
@@ -2115,11 +2133,11 @@ pub fn double_sort_field(
     missing: f64,
 ) -> crate::top_field::SortField {
     let field = source.describe();
-    let id = crate::top_field::register_comparator_source(Arc::new(ValuesSortSource {
+    let source = Arc::new(ValuesSortSource {
         source: ValuesSortKind::Double(source),
         missing: double_to_sortable_long(missing),
-    }));
-    crate::top_field::SortField::custom(&field, id, reverse)
+    });
+    crate::top_field::SortField::with_source(&field, source, reverse)
 }
 
 /// `LongValuesSource.getSortField(reverse, missingValue)`.
@@ -2129,16 +2147,54 @@ pub fn long_sort_field(
     missing: i64,
 ) -> crate::top_field::SortField {
     let field = source.describe();
-    let id = crate::top_field::register_comparator_source(Arc::new(ValuesSortSource {
+    let source = Arc::new(ValuesSortSource {
         source: ValuesSortKind::Long(source),
         missing,
-    }));
-    crate::top_field::SortField::custom(&field, id, reverse)
+    });
+    crate::top_field::SortField::with_source(&field, source, reverse)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A key prints alike before and after a searcher resolved it.
+    #[test]
+    fn a_resolved_sort_prints_its_values_as_before() {
+        use crate::top_field::FieldComparatorSource;
+        for (double, want) in [(true, "2.5"), (false, "7")] {
+            let resolved = RewrittenValuesSortSource {
+                leaves: Arc::default(),
+                missing: 0,
+                double,
+            };
+            let value = if double {
+                double_to_sortable_long(2.5)
+            } else {
+                7
+            };
+            assert_eq!(resolved.value_string(value), want);
+            assert_eq!(resolved.sort_field_string("f", true), "<f>!");
+        }
+    }
+
+    /// A key owns its source: nothing keeps it once the sort is gone.
+    #[test]
+    fn a_sort_key_releases_its_source() {
+        let double = constant(1.0);
+        let long = long_constant(1);
+        let double_key = double_sort_field(Arc::clone(&double), false, 0.0);
+        let long_key = long_sort_field(Arc::clone(&long), true, 0);
+        assert_eq!(
+            (Arc::strong_count(&double), Arc::strong_count(&long)),
+            (2, 2)
+        );
+        drop((double_key, long_key));
+        assert_eq!(
+            (Arc::strong_count(&double), Arc::strong_count(&long)),
+            (1, 1)
+        );
+    }
 
     #[test]
     fn multi_vector_round_trip_and_errors() {

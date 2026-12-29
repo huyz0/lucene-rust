@@ -2680,3 +2680,55 @@ fn doc_values_data_of_another_segment_is_refused_at_open() {
     let e = open().unwrap_err();
     assert!(e.to_string().contains("mismatch"), "{e}");
 }
+
+/// **A filter's cached matches outlive a doc-values update**, as Lucene's do
+/// (its query cache is keyed by the segment core): the reopened segment
+/// answers from the same set, and a range over the updated field sees the
+/// new value.
+#[test]
+fn a_doc_values_update_keeps_a_cached_filter() {
+    use crate::extended_query::NumericDocValuesRangeQuery;
+    use crate::query::{BooleanQuery, Clause, PrefixQuery};
+    use lucene_index::buffered_updates::Term;
+    use lucene_index::document::{Document, NumericDocValuesField, Store, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    let docs = crate::exec::cache::MIN_SEGMENT_SIZE;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    w.set_max_buffered_docs(docs).unwrap();
+    for doc in 0..docs {
+        let mut d = Document::new();
+        d.add(StringField::new("id", doc.to_string(), Store::No));
+        d.add(NumericDocValuesField::new("n", i64::from(doc)));
+        w.add_fields_document(&d).unwrap();
+    }
+    w.commit().unwrap();
+    let count = |reader: &DirectoryReader, clause: &Clause| {
+        let mut q = BooleanQuery::new();
+        q.filter = vec![clause.clone()];
+        let opened = reader.open_segments().unwrap();
+        crate::count_boolean_query_segment(&opened.as_open_segments()[0], &q).unwrap()
+    };
+    let prefix = Clause::Prefix(PrefixQuery::new("id", "12"));
+    let range = Clause::from(NumericDocValuesRangeQuery::new("n", 0, 9));
+    let before = DirectoryReader::open(&dir).unwrap();
+    for _ in 0..8 {
+        assert_eq!(count(&before, &prefix), 111);
+        assert_eq!(count(&before, &range), 10);
+    }
+    let cached = before.segments[0].query_cache.stats().0;
+    assert!(cached >= 2, "both filters are cached");
+
+    w.update_numeric_doc_value(Term::new("id", "3"), "n", 50)
+        .unwrap();
+    w.commit().unwrap();
+    let after = before.open_if_changed(&dir).unwrap().unwrap();
+    let kept = after.segments[0].query_cache.stats().0;
+    assert!(0 < kept && kept < cached, "{kept} of {cached}");
+    for _ in 0..8 {
+        assert_eq!(count(&after, &prefix), 111);
+        assert_eq!(count(&after, &range), 9);
+        assert_eq!(count(&before, &range), 10);
+    }
+}

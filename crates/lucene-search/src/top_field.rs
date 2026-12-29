@@ -477,9 +477,8 @@ impl SortField {
     }
 
     /// A `CUSTOM` key sorted by `source` itself, which no registry holds: a
-    /// source built for one request (the FFI's geo-distance keys), dropped
-    /// with the key, where [`register_comparator_source`] would keep it for
-    /// the process. Sorts exactly as [`Self::custom`] over a registered
+    /// source built for one request, dropped with the key, where
+    /// [`register_comparator_source`] would keep it for the process. Sorts exactly as [`Self::custom`] over a registered
     /// `source` would.
     pub fn with_source(field: &str, source: Arc<dyn FieldComparatorSource>, reverse: bool) -> Self {
         let mut f = Self::custom(field, UNREGISTERED, reverse);
