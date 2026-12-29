@@ -4,12 +4,13 @@
 //! The static factories are this module's functions ([`from_field`],
 //! [`from_double_field`], ...); `toMultiLongValuesSource()` and
 //! `toSortableMultiLongValuesSource()` are [`to_multi_long_values_source`]
-//! and [`to_sortable_multi_long_values_source`]. `hashCode`/`equals` are not
-//! ported; `toString` is [`MultiDoubleValuesSource::describe`].
+//! and [`to_sortable_multi_long_values_source`]. `equals` compares
+//! [`MultiDoubleValuesSource::identity`]; `toString` is [`MultiDoubleValuesSource::describe`].
 
 use std::sync::Arc;
 
 use super::multi_long_values_source::{BoxMultiLongValues, MultiLongValues, MultiLongValuesSource};
+use lucene_search::identity::Identity;
 use lucene_search::reader::doc_values::get_sorted_numeric;
 use lucene_search::reader::SortedNumericDocValues;
 use lucene_search::values_source::{
@@ -46,6 +47,12 @@ pub trait MultiDoubleValuesSource: Send + Sync {
 
     /// `toString()`.
     fn describe(&self) -> String;
+
+    /// What `equals` compares: the source's type and every parameter. By
+    /// default a source equals only itself.
+    fn identity(&self, id: &mut Identity) {
+        id.only(self);
+    }
 
     /// The single-valued source this one wraps ([`from_single_valued`]),
     /// which [`unwrap_singleton`] returns.
@@ -168,6 +175,10 @@ impl MultiDoubleValuesSource for FieldMultiValuedSource {
     fn describe(&self) -> String {
         format!("multi-double({})", self.field)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.field);
+        self.decoder.identity(id);
+    }
 }
 
 /// `SingleValuedAsMultiValued`.
@@ -201,6 +212,9 @@ impl MultiDoubleValuesSource for SingleValuedAsMultiValued {
     }
     fn describe(&self) -> String {
         format!("multi-double({})", self.0.describe())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().values(self.0.as_ref());
     }
     fn single_valued(&self) -> Option<Arc<dyn DoubleValuesSource>> {
         Some(Arc::clone(&self.0))
@@ -255,6 +269,10 @@ impl MultiLongValuesSource for LongDoubleValuesSource {
     fn describe(&self) -> String {
         format!("multi-double({})", self.0.describe())
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>();
+        self.0.identity(id);
+    }
 }
 
 impl MultiLongValuesSource for SortableMultiLongValuesSource {
@@ -273,6 +291,10 @@ impl MultiLongValuesSource for SortableMultiLongValuesSource {
     }
     fn describe(&self) -> String {
         format!("sortableMultiLong({})", self.0.describe())
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>();
+        self.0.identity(id);
     }
 }
 

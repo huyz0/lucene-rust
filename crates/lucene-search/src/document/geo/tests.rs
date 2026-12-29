@@ -668,3 +668,48 @@ fn queries_have_java_equality() {
     let boxed: Box<dyn DocumentQuery> = lp("f");
     assert!(*boxed == *lp("f"));
 }
+
+/// A constant-scored walk that stops at the total's threshold ends its
+/// segment: an exclusion going by windows does not come back to count the rest
+/// of the window, the excluded document among it.
+#[test]
+fn a_shape_filter_beside_an_exclusion_counts_no_more_than_it_matches() {
+    use crate::extended_query::DocumentClause;
+    use crate::multi_segment::search_boolean_query_multi_segment_maxscore_counting as search;
+    use crate::query::{BooleanQuery, Clause, TermQuery};
+    let tmp = TempDir::new("geo-shape-exclusion");
+    let shape = |out: bool| -> Vec<Box<dyn IndexableField>> {
+        let square = Polygon::new(
+            &[0.0, 0.0, 1.0, 1.0, 0.0],
+            &[0.0, 1.0, 1.0, 0.0, 0.0],
+            vec![],
+        );
+        let field = d::LatLonShape::create_doc_value_field("s", &square.unwrap());
+        let mut fields: Vec<Box<dyn IndexableField>> = vec![Box::new(field.unwrap())];
+        if out {
+            fields.push(Box::new(d::StringField::new("out", "yes", Store::No)));
+        }
+        fields
+    };
+    let r = index(&tmp, vec![(0..5).map(|i| shape(i == 4)).collect()]);
+    let opened = r.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let inside = lat_lon_shape::new_slow_doc_values_box_query(
+        "s",
+        QueryRelation::Intersects,
+        0.2,
+        0.8,
+        0.2,
+        0.8,
+    );
+    let q = BooleanQuery {
+        filter: vec![DocumentClause::new("inside", inside.unwrap().into()).into()],
+        must_not: vec![Clause::Term(TermQuery::new("out", "yes"))],
+        ..Default::default()
+    };
+    for threshold in [0, 1, 3, u64::MAX] {
+        let (hits, total) = search(&leaves, &q, &[None], 3, threshold).unwrap();
+        assert_eq!(hits.iter().map(|h| h.doc_id).collect::<Vec<_>>(), [0, 1, 2]);
+        assert!((3..=4).contains(&total.value), "{threshold}: {total:?}");
+    }
+}

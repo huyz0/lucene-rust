@@ -89,3 +89,33 @@ fn each_dim_is_answered_by_its_own_facets() {
         assert!(empty.get_all_dims(3).unwrap().is_empty());
     });
 }
+
+/// A mapped dim without a count is `null` in Java's list: absent here, but
+/// one of the places `getTopDims` asks for all the same.
+#[test]
+fn an_empty_dim_takes_a_place_among_the_top_dims() {
+    let config = config();
+    let index = build(
+        &config,
+        vec![
+            doc("d0", vec![ff("Author", &["Mark Twain"])]),
+            doc("d1", vec![ff("Composer", &["Bach"])]),
+        ],
+        &[1],
+        &[],
+    );
+    index.with(|searcher, reader, taxo| {
+        let fc = collect(searcher, &match_all(reader), false);
+        let authors = FastTaxonomyFacetCounts::new(taxo, &config, &fc).unwrap();
+        let bands = FastTaxonomyFacetCounts::with_field("$bands", taxo, &config, &fc).unwrap();
+        let multi = MultiFacets::new(
+            vec![("Band".to_string(), &bands as &dyn Facets)],
+            Some(&authors),
+        );
+        assert!(multi.get_top_dims(1, 10).unwrap().is_empty());
+        let dims = |r: Vec<FacetResult>| r.into_iter().map(|r| r.dim).collect::<Vec<_>>();
+        assert_eq!(dims(multi.get_top_dims(2, 10).unwrap()), ["Author"]);
+        assert_eq!(dims(multi.get_all_dims(10).unwrap()), ["Author"]);
+        assert!(multi.get_top_dims(-1, 10).is_err());
+    });
+}

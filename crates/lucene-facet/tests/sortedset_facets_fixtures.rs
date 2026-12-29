@@ -31,7 +31,7 @@ use lucene_facet::{
     SortedSetDocValuesFacetCounts,
 };
 use lucene_search::collector::{TotalHits, TotalHitsRelation};
-use lucene_search::directory_reader::{DirectoryReader, SegmentReader};
+use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::field_norms::FieldNorms;
 use lucene_search::index_searcher::{IndexSearcher, SegmentNorms};
 use lucene_search::query::{BooleanQuery, Clause, MatchAllDocsQuery, TermQuery};
@@ -610,12 +610,7 @@ fn drill_sideways_over_a_state_matches_lucene() {
     assert_text_eq("sideways.tsv", &out, &read(&data().join("sideways.tsv")));
 }
 
-fn fcm_sorted(
-    out: &mut String,
-    searcher: &IndexSearcher<'_, '_>,
-    readers: &[SegmentReader],
-    max_doc: i32,
-) {
+fn fcm_sorted(out: &mut String, searcher: &IndexSearcher<'_, '_>, max_doc: i32) {
     for qn in ["all", "even", "rare"] {
         let q = if qn == "all" {
             term("body", "alpha")
@@ -630,23 +625,15 @@ fn fcm_sorted(
             for scores in [false, true] {
                 let pre = format!("fcm\t{qn}\t{sn}\t{scores}");
                 let fcm = FacetsCollectorManager::new(false);
-                let r = FacetsCollectorManager::search_sorted(
-                    searcher,
-                    readers,
-                    &q,
-                    7,
-                    &sort(sn),
-                    scores,
-                    &fcm,
-                )
-                .unwrap();
+                let r =
+                    FacetsCollectorManager::search_sorted(searcher, &q, 7, &sort(sn), scores, &fcm)
+                        .unwrap();
                 let td = top_field_docs(&r.top_docs, &r.scores);
                 writeln!(out, "{pre}\tfirst\t{td}\t{}", digest(&r.facets_collector)).unwrap();
                 if r.top_docs.hits.len() > 3 {
                     let after = &r.top_docs.hits[3];
                     let next = FacetsCollectorManager::search_after_sorted(
                         searcher,
-                        readers,
                         after,
                         &q,
                         5,
@@ -666,16 +653,9 @@ fn fcm_sorted(
             }
         }
         let fcm = FacetsCollectorManager::new(false);
-        let zero = FacetsCollectorManager::search_sorted(
-            searcher,
-            readers,
-            &q,
-            0,
-            &sort("num"),
-            false,
-            &fcm,
-        )
-        .unwrap();
+        let zero =
+            FacetsCollectorManager::search_sorted(searcher, &q, 0, &sort("num"), false, &fcm)
+                .unwrap();
         let td = top_field_docs(&zero.top_docs, &zero.scores);
         writeln!(
             out,
@@ -690,12 +670,11 @@ fn fcm_sorted(
 fn sorted_searches_match_lucene() {
     let config = config();
     let reader = open("multi");
-    let readers = reader.segment_readers();
     let state = DefaultSortedSetDocValuesReaderState::new(&reader, &config).unwrap();
     let want_errors = java_errors();
     let mut out = String::new();
     with_searcher(&reader, |searcher| {
-        fcm_sorted(&mut out, searcher, readers, reader.max_doc());
+        fcm_sorted(&mut out, searcher, reader.max_doc());
         let seq = DrillSideways::with_state(searcher, &config, &state);
         let all = drill_downs();
         let base_of = |bn: &str| {
@@ -713,14 +692,13 @@ fn sorted_searches_match_lucene() {
                         let pre = format!("ds\t{bn}/{dn}\t{sn}\t{scores}");
                         let q = ddq(&config, base_of(bn), steps);
                         let first = seq
-                            .search_sorted(readers, &q, None, None, 6, &sort(sn), scores)
+                            .search_sorted(&q, None, None, 6, &sort(sn), scores)
                             .unwrap();
                         let hits = top_field_docs(&first.hits.0, &first.hits.1);
                         writeln!(out, "{pre}\tfirst\t{}", ds_result(&first, &hits, steps)).unwrap();
                         let after = first.hits.0.hits[2].clone();
                         let next = seq
                             .search_sorted(
-                                readers,
                                 &q,
                                 Some(Clause::Term(TermQuery::new("q", "even"))),
                                 Some(&after),
@@ -743,9 +721,8 @@ fn sorted_searches_match_lucene() {
 
         let fcm = FacetsCollectorManager::new(false);
         let all_q = &queries(reader.max_doc())[0].1;
-        let nullsort =
-            FacetsCollectorManager::search_sorted(searcher, readers, all_q, 5, &[], false, &fcm)
-                .map(|_| String::new());
+        let nullsort = FacetsCollectorManager::search_sorted(searcher, all_q, 5, &[], false, &fcm)
+            .map(|_| String::new());
         assert_eq!(attempt(nullsort), want_errors["fcm:nullsort"]);
         let past = FieldDoc {
             doc: reader.max_doc(),
@@ -754,7 +731,6 @@ fn sorted_searches_match_lucene() {
         };
         let past = FacetsCollectorManager::search_after_sorted(
             searcher,
-            readers,
             &past,
             all_q,
             5,
@@ -765,7 +741,7 @@ fn sorted_searches_match_lucene() {
         .map(|_| String::new());
         assert_eq!(attempt(past), want_errors["fcm:after_past_limit"]);
         let ds_nullsort = seq
-            .search_sorted(readers, &ddq(&config, None, &[]), None, None, 5, &[], false)
+            .search_sorted(&ddq(&config, None, &[]), None, None, 5, &[], false)
             .map(|_| String::new());
         assert_eq!(attempt(ds_nullsort), want_errors["fcm:nullsort"]);
     });

@@ -117,6 +117,18 @@ pub trait DocumentQuery: AsAnyQuery + fmt::Debug + Send + Sync {
         None
     }
 
+    /// What `equals` compares beside the key of the clause that holds this
+    /// query: a values source, which has no exact text. Nothing by default.
+    fn identity(&self, id: &mut crate::identity::Identity) {
+        let _ = id;
+    }
+
+    /// `Weight.isCacheable(ctx)` on `reader`'s segment.
+    fn is_cacheable(&self, reader: Option<&crate::directory_reader::SegmentReader>) -> bool {
+        let _ = reader;
+        true
+    }
+
     /// `Query.rewrite(IndexSearcher)` over the reader's `leaves`: `None` when
     /// the query rewrites to itself.
     fn rewrite(&self, leaves: &[OpenSegment<'_>]) -> Result<Option<Box<dyn DocumentQuery>>> {
@@ -390,6 +402,14 @@ impl DocumentQuery for Boosted {
     ) -> Result<()> {
         self.query
             .score_leaf_filtered(leaf, boost * self.boost, filter, collector)
+    }
+
+    fn identity(&self, id: &mut crate::identity::Identity) {
+        self.query.identity(id);
+    }
+
+    fn is_cacheable(&self, reader: Option<&crate::directory_reader::SegmentReader>) -> bool {
+        self.query.is_cacheable(reader)
     }
 
     fn scores_leaf(&self, leaf: &OpenSegment<'_>) -> Result<bool> {

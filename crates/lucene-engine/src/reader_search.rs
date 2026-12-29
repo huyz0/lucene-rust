@@ -596,7 +596,7 @@ pub fn decode_geo_sort(c: &mut Cursor<'_>, flags: u8) -> Result<(SortField, bool
                 let (lat, lon) = origins[0];
                 LatLonPointSortField::new(field, lat, lon)
                     .map_err(|e| invalid(format!("sort blob: {e}")))?
-                    .comparator_source()
+                    .key_comparator_source()
             }
             1 | 2 => {
                 let mode = match flags & SORT_MODE_MASK {

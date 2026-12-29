@@ -18,7 +18,7 @@ use crate::extended_grammar;
 use crate::sorted_support;
 use std::collections::HashMap;
 
-use extended_grammar::{knn_clause_from, query, sim, Ctx, KnnSource, QVEC};
+use extended_grammar::{knn_clause_from, no_more, query, sim, Ctx, KnnSource, QVEC};
 use lucene_codecs::vectors::FlatVectorsReader;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::extended_query::{MultiTermQuery, MultiTermSource, RewriteMethod};
@@ -118,7 +118,10 @@ fn extended_queries_over_simpletext_segments_match_lucene_bit_for_bit() {
     let knn = |op: &str, field: &str, arg: &str, clause: Option<Clause>| -> Option<Clause> {
         knn_clause_from(op, field, arg, clause, &segments, &norms, &vectors, &QVEC)
     };
-    let ctx = Ctx { knn: &knn };
+    let ctx = Ctx {
+        knn: &knn,
+        more: &no_more,
+    };
 
     let (mut cases, mut failures) = (0, sorted_support::Failures::default());
     for line in text.lines() {
@@ -287,7 +290,10 @@ fn sorted_searches_over_simpletext_segments_match_lucene() {
     let no_knn = |_: &str, _: &str, _: &str, _: Option<Clause>| -> Option<Clause> {
         unreachable!("no vector op is sorted")
     };
-    let ctx = Ctx { knn: &no_knn };
+    let ctx = Ctx {
+        knn: &no_knn,
+        more: &no_more,
+    };
     let mut failures = sorted_support::Failures::default();
     for line in text.lines() {
         let [q, spec, n, hits, total, relation] = line.split('\t').collect::<Vec<_>>()[..] else {

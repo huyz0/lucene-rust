@@ -460,6 +460,8 @@ enum Function<'q> {
     Match(&'q crate::function::FunctionMatchQuery),
     MinScore(&'q crate::function::FunctionScoreQuery, f32),
     Covering(&'q crate::sandbox::search::covering::CoveringQuery),
+    /// One whose key does not say all of it.
+    Document(&'q crate::extended_query::DocumentClause),
 }
 
 impl Function<'_> {
@@ -468,6 +470,11 @@ impl Function<'_> {
             Function::Match(q) => id.num(0).shared(&q.filter).values(q.source.as_ref()),
             Function::MinScore(q, min) => id.num(1).float(*min).values(q.source.as_ref()),
             Function::Covering(q) => id.num(2).longs(q.minimum_number_match.as_ref()),
+            Function::Document(q) => {
+                id.num(3);
+                q.query.identity(id);
+                id
+            }
         };
     }
 
@@ -477,6 +484,7 @@ impl Function<'_> {
             Function::Match(q) => Arc::as_ptr(&q.filter).cast::<()>().addr(),
             Function::MinScore(q, _) => Arc::as_ptr(&q.source).cast::<()>().addr(),
             Function::Covering(q) => Arc::as_ptr(&q.minimum_number_match).cast::<()>().addr(),
+            Function::Document(q) => Arc::as_ptr(&q.query).cast::<()>().addr(),
         }
     }
 }
@@ -488,21 +496,7 @@ impl Function<'_> {
 fn visit_functions(clause: &Clause, limit: usize, visit: &mut impl FnMut(Function<'_>)) -> bool {
     use crate::extended_query::ExtendedQuery;
     match clause {
-        Clause::Boolean(b) => {
-            let widths = [
-                b.must.len(),
-                b.filter.len(),
-                b.should.len(),
-                b.must_not.len(),
-            ];
-            widths.iter().sum::<usize>() <= limit
-                && b.must
-                    .iter()
-                    .chain(&b.filter)
-                    .chain(&b.should)
-                    .chain(&b.must_not)
-                    .all(|c| visit_functions(c, limit, visit))
-        }
+        Clause::Boolean(b) => visit_boolean(b, limit, visit),
         Clause::DisjunctionMax(d) => {
             d.disjuncts.len() <= limit
                 && d.disjuncts.iter().all(|c| visit_functions(c, limit, visit))
@@ -519,13 +513,54 @@ fn visit_functions(clause: &Clause, limit: usize, visit: &mut impl FnMut(Functio
                     }
                 }
                 ExtendedQuery::Covering(q) => visit(Function::Covering(q)),
+                ExtendedQuery::Document(q) if !q.identity().is_empty() => {
+                    visit(Function::Document(q));
+                }
                 _ => {}
             }
-            e.children()
-                .into_iter()
-                .all(|c| visit_functions(c, limit, visit))
+            // A join's text names its parents by their query's text.
+            parents(e)
+                .and_then(|p| p.source_query())
+                .is_none_or(|q| visit_boolean(q, limit, visit))
+                && e.children()
+                    .into_iter()
+                    .all(|c| visit_functions(c, limit, visit))
         }
         _ => true,
+    }
+}
+
+fn visit_boolean(
+    b: &crate::query::BooleanQuery,
+    limit: usize,
+    visit: &mut impl FnMut(Function<'_>),
+) -> bool {
+    let widths = [
+        b.must.len(),
+        b.filter.len(),
+        b.should.len(),
+        b.must_not.len(),
+    ];
+    widths.iter().sum::<usize>() <= limit
+        && b.must
+            .iter()
+            .chain(&b.filter)
+            .chain(&b.should)
+            .chain(&b.must_not)
+            .all(|c| visit_functions(c, limit, visit))
+}
+
+/// The parents filter of a block join.
+fn parents(
+    q: &crate::extended_query::ExtendedQuery,
+) -> Option<&Arc<dyn crate::join::BitSetProducer>> {
+    use crate::extended_query::ExtendedQuery;
+    match q {
+        ExtendedQuery::ToParentBlockJoin(q) => Some(&q.parents),
+        ExtendedQuery::ToChildBlockJoin(q) => Some(&q.parents),
+        ExtendedQuery::ParentChildrenBlockJoin(q) => Some(&q.parents),
+        ExtendedQuery::ParentsChildrenBlockJoin(q) => Some(&q.parents),
+        _ => None,
     }
 }
 

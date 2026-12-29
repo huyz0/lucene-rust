@@ -14,7 +14,7 @@ use crate::extended_grammar;
 
 use std::collections::HashMap;
 
-use extended_grammar::{knn_clause, query, sim, Ctx, VectorFiles, QVEC};
+use extended_grammar::{knn_clause, no_more, query, sim, Ctx, VectorFiles, QVEC};
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::field_norms::FieldNorms;
 use lucene_search::multi_segment::{
@@ -107,7 +107,10 @@ fn check_fixture(name: &str, qvec: &[f32], top: usize, estimator: bool) -> usize
             op, field, arg, clause, &reader, &segments, &norms, &vectors, qvec,
         )
     };
-    let ctx = Ctx { knn: &knn };
+    let ctx = Ctx {
+        knn: &knn,
+        more: &no_more,
+    };
 
     let (mut cases, mut skipped, mut failures) = (0, 0, Vec::new());
     for line in text.lines() {

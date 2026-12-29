@@ -19,6 +19,7 @@ lucene-queryparser = { path = "../lucene-queryparser" }
 lucene-monitor = { path = "../lucene-monitor" }
 lucene-suggest = { path = "../lucene-suggest" }
 lucene-grouping = { path = "../lucene-grouping" }
+lucene-spatial3d = { path = "../lucene-spatial3d" }
 lucene-expressions = { path = "../lucene-expressions" }
 lucene-facet = { path = "../lucene-facet" }
 lucene-aggs = { path = "../lucene-aggs" }

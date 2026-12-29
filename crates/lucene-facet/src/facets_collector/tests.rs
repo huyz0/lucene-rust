@@ -357,3 +357,89 @@ fn ram_bytes_used_counts_the_owned_heap() {
     let bits = FixedBitSet::new(130);
     assert_eq!(DocIdSet::Bits { bits, cost: 0 }.ram_bytes_used(), base + 24);
 }
+
+/// A sorted search and its facets, with the hits' scores or not, ask the
+/// query about each document once.
+#[test]
+fn a_sorted_facet_search_runs_the_query_once() {
+    use lucene_search::function::{DoublePredicate, FunctionMatchQuery};
+    use lucene_search::top_field::SortField;
+    use std::sync::atomic::{AtomicI32, Ordering};
+    use std::sync::Arc;
+    basic_index().with(|searcher, reader, _| {
+        for scores in [false, true] {
+            let asked = Arc::new(AtomicI32::new(0));
+            let count = Arc::clone(&asked);
+            let every: Arc<DoublePredicate> = Arc::new(move |_| {
+                count.fetch_add(1, Ordering::Relaxed);
+                true
+            });
+            let q = BooleanQuery {
+                must: vec![FunctionMatchQuery::new(
+                    lucene_search::values_source::constant(1.0),
+                    every,
+                )
+                .into()],
+                ..Default::default()
+            };
+            let r = FacetsCollectorManager::search_sorted(
+                searcher,
+                &q,
+                3,
+                &[SortField::doc()],
+                scores,
+                &FacetsCollectorManager::new(false),
+            )
+            .unwrap();
+            assert_eq!(r.top_docs.hits.len(), 3);
+            assert_eq!(asked.load(Ordering::Relaxed), reader.num_docs());
+        }
+    });
+}
+
+/// Wanting the hits' scores leaves the search as it is: a scored block join
+/// drops the parent of a deleted child and finds a deleted parent.
+#[test]
+fn scores_of_a_sorted_search_do_not_change_its_hits() {
+    use crate::drill_down_query::DrillDownQuery;
+    use crate::drill_sideways::DrillSideways;
+    use crate::test_index::{build, doc};
+    use lucene_index::document::{Store, StringField};
+    use lucene_search::join::{QueryBitSetProducer, ScoreMode as JoinMode, ToParentBlockJoinQuery};
+    use lucene_search::top_field::SortField;
+    use std::sync::Arc;
+    let docs = ["c1", "p1", "c2", "p2"].map(|id| {
+        let (facets, mut d) = doc(id, Vec::new());
+        d.add(StringField::new("kind", &id[..1], Store::No));
+        (facets, d)
+    });
+    let config = crate::FacetsConfig::new();
+    let index = build(&config, docs.into(), &[], &["c1", "p2"]);
+    index.with(|searcher, _, taxo| {
+        let parents = QueryBitSetProducer::new(term("kind", "p"));
+        let child = term("kind", "c").must.remove(0);
+        let join = ToParentBlockJoinQuery::new(child, Arc::new(parents), JoinMode::Total);
+        let q = BooleanQuery {
+            must: vec![join.into()],
+            ..Default::default()
+        };
+        let sort = [SortField::doc()];
+        for scores in [false, true] {
+            let fcm = FacetsCollectorManager::new(false);
+            let r = FacetsCollectorManager::search_sorted(searcher, &q, 10, &sort, scores, &fcm)
+                .unwrap();
+            let base = DrillDownQuery::with_base(&config, q.must[0].clone());
+            let ds = DrillSideways::new(searcher, &config, taxo)
+                .search_sorted(&base, None, None, 10, &sort, scores)
+                .unwrap();
+            for (top, hit_scores, collected) in [
+                (&r.top_docs, &r.scores, &r.facets_collector),
+                (&ds.hits.0, &ds.hits.1, &ds.drill_down_facets_collector),
+            ] {
+                assert_eq!(top.hits.iter().map(|h| h.doc).collect::<Vec<_>>(), [1]);
+                assert_eq!(collected.matching_docs()[0].total_hits, 1);
+                assert_eq!(hit_scores[0] > 0.0, scores);
+            }
+        }
+    });
+}

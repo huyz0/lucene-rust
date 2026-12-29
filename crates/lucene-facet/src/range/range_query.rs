@@ -2,15 +2,9 @@
 //! whose value (or one of whose values) is in the range, each scored the
 //! boost (`ConstantScoreWeight`).
 //!
-//! Java's `ValueSourceQuery`/`MultiValueSourceQuery` lead with the
-//! fast-match query's scorer and check each of its documents' values (a
-//! `TwoPhaseIterator`); here the fast-match query is a filter beside the
-//! range check, inside a constant-score query -- the same documents, scored
-//! the same. The cost differs: a [`DocumentQuery`] pushes every match of a
-//! leaf and has no two-phase iterator to be led by, so the range check reads
-//! the values source for every document of the leaf (`O(maxDoc)`), where
-//! Java reads it only for the fast-match query's candidates. Not
-//! benchmarked; the `value_facets` pair measures the counting paths.
+//! As Java's `ValueSourceQuery`/`MultiValueSourceQuery` do, the fast-match
+//! query's documents lead and only their values are read. They are collected
+//! into a set first, where Java walks them through a `TwoPhaseIterator`.
 
 use std::fmt;
 use std::sync::Arc;
@@ -18,12 +12,15 @@ use std::sync::Arc;
 use crate::multi_double_values_source::MultiDoubleValuesSource;
 use crate::multi_long_values_source::MultiLongValuesSource;
 use lucene_search::collector::ScoringCollector;
+use lucene_search::directory_reader::SegmentReader;
 use lucene_search::document::{collect_live, reader, DocumentQuery};
 use lucene_search::extended_query::DocumentClause;
+use lucene_search::identity::Identity;
 use lucene_search::multi_segment::OpenSegment;
-use lucene_search::query::{BooleanQuery, Clause, ConstantScoreQuery};
+use lucene_search::query::{BooleanQuery, Clause};
 use lucene_search::values_source::{DoubleValuesSource, LongValuesSource, ValuesContext};
 use lucene_search::Result;
+use lucene_util::fixed_bit_set::FixedBitSet;
 
 /// The values a [`RangeQuery`] checks, and the range they must fall in.
 #[derive(Clone)]
@@ -74,11 +71,84 @@ impl fmt::Debug for ValueSourceQuery {
     }
 }
 
+/// Collects the documents of `leaf` whose value `accept` takes: every
+/// document's, or only those `filter` holds.
+fn check(
+    leaf: &OpenSegment<'_>,
+    max_doc: i32,
+    filter: Option<&FixedBitSet>,
+    boost: f32,
+    collector: &mut dyn ScoringCollector,
+    mut accept: impl FnMut(i32) -> Result<bool>,
+) -> Result<()> {
+    let Some(filter) = filter else {
+        for doc in 0..max_doc {
+            if accept(doc)? {
+                collect_live(leaf, doc, boost, collector);
+            }
+        }
+        return Ok(());
+    };
+    let mut next = filter.next_set_bit(0);
+    while let Some(at) = next {
+        let doc = i32::try_from(at).unwrap_or(i32::MAX);
+        if accept(doc)? {
+            collect_live(leaf, doc, boost, collector);
+        }
+        next = filter.next_set_bit(at.saturating_add(1));
+    }
+    Ok(())
+}
+
 impl DocumentQuery for ValueSourceQuery {
+    fn identity(&self, id: &mut Identity) {
+        match &self.values {
+            RangeValues::Long { min, max, source } => {
+                id.num(0).long(*min).long(*max).longs(source.as_ref());
+            }
+            RangeValues::MultiLong { min, max, source } => {
+                source.identity(id.num(1).long(*min).long(*max));
+            }
+            RangeValues::Double { min, max, source } => {
+                id.num(2).double(*min).double(*max).values(source.as_ref());
+            }
+            RangeValues::MultiDouble { min, max, source } => {
+                source.identity(id.num(3).double(*min).double(*max));
+            }
+        }
+    }
+
+    fn is_cacheable(&self, reader: Option<&SegmentReader>) -> bool {
+        reader.is_some_and(|r| {
+            let ctx = ValuesContext::for_reader(r);
+            match &self.values {
+                RangeValues::Long { source, .. } => source.is_cacheable(&ctx, 0),
+                RangeValues::MultiLong { source, .. } => source.is_cacheable(&ctx, 0),
+                RangeValues::Double { source, .. } => source.is_cacheable(&ctx, 0),
+                RangeValues::MultiDouble { source, .. } => source.is_cacheable(&ctx, 0),
+            }
+        })
+    }
+
     fn score_leaf(
         &self,
         leaf: &OpenSegment<'_>,
         boost: f32,
+        collector: &mut dyn ScoringCollector,
+    ) -> Result<()> {
+        self.score_leaf_filtered(leaf, boost, None, collector)
+    }
+
+    /// The fast-match query's `Weight.scorer` is null: so is this one's.
+    fn empty_filter_matches_nothing(&self) -> bool {
+        true
+    }
+
+    fn score_leaf_filtered(
+        &self,
+        leaf: &OpenSegment<'_>,
+        boost: f32,
+        filter: Option<&FixedBitSet>,
         collector: &mut dyn ScoringCollector,
     ) -> Result<()> {
         let r = reader(leaf)?;
@@ -87,62 +157,43 @@ impl DocumentQuery for ValueSourceQuery {
         match &self.values {
             RangeValues::Long { min, max, source } => {
                 let mut v = source.get_values(&ctx, 0, None)?;
-                for doc in 0..max_doc {
-                    if v.advance_exact(doc)? {
-                        let x = v.long_value()?;
-                        if x >= *min && x <= *max {
-                            collect_live(leaf, doc, boost, collector);
-                        }
-                    }
-                }
+                check(leaf, max_doc, filter, boost, collector, |doc| {
+                    Ok(v.advance_exact(doc)? && (*min..=*max).contains(&v.long_value()?))
+                })
             }
             RangeValues::Double { min, max, source } => {
                 let mut v = source.get_values(&ctx, 0, None)?;
-                for doc in 0..max_doc {
-                    if v.advance_exact(doc)? {
-                        let x = v.double_value()?;
-                        if x >= *min && x <= *max {
-                            collect_live(leaf, doc, boost, collector);
-                        }
-                    }
-                }
+                check(leaf, max_doc, filter, boost, collector, |doc| {
+                    Ok(v.advance_exact(doc)? && (*min..=*max).contains(&v.double_value()?))
+                })
             }
             RangeValues::MultiLong { min, max, source } => {
                 let mut v = source.get_values(&ctx, 0)?;
-                for doc in 0..max_doc {
-                    if !v.advance_exact(doc)? {
-                        continue;
-                    }
-                    let mut i = 0i64;
-                    while i < v.get_value_count() {
-                        let x = v.next_value()?;
-                        if x >= *min && x <= *max {
-                            collect_live(leaf, doc, boost, collector);
-                            break;
+                check(leaf, max_doc, filter, boost, collector, |doc| {
+                    if v.advance_exact(doc)? {
+                        for _ in 0..v.get_value_count() {
+                            if (*min..=*max).contains(&v.next_value()?) {
+                                return Ok(true);
+                            }
                         }
-                        i = i.saturating_add(1);
                     }
-                }
+                    Ok(false)
+                })
             }
             RangeValues::MultiDouble { min, max, source } => {
                 let mut v = source.get_values(&ctx, 0)?;
-                for doc in 0..max_doc {
-                    if !v.advance_exact(doc)? {
-                        continue;
-                    }
-                    let mut i = 0i64;
-                    while i < v.get_value_count() {
-                        let x = v.next_value()?;
-                        if x >= *min && x <= *max {
-                            collect_live(leaf, doc, boost, collector);
-                            break;
+                check(leaf, max_doc, filter, boost, collector, |doc| {
+                    if v.advance_exact(doc)? {
+                        for _ in 0..v.get_value_count() {
+                            if (*min..=*max).contains(&v.next_value()?) {
+                                return Ok(true);
+                            }
                         }
-                        i = i.saturating_add(1);
                     }
-                }
+                    Ok(false)
+                })
             }
         }
-        Ok(())
     }
 }
 
@@ -170,25 +221,17 @@ impl RangeQuery {
 
     /// The query as a clause of the scorer tree.
     pub fn clause(&self) -> Clause {
-        let key = format!("Filter({}) over {}", self.range, self.values.describe());
-        let check: Clause = DocumentClause::new(
-            key,
+        let check = DocumentClause::new(
+            format!("Filter({})", self.range),
             Arc::new(ValueSourceQuery {
                 values: self.values.clone(),
             }),
-        )
-        .into();
+        );
         match &self.fast_match_query {
             None => check,
-            Some(fast) => ConstantScoreQuery::new(
-                BooleanQuery {
-                    filter: vec![Clause::from(fast.clone()), check],
-                    ..Default::default()
-                },
-                1.0,
-            )
-            .into(),
+            Some(fast) => check.with_filter(Clause::from(fast.clone())),
         }
+        .into()
     }
 }
 

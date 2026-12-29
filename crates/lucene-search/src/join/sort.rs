@@ -221,6 +221,24 @@ impl FieldComparatorSource for ToParentBlockJoinSortField {
         self.children.prepare(segments)
     }
 
+    /// `equals`: the filters by their queries, everything else by value.
+    fn same_as(&self, other: &dyn FieldComparatorSource) -> bool {
+        other.as_join_sort().is_some_and(|o| {
+            self.field == o.field
+                && self.ty == o.ty
+                && self.reverse == o.reverse
+                && self.reverse_children == o.reverse_children
+                && self.parent_missing == o.parent_missing
+                && self.child_missing == o.child_missing
+                && super::same(&self.parents, &o.parents)
+                && super::same(&self.children, &o.children)
+        })
+    }
+
+    fn as_join_sort(&self) -> Option<&ToParentBlockJoinSortField> {
+        Some(self)
+    }
+
     fn new_comparator(
         &self,
         _field: &str,
@@ -396,11 +414,13 @@ impl Blocks {
         let mut acc: Option<i64> = None;
         let mut with_values = 0usize;
         let mut filtered = 0usize;
-        for child in start..p {
-            // FBS: `child < p`, checked against the child set's own length.
-            if child >= children.len() || !children.get(child) {
-                continue;
-            }
+        let mut next = start;
+        // FBS: `next <= p`, checked against the child set's own length.
+        while next < p.min(children.len()) {
+            let Some(child) = children.next_set_bit(next).filter(|&child| child < p) else {
+                break;
+            };
+            next = child.saturating_add(1);
             filtered = filtered.saturating_add(1);
             let Some(v) = child_value(i32::try_from(child).unwrap_or(i32::MAX))? else {
                 continue;
