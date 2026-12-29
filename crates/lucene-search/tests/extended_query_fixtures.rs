@@ -651,8 +651,8 @@ fn a_sorted_flush_keeps_each_documents_positions() {
 /// Doc-values rewrites and point queries over an index this port writes with
 /// the shapes `extended_queries_index` lacks: a `SORTED` and a single-valued
 /// `SORTED_SET` keyword (`DOC_VALUES_REWRITE` against
-/// `CONSTANT_SCORE_REWRITE`), a keyword without doc values and an absent one
-/// (nothing, as `DocValuesRewriteMethod` finds no values), a long point on
+/// `CONSTANT_SCORE_REWRITE`), a keyword without doc values (refused, as
+/// `DocValues.getSortedSet` does), an absent one (nothing), a long point on
 /// every document (`IndexOrDocValuesQuery` costing a range that holds every
 /// document at `maxDoc`), point queries on an absent field, and a point query
 /// over segments whose points were not opened (refused).
@@ -748,9 +748,16 @@ fn doc_values_rewrites_and_points_on_shapes_the_fixture_lacks() {
         // Terms the dictionary does not have.
         assert!(rewritten(range(field, "x", "z"), RewriteMethod::DocValues).is_empty());
     }
-    for field in ["plain", "nosuch"] {
-        assert!(rewritten(range(field, "k00", "k99"), RewriteMethod::DocValues).is_empty());
-    }
+    assert!(rewritten(range("nosuch", "k00", "k99"), RewriteMethod::DocValues).is_empty());
+    let mut plain = BooleanQuery::new();
+    plain
+        .filter
+        .push(MultiTermQuery::new(range("plain", "k00", "k99"), RewriteMethod::DocValues).into());
+    let refused = searcher.search(&plain, 10).unwrap_err().to_string();
+    assert!(
+        refused.contains("unexpected docvalues type NONE for field 'plain'"),
+        "{refused}"
+    );
 
     // Points: a range over every document, by points or by doc values.
     let all: Vec<i32> = (0..200).collect();

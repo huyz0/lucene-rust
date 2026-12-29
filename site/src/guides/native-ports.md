@@ -3,7 +3,7 @@
 Before installing `accelerated-search`, check which stock plugins already provide the APIs your application uses. The accelerated plugin implements several of those APIs itself. Use the section for each installed plugin to check which components can coexist and which behaviours change.
 
 The per-row evidence is in the
-[parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md); the settings are in
+[parity ledger](https://github.com/zeroio/lucene-rust/blob/main/docs/parity.md); the settings are in
 the [settings reference](../settings.md).
 
 **One rule applies to all of them.** OpenSearch allows one `QueryPhaseSearcher` per node and k-NN,
@@ -61,7 +61,7 @@ Guide: [Neural, sparse and hybrid search](neural-and-sparse.md).
 ## ml-commons
 
 Guide: [ml-commons models and connectors](../reference/ml-commons-remote.md). The ledger
-[`parity/ml-commons.md`](https://github.com/huyz0/lucene-rust/blob/main/docs/parity/ml-commons.md)
+[`parity/ml-commons.md`](https://github.com/zeroio/lucene-rust/blob/main/docs/parity/ml-commons.md)
 has every row.
 
 | Area | Here | Notes |

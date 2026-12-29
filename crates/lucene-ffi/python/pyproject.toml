@@ -16,5 +16,5 @@ polars = ["polars"]
 duckdb = ["duckdb"]
 
 [project.urls]
-Source = "https://github.com/huyz0/lucene-rust"
-Documentation = "https://huyz0.github.io/lucene-rust/guides/arrow.html"
+Source = "https://github.com/zeroio/lucene-rust"
+Documentation = "https://zeroio.github.io/lucene-rust/guides/arrow.html"

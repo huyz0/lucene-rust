@@ -1292,8 +1292,31 @@ impl ConcurrentIndexWriter<'_> {
         lock(&self.live_flushes)
     }
 
+    /// The live segment list as an NRT reader opens it. With `handed` (live
+    /// search on, taken at the cut of a flush whose barrier is still up),
+    /// its version is also a reader live views can be opened against, as a
+    /// commit's is: it holds every publish so far and every delete before
+    /// log position `handed`.
+    pub(super) fn nrt_snapshot_keyed(
+        &self,
+        handed: Option<usize>,
+    ) -> Result<crate::nrt::NrtSnapshot> {
+        let mut core = lock(&self.core);
+        let snapshot = core.writer.nrt_snapshot_of_live_view()?;
+        if let Some(handed) = handed {
+            let unpinned = {
+                let mut live = self.live_flushes();
+                live.committed(snapshot.segment_infos.version, handed);
+                live.take_unpinned()
+            };
+            self.unpin_with(&mut core.writer, unpinned);
+        }
+        Ok(snapshot)
+    }
+
     /// Buffers `nodes` for the published segments and for the buffers being
-    /// flushed.
+    /// flushed. `live` was locked before the log they were taken from, so a
+    /// view sees them either in the log or in the buffers being flushed.
     pub(super) fn hand_over(
         core: &mut Core<'_>,
         live: &mut LiveFlushes,

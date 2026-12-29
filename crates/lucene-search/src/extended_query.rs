@@ -518,6 +518,33 @@ impl CombinedFieldQuery {
         Ok(q)
     }
 
+    /// `validateConsistentNorms`: over all of `readers`, the fields either
+    /// all have norms or all omit them.
+    pub(crate) fn check_norms<'r>(
+        &self,
+        readers: impl IntoIterator<Item = &'r crate::directory_reader::SegmentReader>,
+    ) -> Result<()> {
+        let (mut all, mut none) = (true, true);
+        for reader in readers {
+            for (field, _) in &self.fields {
+                if let Some(info) = reader.field_infos().field_by_name(field) {
+                    let indexed =
+                        info.index_options != lucene_codecs::field_infos::IndexOptions::None;
+                    all &= indexed && !info.omit_norms;
+                    none &= info.omit_norms;
+                }
+            }
+        }
+        if all || none {
+            return Ok(());
+        }
+        Err(Error::IllegalArgument(
+            "CombinedFieldQuery requires norms to be consistent across fields: some fields cannot \
+             have norms enabled, while others have norms disabled"
+                .into(),
+        ))
+    }
+
     /// `getTerms()`: every `(field, term)` pair, field-major.
     pub fn field_terms(&self) -> impl Iterator<Item = (&str, f32, &[u8])> + '_ {
         self.fields.iter().flat_map(move |(f, w)| {

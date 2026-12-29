@@ -523,6 +523,8 @@ fn a_clause_is_formatted_once_per_search() {
 /// A key carries its text's hash, taken once: equal text gives an equal
 /// key and hash, different text a different key, and a map that keeps the
 /// hash as is finds both.
+// A key's functions are told apart by address, which nothing inside them changes.
+#[allow(clippy::mutable_key_type)]
 #[test]
 fn a_key_carries_its_hash_and_the_map_keeps_it() {
     let a = CacheKey::from("same");
@@ -872,9 +874,9 @@ fn uncacheable_predicates_sample_without_source_keys_or_memo_retention() {
             self.0.describe.fetch_add(1, Relaxed);
             "script".into()
         }
-        fn equality_key(&self) -> String {
+        fn identity(&self, id: &mut crate::identity::Identity) {
             self.0.equality.fetch_add(1, Relaxed);
-            self.1.into()
+            id.of_type::<Self>().text(self.1);
         }
     }
 
@@ -992,4 +994,32 @@ fn ineligible_ordinary_clauses_reuse_keys_and_nested_wide_filters_skip_them() {
         assert_eq!(keys.len(), 1);
         assert!(Arc::ptr_eq(&first.text, &keys[0].2.text));
     });
+}
+
+/// A worker thread outlives its requests: what it keeps of the clauses it
+/// keyed is bounded in bytes, not only in clauses.
+#[test]
+fn the_keys_a_thread_keeps_are_bounded_in_bytes() {
+    KEYS.with(|keys| keys.borrow_mut().clear());
+    let wide = |field: &str, len: usize| Clause::Term(TermQuery::new(field, "x".repeat(len)));
+    let held = || KEYS.with(|keys| keys.borrow().iter().map(|k| k.2.text.len()).sum::<usize>());
+    let clauses: Vec<Clause> = (0..6)
+        .map(|i| wide(&format!("f{i}"), KEY_MEMO_BYTES / 20))
+        .collect();
+    for c in &clauses {
+        // A term is written byte by byte, so several times its length.
+        assert!(
+            clause_key(c).text.len() > KEY_MEMO_BYTES / 6,
+            "eight would not fit"
+        );
+        assert!(held() <= KEY_MEMO_BYTES, "{}", held());
+    }
+    let last = clauses.last().unwrap();
+    let key = clause_key(last);
+    assert!(Arc::ptr_eq(&key.text, &clause_key(last).text), "still kept");
+    // One past the budget alone is keyed and not kept, and evicts nothing.
+    let before = held();
+    let huge = wide("f", KEY_MEMO_BYTES);
+    assert_eq!(clause_key(&huge), clause_key(&huge));
+    assert_eq!(held(), before);
 }

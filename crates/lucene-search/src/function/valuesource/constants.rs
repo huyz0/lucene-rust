@@ -9,6 +9,7 @@ use crate::function::{
     java_byte_array, java_double, java_float, java_float_array, BoxValues, FunctionContext,
     FunctionValues, ObjectVal, ValueLeaf, ValueSource,
 };
+use crate::identity::Identity;
 use crate::{Error, Result};
 
 /// `ConstNumberSource`: a source with one value for every document.
@@ -85,6 +86,9 @@ impl ValueSource for ConstValueSource {
     }
     fn description(&self) -> String {
         format!("const({})", java_float(self.constant))
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().float(self.constant);
     }
 }
 
@@ -178,6 +182,9 @@ impl ValueSource for DoubleConstValueSource {
     fn description(&self) -> String {
         format!("const({})", java_double(self.constant))
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().double(self.constant);
+    }
 }
 
 impl ConstNumberSource for DoubleConstValueSource {
@@ -251,6 +258,9 @@ impl ValueSource for LiteralValueSource {
     fn description(&self) -> String {
         format!("literal({})", self.string)
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().text(&self.string);
+    }
 }
 
 /// `ConstKnnFloatValueSource`: one float vector for every document.
@@ -310,6 +320,9 @@ impl ValueSource for ConstKnnFloatValueSource {
             java_float_array(&self.vector)
         )
     }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().floats(&self.vector);
+    }
 }
 
 /// `ConstKnnByteVectorValueSource`: one byte vector for every document.
@@ -358,5 +371,8 @@ impl ValueSource for ConstKnnByteVectorValueSource {
             "ConstKnnByteVectorValueSource({})",
             java_byte_array(&self.vector)
         )
+    }
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().bytes(&self.vector);
     }
 }

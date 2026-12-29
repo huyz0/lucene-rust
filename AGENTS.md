@@ -3,7 +3,7 @@
 Orientation for AI agents on **lucene-rust**. A router + invariants list; it
 does **not** repeat the detail in [`.agents/skills/`](.agents/skills/),
 [`docs/`](docs/) or the documentation site ([`site/`](site/), published at
-<https://huyz0.github.io/lucene-rust/>). On conflict, the skill/doc wins for
+<https://zeroio.github.io/lucene-rust/>). On conflict, the skill/doc wins for
 its topic — fix the drift.
 
 ## What this is

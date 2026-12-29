@@ -228,6 +228,24 @@ fn per_field_dispatches_by_field_name() {
 }
 
 #[test]
+fn similarities_that_hold_one_twice_are_asked_once() {
+    let mut shared: Arc<dyn Similarity> = Arc::new(Bm25Similarity::default());
+    for _ in 0..64 {
+        let layer = PerFieldSimilarity::new(Arc::clone(&shared)).with_field("f", shared);
+        shared = Arc::new(layer);
+    }
+    assert!(shared.is_default_bm25());
+    assert!(shared.failure_order().is_none());
+    assert!(shared.take_failure().is_none());
+    // The last similarity given for a field is the one that counts.
+    let bm25 = || Arc::new(Bm25Similarity::default());
+    let other =
+        PerFieldSimilarity::new(bm25()).with_field("f", Arc::new(ClassicSimilarity::default()));
+    assert!(!other.is_default_bm25());
+    assert!(other.with_field("f", bm25()).is_default_bm25());
+}
+
+#[test]
 fn default_bm25_is_recognised_and_bulk_scoring_is_per_document() {
     assert!(Bm25Similarity::default().is_default_bm25());
     assert!(!Bm25Similarity::new(2.0, 0.75, true)

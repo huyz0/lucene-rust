@@ -288,14 +288,14 @@ impl<'f, O: FstOutputs, L: Label> FstEnum<'f, O, L> {
         let current_limit = self.upto;
         self.upto = 1;
         while self.upto < current_limit && self.upto <= self.target.len() + 1 {
-            // Java subtracts ints, including END_LABEL (-1), with wrapping.
-            let cmp = self.current_label().wrapping_sub(self.target_label());
-            if cmp < 0 {
+            // Java subtracts the labels, which overflows between END_LABEL
+            // (-1) and the largest one.
+            match self.current_label().cmp(&self.target_label()) {
                 // Seek forward.
-                break;
-            } else if cmp > 0 {
+                std::cmp::Ordering::Less => break,
                 // Seek backwards: reset this arc to the first arc.
-                return self.read_first_target(self.upto - 1);
+                std::cmp::Ordering::Greater => return self.read_first_target(self.upto - 1),
+                std::cmp::Ordering::Equal => {}
             }
             self.upto += 1;
         }

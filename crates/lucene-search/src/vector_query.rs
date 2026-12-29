@@ -69,10 +69,13 @@ use crate::{Error, Result};
 use disk_hnsw_leaf::disk_hnsw_leaf_results;
 use faiss_leaf::faiss_leaf_results;
 
+mod checks;
 mod disk_hnsw_leaf;
 mod diversify;
 mod faiss_leaf;
 pub(crate) mod grouped;
+pub(crate) use checks::check_finite;
+use checks::{check_k, check_target};
 use diversify::diversified_leaf_results;
 pub(crate) use diversify::{search_diversifying_children_byte, search_diversifying_children_float};
 pub use diversify::{
@@ -694,31 +697,6 @@ trait KnnQuery {
 enum Target<'q> {
     Float(&'q [f32]),
     Byte(&'q [u8]),
-}
-
-/// `VectorUtil.checkFinite(v)`.
-pub(crate) fn check_finite(v: &[f32]) -> Result<()> {
-    // Without a branch per component, so that the check is vectorized.
-    let finite = v.iter().fold(true, |ok, x| ok & x.is_finite());
-    if finite {
-        return Ok(());
-    }
-    match v.iter().position(|x| !x.is_finite()) {
-        None => Ok(()),
-        Some(i) => Err(Error::InvalidKnnQuery(format!(
-            "non-finite value at vector[{i}]={}",
-            lucene_util::geo::java_float_string(v[i])
-        ))),
-    }
-}
-
-fn check_k(k: usize) -> Result<()> {
-    if k < 1 {
-        return Err(Error::InvalidKnnQuery(format!(
-            "k must be at least 1, got: {k}"
-        )));
-    }
-    Ok(())
 }
 
 /// The `.vemf`/`.vem` similarity ordinals, which are
@@ -2364,6 +2342,7 @@ fn plan_leaves<Q: KnnQuery>(
     extras: LeafExtras,
 ) -> Result<(Vec<ResolvedField>, Vec<LeafPlan>)> {
     check_k(query.k())?;
+    check_target(query.target())?;
     // `ctx.parent.reader().maxDoc()`: the whole index's document count.
     let index_max_doc: i64 = extras
         .index_max_doc
@@ -3134,6 +3113,7 @@ fn vector_similarity_hits<T>(
     target: Target<'_>,
     encoding: VectorEncoding,
 ) -> Result<Vec<ScoreDoc>> {
+    check_target(target)?;
     let mut hits = Vec::new();
     for seg in segments {
         for (doc, score) in similarity_leaf(&seg.vectors, query, target, encoding)? {

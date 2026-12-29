@@ -2233,7 +2233,7 @@ fn cached_chunk_skips_reader_setup_only_for_the_same_segment() {
     assert!(same.stored.as_ref().unwrap().meta.get().is_none());
 
     // The same doc ID under a different segment serial must miss.
-    same.stored_serial = next_stored_serial();
+    same.stored_serial = stored_files::next_stored_serial();
     assert!(same.visit_stored_document(2, &mut spy).unwrap());
     assert_eq!(spy.saw, 4);
     assert!(same.stored.as_ref().unwrap().meta.get().is_some());
@@ -2638,4 +2638,45 @@ fn stacked_reader_views_keep_each_binary_fields_mask_local() {
     assert_eq!(read(&second, "b"), b"2beta");
     assert_eq!(read(&first, "b"), b"beta");
     assert_eq!(read(raw, "a"), b"alpha");
+}
+
+/// `Lucene90DocValuesProducer` checks that the `.dvd` it opens is its own
+/// segment's: another segment's of the same size would read as its values.
+#[test]
+fn doc_values_data_of_another_segment_is_refused_at_open() {
+    use lucene_index::document::{BinaryDocValuesField, Document};
+    use lucene_index::index_writer::IndexWriter;
+    let write = |name: &str, value: &[u8]| {
+        let tmp = TempDir::new(name);
+        let dir = FsDirectory::open(tmp.path());
+        let mut w = IndexWriter::open(
+            &dir,
+            Vec::new(),
+            "Lucene104",
+            lucene_index::merge_policy::upgrade::LATEST,
+        )
+        .unwrap();
+        for _ in 0..2 {
+            let mut doc = Document::new();
+            doc.add(BinaryDocValuesField::new("b", value.to_vec()));
+            w.add_fields_document(&doc).unwrap();
+        }
+        w.commit().unwrap();
+        let data = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.extension().is_some_and(|e| e == "dvd"))
+            .expect("a loose .dvd");
+        (tmp, data)
+    };
+    let (a, a_data) = write("dvd-of-a", b"AAAA");
+    let (_b, b_data) = write("dvd-of-b", b"BBBB");
+    let open = || {
+        DirectoryReader::open(&FsDirectory::open(a.path()))
+            .and_then(|r| r.open_segments().map(|_| ()))
+    };
+    open().unwrap();
+    std::fs::copy(b_data, a_data).unwrap();
+    let e = open().unwrap_err();
+    assert!(e.to_string().contains("mismatch"), "{e}");
 }

@@ -46,6 +46,11 @@ impl MaxSimQuery {
         self.dim
     }
 
+    /// The tokens' values, one token after another.
+    pub(crate) fn tokens(&self) -> &[f32] {
+        &self.tokens
+    }
+
     /// The number of query tokens.
     pub fn len(&self) -> usize {
         // ARITH: `dim` is a non-empty token's length.

@@ -228,6 +228,28 @@ pub(crate) trait Scorer {
     ) -> Result<()> {
         docs_and_scores_one_by_one(self, up_to, live_docs, out)
     }
+    /// [`Self::next_docs_and_scores`] over only the documents whose bit is
+    /// set in `mask` (bit `i` is document `base + i`); empty only when no
+    /// document is left below `up_to`. A scorer whose scores cost more than
+    /// its documents drops the others before it scores.
+    fn next_docs_and_scores_masked(
+        &mut self,
+        up_to: i32,
+        mask: &[u64],
+        base: i32,
+        out: &mut crate::bulk_scorer::DocScores,
+    ) -> Result<()> {
+        loop {
+            self.next_docs_and_scores(up_to, None, out)?;
+            if out.docs.is_empty() {
+                return Ok(());
+            }
+            out.retain_masked(mask, base);
+            if !out.docs.is_empty() {
+                return Ok(());
+            }
+        }
+    }
     /// [`Self::next_docs_and_scores`] for a caller that never reads the
     /// scores (a scorer built without scores): the batch's documents, each
     /// scored `0`, without asking the scorer for any score.
@@ -304,11 +326,22 @@ pub(crate) fn docs_and_scores_one_by_one<S: Scorer + ?Sized>(
     live_docs: Option<&FixedBitSet>,
     out: &mut crate::bulk_scorer::DocScores,
 ) -> Result<()> {
+    let is_live = |doc| live_docs.is_none_or(|l| l.get_doc(doc));
+    docs_and_scores_where(s, up_to, is_live, out)
+}
+
+/// [`docs_and_scores_one_by_one`] over the documents `accept` takes.
+pub(crate) fn docs_and_scores_where<S: Scorer + ?Sized>(
+    s: &mut S,
+    up_to: i32,
+    accept: impl Fn(i32) -> bool,
+    out: &mut crate::bulk_scorer::DocScores,
+) -> Result<()> {
     out.docs.clear();
     out.scores.clear();
     let mut doc = s.doc_id();
     while doc < up_to && out.docs.len() < NEXT_DOCS_BATCH {
-        if live_docs.is_none_or(|l| l.get_doc(doc)) {
+        if accept(doc) {
             out.docs.push(doc);
             out.scores.push(s.score()?);
         }

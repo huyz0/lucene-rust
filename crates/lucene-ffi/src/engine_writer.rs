@@ -691,8 +691,8 @@ impl From<index_writer::Error> for CommitError {
 /// as `IndexWriter.commit` iterates its live commit data after
 /// `flushAllThreads`, so a maximum sequence number in it covers every
 /// operation in the commit. Other threads go on indexing meanwhile, into
-/// buffers this commit does not hold. Merges the commit makes possible run
-/// on the writer's merge threads; the merged segments are in the next commit.
+/// buffers this commit does not hold. It starts no merge: see
+/// [`ffi_engine_writer_merge_after_commit`].
 ///
 /// # Safety
 /// `out_generation` valid for one write.
@@ -725,6 +725,19 @@ pub unsafe extern "C" fn ffi_engine_writer_commit(
         // SAFETY: caller contract.
         unsafe { *out_generation = generation };
         Ok(())
+    })
+}
+
+/// Starts the merges the last commit made possible, on the writer's merge
+/// threads; the merged segments are in the next commit. `IndexWriter.commit`
+/// does it once the deletion policy has seen the commit, so the caller first
+/// runs that policy and passes on the retention limit it moved.
+#[no_mangle]
+pub extern "C" fn ffi_engine_writer_merge_after_commit(handle: u64) -> i32 {
+    guard(|| {
+        with_writer(handle, |w| {
+            w.writer().merge_after_commit().map_err(writer_error)
+        })
     })
 }
 

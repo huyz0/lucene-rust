@@ -7,7 +7,7 @@ codecs, `IndexWriter`, `DirectoryReader` and `CheckIndex` use that interface
 without having to implement each storage option. To decide which path fits your deployment, [compare storage options](../site/src/learn/storage.md).
 
 For what this means when searching a text index larger than memory, with the settings to tune it, see
-[Disk-based text search](https://huyz0.github.io/lucene-rust/guides/disk-based-search.html).
+[Disk-based text search](https://zeroio.github.io/lucene-rust/guides/disk-based-search.html).
 
 ## The extension points
 
@@ -60,7 +60,7 @@ let dir = CachedBlobDirectory::new(MyS3Store::new("bucket", "idx/"), cache, "buc
   (an ETag, a version id, the manifest generation naming the file), so two
   contents of one name and length never share pages; a version that changes
   between opens drops the cached length (`file_length` answers from the
-  cache until then). The store must report the version and length of one
+  cache until then) and any bytes pushed with `stage_range`. The store must report the version and length of one
   object together. The default (`None`) keeps the key
   of name and length. The store must read the version it names (pin ranged
   reads to it); the cache cannot know a read returned a newer object.
@@ -95,7 +95,7 @@ let dir = CachedBlobDirectory::new(MyS3Store::new("bucket", "idx/"), cache, "buc
   so a small file or a file's short last page takes the smallest class that
   holds it; the budget counts the slots in use, and an evicted slot's space
   is given back to the file system (hole punching on Linux). It holds about
-  28 bytes of RAM per page (2 TB of 256 KiB pages: about 230 MB).
+  32 bytes of RAM per page (2 TB of 256 KiB pages: about 270 MB).
   `PageCacheStats` reports it, with `disk_footprint_bytes`.
 - `PageCacheConfig::disk_keep: Some(identity)` keeps the disk tier across a
   restart, for a directory on a disk that outlives the process.
@@ -592,6 +592,9 @@ plain memory; nothing is decrypted per read.
 - Blob store: `CachedBlobDirectory` caches pages of whole chunks as
   ciphertext (in memory or on the NVMe tier) and decrypts into the reader's
   mapping.
+- Both share one open file between readers. A `PageDecoder` of your own is
+  left out of that sharing unless its `identity()` names what it does to the
+  bytes, parameters included.
 - Any other directory, or Linux without `userfaultfd`: each file is
   authenticated and decrypted whole when it opens and costs its size in RAM
   while a reader holds it.

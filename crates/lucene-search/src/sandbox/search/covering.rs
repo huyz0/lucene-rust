@@ -13,8 +13,7 @@
 //! approximation stops at documents the two-phase check then rejects) -- the
 //! same documents and scores; the minimum's source is read as it is, not
 //! rewritten against the searcher first (no shipped `LongValuesSource`
-//! needs it); `toString`, `explain`, `matches`, `visit`, `equals`/`hashCode`
-//! beyond the queries and the source's description are not ported.
+//! needs it); `toString`, `explain`, `matches` and `visit` are not ported.
 
 use std::sync::Arc;
 
@@ -22,7 +21,7 @@ use crate::exec::NO_MORE_DOCS;
 use crate::exec::{build as exec_build, exact_advance, BoxScorer, LeafContext, Mode, Scorer};
 use crate::extended_query::MAX_CLAUSE_COUNT;
 use crate::query::{BooleanQuery, Clause, MatchNoDocsQuery};
-use crate::values_source::{BoxLongValues, LongValuesSource, ValuesContext};
+use crate::values_source::{same_longs, BoxLongValues, LongValuesSource, ValuesContext};
 use crate::{Error, Result};
 
 /// `CoveringQuery(queries, minimumNumberMatch)`.
@@ -46,11 +45,17 @@ impl std::fmt::Debug for CoveringQuery {
 
 impl PartialEq for CoveringQuery {
     fn eq(&self, o: &Self) -> bool {
-        let mut a: Vec<String> = self.queries.iter().map(|q| format!("{q:?}")).collect();
-        let mut b: Vec<String> = o.queries.iter().map(|q| format!("{q:?}")).collect();
-        a.sort();
-        b.sort();
-        a == b && self.minimum_number_match.describe() == o.minimum_number_match.describe()
+        // Equal multisets: each of these queries takes one of the other's.
+        let mut left: Vec<&Clause> = o.queries.iter().collect();
+        self.queries.len() == left.len()
+            && same_longs(
+                self.minimum_number_match.as_ref(),
+                o.minimum_number_match.as_ref(),
+            )
+            && self.queries.iter().all(|q| {
+                let found = left.iter().position(|other| *other == q);
+                found.map(|i| left.remove(i)).is_some()
+            })
     }
 }
 

@@ -301,12 +301,17 @@ impl LeafReader for ParallelLeafReader {
     }
     /// Every reader, main and stored-fields alike (`completeReaderSet`).
     fn check_integrity(&self) -> Result<()> {
+        let mut checked = Vec::new();
         for r in self
             .parallel_readers
             .iter()
             .chain(&self.stored_fields_readers)
         {
-            r.check_integrity()?;
+            let reader = Arc::as_ptr(r).cast::<()>();
+            if !checked.contains(&reader) {
+                checked.push(reader);
+                r.check_integrity()?;
+            }
         }
         Ok(())
     }

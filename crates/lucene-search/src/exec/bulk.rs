@@ -2551,6 +2551,15 @@ impl MaxScoreLeg for ScorerLeg<'_> {
     fn set_window_max(&mut self, score: f32) {
         self.max_window_score = score;
     }
+    fn next_docs_and_scores_masked(
+        &mut self,
+        up_to: i32,
+        mask: &[u64],
+        base: i32,
+        out: &mut DocScores,
+    ) -> Result<()> {
+        self.s.next_docs_and_scores_masked(up_to, mask, base, out)
+    }
 }
 
 impl crate::bulk_scorer::BulkLeg for BoxScorer<'_> {

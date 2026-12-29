@@ -195,6 +195,7 @@ pub(crate) mod pending_postings;
 mod pluggable_merge;
 mod segment_attributes;
 mod segment_partitions;
+mod segment_state;
 pub(crate) use segment_partitions::set_attribute;
 pub use segment_partitions::SegmentPartitioning;
 mod try_modify;
@@ -582,6 +583,12 @@ pub enum Error {
          NUMERIC field accepts a numeric update and only a BINARY field a binary one"
     )]
     WrongDocValuesUpdateType { field: String, declared: String },
+    /// Java's `verifyOrCreateDvOnlyField`, for a field with another
+    /// structure an update of its doc values would leave behind.
+    #[error(
+        "Can't update doc values; the field [{field}] must be doc values only field, but {also}"
+    )]
+    NotDocValuesOnlyField { field: String, also: &'static str },
     /// A buffered delete or doc-values update named a field this writer's
     /// segments have no term dictionary for, so it can never be resolved. Java
     /// silently resolves to "no documents" (`TermDocsIterator.nextTerm`
@@ -10622,12 +10629,15 @@ impl IndexWriter<'_> {
     /// *Not modelled*: `dropDeletedSegment`'s `mergingSegments` guard -- a
     /// [`crate::concurrent_writer::ConcurrentIndexWriter`] merge may be
     /// running over the dropped segment, and [`Self::finish_merge`] abandons
-    /// a merge whose source is gone instead -- and `adjustPendingNumDocs`
-    /// (no such counter -- see `crates/lucene-index/src/deletes.rs`' module
-    /// doc). `readerPool.drop` is the caller's, before its checkpoint.
+    /// a merge whose source is gone instead. `adjustPendingNumDocs` is
+    /// [`Self::segments_replaced`]'s recount; `readerPool.drop` is the
+    /// caller's, before its checkpoint.
     fn drop_fully_deleted_segments(&mut self, committed: &[bool], flushed: &[bool]) {
         if self.policy_keeps_fully_deleted() {
             return;
+        }
+        if committed.contains(&true) {
+            self.segments_replaced();
         }
         let mut keep = committed.iter();
         self.segment_infos
@@ -10975,6 +10985,7 @@ impl IndexWriter<'_> {
         // survive the rollback pointing at a file the `refresh()` below
         // reclaims. `generation`/`version`/`counter` deliberately stay put:
         // Java leaves them alone too, and they only ever move forward.
+        self.segments_replaced();
         self.segment_infos.segments = self.rollback_segments.clone();
         self.prepared_nothing = false;
         if let Some(prepared) = self.prepared_commit.take() {
@@ -11029,6 +11040,7 @@ impl IndexWriter<'_> {
         self.delete_queue.clear();
         self.updates_stream.clear();
         self.flushed_segments.clear();
+        self.segments_replaced();
         self.segment_infos.segments.clear();
         // `deleteAll`: `changed()` -- the next commit is written even when
         // the index was already empty.
@@ -11061,6 +11073,7 @@ impl IndexWriter<'_> {
     /// changed.
     pub fn set_live_commit_data(&mut self, data: Vec<(String, String)>) {
         self.segment_infos.user_data = data;
+        self.forget_nrt_view();
         self.changed();
     }
 
@@ -11170,6 +11183,7 @@ impl IndexWriter<'_> {
             // `commitMerge`: swap the segments and checkpoint; the next
             // `commit()` makes it durable. The last commit still names the
             // sources, so the deleter keeps their files until then.
+            self.segments_replaced();
             let soft = self.cfg.soft_deletes_field().map(|f| f.name.clone());
             if let (Some(merged), Some(soft)) = (merged.as_mut(), soft) {
                 self.stamp_soft_delete_count(&soft, merged)?;

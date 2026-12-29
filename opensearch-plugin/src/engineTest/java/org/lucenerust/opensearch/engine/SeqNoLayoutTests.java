@@ -5,8 +5,10 @@ package org.lucenerust.opensearch.engine;
 
 import org.apache.lucene.index.DocValuesSkipIndexType;
 import org.apache.lucene.index.FieldInfo;
+import org.apache.lucene.index.LeafReader;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.index.NumericDocValues;
+import org.apache.lucene.index.TieredMergePolicy;
 import org.opensearch.cluster.metadata.IndexMetadata;
 import org.opensearch.common.UUIDs;
 import org.opensearch.common.settings.Settings;
@@ -176,6 +178,54 @@ public class SeqNoLayoutTests extends AcceleratedEngineTestCase {
             Engine.IndexResult update = engine.index(indexForDoc(old));
             assertEquals(Engine.Result.Type.SUCCESS, update.getResultType());
             assertFalse(update.isCreated());
+        }
+    }
+
+    /**
+     * A merge that a commit starts works by the limit that same commit moved: the merged segment
+     * holds sentinels for every document in it, the newest included.
+     */
+    public void testMergeAfterCommitUsesTheRetentionThatCommitMoved() throws Exception {
+        // Without merge-on-flush, whose merges run inside the commit, before the deletion policy.
+        Settings settings = Settings.builder()
+            .put(seqNoSettings(true).getSettings())
+            .put(IndexSettings.INDEX_MERGE_ON_FLUSH_ENABLED.getKey(), false)
+            .build();
+        IndexSettings indexSettings = IndexSettingsModule.newIndexSettings(
+            IndexMetadata.builder(defaultSettings.getIndexMetadata()).settings(settings).build(),
+            SeqNoSettings.INDEX_OPTIONS,
+            SeqNoSettings.DISABLE_SEQUENCE_NUMBERS
+        );
+        TieredMergePolicy policy = new TieredMergePolicy();
+        policy.setSegmentsPerTier(2);
+        final AtomicLong globalCheckpoint = new AtomicLong(SequenceNumbers.NO_OPS_PERFORMED);
+        try (
+            Store store = createStore();
+            AcceleratedEngine engine = createEngine(config(indexSettings, store, createTempDir(), policy, null, null, globalCheckpoint::get))
+        ) {
+            // Two segments fit the policy's only tier, so the third commit starts the first merge.
+            for (int i = 0; i < 3; i++) {
+                engine.index(indexForDoc(testParsedDocument(Integer.toString(i), null, testDocument(), B_1, null)));
+                engine.translogManager().syncTranslog();
+                globalCheckpoint.set(engine.getPersistedLocalCheckpoint());
+                engine.flush(true, true);
+                assertEquals(i + 1L, engine.getMinRetainedSeqNo());
+            }
+            assertBusy(() -> {
+                engine.refresh("test");
+                try (Engine.Searcher searcher = engine.acquireSearcher("test", Engine.SearcherScope.INTERNAL)) {
+                    assertEquals(1, searcher.getIndexReader().leaves().size());
+                }
+            });
+            try (Engine.Searcher searcher = engine.acquireSearcher("test", Engine.SearcherScope.INTERNAL)) {
+                LeafReader merged = searcher.getIndexReader().leaves().get(0).reader();
+                assertEquals(3, merged.maxDoc());
+                NumericDocValues seq = merged.getNumericDocValues(SeqNoFieldMapper.NAME);
+                for (int d = 0; d < merged.maxDoc(); d++) {
+                    assertTrue(seq.advanceExact(d));
+                    assertEquals(SequenceNumbers.UNASSIGNED_SEQ_NO, seq.longValue());
+                }
+            }
         }
     }
 }

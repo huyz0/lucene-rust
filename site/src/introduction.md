@@ -76,7 +76,7 @@ The engine is the project. Everything else is a way to use it:
 
 - **Lucene, ported by on-disk format.** Codecs, index writing and merging, searching, aggregations, facets,
   grouping, highlighting, query parsing, spatial, suggesters and the analysis modules. The
-  [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md) lists what is ported, file by
+  [parity ledger](https://github.com/zeroio/lucene-rust/blob/main/docs/parity.md) lists what is ported, file by
   file, and each port is checked against real Lucene on the same bytes. See [The engine](engine.md).
 - **Beyond Lucene.** Realtime search, IVF and disk HNSW vector indexes, columnar doc values, native
   aggregations with a per-segment cache, Seismic sparse retrieval, a demand pager with encrypted storage,
@@ -105,4 +105,4 @@ lists the difference with its reason and measured cost. There is no standalone s
 
 To change the engine or the documentation, [start with the contributor guide](develop.md).
 
-Source code and issues: <https://github.com/huyz0/lucene-rust>. Licensed under Apache-2.0.
+Source code and issues: <https://github.com/zeroio/lucene-rust>. Licensed under Apache-2.0.

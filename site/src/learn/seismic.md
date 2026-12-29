@@ -6,7 +6,7 @@
 
 An ordinary sparse posting leads from a token to a document. The writer also needs the reverse lookup, from one document to all its weighted tokens. That second structure is the **forward index**.
 
-When a segment reaches the clustering threshold, the [writer](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-sparse/src/writer.rs) uses both directions.
+When a segment reaches the clustering threshold, the [writer](https://github.com/zeroio/lucene-rust/blob/main/crates/lucene-sparse/src/writer.rs) uses both directions.
 
 1. For each token, keep the strongest postings up to the `n_postings` limit. A document excluded from one list may still be found through another token.
 2. Choose representative documents from the retained list. Assign documents to groups by comparing their sparse vectors with the representatives. The `cluster_ratio` setting controls how many groups to form. Lists with fewer than ten retained entries stay together and bypass summary pruning.
@@ -26,7 +26,7 @@ The scores in this example are illustrative. At a fixed queue minimum of 60, rai
 
 ## How the accelerated path saves work
 
-The [scorer](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-sparse/src/search.rs) reads summaries directly from the postings and decodes document IDs only for clusters it visits. A bit per document tracks which pages it has already scored. If A appears under both query tokens, the scorer reads its forward vector once.
+The [scorer](https://github.com/zeroio/lucene-rust/blob/main/crates/lucene-sparse/src/search.rs) reads summaries directly from the postings and decodes document IDs only for clusters it visits. A bit per document tracks which pages it has already scored. If A appears under both query tokens, the scorer reads its forward vector once.
 
 Those vectors can be far apart in memory. While scoring one document, the engine requests the location of the vector eight entries ahead and the vector data four entries ahead. This overlaps memory reads with scoring. Query and document weights are quantized, so their dot product can differ from ordinary sparse scores.
 

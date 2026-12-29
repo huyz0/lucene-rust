@@ -121,9 +121,9 @@ fn many_pages_cost_a_few_bytes_each_and_few_files() {
     for p in 0..10_000u64 {
         d.put(&k, p, &[p as u8; 16]);
     }
-    // 16-byte slots, 4-byte ring and page entries, plus vector growth
+    // 24-byte slots, 4-byte ring and page entries, plus vector growth
     // slack.
-    assert!(d.metadata_bytes() < 10_000 * 48, "{}", d.metadata_bytes());
+    assert!(d.metadata_bytes() < 10_000 * 56, "{}", d.metadata_bytes());
     assert_eq!(std::fs::read_dir(tmp.path().join("t")).unwrap().count(), 3);
     assert_eq!(&d.get(&k, 9_999).unwrap()[..], &[(9_999u64) as u8; 16][..]);
 }
@@ -389,4 +389,28 @@ fn a_pinned_page_keeps_its_slot_whatever_its_chances_and_a_hand_with_nothing_to_
     d.put(&n, 0, &[2; 10]);
     assert!(!d.contains(&n, 0));
     assert!(d.contains(&p, 0) && d.contains(&p, 1));
+}
+
+/// A read checks after it that its slot still holds the page it looked up:
+/// however often the slot was reused meanwhile, it must not look unchanged.
+#[test]
+fn a_slot_reused_many_times_during_a_read_is_not_taken_for_the_same_page() {
+    let tmp = lucene_util::test_support::TempDir::new("page-disk-reuse");
+    let d = DiskTier::open(&tmp.path().join("t"), 4096, 4096, 1).unwrap();
+    let a = key("a");
+    d.put(&a, 0, &[0; 8]);
+    let slot = DiskTier::slot_of(&lock_ignoring_poison(&d.state), &a, 0).unwrap();
+    let generation = |d: &DiskTier| {
+        lock_ignoring_poison(&d.state)
+            .slot(slot)
+            .unwrap()
+            .generation
+    };
+    let looked_up = generation(&d);
+    // Each reuse frees the slot and takes it again: twice 32,768 changes.
+    for page in 1..=32_768u64 {
+        d.put(&a, page, &page.to_le_bytes());
+    }
+    assert!(d.contains(&a, 32_768), "one slot, reused by every page");
+    assert_ne!(generation(&d), looked_up);
 }

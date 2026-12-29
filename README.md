@@ -2,11 +2,11 @@
 
 **A native reimplementation of Apache Lucene with features beyond it, readable with SQL and Arrow, and runnable inside OpenSearch.**
 
-[Documentation](https://huyz0.github.io/lucene-rust/) ·
-[The engine](https://huyz0.github.io/lucene-rust/engine.html) ·
-[Features beyond Lucene](https://huyz0.github.io/lucene-rust/guides.html) ·
-[Integrations](https://huyz0.github.io/lucene-rust/integrations.html) ·
-[Performance](https://huyz0.github.io/lucene-rust/performance.html)
+[Documentation](https://zeroio.github.io/lucene-rust/) ·
+[The engine](https://zeroio.github.io/lucene-rust/engine.html) ·
+[Features beyond Lucene](https://zeroio.github.io/lucene-rust/guides.html) ·
+[Integrations](https://zeroio.github.io/lucene-rust/integrations.html) ·
+[Performance](https://zeroio.github.io/lucene-rust/performance.html)
 
 Lucene-RS is a port of Apache Lucene (pinned at 10.6.1) to native code, ported by on-disk format: the
 files it writes are ordinary Lucene segments, and it reads the ones Lucene wrote. On top of the port it adds
@@ -25,7 +25,7 @@ Ways to run it:
   and projections pushed into the index scan.
 - **The crates** as a library with no JVM.
 
-Highlights, measured against stock (details and caveats on the [performance page](https://huyz0.github.io/lucene-rust/performance.html)):
+Highlights, measured against stock (details and caveats on the [performance page](https://zeroio.github.io/lucene-rust/performance.html)):
 
 - **Faster**: native search beats stock on most request shapes; log dashboards that bucket and summarise numbers run
   several times faster; indexing CPU drops by about 40% on log-shaped documents.
@@ -46,8 +46,8 @@ bin/opensearch-plugin install file:///path/to/accelerated-search-0.1.0.zip
 echo '--enable-native-access=ALL-UNNAMED' > config/jvm.options.d/accelerated-search.options
 ```
 
-Settings: [plugin settings](https://huyz0.github.io/lucene-rust/settings.html) in OpenSearch, [engine settings](https://huyz0.github.io/lucene-rust/engine-settings.html) for the library on its own. Restart the node, then `GET /_plugins/accelerated/stats` shows how many searches ran natively and,
-per reason, how many fell back. The [documentation](https://huyz0.github.io/lucene-rust/) covers
+Settings: [plugin settings](https://zeroio.github.io/lucene-rust/settings.html) in OpenSearch, [engine settings](https://zeroio.github.io/lucene-rust/engine-settings.html) for the library on its own. Restart the node, then `GET /_plugins/accelerated/stats` shows how many searches ran natively and,
+per reason, how many fell back. The [documentation](https://zeroio.github.io/lucene-rust/) covers
 the feature matrix, settings, compatibility with stock, operations, upgrades and rollback.
 
 ## Performance
@@ -66,7 +66,7 @@ without it.
 
 Weak spots, measured: percentile aggregations about 1.1x, cheap bucket aggregations over REST around 1.0x, an hourly `date_histogram` with a filter 0.6x,
 the plain highlighter and `has_child` queries below 1.0x, and end-to-end indexing capped near 1.3-1.5x by OpenSearch's bulk path. The
-[performance page](https://huyz0.github.io/lucene-rust/performance.html) has the tables, what was re-measured and what was reused, and how to rerun each.
+[performance page](https://zeroio.github.io/lucene-rust/performance.html) has the tables, what was re-measured and what was reused, and how to rerun each.
 
 ## Repository layout
 

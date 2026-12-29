@@ -543,6 +543,44 @@ impl Scorer for FunctionScoreScorer<'_> {
         } else {
             self.inner.next_docs_unscored(up_to, live_docs, out)?;
         }
+        self.score_batch(out)
+    }
+    fn next_docs_and_scores_masked(
+        &mut self,
+        up_to: i32,
+        mask: &[u64],
+        base: i32,
+        out: &mut crate::bulk_scorer::DocScores,
+    ) -> Result<()> {
+        if self.batch {
+            if self.needs_scores {
+                self.inner
+                    .next_docs_and_scores_masked(up_to, mask, base, out)?;
+            } else {
+                loop {
+                    self.inner.next_docs_unscored(up_to, None, out)?;
+                    if out.docs.is_empty() {
+                        break;
+                    }
+                    out.retain_masked(mask, base);
+                    if !out.docs.is_empty() {
+                        break;
+                    }
+                }
+            }
+            return self.score_batch(out);
+        }
+        let accept = |doc| crate::bulk_scorer::mask_bit(mask, base, doc);
+        super::docs_and_scores_where(self, up_to, accept, out)
+    }
+    fn prefers_batches(&self) -> bool {
+        self.batch
+    }
+}
+
+impl FunctionScoreScorer<'_> {
+    /// Replaces the wrapped scorer's scores of a batch by the source's.
+    fn score_batch(&mut self, out: &mut crate::bulk_scorer::DocScores) -> Result<()> {
         let n = out.docs.len();
         self.batch_values.resize(n, 0.0);
         self.batch_has.resize(n, false);
@@ -556,9 +594,6 @@ impl Scorer for FunctionScoreScorer<'_> {
             out.scores[i] = self.combine(self.batch_has[i], self.batch_values[i]);
         }
         Ok(())
-    }
-    fn prefers_batches(&self) -> bool {
-        self.batch
     }
 }
 

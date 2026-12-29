@@ -1456,6 +1456,32 @@ fn refreshes_without_commits_are_merged_by_the_scheduler() {
     }
 }
 
+/// `commit_with` leaves its merges to `merge_after_commit`, so that a
+/// caller's deletion policy moves the retention limit before they read it.
+#[test]
+fn a_commit_with_data_starts_no_merge_of_its_own() {
+    let tmp = TempDir::new("concurrent-merge-after-commit");
+    let dir = static_dir(&tmp);
+    let w = ConcurrentIndexWriter::with_merge_scheduler(
+        writer(dir, 5),
+        1,
+        Arc::new(crate::merge_scheduler::SerialMergeScheduler::new()),
+    )
+    .unwrap();
+    let segments = || lock(&w.core).writer.segment_infos().segments.len();
+    for i in 0..12 {
+        w.add_document(doc(&format!("d{i}"), 0)).unwrap();
+        w.commit_with(|| Ok::<(), Error>(())).unwrap();
+        assert_eq!(segments(), i + 1, "a merge ran before the policy did");
+    }
+    w.merge_after_commit().unwrap();
+    assert!(segments() < 12, "nothing was merged");
+    w.close_merges().unwrap();
+    w.commit().unwrap();
+    assert_eq!(live_documents(dir).0.len(), 12);
+    assert_clean(dir);
+}
+
 /// `SerialMergeScheduler` behind the writer: a commit's merges run on the
 /// committing thread before `commit` returns.
 #[test]
@@ -2177,4 +2203,35 @@ fn a_full_flush_reader_waits_for_the_scheduled_merge() {
     w.close_merges().unwrap();
     w.commit().unwrap();
     assert_eq!(live_documents(dir).0.len(), 10);
+}
+
+/// `IndexWriter.adjustPendingNumDocs` at the end of a merge: the deleted
+/// document the merge dropped no longer counts, with nothing committed since.
+#[test]
+fn a_merge_that_drops_a_document_leaves_room_for_another() {
+    let tmp = TempDir::new("concurrent-max-docs-merge");
+    let dir = FsDirectory::open(&tmp);
+    let mut single = writer(&dir, 10);
+    single.set_merge_policy(None);
+    for ids in [["a", "b"], ["c", "d"]] {
+        for id in ids {
+            single.add_document(doc(id, 0)).unwrap();
+        }
+        single.commit().unwrap();
+    }
+    single
+        .delete_documents_by_term(&[Term::new("id", b"a".to_vec())])
+        .unwrap();
+    single.commit().unwrap();
+    single.set_max_docs(4);
+    single.set_merge_policy(Some(MergePolicyConfig {
+        max_merge_at_once: 2,
+        segments_per_tier: 1.0,
+        floor_segment_size: 1 << 30,
+        ..MergePolicyConfig::default()
+    }));
+    let w = ConcurrentIndexWriter::new(single, 1).unwrap();
+    assert_eq!(w.maybe_merge().unwrap(), 1);
+    w.add_document(doc("e", 0)).unwrap();
+    assert!(w.add_document(doc("f", 0)).is_err());
 }

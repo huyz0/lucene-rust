@@ -18,6 +18,7 @@ use lucene_spatial4j::spatial_extras::query::SpatialOperation;
 use lucene_util::geo::java_double_string;
 
 use lucene_search::explain::Explanation;
+use lucene_search::identity::Identity;
 use lucene_search::reader::{LeafReader, PostingsFlags};
 use lucene_search::values_source::{
     BoxDoubleValues, DoubleValues, DoubleValuesSource, ValuesContext,
@@ -55,6 +56,14 @@ pub trait ShapeValuesSource: fmt::Display + Send + Sync {
 
     /// `isCacheable(ctx)`.
     fn is_cacheable(&self, ctx: &ValuesContext<'_>, leaf: usize) -> bool;
+
+    /// What `equals` compares; by default a source only equals itself.
+    fn identity(self: Arc<Self>, id: &mut Identity)
+    where
+        Self: 'static,
+    {
+        id.shared(&self);
+    }
 }
 
 /// `DoubleValues.withDefault(in, missingValue)`: every document has a
@@ -236,6 +245,13 @@ impl DoubleValuesSource for ShapeAreaValueSource {
     fn describe(&self) -> String {
         format!("area({},geo={})", self.source, self.geo_area)
     }
+
+    fn identity(&self, id: &mut Identity) {
+        Arc::clone(&self.source).identity(id.of_type::<Self>());
+        id.shared(&self.ctx)
+            .num(u64::from(self.geo_area))
+            .double(self.multiplier);
+    }
 }
 
 /// `DistanceToShapeValueSource`: the distance from a point to each
@@ -323,6 +339,15 @@ impl DoubleValuesSource for DistanceToShapeValueSource {
             java_double_string(self.multiplier)
         )
     }
+
+    fn identity(&self, id: &mut Identity) {
+        Arc::clone(&self.source).identity(id.of_type::<Self>());
+        id.double(self.query_point.x())
+            .double(self.query_point.y())
+            .shared(&self.dist_calc)
+            .double(self.multiplier)
+            .double(self.null_value);
+    }
 }
 
 /// `ReciprocalDoubleValuesSource`: `c / (v + c)` of another source's
@@ -387,6 +412,12 @@ impl DoubleValuesSource for ReciprocalDoubleValuesSource {
             java_double_string(self.dist_to_edge),
             self.input.describe()
         )
+    }
+
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .double(self.dist_to_edge)
+            .values(self.input.as_ref());
     }
 
     /// `explain`: the input's explanation, reciprocated.
@@ -482,6 +513,10 @@ impl DoubleValuesSource for CachingDoubleValueSource {
 
     fn describe(&self) -> String {
         format!("Cached[{}]", self.source.describe())
+    }
+
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>().values(self.source.as_ref());
     }
 
     fn explain(
@@ -692,5 +727,14 @@ impl DoubleValuesSource for ShapeFieldCacheDistanceValueSource {
             "ShapeFieldCacheDistanceValueSource({}, {})",
             self.provider, self.from
         )
+    }
+
+    fn identity(&self, id: &mut Identity) {
+        id.of_type::<Self>()
+            .shared(&self.ctx)
+            .shared(&self.provider)
+            .double(self.from.x())
+            .double(self.from.y())
+            .double(self.multiplier);
     }
 }

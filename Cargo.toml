@@ -120,6 +120,7 @@ lto = "thin"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
+repository = "https://github.com/zeroio/lucene-rust"
 
 [workspace.dependencies]
 thiserror = "2"
@@ -168,6 +169,10 @@ arithmetic_side_effects = "deny"
 # `unsafe fn` body is not itself one big `unsafe` block.
 undocumented_unsafe_blocks = "deny"
 missing_safety_doc = "deny"
+
+[workspace.lints.cargo]
+# No crate inherits workspace.package.repository; keep it without a warning.
+unused_workspace_package_fields = "allow"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

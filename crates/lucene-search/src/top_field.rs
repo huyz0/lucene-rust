@@ -95,6 +95,7 @@ use crate::reader::exitable::TimeLimit;
 use crate::Result;
 use std::sync::Arc;
 
+mod cached_columns;
 mod collapse;
 mod comparator;
 mod escalating;
@@ -104,6 +105,7 @@ mod opensearch;
 mod skip_iter;
 mod stats;
 mod walk;
+use cached_columns::{cache_longs, cache_ords, longs_bytes};
 pub(crate) use collapse::GroupColumn;
 pub use collapse::{
     search_collapsed, search_collapsed_until, CollapseKind, CollapseTopDocs, CollapseValue,
@@ -2656,78 +2658,6 @@ fn cached_long(c: &SortColumn, doc: i32) -> Option<i64> {
     }
 }
 
-/// `column`, or the segment's decoded copy of it when the column is one a
-/// per-document read decodes (see [`SortColumn`]).
-fn cache_ords<'a>(
-    seg: &OpenSegment<'a>,
-    f: &SortField,
-    column: OrdColumn<'a>,
-    max_doc: i32,
-) -> Result<OrdColumn<'a>> {
-    let worth = match &column {
-        OrdColumn::Single(r) => !r.has_dense_fast(),
-        OrdColumn::Multi(..) => true,
-        _ => false,
-    };
-    let Some(cache) = seg.cache.filter(|_| worth) else {
-        return Ok(column);
-    };
-    // The selector matters only when a document can have several values.
-    let key = match &column {
-        OrdColumn::Multi(..) => format!("ord\0{}\0{:?}", f.field, f.selector),
-        _ => format!("ord\0{}", f.field),
-    };
-    let mut fresh = column.clone();
-    let built = cache.sort_column(&key, max_doc, &mut || {
-        let mut v = Vec::with_capacity(usize::try_from(max_doc).unwrap_or(0));
-        for d in 0..max_doc {
-            v.push(fresh.ord(d)?);
-        }
-        Ok(SortColumn::Ords(v))
-    })?;
-    Ok(built.map_or(column, OrdColumn::Cached))
-}
-
-/// [`cache_ords`] for a numeric column.
-fn cache_longs<'a>(
-    seg: &OpenSegment<'a>,
-    f: &SortField,
-    column: Column<'a>,
-    max_doc: i32,
-) -> Result<Column<'a>> {
-    let worth = match &column {
-        Column::Single(r) => !r.has_dense_fast(),
-        Column::Multi(..) | Column::Converted(..) => true,
-        _ => false,
-    };
-    let Some(cache) = seg.cache.filter(|_| worth) else {
-        return Ok(column);
-    };
-    let key = match &column {
-        Column::Multi(..) => format!("num\0{}\0{:?}\0{:?}", f.field, f.selector, f.convert),
-        Column::Converted(..) => format!("num\0{}\0{:?}", f.field, f.convert),
-        _ => format!("num\0{}", f.field),
-    };
-    let mut fresh = column.clone();
-    let built = cache.sort_column(&key, max_doc, &mut || {
-        let n = usize::try_from(max_doc).unwrap_or(0);
-        let mut values = Vec::with_capacity(n);
-        let mut has = FixedBitSet::new(n);
-        for d in 0..max_doc {
-            match fresh.value(d)? {
-                Some(v) => {
-                    // FBS: `d < max_doc`, the set's length.
-                    has.set(d as usize);
-                    values.push(v);
-                }
-                None => values.push(0),
-            }
-        }
-        Ok(SortColumn::Longs { values, has })
-    })?;
-    Ok(built.map_or(column, Column::Cached))
-}
-
 impl OrdColumn<'_> {
     /// `advanceExact` + `ordValue`, `-1` for a document without a value.
     //
@@ -3339,7 +3269,7 @@ fn open_str<'a>(
     });
     let (column, dict, with_value) = match dv {
         _ if f.uninverted => {
-            let key = format!("terms\0{}", f.field);
+            let key = format!("terms\0{:?}", f.field);
             let max_doc = reader.max_doc;
             let col = match seg.cache {
                 Some(cache) => {
@@ -3558,6 +3488,7 @@ fn open_leaf<'a>(
                         }
                     },
                 };
+                let several = matches!(column, Column::Multi(..));
                 let column = match (&f.nested, column) {
                     (None, Column::Single(r)) if f.convert != ChildConvert::None => {
                         cache_longs(seg, f, Column::Converted(r, f.convert.clone()), max_doc)?
@@ -3590,7 +3521,7 @@ fn open_leaf<'a>(
                         let cached = match seg.cache {
                             Some(cache) => {
                                 let key = format!(
-                                    "nested\0{}\0{:?}\0{:?}\0{}\0{:?}\0{}\0{:?}\0{:?}",
+                                    "nested\0{:?}\0{:?}\0{:?}\0{}\0{:?}\0{}\0{:?}\0{:?}",
                                     f.field,
                                     f.selector,
                                     f.ty,
@@ -3601,7 +3532,8 @@ fn open_leaf<'a>(
                                     n.children
                                 );
                                 let source = column.clone();
-                                cache.sort_column(&key, max_doc, &mut || {
+                                let expected = longs_bytes(max_doc);
+                                cache.sized_sort_column(&key, max_doc, expected, &mut || {
                                     let mut col = make(source.clone())?;
                                     let len = usize::try_from(max_doc).unwrap_or(0);
                                     let mut values = Vec::with_capacity(len);
@@ -3649,6 +3581,12 @@ fn open_leaf<'a>(
                     // hold, so only a least or a greatest value is found by them.
                     _ if f.convert != ChildConvert::None
                         && !matches!(f.selector, Selector::Min | Selector::Max) =>
+                    {
+                        None
+                    }
+                    // Nor is that of several stored values among them.
+                    (_, Some(_), _)
+                        if several && matches!(f.selector, Selector::Avg | Selector::Median) =>
                     {
                         None
                     }

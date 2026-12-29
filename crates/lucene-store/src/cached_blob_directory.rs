@@ -31,6 +31,7 @@
 //! The only part a backend supplies is the [`BlobStore`]: listing, whole and
 //! ranged reads, uploads, deletes.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -45,7 +46,7 @@ use crate::lock::{lock_ignoring_poison, Lock, LockFactory, SingleInstanceLockFac
 #[cfg(target_os = "linux")]
 use crate::page_cache::local_slices::{Backing, LocalRange};
 use crate::page_cache::SpillReservation;
-use crate::page_cache::{Geometry, PageCache, PageCacheConfig, PageCodec, PageDecoder};
+use crate::page_cache::{Geometry, PageCache, PageCacheConfig, PageCodec, PageDecoder, UnitLayout};
 #[cfg(target_os = "linux")]
 use crate::paged_input::PageFiller;
 
@@ -84,15 +85,34 @@ pub struct CachedBlobDirectory<S: BlobStore + 'static> {
     staged: Arc<crate::staged_ranges::StagedRanges>,
 }
 
-/// A codec and the stored length it was built for.
-type Built = (u64, Arc<dyn PageCodec>);
+/// A codec built ahead of its open, and what it was built for.
+struct Built {
+    stored_len: u64,
+    /// The decoder that built it ([`PageDecoder::identity`]).
+    decoder: Cow<'static, str>,
+    codec: Arc<dyn PageCodec>,
+}
+
+/// How a file is opened: as stored, or decoded by the decoder of an
+/// identity, `None` when it has none and so nothing of it is shared.
+#[derive(Clone, PartialEq, Eq)]
+enum View {
+    Stored,
+    Decoded(Option<Cow<'static, str>>),
+}
+
+impl View {
+    fn shares_with(&self, other: &View) -> bool {
+        self == other && *self != View::Decoded(None)
+    }
+}
 
 /// A file open now: shared by later opens of the same bytes.
 enum Opened {
     Input {
         stored_len: u64,
         version: Option<Arc<str>>,
-        decoded: bool,
+        view: View,
         input: Weak<Input>,
     },
     #[cfg(unix)]
@@ -307,7 +327,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         &self,
         listing: &[(String, u64)],
     ) -> Result<crate::open_bundle::BundlePrimed> {
-        use crate::open_bundle::{parse_open_bundle, BundlePrimed, OPEN_BUNDLE_NAME};
+        use crate::open_bundle::{parse_entries, BundlePrimed, Entry, OPEN_BUNDLE_NAME};
         let mut stats = BundlePrimed::default();
         if !self.cache.has_disk() {
             return Ok(stats);
@@ -317,30 +337,34 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
             Err(e) if e.is_no_such_file() => return Ok(stats),
             Err(e) => return Err(e),
         };
-        let Some(entries) = parse_open_bundle(&bundle) else {
+        let Some(entries) = parse_entries(&bundle) else {
             return Ok(stats);
         };
         stats.found = true;
         let sizes: HashMap<&str, u64> = listing.iter().map(|(n, l)| (n.as_str(), *l)).collect();
         let page_size = self.cache.config().page_size;
-        for (name, bytes) in entries {
-            if sizes.get(name.as_str()).copied() != Some(bytes.len() as u64) {
+        for Entry {
+            name,
+            version: of,
+            bytes,
+        } in entries
+        {
+            // The version too: the object may have been replaced by one of
+            // the same length since the bundle took its bytes.
+            if sizes.get(name).copied() != Some(bytes.len() as u64)
+                || self.current_version(name)?.as_deref() != of
+            {
                 stats.stale = stats.stale.saturating_add(1);
                 continue;
             }
-            let version = self.current_version(&name)?;
-            let prefix = self.key_prefix(&name);
-            let key = match version.as_deref() {
-                None => format!("{prefix}{}\u{0}p", bytes.len()),
-                Some(v) => format!("{prefix}{}\u{0}p\u{0}v{}:{v}", bytes.len(), v.len()),
-            };
-            if self.cache.is_pinned_name(&name) {
+            let key = self.file_key(name, bytes.len() as u64, "p", of);
+            if self.cache.is_pinned_name(name) {
                 self.cache.pin(&key);
             }
             for (i, page) in bytes.chunks(page_size).enumerate() {
                 self.cache.insert_page(&key, i as u64, page);
             }
-            lock_ignoring_poison(&self.sizes).insert(name, bytes.len() as u64);
+            lock_ignoring_poison(&self.sizes).insert(name.to_owned(), bytes.len() as u64);
             stats.primed = stats.primed.saturating_add(1);
             stats.bytes = stats.bytes.saturating_add(bytes.len() as u64);
         }
@@ -398,8 +422,8 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
 
     /// `name`'s [`BlobStore::version`] now. A version that differs from the
     /// one last seen means the object was replaced: what was cached of its
-    /// length and codec is dropped (its pages sit under the old version's
-    /// key and age out).
+    /// length and codec, and what a writer pushed of it, is dropped (its
+    /// pages sit under the old version's key and age out).
     fn current_version(&self, name: &str) -> Result<Option<Arc<str>>> {
         // Asked under the lock (the store answers from memory), so two
         // opens cannot record their answers out of order.
@@ -412,6 +436,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
                 self.forgets.fetch_add(1, Ordering::AcqRel);
                 lock_ignoring_poison(&self.sizes).remove(name);
                 lock_ignoring_poison(&self.codecs).remove(name);
+                self.staged.forget(name);
                 seen.insert(name.to_string(), version.clone());
             }
             None => {
@@ -469,37 +494,44 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         }
     }
 
-    /// Opens `name`, decoded by the codec `codec` builds from its stored
-    /// length when there is one. An input already open over the same bytes
-    /// is shared, without building a codec again.
-    fn open_paged(
-        &self,
-        name: &str,
-        codec: Option<&dyn Fn(u64) -> Result<Arc<dyn PageCodec>>>,
-    ) -> Result<Input> {
+    /// Opens `name`, decoded by `decoder` when there is one. An input already
+    /// open over the same bytes, decoded alike, is shared without building a
+    /// codec again.
+    fn open_paged(&self, name: &str, decoder: Option<&dyn PageDecoder>) -> Result<Input> {
         self.refuse_pending(name)?;
         let version = self.current_version(name)?;
         let stored_len = self.stored_len(name)?;
-        let decoded = codec.is_some();
+        let view = match decoder {
+            None => View::Stored,
+            Some(d) => View::Decoded(d.identity()),
+        };
         let sharing = lock_ignoring_poison(&self.open).get(name).and_then(|all| {
             all.iter().find_map(|opened| match opened {
                 Opened::Input {
                     stored_len: len,
                     version: v,
-                    decoded: d,
+                    view: opened,
                     input,
-                } if *len == stored_len && *d == decoded && *v == version => input.upgrade(),
+                } if *len == stored_len && opened.shares_with(&view) && *v == version => {
+                    input.upgrade()
+                }
                 _ => None,
             })
         });
         if let Some(shared) = sharing {
             return Input::slice_of(&shared, 0, shared.len());
         }
-        let codec = match codec {
-            Some(build) => match lock_ignoring_poison(&self.codecs).remove(name) {
-                Some((len, built)) if len == stored_len => Some(built),
-                _ => Some(build(stored_len)?),
-            },
+        let codec = match decoder {
+            Some(decoder) => {
+                let built = lock_ignoring_poison(&self.codecs).remove(name);
+                match built.filter(|b| {
+                    b.stored_len == stored_len
+                        && view.shares_with(&View::Decoded(Some(b.decoder.clone())))
+                }) {
+                    Some(built) => Some(built.codec),
+                    None => Some(decoder.codec(name, stored_len, self)?),
+                }
+            }
             None => None,
         };
         let (file, pinned) = self.cached_file(name, stored_len, codec, version.as_deref())?;
@@ -518,7 +550,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
             Opened::Input {
                 stored_len,
                 version,
-                decoded,
+                view,
                 input: Arc::downgrade(&shared),
             },
         );
@@ -526,10 +558,10 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
     }
 
     /// The cache key of `name` at `stored_len` bytes, `tag` `p` for plain
-    /// pages and `d` for decoded ones. The version is length-prefixed so no
+    /// pages and `d` with the units pages are cut by for decoded ones. The version is length-prefixed so no
     /// version text can run into the tag; a store without versions keeps the
     /// key it always had.
-    fn file_key(&self, name: &str, stored_len: u64, tag: char, version: Option<&str>) -> Arc<str> {
+    fn file_key(&self, name: &str, stored_len: u64, tag: &str, version: Option<&str>) -> Arc<str> {
         let prefix = self.key_prefix(name);
         Arc::from(match version {
             None => format!("{prefix}{stored_len}\u{0}{tag}"),
@@ -552,7 +584,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         }
         let version = self.current_version(name)?;
         let stored_len = self.stored_len(name)?;
-        let key = self.file_key(name, stored_len, 'p', version.as_deref());
+        let key = self.file_key(name, stored_len, "p", version.as_deref());
         let geom = Geometry::plain(Arc::clone(&key), stored_len, self.cache.config().page_size);
         Ok((0..geom.pages).all(|page| self.cache.peek_page(&key, page).is_some()))
     }
@@ -566,8 +598,21 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         codec: Option<Arc<dyn PageCodec>>,
         version: Option<&str>,
     ) -> Result<(Arc<CachedFile<S>>, bool)> {
-        let tag = if codec.is_some() { 'd' } else { 'p' };
-        let key = self.file_key(name, stored_len, tag, version);
+        // The pages kept are of stored bytes, so what decodes them does not
+        // matter, but where a page starts does.
+        let tag = match &codec {
+            None => Cow::Borrowed("p"),
+            Some(c) => {
+                let UnitLayout {
+                    origin,
+                    stored_unit,
+                    plain_unit,
+                    plain_len,
+                } = c.layout();
+                Cow::Owned(format!("d{origin},{stored_unit},{plain_unit},{plain_len}"))
+            }
+        };
+        let key = self.file_key(name, stored_len, &tag, version);
         let page_size = self.cache.config().page_size;
         let geom = match &codec {
             None => Geometry::plain(Arc::clone(&key), stored_len, page_size),
@@ -600,8 +645,14 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         let codec = match decoder {
             Some(d) => {
                 let codec = d.codec(name, stored_len, self)?;
-                lock_ignoring_poison(&self.codecs)
-                    .insert(name.to_string(), (stored_len, Arc::clone(&codec)));
+                if let Some(decoder) = d.identity() {
+                    let built = Built {
+                        stored_len,
+                        decoder,
+                        codec: Arc::clone(&codec),
+                    };
+                    lock_ignoring_poison(&self.codecs).insert(name.to_string(), built);
+                }
                 Some(codec)
             }
             None => None,
@@ -1133,8 +1184,7 @@ impl<S: BlobStore + 'static> Directory for CachedBlobDirectory<S> {
     }
 
     fn open_decoded(&self, name: &str, decoder: &dyn PageDecoder) -> Option<Result<Input>> {
-        let build = |len: u64| decoder.codec(name, len, self);
-        Some(self.open_paged(name, Some(&build)))
+        Some(self.open_paged(name, Some(decoder)))
     }
 
     /// Fetches into the disk tier, every file at once, what opening each of

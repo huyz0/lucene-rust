@@ -16,7 +16,7 @@ The number of lists the query visits is `nprobes`. With two probes in this examp
 
 A simple way to build the index is to alternate between assigning vectors to their nearest centre and updating each centre from its members. This is **k-means**. Comparing every vector with thousands of centres on every round can make indexing expensive.
 
-The [extended writer](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-ivf/src/kmeans.rs) starts with smaller problems. It splits large groups recursively until the lists are near the target size. An early split can send a page to the wrong side of a boundary, so the writer refines assignments against nearby groups and can finish with comparisons across all centres. When one input dominates a merge, the engine can reuse and rebalance its clusters.
+The [extended writer](https://github.com/zeroio/lucene-rust/blob/main/crates/lucene-ivf/src/kmeans.rs) starts with smaller problems. It splits large groups recursively until the lists are near the target size. An early split can send a page to the wrong side of a boundary, so the writer refines assignments against nearby groups and can finish with comparisons across all centres. When one input dominates a merge, the engine can reuse and rebalance its clusters.
 
 ## From a list to the final two pages
 

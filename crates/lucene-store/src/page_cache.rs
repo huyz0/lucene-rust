@@ -19,6 +19,7 @@
 //! and the others wait for its result. Pages of pinned files are never
 //! evicted from disk.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -65,6 +66,16 @@ pub trait PageCodec: Send + Sync {
 /// [`Directory::read_at`]. An encrypting wrapper passes one to
 /// [`Directory::open_decoded`].
 pub trait PageDecoder: Send + Sync {
+    /// Names what this decoder does to a file's stored bytes: two decoders
+    /// of equal identity decode a file to the same bytes (or refuse it), so
+    /// an open through one is shared with a later open through the other.
+    /// `None`, the default, shares no open. A decoder with parameters that
+    /// change its output (a key the file does not itself authenticate) names
+    /// them too.
+    fn identity(&self) -> Option<Cow<'static, str>> {
+        None
+    }
+
     /// The codec for `name`, whose stored length is `stored_len`.
     fn codec(&self, name: &str, stored_len: u64, dir: &dyn Directory)
         -> Result<Arc<dyn PageCodec>>;

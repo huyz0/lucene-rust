@@ -3812,3 +3812,52 @@ fn a_span_folded_from_its_blocks_has_the_frontier_of_its_documents() {
         assert_eq!(folded.get_competitive_freq_norm_pairs(), whole);
     }
 }
+
+/// Norms wider than a byte can give a level-1 span more competitive pairs
+/// than its 16-bit lengths hold. The entry written then still bounds every
+/// document and reads back.
+#[test]
+fn a_frontier_too_large_for_its_lengths_is_joined() {
+    let docs: Vec<(i32, i32)> = (0..8192).map(|d| (d, d + 1)).collect();
+    let norm_of = |freq: i32| i64::from(freq) << 32;
+    let norms: Vec<i64> = docs.iter().map(|&(_, f)| norm_of(f)).collect();
+    let term = [TermPostings {
+        term: b"x".to_vec(),
+        docs: docs.clone(),
+        ..Default::default()
+    }];
+    let input = FieldPostingsInput {
+        field_number: 0,
+        index_options: IndexOptions::DocsAndFreqs,
+        doc_count: 8192,
+        has_payloads: false,
+        terms: &term,
+    };
+    let field_norms = [FieldNorms {
+        field_number: 0,
+        values: &norms,
+    }];
+    let out = write_single_field_with_norms(&input, &field_norms, &[7; ID_LENGTH], "").unwrap();
+    assert!(!out.doc.is_empty());
+
+    let frontier: Vec<Impact> = docs
+        .iter()
+        .map(|&(_, freq)| Impact {
+            freq,
+            norm: norm_of(freq),
+        })
+        .collect();
+    let mut bytes = Vec::new();
+    let count = impacts::write_level1(frontier.clone(), &mut bytes);
+    assert!(bytes.len() + 2 + 64 <= i16::MAX as usize, "{}", bytes.len());
+    let joined = crate::postings::decode_impacts(&bytes).unwrap();
+    assert_eq!(joined.len(), count);
+    for pair in frontier {
+        assert!(joined
+            .iter()
+            .any(|i| i.freq >= pair.freq && i.norm <= pair.norm));
+    }
+    assert!(joined
+        .windows(2)
+        .all(|w| w[0].freq < w[1].freq && w[0].norm < w[1].norm));
+}

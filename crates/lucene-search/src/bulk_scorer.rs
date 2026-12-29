@@ -310,25 +310,33 @@ pub(crate) trait MaxScoreLeg: BulkLeg {
             if out.docs.is_empty() {
                 return Ok(());
             }
-            let mut n = 0;
-            for i in 0..out.docs.len() {
-                let (d, s) = (out.docs[i], out.scores[i]);
-                out.docs[n] = d;
-                out.scores[n] = s;
-                n += usize::from(mask_bit(mask, base, d));
-            }
-            out.docs.truncate(n);
-            out.scores.truncate(n);
-            if n > 0 {
+            out.retain_masked(mask, base);
+            if !out.docs.is_empty() {
                 return Ok(());
             }
         }
     }
 }
 
+impl DocScores {
+    /// Drops the documents whose bit of `mask` (bit `i` is document
+    /// `base + i`) is clear.
+    pub(crate) fn retain_masked(&mut self, mask: &[u64], base: i32) {
+        let mut n = 0usize;
+        for i in 0..self.docs.len() {
+            let (d, s) = (self.docs[i], self.scores[i]);
+            self.docs[n] = d;
+            self.scores[n] = s;
+            n = n.saturating_add(usize::from(mask_bit(mask, base, d)));
+        }
+        self.docs.truncate(n);
+        self.scores.truncate(n);
+    }
+}
+
 /// Bit `doc - base` of `mask`.
 #[inline]
-fn mask_bit(mask: &[u64], base: i32, doc: i32) -> bool {
+pub(crate) fn mask_bit(mask: &[u64], base: i32, doc: i32) -> bool {
     // ARITH: the callers' documents lie in `base..base + INNER_WINDOW_SIZE`.
     #[allow(clippy::arithmetic_side_effects)]
     let i = (doc - base) as usize;

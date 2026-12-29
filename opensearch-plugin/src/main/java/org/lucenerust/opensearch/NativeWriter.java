@@ -91,6 +91,10 @@ public final class NativeWriter {
             "ffi_engine_writer_commit",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, ADDRESS)
         );
+        static final MethodHandle WRITER_MERGE_AFTER_COMMIT = bind(
+            "ffi_engine_writer_merge_after_commit",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG)
+        );
         static final MethodHandle SET_COMMIT_DATA_UPCALL = bind("ffi_engine_set_commit_data_upcall", FunctionDescriptor.of(JAVA_INT, ADDRESS));
         static final MethodHandle WRITER_SET_MERGE_SCHEDULER = bind(
             "ffi_engine_writer_set_merge_scheduler",
@@ -572,7 +576,8 @@ public final class NativeWriter {
     /**
      * Commits, and writes the newest generation. Once the buffers holding earlier operations are
      * flushed, the native writer asks the commit-data upcall ({@link #setCommitDataUpcall}) for the
-     * user data of {@code context}, on this thread; other threads go on indexing meanwhile.
+     * user data of {@code context}, on this thread; other threads go on indexing meanwhile. It starts
+     * no merge: {@link #writerMergeAfterCommit}.
      */
     public static int writerCommit(long handle, long context, long[] outGeneration) {
         if (outGeneration == null || outGeneration.length < 1) {
@@ -585,6 +590,15 @@ public final class NativeWriter {
                 outGeneration[0] = generation.get(JAVA_LONG, 0);
             }
             return rc;
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /** Starts the merges the last commit made possible, once the deletion policy has seen that commit. */
+    public static int writerMergeAfterCommit(long handle) {
+        try {
+            return (int) H.WRITER_MERGE_AFTER_COMMIT.invokeExact(handle);
         } catch (Throwable t) {
             throw rethrow(t);
         }

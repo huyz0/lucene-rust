@@ -1211,6 +1211,69 @@ fn term_docs(leaf: &OpenSegment<'_>, field: &str, term: &[u8]) -> Result<Vec<i32
     Ok(docs.docs)
 }
 
+/// Calls `collect` with each live document holding any of `terms` (ascending),
+/// in document order. As `AbstractMultiTermQueryConstantScoreWrapper` does, a
+/// term on every document of the field stands for the rest, and the union is
+/// a sorted list or, past `maxDoc / 128` postings, a bit set.
+fn collect_terms_docs(
+    leaf: &OpenSegment<'_>,
+    field: &str,
+    terms: &[Vec<u8>],
+    collect: &mut dyn FnMut(i32),
+) -> Result<()> {
+    use crate::exec::multi_term::{dense_term_alone, union_words};
+    use lucene_codecs::postings::PostingsFlags;
+
+    let Some(field_terms) = leaf.fields.field(field) else {
+        return Ok(());
+    };
+    let is_live = |doc: i32| leaf.live_docs.is_none_or(|live| live.get_doc(doc));
+    let mut states = Vec::new();
+    let mut total_doc_freq = 0i64;
+    for term in terms {
+        if let Some(state) = field_terms.seek_term_state(term)? {
+            total_doc_freq = total_doc_freq.saturating_add(i64::from(state.stats.doc_freq));
+            states.push((term.clone(), state));
+        }
+    }
+    dense_term_alone(&mut states, &mut total_doc_freq, field_terms.doc_count);
+    if let (Some(doc_in), [(_, state)]) = (leaf.doc_in, states.as_slice()) {
+        let mut docs = field_terms.lazy_postings_for(state, doc_in, PostingsFlags::DocsOnly)?;
+        loop {
+            let doc = docs.next_doc()?;
+            if doc == lucene_codecs::postings::NO_MORE_DOCS {
+                return Ok(());
+            }
+            if is_live(doc) {
+                collect(doc);
+            }
+        }
+    }
+    if let (Some(doc_in), Some(max_doc)) = (leaf.doc_in, leaf.max_doc) {
+        if total_doc_freq >= i64::from(max_doc / 128) {
+            let words = union_words(field_terms, &states, doc_in, max_doc)?;
+            let docs = FixedBitSet::from_words(words, usize::try_from(max_doc).unwrap_or(0));
+            let mut next = docs.next_set_bit(0);
+            while let Some(doc) = next {
+                let id = i32::try_from(doc).unwrap_or(max_doc);
+                if is_live(id) {
+                    collect(id);
+                }
+                next = docs.next_set_bit(doc.saturating_add(1));
+            }
+            return Ok(());
+        }
+    }
+    let mut docs = Vec::new();
+    for (term, _) in &states {
+        docs.extend(term_docs(leaf, field, term)?);
+    }
+    docs.sort_unstable();
+    docs.dedup();
+    docs.into_iter().for_each(collect);
+    Ok(())
+}
+
 impl DocumentQuery for TermConstantScoreQuery {
     fn score_leaf(
         &self,
@@ -1218,10 +1281,14 @@ impl DocumentQuery for TermConstantScoreQuery {
         boost: f32,
         collector: &mut dyn ScoringCollector,
     ) -> Result<()> {
-        for doc in term_docs(leaf, &self.field, &self.term)? {
-            collector.collect(doc, boost);
-        }
-        Ok(())
+        collect_terms_docs(
+            leaf,
+            &self.field,
+            std::slice::from_ref(&self.term),
+            &mut |doc| {
+                collector.collect(doc, boost);
+            },
+        )
     }
 }
 
@@ -1256,16 +1323,9 @@ impl DocumentQuery for TermInSetConstantScoreQuery {
         if info.doc_values_type == DocValuesType::None {
             return Ok(());
         }
-        let mut docs: Vec<i32> = Vec::new();
-        for t in &self.terms {
-            docs.extend(term_docs(leaf, &self.field, t)?);
-        }
-        docs.sort_unstable();
-        docs.dedup();
-        for doc in docs {
+        collect_terms_docs(leaf, &self.field, &self.terms, &mut |doc| {
             collector.collect(doc, boost);
-        }
-        Ok(())
+        })
     }
 }
 

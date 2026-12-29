@@ -214,19 +214,17 @@ fn a_caching_source_reads_a_shared_variable_once() {
             assert_eq!(g.unwrap(), c * 2.0 + (c + 1.0), "doc {doc}");
         }
         assert!(!source.is_cacheable(&ctx, 0));
-        let key = source.equality_key();
-        assert_eq!(key.starts_with("CachingExpressionValueSource("), caching);
-        assert!(key.contains("counting("));
+        let other = if caching {
+            ExpressionValueSource::new(&bindings, outer.clone()).unwrap()
+        } else {
+            ExpressionValueSource::caching(&bindings, outer.clone()).unwrap()
+        };
+        assert!(vs::same_values(&source, &source));
+        assert!(!vs::same_values(&source, &other));
         let top = lucene_search::function::TopLevel::of_searcher(&searcher, None);
         let rewritten = source.rewrite(&top).unwrap().unwrap();
         assert!(rewritten.rewrite(&top).unwrap().is_none());
-        assert!(!rewritten.equality_key().contains("counting("));
-        assert_eq!(
-            rewritten
-                .equality_key()
-                .starts_with("CachingExpressionValueSource("),
-            caching
-        );
+        assert!(!vs::same_values(&source, rewritten.as_ref()));
         assert_eq!(read(&ctx, rewritten.as_ref(), &max_docs), got);
         assert_eq!(reads.load(Ordering::Relaxed), per_leaf * max_docs.len());
         values.push(got);

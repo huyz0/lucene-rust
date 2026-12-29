@@ -214,6 +214,7 @@ impl IndexWriter<'_> {
     /// Adds `copies` to this writer's view. On failure they are taken back
     /// out and their files deleted.
     fn attach_copies(&mut self, copies: Copies) -> Result<()> {
+        self.segments_replaced();
         let before = self.segment_infos.segments.len();
         self.segment_infos.segments.extend(copies);
         self.prune_segment_versions();
@@ -241,6 +242,7 @@ impl IndexWriter<'_> {
     /// Takes every segment but `names` out of this writer's view, their
     /// files left to the deleter.
     fn keep_only(&mut self, names: &[String]) -> Result<()> {
+        self.segments_replaced();
         self.segment_infos
             .segments
             .retain(|s| names.contains(&s.segment_name));
