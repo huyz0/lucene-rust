@@ -306,6 +306,7 @@ use lucene_codecs::postings_writer::{self, FieldPostingsInput, TermSource};
 use lucene_codecs::scalar_quantized_vectors;
 use lucene_codecs::stored_fields;
 use lucene_codecs::term_vectors::{self, TermVectorsDocument, TermVectorsReader};
+#[cfg(test)]
 use lucene_codecs::terms_dict;
 use lucene_codecs::{hnsw, hnsw_vectors, vectors};
 use lucene_store::codec_util::ID_LENGTH;
@@ -551,18 +552,6 @@ pub enum Error {
         merged_bytes_per_dim: i32,
         source_num_dims: i32,
         source_bytes_per_dim: i32,
-    },
-    /// A source's points reader handed the merge a packed value whose length
-    /// is not the field's `num_dims * bytes_per_dim`, after the shapes were
-    /// checked equal. The reader decodes by that shape, so this is a reader
-    /// defect or corruption, never a shape the sources disagree about.
-    #[error(
-        "merged field number {merged_field_number}: a source point is {actual} bytes, the field's shape needs {expected}"
-    )]
-    PointValueLength {
-        merged_field_number: i32,
-        expected: usize,
-        actual: usize,
     },
     /// [`lucene_codecs::points::write_packed`] supports `num_index_dims <=
     /// num_dims` (data-only, non-indexed trailing dimensions), but every
@@ -3916,73 +3905,19 @@ fn merge_term_range(
     Ok((run, docs_seen))
 }
 
-/// One source's (or the merged) points for one field, laid out flat: point
-/// `i` is `docs[i]` with packed value `values[i * stride .. (i + 1) *
-/// stride]` -- what [`points::PackedPointsField`] takes, with no allocation
-/// per point.
-#[derive(Debug, Default, PartialEq)]
-pub(crate) struct PointStream {
-    docs: Vec<i32>,
-    values: Vec<u8>,
-}
-
-/// Collects every point of a field, in leaf order (which, for one index
-/// dimension, is value order), remapped into the merged doc-id space and with
-/// deleted documents dropped. Every cell "crosses", so every leaf is visited
-/// point by point -- `BKDReader`'s `MergeReader` iteration, through the
-/// reader's own allocation-free leaf decoder.
-struct CollectPoints<'m> {
-    doc_id_map: &'m [i32],
-    stride: usize,
-    stream: PointStream,
-    /// The first packed value whose length disagreed with the field's
-    /// declared shape -- reported after the walk, since a visitor cannot fail.
-    bad_length: Option<usize>,
-}
-
-impl points::IntersectVisitor for CollectPoints<'_> {
-    fn compare(&mut self, _min: &[u8], _max: &[u8]) -> points::Relation {
-        points::Relation::CellCrossesQuery
-    }
-
-    fn visit(&mut self, _doc_id: i32) {
-        // Only reached for a cell reported *inside* the query, which
-        // `compare` above never does.
-    }
-
-    fn visit_with_value(&mut self, doc_id: i32, packed_value: &[u8]) {
-        if packed_value.len() != self.stride {
-            self.bad_length.get_or_insert(packed_value.len());
-            return;
-        }
-        if let Some(merged) = mapped_doc_id(self.doc_id_map, doc_id) {
-            self.stream.docs.push(merged);
-            self.stream.values.extend_from_slice(packed_value);
-        }
-    }
-}
-
 /// Merges BKD points (`.kdm`/`.kdi`/`.kdd`) data across `sources` for every
 /// field any source declares points for, returning one [`points::MergePointsField`]
 /// per distinct merged field number declaring points, even when all of its
 /// source values are null or deleted. No declared points returns an empty Vec.
+/// The points stay in the sources' files: the writer reads them as it builds
+/// the merged tree.
 ///
 /// Unlike SORTED doc values or postings, a points field has no shared
 /// dictionary to resolve ordinals against -- it's fundamentally a per-doc set
-/// of fixed-width packed values (like NUMERIC/SORTED_NUMERIC doc values, but
-/// with a merged tree rebuilt from scratch rather than a single scalar per
-/// doc). So this simply reads back every live doc's points via each source's
-/// own already-opened [`lucene_codecs::points::PointsReader`]
-/// ([`SourcePoints::reader`], the same reader `lucene_search`'s points range
-/// query uses, walked by [`CollectPoints`] into a flat [`PointStream`]),
-/// drops non-live docs and remaps surviving doc ids to the
-/// merged id space via [`build_doc_id_maps`] (same mechanism
-/// [`merge_term_range`] uses), and combines the sources' streams
-/// ([`points::write_merged`]). The BKD writer rebuilds the merged BKD
-/// tree (leaf plan, packed index, bounding boxes) from this flat list
-/// itself, so there is no tree-merging logic to get wrong here, and -- like
-/// postings, unlike doc-values/norms -- `write` already supports any number
-/// of fields per call, so there is no single-field-per-merge-call limit.
+/// of fixed-width packed values, with a merged tree built from scratch. So a
+/// source is its already-opened [`lucene_codecs::points::PointsReader`]
+/// ([`SourcePoints::reader`]) and its map to merged doc ids
+/// ([`build_doc_id_maps`]), which drops deleted docs.
 ///
 /// # The "sparse across sources" rule, points edition
 ///
@@ -4010,29 +3945,19 @@ impl points::IntersectVisitor for CollectPoints<'_> {
 /// a mismatch, and any source field whose `num_index_dims` disagrees with
 /// the merged field's declared `point_index_dimension_count` is rejected
 /// with [`Error::PointsIndexDimsDisagreement`].
-pub(crate) fn merge_points(
-    sources: &[MergeSource],
+pub(crate) fn merge_points<'a>(
+    sources: &'a [MergeSource<'a>],
     reverse_maps: &[HashMap<i32, i32>],
-    doc_id_maps: &[Vec<i32>],
+    doc_id_maps: &'a [Vec<i32>],
     fields: &[&FieldInfo],
-) -> Result<Vec<points::MergePointsField>> {
+) -> Result<Vec<points::MergePointsField<points::PointsReaderSource<'a>>>> {
     let mut result = Vec::with_capacity(fields.len());
     for merged_field in fields {
         let merged_field_number = merged_field.number;
         let merged_num_dims = merged_field.point_dimension_count;
         let merged_num_index_dims = merged_field.point_index_dimension_count;
         let merged_bytes_per_dim = merged_field.point_num_bytes;
-        // Every contributing source's shape is checked equal to this below;
-        // with no contributing source it is never used.
-        let stride = usize::try_from(merged_num_dims)
-            .unwrap_or(0)
-            .saturating_mul(usize::try_from(merged_bytes_per_dim).unwrap_or(0));
-
-        // One stream per contributing source, kept separate so a
-        // single-index-dimension field can be k-way merged below instead of
-        // concatenated and re-sorted -- `BKDWriter.merge` versus
-        // `PointsWriter.mergeOneField`.
-        let mut per_source_points: Vec<points::PointsMergeSource> = Vec::new();
+        let mut per_source_points = Vec::new();
         // `totMaxSize`: every contributing source's `size()`, deleted
         // documents' points included -- `BKDWriter` sizes its heap buffer
         // (or decides to spill) from it.
@@ -4080,36 +4005,13 @@ pub(crate) fn merge_points(
                 });
             }
 
-            let mut collect = CollectPoints {
-                doc_id_map: &doc_id_maps[src_idx],
-                stride,
-                stream: PointStream::default(),
-                bad_length: None,
+            let points = points::PointsReaderSource {
+                reader: sp.reader,
+                field_number: original_number,
+                doc_map: &doc_id_maps[src_idx],
             };
-            max_point_count =
-                max_point_count.saturating_add(u64::try_from(field_meta.point_count).unwrap_or(0));
-            // Sized up front from the source's own point count (deleted
-            // documents' points included, so at least what survives). The
-            // count is file-derived, so a reservation the allocator refuses
-            // is skipped rather than aborting: the vectors then simply grow.
-            let expected = usize::try_from(field_meta.point_count).unwrap_or(0);
-            let _ = collect.stream.docs.try_reserve_exact(expected);
-            let _ = collect
-                .stream
-                .values
-                .try_reserve_exact(expected.saturating_mul(stride));
-            sp.reader.intersect(original_number, &mut collect)?;
-            if let Some(actual) = collect.bad_length {
-                return Err(Error::PointValueLength {
-                    merged_field_number,
-                    expected: stride,
-                    actual,
-                });
-            }
-            per_source_points.push(points::PointsMergeSource {
-                docs: collect.stream.docs,
-                values: collect.stream.values,
-            });
+            max_point_count = max_point_count.saturating_add(points.point_count());
+            per_source_points.push(points);
         }
 
         result.push(points::MergePointsField {

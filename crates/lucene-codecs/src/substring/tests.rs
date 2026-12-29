@@ -13,6 +13,7 @@ fn build(values: &[Option<&str>], shift: u8) -> (Vec<u8>, SubstringEntry) {
     let mut data = vec![0u8; 3];
     let meta = write_data(
         &mut data,
+        0,
         &docs,
         |i| present[i].as_bytes(),
         values.len() as i32,
@@ -402,7 +403,14 @@ fn a_document_with_several_values_matches_on_each_value_alone() {
     ];
     for shift in [0u8, 1, 3] {
         let mut data = vec![0u8; 3];
-        let meta = write_data(&mut data, &ids, |i| &packed[i], packed.len() as i32, shift);
+        let meta = write_data(
+            &mut data,
+            0,
+            &ids,
+            |i| &packed[i],
+            packed.len() as i32,
+            shift,
+        );
         let entry = read_meta(&mut SliceInput::new(&meta)).unwrap();
         let index = SubstringIndex::new(&data, &entry).unwrap();
         for (n, m) in patterns.iter().enumerate() {

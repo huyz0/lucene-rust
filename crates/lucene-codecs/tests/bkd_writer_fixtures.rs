@@ -8,9 +8,34 @@
 //! themselves).
 #![allow(clippy::arithmetic_side_effects)]
 
-use lucene_codecs::bkd_writer::{BkdConfig, BkdWriter, MutablePointTree, VERSION_CURRENT};
+use lucene_codecs::bkd_writer::{
+    BkdConfig, BkdError, BkdWriter, MutablePointTree, SortedPoints, VERSION_CURRENT,
+};
+use lucene_codecs::spill_output::SpillOutput;
 use lucene_store::directory::{Directory, FsDirectory};
 use lucene_util::test_support::TempDir;
+
+/// A segment's points in order, and how many were read.
+struct Sorted(Vec<(Vec<u8>, i32)>, usize);
+
+impl SortedPoints for Sorted {
+    type Error = BkdError;
+
+    fn advance(&mut self) -> Result<bool, BkdError> {
+        self.1 += 1;
+        Ok(self.1 <= self.0.len())
+    }
+
+    fn point(&self) -> (&[u8], i32) {
+        let (value, doc) = &self.0[self.1 - 1];
+        (value, *doc)
+    }
+}
+
+/// A point under its document's merged id, `None` for a deleted document.
+fn live(map: impl Fn(i32) -> i32) -> impl FnMut((Vec<u8>, i32)) -> Option<(Vec<u8>, i32)> {
+    move |(value, doc)| Some((value, map(doc))).filter(|&(_, doc)| doc != -1)
+}
 
 /// `GenBkdWriter.Points`.
 struct Points {
@@ -94,10 +119,10 @@ fn flush(
         VERSION_CURRENT,
     )
     .unwrap();
-    let (mut meta, mut index, mut data) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut meta, mut index, mut data) = (Vec::new(), Vec::new(), SpillOutput::default());
     let plan = w.write_field(&mut data, &mut tree).unwrap().unwrap();
     w.write_index(&mut meta, &mut index, &plan);
-    (meta, index, data)
+    (meta, index, data.bytes().to_vec())
 }
 
 #[test]
@@ -152,7 +177,8 @@ fn bkd_writer_matches_lucene() {
             "add" => {
                 let tmp = TempDir::new(&format!("bkd_writer_{name}"));
                 let dir = FsDirectory::open(tmp.path());
-                let (mut meta, mut index, mut data) = (Vec::new(), Vec::new(), Vec::new());
+                let (mut meta, mut index, mut data) =
+                    (Vec::new(), Vec::new(), SpillOutput::default());
                 {
                     let mut w = BkdWriter::new(
                         max_doc,
@@ -174,7 +200,7 @@ fn bkd_writer_matches_lucene() {
                     dir.list_all().unwrap().is_empty(),
                     "{name}: temp files left"
                 );
-                (meta, index, data)
+                (meta, index, data.bytes().to_vec())
             }
             "merge" => {
                 // Two segments (each half flushed on its own, with
@@ -216,17 +242,9 @@ fn bkd_writer_matches_lucene() {
                 let map1 = move |d: i32| if d % 7 == 3 { -1 } else { d + base };
                 let s1 = segs.pop().unwrap();
                 let s0 = segs.pop().unwrap();
-                let sources: Vec<Box<dyn Iterator<Item = (Vec<u8>, i32)>>> = vec![
-                    Box::new(
-                        s0.into_iter()
-                            .map(move |(v, d)| (v, map0(d)))
-                            .filter(|(_, d)| *d != -1),
-                    ),
-                    Box::new(
-                        s1.into_iter()
-                            .map(move |(v, d)| (v, map1(d)))
-                            .filter(|(_, d)| *d != -1),
-                    ),
+                let sources = vec![
+                    Sorted(s0.into_iter().filter_map(live(map0)).collect(), 0),
+                    Sorted(s1.into_iter().filter_map(live(map1)).collect(), 0),
                 ];
                 let mut w = BkdWriter::new(
                     seg_max[0] + seg_max[1],
@@ -238,10 +256,11 @@ fn bkd_writer_matches_lucene() {
                     VERSION_CURRENT,
                 )
                 .unwrap();
-                let (mut meta, mut index, mut data) = (Vec::new(), Vec::new(), Vec::new());
+                let (mut meta, mut index, mut data) =
+                    (Vec::new(), Vec::new(), SpillOutput::default());
                 let plan = w.merge(&mut data, sources).unwrap().unwrap();
                 w.write_index(&mut meta, &mut index, &plan);
-                (meta, index, data)
+                (meta, index, data.bytes().to_vec())
             }
             other => panic!("unknown mode {other}"),
         };

@@ -37,6 +37,8 @@ use lucene_util::sorter::{
 };
 use lucene_util::splittable_random::SplittableRandom;
 
+use crate::spill_output::SpillOutput;
+
 /// `BKDWriter.CODEC_NAME`.
 pub const CODEC_NAME: &str = "BKD";
 /// `BKDWriter.VERSION_META_FILE`.
@@ -829,7 +831,7 @@ impl<'d> BkdWriter<'d> {
     /// added points into `data`; `None` when nothing was added.
     // ARITH: leaf counts from the point count.
     #[allow(clippy::arithmetic_side_effects)]
-    pub fn finish(&mut self, data: &mut Vec<u8>) -> Result<Option<BkdIndexPlan>> {
+    pub fn finish(&mut self, data: &mut SpillOutput) -> Result<Option<BkdIndexPlan>> {
         if self.finished {
             return Err(illegal("already finished"));
         }
@@ -916,7 +918,7 @@ impl<'d> BkdWriter<'d> {
         leaves_offset: usize,
         num_leaves: usize,
         points: PathSlice,
-        out: &mut Vec<u8>,
+        out: &mut SpillOutput,
         mut min_packed: Vec<u8>,
         mut max_packed: Vec<u8>,
         parent_splits: &mut [i32],
@@ -1007,7 +1009,7 @@ impl<'d> BkdWriter<'d> {
             write_leaf(
                 &c,
                 self.version,
-                out,
+                &mut out.buf,
                 &docs,
                 &values,
                 &first,
@@ -1015,6 +1017,7 @@ impl<'d> BkdWriter<'d> {
                 sorted_dim,
                 leaf_cardinality,
             );
+            out.settle();
             return Ok(());
         }
         let split_dim = if c.num_index_dims == 1 {
@@ -1839,13 +1842,24 @@ fn bits_required(v: i64) -> i32 {
     (64u32.saturating_sub(v.max(0).leading_zeros()) as i32).max(1)
 }
 
+/// One source's points for [`BkdWriter::merge`], in order.
+pub trait SortedPoints {
+    type Error: From<BkdError>;
+
+    /// Moves to the first point, then to the next; `false` after the last.
+    fn advance(&mut self) -> std::result::Result<bool, Self::Error>;
+
+    /// The current point: its packed value and document.
+    fn point(&self) -> (&[u8], i32);
+}
+
 impl<'d> BkdWriter<'d> {
     /// `BKDWriter.writeField(metaOut, indexOut, dataOut, name, reader)`: the
     /// flush path. Reorders `values` and writes the leaves into `data`;
     /// `None` when there are no points.
     pub fn write_field(
         &mut self,
-        data: &mut Vec<u8>,
+        data: &mut SpillOutput,
         values: &mut MutablePointTree,
     ) -> Result<Option<BkdIndexPlan>> {
         if values.stride != self.config.packed_bytes_length() {
@@ -1867,7 +1881,7 @@ impl<'d> BkdWriter<'d> {
     #[allow(clippy::arithmetic_side_effects)]
     fn write_field_1dim(
         &mut self,
-        data: &mut Vec<u8>,
+        data: &mut SpillOutput,
         values: &mut MutablePointTree,
     ) -> Result<Option<BkdIndexPlan>> {
         let n = values.len();
@@ -1912,7 +1926,7 @@ impl<'d> BkdWriter<'d> {
     #[allow(clippy::arithmetic_side_effects)]
     fn write_field_ndims(
         &mut self,
-        data: &mut Vec<u8>,
+        data: &mut SpillOutput,
         values: &mut MutablePointTree,
     ) -> Result<Option<BkdIndexPlan>> {
         if self.point_count != 0 {
@@ -1976,7 +1990,7 @@ impl<'d> BkdWriter<'d> {
         values: &mut MutablePointTree,
         from: usize,
         to: usize,
-        out: &mut Vec<u8>,
+        out: &mut SpillOutput,
         mut min_packed: Vec<u8>,
         mut max_packed: Vec<u8>,
         parent_splits: &mut [i32],
@@ -2054,7 +2068,7 @@ impl<'d> BkdWriter<'d> {
             write_leaf(
                 &c,
                 self.version,
-                out,
+                &mut out.buf,
                 &docs,
                 &vals,
                 &first_sorted,
@@ -2062,6 +2076,7 @@ impl<'d> BkdWriter<'d> {
                 sorted_dim,
                 leaf_cardinality,
             );
+            out.settle();
             return Ok(());
         }
         let split_dim = if c.num_index_dims == 1 {
@@ -2192,34 +2207,34 @@ impl<'d> BkdWriter<'d> {
     /// ordered by `(value, doc)`, and the top is re-sifted after each point
     /// (`updateTop`). `(value, doc)` never ties across sources -- each doc
     /// belongs to one -- so the order is the one Java writes.
-    pub fn merge<V: AsRef<[u8]>>(
+    pub fn merge<S: SortedPoints>(
         &mut self,
-        data: &mut Vec<u8>,
-        sources: Vec<Box<dyn Iterator<Item = (V, i32)> + '_>>,
-    ) -> Result<Option<BkdIndexPlan>> {
+        data: &mut SpillOutput,
+        mut sources: Vec<S>,
+    ) -> std::result::Result<Option<BkdIndexPlan>, S::Error> {
         let bpd = self.config.bytes_per_dim;
-        let mut sources = sources;
-        // One current point per source; `heap` holds the indices of the
-        // sources that still have one.
-        let mut heads: Vec<Option<(V, i32)>> = sources.iter_mut().map(|s| s.next()).collect();
-        let less = |heads: &[Option<(V, i32)>], a: usize, b: usize| -> bool {
-            match (&heads[a], &heads[b]) {
-                (Some((va, da)), Some((vb, db))) => {
-                    (&va.as_ref()[..bpd], *da) < (&vb.as_ref()[..bpd], *db)
-                }
-                _ => false,
+        // `heap` holds the indices of the sources that still have a current
+        // point.
+        let mut heap: Vec<usize> = Vec::with_capacity(sources.len());
+        for (i, source) in sources.iter_mut().enumerate() {
+            if source.advance()? {
+                heap.push(i);
             }
+        }
+        let less = |sources: &[S], a: usize, b: usize| -> bool {
+            let ((va, da), (vb, db)) = (sources[a].point(), sources[b].point());
+            (&va[..bpd], da) < (&vb[..bpd], db)
         };
         // ARITH: heap positions are below `heap.len()`, so `2 * i + 2` cannot
         // overflow a `usize` for any real number of sources.
         #[allow(clippy::arithmetic_side_effects)]
-        let sift_down = |heap: &mut [usize], heads: &[Option<(V, i32)>], mut i: usize| loop {
+        let sift_down = |heap: &mut [usize], sources: &[S], mut i: usize| loop {
             let (l, r) = (2 * i + 1, 2 * i + 2);
             let mut m = i;
-            if l < heap.len() && less(heads, heap[l], heap[m]) {
+            if l < heap.len() && less(sources, heap[l], heap[m]) {
                 m = l;
             }
-            if r < heap.len() && less(heads, heap[r], heap[m]) {
+            if r < heap.len() && less(sources, heap[r], heap[m]) {
                 m = r;
             }
             if m == i {
@@ -2228,22 +2243,19 @@ impl<'d> BkdWriter<'d> {
             heap.swap(i, m);
             i = m;
         };
-        let mut heap: Vec<usize> = (0..heads.len()).filter(|&i| heads[i].is_some()).collect();
         for i in (0..heap.len() / 2).rev() {
-            sift_down(&mut heap, &heads, i);
+            sift_down(&mut heap, &sources, i);
         }
         let mut one = OneDimWriter::new(self, data)?;
         while let Some(&top) = heap.first() {
-            if let Some((v, d)) = &heads[top] {
-                one.add(self, data, v.as_ref(), *d)?;
-            }
-            heads[top] = sources[top].next();
-            if heads[top].is_none() {
+            let (value, doc) = sources[top].point();
+            one.add(self, data, value, doc)?;
+            if !sources[top].advance()? {
                 heap.swap_remove(0);
             }
-            sift_down(&mut heap, &heads, 0);
+            sift_down(&mut heap, &sources, 0);
         }
-        one.finish(self, data)
+        Ok(one.finish(self, data)?)
     }
 
     /// `writeIndex`: the field's `.kdm` entry (after the caller's field
@@ -2314,7 +2326,7 @@ struct OneDimWriter {
 }
 
 impl OneDimWriter {
-    fn new(w: &mut BkdWriter<'_>, data: &[u8]) -> Result<Self> {
+    fn new(w: &mut BkdWriter<'_>, data: &SpillOutput) -> Result<Self> {
         if w.config.num_index_dims != 1 {
             return Err(illegal(format!(
                 "config.numIndexDims() must be 1 but got {}",
@@ -2344,7 +2356,7 @@ impl OneDimWriter {
     fn add(
         &mut self,
         w: &mut BkdWriter<'_>,
-        data: &mut Vec<u8>,
+        data: &mut SpillOutput,
         value: &[u8],
         doc: i32,
     ) -> Result<()> {
@@ -2380,7 +2392,7 @@ impl OneDimWriter {
 
     // ARITH: leaf offsets.
     #[allow(clippy::arithmetic_side_effects)]
-    fn write_leaf_block(&mut self, w: &mut BkdWriter<'_>, data: &mut Vec<u8>) {
+    fn write_leaf_block(&mut self, w: &mut BkdWriter<'_>, data: &mut SpillOutput) {
         let c = w.config;
         let p = c.packed_bytes_length();
         let n = c.packed_index_bytes_length();
@@ -2405,7 +2417,7 @@ impl OneDimWriter {
         write_leaf(
             &c,
             w.version,
-            data,
+            &mut data.buf,
             &self.leaf_docs,
             &self.leaf_values,
             &first,
@@ -2413,12 +2425,17 @@ impl OneDimWriter {
             0,
             self.leaf_cardinality,
         );
+        data.settle();
         self.leaf_values.clear();
         self.leaf_docs.clear();
         self.leaf_cardinality = 0;
     }
 
-    fn finish(mut self, w: &mut BkdWriter<'_>, data: &mut Vec<u8>) -> Result<Option<BkdIndexPlan>> {
+    fn finish(
+        mut self,
+        w: &mut BkdWriter<'_>,
+        data: &mut SpillOutput,
+    ) -> Result<Option<BkdIndexPlan>> {
         if !self.leaf_docs.is_empty() {
             self.write_leaf_block(w, data);
         }
@@ -2810,7 +2827,7 @@ mod tests {
         assert!(BkdWriter::new(10, None, "_0", c, 0.0, 10, VERSION_CURRENT).is_err());
 
         let mut w = BkdWriter::new(10, None, "_0", c, 16.0, 2, VERSION_CURRENT).unwrap();
-        let mut data = Vec::new();
+        let mut data = SpillOutput::default();
         // Nothing added: no tree.
         assert!(w.finish(&mut data).unwrap().is_none());
         assert!(w.add(&[0, 0, 0], 1).is_err());

@@ -1,4 +1,5 @@
 use lucene_codecs::norms::NormsColumn;
+use lucene_codecs::terms_dict::{TermsCursor, TermsDictEntry};
 
 use super::*;
 
@@ -6,40 +7,66 @@ use super::*;
 /// [`lucene_codecs::doc_values::write_dense_fields`] takes -- the merged
 /// segment's whole `.dvm`/`.dvd`/`.dvs` is one call over a slice of these,
 /// which is what a real multi-field `Lucene90DocValuesFormat` segment is.
-pub(super) enum MergedDocValuesField {
+pub(super) enum MergedDocValuesField<'a> {
     /// Every merged document has a value.
     Numeric(i32, Vec<i64>),
-    /// `(merged doc id, value)` for the documents that have one --
-    /// `SortField.setMissingValue`'s normal case, and the shape a
+    /// The merged doc ids of the documents that have a value, and their
+    /// values -- `SortField.setMissingValue`'s normal case, and the shape a
     /// multi-tier index sort's tiers routinely take.
-    SparseNumeric(i32, Vec<(i32, i64)>),
-    /// BINARY and SORTED_NUMERIC, dense or sparse, streamed in merged-doc
-    /// order into one flat buffer each.
-    Binary(i32, doc_values::BinaryColumn),
+    SparseNumeric(i32, Vec<i32>, Vec<i64>),
+    /// A BINARY field, read when it is written: its values go from the
+    /// sources to the file one at a time.
+    Binary(i32),
+    /// SORTED_NUMERIC, dense or sparse, streamed in merged-doc order into one
+    /// flat buffer.
     SortedNumeric(i32, doc_values::SortedNumericColumn),
-    /// SORTED and SORTED_SET, dense or sparse, with the merged dictionary
-    /// already built by [`OrdinalMap`] and every document's ordinals
-    /// remapped into it.
-    SortedOrds(i32, doc_values::SortedOrdsColumn),
-    SortedSetOrds(i32, doc_values::SortedSetOrdsColumn),
+    /// SORTED and SORTED_SET, dense or sparse, with every document's
+    /// ordinals remapped into the merged dictionary, which is walked again
+    /// when the field is written: the columns' own `dict` is empty.
+    SortedOrds(i32, doc_values::SortedOrdsColumn, OrdinalMap<'a>),
+    SortedSetOrds(i32, doc_values::SortedSetOrdsColumn, OrdinalMap<'a>),
 }
 
-impl MergedDocValuesField {
-    pub(super) fn as_dense_field(&self) -> doc_values::DenseField<'_> {
+impl MergedDocValuesField<'_> {
+    /// Appends the field to `writer`.
+    pub(super) fn write(
+        self,
+        writer: &mut doc_values::FieldsWriter<'_>,
+        sources: &DocValuesSources<'_>,
+    ) -> Result<()> {
+        use doc_values::DenseField;
         match self {
-            MergedDocValuesField::Numeric(n, v) => doc_values::DenseField::Numeric(*n, v),
-            MergedDocValuesField::SparseNumeric(n, v) => {
-                doc_values::DenseField::SparseNumeric(*n, v)
+            Self::Numeric(n, v) => writer.write_field(&DenseField::Numeric(n, &v))?,
+            Self::SparseNumeric(n, docs, v) => {
+                writer.write_field(&DenseField::NumericColumn(n, &docs, &v))?;
             }
-            MergedDocValuesField::Binary(n, c) => doc_values::DenseField::BinaryColumn(*n, c),
-            MergedDocValuesField::SortedNumeric(n, c) => {
-                doc_values::DenseField::SortedNumericColumn(*n, c)
+            Self::Binary(n) if writer.streams_binary() => {
+                writer.write_binary_with(n, |out| {
+                    sources.each_binary(n, |doc, value| out.add(doc, value))
+                })?;
             }
-            MergedDocValuesField::SortedOrds(n, c) => doc_values::DenseField::SortedOrds(*n, c),
-            MergedDocValuesField::SortedSetOrds(n, c) => {
-                doc_values::DenseField::SortedSetOrds(*n, c)
+            Self::Binary(n) => {
+                let mut column = doc_values::BinaryColumn::default();
+                sources.each_binary(n, |doc, value| {
+                    column.docs.push(doc);
+                    column.lengths.push(value.len() as u32);
+                    column.bytes.extend_from_slice(value);
+                })?;
+                writer.write_field(&DenseField::BinaryColumn(n, &column))?;
+            }
+            Self::SortedNumeric(n, c) => {
+                writer.write_field(&DenseField::SortedNumericColumn(n, &c))?;
+            }
+            Self::SortedOrds(n, c, terms) => {
+                let field = DenseField::SortedOrds(n, &c);
+                writer.write_ords_with(&field, terms.len(), |out| terms.each(|t| out.add(t)))?;
+            }
+            Self::SortedSetOrds(n, c, terms) => {
+                let field = DenseField::SortedSetOrds(n, &c);
+                writer.write_ords_with(&field, terms.len(), |out| terms.each(|t| out.add(t)))?;
             }
         }
+        Ok(())
     }
 }
 
@@ -377,13 +404,13 @@ impl<'a> DocValuesSources<'a> {
         field_number: i32,
         merged_fields: &[FieldInfo],
         remap: Option<&SortedNumericRemap>,
-    ) -> Result<Vec<MergedDocValuesField>> {
+    ) -> Result<Vec<MergedDocValuesField<'a>>> {
         let mut merged = Vec::new();
         if let Some(subs) = self.numeric.get(&field_number) {
             merged.push(self.merge_numeric(field_number, subs)?);
         }
-        if let Some(subs) = self.binary.get(&field_number) {
-            merged.push(self.merge_binary(field_number, subs)?);
+        if self.binary.contains_key(&field_number) {
+            merged.push(MergedDocValuesField::Binary(field_number));
         }
         if let Some(subs) = self.sorted.get(&field_number) {
             merged.push(self.merge_sorted(field_number, subs)?);
@@ -442,7 +469,7 @@ impl<'a> DocValuesSources<'a> {
         &self,
         field_number: i32,
         subs: &[(usize, &'a SourceNumericDocValues<'a>)],
-    ) -> Result<MergedDocValuesField> {
+    ) -> Result<MergedDocValuesField<'a>> {
         // One forward cursor per source: `doc_order` visits each source's
         // documents in ascending order (`build_doc_id_maps` is monotone
         // within a source).
@@ -455,12 +482,15 @@ impl<'a> DocValuesSources<'a> {
         let visit = self.order.visit(subs, |e| {
             Presence::numeric(e.data, &e.entry, e.entry.num_values)
         })?;
-        // Dense until the first document without a value; that document
-        // converts what is there once (every earlier document has a value,
-        // so `dense[d]` is merged doc `d`'s) and the rest goes sparse only.
-        let (mut dense, mut sparse): (Vec<i64>, Option<Vec<(i32, i64)>>) = match &visit {
+        // Dense until the first document without a value: every earlier one
+        // has its own at `values[doc]`. From there on `sparse` names the
+        // documents that have one.
+        let (mut values, mut sparse): (Vec<i64>, Option<Vec<i32>>) = match &visit {
             Visit::All => (Vec::with_capacity(self.order.doc_order.len()), None),
-            Visit::Only(docs) => (Vec::new(), Some(Vec::with_capacity(docs.len()))),
+            Visit::Only(docs) => (
+                Vec::with_capacity(docs.len()),
+                Some(Vec::with_capacity(docs.len())),
+            ),
         };
         let floor = |src_idx: usize, number: i32, doc: i32, v: i64| match self.sources[src_idx]
             .numeric_floor
@@ -474,23 +504,23 @@ impl<'a> DocValuesSources<'a> {
             let mut reader = readers[src_idx].as_mut();
             if let (None, None, Some((reader, number))) = (&sparse, pruned, reader.as_mut()) {
                 if docs.len() >= MIN_BULK_RUN {
-                    let at = dense.len();
-                    dense.resize(at.saturating_add(docs.len()), 0);
-                    reader.fill_window(docs.start, &mut dense[at..], &mut present)?;
+                    let at = values.len();
+                    values.resize(at.saturating_add(docs.len()), 0);
+                    reader.fill_window(docs.start, &mut values[at..], &mut present)?;
                     let found: usize = present[..docs.len().div_ceil(64)]
                         .iter()
                         .map(|w| w.count_ones() as usize)
                         .sum();
                     if found == docs.len() {
                         if self.sources[src_idx].numeric_floor.is_some() {
-                            for (v, doc) in dense[at..].iter_mut().zip(docs) {
+                            for (v, doc) in values[at..].iter_mut().zip(docs) {
                                 *v = floor(src_idx, *number, doc, *v);
                             }
                         }
                         return Ok(());
                     }
                     // Some have no value: one at a time after all.
-                    dense.truncate(at);
+                    values.truncate(at);
                 }
             }
             for (doc, merged_doc) in docs.zip(merged_doc..) {
@@ -501,68 +531,63 @@ impl<'a> DocValuesSources<'a> {
                         .map(|v| floor(src_idx, *number, doc, v)),
                     None => None,
                 };
-                match (value, sparse.as_mut()) {
-                    (Some(value), None) => dense.push(value),
-                    (Some(value), Some(sparse)) => sparse.push((merged_doc, value)),
-                    (None, None) => {
-                        sparse = Some(
-                            std::mem::take(&mut dense)
-                                .into_iter()
-                                .enumerate()
-                                .map(|(doc, value)| (doc as i32, value))
-                                .collect(),
-                        );
+                match value {
+                    Some(value) => {
+                        values.push(value);
+                        if let Some(docs) = sparse.as_mut() {
+                            docs.push(merged_doc);
+                        }
                     }
-                    (None, Some(_)) => {}
+                    None if sparse.is_none() => {
+                        let mut docs = Vec::with_capacity(self.order.doc_order.len());
+                        docs.extend(0..merged_doc);
+                        sparse = Some(docs);
+                    }
+                    None => {}
                 }
             }
             Ok(())
         })?;
         Ok(match sparse {
-            Some(sparse) => MergedDocValuesField::SparseNumeric(field_number, sparse),
-            None => MergedDocValuesField::Numeric(field_number, dense),
+            Some(docs) => MergedDocValuesField::SparseNumeric(field_number, docs, values),
+            None => MergedDocValuesField::Numeric(field_number, values),
         })
     }
 
     /// `DocValuesConsumer.mergeBinaryField`. A document with no value (its
     /// source has no column, or the column skips it) is missing from the
     /// merged column, which is then written sparsely.
-    fn merge_binary(
-        &self,
-        field_number: i32,
-        subs: &[(usize, &'a SourceBinaryDocValues<'a>)],
-    ) -> Result<MergedDocValuesField> {
+    fn each_binary(&self, field_number: i32, mut add: impl FnMut(i32, &[u8])) -> Result<()> {
+        let Some(subs) = self.binary.get(&field_number) else {
+            return Ok(());
+        };
         let mut readers =
             self.per_source(subs, |e| doc_values::BinaryReader::new(e.data, &e.entry));
         let visit = self
             .order
             .visit(subs, |e| Presence::binary(e.data, &e.entry))?;
-        let mut column = doc_values::BinaryColumn::default();
         visit.each(self.order.doc_order, |merged_doc, src_idx, doc_id| {
             let Some(reader) = readers[src_idx].as_mut() else {
                 return Ok(());
             };
             if let Some(value) = reader.value_ref(doc_id)? {
-                column.docs.push(merged_doc);
-                column.lengths.push(value.len() as u32);
-                column.bytes.extend_from_slice(value);
+                add(merged_doc, value);
             }
             Ok(())
-        })?;
-        Ok(MergedDocValuesField::Binary(field_number, column))
+        })
     }
 
-    /// The merged dictionary of subs whose dictionaries and per-document
-    /// ordinals `dict` and `ords` read: `mergeSortedField` and
+    /// The merged dictionary of subs whose dictionaries `dict` finds and
+    /// whose per-document ordinals `reader` reads: `mergeSortedField` and
     /// `mergeSortedSetField`'s shared first half.
     fn ordinal_map<T>(
         &self,
         subs: &[(usize, &'a T)],
         visit: &Visit,
-        dict: impl Fn(&'a T) -> Result<Vec<Vec<u8>>>,
+        dict: impl Fn(&'a T) -> SourceDict<'a>,
         reader: impl Fn(&'a T) -> SortedSetOrdsReader<'a>,
-    ) -> Result<OrdinalMap> {
-        let mut dicts: Vec<Option<Vec<Vec<u8>>>> = self.sources.iter().map(|_| None).collect();
+    ) -> Result<OrdinalMap<'a>> {
+        let mut dicts: Vec<Option<SourceDict<'a>>> = self.sources.iter().map(|_| None).collect();
         let mut live: Vec<Option<FixedBitSet>> = self.sources.iter().map(|_| None).collect();
         // The documents to read in each source with deletions, when only a
         // few have a value.
@@ -577,18 +602,18 @@ impl<'a> DocValuesSources<'a> {
             }
         }
         for &(idx, column) in subs {
-            let terms = dict(column)?;
+            let terms = dict(column);
             let docs: &[i32] = match visit {
                 Visit::All => &self.order.per_source_live_ids[idx],
                 Visit::Only(_) => listed.get(&idx).map_or(&[], Vec::as_slice),
             };
             let mut reader = reader(column);
-            live[idx] = live_ords(&self.sources[idx], docs, terms.len(), |doc, out| {
+            live[idx] = live_ords(&self.sources[idx], docs, terms.size(), |doc, out| {
                 reader.ords(doc, out)
             })?;
             dicts[idx] = Some(terms);
         }
-        Ok(OrdinalMap::build(dicts, live))
+        OrdinalMap::build(dicts, live)
     }
 
     /// `DocValuesConsumer.mergeSortedField`: an [`OrdinalMap`] over the
@@ -599,7 +624,7 @@ impl<'a> DocValuesSources<'a> {
         &self,
         merged_field_number: i32,
         subs: &[(usize, &'a SourceSortedDocValues<'a>)],
-    ) -> Result<MergedDocValuesField> {
+    ) -> Result<MergedDocValuesField<'a>> {
         let ords = |e: &'a SourceSortedDocValues<'a>| {
             doc_values::NumericReader::new(e.data, &e.entry.ords)
         };
@@ -609,7 +634,10 @@ impl<'a> DocValuesSources<'a> {
         let map = self.ordinal_map(
             subs,
             &visit,
-            |e| Ok(terms_dict::decode_all_terms(e.data, &e.entry.terms)?),
+            |e| SourceDict {
+                data: e.data,
+                entry: &e.entry.terms,
+            },
             |e| SortedSetOrdsReader::Single(Box::new(ords(e))),
         )?;
         let mut readers = self.per_source(subs, ords);
@@ -632,10 +660,10 @@ impl<'a> DocValuesSources<'a> {
             }
             Ok(())
         })?;
-        column.dict = map.dict;
         Ok(MergedDocValuesField::SortedOrds(
             merged_field_number,
             column,
+            map,
         ))
     }
 
@@ -647,7 +675,7 @@ impl<'a> DocValuesSources<'a> {
         merged_field_number: i32,
         subs: &[(usize, &'a SourceSortedNumericDocValues<'a>)],
         remap: Option<&SortedNumericRemap>,
-    ) -> Result<MergedDocValuesField> {
+    ) -> Result<MergedDocValuesField<'a>> {
         let mut readers = self.per_source(subs, |e| {
             doc_values::SortedNumericReader::new(e.data, &e.entry)
         });
@@ -689,7 +717,7 @@ impl<'a> DocValuesSources<'a> {
         &self,
         merged_field_number: i32,
         subs: &[(usize, &'a SourceSortedSetDocValues<'a>)],
-    ) -> Result<MergedDocValuesField> {
+    ) -> Result<MergedDocValuesField<'a>> {
         let ords = |e: &'a SourceSortedSetDocValues<'a>| SortedSetOrdsReader::new(e.data, &e.entry);
         let visit = self
             .order
@@ -697,7 +725,10 @@ impl<'a> DocValuesSources<'a> {
         let map = self.ordinal_map(
             subs,
             &visit,
-            |e| sorted_set_source_dict(e.data, &e.entry),
+            |e| SourceDict {
+                data: e.data,
+                entry: sorted_set_terms(&e.entry),
+            },
             ords,
         )?;
         let mut readers = self.per_source(subs, ords);
@@ -726,10 +757,10 @@ impl<'a> DocValuesSources<'a> {
             column.counts.push(scratch.len() as u32);
             Ok(())
         })?;
-        column.dict = map.dict;
         Ok(MergedDocValuesField::SortedSetOrds(
             merged_field_number,
             column,
+            map,
         ))
     }
 }
@@ -737,15 +768,38 @@ impl<'a> DocValuesSources<'a> {
 /// How many doc-values columns a merge builds at once.
 pub(super) const DOC_VALUES_MERGE_WINDOW: usize = 4;
 
+/// One source's term dictionary, still in its `.dvd`.
+#[derive(Clone, Copy)]
+pub(super) struct SourceDict<'a> {
+    pub(super) data: &'a [u8],
+    pub(super) entry: &'a TermsDictEntry,
+}
+
+impl<'a> SourceDict<'a> {
+    /// How many terms it has: every one costs at least a byte, which bounds
+    /// the count the file claims.
+    fn size(&self) -> usize {
+        let most = self.entry.terms_data_length.max(0);
+        self.entry.terms_dict_size.clamp(0, most) as usize
+    }
+
+    fn terms(&self) -> Result<TermsCursor<'a>> {
+        Ok(TermsCursor::open(self.data, self.entry)?)
+    }
+}
+
 /// `OrdinalMap`: the merged dictionary of several sources' sorted, unique
 /// dictionaries, and each source's ordinal -> merged-ordinal map.
 ///
 /// Java's walks the sources' `TermsEnum`s through a priority queue ordered by
 /// current term, handing out the next global ordinal each time the smallest
-/// term changes; this is that walk, over dictionaries already decoded. A
+/// term changes; this is that walk. As in Java the merged dictionary itself
+/// is not kept: [`Self::each`] reads its terms again from the sources. A
 /// source with no column (`None`) contributes nothing and gets an empty map.
-pub(super) struct OrdinalMap {
-    dict: Vec<Vec<u8>>,
+pub(super) struct OrdinalMap<'a> {
+    dicts: Vec<Option<SourceDict<'a>>>,
+    /// `firstSegments`: the first source that has each merged term.
+    first_source: Vec<u32>,
     /// `segment_to_global[source][ord]`; [`NO_GLOBAL_ORD`] for a term no live
     /// document of the source uses.
     segment_to_global: Vec<Vec<i64>>,
@@ -754,60 +808,106 @@ pub(super) struct OrdinalMap {
 /// The `segment_to_global` entry of a term the merged dictionary leaves out.
 const NO_GLOBAL_ORD: i64 = -1;
 
-impl OrdinalMap {
-    /// `OrdinalMap.build` over `source_dicts`, each restricted to its
+impl<'a> OrdinalMap<'a> {
+    /// `OrdinalMap.build` over `dicts`, each restricted to its
     /// `live_ords` when it has one -- `mergeSortedField`/`mergeSortedSetField`
     /// hand a source with deletions over as a `BitsFilteredTermsEnum` of the
     /// ordinals its live documents use, so a term only deleted documents
     /// carried leaves the merged dictionary (Java's `CheckIndex` refuses a
     /// dictionary with a term no document uses).
-    ///
-    /// The merged dictionary takes each term from its source's dictionary
-    /// rather than copying it, so the terms are held once.
-    fn build(source_dicts: Vec<Option<Vec<Vec<u8>>>>, live_ords: Vec<Option<FixedBitSet>>) -> Self {
+    pub(super) fn build(
+        dicts: Vec<Option<SourceDict<'a>>>,
+        live_ords: Vec<Option<FixedBitSet>>,
+    ) -> Result<Self> {
         use std::cmp::Reverse;
-        use std::collections::BinaryHeap;
-        let mut segment_to_global: Vec<Vec<i64>> = source_dicts
+        use std::collections::binary_heap::{BinaryHeap, PeekMut};
+        let mut segment_to_global: Vec<Vec<i64>> = dicts
             .iter()
-            .map(|d| Vec::with_capacity(d.as_ref().map_or(0, Vec::len)))
+            .map(|d| Vec::with_capacity(d.as_ref().map_or(0, SourceDict::size)))
             .collect();
-        let mut iters: Vec<std::vec::IntoIter<Vec<u8>>> = source_dicts
-            .into_iter()
-            .map(|d| d.unwrap_or_default().into_iter())
-            .collect();
-        // (current term, source, ord within source), smallest term first.
-        let mut queue: BinaryHeap<Reverse<(Vec<u8>, usize, usize)>> = iters
-            .iter_mut()
-            .enumerate()
-            .filter_map(|(src, it)| it.next().map(|t| Reverse((t, src, 0))))
-            .collect();
-        let mut dict: Vec<Vec<u8>> = Vec::new();
-        while let Some(Reverse((term, src, ord))) = queue.pop() {
+        let mut cursors: Vec<Option<TermsCursor<'a>>> = dicts
+            .iter()
+            .map(|d| d.as_ref().map(SourceDict::terms).transpose())
+            .collect::<Result<_>>()?;
+        // (current term, source), smallest term first.
+        let mut queue: BinaryHeap<Reverse<(Vec<u8>, usize)>> = BinaryHeap::new();
+        for (source, cursor) in cursors.iter_mut().enumerate() {
+            if let Some(term) = cursor.as_mut().map_or(Ok(None), TermsCursor::next_term)? {
+                queue.push(Reverse((term.to_vec(), source)));
+            }
+        }
+        let mut first_source: Vec<u32> = Vec::new();
+        let mut last: Vec<u8> = Vec::new();
+        while let Some(mut top) = queue.peek_mut() {
+            let Reverse((term, source)) = &mut *top;
+            let source = *source;
+            let ord = segment_to_global[source].len();
             let live = live_ords
-                .get(src)
+                .get(source)
                 .and_then(Option::as_ref)
                 .is_none_or(|live| ord < live.len() && live.get(ord));
-            if !live {
-                segment_to_global[src].push(NO_GLOBAL_ORD);
-            } else {
-                if dict.last() != Some(&term) {
-                    dict.push(term);
+            segment_to_global[source].push(if live {
+                if first_source.is_empty() || last != *term {
+                    first_source.push(source as u32);
+                    last.clear();
+                    last.extend_from_slice(term);
                 }
-                // ARITH: `dict` is non-empty after the push above.
-                #[allow(clippy::arithmetic_side_effects)]
-                segment_to_global[src].push((dict.len() - 1) as i64);
-            }
-            // ARITH: `ord` counts terms taken from `iters[src]`.
-            #[allow(clippy::arithmetic_side_effects)]
-            let next = ord + 1;
-            if let Some(t) = iters[src].next() {
-                queue.push(Reverse((t, src, next)));
+                (first_source.len() as i64).saturating_sub(1)
+            } else {
+                NO_GLOBAL_ORD
+            });
+            let next = cursors[source]
+                .as_mut()
+                .map_or(Ok(None), TermsCursor::next_term)?;
+            match next {
+                Some(next) => {
+                    term.clear();
+                    term.extend_from_slice(next);
+                }
+                None => {
+                    PeekMut::pop(top);
+                }
             }
         }
-        Self {
-            dict,
+        Ok(Self {
+            dicts,
+            first_source,
             segment_to_global,
+        })
+    }
+
+    /// How many terms the merged dictionary has.
+    pub(super) fn len(&self) -> usize {
+        self.first_source.len()
+    }
+
+    /// Calls `visit` with every term of the merged dictionary, in order.
+    pub(super) fn each(&self, mut visit: impl FnMut(&[u8])) -> Result<()> {
+        // Each source's terms with their merged ordinals, both in order.
+        let mut cursors: Vec<_> = self
+            .dicts
+            .iter()
+            .zip(&self.segment_to_global)
+            .map(|(dict, globals)| {
+                let cursor = dict.as_ref().map(SourceDict::terms).transpose()?;
+                Ok((cursor, globals.iter()))
+            })
+            .collect::<Result<_>>()?;
+        for (global, &source) in self.first_source.iter().enumerate() {
+            let (Some(cursor), globals) = &mut cursors[source as usize] else {
+                continue;
+            };
+            for &at in globals.by_ref() {
+                let term = cursor.next_term()?;
+                if at == global as i64 {
+                    if let Some(term) = term {
+                        visit(term);
+                    }
+                    break;
+                }
+            }
         }
+        Ok(())
     }
 
     /// `getGlobalOrds(source).get(ord)`; an ordinal outside the source's
@@ -904,12 +1004,11 @@ impl<'a> SortedSetOrdsReader<'a> {
     }
 }
 
-/// Decodes one source's whole SORTED_SET term dictionary, in ordinal order --
-/// the input [`OrdinalMap`] merges.
-pub(super) fn sorted_set_source_dict(data: &[u8], entry: &SortedSetEntry) -> Result<Vec<Vec<u8>>> {
+/// Where a SORTED_SET field's term dictionary is.
+pub(super) fn sorted_set_terms(entry: &SortedSetEntry) -> &TermsDictEntry {
     match &entry.kind {
-        SortedSetKind::Single(sorted) => Ok(terms_dict::decode_all_terms(data, &sorted.terms)?),
-        SortedSetKind::Multi { terms, .. } => Ok(terms_dict::decode_all_terms(data, terms)?),
+        SortedSetKind::Single(sorted) => &sorted.terms,
+        SortedSetKind::Multi { terms, .. } => terms,
     }
 }
 

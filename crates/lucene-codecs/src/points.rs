@@ -44,11 +44,16 @@ use lucene_store::data_input::{DataInput, SliceInput};
 use lucene_store::data_output::DataOutput;
 
 use crate::bkd_writer;
+use crate::bkd_writer::SortedPoints;
+use crate::spill_output::SpillOutput;
+use lucene_store::index_output::FsIndexOutput;
 
+mod merge_source;
 mod metadata;
 mod packed;
 mod packed_ids;
 mod range;
+pub use merge_source::{PointsInput, PointsReaderSource};
 pub use metadata::parse_meta;
 use packed_ids::{read_bpv21, read_delta_bpv16, visit_packed_leaf};
 pub use range::RangeMatcher;
@@ -396,6 +401,7 @@ pub struct Leaf {
     pub bound: Option<(Vec<u8>, Vec<u8>)>,
 }
 
+#[derive(Debug, Clone)]
 pub struct PointsReader<'d> {
     kdi: &'d [u8],
     kdd: &'d [u8],
@@ -2971,7 +2977,7 @@ pub struct PackedPointsField {
 struct PointsOutputs {
     meta: Vec<u8>,
     index: Vec<u8>,
-    data: Vec<u8>,
+    data: SpillOutput,
 }
 
 impl PointsOutputs {
@@ -2989,7 +2995,7 @@ impl PointsOutputs {
             out
         };
         PointsOutputs {
-            data: header(DATA_CODEC_NAME),
+            data: header(DATA_CODEC_NAME).into(),
             meta: header(META_CODEC_NAME),
             index: header(INDEX_CODEC_NAME),
         }
@@ -3012,14 +3018,21 @@ impl PointsOutputs {
     /// `Lucene90PointsWriter.finish`: the field-list terminator, the index
     /// and data footers, their lengths (footers included) in `.kdm`, and
     /// `.kdm`'s own footer.
-    fn finish(mut self) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    fn finish(self) -> PointsFiles {
+        self.finish_streamed().0
+    }
+
+    /// [`Self::finish`], and the output the `.kdd` was streamed to, if one:
+    /// that file is empty then.
+    fn finish_streamed(mut self) -> (PointsFiles, Option<FsIndexOutput>) {
         self.meta.write_i32(-1);
         codec_util::write_footer(&mut self.index);
-        codec_util::write_footer(&mut self.data);
+        let kdd_len = self.data.len().saturating_add(codec_util::FOOTER_LENGTH);
+        let (data, out) = self.data.finish();
         self.meta.write_i64(self.index.len() as i64);
-        self.meta.write_i64(self.data.len() as i64);
+        self.meta.write_i64(kdd_len as i64);
         codec_util::write_footer(&mut self.meta);
-        (self.meta, self.index, self.data)
+        ((self.meta, self.index, data), out)
     }
 }
 
@@ -3094,9 +3107,10 @@ pub struct PointsMergeSource {
     pub values: Vec<u8>,
 }
 
-/// One merged field for [`write_merged`].
+/// One merged field for [`write_merged`], its points gathered, or for
+/// [`write_merged_streaming`], still in the sources' files.
 #[derive(Debug, Clone, Default)]
-pub struct MergePointsField {
+pub struct MergePointsField<S = PointsMergeSource> {
     pub field_number: i32,
     /// The merged field's name, which a `writeField` override may key on
     /// (`RandomCodec` seeds its split choices from its hash).
@@ -3105,7 +3119,7 @@ pub struct MergePointsField {
     pub num_index_dims: i32,
     pub bytes_per_dim: i32,
     /// The contributing sources, in merge order.
-    pub sources: Vec<PointsMergeSource>,
+    pub sources: Vec<S>,
     /// `totMaxSize`/`maxPointCount`: the sum of the sources' `size()`,
     /// *including* points of deleted documents -- `BKDWriter` decides from it
     /// whether `add` buffers on heap or spills to a temp file, which decides
@@ -3160,24 +3174,29 @@ pub fn write_merged_with_mode(
     segment_suffix: &str,
     native_merge: bool,
 ) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+    let mut out = PointsOutputs::new(segment_id, segment_suffix);
     write_fields(
-        fields.into_iter().map(Ok::<_, Error>),
+        fields,
+        &mut out,
         max_points_in_leaf_node,
         DEFAULT_MAX_MB_SORT_IN_HEAP,
         None,
         max_doc,
         temp_dir,
-        (temp_prefix, segment_id, segment_suffix),
+        temp_prefix,
         native_merge,
-    )
+    )?;
+    Ok(out.finish())
 }
 
-/// [`write_merged_with_mode`] taking each field from `fields` as it is
-/// written, so a merge gathers one field's points, writes its tree and drops
-/// them before gathering the next, instead of holding every field at once.
+/// [`write_merged_with_mode`] reading each source a leaf at a time and
+/// writing the `.kdd` to `kdd` as leaves are finished, so a merge holds the
+/// packed index and a leaf of each source, and past the heap budget of a
+/// multi-dimension field, its temp files. The `.kdd` returned is empty;
+/// `kdd` comes back complete and to be closed.
 #[allow(clippy::too_many_arguments)]
-pub fn write_merged_streaming<E: From<Error>>(
-    fields: impl IntoIterator<Item = std::result::Result<MergePointsField, E>>,
+pub fn write_merged_streaming<S: PointsInput>(
+    fields: Vec<MergePointsField<S>>,
     max_points_in_leaf_node: i32,
     max_doc: i32,
     temp_dir: &dyn lucene_store::directory::Directory,
@@ -3185,60 +3204,33 @@ pub fn write_merged_streaming<E: From<Error>>(
     segment_id: &[u8; codec_util::ID_LENGTH],
     segment_suffix: &str,
     native_merge: bool,
-) -> std::result::Result<PointsFiles, E> {
+    kdd: FsIndexOutput,
+) -> Result<(PointsFiles, Option<FsIndexOutput>)> {
+    let mut out = PointsOutputs::new(segment_id, segment_suffix);
+    out.data.stream_to(kdd);
     write_fields(
         fields,
+        &mut out,
         max_points_in_leaf_node,
         DEFAULT_MAX_MB_SORT_IN_HEAP,
         None,
         max_doc,
         temp_dir,
-        (temp_prefix, segment_id, segment_suffix),
+        temp_prefix,
         native_merge,
-    )
+    )?;
+    Ok(out.finish_streamed())
 }
 
 /// A points writer's finished `.kdm`, `.kdi` and `.kdd`.
 type PointsFiles = (Vec<u8>, Vec<u8>, Vec<u8>);
 
-/// One sorted segment's `(packed value, doc)` points, fed to the 1-D BKD merge.
-type MergeSource<'a> = Box<dyn Iterator<Item = (&'a [u8], i32)> + 'a>;
-
-/// The `.kdm`/`.kdi`/`.kdd` of [`write_merged_with_mode`] and [`write_added`]:
+/// The fields of [`write_merged_with_mode`] and [`write_added`] into `out`:
 /// `Lucene90PointsWriter` with its leaf size and heap budget, and a
 /// subclass's `split` override when `split` is given.
 #[allow(clippy::too_many_arguments)]
-fn write_fields<E: From<Error>>(
-    fields: impl IntoIterator<Item = std::result::Result<MergePointsField, E>>,
-    max_points_in_leaf_node: i32,
-    max_mb_sort_in_heap: f64,
-    split: Option<SplitFor<'_>>,
-    max_doc: i32,
-    temp_dir: &dyn lucene_store::directory::Directory,
-    (temp_prefix, segment_id, segment_suffix): (&str, &[u8; codec_util::ID_LENGTH], &str),
-    native_merge: bool,
-) -> std::result::Result<PointsFiles, E> {
-    let mut out = PointsOutputs::new(segment_id, segment_suffix);
-    for field in fields {
-        write_field(
-            field?,
-            &mut out,
-            max_points_in_leaf_node,
-            max_mb_sort_in_heap,
-            split,
-            max_doc,
-            temp_dir,
-            temp_prefix,
-            native_merge,
-        )?;
-    }
-    Ok(out.finish())
-}
-
-/// One field's BKD tree into `out`.
-#[allow(clippy::too_many_arguments)]
-fn write_field(
-    field: MergePointsField,
+fn write_fields<S: PointsInput>(
+    fields: Vec<MergePointsField<S>>,
     out: &mut PointsOutputs,
     max_points_in_leaf_node: i32,
     max_mb_sort_in_heap: f64,
@@ -3248,10 +3240,38 @@ fn write_field(
     temp_prefix: &str,
     native_merge: bool,
 ) -> Result<()> {
-    let count: usize = field.sources.iter().map(|s| s.docs.len()).sum();
+    for field in fields {
+        write_field(
+            field,
+            out,
+            max_points_in_leaf_node,
+            max_mb_sort_in_heap,
+            split,
+            max_doc,
+            temp_dir,
+            temp_prefix,
+            native_merge,
+        )?;
+    }
+    Ok(())
+}
+
+/// One field's BKD tree into `out`.
+#[allow(clippy::too_many_arguments)]
+fn write_field<S: PointsInput>(
+    field: MergePointsField<S>,
+    out: &mut PointsOutputs,
+    max_points_in_leaf_node: i32,
+    max_mb_sort_in_heap: f64,
+    split: Option<SplitFor<'_>>,
+    max_doc: i32,
+    temp_dir: &dyn lucene_store::directory::Directory,
+    temp_prefix: &str,
+    native_merge: bool,
+) -> Result<()> {
     check_write_config(
         field.field_number,
-        count.max(1),
+        1, // a field whose every point was deleted is written as nothing
         field.num_dims,
         field.num_index_dims,
         field.bytes_per_dim,
@@ -3264,16 +3284,11 @@ fn write_field(
         max_points_in_leaf_node,
     )?;
     let stride = config.packed_bytes_length();
-    for source in &field.sources {
-        if source.values.len() != source.docs.len().saturating_mul(stride) {
-            return Err(Error::PackedValuesLength {
-                field_number: field.field_number,
-                points: source.docs.len(),
-                stride,
-                actual: source.values.len(),
-            });
-        }
-    }
+    let mut sources: Vec<S::Cursor<'_>> = field
+        .sources
+        .iter()
+        .map(|source| source.cursor(field.field_number, stride))
+        .collect::<Result<_>>()?;
     let mut writer = bkd_writer::BkdWriter::new(
         usize::try_from(max_doc).unwrap_or(0),
         Some(temp_dir),
@@ -3287,21 +3302,16 @@ fn write_field(
         writer = writer.with_split(split);
     }
     let plan = if native_merge && field.num_dims == 1 {
-        let sources: Vec<MergeSource<'_>> = field
-            .sources
-            .iter()
-            .map(|s| {
-                Box::new(s.values.chunks_exact(stride).zip(s.docs.iter().copied()))
-                    as MergeSource<'_>
-            })
-            .collect();
         writer.merge(&mut out.data, sources)?
     } else {
-        for source in &field.sources {
-            for (value, &doc) in source.values.chunks_exact(stride).zip(&source.docs) {
+        for source in &mut sources {
+            while source.advance()? {
+                let (value, doc) = source.point();
                 writer.add(value, doc)?;
             }
         }
+        // The merged tree is built from the writer's copy.
+        drop(sources);
         writer.finish(&mut out.data)?
     };
     out.finish_field(field.field_number, &writer, plan);
@@ -3337,16 +3347,19 @@ pub fn write_added(
     segment_id: &[u8; codec_util::ID_LENGTH],
     segment_suffix: &str,
 ) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+    let mut out = PointsOutputs::new(segment_id, segment_suffix);
     write_fields(
-        fields.into_iter().map(Ok::<_, Error>),
+        fields,
+        &mut out,
         options.max_points_in_leaf_node,
         options.max_mb_sort_in_heap,
         Some(options.split),
         max_doc,
         temp_dir,
-        (temp_prefix, segment_id, segment_suffix),
+        temp_prefix,
         false,
-    )
+    )?;
+    Ok(out.finish())
 }
 
 /// [`check_write_config`] plus the flat buffers' own consistency.

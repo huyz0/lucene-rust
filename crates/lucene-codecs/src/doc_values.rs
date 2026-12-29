@@ -63,6 +63,7 @@ use std::hash::BuildHasherDefault;
 
 use lucene_store::codec_util::{self, ID_LENGTH};
 use lucene_store::data_input::{DataInput, SliceInput};
+use lucene_store::index_output::FsIndexOutput;
 use lucene_store::DataOutput;
 
 use crate::automaton::SetHasher;
@@ -73,9 +74,11 @@ use crate::indexed_disi;
 use crate::lz4;
 use crate::terms_dict::{self, TermsDictEntry};
 mod disi_backing;
+mod dv_data;
 mod skip_writer;
 mod visit;
 pub use disi_backing::{DisiBytes, DisiLoc};
+use dv_data::DvData;
 use skip_writer::SkipIndexWriter;
 pub use visit::PresentDocs;
 
@@ -85,6 +88,9 @@ use numeric_body::write_numeric_values_body;
 use substring_body::write_substring_entry_body;
 mod write_terms;
 use write_terms::write_terms_dict;
+pub use write_terms::TermsDictWriter;
+mod merge_input;
+pub use merge_input::BinaryValuesWriter;
 
 const SKIP_INDEX_META_CODEC: &str = "Lucene90DocValuesSkipIndex";
 const DATA_META_CODEC: &str = "Lucene90DocValuesData";
@@ -3405,6 +3411,9 @@ pub enum DenseField<'a> {
     /// one -- so a dense-only multi-field writer cannot express the sorts
     /// Lucene routinely writes.
     SparseNumeric(i32, &'a [(i32, i64)]),
+    /// A NUMERIC column in flat form, dense or sparse: `docs[k]`, ascending,
+    /// has the value `values[k]`.
+    NumericColumn(i32, &'a [i32], &'a [i64]),
     Binary(i32, &'a [Vec<u8>]),
     Sorted(i32, &'a [Vec<u8>]),
     SortedNumeric(i32, &'a [Vec<i64>]),
@@ -3444,6 +3453,7 @@ impl DenseField<'_> {
         match self {
             DenseField::Numeric(n, _)
             | DenseField::SparseNumeric(n, _)
+            | DenseField::NumericColumn(n, _, _)
             | DenseField::Binary(n, _)
             | DenseField::Sorted(n, _)
             | DenseField::SortedNumeric(n, _)
@@ -3465,6 +3475,7 @@ impl DenseField<'_> {
             // Not a per-doc count, so `write_dense_fields`' density check
             // skips this variant entirely (see there).
             DenseField::SparseNumeric(_, v) => v.len(),
+            DenseField::NumericColumn(_, docs, _) => docs.len(),
             DenseField::Binary(_, v) => v.len(),
             DenseField::Sorted(_, v) => v.len(),
             DenseField::SortedNumeric(_, v) => v.len(),
@@ -3486,6 +3497,7 @@ impl DenseField<'_> {
         matches!(
             self,
             DenseField::SparseNumeric(..)
+                | DenseField::NumericColumn(..)
                 | DenseField::SparseBinary(..)
                 | DenseField::SparseSorted(..)
                 | DenseField::SparseSortedNumeric(..)
@@ -3554,44 +3566,6 @@ pub fn write_fields_with_skip_indexes(
         segment_suffix,
         Lucene90DocValuesFormat::default(),
     )
-}
-
-/// The `.dvd` buffer being written, and the `.dvp` one beside it when the
-/// format keeps sparse fields' `IndexedDISI` there ([`VERSION_DISI_SEPARATE_FILE`]).
-/// It derefs to the `.dvd` bytes, so a writer that never writes a DISI treats
-/// it as the plain buffer.
-#[derive(Debug, Default)]
-struct DvData {
-    buf: Vec<u8>,
-    disi: Option<Vec<u8>>,
-}
-
-impl DvData {
-    fn new(buf: Vec<u8>, disi: Option<Vec<u8>>) -> Self {
-        Self { buf, disi }
-    }
-
-    /// Appends one field's `IndexedDISI` and returns its `(offset, length)`
-    /// in the file it lands in (`.dvp`, or `.dvd` before format 3).
-    fn write_disi(&mut self, bytes: &[u8]) -> (i64, i64) {
-        let target = self.disi.as_mut().unwrap_or(&mut self.buf);
-        let offset = target.len() as i64;
-        target.extend_from_slice(bytes);
-        (offset, bytes.len() as i64)
-    }
-}
-
-impl std::ops::Deref for DvData {
-    type Target = Vec<u8>;
-    fn deref(&self) -> &Vec<u8> {
-        &self.buf
-    }
-}
-
-impl std::ops::DerefMut for DvData {
-    fn deref_mut(&mut self) -> &mut Vec<u8> {
-        &mut self.buf
-    }
 }
 
 /// `Lucene90DocValuesFormat(skipIndexIntervalSize)`: the doc-values format a
@@ -3775,7 +3749,7 @@ pub fn write_no_fields(
     let mut data = DvData::new(new_data_output(segment_id, segment_suffix), None);
     let skip_index =
         finish_field_list_and_footers(&mut meta, &mut data, segment_id, segment_suffix);
-    (meta, data.buf, skip_index)
+    (meta, std::mem::take(&mut data.buf), skip_index)
 }
 
 /// [`write_no_fields`] as `format` writes it: the files of a consumer closed
@@ -3785,7 +3759,9 @@ pub fn write_no_fields_files(
     segment_suffix: &str,
     format: Lucene90DocValuesFormat,
 ) -> DocValuesFiles {
-    FieldsWriter::new(&[], 0, segment_id, segment_suffix, format).close_files()
+    FieldsWriter::new(&[], 0, segment_id, segment_suffix, format)
+        .close_files()
+        .0
 }
 
 /// [`write_fields_with_skip_indexes`] as `format` writes it -- its skip
@@ -3926,15 +3902,19 @@ impl<'f> FieldsWriter<'f> {
         }
     }
 
+    /// Writes the `.dvd` to `out`, field by field, instead of holding it:
+    /// finish with [`Self::finish_streamed`].
+    pub fn stream_data_to(&mut self, out: FsIndexOutput) {
+        self.data.stream_to(out);
+    }
+
     /// Validates `field` as the slice writer does, then appends it.
     // ARITH: as `write_dense_fields`.
     #[allow(clippy::arithmetic_side_effects)]
     pub fn write_field(&mut self, field: &DenseField<'_>) -> WriteResult<()> {
         let max_doc = self.max_doc;
         let field_number = field.field_number();
-        if self.written.contains(&field_number) {
-            return Err(WriteError::DuplicateFieldNumber(field_number));
-        }
+        self.check_new(field_number)?;
         if !field.is_sparse() && field.len() != max_doc as usize {
             return Err(WriteError::NotDense {
                 values: field.len(),
@@ -3954,6 +3934,32 @@ impl<'f> FieldsWriter<'f> {
             }
             _ => {}
         }
+        self.write_entry(field_number, Some(field), |meta, data, format| {
+            write_field_entry(meta, data, field, max_doc, format)
+        })
+    }
+
+    fn check_new(&self, field_number: i32) -> WriteResult<()> {
+        if self.written.contains(&field_number) {
+            return Err(WriteError::DuplicateFieldNumber(field_number));
+        }
+        Ok(())
+    }
+
+    /// One field's entry, `write` appending what follows its number: with a
+    /// skip index of `skip`'s values when the field asks for one.
+    // ARITH: as `write_dense_fields`.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn write_entry<E: From<WriteError>>(
+        &mut self,
+        field_number: i32,
+        skip: Option<&DenseField<'_>>,
+        write: impl FnOnce(
+            &mut Vec<u8>,
+            &mut DvData,
+            &Lucene90DocValuesFormat,
+        ) -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), E> {
         self.written.push(field_number);
         self.meta.write_i32(field_number);
         if self.skip_index_fields.contains(&field_number) {
@@ -3961,19 +3967,21 @@ impl<'f> FieldsWriter<'f> {
             // entry: `addNumericField`/`doAddSortedField`/
             // `doAddSortedNumericField`'s order. The entry is written first
             // (its type byte leads it) and spliced around the skip index.
+            let field = skip.ok_or(WriteError::SkipIndexOnBinary(field_number))?;
             let interval = self.format.skip_index_interval_size;
             let mut skip = SkipIndexWriter::new(&mut self.skip_index, interval);
-            field.visit_skip_values(max_doc, &mut |doc, values| skip.add(doc, values))?;
+            field.visit_skip_values(self.max_doc, &mut |doc, values| skip.add(doc, values))?;
             let mut summary = Vec::new();
             skip.finish(&mut summary);
             let mut entry = Vec::new();
-            write_field_entry(&mut entry, &mut self.data, field, max_doc, &self.format)?;
+            write(&mut entry, &mut self.data, &self.format)?;
             self.meta.push(entry[0]);
             self.meta.extend_from_slice(&summary);
             self.meta.extend_from_slice(&entry[1..]);
         } else {
-            write_field_entry(&mut self.meta, &mut self.data, field, max_doc, &self.format)?;
+            write(&mut self.meta, &mut self.data, &self.format)?;
         }
+        self.data.settle();
         Ok(())
     }
 
@@ -3991,27 +3999,31 @@ impl<'f> FieldsWriter<'f> {
 
     /// The finished files, `.dvp` included when the format writes one.
     pub fn finish_files(self) -> WriteResult<DocValuesFiles> {
+        debug_assert!(!self.data.streams(), "a streamed writer finishes streamed");
+        Ok(self.finish_streamed()?.0)
+    }
+
+    /// The finished files, and the output [`Self::stream_data_to`] was given,
+    /// complete and to be closed: `dvd` is empty then.
+    pub fn finish_streamed(self) -> WriteResult<(DocValuesFiles, Option<FsIndexOutput>)> {
         if self.written.is_empty() {
             return Err(WriteError::EmptyFieldList);
         }
         Ok(self.close_files())
     }
 
-    fn close_files(mut self) -> DocValuesFiles {
+    fn close_files(mut self) -> (DocValuesFiles, Option<FsIndexOutput>) {
         self.meta.write_i32(-1); // field list terminator
         codec_util::write_footer(&mut self.meta);
-        codec_util::write_footer(&mut self.data.buf);
         codec_util::write_footer(&mut self.skip_index);
-        let dvp = self.data.disi.take().map(|mut dvp| {
-            codec_util::write_footer(&mut dvp);
-            dvp
-        });
-        DocValuesFiles {
+        let (dvd, dvd_out, dvp) = self.data.finish();
+        let files = DocValuesFiles {
             dvm: self.meta,
-            dvd: self.data.buf,
+            dvd,
             dvs: self.skip_index,
             dvp,
-        }
+        };
+        (files, dvd_out)
     }
 }
 
@@ -4102,25 +4114,11 @@ fn write_field_entry(
                 }
                 let doc_ids: Vec<i32> = sorted.iter().map(|&(doc, _)| doc).collect();
                 let values: Vec<i64> = sorted.iter().map(|&(_, v)| v).collect();
-                meta.push(DOC_VALUES_TYPE_NUMERIC);
-                if doc_ids.is_empty() {
-                    write_empty_docs_with_field(meta);
-                    write_numeric_values_body(meta, data, &values);
-                } else if adaptive {
-                    write_numeric_entry_body_with(meta, data, &doc_ids, &values, max_doc, true);
-                } else if doc_ids.len() == max_doc as usize {
-                    // `Lucene90DocValuesConsumer.writeValues` writes the
-                    // `[-1, 0]` dense marker when `docsWithField.cardinality()
-                    // == maxDoc`, with no `IndexedDISI` region at all. A
-                    // caller handing every document a value through this
-                    // variant would otherwise get bytes Lucene never writes --
-                    // readable, but a different encoding of the same column,
-                    // which is exactly the kind of divergence a round-trip
-                    // through this port's own reader cannot see.
-                    write_dense_numeric_entry_body(meta, data, &values);
-                } else {
-                    write_sparse_numeric_entry_body(meta, data, &doc_ids, &values);
-                }
+                write_numeric_column_entry(meta, data, &doc_ids, &values, max_doc, adaptive);
+            }
+            DenseField::NumericColumn(_, docs, values) => {
+                check_ascending_docs(docs, max_doc)?;
+                write_numeric_column_entry(meta, data, docs, values, max_doc, adaptive);
             }
             DenseField::Binary(_, values) => {
                 meta.push(DOC_VALUES_TYPE_BINARY);
@@ -4181,26 +4179,12 @@ fn write_field_entry(
                 write_sorted_set_entry_body(meta, data, &doc_ids, &per_doc, max_doc, adaptive);
             }
             DenseField::SortedOrds(_, column) => {
-                check_ascending_docs(&column.docs, max_doc)?;
-                meta.push(DOC_VALUES_TYPE_SORTED);
-                write_numeric_entry_body_as(
-                    meta,
-                    data,
-                    &column.docs,
-                    &column.ords,
-                    max_doc,
-                    adaptive,
-                    true,
-                );
+                write_ords_entry(meta, data, field, max_doc, adaptive)?;
                 write_terms_dict(meta, data, &column.dict);
             }
             DenseField::SortedSetOrds(_, column) => {
-                check_ascending_docs(&column.docs, max_doc)?;
-                if let Some(k) = column.counts.iter().position(|&c| c == 0) {
-                    return Err(WriteError::EmptyMultiValuedDoc(column.docs[k]));
-                }
-                meta.push(DOC_VALUES_TYPE_SORTED_SET);
-                write_sorted_set_ords_entry_body(meta, data, column, max_doc, adaptive);
+                write_ords_entry(meta, data, field, max_doc, adaptive)?;
+                write_terms_dict(meta, data, &column.dict);
             }
             DenseField::SortedNumericColumn(_, column) => {
                 check_ascending_docs(&column.docs, max_doc)?;
@@ -4235,6 +4219,42 @@ fn write_field_entry(
     Ok(())
 }
 
+/// A [`DenseField::SortedOrds`] or [`DenseField::SortedSetOrds`] entry up to
+/// its dictionary; any other field writes nothing.
+fn write_ords_entry(
+    meta: &mut Vec<u8>,
+    data: &mut DvData,
+    field: &DenseField<'_>,
+    max_doc: i32,
+    adaptive: bool,
+) -> WriteResult<()> {
+    match field {
+        DenseField::SortedOrds(_, column) => {
+            check_ascending_docs(&column.docs, max_doc)?;
+            meta.push(DOC_VALUES_TYPE_SORTED);
+            write_numeric_entry_body_as(
+                meta,
+                data,
+                &column.docs,
+                &column.ords,
+                max_doc,
+                adaptive,
+                true,
+            );
+        }
+        DenseField::SortedSetOrds(_, column) => {
+            check_ascending_docs(&column.docs, max_doc)?;
+            if let Some(k) = column.counts.iter().position(|&c| c == 0) {
+                return Err(WriteError::EmptyMultiValuedDoc(column.docs[k]));
+            }
+            meta.push(DOC_VALUES_TYPE_SORTED_SET);
+            write_sorted_set_ords_entry_body(meta, data, column, max_doc, adaptive);
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// A sparse `(doc_id, value)` list in doc id order, copied only when it is
 /// not in that order already. A duplicate or out-of-range doc is refused, the
 /// validation every `Sparse*` variant shares.
@@ -4257,6 +4277,24 @@ fn sort_sparse_pairs<V: Clone>(
         }
     }
     Ok(sorted)
+}
+
+/// A NUMERIC entry of one value for each of `docs`.
+///
+/// `Lucene90DocValuesConsumer.writeValues` writes the `[-1, 0]` dense marker
+/// when `docsWithField.cardinality() == maxDoc`, with no `IndexedDISI` region
+/// at all, so a column that happens to be complete takes that shape too.
+fn write_numeric_column_entry(
+    meta: &mut Vec<u8>,
+    data: &mut DvData,
+    docs: &[i32],
+    values: &[i64],
+    max_doc: i32,
+    adaptive: bool,
+) {
+    meta.push(DOC_VALUES_TYPE_NUMERIC);
+    let adaptive = adaptive && !docs.is_empty();
+    write_numeric_entry_body_with(meta, data, docs, values, max_doc, adaptive);
 }
 
 /// The docs-with-field header in whichever of `Lucene90DocValuesConsumer`'s
@@ -4301,7 +4339,7 @@ fn write_docs_with_field(meta: &mut Vec<u8>, data: &mut DvData, doc_ids: &[i32],
 /// variable-length values and both multi-valued types' per-doc ranges.
 // ARITH: as `write_docs_with_field`.
 #[allow(clippy::arithmetic_side_effects)]
-fn write_address_array(meta: &mut Vec<u8>, data: &mut Vec<u8>, ends: &[i64]) {
+fn write_address_array(meta: &mut Vec<u8>, data: &mut DvData, ends: &[i64]) {
     let block_shift = DIRECT_MONOTONIC_BLOCK_SHIFT;
     let (addr_meta, addr_data) = direct_monotonic::write(ends, block_shift);
     let addresses_offset = data.len() as i64;
@@ -4364,7 +4402,7 @@ fn write_numeric_entry_body_as(
 /// when `per_doc` (value `i` is document `i`'s only value).
 fn write_dense_numeric_entry_body_with(
     meta: &mut Vec<u8>,
-    data: &mut Vec<u8>,
+    data: &mut DvData,
     values: &[i64],
     adaptive: bool,
     per_doc: bool,
@@ -4388,21 +4426,36 @@ fn write_dense_numeric_entry_body_with(
 /// distinct values. With `zones` (the values are the documents in order),
 /// the adaptive entry also carries [`crate::adaptive_zones`] statistics, as
 /// an [`ADAPTIVE_ZONES_TABLE_SIZE`] entry.
-// ARITH: lengths and offsets of in-memory, append-only buffers.
-#[allow(clippy::arithmetic_side_effects)]
 fn write_numeric_values_body_with(
     meta: &mut Vec<u8>,
-    data: &mut Vec<u8>,
+    data: &mut DvData,
     values: &[i64],
     adaptive: bool,
     zones: bool,
     ords: bool,
 ) {
-    let (meta_start, data_start) = (meta.len(), data.len());
-    write_numeric_values_body(meta, data, values);
     if !adaptive || values.len() < crate::adaptive_values::BLOCK_SIZE {
+        write_numeric_values_body(meta, data, values);
         return;
     }
+    // Held until the smaller encoding is known.
+    data.hold(true);
+    write_smaller_values_body(meta, data, values, zones, ords);
+    data.hold(false);
+}
+
+/// [`write_numeric_values_body_with`]'s choice between the two encodings.
+// ARITH: lengths and offsets of in-memory, append-only buffers.
+#[allow(clippy::arithmetic_side_effects)]
+fn write_smaller_values_body(
+    meta: &mut Vec<u8>,
+    data: &mut DvData,
+    values: &[i64],
+    zones: bool,
+    ords: bool,
+) {
+    let (meta_start, data_start) = (meta.len(), data.len());
+    write_numeric_values_body(meta, data, values);
     let lucene90 = (meta.len() - meta_start) + (data.len() - data_start);
     let (blocks, addresses) = crate::adaptive_values::encode(values);
     let (addr_meta, addr_data) = direct_monotonic::write(&addresses, ADAPTIVE_ADDRESS_BLOCK_SHIFT);
@@ -4515,27 +4568,44 @@ fn write_binary_column_body(
     max_doc: i32,
 ) {
     let data_offset = data.len() as i64;
-    data.extend_from_slice(&column.bytes);
+    data.extend_final(&column.bytes);
+    write_binary_tail(
+        meta,
+        data,
+        data_offset,
+        &column.docs,
+        &column.lengths,
+        max_doc,
+    );
+}
+
+/// What follows a BINARY column's bytes, which start at `data_offset` and
+/// are the last ones written.
+// ARITH: writer-side offsets into buffers already in memory.
+#[allow(clippy::arithmetic_side_effects)]
+fn write_binary_tail(
+    meta: &mut Vec<u8>,
+    data: &mut DvData,
+    data_offset: i64,
+    docs: &[i32],
+    lengths: &[u32],
+    max_doc: i32,
+) {
     meta.write_i64(data_offset);
-    meta.write_i64(column.bytes.len() as i64);
-    write_docs_with_field(meta, data, &column.docs, max_doc);
-    meta.write_i32(column.docs.len() as i32); // numDocsWithField
-                                              // Java's trackers start at `(Integer.MAX_VALUE, 0)`; see
-                                              // `write_binary_entry_body`.
-    let min_length = column
-        .lengths
-        .iter()
-        .map(|&l| l as i32)
-        .min()
-        .unwrap_or(i32::MAX);
-    let max_length = column.lengths.iter().map(|&l| l as i32).max().unwrap_or(0);
+    meta.write_i64(data.len() as i64 - data_offset);
+    write_docs_with_field(meta, data, docs, max_doc);
+    meta.write_i32(docs.len() as i32); // numDocsWithField
+                                       // Java's trackers start at `(Integer.MAX_VALUE, 0)`; see
+                                       // `write_binary_entry_body`.
+    let min_length = lengths.iter().map(|&l| l as i32).min().unwrap_or(i32::MAX);
+    let max_length = lengths.iter().map(|&l| l as i32).max().unwrap_or(0);
     meta.write_i32(min_length);
     meta.write_i32(max_length);
     if min_length < max_length {
         write_address_array(
             meta,
             data,
-            &end_offsets(column.lengths.iter().map(|&l| l as usize)),
+            &end_offsets(lengths.iter().map(|&l| l as usize)),
         );
     }
 }
@@ -4579,7 +4649,7 @@ fn check_ascending_docs(docs: &[i32], max_doc: i32) -> WriteResult<()> {
 /// column in which every document has exactly one ordinal is written in the
 /// SORTED shape (`multiValued = 0`, `isSingleValued`), dense or sparse;
 /// otherwise the flattened ordinals, the docs-with-field count and, when some
-/// document has more than one, the address array.
+/// document has more than one, the address array. The dictionary follows.
 // ARITH: writer-side sums of per-document counts of an in-memory column.
 #[allow(clippy::arithmetic_side_effects)]
 fn write_sorted_set_ords_entry_body(
@@ -4616,7 +4686,6 @@ fn write_sorted_set_ords_entry_body(
             );
         }
     }
-    write_terms_dict(meta, data, &column.dict);
 }
 
 /// A SORTED_SET entry body for a column that may be sparse.
@@ -4691,7 +4760,7 @@ fn write_sorted_set_entry_body(
 #[allow(clippy::arithmetic_side_effects)]
 fn write_dense_binary_entry_body(
     meta: &mut Vec<u8>,
-    data: &mut Vec<u8>,
+    data: &mut DvData,
     values: &[Vec<u8>],
     max_doc: i32,
 ) {
@@ -4749,7 +4818,7 @@ fn write_dense_binary_entry_body(
 #[allow(clippy::arithmetic_side_effects)]
 fn write_dense_sorted_numeric_entry_body(
     meta: &mut Vec<u8>,
-    data: &mut Vec<u8>,
+    data: &mut DvData,
     values: &[Vec<i64>],
     adaptive: bool,
 ) {
@@ -4865,7 +4934,7 @@ fn write_dense_sorted_set_entry_body(
 /// function's doc comment. Varying-bits-per-value blocks are still deferred
 /// -- see [`write_single_dense_numeric_field`]'s doc comment for the full
 /// scope statement, which applies here identically.
-fn write_dense_numeric_entry_body(meta: &mut Vec<u8>, data: &mut Vec<u8>, values: &[i64]) {
+fn write_dense_numeric_entry_body(meta: &mut Vec<u8>, data: &mut DvData, values: &[i64]) {
     // numDocsWithValue == maxDoc: meta[-1, 0], no IndexedDISI structure.
     meta.write_i64(DOCS_WITH_FIELD_DENSE);
     meta.write_i64(0);
@@ -5017,7 +5086,7 @@ fn space_in_bits(values: &[i64]) -> i64 {
 /// `NUMERIC_BLOCK_SIZE` values as one `writeBlock`, then the jump table (each
 /// block's absolute `.dvd` offset, then the table's own offset). Returns the
 /// jump table's offset.
-fn write_values_multiple_blocks(data: &mut Vec<u8>, values: &[i64], gcd: i64) -> i64 {
+fn write_values_multiple_blocks(data: &mut DvData, values: &[i64], gcd: i64) -> i64 {
     let mut offsets = Vec::with_capacity(values.len().div_ceil(NUMERIC_BLOCK_SIZE));
     for block in values.chunks(NUMERIC_BLOCK_SIZE) {
         offsets.push(data.len() as i64);
@@ -5038,11 +5107,11 @@ fn write_values_multiple_blocks(data: &mut Vec<u8>, values: &[i64], gcd: i64) ->
 // GCD, never 0 or -1 on this path: the column is not constant); the
 // subtraction wraps as Java's does; the packed length is an in-memory size.
 #[allow(clippy::arithmetic_side_effects)]
-fn write_numeric_block(data: &mut Vec<u8>, block: &[i64], gcd: i64) {
+fn write_numeric_block(data: &mut DvData, block: &[i64], gcd: i64) {
     let min = block.iter().copied().min().unwrap_or(0);
     let max = block.iter().copied().max().unwrap_or(0);
     if min == max {
-        data.push(0);
+        data.write_byte(0);
         data.write_i64(min);
         return;
     }
@@ -5053,7 +5122,7 @@ fn write_numeric_block(data: &mut Vec<u8>, block: &[i64], gcd: i64) {
         0u8,
         direct_reader::padding_bytes_needed(bits_per_value),
     ));
-    data.push(bits_per_value);
+    data.write_byte(bits_per_value);
     data.write_i64(min);
     data.write_i32(packed.len() as i32);
     data.extend_from_slice(&packed);
@@ -5087,13 +5156,13 @@ fn new_data_output_v(segment_id: &[u8; ID_LENGTH], segment_suffix: &str, version
 
 fn finish_field_list_and_footers(
     meta: &mut Vec<u8>,
-    data: &mut Vec<u8>,
+    data: &mut DvData,
     segment_id: &[u8; ID_LENGTH],
     segment_suffix: &str,
 ) -> Vec<u8> {
     meta.write_i32(-1); // field list terminator
     codec_util::write_footer(meta);
-    codec_util::write_footer(data);
+    codec_util::write_footer(&mut data.buf);
 
     let mut skip_index: Vec<u8> = Vec::new();
     codec_util::write_index_header(
@@ -5212,7 +5281,7 @@ pub fn write_single_sparse_numeric_field(
 
     let skip_index =
         finish_field_list_and_footers(&mut meta, &mut data, segment_id, segment_suffix);
-    Ok((meta, data.buf, skip_index))
+    Ok((meta, std::mem::take(&mut data.buf), skip_index))
 }
 
 /// Port of `Lucene90DocValuesConsumer.addBinaryField`, scoped to exactly one

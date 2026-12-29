@@ -344,7 +344,8 @@ fn encode_postings(
 }
 
 /// Writes a substring field's data: blocks, block addresses, gram table and
-/// postings, appended to `data`. `docs` ascend; `value(i)` is `docs[i]`'s
+/// postings, appended to `data`, whose first byte is at `file_start` in the
+/// file. `docs` ascend; `value(i)` is `docs[i]`'s
 /// value. Returns the field's `.dvm` part, which follows the BINARY prefix
 /// ([`read_meta`] reads it back). Every value must be at most
 /// [`MAX_VALUE_BYTES`] (the caller refuses a longer one as an immense term):
@@ -354,6 +355,7 @@ fn encode_postings(
 #[allow(clippy::arithmetic_side_effects)]
 pub fn write_data<'v>(
     data: &mut Vec<u8>,
+    file_start: i64,
     docs: &[i32],
     value: impl Fn(usize) -> &'v [u8],
     max_doc: i32,
@@ -437,14 +439,14 @@ pub fn write_data<'v>(
     let mut meta = Vec::new();
     meta.push(shift as u8);
     meta.write_vlong(i64::from(num_blocks));
-    meta.write_i64(blocks_offset);
+    meta.write_i64(file_start + blocks_offset);
     meta.write_i64(blocks_length);
-    meta.write_i64(addresses_offset);
+    meta.write_i64(file_start + addresses_offset);
     meta.write_i64(addresses_length);
     meta.extend_from_slice(&addr_meta_bytes);
-    meta.write_i64(grams_offset);
+    meta.write_i64(file_start + grams_offset);
     meta.write_vlong(sorted.len() as i64);
-    meta.write_i64(postings_offset);
+    meta.write_i64(file_start + postings_offset);
     meta.write_i64(data.len() as i64 - postings_offset);
     meta
 }

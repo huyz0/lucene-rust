@@ -33,7 +33,7 @@ use super::*;
 // offset recorded from an earlier `data.len()` of the same append-only
 // buffer. The two `wrapping_sub`s are deliberate and documented in place.
 #[allow(clippy::arithmetic_side_effects)]
-pub(super) fn write_numeric_values_body(meta: &mut Vec<u8>, data: &mut Vec<u8>, values: &[i64]) {
+pub(super) fn write_numeric_values_body(meta: &mut Vec<u8>, data: &mut DvData, values: &[i64]) {
     let num_values = values.len() as i64;
     meta.write_i64(num_values);
 
@@ -158,24 +158,28 @@ pub(super) fn write_numeric_values_body(meta: &mut Vec<u8>, data: &mut Vec<u8>, 
         return;
     }
     if bits_per_value != 0 {
-        let raw: Vec<i64> = match &table {
-            Some(t) => values
-                .iter()
-                .map(|v| t.binary_search(v).expect("value must be in its own table") as i64)
-                .collect(),
-            // `v - min` for `v` in `values` is normally in `[0, max - min]`
-            // (min/max are this array's own extrema), but `wrapping_sub`
-            // keeps the same non-panicking-on-pathological-input guarantee
-            // as `range_bits`'s `max.wrapping_sub(min)` above for the same
-            // reason -- both derive from the same possibly-huge min/max.
-            None => values.iter().map(|&v| v.wrapping_sub(min) / gcd).collect(),
-        };
-        let mut packed = direct_reader::encode(&raw, bits_per_value);
-        packed.extend(std::iter::repeat_n(
-            0u8,
-            direct_reader::padding_bytes_needed(bits_per_value),
-        ));
-        data.extend_from_slice(&packed);
+        // Packed a chunk at a time: a chunk's values end on a byte at every
+        // width, so the chunks' bytes are the whole array's.
+        let mut raw: Vec<i64> = Vec::with_capacity(values.len().min(NUMERIC_BLOCK_SIZE));
+        for chunk in values.chunks(NUMERIC_BLOCK_SIZE) {
+            raw.clear();
+            match &table {
+                Some(t) => {
+                    raw.extend(chunk.iter().map(|v| {
+                        t.binary_search(v).expect("value must be in its own table") as i64
+                    }))
+                }
+                // `v - min` for `v` in `values` is normally in `[0, max - min]`
+                // (min/max are this array's own extrema), but `wrapping_sub`
+                // keeps the same non-panicking-on-pathological-input guarantee
+                // as `range_bits`'s `max.wrapping_sub(min)` above for the same
+                // reason -- both derive from the same possibly-huge min/max.
+                None => raw.extend(chunk.iter().map(|&v| v.wrapping_sub(min) / gcd)),
+            }
+            data.extend_final(&direct_reader::encode(&raw, bits_per_value));
+        }
+        let padding = direct_reader::padding_bytes_needed(bits_per_value);
+        data.extend_from_slice(&[0u8; 8][..padding]);
     }
 
     meta.write_i64(data.len() as i64 - start_offset); // valuesLength
