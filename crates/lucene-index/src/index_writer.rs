@@ -3834,8 +3834,8 @@ pub struct IndexWriter<'d> {
     /// yet).
     prepared_commit: Option<SegmentInfos>,
     /// The segment a [`IndexWriter::take_flush`] took and has not published
-    /// or abandoned yet.
-    in_flight: Option<String>,
+    /// or abandoned yet, and the buffer bytes it holds.
+    in_flight: Option<(String, usize)>,
     /// Whether a buffer over its thresholds waits for the caller's
     /// [`IndexWriter::take_flush`] instead of flushing in the add.
     defer_flush: bool,
@@ -10597,7 +10597,7 @@ impl IndexWriter<'_> {
     /// what `IndexWriter.nrtIsCurrent` checks beside the segment list
     /// (`docWriter.anyChanges()`, `bufferedUpdatesStream.any()`).
     pub(crate) fn has_buffered_changes(&self) -> bool {
-        self.buffered_docs() > 0
+        self.buffered_or_in_flight()
             || !self.pending_try_deletes.is_empty()
             || !self.pending_try_updates.is_empty()
             || self.delete_queue.any_changes()
@@ -10619,7 +10619,7 @@ impl IndexWriter<'_> {
     /// segment flushed since the last commit, or deletes already applied to a
     /// committed segment.
     pub fn has_uncommitted_changes(&self) -> bool {
-        self.buffered_docs() > 0
+        self.buffered_or_in_flight()
             || !self.pending_try_deletes.is_empty()
             || !self.pending_try_updates.is_empty()
             || self.delete_queue.any_changes()
@@ -10837,7 +10837,7 @@ impl IndexWriter<'_> {
         self.pending_vectors.clear();
         self.pending_explicit.clear();
         self.pending_postings.clear();
-        self.ram_bytes_used = 0;
+        (self.ram_bytes_used, self.in_flight) = (0, None); // aborts a taken flush, as Java's
         self.pending_has_blocks = false;
         // Java's `deleteAll`: `docWriter.lockAndAbortAll()` (which clears the
         // delete queue) and `bufferedUpdatesStream.clear()`. Every buffered

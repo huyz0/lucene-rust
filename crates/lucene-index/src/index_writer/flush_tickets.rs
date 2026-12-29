@@ -61,6 +61,8 @@ pub struct TakenFlush {
 /// A taken flush whose segment is written, for [`IndexWriter::publish_flush`].
 pub struct BuiltFlush {
     ticket: SegmentTicket,
+    /// Every file the build wrote, deleted if the publish is refused.
+    files: Vec<String>,
     sci: SegmentCommitInfo,
     si_files: Vec<String>,
     private: Option<FrozenBufferedUpdates>,
@@ -152,6 +154,8 @@ impl TakenFlush {
         match written {
             Ok((sci, si_files)) => Ok(BuiltFlush {
                 ticket: self.ticket,
+                // ALLOC: the segment's file names, once a build.
+                files: created.files().iter().cloned().collect(),
                 sci,
                 si_files,
                 private: self.private,
@@ -176,7 +180,9 @@ impl IndexWriter<'_> {
     /// [`Self::take_flush`] instead of flushing inside the add that crossed
     /// them; [`Self::flush_wanted`] then says one is due. A deferring
     /// writer's buffer still flushes in the add past the per-buffer hard
-    /// limit (`hardMaxBytesPerDWPT`) when no flush is in flight. Off by
+    /// limit (`hardMaxBytesPerDWPT`) when no flush is in flight. While one
+    /// is, nothing stalls the adds as Java's stall control would: the
+    /// caller bounds the buffer, publishing before it takes more. Off by
     /// default.
     pub fn set_defer_flush(&mut self, defer: bool) {
         self.defer_flush = defer;
@@ -188,16 +194,37 @@ impl IndexWriter<'_> {
         self.flush_wanted
     }
 
+    /// Whether documents are buffered or a taken flush still holds some:
+    /// either is a change no reader or commit has yet.
+    pub(super) fn buffered_or_in_flight(&self) -> bool {
+        self.buffered_docs() > 0 || self.in_flight.is_some()
+    }
+
     /// Whether a taken flush is not yet published or abandoned.
     pub fn flush_in_flight(&self) -> bool {
         self.in_flight.is_some()
+    }
+
+    /// The buffer bytes a taken flush holds until it is published or
+    /// abandoned, which [`Self::ram_bytes_used`] no longer counts: a caller
+    /// bounding the writer's memory adds them.
+    pub fn flushing_bytes(&self) -> usize {
+        self.in_flight.as_ref().map_or(0, |(_, bytes)| *bytes)
+    }
+
+    fn is_in_flight(&self, segment: &str) -> bool {
+        self.in_flight
+            .as_ref()
+            .is_some_and(|(name, _)| name == segment)
     }
 
     /// Takes the buffered documents and their deletes for a segment built
     /// with [`TakenFlush::build`]; adds go on into an empty buffer. `None`
     /// when nothing is buffered, or when the buffer is partitioned
     /// ([`Self::set_segment_partitioning`]), which only [`Self::flush`]
-    /// writes.
+    /// writes. The build reads the configuration as of the take: a field
+    /// registered later is not in it, as a Java flush reads its own field
+    /// infos.
     ///
     /// # Errors
     ///
@@ -250,7 +277,7 @@ impl IndexWriter<'_> {
             ticket,
         };
         // ALLOC: the segment's name, once a take.
-        self.in_flight = Some(taken.ticket.segment_name.clone());
+        self.in_flight = Some((taken.ticket.segment_name.clone(), taken.ram_bytes));
         self.flush_wanted = false;
         Ok(Some(taken))
     }
@@ -264,10 +291,13 @@ impl IndexWriter<'_> {
     /// by another writer), whose files the caller then deletes; or the
     /// publish failing as [`Self::flush`]'s does.
     pub fn publish_flush(&mut self, built: BuiltFlush) -> Result<()> {
-        if self.in_flight.as_deref() != Some(built.ticket.segment_name.as_str()) {
+        if !self.is_in_flight(&built.ticket.segment_name) {
+            // Cleanup errors must not replace the refusal.
+            let _ = self.deleter.delete_new_files(&built.files);
             return Err(Error::FlushInFlight("publish_flush of another flush"));
         }
         self.in_flight = None;
+        drop(built.files);
         self.publish_segment(
             built.ticket,
             built.sci,
@@ -279,10 +309,12 @@ impl IndexWriter<'_> {
 
     /// Gives up a flush whose build failed: what the published segments
     /// owed at its take still joins the stream, and the files the build made
-    /// are deleted. The taken documents are lost. Returns the build's error.
+    /// are deleted. The taken documents are lost and the writer cannot tell:
+    /// the caller treats this as tragic (closes the writer, or rolls it back
+    /// and replays its own log). Returns the build's error.
     pub fn abandon_flush(&mut self, failed: Box<FailedFlush>) -> Error {
         let failed = *failed;
-        if self.in_flight.as_deref() == Some(failed.ticket.segment_name.as_str()) {
+        if self.is_in_flight(&failed.ticket.segment_name) {
             self.in_flight = None;
             self.abandon_segment(failed.ticket);
         }

@@ -259,15 +259,50 @@ fn a_rollback_drops_the_flush_in_flight() {
     w.commit().unwrap();
     index(&mut w, &f, 1, 1);
     let flush = w.take_flush().unwrap().unwrap();
+    let name = flush.segment_name().to_string();
+    assert!(
+        w.has_uncommitted_changes(),
+        "the taken documents are a change"
+    );
     w.rollback();
     assert!(!w.flush_in_flight());
     let built = flush.build(&dir).unwrap();
+    assert!(!segment_files(&dir, &name).is_empty());
     assert!(matches!(
         w.publish_flush(built),
         Err(Error::FlushInFlight(_))
     ));
+    assert!(
+        segment_files(&dir, &name).is_empty(),
+        "a refused publish deletes what its build wrote"
+    );
     w.commit().unwrap();
     assert_eq!(live(&dir), 1);
+}
+
+fn segment_files(dir: &dyn Directory, segment: &str) -> Vec<String> {
+    dir.list_all()
+        .unwrap()
+        .into_iter()
+        .filter(|f| f.starts_with(&format!("{segment}.")) || f.starts_with(&format!("{segment}_")))
+        .collect()
+}
+
+#[test]
+fn delete_all_aborts_the_flush_in_flight() {
+    let tmp = TempDir::new("taken-flush-delete-all");
+    let dir = FsDirectory::open(&tmp);
+    let (mut w, f) = open(&dir);
+    index(&mut w, &f, 0, 0);
+    let flush = w.take_flush().unwrap().unwrap();
+    assert!(w.flushing_bytes() > 0);
+    assert_eq!(w.flushing_bytes(), flush.ram_bytes());
+    w.delete_all().unwrap();
+    assert_eq!(w.flushing_bytes(), 0);
+    assert!(w.publish_flush(flush.build(&dir).unwrap()).is_err());
+    index(&mut w, &f, 1, 1);
+    w.commit().unwrap();
+    assert_eq!(live(&dir), 1, "only the document added after delete_all");
 }
 
 #[test]
