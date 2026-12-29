@@ -229,19 +229,12 @@ pub(crate) fn to_parent<'a>(
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
     let (child_score_mode, child_mode) = child_weight(q.score_mode, mode);
-    let child_boost = if child_score_mode == ScoreMode::None {
-        0.0
+    let child = if child_score_mode == ScoreMode::None {
+        build::constant(ctx, &q.child, 0.0, child_mode)?
     } else {
-        boost
+        build::build(ctx, &q.child, boost, child_mode, false)?
     };
-    let Some(child) = build::build(
-        ctx,
-        &child_clause(q, child_score_mode),
-        child_boost,
-        child_mode,
-        false,
-    )?
-    else {
+    let Some(child) = child else {
         return Ok(None);
     };
     let Some(parents) = parent_bits(ctx, q.parents.as_ref())? else {

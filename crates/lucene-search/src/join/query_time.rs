@@ -1881,19 +1881,22 @@ pub struct GlobalOrdinalsWithScoreQuery {
     pub(crate) from_query: Arc<Clause>,
     pub(crate) min: i32,
     pub(crate) max: i32,
+    /// [`Self::as_global_ordinals_query`], made by the first segment that
+    /// needs it.
+    pub(crate) unscored: Arc<std::sync::OnceLock<GlobalOrdinalsQuery>>,
 }
 
 impl GlobalOrdinalsWithScoreQuery {
     /// The [`GlobalOrdinalsQuery`] it runs as without scores.
-    pub(crate) fn as_global_ordinals_query(&self) -> GlobalOrdinalsQuery {
-        GlobalOrdinalsQuery {
+    pub(crate) fn as_global_ordinals_query(&self) -> &GlobalOrdinalsQuery {
+        self.unscored.get_or_init(|| GlobalOrdinalsQuery {
             found_ords: Arc::new(self.collected.collected.clone()),
             join_field: self.join_field.clone(),
             ordinal_map: self.ordinal_map.clone(),
             leaves: Arc::clone(&self.leaves),
             to_query: self.to_query.clone(),
             from_query: Arc::clone(&self.from_query),
-        }
+        })
     }
 }
 
@@ -2010,6 +2013,7 @@ pub fn create_global_ordinals_join_query(
     search_segments(searcher, &from, &mut c)?;
     Ok(Clause::Extended(Box::new(
         ExtendedQuery::GlobalOrdinalsWithScore(GlobalOrdinalsWithScoreQuery {
+            unscored: Arc::default(),
             collected: Arc::new(c.into_collected()),
             score_mode,
             join_field: join_field.to_string(),

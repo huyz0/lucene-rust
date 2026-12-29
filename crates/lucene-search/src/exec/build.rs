@@ -140,6 +140,30 @@ fn sim_stats(
     (g.collection_statistics(), g.term_statistics(term))
 }
 
+/// A `ConstantScoreQuery` over `inner`, scoring `score`. Its inner weight is
+/// `IndexSearcher.createWeight`'s without scores, so `CachingWrapperWeight`
+/// caches it: through the segment's query cache here too, whatever the mode
+/// around it.
+pub(crate) fn constant<'a>(
+    ctx: &LeafContext<'a>,
+    inner: &Clause,
+    score: f32,
+    mode: Mode,
+) -> Result<Option<BoxScorer<'a>>> {
+    let Some(inner) = child(ctx, inner, 1.0, Mode::NoScores, false)? else {
+        return Ok(None);
+    };
+    let inner = inner.into_scorer(Mode::NoScores);
+    if !mode.needs_scores() {
+        return Ok(Some(inner));
+    }
+    Ok(Some(Box::new(ConstantScorer::new(
+        inner,
+        score,
+        mode == Mode::TopScores,
+    ))))
+}
+
 /// The scorer for `clause`, or `None` when it matches nothing in this
 /// segment (Java's `null` scorer supplier). `boost` is the product of every
 /// enclosing `BoostQuery`, folded into the leaves as `createWeight` does.
@@ -246,23 +270,7 @@ pub(crate) fn build_unchecked<'a>(
             build(ctx, inner, chain * boost, mode, top_level)
         }
         // `ConstantScoreQuery`: the inner query runs without scores.
-        Clause::ConstantScore(c) => {
-            // `ConstantScoreWeight`'s inner weight is `IndexSearcher.createWeight`'s
-            // without scores, so `CachingWrapperWeight` caches it: through the
-            // segment's query cache here too, whatever the mode around it.
-            let Some(inner) = child(ctx, &c.inner, 1.0, Mode::NoScores, false)? else {
-                return Ok(None);
-            };
-            let inner = inner.into_scorer(Mode::NoScores);
-            if !mode.needs_scores() {
-                return Ok(Some(inner));
-            }
-            Ok(Some(Box::new(ConstantScorer::new(
-                inner,
-                c.score * boost,
-                mode == Mode::TopScores,
-            ))))
-        }
+        Clause::ConstantScore(c) => constant(ctx, &c.inner, c.score * boost, mode),
         Clause::DisjunctionMax(d) => {
             // Every disjunct a term, scored: `TermDisMaxScorer`, which a
             // disjunction around it can read a block at a time.
