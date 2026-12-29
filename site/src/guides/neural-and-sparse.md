@@ -43,7 +43,7 @@ The `agentic_query_translator` request processor sends an `agentic` query to
 an agent. Add `agentic_context` with `dsl_query` enabled to inspect the
 translated query. The `retrieval_augmented_generation` response processor
 uses `context_field_list` and `ext.generative_qa_parameters` to generate
-an answer. See the [release checks](https://github.com/huyz0/lucene-rust/blob/main/docs/plugin-parity.md)
+an answer. See the [release checks](https://github.com/zeroio/lucene-rust/blob/main/docs/plugin-parity.md)
 for the tested configurations and remaining limitations.
 
 During a rolling replacement, semantic highlighting can run on a different node from the search coordinator. A remote highlighting connector must accept a question and context for individual passages and an `inputs` array for batches. The mixed-node test checks both forms through replacement and rollback.

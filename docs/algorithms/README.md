@@ -5,7 +5,7 @@ including shortcuts on paths where Rust already wins. The [port ledger](../parit
 tracks implementation status separately. A ported class can contain many
 different decisions.
 
-Initial baseline is Rust [1d63ce32b](https://github.com/huyz0/lucene-rust/commit/1d63ce32bc8af79207d457aa84233da6fbfdfa7d)
+Initial baseline is Rust [1d63ce32b](https://github.com/zeroio/lucene-rust/commit/1d63ce32bc8af79207d457aa84233da6fbfdfa7d)
 and Apache Lucene 10.6.1 [e9bf7d4ff](https://github.com/apache/lucene/commit/e9bf7d4ff571ccd9271c8c7d24943418f5c2ad52).
 The [port gaps report](ports.md) lists what is missing and why, including
 partial vector support and deliberately excluded classes. [Route links](routes.tsv)

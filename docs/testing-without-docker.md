@@ -94,7 +94,7 @@ launcher, `native-node.sh`, with the same layout under `$NODE_HOME/stock`), and 
 ## A cloud box from scratch
 
 ```
-git clone https://github.com/huyz0/lucene-rust && cd lucene-rust
+git clone https://github.com/zeroio/lucene-rust && cd lucene-rust
 scripts/lr doctor               # cargo (rust-toolchain.toml), JDK 21 + Gradle 8.14.3, python3
 scripts/lr build                # library (about 5 min) and zip
 scripts/lr test e2e

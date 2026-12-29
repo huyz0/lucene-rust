@@ -6,7 +6,7 @@ The [DiskANN paper by Subramanya and colleagues](https://papers.nips.cc/paper/20
 
 ## What fits in a read?
 
-In [Lucene's layout](lucene.md) a node's links and its vector live in separate files. The [disk writer](https://github.com/huyz0/lucene-rust/tree/main/crates/lucene-disk-hnsw) adds fixed-size records. Each contains the document ID, original vector and base-layer neighbours. A record fits entirely inside a storage page. Several small records can share that page.
+In [Lucene's layout](lucene.md) a node's links and its vector live in separate files. The [disk writer](https://github.com/zeroio/lucene-rust/tree/main/crates/lucene-disk-hnsw) adds fixed-size records. Each contains the document ID, original vector and base-layer neighbours. A record fits entirely inside a storage page. Several small records can share that page.
 
 The writer numbers nodes in breadth-first order from the graph entry so that nearby steps have a better chance of hitting a page already in the cache. This extra layout duplicates vector data. Include both copies and space for merges when sizing disk.
 
@@ -16,7 +16,7 @@ The engine loads the upper layers and their compact codes from `.dhm` at open. A
 
 ![The search requests D and E together, scores their original vectors and uses the new links to consider F, G and H.](../img/disk-beam.svg)
 
-This batch is called a **beam**. The plugin's [search path](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-search/src/vector_query/disk_hnsw_leaf.rs) requests up to eight nodes at a time. The storage layer can overlap the reads. As each record arrives, the search scores its vector at full precision and adds newly discovered neighbours to the candidates. It returns the best scores from the nodes it expanded, so this path needs no separate reranking pass.
+This batch is called a **beam**. The plugin's [search path](https://github.com/zeroio/lucene-rust/blob/main/crates/lucene-search/src/vector_query/disk_hnsw_leaf.rs) requests up to eight nodes at a time. The storage layer can overlap the reads. As each record arrives, the search scores its vector at full precision and adds newly discovered neighbours to the candidates. It returns the best scores from the nodes it expanded, so this path needs no separate reranking pass.
 
 A large `ef_search` lets the walk keep more candidates across batches. It does not set the batch width. A selective filter can also make scanning the eligible vectors cheaper than walking the graph.
 

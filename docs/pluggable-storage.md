@@ -7,7 +7,7 @@ codecs, `IndexWriter`, `DirectoryReader` and `CheckIndex` use that interface
 without having to implement each storage option. To decide which path fits your deployment, [compare storage options](../site/src/learn/storage.md).
 
 For what this means when searching a text index larger than memory, with the settings to tune it, see
-[Disk-based text search](https://huyz0.github.io/lucene-rust/guides/disk-based-search.html).
+[Disk-based text search](https://zeroio.github.io/lucene-rust/guides/disk-based-search.html).
 
 ## The extension points
 

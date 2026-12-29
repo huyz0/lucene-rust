@@ -12,4 +12,4 @@ A single embedding summarises the document. A multi-vector field preserves a vec
 
 `float16` is the default. The other choices are `float` and `int8`. Pooling indexes a mean vector in a hidden graph so a query can shortlist documents. A strong token match may disappear in the mean. Compare with the same query without the candidate restriction. Measure recall separately for long documents and rare terms.
 
-For a lexical first pass, compare the top BM25 window against pooled candidates. Holding the window fixed helps distinguish shortlist quality from the cost of scoring token pairs. See the [retrieval experiment](https://github.com/huyz0/lucene-rust/blob/main/scripts/bench-tensor-beir.py) and [hybrid retrieval](../guides/neural-and-sparse.md).
+For a lexical first pass, compare the top BM25 window against pooled candidates. Holding the window fixed helps distinguish shortlist quality from the cost of scoring token pairs. See the [retrieval experiment](https://github.com/zeroio/lucene-rust/blob/main/scripts/bench-tensor-beir.py) and [hybrid retrieval](../guides/neural-and-sparse.md).

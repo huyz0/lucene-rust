@@ -1,6 +1,6 @@
 # Contributing
 
-Start with the [change you want to make](develop.md), then choose the tests that demonstrate it works. Pull requests to [lucene-rust](https://github.com/huyz0/lucene-rust) run a short x64 pipeline. The [CI guide](contributing/gates/ci.md) covers the additional ARM, fuzzing and OpenSearch checks run before a release.
+Start with the [change you want to make](develop.md), then choose the tests that demonstrate it works. Pull requests to [lucene-rust](https://github.com/zeroio/lucene-rust) run a short x64 pipeline. The [CI guide](contributing/gates/ci.md) covers the additional ARM, fuzzing and OpenSearch checks run before a release.
 
 Search unit tests can cap work without timing a build. Run
 `cargo test -p lucene-search --lib boolean_rewrite_work` for an example.
@@ -49,9 +49,9 @@ process rules.
 | `docs/` | reference documentation, the parity ledger and the Lucene class inventory |
 | `site/` | this documentation site |
 
-The [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md) says, file by
+The [parity ledger](https://github.com/zeroio/lucene-rust/blob/main/docs/parity.md) says, file by
 file, what of Lucene is ported, partial or deliberately not ported.
-The [algorithm audit](https://github.com/huyz0/lucene-rust/tree/main/docs/algorithms)
+The [algorithm audit](https://github.com/zeroio/lucene-rust/tree/main/docs/algorithms)
 tracks individual Java and Rust decisions, their history and remaining review work.
 
 For changes to the engine layout, [review the crate boundaries](architecture.md) and [how the engine fits into its host](engine.md).

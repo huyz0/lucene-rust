@@ -239,6 +239,24 @@ fn sloppy_phrases_share_an_occurrence_between_equal_offsets() {
     }
 }
 
+/// Two repeated terms: once a collision has moved a queued slot, what comes
+/// off the queue next is up to Lucene's heap. The frequencies are Lucene's.
+#[test]
+fn two_repeated_terms_pop_in_the_heaps_order() {
+    let texts = [
+        "t0 t0 t0 t0 t0 t0 t0 t0 t1 t2 t2 t1 t0 t0 t1 t0 t0 t0 t0 t1 t0 t2 t0 t0 t0 t2 t1 t0 t0 t0 \
+         t0 t1 t0 t1 t0 t1",
+        "t0 t2 t2 t0 t1 t0 t0 t1 t0 t0 t0 t0 t0 t1 t0 t1 t0 t0 t2 t0 t0 t1 t0 t0 t1 t2 t0 t0 t1",
+    ];
+    let bodies = texts.map(|t| t.split_whitespace().zip(0..).collect::<Vec<_>>());
+    let fields = [[("f", &bodies[0][..])], [("f", &bodies[1][..])]];
+    let (_dir, r) = index(&[&[&fields[0], &fields[1]]]);
+    let phrase = PhraseQuery::with_positions("f", [("t0", 0), ("t1", 2), ("t1", 3), ("t0", 3)])
+        .unwrap()
+        .with_slop(5);
+    assert_eq!(freqs(&r, phrase), [(0, 4.65), (1, 4.433_333_4)]);
+}
+
 /// The phrase helpers a caller runs on one segment read explicit positions.
 #[test]
 fn direct_phrase_helpers_keep_the_gap() {

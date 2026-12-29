@@ -1,10 +1,10 @@
 const {themes} = require('prism-react-renderer');
-const repo = 'https://github.com/huyz0/lucene-rust';
+const repo = 'https://github.com/zeroio/lucene-rust';
 
 module.exports = {
   title: 'Lucene-RS',
   tagline: 'Native search and indexing for Apache Lucene indexes',
-  url: 'https://huyz0.github.io',
+  url: 'https://zeroio.github.io',
   baseUrl: '/lucene-rust/',
   trailingSlash: true,
   onBrokenLinks: 'throw',
