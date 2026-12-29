@@ -291,8 +291,13 @@ fn flush_writes_faiss_indexes_and_searches_find_the_neighbours() {
                 k == "PerFieldKnnVectorsFormat.format" && v == "FaissEngineVectorsFormat"
             }));
             let faiss = seg.faiss_for(number).unwrap().expect("faiss index");
+            // Lucene's sandbox files keep the caller's beam.
+            assert!(!faiss.is_stock());
             let index = faiss.field(number).unwrap().index();
             assert_eq!(index.ntotal(), PER_SEGMENT);
+            // An HNSW index records its efSearch, an IVF index none.
+            let ivf = format.faiss_params().is_some_and(|(ivf, ..)| ivf);
+            assert_eq!(index.recorded_ef_search().is_some(), !ivf);
             assert_eq!(index.uses_pq(), format.faiss_encoder().is_some());
             seg.check_integrity().unwrap();
         }

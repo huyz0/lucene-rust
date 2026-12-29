@@ -264,8 +264,15 @@ fn faiss_radial(
     let Some(field) = faiss.field(field_number) else {
         return Ok(None);
     };
+    // A stock index is walked with the `efSearch` it recorded, as the k-NN
+    // plugin's range search walks it.
+    let recorded = faiss
+        .is_stock()
+        .then(|| field.index().recorded_ef_search())
+        .flatten()
+        .and_then(|ef| usize::try_from(ef).ok());
     let params = lucene_faiss::SearchParams {
-        ef_search: Some(RADIAL_MIN_BEAM),
+        ef_search: Some(recorded.unwrap_or(RADIAL_MIN_BEAM)),
         nprobe: None,
     };
     let live = input.live_docs.map(|l| move |doc: i32| l.get_doc(doc));
