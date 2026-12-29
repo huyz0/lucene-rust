@@ -1650,7 +1650,8 @@ impl BooleanQuery {
         // `ConstantScoreQuery` over the filters and prohibitions, and the
         // `SHOULD` clauses are re-attached around it. A `BoostQuery` wrapper on
         // the `MatchAllDocsQuery` carries its boost onto the constant.
-        if must.len() == 1 && !filter.is_empty() {
+        // With too few `SHOULD` clauses for the minimum, rule 9 below decides.
+        if must.len() == 1 && !filter.is_empty() && should.len() >= minimum_should_match {
             let (inner_must, boost) = match &must[0] {
                 Clause::Boost(b) => (b.inner.as_ref(), b.boost),
                 other => (other, 1.0f32),

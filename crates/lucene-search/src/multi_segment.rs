@@ -105,6 +105,10 @@ use crate::global_stats::OwnFreqs;
 use crate::query::{BooleanQuery, Clause, TermQuery};
 use crate::Result;
 
+mod merge_terms;
+pub(crate) use merge_terms::merge_in;
+pub use merge_terms::merge_terms;
+
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -862,6 +866,25 @@ pub fn leaf_stats(
     }
 }
 
+/// [`leaf_stats`], and `query` with its [equal terms merged](merge_terms()) if
+/// it scores.
+///
+/// # Errors
+/// What [`leaf_stats`] and [`merge_terms()`] report.
+pub fn merged_stats<'q>(
+    segments: &[OpenSegment<'_>],
+    query: &'q BooleanQuery,
+    scores: bool,
+    similarity: Option<&dyn crate::similarities::Similarity>,
+) -> crate::Result<(
+    std::borrow::Cow<'q, BooleanQuery>,
+    Option<crate::GlobalStats>,
+)> {
+    let global = leaf_stats(segments, query, scores, similarity)?;
+    let merged = merge_terms(global.as_ref().filter(|_| scores), query)?;
+    Ok((merged, global))
+}
+
 /// A query whose rewrite reads every segment's terms, so that what it
 /// matches in one segment depends on the others.
 pub(crate) enum ReaderRewrite<'q> {
@@ -1136,12 +1159,16 @@ fn reader_stats(
         }
     }
     for (field, term, own) in collected.terms {
-        if let Some((mut stats, states)) = global_term_stats_states(segments, &field, &term)? {
-            // A term carrying its own `TermStates` scores from their
-            // frequencies; where it occurs, and the field's `docCount`, are the
-            // reader's.
-            own.apply(&mut stats);
-            map.insert_term_states(field, term, stats, states);
+        if map.term(&field, &term).is_none() {
+            if let Some((stats, states)) = global_term_stats_states(segments, &field, &term)? {
+                map.insert_term_states(field.clone(), term.clone(), stats, states);
+            }
+        }
+        // A term carrying its own `TermStates` scores from their
+        // frequencies; where it occurs, and the field's `docCount`, are the
+        // reader's.
+        if !own.is_none() {
+            map.insert_carried(&field, &term, own);
         }
     }
     for field in collected.fields {
@@ -1720,6 +1747,8 @@ pub fn search_boolean_query_multi_segment(
         "one norms entry per segment expected"
     );
     let global = global_boolean_stats(segments, query)?;
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     search_leaves_shared(&doc_bases, top_n, |i, local| {
         let seg = &segments[i];
@@ -1743,6 +1772,8 @@ pub fn search_boolean_query_multi_segment_concurrent(
         "one norms entry per segment expected"
     );
     let global = global_boolean_stats(segments, query)?;
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     merge_multi_segment_scored_concurrent_shared_max_score(&doc_bases, top_n, 0, |i, local| {
         let seg = &segments[i];
@@ -1867,6 +1898,8 @@ pub(crate) fn maxscore_counting_split_at(
     let rewritten = rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
     let global = global_boolean_stats(segments, query)?;
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     let split = if uncached_lone_matcher(segments, query) {
         None
@@ -2097,46 +2130,6 @@ fn constant_score_bound(q: &BooleanQuery) -> Option<f32> {
     constant.then_some(q.must.len() as f32)
 }
 
-/// `q`'s clauses whose statistics [`reader_stats`] gathers, in its order.
-fn scoring_clauses(q: &BooleanQuery) -> impl Iterator<Item = &crate::query::Clause> {
-    q.must.iter().chain(&q.should).chain(&q.must_not)
-}
-
-/// The frequencies each scored term under `c` brings along, if any.
-/// Of a term's several uses the last counts, as in [`reader_stats`].
-fn own_freqs(c: &crate::query::Clause, out: &mut HashMap<(String, Vec<u8>), OwnFreqs>) {
-    use crate::query::Clause;
-    let mut none = |field: &str, term: &[u8]| {
-        out.insert((field.to_string(), term.to_vec()), OwnFreqs::default());
-    };
-    match c {
-        Clause::Term(t) => {
-            out.insert((t.field.clone(), t.term.clone()), OwnFreqs::of(t));
-        }
-        Clause::Phrase(p) => p.terms.iter().for_each(|t| none(&p.field, t)),
-        Clause::MultiPhrase(m) => {
-            let mut terms = Vec::new();
-            crate::exec::extended::collect_multi_phrase_terms(m, &mut terms);
-            terms.iter().for_each(|(f, t)| none(f, t));
-        }
-        Clause::Span(s) => {
-            let mut leaves = Vec::new();
-            crate::collect_span_leaves(s, &mut leaves);
-            leaves.iter().for_each(|(f, t)| none(f, t));
-        }
-        Clause::Boolean(b) => scoring_clauses(b).for_each(|c| own_freqs(c, out)),
-        Clause::DisjunctionMax(d) => d.disjuncts.iter().for_each(|c| own_freqs(c, out)),
-        Clause::Boost(b) => own_freqs(&b.inner, out),
-        Clause::Extended(e) => {
-            let mut terms = Vec::new();
-            crate::exec::extended::collect_terms(e, &mut terms);
-            terms.iter().for_each(|(f, t)| none(f, t));
-            e.children().into_iter().for_each(|c| own_freqs(c, out));
-        }
-        _ => {}
-    }
-}
-
 /// [`search_boolean_query_multi_segment_maxscore_counting`] scoring with the
 /// statistics `source` gives for each term and field in place of the
 /// segments' own, but for a term that brings its own document frequency.
@@ -2160,11 +2153,9 @@ pub(crate) fn maxscore_counting_with_statistics(
     let mut global = global_boolean_stats(segments, query)?;
     global.override_statistics(source)?;
     // A frequency the query brings is not the segments' to correct.
-    let mut terms = HashMap::new();
-    scoring_clauses(query).for_each(|c| own_freqs(c, &mut terms));
-    for ((field, term), own) in terms {
-        global.carry_freqs(&field, &term, own);
-    }
+    global.drop_carried();
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     search_leaves_shared_counting(&doc_bases, top_n, total_hits_threshold, |i, local| {
         let Some(seg) = segments.get(i) else {
@@ -2201,6 +2192,7 @@ impl PreparedBoolean {
     pub fn new(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Result<Self> {
         let query = rewrite_points_ranges(query, segments).unwrap_or_else(|| query.clone());
         let global = global_boolean_stats(segments, &query)?;
+        let query = merge_terms(Some(&global), &query)?.into_owned();
         Ok(Self { query, global })
     }
 
@@ -2270,6 +2262,8 @@ pub fn search_boolean_query_multi_segment_with_similarity(
     let rewritten = rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
     let global = global_boolean_stats(segments, query)?;
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     search_leaves_shared(&doc_bases, top_n, |i, local| {
         let seg = &segments[i];
@@ -2296,6 +2290,8 @@ pub fn search_boolean_query_multi_segment_with_deadline(
     let rewritten = rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
     let global = global_boolean_stats(segments, query)?;
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     let mut timed_out = false;
     let (hits, skipped) =
@@ -2428,6 +2424,8 @@ pub fn search_boolean_query_multi_segment_min_score(
     let rewritten = rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
     let global = global_boolean_stats(segments, query)?;
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     search_leaves_shared_counting(&doc_bases, top_n, total_hits_threshold, |i, local| {
         let seg = &segments[i];
@@ -2462,6 +2460,8 @@ pub fn count_boolean_query_min_score(
     let rewritten = rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
     let global = global_boolean_stats(segments, query)?;
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let mut count = Count(0);
     for (i, seg) in segments.iter().enumerate() {
         let seg_norms = norms.get(i).copied().flatten();
@@ -2626,6 +2626,8 @@ pub fn search_boolean_query_multi_segment_maxscore_concurrent(
         "one norms entry per segment expected"
     );
     let global = global_boolean_stats(segments, query)?;
+    let merged = merge_terms(Some(&global), query)?;
+    let query = merged.as_ref();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     merge_multi_segment_scored_concurrent(&doc_bases, top_n, |i, local| {
         let seg = &segments[i];

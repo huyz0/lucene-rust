@@ -964,11 +964,12 @@ fn unique_states(
 ) -> Result<Vec<SliceStates>> {
     let rewritten = lucene_search::multi_segment::rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
-    let clause = lone_clause(query);
     // Scoring, for `min_score`: the reader's statistics, once; without it,
     // the function queries' reader-wide preparation alone.
-    let global =
-        lucene_search::multi_segment::leaf_stats(segments, query, min_score.is_some(), None)?;
+    let (merged, global) =
+        lucene_search::multi_segment::merged_stats(segments, query, min_score.is_some(), None)?;
+    let query = merged.as_ref();
+    let clause = lone_clause(query);
     let scoring = min_score.zip(global.as_ref());
     // Slices are independent, as a concurrent search's are: they run
     // concurrently ([`lucene_search::slices::run_slices`]) -- unless every

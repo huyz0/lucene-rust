@@ -160,8 +160,7 @@ pub(super) fn term<'a>(
     }
     let stats = ctx
         .global
-        .and_then(|g| g.term(&t.field, &t.term))
-        .copied()
+        .and_then(|g| g.term_query(t))
         .unwrap_or(crate::CollectionStats {
             doc_freq: cost,
             doc_count: i64::from(terms.doc_count()),

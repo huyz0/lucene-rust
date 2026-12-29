@@ -283,7 +283,9 @@ pub fn count_terminates(
 ) -> Result<bool> {
     let rewritten = crate::multi_segment::rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
-    let global = crate::multi_segment::leaf_stats(segments, query, min_score.is_some(), None)?;
+    let (merged, global) =
+        crate::multi_segment::merged_stats(segments, query, min_score.is_some(), None)?;
+    let query = merged.as_ref();
     let mode = if min_score.is_some() {
         Mode::Complete
     } else {

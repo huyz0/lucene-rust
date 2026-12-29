@@ -115,6 +115,8 @@ mod match_all_no_docs_fixtures;
 mod matches_fixtures;
 #[path = "merge_reorder_fixtures.rs"]
 mod merge_reorder_fixtures;
+#[path = "merged_terms.rs"]
+mod merged_terms;
 #[path = "mixed_boolean_fixtures.rs"]
 mod mixed_boolean_fixtures;
 #[path = "mlt_fixtures.rs"]
