@@ -1043,3 +1043,46 @@ fn a_view_that_moves_nothing_searches_its_readers_graph() {
         },
     );
 }
+
+/// The sorted collector run on its own as any manager is, and what it refuses.
+#[test]
+fn a_top_field_manager_searches_alone_and_checks_its_sort() {
+    use lucene_search::leaf_collector::{
+        search_manager, SegmentCollector, SegmentCollectorManager,
+    };
+    use lucene_search::top_field::{FieldDoc, TopFieldCollectorManager};
+    with_segments(
+        "top-field-manager",
+        3,
+        |w| {
+            for n in [2, 3, 1] {
+                w.add_fields_document(&doc![NumericDocValuesField::new("n", n)])
+                    .unwrap();
+                w.commit().unwrap();
+            }
+        },
+        |searcher, reader| {
+            let sort = [SortField::numeric("n", SortType::Long, true)];
+            let manager = |sort: &[SortField], after: Option<&FieldDoc>| {
+                TopFieldCollectorManager::new(searcher, sort, 2, after).map(|_| ())
+            };
+            let q = must(all());
+            let top = TopFieldCollectorManager::new(searcher, &sort, 2, None).unwrap();
+            let got = search_manager(searcher, &q, &top).unwrap();
+            let want = searcher
+                .search_sorted(reader.segment_readers(), &q, 2, &sort, None)
+                .unwrap();
+            assert_eq!(got.hits, want.hits);
+            assert_eq!(got.total.value, 3);
+            assert!(manager(&[], None).is_err());
+            let two = [sort[0].clone(), SortField::doc()];
+            assert!(manager(&two, want.hits.last()).is_err());
+            let term = [SortField::string("k", false)];
+            assert!(manager(&term, want.hits.last()).is_err());
+            // Outside a segment there is nothing to collect from.
+            let mut idle = top.new_collector().unwrap();
+            assert!(idle.collect(0, 0.0).is_err());
+            idle.finish().unwrap();
+        },
+    );
+}
