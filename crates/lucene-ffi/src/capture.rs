@@ -56,7 +56,12 @@ pub(crate) unsafe fn bytes<'a, T>(ptr: *const T, len: usize) -> &'a [u8] {
         return &[];
     }
     // SAFETY: caller contract; `T` is a plain value type, read as bytes.
-    unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len * std::mem::size_of::<T>()) }
+    unsafe {
+        std::slice::from_raw_parts(
+            ptr.cast::<u8>(),
+            len.saturating_mul(std::mem::size_of::<T>()),
+        )
+    }
 }
 
 /// The value behind an output pointer, or 0 for null.
@@ -72,26 +77,43 @@ pub(crate) unsafe fn read_out<T: Copy + Into<i64>>(ptr: *const T) -> i64 {
     }
 }
 
+/// The calling thread's id in records: numbered in order of first record.
+fn thread_id() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    thread_local!(static ID: u64 = NEXT.fetch_add(1, Ordering::Relaxed));
+    ID.with(|id| *id)
+}
+
 /// Appends one record; a write that fails is dropped (recording never fails a call).
 pub(crate) fn record(name: &str, status: i32, args: &[Arg<'_>], outs: &[i64]) {
     let Some(sink) = sink() else { return };
-    let mut rec = Vec::with_capacity(
-        64 + args
-            .iter()
-            .map(|a| match a {
-                Arg::B(b) => b.len() + 5,
-                _ => 9,
-            })
-            .sum::<usize>(),
-    );
+    let rec = encode(name, thread_id(), status, args, outs);
+    let mut f = sink
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _ = f.write_all(&rec);
+}
+
+/// One record, as the module documentation lays it out. Names, argument
+/// lists and output lists are the entry points' own, all far below 256;
+/// a byte argument over 4 GiB is cut at that.
+fn encode(name: &str, tid: u64, status: i32, args: &[Arg<'_>], outs: &[i64]) -> Vec<u8> {
+    let small = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
+    let mut rec = Vec::new();
     rec.extend_from_slice(&[0; 4]);
-    rec.push(name.len() as u8);
-    rec.extend_from_slice(name.as_bytes());
-    // SAFETY: gettid has no preconditions.
-    let tid = unsafe { libc::gettid() } as u64;
+    let name = name
+        .as_bytes()
+        .get(..usize::from(small(name.len())))
+        .unwrap_or_default();
+    rec.push(small(name.len()));
+    rec.extend_from_slice(name);
     rec.extend_from_slice(&tid.to_le_bytes());
     rec.extend_from_slice(&status.to_le_bytes());
-    rec.push(args.len() as u8);
+    let args = args
+        .get(..usize::from(small(args.len())))
+        .unwrap_or_default();
+    rec.push(small(args.len()));
     for a in args {
         match a {
             Arg::U(v) => {
@@ -107,20 +129,81 @@ pub(crate) fn record(name: &str, status: i32, args: &[Arg<'_>], outs: &[i64]) {
                 rec.extend_from_slice(&v.to_le_bytes());
             }
             Arg::B(b) => {
+                let len = u32::try_from(b.len()).unwrap_or(u32::MAX);
                 rec.push(3);
-                rec.extend_from_slice(&(b.len() as u32).to_le_bytes());
-                rec.extend_from_slice(b);
+                rec.extend_from_slice(&len.to_le_bytes());
+                rec.extend_from_slice(b.get(..len as usize).unwrap_or(b));
             }
         }
     }
-    rec.push(outs.len() as u8);
+    let outs = outs
+        .get(..usize::from(small(outs.len())))
+        .unwrap_or_default();
+    rec.push(small(outs.len()));
     for o in outs {
         rec.extend_from_slice(&o.to_le_bytes());
     }
-    let len = (rec.len() - 4) as u32;
-    rec[..4].copy_from_slice(&len.to_le_bytes());
-    let mut f = sink
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let _ = f.write_all(&rec);
+    let len = u32::try_from(rec.len().saturating_sub(4)).unwrap_or(u32::MAX);
+    if let Some(head) = rec.get_mut(..4) {
+        head.copy_from_slice(&len.to_le_bytes());
+    }
+    rec
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_holds_its_length_name_thread_status_arguments_and_outputs() {
+        let rec = encode(
+            "f",
+            7,
+            -2,
+            &[Arg::U(1), Arg::I(-1), Arg::F(0.5), Arg::B(b"ab")],
+            &[9],
+        );
+        let mut want = vec![];
+        want.extend_from_slice(&[1, b'f']);
+        want.extend_from_slice(&7u64.to_le_bytes());
+        want.extend_from_slice(&(-2i32).to_le_bytes());
+        want.push(4);
+        want.push(0);
+        want.extend_from_slice(&1u64.to_le_bytes());
+        want.push(1);
+        want.extend_from_slice(&(-1i64).to_le_bytes());
+        want.push(2);
+        want.extend_from_slice(&0.5f64.to_le_bytes());
+        want.push(3);
+        want.extend_from_slice(&2u32.to_le_bytes());
+        want.extend_from_slice(b"ab");
+        want.push(1);
+        want.extend_from_slice(&9i64.to_le_bytes());
+        assert_eq!(&rec[..4], &(want.len() as u32).to_le_bytes());
+        assert_eq!(&rec[4..], &want[..]);
+    }
+
+    #[test]
+    fn pointers_read_as_bytes_or_values_and_null_reads_as_nothing() {
+        let v = [1i32, 2];
+        // SAFETY: `v` is valid for two reads.
+        assert_eq!(unsafe { bytes(v.as_ptr(), 2) }.len(), 8);
+        // SAFETY: null is allowed.
+        assert!(unsafe { bytes(std::ptr::null::<i32>(), 2) }.is_empty());
+        // SAFETY: as above.
+        assert_eq!(unsafe { read_out(&v[1] as *const i32) }, 2);
+        // SAFETY: null is allowed.
+        assert_eq!(unsafe { read_out(std::ptr::null::<i32>()) }, 0);
+    }
+
+    #[test]
+    fn threads_get_distinct_ids_and_nothing_is_recorded_without_the_variable() {
+        let here = thread_id();
+        assert_eq!(here, thread_id());
+        assert_ne!(here, std::thread::spawn(thread_id).join().unwrap());
+        if std::env::var_os("ACCELERATED_CAPTURE").is_none() {
+            assert!(!on());
+            record("f", 0, &[], &[]);
+        }
+    }
 }

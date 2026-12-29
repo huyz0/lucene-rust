@@ -136,16 +136,20 @@ pub unsafe extern "C" fn ffi_open_jvm_reader(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_open_jvm_reader",
-            rc,
-            &[
-                B(unsafe { bytes(path.cast::<u8>(), path_len) }),
-                U(previous),
-                B(unsafe { bytes(expected_max_docs, segment_count) }),
-            ],
-            &[unsafe { read_out(out_handle as *const i64) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_open_jvm_reader",
+                rc,
+                &[
+                    B(bytes(path.cast::<u8>(), path_len)),
+                    U(previous),
+                    B(bytes(expected_max_docs, segment_count)),
+                ],
+                &[read_out(out_handle as *const i64)],
+            )
+        };
     }
     rc
 }
@@ -487,20 +491,25 @@ pub unsafe extern "C" fn ffi_jvm_reader_search(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_jvm_reader_search",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(query, query_len) }),
-                U(top_n as u64),
-                I(count_limit),
-                U(buf_len as u64),
-            ],
-            &[unsafe { read_out(out_total) }, unsafe {
-                read_out(out_hit_count as *const usize as *const i64)
-            }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_search",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(query, query_len)),
+                    U(top_n as u64),
+                    I(count_limit),
+                    U(buf_len as u64),
+                ],
+                &[
+                    read_out(out_total),
+                    read_out(out_hit_count as *const usize as *const i64),
+                ],
+            )
+        };
     }
     rc
 }
@@ -733,16 +742,20 @@ pub unsafe extern "C" fn ffi_jvm_reader_count_terminates(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_jvm_reader_count_terminates",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(query, query_len) }),
-                B(unsafe { bytes(spec, spec_len) }),
-            ],
-            &[unsafe { read_out(out_terminated.cast::<u8>()) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_count_terminates",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(query, query_len)),
+                    B(bytes(spec, spec_len)),
+                ],
+                &[read_out(out_terminated.cast::<u8>())],
+            )
+        };
     }
     rc
 }

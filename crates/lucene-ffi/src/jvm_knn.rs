@@ -142,16 +142,16 @@ pub unsafe extern "C" fn ffi_jvm_reader_knn(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_jvm_reader_knn",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(request, request_len) }),
-                U(buf_len as u64),
-            ],
-            &[unsafe { read_out(out_count as *const i64) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_knn",
+                rc,
+                &[U(handle), B(bytes(request, request_len)), U(buf_len as u64)],
+                &[read_out(out_count as *const i64)],
+            )
+        };
     }
     rc
 }

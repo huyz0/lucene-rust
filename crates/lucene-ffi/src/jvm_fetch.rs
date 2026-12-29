@@ -149,16 +149,16 @@ pub unsafe extern "C" fn ffi_jvm_reader_prefetch_documents(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_prefetch_documents",
-            rc,
-            &[
-                U(handle),
-                I(i64::from(segment)),
-                B(unsafe { bytes(docs, count) }),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_prefetch_documents",
+                rc,
+                &[U(handle), I(i64::from(segment)), B(bytes(docs, count))],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -266,19 +266,23 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_documents",
-            rc,
-            &[
-                U(handle),
-                I(i64::from(segment)),
-                B(unsafe { bytes(docs, count) }),
-                U(u64::from(flags)),
-                B(unsafe { bytes(filter, filter_len) }),
-                U(cap as u64),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_documents",
+                rc,
+                &[
+                    U(handle),
+                    I(i64::from(segment)),
+                    B(bytes(docs, count)),
+                    U(u64::from(flags)),
+                    B(bytes(filter, filter_len)),
+                    U(cap as u64),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }

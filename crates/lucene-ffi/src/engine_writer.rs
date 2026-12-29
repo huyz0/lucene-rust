@@ -170,21 +170,25 @@ pub unsafe extern "C" fn ffi_engine_writer_open_codec(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_engine_writer_open_codec",
-            rc,
-            &[
-                B(unsafe { bytes(path.cast::<u8>(), path_len) }),
-                F(ram_buffer_mb),
-                U(u64::from(flags)),
-                B(unsafe { bytes(index_sort, index_sort_len) }),
-                B(unsafe { bytes(parent_field.cast::<u8>(), parent_field_len) }),
-                I(i64::from(max_docs)),
-                U(u64::from(stored_fields)),
-                I(i64::from(compression_level)),
-            ],
-            &[unsafe { read_out(out_handle as *const i64) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_open_codec",
+                rc,
+                &[
+                    B(bytes(path.cast::<u8>(), path_len)),
+                    F(ram_buffer_mb),
+                    U(u64::from(flags)),
+                    B(bytes(index_sort, index_sort_len)),
+                    B(bytes(parent_field.cast::<u8>(), parent_field_len)),
+                    I(i64::from(max_docs)),
+                    U(u64::from(stored_fields)),
+                    I(i64::from(compression_level)),
+                ],
+                &[read_out(out_handle as *const i64)],
+            )
+        };
     }
     rc
 }
@@ -214,12 +218,16 @@ pub unsafe extern "C" fn ffi_engine_writer_register_field(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_engine_writer_register_field",
-            rc,
-            &[U(handle), B(unsafe { bytes(spec, spec_len) })],
-            &[unsafe { read_out(out_number) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_register_field",
+                rc,
+                &[U(handle), B(bytes(spec, spec_len))],
+                &[read_out(out_number)],
+            )
+        };
     }
     rc
 }
@@ -287,12 +295,16 @@ pub unsafe extern "C" fn ffi_engine_writer_apply(handle: u64, op: *const u8, op_
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_engine_writer_apply",
-            rc,
-            &[U(handle), B(unsafe { bytes(op, op_len) })],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_apply",
+                rc,
+                &[U(handle), B(bytes(op, op_len))],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -331,12 +343,16 @@ pub unsafe extern "C" fn ffi_engine_prepare(op: *const u8, op_len: usize, out_id
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_engine_prepare",
-            rc,
-            &[B(unsafe { bytes(op, op_len) })],
-            &[unsafe { read_out(out_id as *const i64) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_prepare",
+                rc,
+                &[B(bytes(op, op_len))],
+                &[read_out(out_id as *const i64)],
+            )
+        };
     }
     rc
 }
@@ -441,21 +457,25 @@ pub unsafe extern "C" fn ffi_engine_writer_apply_ingested(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_engine_writer_apply_ingested",
-            rc,
-            &[
-                U(handle),
-                U(token),
-                U(u64::from(kind)),
-                B(unsafe { bytes(soft_field, soft_len) }),
-                I(soft_value),
-                I(seq_no),
-                I(primary_term),
-                I(version),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_apply_ingested",
+                rc,
+                &[
+                    U(handle),
+                    U(token),
+                    U(u64::from(kind)),
+                    B(bytes(soft_field, soft_len)),
+                    I(soft_value),
+                    I(seq_no),
+                    I(primary_term),
+                    I(version),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -1281,23 +1301,27 @@ pub unsafe extern "C" fn ffi_engine_writer_set_bp_reorder(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_engine_writer_set_bp_reorder",
-            rc,
-            &[
-                U(handle),
-                U(u64::from(enabled)),
-                I(i64::from(min_doc_freq)),
-                F(f64::from(max_doc_freq)),
-                I(i64::from(min_partition_size)),
-                I(i64::from(max_iters)),
-                F(ram_budget_mb),
-                I(i64::from(min_merge_docs)),
-                F(f64::from(min_merge_ratio)),
-                B(unsafe { bytes(fields, fields_len) }),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_set_bp_reorder",
+                rc,
+                &[
+                    U(handle),
+                    U(u64::from(enabled)),
+                    I(i64::from(min_doc_freq)),
+                    F(f64::from(max_doc_freq)),
+                    I(i64::from(min_partition_size)),
+                    I(i64::from(max_iters)),
+                    F(ram_budget_mb),
+                    I(i64::from(min_merge_docs)),
+                    F(f64::from(min_merge_ratio)),
+                    B(bytes(fields, fields_len)),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }

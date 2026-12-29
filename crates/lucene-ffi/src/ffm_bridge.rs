@@ -154,16 +154,20 @@ pub unsafe extern "C" fn ffi_jvm_reader_doc_freq(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_doc_freq",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(field, field_len) }),
-                B(unsafe { bytes(term, term_len) }),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_doc_freq",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(field, field_len)),
+                    B(bytes(term, term_len)),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -280,20 +284,24 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_sorted_alloc(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_search_sorted_alloc",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(query, query_len) }),
-                B(unsafe { bytes(sort, sort_len) }),
-                U(top_n as u64),
-                I(count_limit),
-                U(docs_cap as u64),
-                U(values_cap as u64),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_search_sorted_alloc",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(query, query_len)),
+                    B(bytes(sort, sort_len)),
+                    U(top_n as u64),
+                    I(count_limit),
+                    U(docs_cap as u64),
+                    U(values_cap as u64),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -396,20 +404,24 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_alloc(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_jvm_reader_aggregate_alloc",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(query, query_len) }),
-                B(unsafe { bytes(aggs, aggs_len) }),
-                I(count_limit),
-                U(counts_cap as u64),
-                U(values_cap as u64),
-                U(seg_cap as u64),
-            ],
-            &[unsafe { read_out(out_total) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_aggregate_alloc",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(query, query_len)),
+                    B(bytes(aggs, aggs_len)),
+                    I(count_limit),
+                    U(counts_cap as u64),
+                    U(values_cap as u64),
+                    U(seg_cap as u64),
+                ],
+                &[read_out(out_total)],
+            )
+        };
     }
     rc
 }
@@ -444,16 +456,20 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_tree_alloc(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_aggregate_tree_alloc",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(query, query_len) }),
-                B(unsafe { bytes(tree, tree_len) }),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_aggregate_tree_alloc",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(query, query_len)),
+                    B(bytes(tree, tree_len)),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -489,16 +505,20 @@ pub unsafe extern "C" fn ffi_jvm_reader_aggregate_tree_cached_alloc(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_aggregate_tree_cached_alloc",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(query, query_len) }),
-                B(unsafe { bytes(tree, tree_len) }),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_aggregate_tree_cached_alloc",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(query, query_len)),
+                    B(bytes(tree, tree_len)),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -529,12 +549,16 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_hybrid_alloc(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_search_hybrid_alloc",
-            rc,
-            &[U(handle), B(unsafe { bytes(blob, blob_len) })],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_search_hybrid_alloc",
+                rc,
+                &[U(handle), B(bytes(blob, blob_len))],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -612,18 +636,22 @@ pub unsafe extern "C" fn ffi_jvm_reader_search_collapsed_alloc(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_search_collapsed_alloc",
-            rc,
-            &[
-                U(handle),
-                B(unsafe { bytes(query, query_len) }),
-                B(unsafe { bytes(sort, sort_len) }),
-                B(unsafe { bytes(collapse, collapse_len) }),
-                U(top_n as u64),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_search_collapsed_alloc",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(query, query_len)),
+                    B(bytes(sort, sort_len)),
+                    B(bytes(collapse, collapse_len)),
+                    U(top_n as u64),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -703,17 +731,21 @@ pub unsafe extern "C" fn ffi_jvm_reader_doc_values_alloc(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_reader_doc_values_alloc",
-            rc,
-            &[
-                U(handle),
-                I(i64::from(segment)),
-                I(i64::from(doc)),
-                B(unsafe { bytes(fields, count) }),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_doc_values_alloc",
+                rc,
+                &[
+                    U(handle),
+                    I(i64::from(segment)),
+                    I(i64::from(doc)),
+                    B(bytes(fields, count)),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -812,12 +844,16 @@ pub unsafe extern "C" fn ffi_jvm_analysis_register(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_jvm_analysis_register",
-            rc,
-            &[B(unsafe { bytes(blob, blob_len) })],
-            &[unsafe { read_out(out_id) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_analysis_register",
+                rc,
+                &[B(bytes(blob, blob_len))],
+                &[read_out(out_id)],
+            )
+        };
     }
     rc
 }
@@ -845,12 +881,16 @@ pub unsafe extern "C" fn ffi_jvm_ingest_register(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_jvm_ingest_register",
-            rc,
-            &[B(unsafe { bytes(blob, blob_len) })],
-            &[unsafe { read_out(out_id) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_ingest_register",
+                rc,
+                &[B(bytes(blob, blob_len))],
+                &[read_out(out_id)],
+            )
+        };
     }
     rc
 }
@@ -901,16 +941,20 @@ pub unsafe extern "C" fn ffi_jvm_ingest_parse(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_ingest_parse",
-            rc,
-            &[
-                I(i64::from(plan)),
-                B(unsafe { bytes(src, src_len) }),
-                U(out_cap as u64),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_ingest_parse",
+                rc,
+                &[
+                    I(i64::from(plan)),
+                    B(bytes(src, src_len)),
+                    U(out_cap as u64),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
@@ -968,17 +1012,21 @@ pub unsafe extern "C" fn ffi_jvm_ingest_prepare(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, read_out, record, Arg::*};
-        record(
-            "ffi_jvm_ingest_prepare",
-            rc,
-            &[
-                I(i64::from(plan)),
-                B(unsafe { bytes(src, src_len) }),
-                B(unsafe { bytes(id, id_len) }),
-                U(out_cap as u64),
-            ],
-            &[unsafe { read_out(out) }],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_ingest_prepare",
+                rc,
+                &[
+                    I(i64::from(plan)),
+                    B(bytes(src, src_len)),
+                    B(bytes(id, id_len)),
+                    U(out_cap as u64),
+                ],
+                &[read_out(out)],
+            )
+        };
     }
     rc
 }
@@ -1139,16 +1187,20 @@ pub unsafe extern "C" fn ffi_jvm_analyze_alloc(
     });
     if crate::capture::on() {
         use crate::capture::{bytes, record, Arg::*};
-        record(
-            "ffi_jvm_analyze_alloc",
-            rc,
-            &[
-                B(unsafe { bytes(spec, spec_len) }),
-                B(unsafe { bytes(field, field_len) }),
-                B(unsafe { bytes(text, text_len) }),
-            ],
-            &[],
-        );
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_analyze_alloc",
+                rc,
+                &[
+                    B(bytes(spec, spec_len)),
+                    B(bytes(field, field_len)),
+                    B(bytes(text, text_len)),
+                ],
+                &[],
+            )
+        };
     }
     rc
 }
