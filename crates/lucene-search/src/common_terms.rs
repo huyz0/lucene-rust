@@ -15,7 +15,7 @@ use crate::query_visitor::Occur;
 use crate::{Error, Result};
 
 /// `CommonTermsQuery`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct CommonTermsQuery {
     /// `(field, term)`, in the order they were added.
     pub terms: Vec<(String, Vec<u8>)>,
@@ -37,6 +37,29 @@ pub struct CommonTermsQuery {
     /// `calcHighFreqMinimumNumberShouldMatch` as a subclass overrides it,
     /// as [`Self::low_freq_min_should_match_by_count`].
     pub high_freq_min_should_match_by_count: Option<Vec<usize>>,
+}
+
+impl PartialEq for CommonTermsQuery {
+    /// `equals`: the floats by `Float.floatToIntBits`, which tells `-0.0`
+    /// from `0.0` and has one `NaN`.
+    fn eq(&self, o: &Self) -> bool {
+        let floats = |q: &Self| {
+            [
+                q.max_term_frequency,
+                q.low_freq_boost,
+                q.high_freq_boost,
+                q.low_freq_min_nr_should_match,
+                q.high_freq_min_nr_should_match,
+            ]
+            .map(|f| if f.is_nan() { f32::NAN } else { f }.to_bits())
+        };
+        self.terms == o.terms
+            && floats(self) == floats(o)
+            && self.low_freq_occur == o.low_freq_occur
+            && self.high_freq_occur == o.high_freq_occur
+            && self.low_freq_min_should_match_by_count == o.low_freq_min_should_match_by_count
+            && self.high_freq_min_should_match_by_count == o.high_freq_min_should_match_by_count
+    }
 }
 
 impl CommonTermsQuery {
@@ -268,6 +291,15 @@ mod tests {
             Clause::Boolean(group) => group,
             other => panic!("expected a boolean group, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn floats_are_equal_by_their_bits() {
+        let q = |f| CommonTermsQuery::new(Occur::Should, Occur::Should, f).unwrap();
+        assert_eq!(q(0.5), q(0.5));
+        assert_ne!(q(0.0), q(-0.0));
+        assert_eq!(q(f32::NAN), q(f32::from_bits(0x7fc0_0001)));
+        assert_ne!(q(f32::NAN), q(1.0));
     }
 
     #[test]

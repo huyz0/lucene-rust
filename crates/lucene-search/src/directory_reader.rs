@@ -144,7 +144,9 @@ pub(crate) use crate::sparse_docs_cache::DocsWithFieldCache;
 mod open_postings;
 use open_postings::open_per_field_postings;
 mod vector_files;
+mod views;
 use disk_hnsw_files::{DiskHnswFiles, FaissFiles};
+pub(crate) use views::{LeafSorter, ReaderView};
 
 /// By field, `(sumTotalTermFreq, sumDocFreq, docCount)`.
 type FieldStats = HashMap<String, (i64, i64, i32)>;
@@ -2715,10 +2717,9 @@ pub struct DirectoryReader {
     pub(crate) nrt_hold: Option<Arc<lucene_index::nrt::NrtFileHold>>,
     /// `getReaderCacheHelper()`: this reader's own key.
     reader_cache: crate::reader::CacheHelper,
-    /// The soft-deletes field when this reader is a
-    /// `SoftDeletesDirectoryReaderWrapper` (see `crate::soft_deletes`):
-    /// every reopen wraps again, as Java's `doWrapDirectoryReader` does.
-    pub(crate) soft_deletes: Option<Arc<str>>,
+    /// What this reader shows its segments through, innermost first: every
+    /// reopen applies them again.
+    pub(crate) views: Vec<ReaderView>,
 }
 
 /// One field's norms over a reader's segments: the reader-wide
@@ -2910,7 +2911,7 @@ impl DirectoryReader {
             norms_plans: std::sync::Mutex::default(),
             nrt_hold: None,
             reader_cache: crate::reader::CacheHelper::new(),
-            soft_deletes: None,
+            views: Vec::new(),
         })
     }
 
@@ -3050,23 +3051,10 @@ impl DirectoryReader {
         &self.segments
     }
 
-    /// A view of this reader with its segments in `order` (a permutation of
-    /// `0..segment_readers().len()`) and doc bases recomputed to match --
-    /// `BaseCompositeReader(subReaders, subReadersSorter)`, which
-    /// [`crate::segment_order::SegmentOrder`] builds. The segments are
-    /// shared, not reopened; the per-reader caches start empty.
-    /// `SoftDeletesDirectoryReaderWrapper` again over a reopened `reader`,
-    /// when this one is such a wrapper.
-    fn rewrap(&self, reader: Self) -> Result<Self> {
-        match &self.soft_deletes {
-            Some(field) => reader.soft_deletes_wrapper(field),
-            None => Ok(reader),
-        }
-    }
-
     /// A reader over `segments` (doc bases recomputed) sharing this one's
-    /// commit and file pin, under a new cache key.
-    pub(crate) fn with_segments(&self, segments: Vec<SegmentReader>, soft: Arc<str>) -> Self {
+    /// commit and file pin, under a new cache key: this one seen through
+    /// `view`.
+    pub(crate) fn with_segments(&self, segments: Vec<SegmentReader>, view: ReaderView) -> Self {
         let mut doc_base = 0i32;
         let segments = segments
             .into_iter()
@@ -3086,7 +3074,7 @@ impl DirectoryReader {
             norms_plans: std::sync::Mutex::default(),
             nrt_hold: self.nrt_hold.clone(),
             reader_cache: crate::reader::CacheHelper::new(),
-            soft_deletes: Some(soft),
+            views: self.views.iter().cloned().chain([view]).collect(),
         }
     }
 
@@ -3127,7 +3115,7 @@ impl DirectoryReader {
             norms_plans: std::sync::Mutex::default(),
             nrt_hold: self.nrt_hold.clone(),
             reader_cache: crate::reader::CacheHelper::new(),
-            soft_deletes: self.soft_deletes.clone(),
+            views: self.views.clone(),
         })
     }
 
@@ -3174,10 +3162,15 @@ impl DirectoryReader {
             norms_plans: std::sync::Mutex::default(),
             nrt_hold: self.nrt_hold.clone(),
             reader_cache: crate::reader::CacheHelper::new(),
-            soft_deletes: self.soft_deletes.clone(),
+            views: self.views.clone(),
         })
     }
 
+    /// A view of this reader with its segments in `order` (a permutation of
+    /// `0..segment_readers().len()`) and doc bases recomputed to match --
+    /// `BaseCompositeReader(subReaders, subReadersSorter)`, which
+    /// [`crate::segment_order::SegmentOrder`] builds. The segments are
+    /// shared, not reopened; the per-reader caches start empty.
     pub(crate) fn with_segment_order(&self, order: &[usize]) -> Self {
         debug_assert_eq!(order.len(), self.segments.len());
         let mut doc_base = 0i32;
@@ -3200,7 +3193,7 @@ impl DirectoryReader {
             norms_plans: std::sync::Mutex::default(),
             nrt_hold: self.nrt_hold.clone(),
             reader_cache: crate::reader::CacheHelper::new(),
-            soft_deletes: self.soft_deletes.clone(),
+            views: self.views.clone(),
         }
     }
 

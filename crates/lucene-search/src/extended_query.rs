@@ -1215,12 +1215,12 @@ type PrefixExpander<'a> = dyn FnMut(&[u8], &mut dyn FnMut(&[u8]) -> bool) -> Res
 /// BINARY, every value is tested. Constant-scored.
 #[derive(Debug, Clone)]
 pub struct SubstringQuery {
-    pub field: String,
-    pub kind: SubstringKind,
-    pub pattern: String,
-    pub case_insensitive: bool,
+    field: String,
+    kind: SubstringKind,
+    pattern: String,
+    case_insensitive: bool,
     /// The `RegExp` syntax flags of a [`SubstringKind::Regexp`] query.
-    pub regexp_flags: u32,
+    regexp_flags: u32,
     matcher: Arc<lucene_codecs::substring::SubstringMatcher>,
     /// Asked for each block a scan decompresses; `None` asks nothing.
     reserve: Option<lucene_codecs::substring::Reserve>,
@@ -1296,6 +1296,21 @@ impl SubstringQuery {
     /// The reserve each decompressed block asks, if any.
     pub fn reserve(&self) -> Option<&lucene_codecs::substring::Reserve> {
         self.reserve.as_ref()
+    }
+
+    /// The field searched.
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// How the pattern is read.
+    pub fn kind(&self) -> SubstringKind {
+        self.kind
+    }
+
+    /// The pattern, as given.
+    pub fn pattern(&self) -> &str {
+        &self.pattern
     }
 
     /// The compiled pattern.

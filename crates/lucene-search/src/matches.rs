@@ -1119,6 +1119,19 @@ fn boolean_matches<L: MatchesLeaf + ?Sized>(
     Ok(from_sub_matches(matches))
 }
 
+/// The matches of every one of `clauses` that matches `doc`, combined.
+fn any_matches<L: MatchesLeaf + ?Sized>(
+    seg: &L,
+    clauses: &[Clause],
+    doc: i32,
+) -> Result<Option<BoxMatches>> {
+    let mut subs = Vec::new();
+    for c in clauses {
+        subs.extend(leaf_matches_in(seg, c, doc)?);
+    }
+    Ok(from_sub_matches(subs))
+}
+
 /// `Weight.matches(context, doc)` for `clause` over one segment, `doc`
 /// leaf-local.
 ///
@@ -1143,15 +1156,7 @@ pub(crate) fn leaf_matches_in<L: MatchesLeaf + ?Sized>(
         Clause::Term(q) => term_matches(seg, q, Arc::new(clause.clone()), doc),
         Clause::Phrase(q) => phrase_matches(seg, q, Arc::new(clause.clone()), doc),
         Clause::Boolean(b) => boolean_matches(seg, b, doc),
-        Clause::DisjunctionMax(d) => {
-            let mut subs = Vec::new();
-            for c in &d.disjuncts {
-                if let Some(m) = leaf_matches_in(seg, c, doc)? {
-                    subs.push(m);
-                }
-            }
-            Ok(from_sub_matches(subs))
-        }
+        Clause::DisjunctionMax(d) => any_matches(seg, &d.disjuncts, doc),
         Clause::ConstantScore(c) => leaf_matches_in(seg, &c.inner, doc),
         Clause::Boost(b) => leaf_matches_in(seg, &b.inner, doc),
         Clause::Prefix(_) | Clause::Wildcard(_) | Clause::Regexp(_) | Clause::TermInSet(_) => {
@@ -1184,6 +1189,41 @@ pub(crate) fn leaf_matches_in<L: MatchesLeaf + ?Sized>(
             crate::extended_query::ExtendedQuery::Synonym(q) => {
                 let terms: Vec<Vec<u8>> = q.terms.iter().map(|(t, _)| t.clone()).collect();
                 term_set_matches(seg, Arc::new(clause.clone()), &q.field, &terms, doc)
+            }
+            // `CombinedFieldWeight.matches`: the boolean of its fields' terms.
+            crate::extended_query::ExtendedQuery::CombinedField(q) => {
+                let terms = q
+                    .field_terms()
+                    .map(|(f, _, t)| Clause::Term(TermQuery::new(f, t)));
+                boolean_matches(seg, &BooleanQuery::new().with_should(terms), doc)
+            }
+            // `NGramPhraseQuery.rewrite`
+            crate::extended_query::ExtendedQuery::NGramPhrase(q) => {
+                leaf_matches_in(seg, &Clause::Phrase(q.rewrite()), doc)
+            }
+            // `BayesianScoreWeight.matches`
+            crate::extended_query::ExtendedQuery::BayesianScore(q) => {
+                leaf_matches_in(seg, &q.query, doc)
+            }
+            // `LogOddsFusionWeight.matches`
+            crate::extended_query::ExtendedQuery::LogOddsFusion(q) => {
+                any_matches(seg, &q.clauses, doc)
+            }
+            // `CoveringWeight.matches`: the scorer has the document only
+            // where enough of the queries match.
+            crate::extended_query::ExtendedQuery::Covering(q) => {
+                if seg.codec_matches(clause, doc)?.is_none() {
+                    return Ok(None);
+                }
+                any_matches(seg, &q.queries, doc)
+            }
+            // `FunctionScoreWeight.matches`; under a minimum score, only of
+            // the documents reaching it.
+            crate::extended_query::ExtendedQuery::FunctionScore(q) => {
+                if q.min_score.is_some() && seg.codec_matches(clause, doc)?.is_none() {
+                    return Ok(None);
+                }
+                leaf_matches_in(seg, &q.in_query, doc)
             }
             // The interval and span weights, and `Weight`'s default.
             _ => seg.codec_matches(clause, doc),

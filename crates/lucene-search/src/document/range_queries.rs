@@ -100,6 +100,8 @@ impl IntersectVisitor for RangeVisitor<'_> {
 }
 
 impl DocumentQuery for RangeFieldQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -238,6 +240,8 @@ impl BinaryRangeFieldRangeQuery {
 }
 
 impl DocumentQuery for BinaryRangeFieldRangeQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }

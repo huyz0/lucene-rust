@@ -554,7 +554,7 @@ fn dense_conjunction_score<C: ScoringCollector + ?Sized>(
         if let Some(live) = live_docs {
             for (w, word) in words.iter_mut().enumerate() {
                 if *word != 0 {
-                    // ARITH: w < WORDS, so the offset stays below `end`.
+                    // ARITH: a set bit is a document below `end`.
                     *word &= live_word(live, base + (w * 64) as i32);
                 }
             }
@@ -638,8 +638,8 @@ fn union_score<C: ScoringCollector + ?Sized>(
             let mut n = 0u64;
             for (w, word) in words.iter_mut().enumerate() {
                 let mut bits = std::mem::take(word);
-                if let Some(live) = live_docs {
-                    // ARITH: w < WINDOW / 64, so the offset stays below `end`.
+                if let Some(live) = live_docs.filter(|_| bits != 0) {
+                    // ARITH: a set bit is a document below `end`.
                     bits &= live_word(live, base + (w * 64) as i32);
                 }
                 n += u64::from(bits.count_ones());

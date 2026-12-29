@@ -777,22 +777,79 @@ struct QuerySource(
     Arc<crate::query::Clause>,
 );
 
-/// A leaf's matches and scores, ascending by document.
-struct SortedScores {
-    docs: Vec<i32>,
-    scores: Vec<f32>,
-    at: usize,
+/// A query's scores in one leaf, for a caller with no running search. The
+/// first few reads score the documents they ask for alone, which is all a
+/// rescorer's few hits need; a caller that goes on reading gets every match,
+/// scored once.
+struct QueryScores<'c> {
+    searcher: &'c IndexSearcher<'c, 'c>,
+    query: BooleanQuery,
+    global: crate::GlobalStats,
+    leaf: usize,
+    /// Reads answered by [`IndexSearcher::leaf_scores_at`] so far.
+    reads: usize,
+    /// The leaf's matches with their scores, ascending, and the next one.
+    all: Option<(Vec<(i32, f32)>, usize)>,
+    current: f32,
 }
 
-impl DoubleValues for SortedScores {
-    fn advance_exact(&mut self, doc: i32) -> Result<bool> {
-        while self.at < self.docs.len() && self.docs[self.at] < doc {
-            self.at += 1;
+impl QueryScores<'_> {
+    /// Each of these sets up a scorer of its own.
+    const TARGETED_READS: usize = 16;
+
+    fn read(&mut self, docs: &[i32], mut each: impl FnMut(usize, Option<f32>)) -> Result<()> {
+        if self.all.is_none() && self.reads < Self::TARGETED_READS {
+            self.reads = self.reads.saturating_add(1);
+            let scores =
+                self.searcher
+                    .leaf_scores_at(&self.query, &self.global, self.leaf, docs)?;
+            for (i, score) in scores.into_iter().enumerate() {
+                each(i, score);
+            }
+            return Ok(());
         }
-        Ok(self.docs.get(self.at) == Some(&doc))
+        let (hits, at) = match &mut self.all {
+            Some(all) => all,
+            none => none.insert((
+                self.searcher
+                    .leaf_scores_prepared(&self.query, &self.global, self.leaf, true)?,
+                0,
+            )),
+        };
+        for (i, &doc) in docs.iter().enumerate() {
+            while hits.get(*at).is_some_and(|h| h.0 < doc) {
+                *at = at.saturating_add(1);
+            }
+            each(i, hits.get(*at).filter(|h| h.0 == doc).map(|h| h.1));
+        }
+        Ok(())
+    }
+}
+
+impl DoubleValues for QueryScores<'_> {
+    fn advance_exact(&mut self, doc: i32) -> Result<bool> {
+        let mut found = None;
+        self.read(&[doc], |_, score| found = score)?;
+        self.current = found.unwrap_or(0.0);
+        Ok(found.is_some())
     }
     fn double_value(&mut self) -> Result<f64> {
-        Ok(f64::from(self.scores.get(self.at).copied().unwrap_or(0.0)))
+        Ok(f64::from(self.current))
+    }
+    fn batch_capable(&self) -> bool {
+        true
+    }
+    fn fill_batch(
+        &mut self,
+        docs: &[i32],
+        _scores: &[f32],
+        out: &mut [f64],
+        has: &mut [bool],
+    ) -> Result<()> {
+        self.read(docs, |i, score| {
+            has[i] = score.is_some();
+            out[i] = f64::from(score.unwrap_or(0.0));
+        })
     }
 }
 
@@ -821,12 +878,16 @@ impl DoubleValuesSource for QuerySource {
                 }),
             });
         }
-        let hits = ctx.searcher()?.leaf_scores(&self.0, leaf, true)?;
-        let (docs, scores) = hits.into_iter().unzip();
-        Ok(Box::new(SortedScores {
-            docs,
-            scores,
-            at: 0,
+        let searcher = ctx.searcher()?;
+        let (rewritten, global) = searcher.prepare(&self.0)?;
+        Ok(Box::new(QueryScores {
+            searcher,
+            query: rewritten.unwrap_or_else(|| self.0.clone()),
+            global,
+            leaf,
+            reads: 0,
+            all: None,
+            current: 0.0,
         }))
     }
     fn needs_scores(&self) -> bool {

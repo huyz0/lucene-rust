@@ -824,14 +824,8 @@ pub(crate) fn sloppy_phrase_matches(
     }
 }
 
-/// `PhraseScorer.score()`'s frequency for a sloppy phrase: the sum of
-/// `sloppyWeight()` over the match sequence `nextMatch()` produces, starting
-/// with the match `matches()` already found.
-///
-/// Returns `0.0` for a document that does not match, which is the same signal
-/// [`sloppy_phrase_matches`] gives -- every match contributes a strictly
-/// positive `1 / (1 + matchLength)`, and `matchLength` is never negative
-/// (`end` is a maximum over the same positions the minimum is taken from).
+/// [`sloppy_phrase_freq_in`] with buffers of its own.
+#[cfg(test)]
 pub(crate) fn sloppy_phrase_freq(
     term_positions: &[&[i32]],
     repeats: &PhraseRepeats,
@@ -871,8 +865,16 @@ pub(crate) fn sloppy_phrase_matches_in(
     }
 }
 
-/// [`sloppy_phrase_freq`] with the matcher's buffers taken from, and given
-/// back to, `scratch`.
+/// `PhraseScorer.score()`'s frequency for a sloppy phrase: the sum of
+/// `sloppyWeight()` over the match sequence `nextMatch()` produces, starting
+/// with the match `matches()` already found.
+///
+/// Returns `0.0` for a document that does not match, which is the same signal
+/// [`sloppy_phrase_matches`] gives -- every match contributes a strictly
+/// positive `1 / (1 + matchLength)`, and `matchLength` is never negative
+/// (`end` is a maximum over the same positions the minimum is taken from).
+///
+/// The matcher's buffers are taken from, and given back to, `scratch`.
 pub(crate) fn sloppy_phrase_freq_in(
     scratch: &mut SloppyScratch,
     term_positions: &[&[i32]],
