@@ -1611,7 +1611,8 @@ fn fuzzy_explain_matching_and_non_matching_docs() {
     )
     .unwrap();
     assert!(hit.matched);
-    assert_eq!(hit.value, 1.0);
+    // a term's score, not a constant query's
+    assert!(hit.value > 0.0 && hit.value < 1.0, "{}", hit.value);
 
     let miss = explain_clause(
         &fields,

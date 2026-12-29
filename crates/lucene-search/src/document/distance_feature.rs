@@ -292,6 +292,8 @@ impl Pruning {
 }
 
 impl DocumentQuery for LongDistanceFeatureQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }

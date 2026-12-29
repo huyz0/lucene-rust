@@ -31,7 +31,7 @@ pub mod payloads;
 
 pub use frequent_terms::{FrequentTermsSpanBooleanQueryRewrite, ScoreTerm, ScoreTermOrder};
 
-use lucene_codecs::blocktree::FieldTerms;
+use lucene_codecs::blocktree::{FieldTerms, TermStats};
 use lucene_codecs::postings::Position;
 
 use crate::exec::span::LeafPositions;
@@ -372,6 +372,12 @@ impl Spans for TermSpans<'_> {
     }
 }
 
+/// `SpanTermQuery.termPositionsCost`.
+pub(crate) fn terms_positions_cost(stats: &TermStats) -> f32 {
+    let exp = stats.total_term_freq as f32 / stats.doc_freq as f32;
+    (TERM_POSNS_SEEK_OPS_PER_DOC + exp * TERM_OPS_PER_POS) * PHRASE_TO_SPAN_TERM_POSITIONS_COST
+}
+
 /// `SpanTermWeight.getSpans`: `None` when the term is not in this segment.
 /// `payloads` is `requiredPostings` reaching `PAYLOADS`: the cursor then
 /// reads each position's payload with it.
@@ -396,9 +402,7 @@ fn term_spans<'a>(
     let Some(pos_in) = ctx.pos_in else {
         return Err(Error::MissingPosInput);
     };
-    let exp = stats.total_term_freq as f32 / stats.doc_freq as f32;
-    let positions_cost =
-        (TERM_POSNS_SEEK_OPS_PER_DOC + exp * TERM_OPS_PER_POS) * PHRASE_TO_SPAN_TERM_POSITIONS_COST;
+    let positions_cost = terms_positions_cost(&stats);
     let mut postings = LeafPositions::open(ctx, pos_in, field, term)?;
     let stream = payloads && ft.has_payloads() && postings.stream_payloads(ctx);
     let lazy = postings.is_lazy();

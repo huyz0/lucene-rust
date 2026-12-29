@@ -268,6 +268,16 @@ fn a_wrapper_wraps_again_on_reopen() {
     assert_eq!(fourth.num_docs(), 5);
     assert!(sorted.open_if_changed(&dir).unwrap().is_some());
     assert!(fourth.open_if_changed(&dir).unwrap().is_none());
+    // A second wrapper around the first one hides what both hide, reopened
+    // as when it was made.
+    let nested = fourth.soft_deletes_wrapper("absent").unwrap();
+    assert_eq!(nested.num_docs(), 5);
+    soft_update(&mut w, 0);
+    w.commit().unwrap();
+    let fifth = nested.open_if_changed(&dir).unwrap().expect("a new commit");
+    assert_eq!(fifth.num_docs(), 5);
+    let sizes: Vec<_> = fifth.segment_readers().iter().map(|s| s.max_doc).collect();
+    assert!(sizes.is_sorted(), "{sizes:?}");
     // A field no segment has leaves every segment as it is.
     let none = unwrapped.soft_deletes_wrapper("absent").unwrap();
     assert_eq!(none.num_docs(), unwrapped.num_docs());

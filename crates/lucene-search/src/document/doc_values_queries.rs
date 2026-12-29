@@ -197,6 +197,8 @@ impl SortedNumericDocValuesRangeQuery {
 }
 
 impl DocumentQuery for SortedNumericDocValuesRangeQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         // The whole range rewrites to `FieldExists`, which may read norms.
         self.lower_value != i64::MIN || self.upper_value != i64::MAX
@@ -595,6 +597,8 @@ impl SortedNumericDocValuesSetQuery {
 }
 
 impl DocumentQuery for SortedNumericDocValuesSetQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -802,6 +806,8 @@ impl SortedSetDocValuesRangeQuery {
 }
 
 impl DocumentQuery for SortedSetDocValuesRangeQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         // Unbounded, it rewrites to `FieldExists`, which may read norms.
         self.lower_value.is_some() || self.upper_value.is_some()
@@ -929,6 +935,8 @@ impl DocValuesTermInSetQuery {
 }
 
 impl DocumentQuery for DocValuesTermInSetQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }
@@ -1189,10 +1197,23 @@ impl RangeBulkScorer {
         }
         let lo = min.max(self.min_doc_id);
         let hi = max.min(self.max_doc_id);
-        for doc in lo..hi {
-            if accept_docs.is_none_or(|bits| bits.get_doc(doc)) {
-                collector.collect(doc, self.score);
+        let Some(live) = accept_docs else {
+            if lo < hi {
+                collector.collect_range(lo, hi, self.score);
             }
+            return advance(hi);
+        };
+        let mut run = lo;
+        for doc in lo..hi {
+            if !live.get_doc(doc) {
+                if run < doc {
+                    collector.collect_range(run, doc, self.score);
+                }
+                run = doc.saturating_add(1);
+            }
+        }
+        if run < hi {
+            collector.collect_range(run, hi, self.score);
         }
         advance(hi)
     }
@@ -1300,6 +1321,8 @@ fn collect_terms_docs(
 }
 
 impl DocumentQuery for TermConstantScoreQuery {
+    crate::document::equals_by_value!();
+
     fn score_leaf(
         &self,
         leaf: &OpenSegment<'_>,
@@ -1329,6 +1352,8 @@ pub struct TermInSetConstantScoreQuery {
 }
 
 impl DocumentQuery for TermInSetConstantScoreQuery {
+    crate::document::equals_by_value!();
+
     fn rewrite(&self, _leaves: &[OpenSegment<'_>]) -> Result<Option<Box<dyn DocumentQuery>>> {
         if self.terms.is_empty() {
             return Ok(Some(Box::new(MatchNoDocs)));

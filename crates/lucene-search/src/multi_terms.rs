@@ -114,6 +114,7 @@ impl<'a> MultiTerms<'a> {
             current: None,
             top: Vec::new(),
             queue: Heads::new(std::iter::empty(), |_, _| false),
+            last_seek: None,
             started: false,
         }
     }
@@ -250,6 +251,8 @@ pub struct MultiTermsEnum<'a> {
     /// `top` stay on it until the enum moves.
     queue: Heads,
     started: bool,
+    /// `lastSeek`: the last target sought, while no sub has moved since.
+    last_seek: Option<Vec<u8>>,
 }
 
 impl MultiTermsEnum<'_> {
@@ -285,6 +288,7 @@ fn before(subs: &[Sub<'_>], a: usize, b: usize) -> bool {
 
 impl TermsEnum for MultiTermsEnum<'_> {
     fn next(&mut self) -> Result<Option<&[u8]>> {
+        self.last_seek = None;
         if self.started {
             // `pushTop()`: the subs on the current term move on. They come
             // off the queue in leaf order.
@@ -313,11 +317,24 @@ impl TermsEnum for MultiTermsEnum<'_> {
     /// target`, and the enum on the smallest of those.
     fn try_seek_ceil(&mut self, target: &[u8]) -> Result<SeekStatus> {
         self.started = true;
+        // `seekOpt`: past the last target, a sub whose term is not before
+        // this one (or that has none left) is where a seek would put it.
+        let onward = self
+            .last_seek
+            .take()
+            .is_some_and(|l| l.as_slice() <= target);
+        let mut moved = false;
         for sub in &mut self.subs {
-            sub.try_seek_ceil(target)?;
+            if !onward || sub.term.as_deref().is_some_and(|t| t < target) {
+                sub.try_seek_ceil(target)?;
+                moved = true;
+            }
         }
-        self.fill_queue();
-        self.pull_top();
+        if moved {
+            self.fill_queue();
+            self.pull_top();
+        }
+        self.last_seek = Some(target.to_vec());
         Ok(match &self.current {
             None => SeekStatus::End,
             Some(t) if t.as_slice() == target => SeekStatus::Found,

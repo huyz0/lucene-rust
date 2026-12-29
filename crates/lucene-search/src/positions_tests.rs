@@ -17,10 +17,10 @@ use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
 const FIELDS: [&str; 2] = ["f", "g"];
 
 /// A document: each field's tokens as `(term, position)`.
-type Doc<'a> = &'a [(&'a str, &'a [(&'a str, i32)])];
+pub(crate) type Doc<'a> = &'a [(&'a str, &'a [(&'a str, i32)])];
 
 /// One segment per entry of `segments`.
-fn index(segments: &[&[Doc<'_>]]) -> (ByteBuffersDirectory, DirectoryReader) {
+pub(crate) fn index(segments: &[&[Doc<'_>]]) -> (ByteBuffersDirectory, DirectoryReader) {
     let dir = ByteBuffersDirectory::new();
     let mut w = IndexWriter::open(
         &dir,
@@ -80,14 +80,14 @@ fn inverted(field: &str, tokens: &[(&str, i32)]) -> InvertedField {
     }
 }
 
-fn must(clause: impl Into<Clause>) -> BooleanQuery {
+pub(crate) fn must(clause: impl Into<Clause>) -> BooleanQuery {
     BooleanQuery {
         must: vec![clause.into()],
         ..Default::default()
     }
 }
 
-fn with_searcher<T>(
+pub(crate) fn with_searcher<T>(
     reader: &DirectoryReader,
     f: impl FnOnce(&mut IndexSearcher<'_, '_>) -> T,
 ) -> T {
@@ -104,7 +104,7 @@ fn with_searcher<T>(
 }
 
 /// `(doc, score)` by document, under `similarity` or the default BM25.
-fn hits(
+pub(crate) fn hits(
     reader: &DirectoryReader,
     clause: impl Into<Clause>,
     similarity: Option<&'static dyn Similarity>,

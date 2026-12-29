@@ -2696,7 +2696,7 @@ where
             merged.offer(hit.doc_id + doc_base, hit.value);
         }
     }
-    Ok(merged.top_docs().to_vec())
+    Ok(merged.top_docs())
 }
 
 /// One already-opened segment's doc-values inputs for a sort-by-field
@@ -2773,7 +2773,7 @@ pub fn search_numeric_range_sorted_by_field_multi_segment(
             &mut collector,
         )?;
     }
-    Ok(collector.top_docs().to_vec())
+    Ok(collector.top_docs())
 }
 
 /// A segment's BKD tree for the sort column: the `LongPoint` field indexed
@@ -2977,7 +2977,7 @@ pub fn search_numeric_range_sorted_by_field_multi_segment_with_points(
             &mut collector,
         )?;
     }
-    Ok(collector.top_docs().to_vec())
+    Ok(collector.top_docs())
 }
 
 #[cfg(test)]

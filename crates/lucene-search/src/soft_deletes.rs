@@ -393,7 +393,10 @@ impl crate::directory_reader::DirectoryReader {
                 segments.push(wrapped);
             }
         }
-        Ok(self.with_segments(segments, field.into()))
+        Ok(self.with_segments(
+            segments,
+            crate::directory_reader::ReaderView::SoftDeletes(field.into()),
+        ))
     }
 }
 

@@ -204,6 +204,8 @@ impl IntersectVisitor for NearVisitor {
 }
 
 impl DocumentQuery for LatLonPointDistanceFeatureQuery {
+    crate::document::equals_by_value!();
+
     fn reads_no_terms(&self) -> bool {
         true
     }

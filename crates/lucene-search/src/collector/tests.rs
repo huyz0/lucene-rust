@@ -306,23 +306,28 @@ fn top_field_collector_tie_break_prefers_lower_doc_id() {
 }
 
 #[test]
-fn field_rank_order_ties_break_by_ascending_doc_id() {
-    let a = FieldValueDoc {
-        doc_id: 1,
-        value: 5,
-    };
-    let b = FieldValueDoc {
-        doc_id: 2,
-        value: 5,
-    };
-    assert_eq!(
-        field_rank_order(&a, &b, SortDirection::Ascending),
-        std::cmp::Ordering::Greater
-    );
-    assert_eq!(
-        field_rank_order(&a, &b, SortDirection::Descending),
-        std::cmp::Ordering::Greater
-    );
+fn top_field_collector_keeps_what_a_full_sort_would() {
+    for direction in [SortDirection::Ascending, SortDirection::Descending] {
+        for top_n in [1, 7, 100, 5000] {
+            let mut c = TopFieldCollector::new(top_n, direction);
+            let mut all: Vec<(i64, i32)> = Vec::new();
+            for doc in 0..3000 {
+                // each value several times, in no order
+                let value = i64::from(doc) * 7919 % 1009 - 500;
+                all.push((value, doc));
+                c.offer(doc, value);
+                let full = all.len() >= top_n;
+                assert_eq!(c.bottom_value().is_some(), full);
+            }
+            all.sort_by_key(|&(v, d)| match direction {
+                SortDirection::Ascending => (v, d),
+                SortDirection::Descending => (-v, d),
+            });
+            all.truncate(top_n);
+            let want: Vec<_> = all.iter().map(|&(v, d)| (d, v)).collect();
+            assert_eq!(c.top_docs(), field_docs(&want));
+        }
+    }
 }
 
 #[test]

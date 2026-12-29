@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! Doc values updated on a merge's sources while it runs:
 //! `commitMergedDeletesAndUpdates`.
 

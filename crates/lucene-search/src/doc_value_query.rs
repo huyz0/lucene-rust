@@ -341,7 +341,7 @@ pub fn sort_top_n_by_numeric_doc_value(
             }
         }
     }
-    Ok(collector.top_docs().to_vec())
+    Ok(collector.top_docs())
 }
 
 /// End-to-end entry point wiring an EXISTING query execution path
@@ -393,7 +393,7 @@ pub fn search_numeric_range_sorted_by_field(
         0,
         &mut collector,
     )?;
-    Ok(collector.top_docs().to_vec())
+    Ok(collector.top_docs())
 }
 
 /// [`search_numeric_range_sorted_by_field`]'s scan, offering into a

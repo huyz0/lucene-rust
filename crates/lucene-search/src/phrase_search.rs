@@ -488,7 +488,7 @@ pub fn search_phrase_query<C: Collector>(
 ///   see that function's doc comment for the exact counting rule and why it
 ///   doesn't double-count).
 /// - `query.slop > 0`: phrase frequency is
-///   [`sloppy_phrase::sloppy_phrase_freq`], which is `PhraseScorer.score()`'s
+///   [`sloppy_phrase::sloppy_phrase_freq_in`], which is `PhraseScorer.score()`'s
 ///   own `freq = sloppyWeight(); while (nextMatch()) freq += sloppyWeight();`
 ///   over the ported `SloppyPhraseMatcher` walk -- a graduated
 ///   `1 / (1 + matchLength)` per match, summed in Lucene's own emission order
@@ -823,6 +823,20 @@ impl SlotMatcher {
             ),
         }
     }
+}
+
+/// The frequency in one document of a phrase of `terms` at `offsets`, from
+/// each term's positions there: [`SlotMatcher::freq`].
+pub(crate) fn phrase_freq_in_doc(
+    terms: &[Vec<u8>],
+    offsets: Vec<i32>,
+    slop: u32,
+    positions: &[&[i32]],
+) -> f32 {
+    let slots: Vec<_> = terms.iter().map(|t| vec![t.clone()]).collect();
+    let mut matcher = SlotMatcher::new(&slots, offsets, slop);
+    let positions: Vec<_> = matcher.order.iter().map(|&i| positions[i]).collect();
+    matcher.freq(&positions)
 }
 
 /// The documents containing at least one of `terms`, ascending -- one

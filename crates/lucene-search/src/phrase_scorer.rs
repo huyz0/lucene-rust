@@ -15,7 +15,7 @@
 //!    ([`exact_phrase_freq`]): each term's positions are read one at a time,
 //!    only as far as the matching needs, and the rest are left for the
 //!    cursor to step over. A sloppy phrase reads each term's positions into a
-//!    small reused buffer for [`crate::sloppy_phrase::sloppy_phrase_freq`].
+//!    small reused buffer for [`crate::sloppy_phrase::sloppy_phrase_freq_in`].
 //!
 //! Positions are decoded only for documents that reach step 2, and each
 //! term's `.pos` stream is only ever stepped forward.

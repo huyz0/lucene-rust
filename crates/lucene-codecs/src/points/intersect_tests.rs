@@ -108,7 +108,7 @@ fn a_fixed_width_range_agrees_with_the_byte_wise_comparison() {
             if a > b {
                 std::mem::swap(&mut a, &mut b);
             }
-            let range = FixedWidthRange::new(1, width, &a, &b).unwrap();
+            let range = super::packed::FixedWidthRange::new(1, width, &a, &b).unwrap();
             let mut probes: Vec<Vec<u8>> = (0..20)
                 .map(|_| next().to_be_bytes()[..width].to_vec())
                 .collect();
@@ -119,9 +119,9 @@ fn a_fixed_width_range_agrees_with_the_byte_wise_comparison() {
             }
         }
     }
-    assert!(FixedWidthRange::new(2, 8, &[0; 16], &[0; 16]).is_none());
-    assert!(FixedWidthRange::new(1, 16, &[0; 16], &[0; 16]).is_none());
-    let r = FixedWidthRange::new(1, 8, &[0; 8], &[1; 8]).unwrap();
+    assert!(super::packed::FixedWidthRange::new(2, 8, &[0; 16], &[0; 16]).is_none());
+    assert!(super::packed::FixedWidthRange::new(1, 16, &[0; 16], &[0; 16]).is_none());
+    let r = super::packed::FixedWidthRange::new(1, 8, &[0; 8], &[1; 8]).unwrap();
     assert_eq!(r.contains(&[0; 4]), None, "too short to say");
 }
 

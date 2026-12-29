@@ -558,7 +558,7 @@ fn emit(c: &Compiled, pos: &[Vec<i32>], out: &mut Vec<Emission>, scratch: &mut S
 
 /// `NearSpansOrdered`/`NearSpansUnordered` over the clauses' spans in one
 /// document, each match appended to `out` with its `width()`.
-fn near(per: &[Vec<(i32, i32)>], slop: i64, in_order: bool, out: &mut Vec<Emission>) {
+pub(super) fn near(per: &[Vec<(i32, i32)>], slop: i64, in_order: bool, out: &mut Vec<Emission>) {
     const STACK: usize = 8;
     let mut on_stack: [&[(i32, i32)]; STACK] = [&[]; STACK];
     let on_heap: Vec<&[(i32, i32)]>;
@@ -707,29 +707,34 @@ fn ordered_term_leaves(c: &Compiled) -> Option<(Vec<usize>, i64)> {
 /// before the previous one's end, so no gap is negative) and adds exactly
 /// 1: the float sum is the number of matches, up to 2^24, where adding 1
 /// to a `float` no longer changes it.
-fn ordered_terms_freq(clauses: &[usize], slop: i64, pos: &[Vec<i32>]) -> f32 {
+pub(super) fn ordered_terms_freq<P: AsRef<[i32]>>(clauses: &[usize], slop: i64, pos: &[P]) -> f32 {
     if slop == 0 {
         let mut n = 0u32;
-        ordered_terms_walk(clauses, slop, pos, |_| n = n.saturating_add(1));
+        ordered_terms_walk(clauses, slop, pos, |_, _| {
+            n = n.saturating_add(1);
+            true
+        });
         return n.min(1 << 24) as f32;
     }
     let mut freq = 0.0f32;
-    ordered_terms_walk(clauses, slop, pos, |width| {
+    ordered_terms_walk(clauses, slop, pos, |_, width| {
         freq = (f64::from(freq) + 1.0 / (1.0 + width as f64)) as f32;
+        true
     });
     freq
 }
 
 /// [`crate::near_spans::ordered_walk`] over the clauses' term positions,
-/// `on_match` called with each match's width.
-fn ordered_terms_walk(
+/// `on_match` called with each match's start and width until it says `false`.
+#[inline]
+pub(super) fn ordered_terms_walk<P: AsRef<[i32]>>(
     clauses: &[usize],
     slop: i64,
-    pos: &[Vec<i32>],
-    mut on_match: impl FnMut(i64),
+    pos: &[P],
+    mut on_match: impl FnMut(i32, i64) -> bool,
 ) {
     if let [a, b] = clauses {
-        let (first, second) = (&pos[*a], &pos[*b]);
+        let (first, second) = (pos[*a].as_ref(), pos[*b].as_ref());
         let mut at = 0usize;
         for &start in first {
             let first_end = start.saturating_add(1);
@@ -740,13 +745,13 @@ fn ordered_terms_walk(
                 return;
             };
             let width = i64::from(next) - i64::from(first_end);
-            if width <= slop {
-                on_match(width);
+            if width <= slop && !on_match(start, width) {
+                return;
             }
         }
         return;
     }
-    if clauses.iter().any(|&i| pos[i].is_empty()) {
+    if clauses.iter().any(|&i| pos[i].as_ref().is_empty()) {
         return;
     }
     const STACK: usize = 8;
@@ -758,11 +763,11 @@ fn ordered_terms_walk(
         on_heap.resize(clauses.len(), 0);
         &mut on_heap
     };
-    for &start in &pos[clauses[0]] {
+    for &start in pos[clauses[0]].as_ref() {
         let mut prev_end = start.saturating_add(1);
         let mut width: i64 = 0;
         for (k, &leaf) in clauses.iter().enumerate().skip(1) {
-            let spans = &pos[leaf];
+            let spans = pos[leaf].as_ref();
             let mut at = cursor[k];
             while at < spans.len() && spans[at] < prev_end {
                 at += 1;
@@ -774,8 +779,8 @@ fn ordered_terms_walk(
             width = width.saturating_add(i64::from(next) - i64::from(prev_end));
             prev_end = next.saturating_add(1);
         }
-        if width <= slop {
-            on_match(width);
+        if width <= slop && !on_match(start, width) {
+            return;
         }
     }
 }
@@ -783,7 +788,7 @@ fn ordered_terms_walk(
 /// `SpanScorer.setFreqCurrentDoc`: `sum(1 / (1 + width))` over the
 /// document's spans, each step rounded to `float` as Java's compound
 /// assignment rounds it; `0` when it has none.
-fn freq_of(spans: &[Emission]) -> f32 {
+pub(super) fn freq_of(spans: &[Emission]) -> f32 {
     let mut freq = 0.0f32;
     for &(_, _, width) in spans {
         freq = (f64::from(freq) + 1.0 / (1.0 + width as f64)) as f32;
@@ -822,6 +827,13 @@ pub(crate) fn span<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
+    if let SpanQuery::SpanOr { .. } = q {
+        crate::require_span_positions(ctx.fields, q)?;
+        let node = crate::spans::SpanNode::from(q);
+        if let Some(scorer) = super::spans::near_union(ctx, &node, boost, mode)? {
+            return Ok(Some(scorer));
+        }
+    }
     Ok(span_doc_scores(ctx, q, boost, mode.needs_scores())?
         .map(|(docs, scores)| -> BoxScorer<'a> { Box::new(DocList::new(docs, scores)) }))
 }

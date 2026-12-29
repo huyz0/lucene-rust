@@ -427,6 +427,60 @@ fn the_long_hash_set_is_lucenes() {
     assert!(!s.contains(1));
 }
 
+/// Built twice from the same arguments, a query equals its twin and not one
+/// over another field or other values.
+#[test]
+fn queries_of_the_same_field_and_values_are_equal() {
+    type Make = fn(&str, i32) -> Box<dyn DocumentQuery>;
+    let makes: [Make; 5] = [
+        |f, v| Box::new(int_point::new_set_query(f, &[1, v]).unwrap()),
+        |f, v| Box::new(int_field::new_set_query(f, &[1, v]).unwrap()),
+        |f, v| Box::new(int_field::new_range_query(f, 1, v).unwrap()),
+        |f, v| Box::new(int_range::new_intersects_query(f, &[1], &[v]).unwrap()),
+        |f, v| Box::new(SortedNumericDocValuesRangeQuery::new(f, 1, i64::from(v))),
+    ];
+    for make in makes {
+        let q = make("f", 2);
+        assert!(q.equals(&*make("f", 2)), "{q:?}");
+        assert!(!q.equals(&*make("f", 3)), "{q:?}");
+        assert!(!q.equals(&*make("g", 2)), "{q:?}");
+    }
+    assert!(!makes[0]("f", 2).equals(&*makes[1]("f", 2)));
+    assert!(MatchAllDocs.equals(&MatchAllDocs));
+    assert!(!MatchAllDocs.equals(&MatchNoDocs));
+}
+
+/// A collector that takes runs of documents is given them: the whole range
+/// without deletions, the live runs with some.
+#[test]
+fn the_range_bulk_scorer_collects_by_run() {
+    struct Runs(Vec<(i32, i32)>);
+    impl ScoringCollector for Runs {
+        fn collect(&mut self, _doc: i32, _score: f32) {
+            unreachable!("a run is collected as one");
+        }
+        fn collect_range(&mut self, min: i32, max: i32, _score: f32) {
+            self.0.push((min, max));
+        }
+    }
+    let runs = |live: Option<&lucene_util::fixed_bit_set::FixedBitSet>, min, max| {
+        let mut c = Runs(Vec::new());
+        let s = RangeBulkScorer::new(2, 9, 1.0).unwrap();
+        s.score(&mut c, live, min, max);
+        c.0
+    };
+    assert_eq!(runs(None, 0, 100), [(2, 9)]);
+    assert_eq!(runs(None, 4, 6), [(4, 6)]);
+    assert_eq!(runs(None, 4, 4), []);
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(10);
+    for doc in [1, 3, 4, 7, 8, 9] {
+        // FBS: every document is under the set's ten.
+        live.set(doc);
+    }
+    assert_eq!(runs(Some(&live), 0, 100), [(3, 5), (7, 9)]);
+    assert_eq!(runs(Some(&live), 5, 7), []);
+}
+
 #[test]
 fn the_range_bulk_scorer_collects_its_window() {
     assert!(RangeBulkScorer::new(3, 3, 1.0).is_err());

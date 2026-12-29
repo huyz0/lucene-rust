@@ -149,6 +149,8 @@ pub fn compute_pivot_feature_value(
 }
 
 impl DocumentQuery for FeatureQuery {
+    crate::document::equals_by_value!();
+
     /// `rewrite`: a saturation function without a pivot gets the feature's
     /// mean value.
     fn rewrite(&self, leaves: &[OpenSegment<'_>]) -> Result<Option<Box<dyn DocumentQuery>>> {
