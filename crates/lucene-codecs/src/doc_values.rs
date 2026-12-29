@@ -57,6 +57,7 @@
 //! of SORTED and SORTED_SET fields may be adaptive blocks too (see
 //! `ORDS_SLACK_PERCENT`).
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasherDefault;
 
@@ -72,8 +73,10 @@ use crate::indexed_disi;
 use crate::lz4;
 use crate::terms_dict::{self, TermsDictEntry};
 mod disi_backing;
+mod skip_writer;
 mod visit;
 pub use disi_backing::{DisiBytes, DisiLoc};
+use skip_writer::SkipIndexWriter;
 pub use visit::PresentDocs;
 
 mod numeric_body;
@@ -3437,118 +3440,6 @@ pub enum DenseField<'a> {
 }
 
 impl DenseField<'_> {
-    /// What `writeSkipIndex` iterates: every document with a value, in doc
-    /// order, with its values ascending -- the numbers themselves for
-    /// NUMERIC and SORTED_NUMERIC, the ordinals for SORTED and SORTED_SET
-    /// (`doAddSortedField`'s and `addSortedSetField`'s views) -- flat, as
-    /// [`SortedNumericColumn`] lays a column out.
-    // ARITH: indices into in-memory slices.
-    #[allow(clippy::arithmetic_side_effects)]
-    fn skip_index_stream(&self, max_doc: i32) -> WriteResult<SortedNumericColumn> {
-        let mut out = SortedNumericColumn::default();
-        let push =
-            |out: &mut SortedNumericColumn, doc: i32, values: &mut dyn Iterator<Item = i64>| {
-                let start = out.values.len();
-                out.values.extend(values);
-                out.values[start..].sort_unstable();
-                out.docs.push(doc);
-                out.counts.push((out.values.len() - start) as u32);
-            };
-        fn set_ords(per_doc: &[&Vec<Vec<u8>>]) -> Vec<Vec<i64>> {
-            let mut dict: Vec<&Vec<u8>> = per_doc.iter().flat_map(|v| v.iter()).collect();
-            dict.sort_unstable();
-            dict.dedup();
-            per_doc
-                .iter()
-                .map(|values| {
-                    let mut ords: Vec<i64> = values
-                        .iter()
-                        .map(|v| dict.binary_search(&v).unwrap_or(0) as i64)
-                        .collect();
-                    ords.sort_unstable();
-                    ords.dedup();
-                    ords
-                })
-                .collect()
-        }
-        match self {
-            DenseField::Numeric(_, values) => {
-                for (doc, &v) in values.iter().enumerate() {
-                    push(&mut out, doc as i32, &mut std::iter::once(v));
-                }
-            }
-            DenseField::SparseNumeric(_, pairs) => {
-                for (doc, v) in sort_sparse_pairs(pairs, max_doc)? {
-                    push(&mut out, doc, &mut std::iter::once(v));
-                }
-            }
-            DenseField::Sorted(_, values) => {
-                let ords = build_sorted_dict_and_ords(values).1;
-                for (doc, o) in ords.into_iter().enumerate() {
-                    push(&mut out, doc as i32, &mut std::iter::once(o));
-                }
-            }
-            DenseField::SparseSorted(_, pairs) => {
-                let sorted = sort_sparse_pairs(pairs, max_doc)?;
-                let values: Vec<Vec<u8>> = sorted.iter().map(|(_, v)| v.clone()).collect();
-                let ords = build_sorted_dict_and_ords(&values).1;
-                for ((doc, _), o) in sorted.iter().zip(ords) {
-                    push(&mut out, *doc, &mut std::iter::once(o));
-                }
-            }
-            DenseField::SortedOrds(_, c) => {
-                for (&doc, &o) in c.docs.iter().zip(&c.ords) {
-                    push(&mut out, doc, &mut std::iter::once(o));
-                }
-            }
-            DenseField::SortedNumeric(_, values) => {
-                for (doc, v) in values.iter().enumerate() {
-                    push(&mut out, doc as i32, &mut v.iter().copied());
-                }
-            }
-            DenseField::SparseSortedNumeric(_, pairs) => {
-                for (doc, v) in sort_sparse_pairs(pairs, max_doc)? {
-                    push(&mut out, doc, &mut v.into_iter());
-                }
-            }
-            DenseField::SortedNumericColumn(_, c) => {
-                let mut at = 0usize;
-                for (&doc, &n) in c.docs.iter().zip(&c.counts) {
-                    let n = n as usize;
-                    push(&mut out, doc, &mut c.values[at..at + n].iter().copied());
-                    at += n;
-                }
-            }
-            DenseField::SortedSet(_, values) => {
-                let per_doc: Vec<&Vec<Vec<u8>>> = values.iter().collect();
-                for (doc, ords) in set_ords(&per_doc).into_iter().enumerate() {
-                    push(&mut out, doc as i32, &mut ords.into_iter());
-                }
-            }
-            DenseField::SparseSortedSet(_, pairs) => {
-                let sorted = sort_sparse_pairs(pairs, max_doc)?;
-                let per_doc: Vec<&Vec<Vec<u8>>> = sorted.iter().map(|(_, v)| v).collect();
-                for ((doc, _), ords) in sorted.iter().zip(set_ords(&per_doc)) {
-                    push(&mut out, *doc, &mut ords.into_iter());
-                }
-            }
-            DenseField::SortedSetOrds(_, c) => {
-                let mut at = 0usize;
-                for (&doc, &n) in c.docs.iter().zip(&c.counts) {
-                    let n = n as usize;
-                    push(&mut out, doc, &mut c.ords[at..at + n].iter().copied());
-                    at += n;
-                }
-            }
-            DenseField::Binary(n, _)
-            | DenseField::SparseBinary(n, _)
-            | DenseField::BinaryColumn(n, _) => {
-                return Err(WriteError::SkipIndexOnBinary(*n));
-            }
-        }
-        Ok(out)
-    }
-
     fn field_number(&self) -> i32 {
         match self {
             DenseField::Numeric(n, _)
@@ -4070,16 +3961,15 @@ impl<'f> FieldsWriter<'f> {
             // entry: `addNumericField`/`doAddSortedField`/
             // `doAddSortedNumericField`'s order. The entry is written first
             // (its type byte leads it) and spliced around the skip index.
-            let stream = field.skip_index_stream(max_doc)?;
+            let interval = self.format.skip_index_interval_size;
+            let mut skip = SkipIndexWriter::new(&mut self.skip_index, interval);
+            field.visit_skip_values(max_doc, &mut |doc, values| skip.add(doc, values))?;
+            let mut summary = Vec::new();
+            skip.finish(&mut summary);
             let mut entry = Vec::new();
             write_field_entry(&mut entry, &mut self.data, field, max_doc, &self.format)?;
             self.meta.push(entry[0]);
-            write_skip_index(
-                &mut self.meta,
-                &mut self.skip_index,
-                &stream,
-                self.format.skip_index_interval_size,
-            );
+            self.meta.extend_from_slice(&summary);
             self.meta.extend_from_slice(&entry[1..]);
         } else {
             write_field_entry(&mut self.meta, &mut self.data, field, max_doc, &self.format)?;
@@ -4253,40 +4143,40 @@ fn write_field_entry(
             DenseField::SparseBinary(_, pairs) => {
                 let sorted = sort_sparse_pairs(pairs, max_doc)?;
                 let doc_ids: Vec<i32> = sorted.iter().map(|(doc, _)| *doc).collect();
-                let values: Vec<Vec<u8>> = sorted.into_iter().map(|(_, v)| v).collect();
+                let values: Vec<&[u8]> = sorted.iter().map(|(_, v)| v.as_slice()).collect();
                 meta.push(DOC_VALUES_TYPE_BINARY);
                 write_binary_entry_body(meta, data, &doc_ids, &values, max_doc);
             }
             DenseField::SparseSorted(_, pairs) => {
                 let sorted = sort_sparse_pairs(pairs, max_doc)?;
                 let doc_ids: Vec<i32> = sorted.iter().map(|(doc, _)| *doc).collect();
-                let values: Vec<Vec<u8>> = sorted.into_iter().map(|(_, v)| v).collect();
-                let (dict, ords) = build_sorted_dict_and_ords(&values);
+                let values: Vec<&[u8]> = sorted.iter().map(|(_, v)| v.as_slice()).collect();
+                let (dict, ords) = sorted_dict_and_ords(&values);
                 meta.push(DOC_VALUES_TYPE_SORTED);
                 write_numeric_entry_body_as(meta, data, &doc_ids, &ords, max_doc, adaptive, true);
                 write_terms_dict(meta, data, &dict);
             }
             DenseField::SparseSortedNumeric(_, pairs) => {
                 let sorted = sort_sparse_pairs(pairs, max_doc)?;
-                for (doc, per_doc) in &sorted {
+                for (doc, per_doc) in sorted.iter() {
                     if per_doc.is_empty() {
                         return Err(WriteError::EmptyMultiValuedDoc(*doc));
                     }
                 }
                 let doc_ids: Vec<i32> = sorted.iter().map(|(doc, _)| *doc).collect();
-                let per_doc: Vec<Vec<i64>> = sorted.into_iter().map(|(_, v)| v).collect();
+                let per_doc: Vec<&[i64]> = sorted.iter().map(|(_, v)| v.as_slice()).collect();
                 meta.push(DOC_VALUES_TYPE_SORTED_NUMERIC);
                 write_sorted_numeric_entry_body(meta, data, &doc_ids, &per_doc, max_doc, adaptive);
             }
             DenseField::SparseSortedSet(_, pairs) => {
                 let sorted = sort_sparse_pairs(pairs, max_doc)?;
-                for (doc, per_doc) in &sorted {
+                for (doc, per_doc) in sorted.iter() {
                     if per_doc.is_empty() {
                         return Err(WriteError::EmptyMultiValuedDoc(*doc));
                     }
                 }
                 let doc_ids: Vec<i32> = sorted.iter().map(|(doc, _)| *doc).collect();
-                let per_doc: Vec<Vec<Vec<u8>>> = sorted.into_iter().map(|(_, v)| v).collect();
+                let per_doc: Vec<&[Vec<u8>]> = sorted.iter().map(|(_, v)| v.as_slice()).collect();
                 meta.push(DOC_VALUES_TYPE_SORTED_SET);
                 write_sorted_set_entry_body(meta, data, &doc_ids, &per_doc, max_doc, adaptive);
             }
@@ -4345,195 +4235,23 @@ fn write_field_entry(
     Ok(())
 }
 
-/// `Lucene90DocValuesConsumer.SkipAccumulator`.
-#[derive(Clone, Copy)]
-struct SkipAccumulator {
-    min_doc_id: i32,
-    max_doc_id: i32,
-    doc_count: i32,
-    min_value: i64,
-    max_value: i64,
-}
-
-// ARITH: counters over in-memory documents, each below `max_doc`.
-#[allow(clippy::arithmetic_side_effects)]
-impl SkipAccumulator {
-    fn new(doc: i32) -> Self {
-        Self {
-            min_doc_id: doc,
-            max_doc_id: doc,
-            doc_count: 0,
-            min_value: i64::MAX,
-            max_value: i64::MIN,
+/// A sparse `(doc_id, value)` list in doc id order, copied only when it is
+/// not in that order already. A duplicate or out-of-range doc is refused, the
+/// validation every `Sparse*` variant shares.
+fn sort_sparse_pairs<V: Clone>(
+    pairs: &[(i32, V)],
+    max_doc: i32,
+) -> WriteResult<Cow<'_, [(i32, V)]>> {
+    let mut sorted = Cow::Borrowed(pairs);
+    if !pairs.is_sorted_by_key(|(doc, _)| *doc) {
+        sorted.to_mut().sort_unstable_by_key(|(doc, _)| *doc);
+    }
+    for pair in sorted.windows(2) {
+        if pair[0].0 == pair[1].0 {
+            return Err(WriteError::DocIdsNotAscending(pair[0].0));
         }
     }
-
-    /// `isDone`: an interval closes once it holds `skipIndexIntervalSize`
-    /// documents, unless the next document keeps it a dense run of one
-    /// single value.
-    fn is_done(&self, interval: i32, value_count: usize, next_value: i64, next_doc: i32) -> bool {
-        if self.doc_count < interval {
-            return false;
-        }
-        value_count > 1
-            || self.min_value != self.max_value
-            || self.min_value != next_value
-            || self.doc_count != next_doc - self.min_doc_id
-    }
-
-    fn accumulate(&mut self, value: i64) {
-        self.min_value = self.min_value.min(value);
-        self.max_value = self.max_value.max(value);
-    }
-
-    fn next_doc(&mut self, doc: i32) {
-        self.max_doc_id = doc;
-        self.doc_count += 1;
-    }
-
-    /// `SkipAccumulator.merge(list, index, length)`.
-    fn merge(list: &[SkipAccumulator]) -> Self {
-        let mut acc = Self::new(list[0].min_doc_id);
-        for other in list {
-            acc.max_doc_id = other.max_doc_id;
-            acc.min_value = acc.min_value.min(other.min_value);
-            acc.max_value = acc.max_value.max(other.max_value);
-            acc.doc_count += other.doc_count;
-        }
-        acc
-    }
-}
-
-/// Port of `Lucene90DocValuesConsumer.writeSkipIndex`: intervals of about
-/// `interval` (`skipIndexIntervalSize`) documents with their doc-id and value ranges,
-/// grouped into up to `SKIP_INDEX_MAX_LEVEL` levels of `2^LEVEL_SHIFT`, into
-/// `skip_index`; the field's summary into `meta`.
-// ARITH: counters and offsets over in-memory data; `skip_index` only grows.
-#[allow(clippy::arithmetic_side_effects)]
-fn write_skip_index(
-    meta: &mut Vec<u8>,
-    skip_index: &mut Vec<u8>,
-    stream: &SortedNumericColumn,
-    interval: i32,
-) {
-    let start = skip_index.len() as i64;
-    let mut global_max_value = i64::MIN;
-    let mut global_min_value = i64::MAX;
-    let mut global_doc_count = 0i32;
-    let mut global_max_value_count = 0i32;
-    let mut max_doc_id = -1i32;
-    let max_accumulators =
-        1usize << (SKIP_INDEX_LEVEL_SHIFT * (u32::from(SKIP_INDEX_MAX_LEVEL) - 1));
-    let mut accumulators: Vec<SkipAccumulator> = Vec::new();
-    let mut current: Option<SkipAccumulator> = None;
-    let mut at = 0usize;
-    for (&doc, &count) in stream.docs.iter().zip(&stream.counts) {
-        let value_count = count as usize;
-        let values = &stream.values[at..at + value_count];
-        at += value_count;
-        let Some(&first_value) = values.first() else {
-            continue;
-        };
-        global_max_value_count = global_max_value_count.max(value_count as i32);
-        if let Some(acc) = current {
-            if acc.is_done(interval, value_count, first_value, doc) {
-                global_max_value = global_max_value.max(acc.max_value);
-                global_min_value = global_min_value.min(acc.min_value);
-                global_doc_count += acc.doc_count;
-                max_doc_id = acc.max_doc_id;
-                accumulators.push(acc);
-                current = None;
-                if accumulators.len() == max_accumulators {
-                    write_skip_levels(skip_index, &accumulators);
-                    accumulators.clear();
-                }
-            }
-        }
-        let acc = current.get_or_insert_with(|| SkipAccumulator::new(doc));
-        acc.next_doc(doc);
-        for &v in values {
-            acc.accumulate(v);
-        }
-    }
-    if let Some(acc) = current {
-        global_max_value = global_max_value.max(acc.max_value);
-        global_min_value = global_min_value.min(acc.min_value);
-        global_doc_count += acc.doc_count;
-        max_doc_id = acc.max_doc_id;
-        accumulators.push(acc);
-    }
-    if !accumulators.is_empty() {
-        write_skip_levels(skip_index, &accumulators);
-    }
-    meta.write_i64(start);
-    meta.write_i64(skip_index.len() as i64 - start);
-    meta.write_i64(global_max_value);
-    meta.write_i64(global_min_value);
-    meta.write_i32(global_doc_count);
-    meta.write_i32(max_doc_id);
-    meta.write_i32(global_max_value_count);
-}
-
-/// `writeLevels`: each interval preceded by its level count, then its
-/// intervals from the highest level down.
-// ARITH: indices into in-memory lists.
-#[allow(clippy::arithmetic_side_effects)]
-fn write_skip_levels(skip_index: &mut Vec<u8>, accumulators: &[SkipAccumulator]) {
-    let level_size = 1usize << SKIP_INDEX_LEVEL_SHIFT;
-    let mut levels: Vec<Vec<SkipAccumulator>> = vec![accumulators.to_vec()];
-    for i in 0..usize::from(SKIP_INDEX_MAX_LEVEL - 1) {
-        let below = &levels[i];
-        let built: Vec<SkipAccumulator> = below
-            .chunks_exact(level_size)
-            .map(SkipAccumulator::merge)
-            .collect();
-        levels.push(built);
-    }
-    let total = accumulators.len();
-    for index in 0..total {
-        let count = skip_levels_for(index, total);
-        skip_index.push(count as u8);
-        for level in (0..count).rev() {
-            let acc = levels[level][index >> (SKIP_INDEX_LEVEL_SHIFT as usize * level)];
-            skip_index.write_i32(acc.max_doc_id);
-            skip_index.write_i32(acc.min_doc_id);
-            skip_index.write_i64(acc.max_value);
-            skip_index.write_i64(acc.min_value);
-            skip_index.write_i32(acc.doc_count);
-        }
-    }
-}
-
-/// `getLevels`.
-// ARITH: `index < size`, both list lengths.
-#[allow(clippy::arithmetic_side_effects)]
-fn skip_levels_for(index: usize, size: usize) -> usize {
-    let shift = SKIP_INDEX_LEVEL_SHIFT as usize;
-    if index == 0 || index.trailing_zeros() as usize >= shift {
-        let left = size - index;
-        for level in (1..usize::from(SKIP_INDEX_MAX_LEVEL)).rev() {
-            let intervals = 1usize << (shift * level);
-            if left >= intervals && index.is_multiple_of(intervals) {
-                return level + 1;
-            }
-        }
-    }
-    1
-}
-
-/// Sorts a sparse `(doc_id, value)` list by doc id and rejects a duplicate or
-/// out-of-range doc, the validation every `Sparse*` variant shares.
-// ARITH: the loop starts at 1, so `i - 1` never underflows.
-#[allow(clippy::arithmetic_side_effects)]
-fn sort_sparse_pairs<V: Clone>(pairs: &[(i32, V)], max_doc: i32) -> WriteResult<Vec<(i32, V)>> {
-    let mut sorted: Vec<(i32, V)> = pairs.to_vec();
-    sorted.sort_unstable_by_key(|(doc, _)| *doc);
-    for i in 1..sorted.len() {
-        if sorted[i - 1].0 == sorted[i].0 {
-            return Err(WriteError::DocIdsNotAscending(sorted[i].0));
-        }
-    }
-    for (doc, _) in &sorted {
+    for (doc, _) in sorted.iter() {
         if *doc < 0 || *doc >= max_doc {
             return Err(WriteError::DocIdOutOfRange(*doc, max_doc));
         }
@@ -4751,7 +4469,7 @@ fn write_binary_entry_body(
     meta: &mut Vec<u8>,
     data: &mut DvData,
     doc_ids: &[i32],
-    values: &[Vec<u8>],
+    values: &[&[u8]],
     max_doc: i32,
 ) {
     let data_offset = data.len() as i64;
@@ -4827,11 +4545,11 @@ fn write_sorted_numeric_entry_body(
     meta: &mut Vec<u8>,
     data: &mut DvData,
     doc_ids: &[i32],
-    per_doc: &[Vec<i64>],
+    per_doc: &[&[i64]],
     max_doc: i32,
     adaptive: bool,
 ) {
-    let flat: Vec<i64> = per_doc.iter().flatten().copied().collect();
+    let flat = per_doc.concat();
     write_numeric_entry_body_with(meta, data, doc_ids, &flat, max_doc, adaptive);
 
     let num_docs_with_field = per_doc.len() as i32;
@@ -4915,21 +4633,23 @@ fn write_sorted_set_entry_body(
     meta: &mut Vec<u8>,
     data: &mut DvData,
     doc_ids: &[i32],
-    per_doc: &[Vec<Vec<u8>>],
+    per_doc: &[&[Vec<u8>]],
     max_doc: i32,
     adaptive: bool,
 ) {
-    let mut dict: Vec<Vec<u8>> = per_doc.iter().flatten().cloned().collect();
-    dict.sort_unstable();
-    dict.dedup();
+    // Every value once, in document order: its ordinal follows from the
+    // dictionary all of them make.
+    let terms: Vec<&[u8]> = per_doc
+        .iter()
+        .flat_map(|values| values.iter().map(Vec::as_slice))
+        .collect();
+    let (dict, term_ords) = sorted_dict_and_ords(&terms);
+    let mut term_ords = term_ords.into_iter();
 
     let per_doc_ords: Vec<Vec<i64>> = per_doc
         .iter()
         .map(|values| {
-            let mut ords: Vec<i64> = values
-                .iter()
-                .map(|v| dict.binary_search(v).unwrap() as i64)
-                .collect();
+            let mut ords: Vec<i64> = term_ords.by_ref().take(values.len()).collect();
             ords.sort_unstable();
             ords.dedup();
             ords

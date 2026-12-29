@@ -139,7 +139,43 @@ impl Visit {
         }
         Ok(())
     }
+
+    /// [`Self::each`], a run of one source's consecutive documents at a time:
+    /// calls `run(first merged doc, source, source docs)`.
+    // ARITH: `at < doc_order.len()`, a merged segment's document count, and
+    // a run ends inside the list.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn each_run(
+        &self,
+        doc_order: &[(usize, i32)],
+        mut run: impl FnMut(i32, usize, std::ops::Range<i32>) -> Result<()>,
+    ) -> Result<()> {
+        if let Self::Only(_) = self {
+            return self.each(doc_order, |merged, source, doc| {
+                run(merged, source, doc..doc.saturating_add(1))
+            });
+        }
+        #[cfg(test)]
+        VISITED.with(|v| v.set(v.get().saturating_add(doc_order.len())));
+        let mut at = 0;
+        while let Some(&(source, first)) = doc_order.get(at) {
+            let len = doc_order[at..]
+                .iter()
+                .take(MAX_BULK_RUN)
+                .zip(first..)
+                .take_while(|(&(s, d), want)| s == source && d == *want)
+                .count();
+            run(at as i32, source, first..first.saturating_add(len as i32))?;
+            at += len;
+        }
+        Ok(())
+    }
 }
+
+/// The shortest run of consecutive documents worth decoding together.
+const MIN_BULK_RUN: usize = 32;
+/// The longest one: its values are written while still in cache.
+const MAX_BULK_RUN: usize = 4096;
 
 #[cfg(test)]
 thread_local! {
@@ -422,35 +458,59 @@ impl<'a> DocValuesSources<'a> {
             Visit::All => (Vec::with_capacity(self.order.doc_order.len()), None),
             Visit::Only(docs) => (Vec::new(), Some(Vec::with_capacity(docs.len()))),
         };
-        visit.each(self.order.doc_order, |merged_doc, src_idx, doc_id| {
-            let mut value = None;
-            if let Some((reader, number)) = readers[src_idx].as_mut() {
-                let source = &self.sources[src_idx];
-                value = reader
-                    .value(doc_id)?
-                    .filter(|_| {
-                        !source
-                            .pruned_field
-                            .is_some_and(|pruned| pruned.drops(*number, doc_id))
-                    })
-                    .map(|v| match source.numeric_floor {
-                        Some(floor) => floor.apply(*number, doc_id, v),
-                        None => v,
-                    });
-            }
-            match (value, sparse.as_mut()) {
-                (Some(value), None) => dense.push(value),
-                (Some(value), Some(sparse)) => sparse.push((merged_doc, value)),
-                (None, None) => {
-                    sparse = Some(
-                        std::mem::take(&mut dense)
-                            .into_iter()
-                            .enumerate()
-                            .map(|(doc, value)| (doc as i32, value))
-                            .collect(),
-                    );
+        let floor = |src_idx: usize, number: i32, doc: i32, v: i64| match self.sources[src_idx]
+            .numeric_floor
+        {
+            Some(floor) => floor.apply(number, doc, v),
+            None => v,
+        };
+        let mut present = [0u64; MAX_BULK_RUN / 64];
+        visit.each_run(self.order.doc_order, |merged_doc, src_idx, docs| {
+            let pruned = self.sources[src_idx].pruned_field;
+            let mut reader = readers[src_idx].as_mut();
+            if let (None, None, Some((reader, number))) = (&sparse, pruned, reader.as_mut()) {
+                if docs.len() >= MIN_BULK_RUN {
+                    let at = dense.len();
+                    dense.resize(at.saturating_add(docs.len()), 0);
+                    reader.fill_window(docs.start, &mut dense[at..], &mut present)?;
+                    let found: usize = present[..docs.len().div_ceil(64)]
+                        .iter()
+                        .map(|w| w.count_ones() as usize)
+                        .sum();
+                    if found == docs.len() {
+                        if self.sources[src_idx].numeric_floor.is_some() {
+                            for (v, doc) in dense[at..].iter_mut().zip(docs) {
+                                *v = floor(src_idx, *number, doc, *v);
+                            }
+                        }
+                        return Ok(());
+                    }
+                    // Some have no value: one at a time after all.
+                    dense.truncate(at);
                 }
-                (None, Some(_)) => {}
+            }
+            for (doc, merged_doc) in docs.zip(merged_doc..) {
+                let value = match reader.as_mut() {
+                    Some((reader, number)) => reader
+                        .value(doc)?
+                        .filter(|_| !pruned.is_some_and(|p| p.drops(*number, doc)))
+                        .map(|v| floor(src_idx, *number, doc, v)),
+                    None => None,
+                };
+                match (value, sparse.as_mut()) {
+                    (Some(value), None) => dense.push(value),
+                    (Some(value), Some(sparse)) => sparse.push((merged_doc, value)),
+                    (None, None) => {
+                        sparse = Some(
+                            std::mem::take(&mut dense)
+                                .into_iter()
+                                .enumerate()
+                                .map(|(doc, value)| (doc as i32, value))
+                                .collect(),
+                        );
+                    }
+                    (None, Some(_)) => {}
+                }
             }
             Ok(())
         })?;

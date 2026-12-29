@@ -1690,10 +1690,12 @@ impl<'d> ConcurrentIndexWriter<'d> {
                         // `Lucene99HnswVectorsWriter` builds them, and are
                         // charged as its `ramBytesUsed` charges them: the
                         // flush writes them rather than building them.
-                        let graphs_before = dwpt.live.graph_ram_bytes();
-                        dwpt.live
-                            .record_vectors(doc_id, &doc_vectors, &live_cfg, live.is_some());
-                        let graphs_now = dwpt.live.graph_ram_bytes();
+                        let (graphs_before, graphs_now) = dwpt.live.record_vectors(
+                            doc_id,
+                            &doc_vectors,
+                            &live_cfg,
+                            live.is_some(),
+                        );
                         if graphs_now < graphs_before {
                             // A graph given up: its charge goes back.
                             dwpt.ram_bytes = dwpt

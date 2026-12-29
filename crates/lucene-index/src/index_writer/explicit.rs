@@ -642,9 +642,8 @@ impl IndexingConfig {
 
     /// The registered vector field named `name`.
     pub(crate) fn explicit_vector_field(&self, name: &str) -> Result<&FieldInfo> {
-        self.fields
-            .iter()
-            .find(|f| f.name == name && f.vector_dimension > 0)
+        self.field_by_name(name)
+            .filter(|f| f.vector_dimension > 0)
             .ok_or_else(|| {
                 explicit_error(format!("field {name:?} is not a registered vector field"))
             })

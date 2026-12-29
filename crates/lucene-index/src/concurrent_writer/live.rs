@@ -299,13 +299,17 @@ impl LiveColumns {
     /// [`lucene_codecs::buffer_vectors::FlushGraph`], as
     /// `Lucene99HnswVectorsWriter`'s `FieldWriter.addValue` does, so the
     /// flush finds no graph work left.
+    ///
+    /// Returns the heap the graphs of the document's fields held before it
+    /// and hold now, beyond the vectors, which the buffer's documents share.
     pub(super) fn record_vectors(
         &mut self,
         doc: i32,
         vectors: &[crate::index_writer::DocumentVector],
         cfg: &IndexingConfig,
         live: bool,
-    ) {
+    ) -> (usize, usize) {
+        let (mut before, mut now) = (0usize, 0usize);
         for v in vectors {
             let Some(number) = cfg.vector_field_number(&v.field_name) else {
                 continue;
@@ -353,6 +357,7 @@ impl LiveColumns {
             let Some(field) = self.graphs.get(at) else {
                 continue;
             };
+            before = before.saturating_add(field.graph.ram_bytes());
             let graph = match &field.graph {
                 KeptGraph::Flush(graph) => {
                     if graph.add(doc, buffer_vector(&v.value)).is_err() {
@@ -360,6 +365,8 @@ impl LiveColumns {
                         graph.retire();
                         self.graphs.remove(at);
                         self.no_graph.push(number);
+                    } else {
+                        now = now.saturating_add(graph.ram_bytes());
                     }
                     continue;
                 }
@@ -373,6 +380,7 @@ impl LiveColumns {
                 self.no_graph.push(number);
                 continue;
             }
+            now = now.saturating_add(graph.ram_bytes());
             if graph.schedule() {
                 let graph = Arc::clone(graph);
                 // An insertion that fails or panics leaves the ordinals after
@@ -390,15 +398,7 @@ impl LiveColumns {
                 });
             }
         }
-    }
-
-    /// The heap the vector fields' graphs hold beyond the vectors, which
-    /// the buffer's documents share.
-    pub(super) fn graph_ram_bytes(&self) -> usize {
-        self.graphs
-            .iter()
-            .map(|g| g.graph.ram_bytes())
-            .fold(0usize, usize::saturating_add)
+        (before, now)
     }
 
     /// Appends document `doc`'s vector to the cluster lists at `at`, and
