@@ -471,35 +471,44 @@ fn a_compound_segment_keeps_the_stock_index_outside_the_archive() {
 }
 
 /// A stock index is walked with at least the `efSearch` it recorded, as the
-/// k-NN plugin's reader walks it: a narrow graph searched at `k` candidates
-/// finds more of the true neighbours with a wide recorded beam than with
-/// faiss's default of 16. Lucene's sandbox files keep the caller's beam.
+/// k-NN plugin's reader walks it: a search at `k` candidates over an index
+/// that recorded a beam of 1,000 answers what faiss answers at that beam,
+/// which on a sparse `m = 4` graph differs from what it answers at `k`.
 #[test]
 fn a_stock_index_is_walked_with_the_ef_search_it_recorded() {
-    let recall_at = |ef_search: i32| {
-        let tmp = TempDir::new("knn-faiss-stock-walk");
-        let dir = FsDirectory::open(&tmp);
-        build(
-            &dir,
-            KnnVectorsFormat::faiss_stock_hnsw(4, 8, ef_search).unwrap(),
-        );
-        let reader = DirectoryReader::open(&dir).unwrap();
-        for seg in reader.segment_readers() {
-            let faiss = seg
-                .faiss_for(field_number(seg))
-                .unwrap()
-                .expect("faiss index");
-            assert!(faiss.is_stock());
-            let index = faiss.field(field_number(seg)).unwrap().index();
-            assert_eq!(index.recorded_ef_search(), Some(ef_search));
-        }
-        let opened = reader.open_segments().unwrap();
-        let segments = opened.as_open_segments();
-        let mut found = 0;
+    const RECORDED: i32 = 1_000;
+    let tmp = TempDir::new("knn-faiss-stock-walk");
+    let dir = FsDirectory::open(&tmp);
+    build(
+        &dir,
+        KnnVectorsFormat::faiss_stock_hnsw(4, 8, RECORDED).unwrap(),
+    );
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let scores = |hits: Vec<(i32, f32)>| -> Vec<u32> {
+        hits.iter().map(|(_, score)| score.to_bits()).collect()
+    };
+    let mut narrower = 0;
+    for (i, seg) in reader.segment_readers().iter().enumerate() {
+        let faiss = seg
+            .faiss_for(field_number(seg))
+            .unwrap()
+            .expect("faiss index");
+        assert!(faiss.is_stock());
+        let field = faiss.field(field_number(seg)).unwrap();
+        assert_eq!(field.index().recorded_ef_search(), Some(RECORDED));
+        let at = |target: &[f32], ef: usize| {
+            let params = lucene_faiss::SearchParams {
+                ef_search: Some(ef),
+                nprobe: None,
+            };
+            scores(field.search(target, K, &params, None).unwrap())
+        };
         for q in 0..30 {
             let target = L2.vector(1_000_000 + q);
-            let hits = knn_top_hits(
-                &segments,
+            let walked = knn_top_hits(
+                &segments[i..=i],
                 "v",
                 &KnnTarget::Float(target.clone()),
                 K,
@@ -507,26 +516,16 @@ fn a_stock_index_is_walked_with_the_ef_search_it_recorded() {
                 None,
             )
             .unwrap();
-            let mut exact: Vec<(f32, usize)> = (0..DOCS)
-                .map(|id| (L2.score(&target, &L2.vector(id)), id))
-                .collect();
-            exact.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let best: std::collections::HashSet<usize> =
-                exact.iter().take(K).map(|(_, id)| *id).collect();
-            found += hits
-                .iter()
-                .filter(|h| best.contains(&(h.doc_id as usize)))
-                .count();
+            let walked = scores(walked.iter().map(|h| (h.doc_id, h.score)).collect());
+            let wide = at(&target, RECORDED as usize);
+            assert_eq!(walked, wide, "segment {i} query {q}");
+            if at(&target, K) != wide {
+                narrower += 1;
+            }
         }
-        found as f64 / (30 * K) as f64
-    };
-    let (narrow, wide) = (recall_at(16), recall_at(1_000));
-    // A sparse m=4 graph misses neighbours at a narrow beam; the wider walk
-    // reaches more of them.
-    assert!(
-        wide > narrow + 0.05,
-        "recorded beam 1000 recall {wide}, 16 recall {narrow}"
-    );
+    }
+    // The comparison can tell: a walk at `k` answers some query otherwise.
+    assert!(narrower > 0, "every query answered alike at a beam of {K}");
 }
 
 #[test]
