@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use lucene_codecs::field_infos::VectorSimilarityFunction;
-use lucene_codecs::hnsw::OnHeapHnswGraph;
+use lucene_codecs::hnsw::{HnswGraphView, OnHeapHnswGraph};
 use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
 use lucene_codecs::scalar_quantized_vectors::util_similarity;
 use lucene_disk_hnsw::{
@@ -39,13 +39,13 @@ pub(crate) type Files = Vec<(&'static str, Vec<u8>)>;
 
 /// One float field of a disk HNSW instance with the graph built on its
 /// vectors: ordinal `i` of the graph is the field's `i`-th vector.
-pub(crate) struct DiskField<'a> {
+pub(crate) struct DiskField<'a, G = OnHeapHnswGraph> {
     pub number: i32,
     pub similarity: VectorSimilarityFunction,
     pub dimension: usize,
     pub docs: &'a [i32],
     pub vectors: &'a [f32],
-    pub graph: &'a OnHeapHnswGraph,
+    pub graph: &'a G,
 }
 
 /// Writes the disk files of a [`KnnVectorsFormat::HnswDisk`] instance's
@@ -54,9 +54,9 @@ pub(crate) struct DiskField<'a> {
 /// # Errors
 /// An unknown quantizer, vectors the quantizer refuses, or a graph that
 /// does not match its vectors.
-pub(crate) fn write(
+pub(crate) fn write<G: HnswGraphView>(
     format: KnnVectorsFormat,
-    fields: &[DiskField<'_>],
+    fields: &[DiskField<'_, G>],
     segment_id: &[u8; ID_LENGTH],
     suffix: &str,
 ) -> Result<Option<Files>> {
@@ -176,7 +176,9 @@ fn empty_groups_skip_files_but_still_validate_the_disk_quantizer() {
         KnnVectorsFormat::default(),
         KnnVectorsFormat::hnsw_disk(0, 16, 100).unwrap(),
     ] {
-        assert!(write(format, &[], &id, "0").unwrap().is_none());
+        assert!(write::<OnHeapHnswGraph>(format, &[], &id, "0")
+            .unwrap()
+            .is_none());
     }
     let invalid = KnnVectorsFormat::HnswDisk {
         quantizer: u8::MAX,
@@ -185,7 +187,7 @@ fn empty_groups_skip_files_but_still_validate_the_disk_quantizer() {
         product: None,
     };
     assert!(matches!(
-        write(invalid, &[], &id, "0"),
+        write::<OnHeapHnswGraph>(invalid, &[], &id, "0"),
         Err(lucene_disk_hnsw::Error::IllegalArgument(message)) if message.contains("255")
     ));
 }

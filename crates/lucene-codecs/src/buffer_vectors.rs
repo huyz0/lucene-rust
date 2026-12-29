@@ -27,7 +27,7 @@ use crate::hnsw::{
     HnswGraphBuilder, HnswGraphSearcher, KnnCollector, NeighborArray, OnHeapHnswGraph,
     UpdateableVectorScorer, VectorScorer,
 };
-use crate::hnsw_concurrent::{ConcurrentHnswGraph, GraphInserter};
+use crate::hnsw_concurrent::{ConcurrentHnswGraph, GraphInserter, PublishedGraph};
 use crate::vectors::{cosine_with_norm, normalize_to_unit_interval, query_norm, Error, Result};
 
 /// Slots per chunk of an [`AppendOnly`].
@@ -501,18 +501,20 @@ impl BufferGraph {
     }
 
     /// The graph over all `n` vectors appended, inserting what is still
-    /// pending first: what `HnswGraphBuilder` builds over them.
+    /// pending first: what `HnswGraphBuilder` builds over them, read where it
+    /// is. A flush writes it list by list while searches go on reading it,
+    /// with no copy: the buffer takes no vector once its flush starts, so no
+    /// insertion changes a list after this returns.
     ///
     /// # Errors
     /// Not `n` vectors appended, or an insertion failing (now or before).
-    pub fn graph(&self, n: i32) -> Result<OnHeapHnswGraph> {
+    pub fn finished(&self, n: i32) -> Result<PublishedGraph<'_>> {
         if n != self.len() {
             return Err(Error::InvalidGraphParameter(format!(
                 "a graph of {n} vectors from a buffer of {}",
                 self.len()
             )));
         }
-        // Held across the copy: no insertion changes a list mid-copy.
         let mut inserter = self.inserter()?;
         let mut next = inserter.graph().published().len();
         while next < n {
@@ -527,6 +529,15 @@ impl BufferGraph {
                 "{next} vectors inserted, {n} wanted"
             )));
         }
+        Ok(self.graph.published())
+    }
+
+    /// [`Self::finished`] copied into an on-heap graph.
+    ///
+    /// # Errors
+    /// What [`Self::finished`] reports.
+    pub fn graph(&self, n: i32) -> Result<OnHeapHnswGraph> {
+        self.finished(n)?;
         self.graph.to_graph(n)
     }
 

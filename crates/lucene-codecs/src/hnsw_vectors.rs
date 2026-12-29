@@ -123,15 +123,18 @@ fn corrupt<T>(msg: impl Into<String>) -> Result<T> {
 /// construction when `expectedVisitedNodes(k, n) >= n` (see
 /// [`crate::hnsw::should_create_graph`]) and records `numLevels = 0`, which
 /// the reader turns into `HnswGraph.EMPTY` and an exhaustive search.
+///
+/// The graph is any [`HnswGraphView`] -- a built [`OnHeapHnswGraph`], or a
+/// graph searches still read, whose lists the writer copies out one at a time.
 #[derive(Debug)]
-pub struct HnswVectorsField<'g> {
+pub struct HnswVectorsField<'g, G: ?Sized = OnHeapHnswGraph> {
     pub field_number: i32,
     pub encoding: VectorEncoding,
     pub similarity: VectorSimilarityFunction,
     pub dimension: i32,
     /// The number of vectors in the matching flat field.
     pub count: i32,
-    pub graph: Option<&'g OnHeapHnswGraph>,
+    pub graph: Option<&'g G>,
     /// `M`, recorded in `.vem` even when no graph was built (Java writes the
     /// format's configured `M` there).
     pub m: i32,
@@ -139,8 +142,8 @@ pub struct HnswVectorsField<'g> {
 
 /// Port of `Lucene99HnswVectorsWriter.{writeField,writeGraph,writeMeta,
 /// finish}`. Returns `(vex_bytes, vem_bytes)`.
-pub fn write_hnsw_vectors(
-    fields: &[HnswVectorsField<'_>],
+pub fn write_hnsw_vectors<G: HnswGraphView + ?Sized>(
+    fields: &[HnswVectorsField<'_, G>],
     segment_id: &[u8; ID_LENGTH],
     segment_suffix: &str,
 ) -> Result<(Vec<u8>, Vec<u8>)> {
@@ -602,7 +605,7 @@ fn new_ord_mapping<G: HnswGraphView>(
 
 /// Port of `Lucene99HnswVectorsWriter.writeGraph`: returns the *per-node*
 /// (non-cumulative) byte lengths, level-major.
-fn write_graph(index: &mut Vec<u8>, graph: &OnHeapHnswGraph) -> Result<Vec<Vec<i32>>> {
+fn write_graph<G: HnswGraphView + ?Sized>(index: &mut Vec<u8>, graph: &G) -> Result<Vec<Vec<i32>>> {
     let count_on_level0 = graph.size();
     let mut offsets: Vec<Vec<i32>> = Vec::with_capacity(graph.num_levels() as usize);
     // ARITH: `write_hnsw_vectors` -- this function's only caller -- rejects a
@@ -616,10 +619,8 @@ fn write_graph(index: &mut Vec<u8>, graph: &OnHeapHnswGraph) -> Result<Vec<Vec<i
         let sorted_nodes = graph.sorted_nodes_on_level(level)?;
         let mut level_offsets = Vec::with_capacity(sorted_nodes.len());
         for node in sorted_nodes {
-            let neighbors = graph.neighbors(level, node);
             let offset_start = index.len();
-            nnodes.clear();
-            nnodes.extend_from_slice(neighbors.nodes());
+            graph.neighbors_into(level, node, &mut nnodes)?;
             nnodes.sort_unstable();
             // Delta-encode after sorting, dropping duplicates -- Java's
             // `writeGraph` does the same and writes the *post-dedup* size.
@@ -666,10 +667,10 @@ fn write_graph(index: &mut Vec<u8>, graph: &OnHeapHnswGraph) -> Result<Vec<Vec<i
 }
 
 /// Port of `Lucene99HnswVectorsWriter.writeMeta`.
-fn write_meta(
+fn write_meta<G: HnswGraphView + ?Sized>(
     meta: &mut Vec<u8>,
     index: &mut Vec<u8>,
-    field: &HnswVectorsField<'_>,
+    field: &HnswVectorsField<'_, G>,
     vector_index_offset: i64,
     vector_index_length: i64,
     level_node_offsets: &[Vec<i32>],
