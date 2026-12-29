@@ -4197,11 +4197,10 @@ fn points_candidates(merged_fields: &[FieldInfo]) -> Vec<&FieldInfo> {
     candidates
 }
 
-mod heads;
 mod merged_doc_values;
 mod min_version;
 mod remap;
-use heads::Heads;
+use lucene_util::heads::Heads;
 use merged_doc_values::*;
 use min_version::merged_min_version;
 pub use remap::SortedNumericRemap;

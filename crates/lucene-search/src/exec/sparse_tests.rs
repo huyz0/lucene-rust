@@ -212,3 +212,84 @@ fn optional_terms_cost_the_batches_they_match_in() {
         OPT_BATCHES.get()
     );
 }
+
+/// Twelve terms, so the scorers over them keep a heap: each document needs
+/// as many of them as its own column says.
+#[test]
+fn a_covering_query_counts_the_terms_of_each_document() {
+    let dir = ByteBuffersDirectory::new();
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    w.enable_explicit_documents().unwrap();
+    let has = |k: i64, i: i64| (i * 31 + k * k) % (k + 2) == 0;
+    let needs = |i: i64| 1 + i % 5;
+    for i in 0..3_000 {
+        let mut d = Document::new();
+        for k in (0..12).filter(|&k| has(k, i)) {
+            d.add(StringField::new("t", format!("{k}"), Store::No));
+        }
+        if i % 7 != 0 {
+            d.add(NumericDocValuesField::new("needs", needs(i)));
+        }
+        w.add_fields_document(&d).unwrap();
+    }
+    w.force_merge(1).unwrap();
+    w.commit().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segs = opened.as_open_segments();
+    let searcher = IndexSearcher::new(&segs, &[None]).unwrap();
+    let covering = crate::sandbox::search::covering::CoveringQuery::new(
+        (0..12).map(|k| Clause::Term(TermQuery::new("t", format!("{k}")))),
+        crate::values_source::long_from_long_field("needs"),
+    )
+    .unwrap();
+    let mut hits = Hits::default();
+    let query = must(vec![Clause::from(covering)]);
+    searcher.search_collector(&query, &mut hits).unwrap();
+    // One term's score in every document: the field has no norms.
+    let mut score_of = [0f32; 12];
+    for (k, s) in score_of.iter_mut().enumerate() {
+        let mut one = Hits::default();
+        let q = must(vec![Clause::Term(TermQuery::new("t", format!("{k}")))]);
+        searcher.search_collector(&q, &mut one).unwrap();
+        *s = one.0[0].1;
+    }
+    let want: Vec<(i32, f32)> = (0..3_000)
+        .filter(|i| i % 7 != 0)
+        .filter_map(|i| {
+            let on: Vec<i64> = (0..12).filter(|&k| has(k, i)).collect();
+            let score: f64 = on.iter().map(|&k| f64::from(score_of[k as usize])).sum();
+            (on.len() as i64 >= needs(i)).then_some((i as i32, score as f32))
+        })
+        .collect();
+    assert!(want.len() > 100);
+    assert_eq!(hits.0, want);
+}
+
+/// `segment_of` over segments given out of order answers as over ordered ones.
+#[test]
+fn a_document_is_found_in_its_segment_whatever_their_order() {
+    let dir = index(false);
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let segment = |doc_base, max_doc| crate::OpenSegment {
+        doc_base,
+        max_doc: Some(max_doc),
+        ..leaves[0]
+    };
+    let ordered = [segment(0, 4), segment(4, 0), segment(4, 6), segment(10, 1)];
+    let shuffled = [segment(10, 1), segment(0, 4), segment(4, 6)];
+    let norms = [None; 4];
+    let a = IndexSearcher::new(&ordered, &norms).unwrap();
+    let b = IndexSearcher::new(&shuffled, &norms[..3]).unwrap();
+    let of = |s: &IndexSearcher<'_, '_>| (-1..13).map(|d| s.segment_of(d)).collect::<Vec<_>>();
+    let at = |a: usize, n| std::iter::repeat_n(Some(a), n);
+    let none = || std::iter::once(None);
+    let want = |f, s, l| -> Vec<Option<usize>> {
+        let known = at(f, 4).chain(at(s, 6)).chain(at(l, 1));
+        none().chain(known).chain(none()).chain(none()).collect()
+    };
+    assert_eq!(of(&a), want(0, 2, 3));
+    assert_eq!(of(&b), want(1, 2, 0));
+}

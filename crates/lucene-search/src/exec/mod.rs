@@ -41,7 +41,7 @@ mod bulk;
 pub(crate) mod cache;
 mod conjunction;
 mod disi_approx;
-mod disjunction;
+pub(crate) mod disjunction;
 pub(crate) mod extended;
 pub(crate) mod function;
 pub(crate) mod intervals;

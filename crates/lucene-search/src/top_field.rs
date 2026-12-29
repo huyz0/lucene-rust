@@ -102,6 +102,7 @@ mod escalating;
 mod leaf_bound;
 mod newest_n;
 mod opensearch;
+mod selector;
 mod skip_iter;
 mod stats;
 mod walk;
@@ -244,75 +245,6 @@ pub enum Selector {
     /// `SortedSetSelector.Type.MIDDLE_MAX`: the middle ordinal, the upper of
     /// the two middle ones for an even count (`ords[n / 2]`).
     MiddleMax,
-}
-
-impl Selector {
-    /// `SortedSetSelector`'s choice among a document's ascending ordinals
-    /// (`MIN`, `MAX`, `MIDDLE_MIN`, `MIDDLE_MAX`); the numeric modes pick
-    /// the least, as a keyword key sorts only by those four.
-    pub fn pick_ord(self, ords: &[i64]) -> Option<i64> {
-        let n = ords.len();
-        match self {
-            Selector::Max => ords.last().copied(),
-            Selector::MiddleMin => ords.get(n.checked_sub(1)? / 2).copied(),
-            Selector::MiddleMax => ords.get(n / 2).copied(),
-            _ => ords.first().copied(),
-        }
-    }
-}
-
-impl Selector {
-    /// The value this selector sorts a document with `values` (ascending,
-    /// at least one) by, in the key's comparable encoding: `MultiValueMode`'s
-    /// `pick` over longs for a `Long`/`Int` key (an `Int` key's cast to `int`
-    /// follows, as `IntValuesComparatorSource` casts), over doubles for a
-    /// `Double`/`Float` one (a `Float` key's result cast to `float`).
-    pub fn pick(self, ty: SortType, values: &[i64]) -> Option<i64> {
-        let (first, last) = (*values.first()?, *values.last()?);
-        let n = values.len();
-        let mid = (n - 1) / 2;
-        Some(match (self, ty) {
-            (Selector::Min, _) => first,
-            (Selector::Max, _) => last,
-            (Selector::MiddleMin, _) => values[mid],
-            (Selector::MiddleMax, _) => values[n / 2],
-            (_, SortType::Double | SortType::Float) => {
-                let float = ty == SortType::Float;
-                let d = |v: i64| {
-                    if float {
-                        f64::from(sortable_int_to_float(v))
-                    } else {
-                        sortable_long_to_double(v)
-                    }
-                };
-                let sum = || values.iter().fold(0.0f64, |s, &v| s + d(v));
-                let r = match self {
-                    Selector::Sum => sum(),
-                    Selector::Avg => sum() / n as f64,
-                    _ if n.is_multiple_of(2) => (d(values[mid]) + d(values[mid + 1])) / 2.0,
-                    _ => d(values[mid]),
-                };
-                if float {
-                    i64::from(float_to_sortable_int(r as f32))
-                } else {
-                    double_to_sortable_long(r)
-                }
-            }
-            (Selector::Sum, _) => values.iter().fold(0i64, |s, &v| s.wrapping_add(v)),
-            (Selector::Avg, _) => {
-                let total = values.iter().fold(0i64, |s, &v| s.wrapping_add(v));
-                if n > 1 {
-                    java_round(total as f64 / n as f64)
-                } else {
-                    total
-                }
-            }
-            (Selector::Median, _) if n.is_multiple_of(2) => {
-                java_round((values[mid] as f64 + values[mid + 1] as f64) / 2.0)
-            }
-            (Selector::Median, _) => values[mid],
-        })
-    }
 }
 
 /// `Math.round(double)`: the closest long, ties toward positive infinity;
@@ -1404,6 +1336,12 @@ impl Column<'_> {
         Ok(match self {
             Column::Absent => None,
             Column::Single(r) => r.value(doc).map_err(crate::Error::from)?,
+            Column::Multi(r, _, selector, _, ChildConvert::None)
+                if !matches!(selector, Selector::Sum | Selector::Avg | Selector::Median) =>
+            {
+                r.picked_value(doc, |n| selector.index(n))
+                    .map_err(crate::Error::from)?
+            }
             Column::Multi(r, buf, selector, ty, convert) => {
                 r.values(doc, buf).map_err(crate::Error::from)?;
                 if *convert != ChildConvert::None {
@@ -2641,7 +2579,7 @@ fn open_binary<'a>(
 enum OrdColumn<'a> {
     Absent,
     Single(NumericReader<'a>),
-    Multi(SortedNumericReader<'a>, Vec<i64>, Selector),
+    Multi(SortedNumericReader<'a>, Selector),
     /// The segment's decoded copy ([`SortColumn::Ords`]).
     Cached(Arc<SortColumn>),
 }
@@ -2674,12 +2612,11 @@ impl OrdColumn<'_> {
                     .ok_or_else(|| SortError::Ordinal(i64::from(doc)).into());
             }
             OrdColumn::Single(r) => r.value(doc).map_err(crate::Error::from)?,
-            OrdColumn::Multi(r, buf, selector) => {
-                r.values(doc, buf).map_err(crate::Error::from)?;
-                // `SortedSetSelector.wrap`: the least, greatest or a middle
-                // ordinal.
-                selector.pick_ord(buf)
-            }
+            // `SortedSetSelector.wrap`: the least, greatest or a middle
+            // ordinal.
+            OrdColumn::Multi(r, selector) => r
+                .picked_value(doc, |n| selector.index(n))
+                .map_err(crate::Error::from)?,
         };
         Ok(match v {
             Some(o) => i32::try_from(o).map_err(|_| crate::Error::from(SortError::Ordinal(o)))?,
@@ -3304,11 +3241,7 @@ fn open_str<'a>(
                         WithValue::of(data, &se.ords),
                     ),
                     SortedSetKind::Multi { ords, terms } => (
-                        OrdColumn::Multi(
-                            SortedNumericReader::new(data, ords),
-                            Vec::new(),
-                            f.selector,
-                        ),
+                        OrdColumn::Multi(SortedNumericReader::new(data, ords), f.selector),
                         Some(Dict::Dv(Box::new(
                             TermsDict::open(data, terms).map_err(store_err)?,
                         ))),

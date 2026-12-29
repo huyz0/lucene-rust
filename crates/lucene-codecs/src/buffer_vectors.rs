@@ -573,9 +573,6 @@ impl BufferGraph {
         let published = self.graph.published_upto(count);
         let in_graph = published.len();
         let mut scorer = ColumnScorer::new(Arc::clone(&self.column), query.clone(), in_graph)?;
-        let accepts = |ord: i32| {
-            accept.is_none_or(|a| usize::try_from(ord).is_ok_and(|o| o < a.len() && a.get(o)))
-        };
         let mut best = KnnCollector::new(k, u64::MAX);
         let graph_ords = usize::try_from(in_graph).unwrap_or(0);
         let accepted_in_graph = accept.map_or(graph_ords, |a| count_set(a, graph_ords));
@@ -606,13 +603,10 @@ impl BufferGraph {
         }
         // The ordinals the graph does not cover (all of them for an exact
         // search), scored one by one.
-        let mut ord = exact_from;
+        let mut ord = next_accepted(accept, exact_from);
         while ord < count {
-            if accepts(ord) {
-                let score = scorer.score(ord)?;
-                best.collect(ord, score);
-            }
-            ord = ord.saturating_add(1);
+            best.collect(ord, scorer.score(ord)?);
+            ord = next_accepted(accept, ord.saturating_add(1));
         }
         let mut hits: Vec<BufferHit> = best
             .top_docs()
@@ -625,20 +619,24 @@ impl BufferGraph {
 }
 
 /// The set bits of `bits` below `n`.
+/// The first ordinal at or after `from` that `accept` has (every one without
+/// it), `i32::MAX` past the last.
+pub(crate) fn next_accepted(accept: Option<&FixedBitSet>, from: i32) -> i32 {
+    match accept {
+        None => from,
+        Some(a) => usize::try_from(from)
+            .ok()
+            .and_then(|f| a.next_set_bit(f))
+            .and_then(|o| i32::try_from(o).ok())
+            .unwrap_or(i32::MAX),
+    }
+}
+
 pub(crate) fn count_set(bits: &FixedBitSet, n: usize) -> usize {
     if n >= bits.len() {
         return bits.cardinality();
     }
-    let mut count = 0usize;
-    let mut at = 0usize;
-    while let Some(i) = bits.next_set_bit(at) {
-        if i >= n {
-            break;
-        }
-        count = count.saturating_add(1);
-        at = i.saturating_add(1);
-    }
-    count
+    bits.cardinality_range(0, n)
 }
 
 /// The flat format's scorers over vectors one owner appends to: what

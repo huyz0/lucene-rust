@@ -5465,3 +5465,39 @@ fn a_sparse_column_is_visited_by_its_values() {
     let mut docs = entry.present_docs(&data, 150).unwrap();
     assert_eq!(docs.advance(103).unwrap(), NO_MORE_DOCS);
 }
+
+/// `picked_value` is the value `values` would have listed there, on every
+/// shape a multi-valued column takes.
+#[test]
+fn one_of_a_documents_values_is_read_alone() {
+    let id = [5u8; ID_LENGTH];
+    let row = |d: i64| (0..1 + d % 5).map(|i| d * 31 % 977 + i * i).collect();
+    let dense: Vec<Vec<i64>> = (0..3_000).map(row).collect();
+    let single: Vec<Vec<i64>> = (0..3_000).map(|d| vec![d * 17 % 401]).collect();
+    let sparse: Vec<(i32, Vec<i64>)> = (0..3_000)
+        .filter(|d| d % 11 == 4)
+        .map(|d| (d, row(i64::from(d))))
+        .collect();
+    for (meta, data, _) in [
+        write_single_dense_sorted_numeric_field(0, &dense, &id, "").unwrap(),
+        write_single_dense_sorted_numeric_field(0, &single, &id, "").unwrap(),
+        write_single_sparse_sorted_numeric_field(0, &sparse, 3_000, &id, "").unwrap(),
+    ] {
+        let (_, meta) = parse_meta(&meta, &id, "", &sorted_numeric_field_infos()).unwrap();
+        let entry = meta.sorted_numeric_entry(0).unwrap();
+        let (mut one, mut all) = (
+            SortedNumericReader::new(&data, entry),
+            SortedNumericReader::new(&data, entry),
+        );
+        let mut row = Vec::new();
+        for doc in (0..3_000).chain([7, 2_999, 4]) {
+            all.values(doc, &mut row).unwrap();
+            assert_eq!(one.picked_value(doc, |_| 0).unwrap(), row.first().copied());
+            let last = one.picked_value(doc, |n| n - 1).unwrap();
+            assert_eq!(last, row.last().copied());
+            let middle = one.picked_value(doc, |n| n / 2).unwrap();
+            assert_eq!(middle, row.get(row.len() / 2).copied());
+        }
+        assert!(one.picked_value(-1, |_| 0).is_err());
+    }
+}

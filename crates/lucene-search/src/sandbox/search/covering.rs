@@ -17,6 +17,7 @@
 
 use std::sync::Arc;
 
+use crate::exec::disjunction::{Disi, DisiQueue};
 use crate::exec::NO_MORE_DOCS;
 use crate::exec::{build as exec_build, exact_advance, BoxScorer, LeafContext, Mode, Scorer};
 use crate::extended_query::MAX_CLAUSE_COUNT;
@@ -131,9 +132,15 @@ pub(crate) fn scorer<'a>(
         .iter()
         .map(|s| s.cost())
         .fold(0i64, i64::saturating_add);
+    let subs: Vec<Disi<'a>> = subs.into_iter().map(Disi::new).collect();
+    let mut queue = DisiQueue::for_disjunction(subs.len());
+    for i in 0..subs.len() {
+        queue.push(&subs, i);
+    }
     Ok(Some(Box::new(CoveringScorer {
         subs,
-        docs: Vec::new(),
+        queue,
+        matching: Vec::new(),
         values,
         doc: -1,
         cost,
@@ -142,9 +149,11 @@ pub(crate) fn scorer<'a>(
 
 /// `CoveringScorer`, its two-phase check folded into the iteration.
 struct CoveringScorer<'a> {
-    subs: Vec<BoxScorer<'a>>,
-    /// Each sub-scorer's current (confirmed) document.
-    docs: Vec<i32>,
+    /// Each with its current (confirmed) document.
+    subs: Vec<Disi<'a>>,
+    queue: DisiQueue,
+    /// The sub-scorers on `doc`, in order.
+    matching: Vec<usize>,
     values: BoxLongValues<'a>,
     doc: i32,
     cost: i64,
@@ -172,24 +181,23 @@ impl Scorer for CoveringScorer<'_> {
     }
 
     fn advance(&mut self, mut target: i32) -> Result<i32> {
-        if self.docs.is_empty() {
-            self.docs = vec![-1; self.subs.len()];
-        }
         loop {
-            let mut candidate = NO_MORE_DOCS;
-            for (s, d) in self.subs.iter_mut().zip(self.docs.iter_mut()) {
-                if *d < target {
-                    *d = exact_advance(s.as_mut(), target)?;
-                }
-                candidate = candidate.min(*d);
+            // `subs` is not empty: `scorer` answers `None` without one.
+            let mut top = self.queue.update_top(&self.subs);
+            while self.subs[top].doc < target {
+                let sub = &mut self.subs[top];
+                sub.doc = exact_advance(sub.scorer.as_mut(), target)?;
+                top = self.queue.update_top(&self.subs);
             }
+            let candidate = self.subs[top].doc;
             if candidate == NO_MORE_DOCS {
                 self.doc = NO_MORE_DOCS;
                 return Ok(NO_MORE_DOCS);
             }
-            let count = self.docs.iter().filter(|&&d| d == candidate).count();
-            let count = i64::try_from(count).unwrap_or(i64::MAX);
+            self.queue.top_list(&self.subs, &mut self.matching);
+            let count = i64::try_from(self.matching.len()).unwrap_or(i64::MAX);
             if count >= self.min_match(candidate)? {
+                self.matching.sort_unstable();
                 self.doc = candidate;
                 return Ok(candidate);
             }
@@ -203,10 +211,8 @@ impl Scorer for CoveringScorer<'_> {
 
     fn score(&mut self) -> Result<f32> {
         let mut score = 0f64;
-        for (s, &d) in self.subs.iter_mut().zip(&self.docs) {
-            if d == self.doc {
-                score += f64::from(s.score()?);
-            }
+        for &i in &self.matching {
+            score += f64::from(self.subs[i].scorer.score()?);
         }
         Ok(score as f32)
     }

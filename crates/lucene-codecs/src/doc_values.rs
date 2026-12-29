@@ -2869,29 +2869,10 @@ impl<'a> SortedNumericReader<'a> {
     /// visits a source out of order.
     pub fn values(&mut self, doc: i32, out: &mut Vec<i64>) -> Result<()> {
         out.clear();
-        let numeric = &self.entry.numeric;
-        if numeric.is_empty_field() {
-            return Ok(());
+        match self.rank_of(doc)? {
+            Some(rank) => self.push_values_at(rank, out),
+            None => Ok(()),
         }
-        let rank: i64 = if numeric.is_dense() {
-            if doc < 0 || doc >= self.entry.num_docs_with_field {
-                return Err(Error::DocOutOfRange(doc, numeric.num_values));
-            }
-            i64::from(doc)
-        } else {
-            let Some(cursor) = self.docs.as_mut().filter(|_| doc >= 0) else {
-                *out = sorted_numeric_values(self.data, self.entry, doc)?;
-                return Ok(());
-            };
-            if doc < cursor.doc_id() {
-                cursor.reset();
-            }
-            match cursor.advance_exact(doc)? {
-                Some(r) => r as i64,
-                None => return Ok(()),
-            }
-        };
-        self.push_values_at(rank, out)
     }
 
     /// Replaces `out` with the values of the `rank`-th document that has
@@ -2938,41 +2919,7 @@ impl<'a> SortedNumericReader<'a> {
                 });
             }
             Some(addrs) => {
-                let (start, end) = match &self.addresses {
-                    // ARITH: `rank` is a doc id or an `IndexedDISI` ordinal,
-                    // both `i32`-bounded, so `rank + 1` cannot overflow.
-                    #[allow(clippy::arithmetic_side_effects)]
-                    Some(reader) => {
-                        // The previous document's end is this one's start
-                        // when the ranks run on (a forward scan).
-                        let start = match self.next_address {
-                            Some((r, address)) if r == rank => address,
-                            _ => reader.get(rank)?,
-                        };
-                        let end = reader.get(rank + 1)?;
-                        self.next_address = Some((rank + 1, end));
-                        (start, end)
-                    }
-                    None => {
-                        let addr_region = region(self.data, addrs.offset, addrs.length)?;
-                        let start = direct_monotonic::get(addr_region, &addrs.meta, rank)?;
-                        // ARITH: as above.
-                        #[allow(clippy::arithmetic_side_effects)]
-                        let end = direct_monotonic::get(addr_region, &addrs.meta, rank + 1)?;
-                        (start, end)
-                    }
-                };
-                // Same bound as `sorted_numeric_values`: the range must lie in
-                // the flat value array, or a constant-encoded field would
-                // "decode" an address-chosen number of values.
-                if start < 0 || end < start || end > numeric.num_values {
-                    return Err(Error::CorruptAddressRange {
-                        field_number: self.entry.field_number,
-                        start,
-                        end,
-                        num_values: numeric.num_values,
-                    });
-                }
+                let (start, end) = self.range_at(rank, addrs)?;
                 // `end <= num_values`, so every index is an `i32` whenever
                 // `end` is; each value through the resolved values array
                 // when its shape allows, decoded in full otherwise.

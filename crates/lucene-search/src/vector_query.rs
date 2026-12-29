@@ -2234,8 +2234,10 @@ pub fn search_knn_byte_vector_query(
 
 pub(crate) mod direct;
 mod exact_leaf;
+mod similarity_leaf;
 use direct::search_one_segment;
 use exact_leaf::exact_float_leaf;
+use similarity_leaf::SimilarityLeaf;
 
 fn visit_limit<Q: KnnQuery>(query: &Q) -> u64 {
     if query.visited_limit() == 0 {
@@ -2544,15 +2546,12 @@ fn knn_multi_segment_with<Q: KnnQuery + Sync>(
 
 /// Whether global doc `doc` is live in the leaf that holds it.
 fn hit_is_live(segments: &[KnnSegment<'_>], doc: i32) -> bool {
-    segments
-        .iter()
-        .rev()
-        .find(|s| s.doc_base <= doc)
-        .is_none_or(|s| {
-            s.vectors
-                .live_docs
-                .is_none_or(|live| live.get_doc(doc - s.doc_base))
-        })
+    let after = segments.partition_point(|s| s.doc_base <= doc);
+    segments[..after].last().is_none_or(|s| {
+        s.vectors
+            .live_docs
+            .is_none_or(|live| live.get_doc(doc - s.doc_base))
+    })
 }
 
 /// Phase 2's entry points for leaf `i`, or `None` for "not seeded".
@@ -3167,9 +3166,15 @@ fn similarity_leaf<T>(
     // `acceptDocs.cost()`: in document space, the filter's live documents
     // (with or without a vector) -- or every document without a filter.
     let cardinality: usize = match input.filter {
-        Some(f) => (0..input.max_doc)
-            .filter(|&d| f.get_doc(d) && input.live_docs.is_none_or(|l| l.get_doc(d)))
-            .count(),
+        Some(f) => match input.live_docs {
+            None => f.cardinality(),
+            Some(live) => f
+                .words()
+                .iter()
+                .zip(live.words())
+                .map(|(f, l)| (f & l).count_ones() as usize)
+                .sum(),
+        },
         None => input.max_doc.max(0) as usize,
     };
     if input.filter.is_some() && cardinality == 0 {
@@ -3221,116 +3226,6 @@ fn similarity_leaf<T>(
             let mut scorer = values.scorer(t)?;
             leaf.run(&mut scorer, &graph, &ord_to_doc, &ord_to_docs)
         }
-    }
-}
-
-/// `AbstractVectorSimilarityQuery.scorerSupplier` for one leaf, once its
-/// scorer and graph are open.
-struct SimilarityLeaf<'q, 'd> {
-    input: &'q VectorsInput<'d>,
-    resolved: &'q ResolvedField,
-    result_similarity: f32,
-    decay: f32,
-    /// `Explicit.traversalSimilarity`: collect with
-    /// `ExplicitVectorSimilarityCollector` (its `getKnnCollectorManager`).
-    traversal_similarity: Option<f32>,
-    /// `acceptDocs.cost()`.
-    cardinality: usize,
-}
-
-impl SimilarityLeaf<'_, '_> {
-    fn run<S: VectorScorer>(
-        &self,
-        scorer: &mut S,
-        graph: &LeafGraph<'_, '_>,
-        ord_to_doc: &impl Fn(i32) -> Result<i32>,
-        ord_to_docs: &OrdDocMaps<'_, '_>,
-    ) -> Result<Vec<(i32, f32)>> {
-        use crate::knn_collectors::{
-            ExplicitVectorSimilarityCollector, VectorSimilarityCollector, DECAY_MAX_QUALITY,
-        };
-        let accept = accept_ords(self.input, self.resolved, ord_to_docs)?;
-        let accept_bits = accept.as_ref().map(|a| a.bits());
-        let filtered = self.input.filter.is_some();
-        // Whether the hits are the reader's `search` output (and so, for
-        // `Lucene90`, ordinals standing in for documents) rather than
-        // `fromAcceptDocs`' real documents.
-        let mut from_graph = false;
-        let hits = if self.decay == DECAY_MAX_QUALITY {
-            self.exact(scorer, accept_bits)?
-        } else {
-            // `approximateSearch(context, acceptDocs, visitLimit, ...)`:
-            // unlimited without a filter, the filter's cardinality with one.
-            let limit = if filtered {
-                self.cardinality as u64
-            } else {
-                i32::MAX as u64
-            };
-            let options = SearchOptions {
-                accept_ords: accept_bits,
-                filtered_doc_count: Some(i32::try_from(self.cardinality).unwrap_or(i32::MAX)),
-                seed_ords: None,
-                // `AbstractVectorSimilarityQuery.DEFAULT_STRATEGY`: `Hnsw(0)`.
-                filtered_search_threshold: 0,
-            };
-            let (hits, early) = match self.traversal_similarity {
-                Some(traversal) => {
-                    let mut collector = ExplicitVectorSimilarityCollector::new(
-                        traversal,
-                        self.result_similarity,
-                        limit,
-                    )?;
-                    graph.search_with(scorer, &mut collector, options)?;
-                    collector.into_hits()
-                }
-                None => {
-                    let mut collector =
-                        VectorSimilarityCollector::new(self.result_similarity, self.decay, limit);
-                    graph.search_with(scorer, &mut collector, options)?;
-                    collector.into_hits()
-                }
-            };
-            if filtered && early {
-                // The walk ran out of visits: `fromAcceptDocs`, exhaustive.
-                self.exact(scorer, accept_bits)?
-            } else {
-                from_graph = true;
-                hits
-            }
-        };
-        let ordinals_as_docs = from_graph && graph.hits_are_ordinals();
-        let mut out = Vec::with_capacity(hits.len());
-        for (ord, score) in hits {
-            out.push((
-                if ordinals_as_docs {
-                    ord
-                } else {
-                    ord_to_doc(ord)?
-                },
-                score,
-            ));
-        }
-        Ok(out)
-    }
-
-    /// `VectorSimilarityScorerSupplier.fromAcceptDocs`: every accepted vector
-    /// at or above the threshold.
-    fn exact<S: VectorScorer>(
-        &self,
-        scorer: &mut S,
-        accept: Option<&FixedBitSet>,
-    ) -> Result<Vec<(i32, f32)>> {
-        let mut out = Vec::new();
-        for ord in 0..scorer.max_ord() {
-            if accept.is_some_and(|a| !a.get_doc(ord)) {
-                continue;
-            }
-            let score = scorer.score(ord)?;
-            if score >= self.result_similarity {
-                out.push((ord, score));
-            }
-        }
-        Ok(out)
     }
 }
 

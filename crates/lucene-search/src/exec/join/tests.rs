@@ -201,6 +201,7 @@ fn the_parents_children_scorer_limits_and_combines() {
         parent_doc: 0,
         child_doc: -1,
         child_count: 0,
+        block: (0, 0),
     };
     let mut s = scorer(1, &[3, 8], &[0, 1, 4, 5]);
     assert_eq!(s.cost(), 2);

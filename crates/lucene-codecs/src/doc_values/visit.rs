@@ -1,7 +1,8 @@
 //! Walking a column by the documents that have a value.
 
 use super::{
-    adaptive_run, BinaryEntry, NumericEntry, NumericReader, Result, SortedNumericEntry,
+    adaptive_run, decode_value_cached, direct_monotonic, region, BinaryEntry, Error,
+    MultiValueAddresses, NumericEntry, NumericReader, Result, SortedNumericEntry,
     SortedNumericReader,
 };
 use crate::indexed_disi::{DisiCursor, NO_MORE_DOCS};
@@ -258,5 +259,116 @@ impl NumericReader<'_> {
             target = doc.saturating_add(1);
         }
         Ok(())
+    }
+}
+
+impl SortedNumericReader<'_> {
+    /// `doc`'s position among the documents that have a value, `None`
+    /// without one.
+    #[inline(always)]
+    pub(super) fn rank_of(&mut self, doc: i32) -> Result<Option<i64>> {
+        let numeric = &self.entry.numeric;
+        if numeric.is_empty_field() {
+            return Ok(None);
+        }
+        if numeric.is_dense() {
+            if doc < 0 || doc >= self.entry.num_docs_with_field {
+                return Err(Error::DocOutOfRange(doc, numeric.num_values));
+            }
+            return Ok(Some(i64::from(doc)));
+        }
+        let Some(cursor) = self.docs.as_mut().filter(|_| doc >= 0) else {
+            // The region is not inside the file, which reading it reports,
+            // or the document is negative.
+            numeric.docs_region(self.data)?;
+            return Err(Error::DocOutOfRange(doc, numeric.num_values));
+        };
+        if doc < cursor.doc_id() {
+            cursor.reset();
+        }
+        Ok(cursor.advance_exact(doc)?.map(|r| r as i64))
+    }
+
+    /// Where the values of the document of rank `rank` lie among all of the
+    /// field's.
+    #[inline(always)]
+    pub(super) fn range_at(
+        &mut self,
+        rank: i64,
+        addrs: &MultiValueAddresses,
+    ) -> Result<(i64, i64)> {
+        let (start, end) = match &self.addresses {
+            // ARITH: `rank` is a doc id or an `IndexedDISI` ordinal,
+            // both `i32`-bounded, so `rank + 1` cannot overflow.
+            #[allow(clippy::arithmetic_side_effects)]
+            Some(reader) => {
+                // The previous document's end is this one's start
+                // when the ranks run on (a forward scan).
+                let start = match self.next_address {
+                    Some((r, address)) if r == rank => address,
+                    _ => reader.get(rank)?,
+                };
+                let end = reader.get(rank + 1)?;
+                self.next_address = Some((rank + 1, end));
+                (start, end)
+            }
+            None => {
+                let addr_region = region(self.data, addrs.offset, addrs.length)?;
+                let start = direct_monotonic::get(addr_region, &addrs.meta, rank)?;
+                // ARITH: as above.
+                #[allow(clippy::arithmetic_side_effects)]
+                let end = direct_monotonic::get(addr_region, &addrs.meta, rank + 1)?;
+                (start, end)
+            }
+        };
+        // Same bound as `sorted_numeric_values`: the range must lie in
+        // the flat value array, or a constant-encoded field would
+        // "decode" an address-chosen number of values.
+        let num_values = self.entry.numeric.num_values;
+        if start < 0 || end < start || end > num_values {
+            return Err(Error::CorruptAddressRange {
+                field_number: self.entry.field_number,
+                start,
+                end,
+                num_values,
+            });
+        }
+        Ok((start, end))
+    }
+
+    /// One of `doc`'s `n` ascending values, the `pick(n)`-th, without
+    /// decoding the others; `None` without a value.
+    ///
+    /// # Errors
+    /// What [`Self::values`] reports.
+    #[inline]
+    pub fn picked_value(&mut self, doc: i32, pick: impl FnOnce(i64) -> i64) -> Result<Option<i64>> {
+        let Some(rank) = self.rank_of(doc)? else {
+            return Ok(None);
+        };
+        let at = match &self.entry.addresses {
+            None => rank,
+            Some(addrs) => {
+                let (start, end) = self.range_at(rank, addrs)?;
+                let n = end.saturating_sub(start);
+                if n == 0 {
+                    return Ok(None);
+                }
+                start.saturating_add(pick(n).clamp(0, n.saturating_sub(1)))
+            }
+        };
+        let fast = i32::try_from(at)
+            .ok()
+            .and_then(|i| self.fast.as_ref()?.get(i));
+        Ok(Some(match fast {
+            Some(v) => v,
+            None => decode_value_cached(
+                self.data,
+                &self.entry.numeric,
+                at,
+                &mut self.block,
+                &mut self.adaptive_block,
+            )?,
+        }))
     }
 }

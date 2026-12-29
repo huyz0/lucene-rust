@@ -43,6 +43,7 @@ use lucene_codecs::field_infos::{
 };
 
 use crate::explain::Explanation;
+use crate::function::valuesource::vectors::VectorCursor;
 use crate::identity::Identity;
 use crate::index_searcher::IndexSearcher;
 use crate::query::BooleanQuery;
@@ -1210,30 +1211,28 @@ fn vector_field<'c>(
     )))
 }
 
-/// Documents with a vector (ascending) and each one's ordinal.
-fn doc_ords(size: i32, ord_to_doc: impl Fn(i32) -> Result<i32>) -> Result<Vec<i32>> {
-    (0..size).map(ord_to_doc).collect()
-}
-
 /// A leaf's vector scores, computed per document as it is reached.
-struct VectorScores<'c> {
-    docs: Vec<i32>,
-    at: usize,
-    score: Box<dyn FnMut(i32) -> Result<f64> + 'c>,
+struct VectorScores<D, S> {
+    at: VectorCursor,
+    ord_to_doc: D,
+    score: S,
 }
 
-impl DoubleValues for VectorScores<'_> {
+impl<D, S> DoubleValues for VectorScores<D, S>
+where
+    D: Fn(i32) -> Result<i32>,
+    S: FnMut(i32) -> Result<f64>,
+{
     /// `doc >= iterator.docID() && (iterator.docID() == doc ||
     /// iterator.advance(doc) == doc)`.
     fn advance_exact(&mut self, doc: i32) -> Result<bool> {
-        while self.at < self.docs.len() && self.docs[self.at] < doc {
-            self.at += 1;
+        if doc > self.at.doc {
+            self.at.advance(doc, &self.ord_to_doc)?;
         }
-        Ok(self.docs.get(self.at) == Some(&doc))
+        Ok(self.at.doc == doc)
     }
     fn double_value(&mut self) -> Result<f64> {
-        let ord = i32::try_from(self.at).map_err(|_| Error::IllegalState("ord".into()))?;
-        (self.score)(ord)
+        (self.score)(self.at.ord)
     }
 }
 
@@ -1304,15 +1303,16 @@ fn float_vector_values<'c>(
         )));
     }
     let values = vectors.flat.float_vector_values(number)?;
-    let docs = doc_ords(values.size(), |o| Ok(values.ord_to_doc(o)?))?;
     let sim = function.unwrap_or(sim);
+    let mut scratch = vec![0f32; values.dimension()];
+    let ords = values.clone();
     Ok(Box::new(VectorScores {
-        docs,
-        at: 0,
-        score: Box::new(move |ord| {
-            let v = values.vector(ord)?;
-            Ok(f64::from(sim.score(&query, &v)))
-        }),
+        at: VectorCursor::new(values.size()),
+        ord_to_doc: move |ord| Ok(ords.ord_to_doc(ord)?),
+        score: move |ord| {
+            let v = values.vector_ref(ord, &mut scratch)?;
+            Ok(f64::from(sim.score(&query, v)))
+        },
     }))
 }
 
@@ -1345,15 +1345,15 @@ impl DoubleValuesSource for ByteVectorSource {
         };
         check_dimension(self.query.len(), dim)?;
         let values = vectors.flat.byte_vector_values(number)?;
-        let docs = doc_ords(values.size(), |o| Ok(values.ord_to_doc(o)?))?;
         let query = self.query.clone();
+        let ords = values.clone();
         Ok(Box::new(VectorScores {
-            docs,
-            at: 0,
-            score: Box::new(move |ord| {
+            at: VectorCursor::new(values.size()),
+            ord_to_doc: move |ord| Ok(ords.ord_to_doc(ord)?),
+            score: move |ord| {
                 let v = values.vector(ord)?;
                 Ok(f64::from(sim.score_bytes(&query, v)))
-            }),
+            },
         }))
     }
     fn needs_scores(&self) -> bool {

@@ -126,6 +126,7 @@ impl DisiCursor<'_> {
 }
 
 #[cfg(test)]
+#[allow(clippy::arithmetic_side_effects)]
 mod tests {
     use super::super::{decode_doc_ids, write_with_dense_rank_power, NO_RANK};
     use super::*;
