@@ -16,6 +16,15 @@ from validate import cases, verify
 
 
 class ValidationTests(unittest.TestCase):
+    def test_pinned_download_is_checked(self):
+        import io
+        import corpus
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(corpus.PINNED, {"wikipedia": "0" * 64}), \
+                patch.object(corpus.urllib.request, "urlopen", return_value=io.BytesIO(b"not the file")):
+            with self.assertRaises(ValueError):
+                corpus.fetch_pinned(Path(tmp), "wikipedia")
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
     def test_unsorted_count_path(self):
         prefix = "pub fn search_sorted() {i64::MAX => u64::MAX}\npub fn search("
         self.assertEqual(exact_threshold(prefix + "let threshold = hits_threshold(count_limit);"), 2**64 - 1)
