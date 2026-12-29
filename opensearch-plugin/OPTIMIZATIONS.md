@@ -2,7 +2,7 @@
 
 ## What ships in the plugin
 
-The stock engine can use accelerated queries and native stored-field decoding with Security enabled. Native decoding shipped in [#937](https://github.com/huyz0/lucene-rust/pull/937). In the original four-client HTTPS comparison, median round p95 fell from 2.047 to 1.930 ms for 10 hits without source and from 2.447 to 2.170 ms for 50 hits with source. With Java fetch, the same accelerated queries measured 2.096 and 2.676 ms. Confirm native fetch counters when reproducing the comparison.
+The stock engine can use accelerated queries and native stored-field decoding with Security enabled. Native decoding shipped in [#937](https://github.com/zeroio/lucene-rust/pull/937). In the original four-client HTTPS comparison, median round p95 fell from 2.047 to 1.930 ms for 10 hits without source and from 2.447 to 2.170 ms for 50 hits with source. With Java fetch, the same accelerated queries measured 2.096 and 2.676 ms. Confirm native fetch counters when reproducing the comparison.
 
 The reader optimization caches reflection accessors by Java class. Every leaf still supplies its current masking rule. A wrapped view with no hidden fields, live-doc bitsets or masks uses a fixed key scoped to its underlying reader. It remains separate from the unwrapped reader. Restricted views retain their existing keys and unsupported wrappers fall back.
 

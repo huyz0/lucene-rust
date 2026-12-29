@@ -59,7 +59,7 @@ faster, 12 slower.
 
 The composed boolean queries are where the core engine is slower than Lucene: queries with a `MUST_NOT` clause on a frequent term
 (`+t2s -t0` takes 6.8 ms against Lucene's 0.38 ms, `+t0 -wc(t1?)` 7.2 ms against 3.1 ms) and a few
-large-union phrase mixes. These are listed as weak spots in [Performance](https://huyz0.github.io/lucene-rust/performance.html#weak-spots). The numeric `dv_sort` shape (`0.26x`)
+large-union phrase mixes. These are listed as weak spots in [Performance](https://zeroio.github.io/lucene-rust/performance.html#weak-spots). The numeric `dv_sort` shape (`0.26x`)
 is the other one. Full per-query results are in the raw files kept with the benchmark records.
 
 ## Indexing: Lucene against the core engine (1M log-shaped documents, 4 writer threads, 1 s refresh)

@@ -8,7 +8,7 @@ That is the idea behind the random rotation in [RaBitQ, introduced by Gao and Lo
 
 Picture an arrow pointing along one axis. Its coordinates might be (1, 0). Turn the axes by 45 degrees and both coordinates now have a magnitude of about 0.71. The arrow has the same length. Turn the axes for a second arrow in exactly the same way and the angle between them stays the same too.
 
-The [rotation in this engine](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-vector-quant/src/rotation.rs) mixes coordinates with a seeded, randomised Hadamard transform. The seed lets the writer and searcher repeat the same transformation for documents, queries and cluster centres. Before rounding, distances and dot products are preserved. After rounding, spreading the information can reduce the effect of a single poorly represented coordinate.
+The [rotation in this engine](https://github.com/zeroio/lucene-rust/blob/main/crates/lucene-vector-quant/src/rotation.rs) mixes coordinates with a seeded, randomised Hadamard transform. The seed lets the writer and searcher repeat the same transformation for documents, queries and cluster centres. Before rounding, distances and dot products are preserved. After rounding, spreading the information can reduce the effect of a single poorly represented coordinate.
 
 For `rabitq`, the encoder pads with zeros to the next multiple of 64 coordinates, rotates, then applies BBQ. A 768-dimensional code still takes 96 bytes plus 16 bytes of corrections. Rotation adds computation, which can matter when a selective filter leaves only a few candidates.
 
@@ -22,7 +22,7 @@ The scorer needs the length as well as the direction. Each code carries three nu
 
 ## Pick a width
 
-The [multi-bit scorer](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-vector-quant/src/rabitq.rs) pads dimensions above 32 to a multiple of 32. Smaller dimensions round up to a power of two, with a minimum of eight.
+The [multi-bit scorer](https://github.com/zeroio/lucene-rust/blob/main/crates/lucene-vector-quant/src/rabitq.rs) pads dimensions above 32 to a multiple of 32. Smaller dimensions round up to a power of two, with a minimum of eight.
 
 | Mapping | How the search scores it | Bytes at 768 dimensions, including corrections |
 |---|---|---:|

@@ -18,9 +18,9 @@ function copyReferences(items) {
       // A reference may sit deeper in the handbook than it does in docs/.
       .replace(/\]\((?:\.\.\/)+site\/src\//g, `](${path.posix.relative(path.posix.dirname(id), '.')}/`)
       .replace(/\]\((?:\.\.\/)+(scripts|crates|opensearch-plugin|fixtures|benchmarks|docker|\.github|\.githooks|LICENSE|NOTICE|AGENTS\.md|README\.md|Cargo\.toml|rust-toolchain\.toml)(?=[/)#])/g,
-        '](https://github.com/huyz0/lucene-rust/blob/main/$1')
+        '](https://github.com/zeroio/lucene-rust/blob/main/$1')
       .replace(/\]\((?:\.\.\/)?(parity\/|parity\.md|plugin-parity\.md|development-speed\.md|lucene-port-anchor\.json)/g,
-        '](https://github.com/huyz0/lucene-rust/blob/main/docs/$1');
+        '](https://github.com/zeroio/lucene-rust/blob/main/docs/$1');
     fs.mkdirSync(path.dirname(file), {recursive: true});
     fs.writeFileSync(file, content);
   }
