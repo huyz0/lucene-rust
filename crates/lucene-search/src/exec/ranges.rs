@@ -2175,6 +2175,11 @@ pub(crate) fn document<'a>(
         },
     };
     if !q.query.constant_score() {
+        if filter.is_none() {
+            if let Some(scorer) = q.query.leaf_scorer(&leaf, boost, mode == Mode::TopScores)? {
+                return Ok(scorer.0);
+            }
+        }
         let mut hits = ScoredCollector::default();
         q.query
             .score_leaf_filtered(&leaf, boost, filter.as_ref(), &mut hits)?;
@@ -2233,11 +2238,10 @@ impl crate::collector::ScoringCollector for ScoredCollector {
     }
 }
 
-/// A scoring document query's matches and scores, every score at most
-/// `max` (the boost). Lucene's own scorer (`DistanceScorer` of the distance
-/// feature queries) iterates the doc values and narrows itself to the points
-/// near the origin once a minimum competitive score is set; this one has
-/// scored every document up front, so a threshold just skips those below it.
+/// The matches and scores, every score at most `max`, of a document query
+/// that has no [`crate::document::DocumentQuery::leaf_scorer`] or searches
+/// under a filter: all of them scored up front, so a threshold just skips
+/// those below it.
 struct ScoredDocs {
     docs: Vec<i32>,
     scores: Vec<f32>,

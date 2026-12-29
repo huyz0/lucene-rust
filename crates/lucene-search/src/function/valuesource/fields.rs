@@ -1254,12 +1254,11 @@ struct BinaryValues<'a> {
 }
 
 impl BinaryValues<'_> {
-    fn value(&mut self, doc: i32) -> Result<Option<Vec<u8>>> {
+    fn value(&mut self, doc: i32) -> Result<Option<&[u8]>> {
         if !self.exists(doc)? {
             return Ok(None);
         }
-        let v = self.arr.binary_value();
-        Ok((!v.is_empty()).then(|| v.to_vec()))
+        Ok(Some(self.arr.binary_value()).filter(|v| !v.is_empty()))
     }
 }
 
@@ -1280,7 +1279,7 @@ impl FunctionValues for BinaryValues<'_> {
         match self.value(doc)? {
             Some(v) => {
                 target.clear();
-                target.extend_from_slice(&v);
+                target.extend_from_slice(v);
                 Ok(true)
             }
             None => Ok(false),
@@ -1289,7 +1288,7 @@ impl FunctionValues for BinaryValues<'_> {
     fn str_val(&mut self, doc: i32) -> Result<Option<String>> {
         Ok(self
             .value(doc)?
-            .map(|v| String::from_utf8_lossy(&v).into_owned()))
+            .map(|v| String::from_utf8_lossy(v).into_owned()))
     }
     fn object_val(&mut self, doc: i32) -> Result<ObjectVal> {
         Ok(self.str_val(doc)?.map_or(ObjectVal::Null, ObjectVal::Str))
@@ -1312,9 +1311,14 @@ impl FunctionValues for BinaryValues<'_> {
     /// mval.value)`.
     fn fill_value(&mut self, doc: i32, out: &mut MutableValue) -> Result<()> {
         let exists = self.exists(doc)?;
-        let mut value = Vec::new();
-        self.bytes_val(doc, &mut value)?;
-        *out = MutableValue::Str { value, exists };
+        if !matches!(out, MutableValue::Str { .. }) {
+            *out = self.new_value();
+        }
+        if let MutableValue::Str { value, exists: has } = out {
+            *has = exists;
+            value.clear();
+            self.bytes_val(doc, value)?;
+        }
         Ok(())
     }
 }

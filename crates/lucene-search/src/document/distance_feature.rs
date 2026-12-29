@@ -11,13 +11,14 @@
 //! points say few enough documents lie within it, replaces its iterator by
 //! those documents (after the current one).
 
-use lucene_codecs::doc_values::{NumericReader, SortedNumericReader};
+use lucene_codecs::doc_values::{NumericReader, PresentDocs, SortedNumericReader};
 use lucene_codecs::field_infos::DocValuesType;
 use lucene_codecs::points::{IntersectVisitor, PointsReader, Relation};
 use lucene_index::document::sortable_bytes_to_long;
 
-use super::{field_info, reader, DocumentQuery};
+use super::{field_info, reader, DocumentQuery, LeafScorer};
 use crate::collector::ScoringCollector;
+use crate::exec::{Scorer, NO_MORE_DOCS};
 use crate::multi_segment::OpenSegment;
 use crate::{Error, Result};
 
@@ -109,13 +110,201 @@ enum Values<'a> {
     Sorted(SortedNumericReader<'a>, Vec<i64>),
 }
 
-/// The documents the scorer still iterates.
-enum Candidates {
-    /// Every document with a value.
-    All,
-    /// These, ascending, from this index on (`DocIdSetBuilder`'s set), and
-    /// that set's cost.
-    List(Vec<i32>, usize, i64),
+/// What a distance feature query brings to its [`DistanceScorer`].
+pub(crate) trait Near {
+    /// The score of `doc`'s value closest to the origin, `None` without one.
+    fn score(&mut self, doc: i32) -> Result<Option<f32>>;
+    /// Whether the scorer asks the points at its `rises`-th minimum
+    /// competitive score.
+    fn asks(&self, rises: i32) -> bool;
+    /// Takes in the largest distance that still scores `min_score`; `false`
+    /// when it did not change.
+    fn narrow(&mut self, min_score: f32) -> bool;
+    /// The documents after `doc` within that distance, ascending, and the
+    /// cost of their set; `None` when there are `threshold` or more.
+    fn documents(&self, doc: i32, threshold: i64) -> Result<Option<(Vec<i32>, i64)>>;
+    /// Hears whether the `rises`-th ask found few enough documents.
+    fn asked(&mut self, _rises: i32, _found: bool) {}
+}
+
+/// `DistanceScorer`: the documents with a value, or, once a minimum
+/// competitive score leaves few that can reach it, those.
+pub(crate) struct DistanceScorer<'a, N> {
+    near: N,
+    boost: f32,
+    /// The documents with a value.
+    all: PresentDocs<'a>,
+    /// The documents left once the points narrowed them, and where the next
+    /// one is.
+    listed: Option<(Vec<i32>, usize)>,
+    doc: i32,
+    /// `it.cost()`.
+    cost: i64,
+    /// `leadCost`: how many documents the search looks at, `None` when that
+    /// has to be judged by the ones it asked for so far.
+    lead_cost: Option<i64>,
+    max_doc: i32,
+    /// Whether documents below the minimum competitive score may be left out
+    /// (`ScoreMode.TOP_SCORES`).
+    prune: bool,
+    /// How many documents were asked for.
+    visited: i64,
+    /// How often the minimum competitive score rose.
+    rises: i32,
+}
+
+impl<'a, N: Near> DistanceScorer<'a, N> {
+    pub(crate) fn new(
+        near: N,
+        boost: f32,
+        all: PresentDocs<'a>,
+        max_doc: i32,
+        prune: bool,
+    ) -> Self {
+        Self {
+            near,
+            boost,
+            cost: all.cost(),
+            all,
+            listed: None,
+            doc: -1,
+            lead_cost: None,
+            max_doc,
+            prune,
+            visited: 0,
+            rises: 0,
+        }
+    }
+
+    /// The query on its own over a leaf, as `DefaultBulkScorer` runs it.
+    pub(crate) fn score_live(
+        mut self,
+        leaf: &OpenSegment<'_>,
+        collector: &mut dyn ScoringCollector,
+    ) -> Result<()> {
+        self.lead_cost = Some(self.cost);
+        // The leaf collector's `minCompetitiveScore`: the last one pushed.
+        let mut last_min = 0.0;
+        loop {
+            // `TopScoreDocCollector.updateMinCompetitiveScore`, which runs when
+            // a leaf starts (`setScorer`) and after a collected document raises
+            // the queue's bar: `Math.nextUp` of the worst kept score (a tie
+            // loses to the earlier document), pushed only when it is above the
+            // leaf's last push, so a NaN never is.
+            let min_score = crate::bulk_scorer::min_competitive_score(collector);
+            if min_score > last_min {
+                last_min = min_score;
+                self.set_min_competitive_score(min_score)?;
+            }
+            let doc = loop {
+                let doc = self.next_doc()?;
+                if doc == NO_MORE_DOCS {
+                    return Ok(());
+                }
+                if leaf.live_docs.is_none_or(|bits| bits.get_doc(doc)) {
+                    break doc;
+                }
+            };
+            collector.collect(doc, self.score()?);
+        }
+    }
+
+    /// The smaller of the lead cost and this scorer's own.
+    fn least_cost(&self) -> i64 {
+        let lead = self.lead_cost.unwrap_or_else(|| {
+            let seen = i64::from(self.doc.max(0)).saturating_add(1);
+            self.visited
+                .saturating_mul(i64::from(self.max_doc))
+                .checked_div(seen)
+                .unwrap_or(0)
+        });
+        lead.min(self.cost)
+    }
+}
+
+impl<N: Near> Scorer for DistanceScorer<'_, N> {
+    fn doc_id(&self) -> i32 {
+        self.doc
+    }
+
+    fn next_doc(&mut self) -> Result<i32> {
+        self.advance(self.doc.saturating_add(1))
+    }
+
+    fn advance(&mut self, target: i32) -> Result<i32> {
+        self.visited = self.visited.saturating_add(1);
+        self.doc = match &mut self.listed {
+            None => self.all.advance(target)?,
+            Some((docs, at)) => {
+                if docs.get(*at).is_some_and(|&d| d < target) {
+                    let rest = docs.get(*at..).unwrap_or_default();
+                    *at = at.saturating_add(rest.partition_point(|&d| d < target));
+                }
+                let doc = docs.get(*at).copied().unwrap_or(NO_MORE_DOCS);
+                *at = at.saturating_add(1);
+                doc
+            }
+        };
+        Ok(self.doc)
+    }
+
+    fn cost(&self) -> i64 {
+        self.cost
+    }
+
+    /// A document the points found without a doc value scores 0.
+    fn score(&mut self) -> Result<f32> {
+        Ok(self.near.score(self.doc)?.unwrap_or(0.0))
+    }
+
+    /// `boost * pivot / (pivot + distance)`: at most `boost`.
+    fn max_score(&mut self, _up_to: i32) -> Result<f32> {
+        Ok(self.boost)
+    }
+
+    fn set_min_competitive_score(&mut self, min_score: f32) -> Result<()> {
+        if !self.prune {
+            return Ok(());
+        }
+        if min_score > self.boost {
+            // `it = DocIdSetIterator.empty()`.
+            self.listed = Some((Vec::new(), 0));
+            self.cost = 0;
+            return Ok(());
+        }
+        self.rises = self.rises.saturating_add(1);
+        if !self.near.asks(self.rises) || !self.near.narrow(min_score) {
+            return Ok(());
+        }
+        let threshold = self.least_cost() >> 3;
+        let found = self.near.documents(self.doc, threshold)?;
+        self.near.asked(self.rises, found.is_some());
+        if let Some((docs, cost)) = found {
+            self.listed = Some((docs, 0));
+            self.cost = cost;
+        }
+        Ok(())
+    }
+}
+
+/// [`Near::documents`] over the points of `field`: what `visitor`, whose
+/// documents and set `parts` gives, collects.
+pub(crate) fn documents_in<V: IntersectVisitor>(
+    points: &PointsReader<'_>,
+    field: i32,
+    mut visitor: V,
+    threshold: i64,
+    parts: impl FnOnce(V) -> (Vec<i32>, BuilderCost),
+) -> Result<Option<(Vec<i32>, i64)>> {
+    if points.estimate_point_count_bounded(field, &mut visitor, threshold)? >= threshold {
+        return Ok(None);
+    }
+    points.intersect(field, &mut visitor)?;
+    let (mut docs, builder) = parts(visitor);
+    docs.sort_unstable();
+    docs.dedup();
+    let cost = builder.cost(docs.len());
+    Ok(Some((docs, cost)))
 }
 
 /// The `IntersectVisitor` of `setMinCompetitiveScore`: documents after `doc`
@@ -260,34 +449,156 @@ impl BuilderCost {
     }
 }
 
-/// `DistanceScorer`'s pruning state.
-struct Pruning {
+/// [`LongDistanceFeatureQuery`]'s part of its scorer.
+struct LongNear<'a> {
+    query: LongDistanceFeatureQuery,
+    boost: f32,
+    values: Values<'a>,
+    points: PointsReader<'a>,
+    field: i32,
+    max_doc: i32,
     max_distance: i64,
-    current_skip_interval: i32,
-    try_update_fail_count: i32,
-    set_min_competitive_score_counter: i32,
-    /// The leaf collector's `minCompetitiveScore`: the last threshold pushed.
-    last_min: f32,
+    skip: SkipInterval,
 }
 
-impl Pruning {
+/// How often the points are asked once the minimum competitive score rose
+/// 256 times.
+struct SkipInterval {
+    current: i32,
+    /// Asks in a row that found too many documents.
+    failed: i32,
+}
+
+impl SkipInterval {
     /// `updateSkipInterval(success)`.
-    fn update_skip_interval(&mut self, success: bool) {
-        if self.set_min_competitive_score_counter > 256 {
-            if success {
-                self.current_skip_interval =
-                    (self.current_skip_interval / 2).max(MIN_SKIP_INTERVAL);
-                self.try_update_fail_count = 0;
-            } else if self.try_update_fail_count >= 3 {
-                self.current_skip_interval = self
-                    .current_skip_interval
-                    .saturating_mul(2)
-                    .min(MAX_SKIP_INTERVAL);
-                self.try_update_fail_count = 0;
-            } else {
-                self.try_update_fail_count = self.try_update_fail_count.saturating_add(1);
-            }
+    fn update(&mut self, success: bool) {
+        if success {
+            self.current = (self.current / 2).max(MIN_SKIP_INTERVAL);
+            self.failed = 0;
+        } else if self.failed >= 3 {
+            self.current = self.current.saturating_mul(2).min(MAX_SKIP_INTERVAL);
+            self.failed = 0;
+        } else {
+            self.failed = self.failed.saturating_add(1);
         }
+    }
+}
+
+impl Near for LongNear<'_> {
+    fn score(&mut self, doc: i32) -> Result<Option<f32>> {
+        let value = match &mut self.values {
+            Values::Numeric(r) => r.value(doc)?,
+            Values::Sorted(r, row) => {
+                r.values(doc, row)?;
+                self.query.select_value(row)
+            }
+        };
+        let q = &self.query;
+        Ok(value.map(|v| q.score(self.boost, q.distance(v))))
+    }
+
+    fn asks(&self, rises: i32) -> bool {
+        let mask = self.skip.current.saturating_sub(1);
+        rises <= 256 || (rises & mask) == mask
+    }
+
+    fn narrow(&mut self, min_score: f32) -> bool {
+        let previous = self.max_distance;
+        self.max_distance = self
+            .query
+            .compute_max_distance(self.boost, min_score, previous);
+        self.max_distance != previous
+    }
+
+    fn documents(&self, doc: i32, threshold: i64) -> Result<Option<(Vec<i32>, i64)>> {
+        let origin = self.query.origin;
+        let mut min = origin.wrapping_sub(self.max_distance);
+        if min > origin {
+            min = i64::MIN;
+        }
+        let mut max = origin.wrapping_add(self.max_distance);
+        if max < origin {
+            max = i64::MAX;
+        }
+        let visitor = NearVisitor {
+            doc,
+            min,
+            max,
+            docs: Vec::new(),
+            builder: BuilderCost::new(self.max_doc),
+        };
+        documents_in(&self.points, self.field, visitor, threshold, |v| {
+            (v.docs, v.builder)
+        })
+    }
+
+    fn asked(&mut self, rises: i32, found: bool) {
+        if rises > 256 {
+            self.skip.update(found);
+        }
+    }
+}
+
+impl LongDistanceFeatureQuery {
+    /// `Weight.scorer`: `None` when no document of the leaf has a value.
+    fn scorer<'a>(
+        &self,
+        leaf: &OpenSegment<'a>,
+        boost: f32,
+        top_scores: bool,
+    ) -> Result<Option<DistanceScorer<'a, LongNear<'a>>>> {
+        let Some(info) = field_info(leaf, &self.field)? else {
+            return Ok(None);
+        };
+        if info.point_dimension_count == 0 {
+            return Ok(None);
+        }
+        let r = reader(leaf)?;
+        let (values, all) = match info.doc_values_type {
+            DocValuesType::None => return Ok(None),
+            DocValuesType::Numeric | DocValuesType::SortedNumeric => {
+                let Some((meta, data)) = r.doc_values_for_field(info.number) else {
+                    return Ok(None);
+                };
+                if let Some(e) = meta.numeric_entry(info.number) {
+                    (
+                        Values::Numeric(NumericReader::new(data, e)),
+                        e.present_docs(data, r.max_doc)?,
+                    )
+                } else if let Some(e) = meta.sorted_numeric_entry(info.number) {
+                    (
+                        Values::Sorted(SortedNumericReader::new(data, e), Vec::new()),
+                        e.present_docs(data, r.max_doc)?,
+                    )
+                } else {
+                    return Ok(None);
+                }
+            }
+            other => {
+                return Err(Error::DocumentQuery(format!(
+                    "unexpected docvalues type {} for field '{}' (expected one of \
+                     [SORTED_NUMERIC, NUMERIC]). Re-index with correct docvalues type.",
+                    lucene_index::document::doc_values_type_name(other),
+                    self.field
+                )))
+            }
+        };
+        let near = LongNear {
+            query: self.clone(),
+            boost,
+            values,
+            points: r.points_reader()?,
+            field: info.number,
+            max_doc: r.max_doc,
+            max_distance: i64::MAX,
+            skip: SkipInterval {
+                current: MIN_SKIP_INTERVAL,
+                failed: 0,
+            },
+        };
+        Ok(Some(DistanceScorer::new(
+            near, boost, all, r.max_doc, top_scores,
+        )))
     }
 }
 
@@ -309,175 +620,19 @@ impl DocumentQuery for LongDistanceFeatureQuery {
         boost: f32,
         collector: &mut dyn ScoringCollector,
     ) -> Result<()> {
-        let Some(info) = field_info(leaf, &self.field)? else {
-            return Ok(());
-        };
-        if info.point_dimension_count == 0 {
-            return Ok(());
+        match self.scorer(leaf, boost, true)? {
+            Some(scorer) => scorer.score_live(leaf, collector),
+            None => Ok(()),
         }
-        let r = reader(leaf)?;
-        let points: PointsReader<'_> = r.points_reader()?;
-        // The values, and `docValues.cost()`: the documents with one -- the
-        // lead cost of a top-level query. The values are read only for the
-        // documents the iterator reaches.
-        let (mut values, lead_cost, mut all) = match info.doc_values_type {
-            DocValuesType::None => return Ok(()),
-            DocValuesType::Numeric | DocValuesType::SortedNumeric => {
-                let Some((meta, data)) = r.doc_values_for_field(info.number) else {
-                    return Ok(());
-                };
-                if let Some(e) = meta.numeric_entry(info.number) {
-                    (
-                        Values::Numeric(NumericReader::new(data, e)),
-                        e.num_values,
-                        e.present_docs(data, r.max_doc)?,
-                    )
-                } else if let Some(e) = meta.sorted_numeric_entry(info.number) {
-                    (
-                        Values::Sorted(SortedNumericReader::new(data, e), Vec::new()),
-                        i64::from(e.num_docs_with_field),
-                        e.present_docs(data, r.max_doc)?,
-                    )
-                } else {
-                    return Ok(());
-                }
-            }
-            other => {
-                return Err(Error::DocumentQuery(format!(
-                    "unexpected docvalues type {} for field '{}' (expected one of \
-                     [SORTED_NUMERIC, NUMERIC]). Re-index with correct docvalues type.",
-                    lucene_index::document::doc_values_type_name(other),
-                    self.field
-                )))
-            }
-        };
-        let mut value_of = |doc: i32| -> Result<Option<i64>> {
-            Ok(match &mut values {
-                Values::Numeric(r) => r.value(doc)?,
-                Values::Sorted(r, row) => {
-                    r.values(doc, row)?;
-                    self.select_value(row)
-                }
-            })
-        };
-        let mut candidates = Candidates::All;
-        let mut state = Pruning {
-            max_distance: i64::MAX,
-            current_skip_interval: MIN_SKIP_INTERVAL,
-            try_update_fail_count: 0,
-            set_min_competitive_score_counter: 0,
-            last_min: 0.0,
-        };
-        // `docID()`: -1 before the first document.
-        let mut doc = -1;
-        loop {
-            // `TopScoreDocCollector.updateMinCompetitiveScore`, which runs when
-            // a leaf starts (`setScorer`) and after a collected document raises
-            // the queue's bar: `Math.nextUp` of the worst kept score (a tie
-            // loses to the earlier document), pushed only when it is above the
-            // leaf's last push -- 0 to start with.
-            'update: {
-                let min_score = crate::bulk_scorer::min_competitive_score(collector);
-                // Negated so a NaN threshold fails the test, as in Java.
-                #[allow(clippy::neg_cmp_op_on_partial_ord)]
-                if !(min_score > state.last_min) {
-                    break 'update;
-                }
-                state.last_min = min_score;
-                // `setMinCompetitiveScore(minScore)`.
-                if min_score > boost {
-                    // `it = DocIdSetIterator.empty()`.
-                    return Ok(());
-                }
-                state.set_min_competitive_score_counter =
-                    state.set_min_competitive_score_counter.saturating_add(1);
-                let interval = state.current_skip_interval;
-                if state.set_min_competitive_score_counter > 256
-                    && (state.set_min_competitive_score_counter & (interval - 1)) != interval - 1
-                {
-                    break 'update;
-                }
-                let previous = state.max_distance;
-                state.max_distance = self.compute_max_distance(boost, min_score, previous);
-                if state.max_distance == previous {
-                    break 'update;
-                }
-                let mut min_value = self.origin.wrapping_sub(state.max_distance);
-                if min_value > self.origin {
-                    min_value = i64::MIN;
-                }
-                let mut max_value = self.origin.wrapping_add(state.max_distance);
-                if max_value < self.origin {
-                    max_value = i64::MAX;
-                }
-                let mut visitor = NearVisitor {
-                    doc,
-                    min: min_value,
-                    max: max_value,
-                    docs: Vec::new(),
-                    builder: BuilderCost::new(r.max_doc),
-                };
-                let it_cost = match &candidates {
-                    Candidates::All => lead_cost,
-                    Candidates::List(_, _, cost) => *cost,
-                };
-                let threshold = lead_cost.min(it_cost) >> 3;
-                let estimate =
-                    points.estimate_point_count_bounded(info.number, &mut visitor, threshold)?;
-                if estimate >= threshold {
-                    state.update_skip_interval(false);
-                    break 'update;
-                }
-                points.intersect(info.number, &mut visitor)?;
-                let mut docs = visitor.docs;
-                docs.sort_unstable();
-                docs.dedup();
-                let cost = visitor.builder.cost(docs.len());
-                candidates = Candidates::List(docs, 0, cost);
-                state.update_skip_interval(true);
-            }
-            // `nextDoc()`, skipping deleted documents (`DefaultBulkScorer`
-            // with the live docs as accept bits).
-            let selected = loop {
-                doc = match &mut candidates {
-                    Candidates::All => {
-                        // `docValues.nextDoc()`: the next document with a value.
-                        let mut found = None;
-                        for d in all.by_ref() {
-                            let d = d?;
-                            if let Some(v) = value_of(d)? {
-                                found = Some((d, v));
-                                break;
-                            }
-                        }
-                        let Some((d, v)) = found else {
-                            return Ok(());
-                        };
-                        if leaf.live_docs.is_none_or(|bits| bits.get_doc(d)) {
-                            doc = d;
-                            break Some(v);
-                        }
-                        continue;
-                    }
-                    Candidates::List(docs, at, _) => match docs.get(*at) {
-                        Some(&d) => {
-                            *at = at.saturating_add(1);
-                            d
-                        }
-                        None => return Ok(()),
-                    },
-                };
-                if leaf.live_docs.is_none_or(|bits| bits.get_doc(doc)) {
-                    break value_of(doc)?;
-                }
-            };
-            // `DistanceScorer.score()`: a candidate without a value scores 0.
-            let score = match selected {
-                Some(v) => self.score(boost, self.distance(v)),
-                None => 0.0,
-            };
-            collector.collect(doc, score);
-        }
+    }
+
+    fn leaf_scorer<'a>(
+        &self,
+        leaf: &OpenSegment<'a>,
+        boost: f32,
+        top_scores: bool,
+    ) -> Result<Option<LeafScorer<'a>>> {
+        Ok(Some(LeafScorer::of(self.scorer(leaf, boost, top_scores)?)))
     }
 }
 
@@ -507,19 +662,16 @@ mod tests {
         let d = q.compute_max_distance(1.0, 0.5, i64::MAX);
         assert!(q.score(1.0, d) >= 0.5 && q.score(1.0, d + 1) < 0.5);
         assert_eq!(q.compute_max_distance(1.0, 0.1, 3), 3);
-        let mut p = Pruning {
-            max_distance: 0,
-            current_skip_interval: 64,
-            try_update_fail_count: 0,
-            set_min_competitive_score_counter: 300,
-            last_min: 0.0,
+        let mut skip = SkipInterval {
+            current: 64,
+            failed: 0,
         };
-        p.update_skip_interval(true);
-        assert_eq!(p.current_skip_interval, 32);
+        skip.update(true);
+        assert_eq!(skip.current, 32);
         for _ in 0..4 {
-            p.update_skip_interval(false);
+            skip.update(false);
         }
-        assert_eq!(p.current_skip_interval, 64);
+        assert_eq!(skip.current, 64);
         let mut v = NearVisitor {
             doc: 5,
             min: 0,

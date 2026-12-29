@@ -1,4 +1,5 @@
 #![cfg(test)]
+#![allow(clippy::arithmetic_side_effects)]
 use super::*;
 use lucene_store::codec_util::ID_LENGTH;
 
@@ -544,12 +545,32 @@ fn binary_no_generations_degenerates_to_the_base_decode() {
 // The generational (real-Lucene) representation
 // -----------------------------------------------------------------
 
+/// The column with `values[doc]` as each document's value.
+fn column_of<T>(values: impl IntoIterator<Item = Option<T>>) -> MergedColumn<T> {
+    let mut max_doc = 0;
+    let mut column = MergedColumn {
+        docs: Vec::new(),
+        values: Vec::new(),
+        max_doc,
+    };
+    for v in values {
+        if let Some(v) = v {
+            column.docs.push(max_doc);
+            column.values.push(v);
+        }
+        max_doc += 1;
+    }
+    column.max_doc = max_doc;
+    column
+}
+
 /// Writes a base NUMERIC column and reads its entry back, so the merge
 /// tests below start from a genuine `.dvd`/`.dvm` rather than a
 /// hand-built entry.
 fn base_numeric(values: &[Option<i64>]) -> (NumericEntry, Vec<u8>) {
     let (meta, data, _) =
-        write_numeric_generation(0, values, &SEG_ID, "").expect("write base column");
+        write_numeric_generation(0, &column_of(values.iter().copied()), &SEG_ID, "")
+            .expect("write base column");
     let fis = numeric_field_infos();
     let (_, parsed) = doc_values::parse_meta(&meta, &SEG_ID, "", &fis).expect("parse base");
     (
@@ -623,7 +644,7 @@ fn a_merged_numeric_column_keeps_every_document_the_update_did_not_touch() {
     let (entry, data) = base_numeric(&[Some(10), Some(20), Some(30), Some(40)]);
     let column =
         merge_numeric_column(Some((&entry, &data)), &[(1, Some(99)), (3, None)], 4).unwrap();
-    assert_eq!(column, vec![Some(10), Some(99), Some(30), None]);
+    assert_eq!(column, column_of(vec![Some(10), Some(99), Some(30), None]));
 }
 
 #[test]
@@ -635,7 +656,29 @@ fn a_later_update_for_the_same_doc_wins() {
         2,
     )
     .unwrap();
-    assert_eq!(column[0], Some(7));
+    assert_eq!(column, column_of([Some(7), Some(2)]));
+}
+
+/// Values added before, between and after a sparse column's own, in any
+/// order, and one of them removed.
+#[test]
+fn updates_of_a_sparse_column_fall_into_document_order() {
+    let mut base = vec![None; 200_000];
+    for doc in [10, 70_000, 199_998] {
+        base[doc] = Some(doc as i64);
+    }
+    let (entry, data) = base_numeric(&base);
+    let updates = [
+        (199_999, Some(4)),
+        (3, Some(1)),
+        (70_000, None),
+        (10, Some(2)),
+        (100_000, Some(3)),
+        (5, None),
+    ];
+    let column = merge_numeric_column(Some((&entry, &data)), &updates, 200_000).unwrap();
+    assert_eq!(column.docs, [3, 10, 100_000, 199_998, 199_999]);
+    assert_eq!(column.values, [1, 2, 3, 199_998, 4]);
 }
 
 #[test]
@@ -643,7 +686,7 @@ fn a_field_with_no_base_column_starts_from_all_absent() {
     // Java's `FieldInfos.FieldNumbers.constructFieldInfo` case: the field
     // exists globally but never had a value in this segment.
     let column = merge_numeric_column(None, &[(2, Some(4))], 4).unwrap();
-    assert_eq!(column, vec![None, None, Some(4), None]);
+    assert_eq!(column, column_of(vec![None, None, Some(4), None]));
 }
 
 #[test]
@@ -660,7 +703,7 @@ fn an_update_outside_the_segments_doc_range_is_an_error_not_a_silent_drop() {
 #[test]
 fn a_fully_dense_merged_column_round_trips_through_the_dense_writer() {
     let (meta, data, _) =
-        write_numeric_generation(0, &[Some(3), Some(4), Some(5)], &SEG_ID, "").unwrap();
+        write_numeric_generation(0, &column_of([Some(3), Some(4), Some(5)]), &SEG_ID, "").unwrap();
     assert_eq!(
         read_numeric_column(&meta, &data, 3),
         vec![Some(3), Some(4), Some(5)]
@@ -670,7 +713,7 @@ fn a_fully_dense_merged_column_round_trips_through_the_dense_writer() {
 #[test]
 fn a_partly_reset_merged_column_round_trips_through_the_sparse_writer() {
     let (meta, data, _) =
-        write_numeric_generation(0, &[Some(3), None, Some(5)], &SEG_ID, "").unwrap();
+        write_numeric_generation(0, &column_of([Some(3), None, Some(5)]), &SEG_ID, "").unwrap();
     assert_eq!(
         read_numeric_column(&meta, &data, 3),
         vec![Some(3), None, Some(5)]
@@ -682,7 +725,8 @@ fn a_generation_that_reset_every_value_round_trips_as_an_empty_column() {
     // `updateDocValues(term, field with a null value)` matching every
     // document. Java writes the `meta[-2, 0]` "no documents with values"
     // shape here, not a zero-length DISI.
-    let (meta, data, _) = write_numeric_generation(0, &[None, None], &SEG_ID, "").unwrap();
+    let (meta, data, _) =
+        write_numeric_generation(0, &column_of([None, None]), &SEG_ID, "").unwrap();
     assert_eq!(read_numeric_column(&meta, &data, 2), vec![None, None]);
 }
 
@@ -690,7 +734,7 @@ fn a_generation_that_reset_every_value_round_trips_as_an_empty_column() {
 fn a_merged_binary_column_distinguishes_an_empty_value_from_a_removed_one() {
     let (meta, data, _) = write_binary_generation(
         0,
-        vec![Some(Vec::new()), None, Some(b"x".to_vec())],
+        column_of([Some(Vec::new()), None, Some(b"x".to_vec())]),
         &SEG_ID,
         "",
     )
@@ -708,7 +752,8 @@ fn a_binary_update_reads_the_base_column_for_the_docs_it_does_not_touch() {
         Some(b"bb".to_vec()),
         Some(b"cc".to_vec()),
     ];
-    let (meta, data, _) = write_binary_generation(0, base_values.clone(), &SEG_ID, "").unwrap();
+    let (meta, data, _) =
+        write_binary_generation(0, column_of(base_values.clone()), &SEG_ID, "").unwrap();
     let fis = binary_field_infos();
     let (_, parsed) = doc_values::parse_meta(&meta, &SEG_ID, "", &fis).unwrap();
     let entry = parsed.binary_entry(0).unwrap();
@@ -721,7 +766,7 @@ fn a_binary_update_reads_the_base_column_for_the_docs_it_does_not_touch() {
     .unwrap();
     assert_eq!(
         column,
-        vec![Some(b"aa".to_vec()), Some(b"updated".to_vec()), None]
+        column_of([Some(b"aa".to_vec()), Some(b"updated".to_vec()), None])
     );
 }
 
@@ -731,7 +776,7 @@ fn a_generation_written_with_a_generation_suffix_only_opens_with_that_suffix() {
     // the two must be the same string -- a mismatch is a file that exists
     // and fails `checkIndexHeader`.
     let (meta, _data, _) =
-        write_numeric_generation(0, &[Some(1)], &SEG_ID, "1_Lucene90_0").unwrap();
+        write_numeric_generation(0, &column_of([Some(1)]), &SEG_ID, "1_Lucene90_0").unwrap();
     let fis = numeric_field_infos();
     assert!(doc_values::parse_meta(&meta, &SEG_ID, "1_Lucene90_0", &fis).is_ok());
     assert!(doc_values::parse_meta(&meta, &SEG_ID, "", &fis).is_err());

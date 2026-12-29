@@ -78,6 +78,7 @@ mod skip_writer;
 mod visit;
 pub use disi_backing::{DisiBytes, DisiLoc};
 use dv_data::{new_data_output_v, new_skip_index_output, DvData};
+pub(crate) use numeric_body::write_single_sparse_numeric_column;
 use skip_writer::SkipIndexWriter;
 pub use visit::PresentDocs;
 
@@ -5188,24 +5189,8 @@ pub fn write_single_sparse_numeric_field(
         }
     }
 
-    let doc_ids: Vec<i32> = sorted.iter().map(|&(doc, _)| doc).collect();
-    let values: Vec<i64> = sorted.iter().map(|&(_, v)| v).collect();
-
-    let mut meta = new_meta_output(segment_id, segment_suffix);
-    let mut data = DvData::new(new_data_output(segment_id, segment_suffix), None);
-
-    meta.write_i32(field_number);
-    meta.push(DOC_VALUES_TYPE_NUMERIC);
-    if doc_ids.is_empty() {
-        write_empty_docs_with_field(&mut meta);
-        write_numeric_values_body(&mut meta, &mut data, &values);
-    } else {
-        write_sparse_numeric_entry_body(&mut meta, &mut data, &doc_ids, &values);
-    }
-
-    let skip_index =
-        finish_field_list_and_footers(&mut meta, &mut data, segment_id, segment_suffix);
-    Ok((meta, std::mem::take(&mut data.buf), skip_index))
+    let (doc_ids, values): (Vec<i32>, Vec<i64>) = sorted.into_iter().unzip();
+    write_single_sparse_numeric_column(field_number, &doc_ids, &values, segment_id, segment_suffix)
 }
 
 /// Port of `Lucene90DocValuesConsumer.addBinaryField`, scoped to exactly one

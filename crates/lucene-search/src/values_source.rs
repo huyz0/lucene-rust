@@ -1315,7 +1315,7 @@ fn check_dimension(query: usize, field: i32) -> Result<()> {
 /// vector to `query`, under the field's similarity function.
 struct FloatVectorSource {
     field: String,
-    query: Vec<f32>,
+    query: Arc<[f32]>,
 }
 
 impl DoubleValuesSource for FloatVectorSource {
@@ -1325,7 +1325,7 @@ impl DoubleValuesSource for FloatVectorSource {
         leaf: usize,
         _scores: Option<BoxDoubleValues<'c>>,
     ) -> Result<BoxDoubleValues<'c>> {
-        float_vector_values(ctx, leaf, &self.field, self.query.clone(), None, true)
+        float_vector_values(ctx, leaf, &self.field, Arc::clone(&self.query), None, true)
     }
     fn needs_scores(&self) -> bool {
         false
@@ -1351,7 +1351,7 @@ fn float_vector_values<'c>(
     ctx: &ValuesContext<'c>,
     leaf: usize,
     field: &str,
-    query: Vec<f32>,
+    query: Arc<[f32]>,
     function: Option<VectorSimilarityFunction>,
     check_dim_as_scorer: bool,
 ) -> Result<BoxDoubleValues<'c>> {
@@ -1387,7 +1387,7 @@ fn float_vector_values<'c>(
 pub fn float_vector_similarity(field: &str, query: Vec<f32>) -> Arc<dyn DoubleValuesSource> {
     Arc::new(FloatVectorSource {
         field: field.to_string(),
-        query,
+        query: query.into(),
     })
 }
 
@@ -1457,7 +1457,7 @@ pub fn byte_vector_similarity(field: &str, query: Vec<u8>) -> Arc<dyn DoubleValu
 /// `rescorer` reads the full-precision copy.
 struct FullPrecisionSource {
     field: String,
-    query: Vec<f32>,
+    query: Arc<[f32]>,
     function: Option<VectorSimilarityFunction>,
 }
 
@@ -1472,7 +1472,7 @@ impl DoubleValuesSource for FullPrecisionSource {
             ctx,
             leaf,
             &self.field,
-            self.query.clone(),
+            Arc::clone(&self.query),
             self.function,
             false,
         )
@@ -1515,7 +1515,7 @@ pub fn full_precision_float_vector_similarity(
 ) -> Arc<dyn DoubleValuesSource> {
     Arc::new(FullPrecisionSource {
         field: field.to_string(),
-        query,
+        query: query.into(),
         function,
     })
 }
@@ -1671,7 +1671,7 @@ pub fn encode_multi_vector(value: &[Vec<f32>]) -> Result<Vec<u8>> {
 /// `LateInteractionFloatValuesSource`.
 pub struct LateInteractionFloatValuesSource {
     field: String,
-    query: Vec<Vec<f32>>,
+    query: Arc<[Vec<f32>]>,
     function: VectorSimilarityFunction,
     score_function: Arc<dyn MultiVectorSimilarity>,
 }
@@ -1706,7 +1706,7 @@ impl LateInteractionFloatValuesSource {
         }
         Ok(Self {
             field: field.to_string(),
-            query,
+            query: query.into(),
             function,
             score_function,
         })
@@ -1726,7 +1726,7 @@ impl LateInteractionFloatValuesSource {
 struct LateInteractionValues<'c> {
     column: Option<lucene_codecs::doc_values::BinaryReader<'c>>,
     current: Option<&'c [u8]>,
-    query: Vec<Vec<f32>>,
+    query: Arc<[Vec<f32>]>,
     function: VectorSimilarityFunction,
     score_function: Arc<dyn MultiVectorSimilarity>,
 }
@@ -1774,7 +1774,7 @@ impl DoubleValuesSource for LateInteractionFloatValuesSource {
         Ok(Box::new(LateInteractionValues {
             column,
             current: None,
-            query: self.query.clone(),
+            query: Arc::clone(&self.query),
             function: self.function,
             score_function: Arc::clone(&self.score_function),
         }))
@@ -1797,7 +1797,7 @@ impl DoubleValuesSource for LateInteractionFloatValuesSource {
             .text(&self.field)
             .num(self.function as u64)
             .num(self.query.len() as u64);
-        for token in &self.query {
+        for token in self.query.iter() {
             id.floats(token);
         }
         Arc::clone(&self.score_function).identity(id);

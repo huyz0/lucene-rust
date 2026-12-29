@@ -31,7 +31,9 @@ impl DirectoryReader {
     /// The reopened `reader` seen as this one is.
     pub(super) fn rewrap(&self, reader: Self) -> Result<Self> {
         self.views.iter().try_fold(reader, |r, view| match view {
-            ReaderView::SoftDeletes(field) => r.soft_deletes_wrapper(field),
+            ReaderView::SoftDeletes(field) => {
+                r.soft_deletes_wrapper_after(field, self.segment_readers())
+            }
             ReaderView::Sorted(sorter) => Ok(r.sorted_by(Arc::clone(sorter))),
         })
     }

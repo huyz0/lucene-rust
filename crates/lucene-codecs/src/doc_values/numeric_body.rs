@@ -185,3 +185,29 @@ pub(super) fn write_numeric_values_body(meta: &mut Vec<u8>, data: &mut DvData, v
     meta.write_i64(data.len() as i64 - start_offset); // valuesLength
     meta.write_i64(-1); // valueJumpTableOffset: no varying-bpv blocks
 }
+
+/// [`write_single_sparse_numeric_field`] of `doc_ids`, ascending, each with
+/// the value at its place in `values`.
+pub(crate) fn write_single_sparse_numeric_column(
+    field_number: i32,
+    doc_ids: &[i32],
+    values: &[i64],
+    segment_id: &[u8; ID_LENGTH],
+    segment_suffix: &str,
+) -> WriteResult<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+    let mut meta = new_meta_output(segment_id, segment_suffix);
+    let mut data = DvData::new(new_data_output(segment_id, segment_suffix), None);
+
+    meta.write_i32(field_number);
+    meta.push(DOC_VALUES_TYPE_NUMERIC);
+    if doc_ids.is_empty() {
+        write_empty_docs_with_field(&mut meta);
+        write_numeric_values_body(&mut meta, &mut data, values);
+    } else {
+        write_sparse_numeric_entry_body(&mut meta, &mut data, doc_ids, values);
+    }
+
+    let skip_index =
+        finish_field_list_and_footers(&mut meta, &mut data, segment_id, segment_suffix);
+    Ok((meta, std::mem::take(&mut data.buf), skip_index))
+}

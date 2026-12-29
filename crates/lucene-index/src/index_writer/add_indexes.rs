@@ -45,6 +45,8 @@
 //!   either method: Java sorts such a reader during the merge
 //!   (`MergeState.maybeSortReaders`), which this port's merge does not do.
 
+use std::collections::HashMap;
+
 use lucene_codecs::field_infos::FieldInfo;
 use lucene_store::directory::Directory;
 
@@ -306,7 +308,8 @@ impl IndexWriter<'_> {
         let mut total = self.live_doc_total()?;
         // `globalFieldNumberMap.addOrGet` registers each incoming field as
         // it goes, so a later source is checked against an earlier one.
-        let mut incoming_fields = std::collections::HashMap::new();
+        let mut incoming_fields = HashMap::new();
+        let persisted_fields = self.segments_schema()?;
         for (source, src) in sources.iter().enumerate() {
             let infos = segment_infos::read_latest(*src)?;
             read.push(infos.generation);
@@ -315,7 +318,7 @@ impl IndexWriter<'_> {
                     &src.open(&format!("{}.si", sci.segment_name))?,
                     &sci,
                 )?;
-                self.check_addable(*src, &sci, &si, &mut incoming_fields)?;
+                self.check_addable(*src, &sci, &si, &persisted_fields, &mut incoming_fields)?;
                 let max_doc = usize::try_from(si.doc_count).unwrap_or(0);
                 let live = match import {
                     Import::Merge(Some(keep)) => {
@@ -445,14 +448,15 @@ impl IndexWriter<'_> {
     }
 
     /// The index sort and the fields of one incoming segment against this
-    /// writer's and the earlier incoming segments' (`incoming_fields`, which
-    /// this call extends).
+    /// writer's, its segments' (`persisted_fields`) and the earlier incoming
+    /// segments' (`incoming_fields`, which this call extends).
     fn check_addable(
         &mut self,
         src: &dyn Directory,
         sci: &SegmentCommitInfo,
         si: &segment_info::SegmentInfo,
-        incoming_fields: &mut std::collections::HashMap<String, FieldInfo>,
+        persisted_fields: &HashMap<String, FieldInfo>,
+        incoming_fields: &mut HashMap<String, FieldInfo>,
     ) -> Result<()> {
         if let Some(sort) = &self.cfg.index_sort {
             let congruent = si.index_sort.as_ref().is_some_and(|existing| {
@@ -476,25 +480,22 @@ impl IndexWriter<'_> {
             // Configured fields retain their declared capabilities, while
             // optional writers determine the effective persisted schema. A
             // matching declaration must not hide a conflicting live segment.
-            if let Some(persisted) = self.segments_schema(&theirs.name)? {
-                if let Some(message) = super::explicit::schema_change(&persisted, theirs) {
+            let persisted = persisted_fields.get(&theirs.name);
+            if let Some(persisted) = persisted {
+                if let Some(message) = super::explicit::schema_change(persisted, theirs) {
                     return Err(Error::AddIndexes(message));
                 }
             }
-            let ours = match self.cfg.field_by_name(&theirs.name) {
-                Some(ours) => Some(ours.clone()),
-                None => self
-                    .cfg
-                    .explicit_field_numbers
-                    .schema(&theirs.name)
-                    .cloned()
-                    .or(self.segments_schema(&theirs.name)?)
-                    .or_else(|| incoming_fields.get(&theirs.name).cloned()),
-            };
+            let ours = self
+                .cfg
+                .field_by_name(&theirs.name)
+                .or_else(|| self.cfg.explicit_field_numbers.schema(&theirs.name))
+                .or(persisted)
+                .or_else(|| incoming_fields.get(&theirs.name));
             // `FieldNumbers.verifyFieldInfo`, for every field of every
             // incoming segment, followed by addOrGet's persistent reservation.
             if let Some(ours) = ours {
-                if let Some(message) = super::explicit::schema_change(&ours, theirs) {
+                if let Some(message) = super::explicit::schema_change(ours, theirs) {
                     return Err(Error::AddIndexes(message));
                 }
             } else {

@@ -77,7 +77,7 @@
 //! same per source (`MultiSorter.sort`). A block added to a sorted index
 //! without a parent field is refused at add time, as Java refuses it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::inverted_terms::InvertedTerms;
 use super::pending_postings::PendingPostings;
@@ -1912,25 +1912,25 @@ impl<'d> IndexWriter<'d> {
         Ok(number)
     }
 
-    /// The schema the index's segments give the field named `name`, from
-    /// the first segment holding it: what `IndexWriter`'s constructor reads
-    /// into `globalFieldNumberMap` (`getFieldNumberMap`) for a field this
+    /// The schema the index's segments give each field, from the first
+    /// segment holding it: what `IndexWriter`'s constructor reads into
+    /// `globalFieldNumberMap` (`getFieldNumberMap`) for the fields this
     /// writer has not registered itself.
-    pub(crate) fn segments_schema(&self, name: &str) -> Result<Option<FieldInfo>> {
-        let segments: Vec<SegmentCommitInfo> = self
+    pub(crate) fn segments_schema(&self) -> Result<HashMap<String, FieldInfo>> {
+        let mut schema = HashMap::new();
+        for sci in self
             .segment_infos
             .segments
             .iter()
             .chain(&self.flushed_segments)
-            .cloned()
-            .collect();
-        for sci in &segments {
-            let infos = super::segment_field_infos(self.dir, sci)?;
-            if let Some(f) = infos.fields.into_iter().find(|f| f.name == name) {
-                return Ok(Some(f));
+        {
+            for field in super::segment_field_infos(self.dir, sci)?.fields {
+                if !schema.contains_key(&field.name) {
+                    schema.insert(field.name.clone(), field);
+                }
             }
         }
-        Ok(None)
+        Ok(schema)
     }
 
     /// The registered field named `name`, if any.
