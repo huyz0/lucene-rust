@@ -1055,7 +1055,8 @@ impl ShapeDocValuesMatcher {
             return Ok(());
         };
         let mut values = BinaryReader::new(data, entry);
-        for doc in 0..r.max_doc {
+        for doc in entry.present_docs(data, r.max_doc)? {
+            let doc = doc?;
             // `DefaultBulkScorer`: `acceptDocs.get(doc)` before the two-phase
             // `matches()`, so a deleted document's value is never decoded --
             // a corrupt one cannot fail the query, and costs no tree walk.

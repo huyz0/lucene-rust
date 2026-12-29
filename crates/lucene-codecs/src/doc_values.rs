@@ -72,7 +72,9 @@ use crate::indexed_disi;
 use crate::lz4;
 use crate::terms_dict::{self, TermsDictEntry};
 mod disi_backing;
+mod visit;
 pub use disi_backing::{DisiBytes, DisiLoc};
+pub use visit::PresentDocs;
 
 mod numeric_body;
 mod substring_body;
@@ -1459,6 +1461,8 @@ pub struct NumericReader<'a> {
     /// is not inside `data` (a lookup then falls through to [`numeric_value`],
     /// which raises the error).
     docs: Option<indexed_disi::DisiCursor<'a>>,
+    /// The document `docs` went on to from an earlier one, with that one.
+    ahead: (i32, i32),
     /// The currently decoded varying-bits-per-value block, if any:
     /// `(block index, bits per value, delta, values slice range)`.
     block: Option<VaryingBlock>,
@@ -1642,6 +1646,7 @@ impl<'a> NumericReader<'a> {
             data,
             entry,
             docs,
+            ahead: (0, -1),
             block: None,
             adaptive_block: None,
             fast: FastDense::new(data, entry),
@@ -1844,85 +1849,6 @@ impl<'a> NumericReader<'a> {
             }
         };
         self.decode_at(ordinal).map(Some)
-    }
-
-    /// Calls `f(doc, value)` for every document in `start..end` that has a
-    /// value, in ascending order -- [`Self::value`] over a range, which is how
-    /// every sequential consumer (a range filter, a sort, a facet count) reads
-    /// a column.
-    ///
-    /// On a dense single-width field (the shape [`FastDense`] resolves) values
-    /// are decoded a chunk at a time by [`PackedLongs::decode_range`] -- one
-    /// range check per chunk and a branch-free loop -- instead of one checked,
-    /// `Result`-returning call per document. That is this port's answer to
-    /// what Lucene gets from the JIT specializing and inlining
-    /// `DirectReader`'s per-width `get`; per document, the chunked loop costs a
-    /// fraction of either. Everything else goes through [`Self::value`].
-    ///
-    /// [`PackedLongs::decode_range`]: lucene_util::packed_longs::PackedLongs::decode_range
-    pub fn for_each_value(
-        &mut self,
-        start: i32,
-        end: i32,
-        mut f: impl FnMut(i32, i64),
-    ) -> Result<()> {
-        const CHUNK: usize = 256;
-        let mut buf = [0i64; CHUNK];
-        let mut doc = start.max(0);
-        while doc < end {
-            // ARITH: `doc < end`, so the difference is positive and fits.
-            #[allow(clippy::arithmetic_side_effects)]
-            let want = ((end - doc) as usize).min(CHUNK);
-            let n = match (&self.fast, &self.entry.adaptive) {
-                (Some(fast), _) => fast.fill(doc, &mut buf[..want]),
-                (None, Some(adaptive)) if self.entry.is_dense() => {
-                    let have =
-                        usize::try_from(self.entry.num_values.saturating_sub(i64::from(doc)))
-                            .unwrap_or(0)
-                            .min(want);
-                    adaptive_run(
-                        self.data,
-                        self.entry,
-                        adaptive,
-                        i64::from(doc),
-                        &mut buf[..have],
-                        &mut self.adaptive_block,
-                    )?;
-                    have
-                }
-                (None, None) if self.entry.is_dense() && self.entry.block_shift.is_some() => {
-                    let have =
-                        usize::try_from(self.entry.num_values.saturating_sub(i64::from(doc)))
-                            .unwrap_or(0)
-                            .min(want);
-                    let shift = self.entry.block_shift.unwrap_or_default();
-                    self.decode_varying_run(shift, i64::from(doc), &mut buf[..have])?;
-                    have
-                }
-                _ => 0,
-            };
-            if n == 0 {
-                if let Some(v) = self.value(doc)? {
-                    f(doc, v);
-                }
-                // ARITH: `doc < end <= i32::MAX`.
-                #[allow(clippy::arithmetic_side_effects)]
-                {
-                    doc += 1;
-                }
-                continue;
-            }
-            // ARITH: `i < n <= end - doc`, so `doc + i < end`, and `doc + n <=
-            // end`.
-            #[allow(clippy::arithmetic_side_effects)]
-            {
-                for (i, &v) in buf[..n].iter().enumerate() {
-                    f(doc + i as i32, v);
-                }
-                doc += n as i32;
-            }
-        }
-        Ok(())
     }
 
     /// The values of the documents `start..start + values.len()` in one

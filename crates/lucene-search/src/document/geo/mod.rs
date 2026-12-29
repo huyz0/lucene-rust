@@ -54,7 +54,7 @@ mod point_queries;
 mod shape_queries;
 mod sort;
 
-use lucene_codecs::doc_values::{NumericReader, SortedNumericReader};
+use lucene_codecs::doc_values::{NumericReader, PresentDocs, SortedNumericReader};
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo};
 use lucene_util::fixed_bit_set::FixedBitSet;
 use lucene_util::geo::GeoError;
@@ -124,7 +124,15 @@ pub(crate) enum GeoValues<'a> {
     Sorted(SortedNumericReader<'a>),
 }
 
-impl GeoValues<'_> {
+impl<'a> GeoValues<'a> {
+    /// The column's iterator.
+    pub(crate) fn present_docs(&self, max_doc: i32) -> Result<PresentDocs<'a>> {
+        Ok(match self {
+            GeoValues::Numeric(r) => r.present_docs(max_doc)?,
+            GeoValues::Sorted(r) => r.present_docs(max_doc)?,
+        })
+    }
+
     /// `cost()`: the documents with a value.
     pub(crate) fn cost(&self) -> i64 {
         match self {

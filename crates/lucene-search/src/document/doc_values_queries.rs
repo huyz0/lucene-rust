@@ -20,8 +20,8 @@
 //! is not applied; each segment's skip index finds the same hits itself.
 
 use lucene_codecs::doc_values::{
-    self, DocValuesMeta, DocValuesSkipIndex, DocValuesSkipper, NumericEntry, SortedEntry,
-    SortedNumericEntry, SortedSetKind, NO_MORE_DOCS,
+    self, DocValuesMeta, DocValuesSkipIndex, DocValuesSkipper, NumericEntry, PresentDocs,
+    SortedEntry, SortedNumericEntry, SortedSetKind, NO_MORE_DOCS,
 };
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo};
 use lucene_codecs::terms_dict::{TermsDict, TermsDictEntry};
@@ -67,6 +67,18 @@ impl NumericColumn<'_> {
             NumericColumn::Numeric(e) => e.num_values,
             NumericColumn::SortedNumeric(e) => i64::from(e.num_docs_with_field),
         }
+    }
+
+    /// The column's iterator.
+    pub(crate) fn present_docs<'d>(
+        &'d self,
+        data: &'d [u8],
+        max_doc: i32,
+    ) -> Result<PresentDocs<'d>> {
+        Ok(match self {
+            NumericColumn::Numeric(e) => e.present_docs(data, max_doc)?,
+            NumericColumn::SortedNumeric(e) => e.present_docs(data, max_doc)?,
+        })
     }
 
     /// The document's values, ascending (one at most for a singleton).
@@ -616,7 +628,8 @@ impl DocumentQuery for SortedNumericDocValuesSetQuery {
         );
         let n = &self.numbers;
         let mut values = Vec::new();
-        for doc in 0..max_doc {
+        for doc in column.present_docs(data, max_doc)? {
+            let doc = doc?;
             column.values(data, doc, &mut values)?;
             if values.is_empty() {
                 continue;
@@ -667,6 +680,14 @@ impl<'a> OrdsColumn<'a> {
             OrdsColumn::Sorted(e) => e.ords.num_values,
             OrdsColumn::Multi(e, _) => i64::from(e.num_docs_with_field),
         }
+    }
+
+    /// The column's iterator.
+    fn present_docs<'d>(&'d self, data: &'d [u8], max_doc: i32) -> Result<PresentDocs<'d>> {
+        Ok(match self {
+            OrdsColumn::Sorted(e) => e.ords.present_docs(data, max_doc)?,
+            OrdsColumn::Multi(e, _) => e.present_docs(data, max_doc)?,
+        })
     }
 
     /// The document's ordinals, ascending.
@@ -948,7 +969,8 @@ impl DocumentQuery for DocValuesTermInSetQuery {
         let max_doc = reader(leaf)?.max_doc;
         let mut bulk = Bulk::default_scorer(max_doc);
         let mut ords = Vec::new();
-        for doc in 0..max_doc {
+        for doc in column.present_docs(data, max_doc)? {
+            let doc = doc?;
             column.ords(data, doc, &mut ords)?;
             if ords.is_empty() {
                 continue;

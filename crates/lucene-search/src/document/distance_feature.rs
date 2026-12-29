@@ -361,8 +361,11 @@ impl DocumentQuery for LongDistanceFeatureQuery {
             set_min_competitive_score_counter: 0,
             last_min: 0.0,
         };
-        // `Candidates::All`'s next document to read.
-        let mut next_all = 0i32;
+        // `Candidates::All`'s documents.
+        let mut all = match &values {
+            Values::Numeric(e) => e.present_docs(data, r.max_doc)?,
+            Values::Sorted(e) => e.present_docs(data, r.max_doc)?,
+        };
         // `docID()`: -1 before the first document.
         let mut doc = -1;
         loop {
@@ -438,9 +441,8 @@ impl DocumentQuery for LongDistanceFeatureQuery {
                     Candidates::All => {
                         // `docValues.nextDoc()`: the next document with a value.
                         let mut found = None;
-                        while next_all < r.max_doc {
-                            let d = next_all;
-                            next_all = next_all.saturating_add(1);
+                        for d in all.by_ref() {
+                            let d = d?;
                             if let Some(v) = value_of(d)? {
                                 found = Some((d, v));
                                 break;

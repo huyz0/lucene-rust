@@ -59,6 +59,8 @@ const MATCH_FACTOR: u64 = 1;
 /// slices pay for.
 const MANY_SEGMENTS: u64 = 16;
 const MIN_MATCHES_PER_SEGMENT: u64 = 1024;
+/// Fewer matches than this in all are read, not bounded.
+const FEW_MATCHES: u64 = 256;
 
 /// How much the count grows after a slice without a hit.
 const GROWTH_EMPTY: u64 = 8;
@@ -437,7 +439,9 @@ pub(super) fn search(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
     // Each slice searches every segment again: over many segments holding few
     // matches each, that fixed cost is more than the ordinary search visits.
     let segments = u64::try_from(run.segments.len()).unwrap_or(u64::MAX);
-    if segments > MANY_SEGMENTS && matches / segments < MIN_MATCHES_PER_SEGMENT {
+    let many = segments > MANY_SEGMENTS && matches / segments < MIN_MATCHES_PER_SEGMENT;
+    // A few matches cost less to read than the first bound does to find.
+    if many || matches < FEW_MATCHES {
         return Ok(None);
     }
     let limit = (values >> MAX_SHARE_SHIFT).max(matches.saturating_mul(MATCH_FACTOR));

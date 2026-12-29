@@ -274,7 +274,8 @@ impl DocumentQuery for BinaryRangeFieldRangeQuery {
             self.num_dims,
             self.num_bytes_per_dimension,
         );
-        for doc in 0..r.max_doc {
+        for doc in entry.present_docs(data, r.max_doc)? {
+            let doc = doc?;
             if let Some(packed) = values.packed_value(doc)? {
                 if self.query_type.matches(
                     &self.query_packed_value,

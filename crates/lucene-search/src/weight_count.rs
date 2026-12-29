@@ -792,25 +792,43 @@ pub(crate) fn count_boolean(
                 other_field.lazy_postings_for(&other_state, input, PostingsFlags::DocsOnly)?;
             let left_df = state.stats.doc_freq;
             let right_df = other_state.stats.doc_freq;
-            // With a live mask, docFreq cannot supply either operand.
-            // Merge two rare lists, emitting a shared document only once.
-            // A dense operand makes windows cheaper for union/difference.
+            // With a live mask, docFreq cannot supply either operand. A rare
+            // list that bounds the matches leads; two rare ones are merged
+            // for their union. A dense operand makes windows cheaper.
             if let Some(live) = seg.live_docs {
-                if left_df.max(right_df) < max / 32 {
+                let rare = match op {
+                    Op::And => left_df.min(right_df),
+                    Op::Or => left_df.max(right_df),
+                    Op::Exclude => left_df,
+                } < max / 32;
+                if rare {
                     let mut x = a.next_doc().map_err(pe)?;
                     let mut y = second_cursor.next_doc().map_err(pe)?;
                     let mut total = 0u64;
                     let mut steps = 0u32;
-                    while x < max || y < max {
+                    loop {
+                        let doc = match op {
+                            Op::And => x.max(y),
+                            Op::Or => x.min(y),
+                            Op::Exclude => x,
+                        };
+                        if doc >= max {
+                            break;
+                        }
                         if steps & 1023 == 0 {
                             lucene_util::memory::checkpoint()?;
                         }
                         steps = steps.wrapping_add(1);
-                        let doc = x.min(y);
+                        if x < doc {
+                            x = a.advance(doc).map_err(pe)?;
+                        }
+                        if y < doc {
+                            y = second_cursor.advance(doc).map_err(pe)?;
+                        }
                         let matched = match op {
                             Op::And => x == y,
                             Op::Or => true,
-                            Op::Exclude => x < y,
+                            Op::Exclude => y != doc,
                         };
                         if matched && live.get_doc(doc) {
                             total = total.saturating_add(1);

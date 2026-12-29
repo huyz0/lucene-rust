@@ -1988,6 +1988,21 @@ pub(crate) fn bulk_boolean_own<'a>(
                 );
             }
             let filter_scorer = filter_of(std::mem::take(&mut filter));
+            // Collecting every match, the term's batches read all of its
+            // postings: a filter matching far fewer documents leads instead.
+            if mode == Mode::Complete
+                && !filter_scorer.two_phase()
+                && filter_scorer.cost().saturating_mul(8) < c.cost()
+            {
+                return bulk_tree_of(
+                    vec![c],
+                    vec![Child::Scorer(filter_scorer)],
+                    children(should),
+                    must_not,
+                    msm,
+                    mode,
+                );
+            }
             if filter_scorer.two_phase() {
                 if !filter_scorer.batch_matches() || !super::batches_on() {
                     return bulk_tree_of(

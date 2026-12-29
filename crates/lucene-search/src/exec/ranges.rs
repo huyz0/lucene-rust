@@ -6,7 +6,9 @@
 //! documents score the boost.
 
 use lucene_codecs::adaptive_zones::ZONE_SHIFT;
-use lucene_codecs::doc_values::{self, NumericReader, SortedNumericEntry, SortedNumericReader};
+use lucene_codecs::doc_values::{
+    self, NumericReader, PresentDocs, SortedNumericEntry, SortedNumericReader,
+};
 use lucene_codecs::points::{IntersectVisitor, Relation};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -42,6 +44,14 @@ impl<'a> Values<'a> {
             .map(|e| Values::Sorted(data, e))
     }
 
+    /// The column's iterator.
+    fn present_docs(&self, max_doc: i32) -> Result<PresentDocs<'a>> {
+        Ok(match *self {
+            Values::Numeric(data, e) => e.present_docs(data, max_doc)?,
+            Values::Sorted(data, e) => e.present_docs(data, max_doc)?,
+        })
+    }
+
     /// `DocValues.unwrapSingleton` succeeds: at most one value a document.
     fn is_single(&self) -> bool {
         match self {
@@ -69,6 +79,19 @@ impl<'a> Values<'a> {
 }
 
 impl Column<'_> {
+    /// [`Self::values`] of the document of rank `rank` in the column.
+    fn values_at(&mut self, rank: i64, out: &mut Vec<i64>) -> Result<()> {
+        out.clear();
+        match self {
+            Column::Numeric(r) if r.entry().is_dense() => {
+                out.extend(r.value(i32::try_from(rank).unwrap_or(-1))?);
+            }
+            Column::Numeric(r) => out.push(r.value_at_index(rank)?),
+            Column::Sorted(r) => r.values_at_rank(rank, out)?,
+        }
+        Ok(())
+    }
+
     fn values(&mut self, doc: i32, out: &mut Vec<i64>) -> Result<()> {
         out.clear();
         match self {
@@ -79,19 +102,18 @@ impl Column<'_> {
     }
 }
 
-/// A two-phase leaf over every document of the segment: the approximation
-/// visits each one, `matches` asks `accept`. `DocValuesRangeIterator`'s
-/// shape for a field without a skip index, except that its approximation is
-/// the whole segment where Java's is the column's documents -- the same
-/// matches, found by asking more documents.
-struct TwoPhaseDocs<F> {
+/// A two-phase leaf over a column: the approximation is the documents with a
+/// value, `matches` asks `accept` about the rank of the one it stands on.
+/// `DocValuesRangeIterator`'s shape for a
+/// field without a skip index.
+struct TwoPhaseDocs<'a, F> {
     doc: i32,
-    max_doc: i32,
+    docs: PresentDocs<'a>,
     accept: F,
     match_cost: f32,
 }
 
-impl<F: FnMut(i32) -> Result<bool>> Scorer for TwoPhaseDocs<F> {
+impl<F: FnMut(i64) -> Result<bool>> Scorer for TwoPhaseDocs<'_, F> {
     fn doc_id(&self) -> i32 {
         self.doc
     }
@@ -100,21 +122,19 @@ impl<F: FnMut(i32) -> Result<bool>> Scorer for TwoPhaseDocs<F> {
         self.advance(target)
     }
     fn advance(&mut self, target: i32) -> Result<i32> {
-        self.doc = if target >= self.max_doc {
-            NO_MORE_DOCS
-        } else {
-            target
-        };
+        self.doc = self.docs.advance(target)?;
+        #[cfg(test)]
+        super::sparse_tests::VISITED.with(|v| v.set(v.get().saturating_add(1)));
         Ok(self.doc)
     }
     fn cost(&self) -> i64 {
-        i64::from(self.max_doc)
+        self.docs.cost()
     }
     fn two_phase(&self) -> bool {
         true
     }
     fn matches(&mut self) -> Result<bool> {
-        (self.accept)(self.doc)
+        (self.accept)(self.docs.rank())
     }
     fn match_cost(&self) -> f32 {
         self.match_cost
@@ -570,8 +590,8 @@ pub(crate) fn numeric_range<'a>(
     .filter(|&(data, e)| NumericReader::new(data, e).has_window_stats());
     let mut column = values.column();
     let mut buf = Vec::new();
-    let accept = move |doc: i32| -> Result<bool> {
-        column.values(doc, &mut buf)?;
+    let accept = move |rank: i64| -> Result<bool> {
+        column.values_at(rank, &mut buf)?;
         Ok(buf
             .iter()
             .find(|&&v| v >= lower)
@@ -597,7 +617,7 @@ pub(crate) fn numeric_range<'a>(
     Ok(constant(
         Box::new(TwoPhaseDocs {
             doc: -1,
-            max_doc: reader.max_doc,
+            docs: values.present_docs(reader.max_doc)?,
             accept,
             match_cost: 2.0,
         }),
@@ -2397,22 +2417,13 @@ pub(crate) fn doc_values_rewrite<'a>(
         Some(bits)
     };
     let mut buf = Vec::new();
-    let mut single = match &ords {
-        Ords::Single(s) => Some(NumericReader::new(data, &s.ords)),
-        Ords::Multi(_) => None,
+    let values = match ords {
+        Ords::Single(s) => Values::Numeric(data, &s.ords),
+        Ords::Multi(m) => Values::Sorted(data, m),
     };
-    let mut multi = match &ords {
-        Ords::Multi(m) => Some(SortedNumericReader::new(data, m)),
-        Ords::Single(_) => None,
-    };
-    let accept = move |doc: i32| -> Result<bool> {
-        buf.clear();
-        if let Some(r) = single.as_mut() {
-            buf.extend(r.value(doc)?);
-        }
-        if let Some(r) = multi.as_mut() {
-            r.values(doc, &mut buf)?;
-        }
+    let mut column = values.column();
+    let accept = move |rank: i64| -> Result<bool> {
+        column.values_at(rank, &mut buf)?;
         Ok(buf.iter().any(|&o| {
             (min_ord..=max_ord).contains(&o)
                 && ord_set.as_ref().is_none_or(|b| {
@@ -2424,7 +2435,7 @@ pub(crate) fn doc_values_rewrite<'a>(
     Ok(constant(
         Box::new(TwoPhaseDocs {
             doc: -1,
-            max_doc: reader.max_doc,
+            docs: values.present_docs(reader.max_doc)?,
             accept,
             match_cost: 1.0,
         }),
@@ -2896,7 +2907,7 @@ mod range_runs {
         };
         let mut checked = TwoPhaseDocs {
             doc: -1,
-            max_doc: 70,
+            docs: PresentDocs::all(70),
             accept: |d| Ok((62..66).contains(&d)),
             match_cost: 1.,
         };

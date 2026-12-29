@@ -1097,5 +1097,7 @@ fn create_rank(words: &[u64], dense_rank_power: u8) -> Vec<u8> {
     rank
 }
 
+mod advance;
+
 #[cfg(test)]
 mod tests;

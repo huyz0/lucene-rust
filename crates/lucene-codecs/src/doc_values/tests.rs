@@ -5417,3 +5417,51 @@ fn a_column_lists_its_documents_at_once() {
         }
     }
 }
+
+/// Every way of cutting a sparse column into windows visits each value once,
+/// and `present_docs` lists the documents `value` answers for.
+#[test]
+fn a_sparse_column_is_visited_by_its_values() {
+    let id = [13u8; ID_LENGTH];
+    let max_doc = 300_000;
+    let docs = (0..max_doc).filter(|d| match d / 65_536 {
+        0 => d % 97 == 5,
+        1 => d % 3 == 0,
+        2 => true,
+        3 => false,
+        _ => d % 1_000 == 999,
+    });
+    let values: Vec<(i32, i64)> = docs.map(|d| (d, i64::from(d) * 11 % 1_009)).collect();
+    let (meta, data, _) = write_single_sparse_numeric_field(0, &values, max_doc, &id, "").unwrap();
+    let (_, meta) = parse_meta(&meta, &id, "", &field_infos_with(&[0])).unwrap();
+    let entry = meta.numeric_entry(0).unwrap();
+    for window in [1_000, 65_536, 300_000] {
+        let mut reader = NumericReader::new(&data, entry);
+        let mut got = Vec::new();
+        for start in (0..max_doc).step_by(window as usize) {
+            let end = (start + window).min(max_doc);
+            reader
+                .for_each_value(start, end, |d, v| got.push((d, v)))
+                .unwrap();
+        }
+        assert!(got == values, "window {window}");
+        // Backwards, and after a lookup in between.
+        assert_eq!(reader.value(5).unwrap(), Some(55));
+        got.clear();
+        reader
+            .for_each_value(0, 300, |d, v| got.push((d, v)))
+            .unwrap();
+        assert_eq!(got, values[..4]);
+    }
+    let mut docs = entry.present_docs(&data, max_doc).unwrap();
+    assert_eq!(docs.cost(), values.len() as i64);
+    let mut next = 0;
+    for &(doc, _) in &values {
+        assert_eq!(docs.advance(next).unwrap(), doc);
+        next = doc + 1;
+    }
+    assert_eq!(docs.advance(next).unwrap(), NO_MORE_DOCS);
+    // A document past the segment ends the walk.
+    let mut docs = entry.present_docs(&data, 150).unwrap();
+    assert_eq!(docs.advance(103).unwrap(), NO_MORE_DOCS);
+}

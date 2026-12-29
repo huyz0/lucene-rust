@@ -599,4 +599,6 @@ fn confirm(s: &mut dyn Scorer, mut doc: i32) -> Result<i32> {
 }
 
 #[cfg(test)]
+mod sparse_tests;
+#[cfg(test)]
 pub(crate) mod tests;
