@@ -516,9 +516,10 @@ fn a_joined_knn_query_passes_over_deleted_children() {
         let knn: Clause = DocumentClause::new("knn", std::sync::Arc::new(knn)).into();
         let parents = std::sync::Arc::new(QueryBitSetProducer::new(even.clone()));
         let join = ToParentBlockJoinQuery::new(knn, parents, ScoreMode::None);
+        let join = one(join.into());
         let hits = searcher.search_sorted(
             reader.segment_readers(),
-            &one(join.into()),
+            &join,
             10,
             &[lucene_search::top_field::SortField::doc()],
             None,
@@ -526,6 +527,11 @@ fn a_joined_knn_query_passes_over_deleted_children() {
         let nearest = exact_top(&vector(odd), 1, |id| id < PER_SEGMENT && id % 2 == 0)[0].0;
         assert_ne!(nearest + 2, odd + 1);
         // The parent after the live document the k-NN query found.
-        assert_eq!(hits.unwrap().hits[0].doc as usize, nearest + 2);
+        let hit = hits.unwrap().hits[0].doc;
+        assert_eq!(hit as usize, nearest + 2);
+        // The k-NN query reads the segment's reader, explained too. (Its
+        // document is a parent itself, so advancing to the next one's block
+        // finds no child, in Java as well.)
+        assert!(!searcher.explain(&join, hit).unwrap().matched);
     }
 }

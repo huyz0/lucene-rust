@@ -1196,8 +1196,10 @@ fn constant_bits_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
             if prune {
                 publish(scorer, published, collector)?;
                 if *published > score {
-                    // `ConstantScoreScorer.setMinCompetitiveScore`: emptied.
-                    return scorer.advance(d.saturating_add(1));
+                    // `ConstantScoreScorer.setMinCompetitiveScore`: emptied,
+                    // and so to the end, whether or not `scorer` did so
+                    // itself: a caller going by windows must not come back.
+                    return scorer.advance(NO_MORE_DOCS);
                 }
                 // A full queue: every later hit ties on score and loses on
                 // doc id, so until the `totalHits` threshold is crossed each
@@ -1210,10 +1212,10 @@ fn constant_bits_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
                         #[allow(clippy::arithmetic_side_effects)]
                         let (n, stop) = count_set_bits(words, live_docs, at + 1, end, need);
                         if collector.count_losing_hits(n, score) {
-                            if let Some(last) = stop {
+                            if stop.is_some() {
                                 publish(scorer, published, collector)?;
                                 if *published > score {
-                                    return scorer.advance((last as i32).saturating_add(1));
+                                    return scorer.advance(NO_MORE_DOCS);
                                 }
                             }
                             at = stop.unwrap_or(end);
@@ -1557,8 +1559,11 @@ pub(crate) fn bulk_clause<'a>(
             }
         }
         if let crate::extended_query::ExtendedQuery::ToParentBlockJoin(q) = e.as_ref() {
-            if let Some(bulk) = super::join::to_parent_bulk(ctx, q, dismax_boost, mode)? {
-                return Ok(bulk);
+            // `BoostQuery.rewrite`: boosted by zero, it is searched unscored.
+            if dismax_boost != 0.0 {
+                if let Some(bulk) = super::join::to_parent_bulk(ctx, q, dismax_boost, mode)? {
+                    return Ok(bulk);
+                }
             }
         }
         if let crate::extended_query::ExtendedQuery::IndriAnd(q) = e.as_ref() {

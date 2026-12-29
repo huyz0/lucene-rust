@@ -1050,3 +1050,56 @@ fn a_sort_reading_scores_finds_what_a_scored_join_finds() {
         assert_eq!(docs(&[SortField::doc()]), [5]);
     }
 }
+
+/// `BoostQuery.rewrite` makes a zero boost a `ConstantScoreQuery`, so the join
+/// runs `BlockJoinScorer`: a deleted child still finds its parent, and a
+/// deleted parent is not returned.
+#[test]
+fn a_join_boosted_by_zero_reads_the_live_docs_for_its_parents() {
+    use crate::query::{BoostQuery, DisjunctionMaxQuery};
+    use crate::top_field::{search_sorted, SortField};
+    let tmp = small_index("bjq-zero-boost-deleted");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.delete_documents_by_term(&[Term::new("id", "p0")])
+        .unwrap();
+    w.commit().unwrap();
+    drop(w);
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let owned = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+    let norms: Vec<_> = owned.iter().map(Some).collect();
+    let boosted = |inner: Clause, boost: f32| {
+        Clause::Boost(Box::new(BoostQuery {
+            inner: Box::new(inner),
+            boost,
+        }))
+    };
+    let join: Clause = ToParentBlockJoinQuery::new(body("b"), producer(), ScoreMode::Total).into();
+    let lone = |only: Clause| {
+        Clause::DisjunctionMax(Box::new(DisjunctionMaxQuery {
+            disjuncts: vec![only],
+            tie_breaker: 0.0,
+        }))
+    };
+    for (q, want) in [
+        (boosted(join.clone(), 2.0), &[2, 5][..]),
+        (boosted(join.clone(), 0.0), &[5]),
+        (boosted(boosted(join.clone(), 0.0), 2.0), &[5]),
+        (boosted(lone(join.clone()), 0.0), &[5]),
+        (lone(boosted(join, 0.0)), &[5]),
+    ] {
+        let q = one(q);
+        let sort = [SortField::doc(), SortField::score()];
+        let readers = reader.segment_readers();
+        let top = search_sorted(&segments, readers, &q, &norms, &sort, 10, u64::MAX, None);
+        let sorted: Vec<_> = top.unwrap().hits.iter().map(|h| h.doc).collect();
+        assert_eq!(sorted, want);
+        let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+        let top = searcher.search(&q, 10).unwrap();
+        let mut scored: Vec<_> = top.score_docs.iter().map(|h| h.doc).collect();
+        scored.sort_unstable();
+        assert_eq!(scored, want);
+    }
+}

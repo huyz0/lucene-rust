@@ -315,9 +315,14 @@ pub(crate) fn to_parent_bulk<'a>(
 
 /// Whether a scoring search of `clause` runs [`BlockJoinBulk`], which unlike
 /// the scorer reads the live documents for the children and not the parents.
+/// Boosted by zero it does not: `BoostQuery.rewrite` makes it a
+/// `ConstantScoreQuery`, which reads no scores.
 pub(crate) fn runs_bulk_join(clause: &Clause) -> bool {
     let clause = match clause {
-        Clause::Boost(b) => super::build::boost_chain(b).1,
+        Clause::Boost(b) => match super::build::boost_chain(b) {
+            (0.0, _) => return false,
+            (_, inner) => inner,
+        },
         other => other,
     };
     if let Clause::DisjunctionMax(d) = clause {
@@ -1190,21 +1195,23 @@ pub(crate) fn explain_extended(
     doc: i32,
 ) -> Result<Option<crate::explain::Explanation>> {
     let leaf = crate::explain::leaf();
-    let ctx = LeafContext {
-        fields,
-        doc_in,
-        pos_in,
-        pay_in,
-        live_docs,
-        points,
-        norms,
-        global,
-        max_doc: leaf.map(|(max_doc, _)| max_doc),
-        cache: None,
-        reader: None,
-        similarity: None,
-    };
-    explain(&ctx, q, doc, leaf.map_or(0, |(_, base)| base))
+    crate::explain::with_leaf_reader(|reader, similarity| {
+        let ctx = LeafContext {
+            fields,
+            doc_in,
+            pos_in,
+            pay_in,
+            live_docs,
+            points,
+            norms,
+            global,
+            max_doc: leaf.map(|(max_doc, _)| max_doc),
+            cache: None,
+            reader,
+            similarity,
+        };
+        explain(&ctx, q, doc, leaf.map_or(0, |(_, base)| base))
+    })
 }
 
 #[cfg(test)]

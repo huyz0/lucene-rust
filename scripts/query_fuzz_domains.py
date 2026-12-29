@@ -357,10 +357,12 @@ def group_values(text):
     return re.sub(r"\bd:([0-9a-f]+)", sortable, re.sub(r"\bi:(?=-?\d)", "l:", text))
 
 
-def close_doubles(a, b):
-    """Whether two geo3d distances, their bits as longs, agree: the sines the JVM's own code gives
-    differ from Java's in the last bit."""
-    return math.isclose(*(struct.unpack(">d", struct.pack(">q", int(v)))[0] for v in (a, b)), rel_tol=1e-9)
+def close_doubles(a, b, sort):
+    """Whether two geo3d distances of `sort`, their bits as longs, agree: the sines the JVM's own code
+    gives differ from Java's in the last bit. The distance to a small shape's edge magnifies that: moving
+    the centre of a circle of 2 m by one bit moves it by 7 mm, 100 km away."""
+    a, b = (struct.unpack(">d", struct.pack(">q", int(v)))[0] for v in (a, b))
+    return math.isclose(a, b, rel_tol=1e-9, abs_tol=0.1 if "geo:g3o" in sort else 0)
 
 
 def without_total(text):
@@ -381,7 +383,7 @@ def compare(java, rust, close, mode):
     if len(a) != len(b):
         return "answer"
     for x, y in zip(a, b):
-        if x != y and not ("geo:g3" in mode and re.fullmatch(r"-?\d{15,} -?\d{15,}", f"{x} {y}") and close_doubles(x, y)):
+        if x != y and not ("geo:g3" in mode and re.fullmatch(r"-?\d{15,} -?\d{15,}", f"{x} {y}") and close_doubles(x, y, mode)):
             x, y = (re.fullmatch(r"f?([0-9a-f]{7,8})", v) for v in (x, y))
             if not x or not y or not close(x[1], y[1]):
                 return "answer"

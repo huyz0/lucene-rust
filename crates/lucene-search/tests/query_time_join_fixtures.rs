@@ -400,7 +400,17 @@ fn query_time_join_edges() {
         i32::MAX,
     )
     .unwrap();
-    assert!(searcher.explain(&all(gord), 0).is_err());
+    let hits = search(&searcher, gord.clone(), 10).unwrap();
+    assert!(!hits.is_empty());
+    for &(doc, score) in &hits {
+        let e = searcher.explain(&all(gord.clone()), doc).unwrap();
+        assert!(
+            e.matched && e.value.to_bits() == score,
+            "{doc}: {e:?}, not {score}"
+        );
+    }
+    let miss = (0..).find(|d| hits.iter().all(|h| h.0 != *d)).unwrap();
+    assert!(!searcher.explain(&all(gord), miss).unwrap().matched);
 
     // The to-field must be one-dimensional points of the type's width.
     for (to, ty) in [("pk", NumericType::Long), ("npl", NumericType::Int)] {

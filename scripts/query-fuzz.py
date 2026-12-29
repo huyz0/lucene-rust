@@ -42,6 +42,7 @@ import query_fuzz_domains as domains
 ROOT = Path(__file__).resolve().parent.parent
 KNOWN = ROOT / "scripts/query-fuzz-known.tsv"
 STACKED = re.compile(r"[= ](\S+)(?: \S+@0)* \1@0(?!\S)")
+MULTI_PHRASE = re.compile(r"\bMP \S+ \d+ \d+((?: \d+(?: [a-z]\S*)+ \d+)+)")
 JAVA_SOURCES = [
     "QueryFuzz", "GenExtendedQueries", "GenSpans", "GenIntervals", "GenSortedSearch",
     "GenMixedBooleanScoring", "FuzzGeo", "FuzzJoins", "FuzzFacets", "FuzzGrouping", "GeoCorpus",
@@ -642,7 +643,10 @@ class Pair:
                 self.recall(query, mode, java, got)
                 continue
             if exact is None and mode.split(" ")[0] not in domains.OPAQUE and " gte" in java + got and java[0] != "!":
-                exact = int(self.java.ask("run", "count", text).split()[0])
+                exact = {int(self.java.ask("run", "count", text).split()[0])}
+                if "TP " in text:
+                    # Scored, a block join finds other documents where some are deleted.
+                    exact.add(int(self.java.ask("run", f"top 1 {EXACT}", text).split()[0]))
             kind = compare(java, got, mode, exact)
             if kind and path in ("exhaustive", "concurrent"):
                 # With no total to count these skip from the start, as Lucene does at a threshold of 0.
@@ -683,7 +687,7 @@ def same_keys(a, b, keys):
         if x == y:
             return True
         if key.startswith("geo:g3"):
-            return domains.close_doubles(x, y)
+            return domains.close_doubles(x, y, key)
         if key not in ("score", "score!"):
             return False
         return close_enough(*(struct.unpack(">f", struct.pack(">I", int(v) & 0xFFFFFFFF))[0] for v in (x, y)))
@@ -708,9 +712,9 @@ def compare(java, rust, mode, exact):
             return "total"
         limit = int(m[3] if m[0] == "sort" else m[2])
         # Past the threshold each engine stops counting where its blocks end.
-        if rr == "eq" and int(rt) != exact:
+        if rr == "eq" and int(rt) not in exact:
             return "total"
-        if rr == "gte" and not limit < int(rt) <= exact:
+        if rr == "gte" and not limit < int(rt) <= max(exact):
             return "total"
     if jh == rh:
         return None
@@ -855,13 +859,32 @@ def build_tools(work, jars):
 
 def known_differences():
     """(name, pattern) of each line of the known list: a case is matched cut down, as `kind mode: query`,
-    with ` [stacked]` after it where a document has a term twice at one position."""
+    with ` [deleted]` after it where documents are deleted, ` [stacked]` where `stacked` says so."""
     out = []
     for line in KNOWN.read_text(encoding="utf-8").splitlines():
         if line and not line.startswith("#"):
             name, pattern, _ = line.split("\t")
             out.append((name, re.compile(pattern)))
     return out
+
+
+def stacked(query, lines):
+    """Whether a document has a term twice at one position, or two alternatives of a multi-phrase's slot."""
+    if any(STACKED.search(line) for line in lines):
+        return True
+    slots = [set(alternatives.split()) for phrase in MULTI_PHRASE.findall(query)
+             for alternatives in re.findall(r"\d+((?: [a-z]\S*)+)", phrase)]
+    if not slots:
+        return False
+    for line in lines:
+        for cell in line.split("\t"):
+            here = []
+            for token in cell.partition("=")[2].split(" "):
+                term, _, step = token.partition("@")
+                here = here + [term] if step == "0" else [term]
+                if any(sum(t in slot for t in here) > 1 for slot in slots):
+                    return True
+    return False
 
 
 def settled(tools, work, case, lines):
@@ -947,8 +970,8 @@ class Run:
             self.done += 1
 
     def why_known(self, kind, mode, query, lines):
-        stacked = any(STACKED.search(line) for line in lines)
-        text = f"{kind} {mode}: {query}{' [stacked]' if stacked else ''}"
+        deleted = any(line.startswith("X\t") for line in lines)
+        text = f"{kind} {mode}: {query}{' [deleted]' * deleted}{' [stacked]' * stacked(query, lines)}"
         return next((name for name, pattern in self.known if pattern.search(text)), None)
 
     def record(self, pair, seed, sim, lines, query, mode, diff):
