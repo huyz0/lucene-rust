@@ -271,10 +271,12 @@ enumeration, compiler counts and RNG continuation. Its harness fixes
 all. It runs real `RegExp` + `Operations.determinize` + `ByteRunAutomaton` over a
 pattern/term matrix and records the accept/reject decision as two plain text
 files (`regexp/terms.txt`, `regexp/cases.tsv`), which is what
-`crates/lucene-codecs/tests/regexp_fixtures.rs` compares this port's hand-written
-`RegExp` parser against. Lucene's regexp grammar is not PCRE, and the failure
+`crates/lucene-codecs/tests/regexp_fixtures.rs` compares this port against. Lucene's regexp grammar is not PCRE, and the failure
 mode a fixture has to catch there is not "fails to parse" but "parses and
-quietly means something else".
+quietly means something else". `GenRandomPatterns.java` adds random regular
+expressions (syntax flags, case insensitivity, malformed ones with their
+messages) and wildcards over terms of any bytes (`regexp/random.tsv`); a seed,
+pattern count and term count on its command line search wider.
 
 `GenCodecsSharedTermsMerge.java` writes `codecs_sharedterms_merge/`: three
 independent shared-terms source segments and their actual Java merge, for

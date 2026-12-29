@@ -400,25 +400,8 @@ pub fn wildcard_automaton_within(
     pattern: &[u8],
     work_limit: i32,
 ) -> Result<automaton::Automaton, automaton::TooComplexToDeterminize> {
-    let text = String::from_utf8_lossy(pattern);
-    let chars: Vec<char> = text.chars().collect();
-    let mut parts = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        match c {
-            '*' => parts.push(automaton::automata::make_any_string()),
-            '?' => parts.push(automaton::automata::make_any_char()),
-            '\\' if i + 1 < chars.len() => {
-                i += 1;
-                parts.push(automaton::automata::make_char(chars[i] as i32));
-            }
-            _ => parts.push(automaton::automata::make_char(c as i32)),
-        }
-        i += 1;
-    }
-    let refs: Vec<&automaton::Automaton> = parts.iter().collect();
-    automaton::operations::determinize(&automaton::operations::concatenate(&refs), work_limit)
+    let nfa = automaton::wildcard_automaton(&String::from_utf8_lossy(pattern));
+    automaton::operations::determinize(&nfa, work_limit)
 }
 
 /// `Query.visit(visitor)` for `clause`.

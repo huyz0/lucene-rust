@@ -46,10 +46,6 @@ name = "lz4_codec"
 harness = false
 
 [[bench]]
-name = "regexp_intersect"
-harness = false
-
-[[bench]]
 name = "blocktree_open"
 harness = false
 

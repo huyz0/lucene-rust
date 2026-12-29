@@ -8,7 +8,7 @@
 //! [`RegExp::NONE`], plus [`RegExp::DEPRECATED_COMPLEMENT`] for the pre-10
 //! `~` operator) and match flags ([`RegExp::ASCII_CASE_INSENSITIVE`],
 //! [`RegExp::CASE_INSENSITIVE`], [`RegExp::CASE_INSENSITIVE_RANGE`]) are
-//! Lucene 10.5.0's.
+//! Lucene's.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 use super::automata;
 use super::automaton::{Automaton, Transition, TransitionAccessor};
 use super::case_folding;
-use super::error::AutomatonError;
+use super::error::{AutomatonError, TooComplexToDeterminize};
 use super::operations;
 use super::{MAX_CODE_POINT, MIN_CODE_POINT};
 
@@ -96,12 +96,22 @@ pub struct RegExp {
     pub to: Option<Vec<i32>>,
     original_string: Option<String>,
     flags: i32,
+    /// Nesting of the tree below this node, a chain of one binary operator
+    /// (`a|b|c`) counting once: what the recursive walks over it descend.
+    depth: usize,
 }
+
+/// The deepest nesting a pattern may have. Java's parser and
+/// `toAutomaton` recurse the same way and end in a `StackOverflowError`;
+/// here that would end the process, so a deeper pattern is refused.
+const MAX_NESTING: usize = 250;
 
 struct Parser {
     units: Vec<u16>,
     pos: usize,
     flags: i32,
+    /// Groups open at `pos`.
+    nesting: usize,
 }
 
 type PResult = Result<RegExp, AutomatonError>;
@@ -158,6 +168,7 @@ impl RegExp {
             units: s.encode_utf16().collect(),
             pos: 0,
             flags,
+            nesting: 0,
         };
         let mut e = if s.is_empty() {
             make_string(flags, String::new())
@@ -187,6 +198,7 @@ impl RegExp {
             to: None,
             original_string: None,
             flags,
+            depth: 0,
         }
     }
 
@@ -214,7 +226,21 @@ impl RegExp {
     /// `IllegalArgument` for an unknown `<name>`, or when a decimal interval
     /// is invalid.
     pub fn to_automaton(&self) -> Result<Automaton, AutomatonError> {
-        self.to_automaton_internal(None, None)
+        self.to_automaton_internal(&Build::default())
+    }
+
+    /// [`RegExp::to_automaton`] that refuses, with `TooComplex`, any step
+    /// whose automaton could exceed `max_size` states and transitions
+    /// together: a few characters of nested repetition (`((a{999}){999})`)
+    /// otherwise ask for gigabytes.
+    ///
+    /// # Errors
+    /// As [`RegExp::to_automaton`], and `TooComplex` past `max_size`.
+    pub fn to_automaton_within(&self, max_size: usize) -> Result<Automaton, AutomatonError> {
+        self.to_automaton_internal(&Build {
+            max_size,
+            ..Build::default()
+        })
     }
 
     /// `toAutomaton(AutomatonProvider)`.
@@ -225,7 +251,10 @@ impl RegExp {
         &self,
         provider: &dyn AutomatonProvider,
     ) -> Result<Automaton, AutomatonError> {
-        self.to_automaton_internal(None, Some(provider))
+        self.to_automaton_internal(&Build {
+            provider: Some(provider),
+            ..Build::default()
+        })
     }
 
     /// `toAutomaton(Map<String, Automaton>)`.
@@ -236,65 +265,66 @@ impl RegExp {
         &self,
         automata: &HashMap<String, Automaton>,
     ) -> Result<Automaton, AutomatonError> {
-        self.to_automaton_internal(Some(automata), None)
+        self.to_automaton_internal(&Build {
+            map: Some(automata),
+            ..Build::default()
+        })
     }
 
-    fn to_automaton_internal(
-        &self,
-        map: Option<&HashMap<String, Automaton>>,
-        provider: Option<&dyn AutomatonProvider>,
-    ) -> Result<Automaton, AutomatonError> {
+    fn to_automaton_internal(&self, build: &Build<'_>) -> Result<Automaton, AutomatonError> {
         Ok(match self.kind {
-            Kind::REGEXP_UNION => {
-                let mut list = Vec::new();
-                find_leaves(self.exp1(), Kind::REGEXP_UNION, &mut list, map, provider)?;
-                find_leaves(self.exp2(), Kind::REGEXP_UNION, &mut list, map, provider)?;
+            Kind::REGEXP_UNION | Kind::REGEXP_CONCATENATION => {
+                let list = self
+                    .leaves(self.kind)
+                    .into_iter()
+                    .map(|e| e.to_automaton_internal(build))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let refs: Vec<&Automaton> = list.iter().collect();
-                operations::union(&refs)
+                if self.kind == Kind::REGEXP_UNION {
+                    let sizes = refs.iter().map(|a| Part::of(a).size);
+                    build.fits(sizes.fold(0, usize::saturating_add))?;
+                    operations::union(&refs)
+                } else {
+                    build.fits(concatenation_size(refs.iter().map(|a| Part::of(a))))?;
+                    operations::concatenate(&refs)
+                }
             }
-            Kind::REGEXP_CONCATENATION => {
-                let mut list = Vec::new();
-                find_leaves(
-                    self.exp1(),
-                    Kind::REGEXP_CONCATENATION,
-                    &mut list,
-                    map,
-                    provider,
-                )?;
-                find_leaves(
-                    self.exp2(),
-                    Kind::REGEXP_CONCATENATION,
-                    &mut list,
-                    map,
-                    provider,
-                )?;
-                let refs: Vec<&Automaton> = list.iter().collect();
-                operations::concatenate(&refs)
+            Kind::REGEXP_INTERSECTION => {
+                let mut leaves = self.left_operands(Kind::REGEXP_INTERSECTION).into_iter();
+                let first = leaves.next().expect("an intersection has operands");
+                let mut a = first.to_automaton_internal(build)?;
+                for e in leaves {
+                    let b = e.to_automaton_internal(build)?;
+                    a = operations::intersection_within(&a, &b, build.max_size)
+                        .ok_or_else(|| build.too_complex())?;
+                }
+                a
             }
-            Kind::REGEXP_INTERSECTION => operations::intersection(
-                &self.exp1().to_automaton_internal(map, provider)?,
-                &self.exp2().to_automaton_internal(map, provider)?,
-            ),
             Kind::REGEXP_OPTIONAL => {
-                operations::optional(&self.exp1().to_automaton_internal(map, provider)?)
+                operations::optional(&self.exp1().to_automaton_internal(build)?)
             }
             Kind::REGEXP_REPEAT => {
-                operations::repeat(&self.exp1().to_automaton_internal(map, provider)?)
+                let a = self.exp1().to_automaton_internal(build)?;
+                build.fits(Part::of(&a).repeated(1))?;
+                operations::repeat(&a)
             }
             Kind::REGEXP_REPEAT_MIN => {
-                operations::repeat_min(&self.exp1().to_automaton_internal(map, provider)?, self.min)
+                let a = self.exp1().to_automaton_internal(build)?;
+                let copies = usize::try_from(self.min).unwrap_or(0).saturating_add(1);
+                build.fits(Part::of(&a).repeated(copies))?;
+                operations::repeat_min(&a, self.min)
             }
-            Kind::REGEXP_REPEAT_MINMAX => operations::repeat_range(
-                &self.exp1().to_automaton_internal(map, provider)?,
-                self.min,
-                self.max,
-            ),
-            Kind::REGEXP_COMPLEMENT => operations::complement(
-                &self.exp1().to_automaton_internal(map, provider)?,
-                i32::MAX,
-            )?,
+            Kind::REGEXP_REPEAT_MINMAX => {
+                let a = self.exp1().to_automaton_internal(build)?;
+                let copies = usize::try_from(self.max).unwrap_or(0);
+                build.fits(Part::of(&a).repeated(copies))?;
+                operations::repeat_range(&a, self.min, self.max)
+            }
+            Kind::REGEXP_COMPLEMENT => {
+                operations::complement(&self.exp1().to_automaton_internal(build)?, i32::MAX)?
+            }
             Kind::REGEXP_DEPRECATED_COMPLEMENT => operations::complement(
-                &self.exp1().to_automaton_internal(map, provider)?,
+                &self.exp1().to_automaton_internal(build)?,
                 operations::DEFAULT_DETERMINIZE_WORK_LIMIT,
             )?,
             Kind::REGEXP_CHAR => {
@@ -316,6 +346,7 @@ impl RegExp {
             Kind::REGEXP_EMPTY => automata::make_empty(),
             Kind::REGEXP_STRING => {
                 let s = self.s.as_deref().unwrap_or("");
+                build.fits(s.len())?;
                 if self.check(Self::ASCII_CASE_INSENSITIVE | Self::CASE_INSENSITIVE) {
                     automata::make_case_insensitive_string(s)
                 } else {
@@ -325,9 +356,9 @@ impl RegExp {
             Kind::REGEXP_ANYSTRING => automata::make_any_string(),
             Kind::REGEXP_AUTOMATON => {
                 let name = self.s.as_deref().unwrap_or("");
-                let mut aa = map.and_then(|m| m.get(name).cloned());
+                let mut aa = build.map.and_then(|m| m.get(name).cloned());
                 if aa.is_none() {
-                    if let Some(p) = provider {
+                    if let Some(p) = build.provider {
                         aa = p
                             .get_automaton(name)
                             .map_err(AutomatonError::IllegalArgument)?;
@@ -339,9 +370,46 @@ impl RegExp {
                 }
             }
             Kind::REGEXP_INTERVAL => {
+                // One recursion per digit, zeros written before the bounds
+                // included.
+                if build.max_size != usize::MAX
+                    && usize::try_from(self.digits).is_ok_and(|d| d > MAX_NESTING)
+                {
+                    return Err(build.too_complex());
+                }
                 automata::make_decimal_interval(self.min, self.max, self.digits)?
             }
         })
+    }
+
+    /// `findLeaves`: the operands of a tree of `kind`, left to right, and
+    /// this node alone when it is of another kind.
+    pub fn leaves(&self, kind: Kind) -> Vec<&RegExp> {
+        let mut out = Vec::new();
+        let mut stack = vec![self];
+        while let Some(e) = stack.pop() {
+            if e.kind == kind {
+                stack.push(e.exp2());
+                stack.push(e.exp1());
+            } else {
+                out.push(e);
+            }
+        }
+        out
+    }
+
+    /// The operands of the left-to-right chain `a & b & c` the parser builds
+    /// for a run of one operator; a grouped right operand stays one operand.
+    fn left_operands(&self, kind: Kind) -> Vec<&RegExp> {
+        let mut out = Vec::new();
+        let mut e = self;
+        while e.kind == kind {
+            out.push(e.exp2());
+            e = e.exp1();
+        }
+        out.push(e);
+        out.reverse();
+        out
     }
 
     fn ranges(&self) -> (&[i32], &[i32]) {
@@ -585,26 +653,126 @@ fn hex_list(v: &[i32]) -> String {
     format!("[{}]", parts.join(" "))
 }
 
-fn find_leaves(
-    exp: &RegExp,
-    kind: Kind,
-    list: &mut Vec<Automaton>,
-    map: Option<&HashMap<String, Automaton>>,
-    provider: Option<&dyn AutomatonProvider>,
-) -> Result<(), AutomatonError> {
-    if exp.kind == kind {
-        find_leaves(exp.exp1(), kind, list, map, provider)?;
-        find_leaves(exp.exp2(), kind, list, map, provider)?;
-    } else {
-        list.push(exp.to_automaton_internal(map, provider)?);
+/// What a `toAutomaton` call resolves names with and how large it may grow.
+struct Build<'a> {
+    map: Option<&'a HashMap<String, Automaton>>,
+    provider: Option<&'a dyn AutomatonProvider>,
+    max_size: usize,
+}
+
+impl Default for Build<'_> {
+    fn default() -> Self {
+        Build {
+            map: None,
+            provider: None,
+            max_size: usize::MAX,
+        }
     }
-    Ok(())
+}
+
+impl Build<'_> {
+    fn fits(&self, size: usize) -> Result<(), AutomatonError> {
+        if size > self.max_size {
+            return Err(self.too_complex());
+        }
+        Ok(())
+    }
+
+    fn too_complex(&self) -> AutomatonError {
+        AutomatonError::TooComplex(TooComplexToDeterminize {
+            num_states: 0,
+            num_transitions: 0,
+            determinize_work_limit: i32::try_from(self.max_size).unwrap_or(i32::MAX),
+            regexp: None,
+        })
+    }
+}
+
+/// What joining an automaton to others costs.
+#[derive(Clone, Copy)]
+struct Part {
+    /// States and transitions.
+    size: usize,
+    /// Transitions out of the initial state, which every end joined to this
+    /// automaton receives.
+    initial: usize,
+    accepts: usize,
+    accepts_empty: bool,
+}
+
+impl Part {
+    fn of(a: &Automaton) -> Part {
+        let count = |n: i32| usize::try_from(n).unwrap_or(0);
+        let states = count(a.get_num_states());
+        Part {
+            size: states.saturating_add(count(a.get_total_num_transitions())),
+            initial: if states == 0 {
+                0
+            } else {
+                count(a.get_num_transitions(0))
+            },
+            accepts: a.accept_count(),
+            accepts_empty: states > 0 && a.is_accept(0),
+        }
+    }
+
+    /// The size of `copies` of this automaton in a row. When it accepts the
+    /// empty string every copy can be skipped, and each end leads into every
+    /// later copy.
+    fn repeated(self, copies: usize) -> usize {
+        let joins = if self.accepts_empty {
+            copies.saturating_mul(copies) / 2
+        } else {
+            copies
+        };
+        self.size.saturating_mul(copies).saturating_add(
+            self.accepts
+                .saturating_mul(self.initial)
+                .saturating_mul(joins),
+        )
+    }
+}
+
+/// The size of `operations::concatenate`'s result: an end receives the
+/// initial transitions of what follows, through every part that accepts the
+/// empty string.
+fn concatenation_size(parts: impl DoubleEndedIterator<Item = Part>) -> usize {
+    let mut size = 0usize;
+    let mut follow = 0usize;
+    for p in parts.rev() {
+        size = size
+            .saturating_add(p.size)
+            .saturating_add(p.accepts.saturating_mul(follow));
+        follow = if p.accepts_empty {
+            follow.saturating_add(p.initial)
+        } else {
+            p.initial
+        };
+    }
+    size
+}
+
+impl Drop for RegExp {
+    /// Takes a long chain of operators apart in a loop: dropping it child by
+    /// child would recurse once per operator.
+    fn drop(&mut self) {
+        let mut next = self.exp1.take();
+        while let Some(mut e) = next {
+            next = e.exp1.take();
+        }
+    }
 }
 
 // --- node constructors (Java's static make* helpers) -----------------------
 
 fn container(flags: i32, kind: Kind, e1: RegExp, e2: Option<RegExp>) -> RegExp {
     let mut r = RegExp::node(flags, kind);
+    let left = if e1.kind == kind && e2.is_some() {
+        e1.depth
+    } else {
+        e1.depth.saturating_add(1)
+    };
+    r.depth = left.max(e2.as_ref().map_or(0, |e| e.depth.saturating_add(1)));
     r.exp1 = Some(Box::new(e1));
     r.exp2 = e2.map(Box::new);
     r
@@ -618,38 +786,44 @@ fn make_union(flags: i32, e1: RegExp, e2: RegExp) -> RegExp {
     container(flags, Kind::REGEXP_UNION, e1, Some(e2))
 }
 
-fn make_concatenation(flags: i32, e1: RegExp, e2: RegExp) -> RegExp {
+fn make_concatenation(flags: i32, mut e1: RegExp, mut e2: RegExp) -> RegExp {
     if is_char_or_string(&e1) && is_char_or_string(&e2) {
-        return make_string_of(flags, &e1, &e2);
+        return make_string_of(flags, e1, &e2);
     }
     let (r1, r2) = if e1.kind == Kind::REGEXP_CONCATENATION
         && is_char_or_string(e1.exp2())
         && is_char_or_string(&e2)
     {
-        let RegExp { exp1, exp2, .. } = e1;
-        let (a, b) = (*exp1.expect("exp1"), *exp2.expect("exp2"));
-        (a, make_string_of(flags, &b, &e2))
+        let a = *e1.exp1.take().expect("exp1");
+        let b = *e1.exp2.take().expect("exp2");
+        (a, make_string_of(flags, b, &e2))
     } else if is_char_or_string(&e1)
         && e2.kind == Kind::REGEXP_CONCATENATION
         && is_char_or_string(e2.exp1())
     {
-        let RegExp { exp1, exp2, .. } = e2;
-        let (a, b) = (*exp1.expect("exp1"), *exp2.expect("exp2"));
-        (make_string_of(flags, &e1, &a), b)
+        let a = *e2.exp1.take().expect("exp1");
+        let b = *e2.exp2.take().expect("exp2");
+        (make_string_of(flags, e1, &a), b)
     } else {
         (e1, e2)
     };
     container(flags, Kind::REGEXP_CONCATENATION, r1, Some(r2))
 }
 
-fn make_string_of(flags: i32, e1: &RegExp, e2: &RegExp) -> RegExp {
-    let mut b = String::new();
-    for e in [e1, e2] {
-        if e.kind == Kind::REGEXP_STRING {
-            b.push_str(e.s.as_deref().unwrap_or(""));
-        } else {
-            append_code_point(&mut b, e.c);
+/// `makeString(exp1, exp2)`, appending to `e1`'s own string so that a long
+/// literal is not copied once per character.
+fn make_string_of(flags: i32, mut e1: RegExp, e2: &RegExp) -> RegExp {
+    let mut b = match e1.kind {
+        Kind::REGEXP_STRING => e1.s.take().unwrap_or_default(),
+        _ => {
+            let mut b = String::new();
+            append_code_point(&mut b, e1.c);
+            b
         }
+    };
+    match e2.kind {
+        Kind::REGEXP_STRING => b.push_str(e2.s.as_deref().unwrap_or("")),
+        _ => append_code_point(&mut b, e2.c),
     }
     make_string(flags, b)
 }
@@ -757,10 +931,18 @@ impl Parser {
     }
 
     fn parse_union_exp(&mut self) -> PResult {
+        self.nesting = self.nesting.saturating_add(1);
+        if self.nesting > MAX_NESTING {
+            return err(format!("too deeply nested at position {}", self.pos));
+        }
         let mut result = self.parse_inter_exp()?;
         while self.match_char('|') {
             let e = self.parse_inter_exp()?;
             result = make_union(self.flags, result, e);
+        }
+        self.nesting = self.nesting.saturating_sub(1);
+        if result.depth > MAX_NESTING {
+            return err(format!("too deeply nested at position {}", self.pos));
         }
         Ok(result)
     }
@@ -842,13 +1024,21 @@ impl Parser {
                     e = r;
                 }
             }
+            if e.depth > MAX_NESTING {
+                return err(format!("too deeply nested at position {}", self.pos));
+            }
         }
         Ok(e)
     }
 
     fn parse_compl_exp(&mut self) -> PResult {
         if self.check(RegExp::DEPRECATED_COMPLEMENT) && self.match_char('~') {
+            self.nesting = self.nesting.saturating_add(1);
+            if self.nesting > MAX_NESTING {
+                return err(format!("too deeply nested at position {}", self.pos));
+            }
             let inner = self.parse_compl_exp()?;
+            self.nesting = self.nesting.saturating_sub(1);
             Ok(container(
                 self.flags,
                 Kind::REGEXP_DEPRECATED_COMPLEMENT,
@@ -1078,8 +1268,8 @@ impl Parser {
                     }
                     let smin = &s[..i];
                     let smax = &s[i + 1..];
-                    let mut imin = smin.parse::<i32>().map_err(|_| syntax())?;
-                    let mut imax = smax.parse::<i32>().map_err(|_| syntax())?;
+                    let mut imin = parse_java_int(smin).ok_or_else(syntax)?;
+                    let mut imax = parse_java_int(smax).ok_or_else(syntax)?;
                     let digits = if smin.encode_utf16().count() == smax.encode_utf16().count() {
                         smin.encode_utf16().count() as i32
                     } else {
@@ -1108,6 +1298,33 @@ impl Parser {
         self.match_char('\\');
         self.next()
     }
+}
+
+/// The zero of every decimal digit block of the Basic Multilingual Plane, as
+/// `Character.digit(char, 10)` reads them.
+const DIGIT_ZEROS: [u16; 37] = [
+    0x0030, 0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6,
+    0x0D66, 0x0DE6, 0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
+    0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0,
+    0xFF10,
+];
+
+/// `Integer.parseInt(s)`: any decimal digit of the Basic Multilingual Plane
+/// counts, read one UTF-16 unit at a time.
+fn parse_java_int(s: &str) -> Option<i32> {
+    let ascii: Option<String> = s
+        .chars()
+        .map(|c| {
+            if c.is_ascii() {
+                return Some(c);
+            }
+            let u = u16::try_from(u32::from(c)).ok()?;
+            let zero =
+                *DIGIT_ZEROS.get(DIGIT_ZEROS.partition_point(|&z| z <= u).checked_sub(1)?)?;
+            char::from_digit(u32::from(u.checked_sub(zero)?), 10)
+        })
+        .collect();
+    ascii?.parse().ok()
 }
 
 const PREDEFINED: &str = "\\ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -1232,7 +1449,78 @@ mod tests {
             AutomatonError::IllegalArgument("interval syntax error at position 3".into())
         );
         assert!(RegExp::new("a{99999999999}").is_err());
+        // `Integer.parseInt` reads any decimal digit of the BMP.
+        for (re, printed) in [
+            ("<\u{661}-\u{669}>", "<1-9>"),
+            ("<\u{FF10}\u{FF11}-\u{967}2>", "<01-12>"),
+            ("<+1-12>", "<01-12>"),
+        ] {
+            assert_eq!(RegExp::new(re).unwrap().to_string(), printed);
+        }
+        for re in ["<1-\u{1D7D8}>", "<\u{2160}-9>", "<1-\u{80}>", "<+-2>"] {
+            assert!(RegExp::new(re).is_err(), "{re}");
+        }
         assert!(RegExp::new("<name>").unwrap().to_automaton().is_err());
+    }
+
+    #[test]
+    fn long_and_deep_patterns_do_not_exhaust_the_stack() {
+        let n = 200_000;
+        for op in ["|", "&", "", ".", "a*"] {
+            let pattern = vec!["a"; n].join(op);
+            let e = RegExp::new(&pattern).unwrap();
+            let refused = matches!(
+                e.to_automaton_within(1000),
+                Err(AutomatonError::TooComplex(_))
+            );
+            // Every step of `a&a&a` is as small as `a`.
+            assert_eq!(refused, op != "&", "{op}");
+        }
+        let nested = |n: usize| format!("{}a{}", "(b|".repeat(n), ")*".repeat(n));
+        assert!(RegExp::new(&nested(100)).unwrap().to_automaton().is_ok());
+        for deep in [
+            nested(100_000),
+            "(".repeat(100_000),
+            format!("a{}", "*".repeat(100_000)),
+        ] {
+            let e = RegExp::new(&deep).unwrap_err().to_string();
+            assert!(e.starts_with("too deeply nested at position"), "{e}");
+        }
+        let flags = RegExp::ALL | RegExp::DEPRECATED_COMPLEMENT;
+        assert!(RegExp::with_flags(&"~".repeat(100_000), flags, 0).is_err());
+    }
+
+    #[test]
+    fn a_size_limit_refuses_growth_and_changes_nothing_else() {
+        for re in [
+            "a{2000000000}",
+            "((a{999}){999}){999}",
+            "(a?){5000,}",
+            "(a?b?c?){0,5000}",
+            "(a?){9000}",
+            "(a{300})*&(a{299})*",
+            &format!("<{}1-9{}>", "0".repeat(9000), "0".repeat(9000)),
+            &format!("<{0}1-{0}9>", "0".repeat(9000)),
+        ] {
+            let e = RegExp::new(re).and_then(|r| r.to_automaton_within(100_000));
+            assert!(e.is_err(), "{re}");
+        }
+        for re in [
+            "(a|bc)*&@",
+            "x{3,7}",
+            "(a?){20}",
+            "<5-1234>",
+            "[^a-c]+",
+            "(ab){3,}|(b?)*",
+        ] {
+            let e = RegExp::new(re).unwrap();
+            let (free, within) = (e.to_automaton().unwrap(), e.to_automaton_within(100_000));
+            assert!(operations::same_language(
+                &determinize(&free, i32::MAX).unwrap(),
+                &determinize(&within.unwrap(), i32::MAX).unwrap()
+            )
+            .unwrap());
+        }
     }
 
     struct Provider;

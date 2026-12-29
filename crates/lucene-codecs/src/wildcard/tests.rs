@@ -36,8 +36,8 @@ fn m(pattern: &str, term: &str) -> bool {
 }
 
 #[test]
-fn empty_pattern_matches_only_empty_term() {
-    assert!(m("", ""));
+fn an_empty_pattern_matches_nothing() {
+    assert!(!m("", ""));
     assert!(!m("", "a"));
 }
 
@@ -167,17 +167,29 @@ fn escaping_a_non_special_byte_is_a_harmless_no_op() {
     assert!(m(r"a\bc", "abc"));
 }
 
-/// Lucene's `WildcardQuery` automaton is built over code points, so a term
-/// that is not valid UTF-8 never matches a glob -- not even `*` -- while
-/// `PrefixQuery`'s binary automaton takes any bytes after the prefix.
+/// A wildcard is over code points, so a term that is not UTF-8 matches none
+/// but `*`, which Lucene answers with every term; `PrefixQuery` takes any
+/// bytes after its prefix.
 #[test]
-fn a_glob_matches_only_utf8_terms_and_a_prefix_any_bytes() {
+fn a_wildcard_matches_only_utf8_terms_and_a_prefix_any_bytes() {
     let bad = b"ab\xff";
-    for glob in [&b"*"[..], b"ab*", b"ab?", b"a*"] {
+    for glob in [&b"*b*"[..], b"ab*", b"ab?", b"a*", b"*?"] {
         assert!(!WildcardPattern::new(glob).matches(bad), "{glob:?}");
     }
+    for all in [&b"*"[..], b"**"] {
+        assert!(WildcardPattern::new(all).matches(bad), "{all:?}");
+    }
     assert!(WildcardPattern::new(b"ab*").matches("ab\u{20ac}".as_bytes()));
+    assert!(WildcardPattern::new(b"ab?").matches(b"ab\xED\xA0\x80"));
     assert!(WildcardPattern::prefix(b"ab").matches(bad));
+}
+
+#[test]
+fn many_stars_take_no_longer_than_one() {
+    let term = "a".repeat(20_000);
+    let pattern = "*a".repeat(2_000) + "*b";
+    assert!(!m(&pattern, &term));
+    assert!(m(&(pattern + "*"), &(term + "b")));
 }
 
 /// Lucene's star loops over code points, so it cannot end inside one and

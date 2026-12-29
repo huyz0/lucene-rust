@@ -244,14 +244,8 @@ pub enum Error {
     /// a truncated/corrupt term-vectors region).
     #[error(transparent)]
     TermVectors(#[from] lucene_codecs::term_vectors::Error),
-    /// Surfaced by [`regexp_doc_ids`] (`Clause::Regexp`) when
-    /// [`RegexpQuery::pattern`] uses syntax
-    /// [`lucene_codecs::regexp::RegexpPattern::new`] doesn't support (see
-    /// that module's doc comment for exactly which subset is supported) --
-    /// unlike a missing field/term (an empty, non-error match result every
-    /// other clause returns), a malformed pattern is a caller mistake
-    /// worth surfacing distinctly, the same way a truncated `.tim`/`.tip`
-    /// decode is an [`Error::BlockTree`] rather than an empty result.
+    /// A malformed regular expression, in the words of Lucene's
+    /// `IllegalArgumentException`.
     #[error(transparent)]
     Regexp(#[from] lucene_codecs::regexp::RegexpError),
     /// [`doc_value_query::field_exists_source`] was asked about a field that
