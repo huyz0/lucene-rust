@@ -209,6 +209,9 @@ def main():
             continue
         params = dict(params)
         params["request_cache"] = "false"
+        # One shard at a time: a sorted search hands each later shard the bottom value of the
+        # ones that answered before it, so with several in flight the requests depend on timing.
+        params["max_concurrent_shard_requests"] = "1"
         qs = "&".join(f"{k}={v}" for k, v in params.items())
         marker(a.capture, f"{a.workload}/{name}")
         st, r = http(a.base, "POST", f"{path}?{qs}", body or {})

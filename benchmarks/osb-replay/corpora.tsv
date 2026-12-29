@@ -1,0 +1,22 @@
+# workload	file	lines (0: the whole file)	sha256 of the first <lines> lines	source (streamed, decompressed, cut)
+big5	documents-100.json	50000	6dafa4b0301ee830be70e573ccc1cc6acb1dae88392eeea20a8e686bde5be961	https://dbyiw3u3rf9yr.cloudfront.net/corpora/big5/documents-100.json.bz2
+clickbench	hits.json	50000	4e4874a997e8de019e71cdab1be8e99361fa911deba1dbf16e0b4967adee442b	https://dbyiw3u3rf9yr.cloudfront.net/corpora/clickbench/hits.json.gz
+geonames	documents-2.json	50000	f25ab1326cf92447d2708f20797ab305639ac3ac612e2d82d0ff06b05d289ee3	https://dbyiw3u3rf9yr.cloudfront.net/corpora/geonames/documents-2.json.bz2
+geopoint	documents.json	50000	a48947f99c3c7f5be09efe594eae2f8226a6ca4796940ea4b251f9c5d1960e49	https://dbyiw3u3rf9yr.cloudfront.net/corpora/geopoint/documents.json.bz2
+geopointshape	documents.json	50000	b1ee7377fb7ae5893dbb189463deaeed4d24fb00e307ab7745ee38221a7a5d1f	https://dbyiw3u3rf9yr.cloudfront.net/corpora/geopointshape/documents.json.bz2
+geoshape	linestrings.json	2000	9f20c5a93b11abcefd476b8254afd87893bc7c2a5d6b5d92bbc9fa0bc5d59c22	https://dbyiw3u3rf9yr.cloudfront.net/corpora/geoshape/linestrings.json.bz2
+geoshape	multilinestrings.json	2000	25cc16aa77676441c78d3190008a611fa613288e38234a0b5adb7b1b5bf3222c	https://dbyiw3u3rf9yr.cloudfront.net/corpora/geoshape/multilinestrings.json.bz2
+geoshape	polygons.json	2000	9846eef01d1bafcf2d4838e79beb97e0c58d0e0f7d3ea0eeb7d1c474654665d2	https://dbyiw3u3rf9yr.cloudfront.net/corpora/geoshape/polygons.json.bz2
+http_logs	documents-181998.json	7142	42aa33bbe54024c944b38ba32fcd1001ee889a21ac382a2e9306027afe5ac4fc	https://dbyiw3u3rf9yr.cloudfront.net/corpora/http_logs/documents-181998.json.bz2
+http_logs	documents-191998.json	7142	c2e53840bea0ca7957c663933fa1f5c9617dccf65227010b63ecf130d241d578	https://dbyiw3u3rf9yr.cloudfront.net/corpora/http_logs/documents-191998.json.bz2
+http_logs	documents-201998.json	7142	545b277da00716d16cc4f6e6c4658344811482afe8dfa44ad10e832afee57895	https://dbyiw3u3rf9yr.cloudfront.net/corpora/http_logs/documents-201998.json.bz2
+http_logs	documents-211998.json	7142	f224536360978fd8c10354b7be4408b80fbdc0cd4f730b37e276f018d724bc8c	https://dbyiw3u3rf9yr.cloudfront.net/corpora/http_logs/documents-211998.json.bz2
+http_logs	documents-221998.json	7142	b40fb128fd21f1e77479e7b078c95831a5d65f70e9188cd62567309fc7753483	https://dbyiw3u3rf9yr.cloudfront.net/corpora/http_logs/documents-221998.json.bz2
+http_logs	documents-231998.json	7142	55274dc02524f1855e5b0dd445690f6b2c314843301bd2aa6300c527af1a3594	https://dbyiw3u3rf9yr.cloudfront.net/corpora/http_logs/documents-231998.json.bz2
+http_logs	documents-241998.json	7142	e2ee0a66167ec7c950fe452423979623f1d3cbb4ca7e014a0056b82db855fdf9	https://dbyiw3u3rf9yr.cloudfront.net/corpora/http_logs/documents-241998.json.bz2
+nested	documents.json	50000	cd684ce07dabb39ec13917c969f63cf5c01fb75f12ad2968529d930a9a90277f	https://dbyiw3u3rf9yr.cloudfront.net/corpora/nested/documents.json.bz2
+noaa	documents.json	50000	f3dcfb8802b7fa17f374df7dce9e408dd432033207721ee1e4c4c8ed07ecb03c	https://dbyiw3u3rf9yr.cloudfront.net/corpora/noaa/documents.json.bz2
+nyc_taxis	documents.json	50000	5517babfa0d204ea9a620f70240c6add943b22787ee989a6d1119e3d906f5743	https://dbyiw3u3rf9yr.cloudfront.net/corpora/nyc_taxis/documents.json.bz2
+percolator	queries-2.json	50000	fcf52984504bc2583e0773be2a290dafedd74ea05c0bce242429da2c8bea9321	https://dbyiw3u3rf9yr.cloudfront.net/corpora/percolator/queries-2.json.bz2
+pmc	documents.json	5000	2f0cbb901b238e5dfcfcfa1a550c405dd6d2fc12125d1d0e031a75435410efcb	https://dbyiw3u3rf9yr.cloudfront.net/corpora/pmc/documents.json.bz2
+wiki	train-00000-of-00041.parquet	0	382e7f6f09e488b24793a7f7cfc659879d5a22da2cf2efec6491665f0c019677	https://huggingface.co/datasets/wikimedia/wikipedia/resolve/b04c8d1ceb2f5cd4588862100d08de323dccfbaa/20231101.en/train-00000-of-00041.parquet

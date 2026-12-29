@@ -15,9 +15,15 @@ import os
 import re
 import sys
 
+# wiki_bench ranks terms with Counter.most_common, whose ties follow set iteration order, which
+# follows string hashing: without a fixed seed each run picks different query terms.
+if os.environ.get("PYTHONHASHSEED") != "0":
+    os.execve(sys.executable, [sys.executable, *sys.argv], dict(os.environ, PYTHONHASHSEED="0"))
+
 os.environ.setdefault("NQ", "3")
 os.environ.setdefault("SHARDS", "1")
 os.environ.setdefault("SAMPLE_EVERY", "1")
+os.environ.setdefault("BULK_CLIENTS", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../native-node"))
 import wiki_bench  # noqa: E402
 
@@ -45,7 +51,7 @@ def main():
         marker(a.capture, f"wiki/{slug(shape)}")
         hits = None
         for q in qs[:int(os.environ["NQ"])]:
-            st, r = http(a.base, "POST", f"/{wiki_bench.INDEX}/_search?request_cache=false", wiki_bench.body_for(shape, q))
+            st, r = http(a.base, "POST", f"/{wiki_bench.INDEX}/_search?request_cache=false&max_concurrent_shard_requests=1", wiki_bench.body_for(shape, q))
             if st != 200:
                 print(f"{shape}: {st} {json.dumps(r)[:300]}", file=sys.stderr)
             hits = r.get("hits", {}).get("total", {}).get("value")
