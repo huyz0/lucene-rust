@@ -53,8 +53,3 @@ path = "tests/integration.rs"
 [[test]]
 name = "pager_signal_chain"
 path = "tests/pager_signal_chain.rs"
-
-# Own process: measures, sets or hooks process-wide state.
-[[test]]
-name = "sized_output_peak"
-path = "tests/sized_output_peak.rs"

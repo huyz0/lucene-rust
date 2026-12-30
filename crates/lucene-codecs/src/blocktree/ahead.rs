@@ -1,4 +1,9 @@
-//! Terms a query is about to seek again, and what the first seek found.
+//! Terms a query is about to seek again, and what the first seek found:
+//! Lucene's `TermStates`, built once per query and handed to its scorers,
+//! here kept on the thread's lookup state between the query's prefetch and
+//! its own seek. The seek takes the entry, so what a query left is gone
+//! once it has read it; at most [`TERMS`] entries outlive a query that
+//! announced terms it then did not seek.
 
 use super::{FieldTerms, Result, SeekedTerm, SegmentTermsEnum};
 
@@ -9,8 +14,9 @@ const TERMS: usize = 8;
 /// The longest term remembered, which bounds what a field holds.
 const LONGEST: usize = 64;
 
-/// What [`FieldTerms::seek_ahead`] found, for the lookups after it. Empty,
-/// and one comparison a lookup, where nobody looks ahead.
+/// What [`FieldTerms::seek_ahead`] found, for the one lookup after it. Empty
+/// (no allocation, one length check a lookup) where nobody looks ahead or
+/// every entry was taken.
 #[derive(Debug, Default)]
 pub(super) struct Ahead {
     found: Vec<(Vec<u8>, Option<SeekedTerm>)>,
@@ -20,9 +26,30 @@ pub(super) struct Ahead {
 
 impl Ahead {
     #[inline]
-    pub(super) fn get(&self, term: &[u8]) -> Option<Option<SeekedTerm>> {
+    fn get(&self, term: &[u8]) -> Option<Option<SeekedTerm>> {
         let of_term = |(t, _): &&(Vec<u8>, _)| t.as_slice() == term;
         self.found.iter().find(of_term).map(|(_, found)| *found)
+    }
+
+    /// The entry for `term`, removed: a query's seek reads what its prefetch
+    /// found once. The last one taken frees the list.
+    #[inline]
+    pub(super) fn take(&mut self, term: &[u8]) -> Option<Option<SeekedTerm>> {
+        if self.found.is_empty() {
+            return None;
+        }
+        let at = self.found.iter().position(|(t, _)| t.as_slice() == term)?;
+        let (_, found) = self.found.swap_remove(at);
+        if self.found.is_empty() {
+            self.found = Vec::new();
+            self.next = 0;
+        }
+        Some(found)
+    }
+
+    #[cfg(test)]
+    pub(super) fn capacity(&self) -> usize {
+        self.found.capacity()
     }
 
     #[cfg(test)]
@@ -48,7 +75,7 @@ impl Ahead {
 impl SegmentTermsEnum<'_> {
     /// `seekExact(term)` then `termState()`, unless it was found ahead.
     pub(super) fn state_of(&mut self, term: &[u8]) -> Result<Option<SeekedTerm>> {
-        if let Some(found) = self.st.ahead.get(term) {
+        if let Some(found) = self.st.ahead.take(term) {
             return Ok(found);
         }
         if !self.seek_exact(term)? {

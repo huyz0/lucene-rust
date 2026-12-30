@@ -21,7 +21,7 @@ pub(super) fn open<'a>(
         let keys = pattern.required_grams();
         if !keys.is_empty() {
             if let Some(index) = field.ngram_index_for_wide_query() {
-                let limit = index.num_terms() / NGRAM_MAX_CANDIDATE_SHARE;
+                let limit = index.num_terms() / ngram::NGRAM_MAX_CANDIDATE_SHARE;
                 if let Some(candidates) = index.candidates(&keys, limit) {
                     return WildcardIntersect::Ngram {
                         field,

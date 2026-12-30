@@ -283,7 +283,6 @@ crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::rewrite@578	77
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::rewrite_against_segments@589	2be2a5dcdfb0e2ab5ded49aefa811af09e0877c58bfe3a595fb6a14037f1601b	rewrite.reader
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_prepared@646	1b38f06ef56cbdc0c17f4976f8e3889451a9c6dfb1bec8635f38b0a2604f971d	search.manager,search.timeout
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_manager@711	2a615dd3aea1649b0a15f5693d96f833199e287ed3646875ae1ef659d2c9984f	search.manager
-crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_manager_escalating@756	467e39174145f791ce34e7859bb5159d50a67cc4647cd43a2d3983abead4e097	search.escalation
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::count@826	a7a1a0b3be078e4d86510bb98f7ef9937e85cc78cba376b3b71cab7e03c2443c	search.count
 crates/lucene-search/src/index_searcher.rs#rewrite_structure@1073	0ff169dbadcdaed551c42a1fa172bddec5965e6b71afea8e6c60b3a3a6ff36f0	rewrite.reader
 crates/lucene-search/src/intervals/iterators.rs#term_iterator@827	4165e4c80a1e0a62a0b127375f5c121a2ce0bdf70835257d5753be16fb1b7ac2	interval.leaves
@@ -448,7 +447,6 @@ crates/lucene-search/src/top_field.rs#Leaf<'a>::collect@4651	1873eda5c278d163163
 crates/lucene-search/src/top_field.rs#search_sorted_leaves_with_statistics@4909	8026392e24d9c289a8da3866488e6fb2d651e3a11da916fce8c1ada68a82dd89	sort.page
 crates/lucene-search/src/top_field/collapse.rs#Collapser::collect@732	6402333fb74e86cdecf84d65f7aec631b5268b498811c398c10c510bc5f1263d	collector.collapse
 crates/lucene-search/src/top_field/collapse.rs#Collapser::collect_existing_group@855	012065122bc22dc091e7021e018a433d802cf4f35c00ccabb09fe5c6f72d9ed7	collector.collapse
-crates/lucene-search/src/top_field/escalating.rs#search_sorted_escalating@46	06214058de0211c3031d0d9dca8e180e02eacf45aa8cf530805d06733897ebce	search.escalation
 crates/lucene-search/src/top_field/newest_n.rs#search@414	646eca02fead8560ac27facd49e8bae6508fb8818463efbd6ac5998ef687d8fb	sort.newest
 crates/lucene-search/src/values_source.rs#doc_ords@1118	3abb2139c6d076dc38838be6532cb005f6ef0256c282d397ef49d75338e02549	vectors.values
 crates/lucene-search/src/values_source.rs#float_vector_values@1186	8e2f51646192e253cf6287c27eca61982cb7197dfccd159129b7710a14beccab	vectors.values

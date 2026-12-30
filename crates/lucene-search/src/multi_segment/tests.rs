@@ -2039,11 +2039,11 @@ fn wide_term_or_plans_by_frequency_and_preserves_scores() {
     }
 }
 
-/// A phrase over several segments runs as concurrent slices, as stock's
-/// concurrent segment search does, with the sequential search's hits and,
-/// for an exact count, its total.
+/// A phrase or span over several segments is one collector over the leaves
+/// in order, as Lucene's searcher without an executor runs it: the hits and
+/// total of the plain leaf-by-leaf search.
 #[test]
-fn a_phrase_over_several_segments_runs_as_slices_with_the_same_answer() {
+fn a_phrase_over_several_segments_is_one_collector_over_the_leaves() {
     use crate::query::{PhraseQuery, SpanQuery};
     use lucene_index::document::{Document, Store, TextField};
     use lucene_index::index_writer::IndexWriter;
@@ -2095,23 +2095,6 @@ fn a_phrase_over_several_segments_runs_as_slices_with_the_same_answer() {
             must: vec![clause.clone()],
             ..Default::default()
         };
-        if rayon::current_num_threads() >= 2 {
-            assert!(positional_slices(&segments, &q).len() > 1, "{clause:?}");
-        }
-        let plain = BooleanQuery {
-            should: vec![Clause::Term(TermQuery::new("body", "lazy"))],
-            ..Default::default()
-        };
-        assert_eq!(positional_slices(&segments, &plain).len(), 1);
-        // Too few candidates to pay for the threads.
-        let rare = BooleanQuery {
-            must: vec![Clause::Phrase(PhraseQuery::new(
-                "body",
-                vec!["lazy", "absent"],
-            ))],
-            ..Default::default()
-        };
-        assert_eq!(positional_slices(&segments, &rare).len(), 1);
         let global = global_boolean_stats(&segments, &q).unwrap();
         let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
         for (top, threshold) in [(10, u64::MAX), (10, 100), (3000, u64::MAX)] {

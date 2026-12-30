@@ -728,13 +728,16 @@ pub fn set_bp_reorder(w: &EngineWriter, bp: Option<BpSettings>) -> Result<(), St
 /// commit's generation.
 pub fn force_merge(w: &EngineWriter, max: usize, only_deletes: bool) -> Result<i64, Status> {
     let _maintenance = w.maintenance();
-    w.writer()
-        .with_writer_merges_aborted(|iw| {
-            if only_deletes {
-                iw.force_merge_deletes()
-            } else {
-                iw.force_merge(max)
-            }
+    // The merges run here, as on one of the scheduler's merge threads.
+    w.merges()
+        .run_as_merge_thread(|| {
+            w.writer().with_writer_merges_aborted(|iw| {
+                if only_deletes {
+                    iw.force_merge_deletes()
+                } else {
+                    iw.force_merge(max)
+                }
+            })
         })
         .map_err(writer_error)?;
     // The merged segments become durable with a commit.
