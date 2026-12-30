@@ -879,6 +879,13 @@ fn default_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
             );
         }
     }
+    // Only counted: the scorer's own count, where it has one.
+    if !needs_scores && !prune && !two_phase && doc < max && collector.add_hits(0) {
+        if let Some(n) = scorer.count_until(max, live_docs)? {
+            collector.add_hits(n);
+            return Ok(scorer.doc_id());
+        }
+    }
     // Matches only: the scorer's own batches, where it reads them cheaper.
     if !needs_scores && !prune && !two_phase && doc < max && scorer.prefers_unscored_batches() {
         let mut batch = DocScores::default();
