@@ -1,5 +1,6 @@
-# Merge queue (docs/ci.md#merge-queue). Queue a pull request whose light run
-# passed with a comment that starts with `@mergifyio queue`.
+# Merge queue (docs/ci.md#merge-queue). Add the `queue` label to a pull
+# request to queue it; it enters once its light run passed. A comment that
+# starts with `@mergifyio queue` does the same.
 queue_rules:
   - name: default
     # A pull request enters the queue once its own (light) run passed ...
@@ -20,3 +21,14 @@ merge_queue:
   # Two batches at once fill the 20-job free runner pool; more would only
   # spread it over runs that a failure ahead throws away.
   max_parallel_checks: 2
+
+# The label is the way to queue from a session: GitHub rewrites an @-mention in
+# a comment it posts, so `@mergifyio queue` never reaches Mergify from there.
+pull_request_rules:
+  - name: queue on the `queue` label
+    conditions:
+      - base = main
+      - label = queue
+    actions:
+      queue:
+        name: default
