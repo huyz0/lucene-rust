@@ -106,6 +106,7 @@ use crate::query::{BooleanQuery, Clause, TermQuery};
 use crate::Result;
 
 mod merge_terms;
+mod term_set_plan;
 pub(crate) use merge_terms::merge_in;
 pub use merge_terms::merge_terms;
 
@@ -1513,6 +1514,7 @@ fn plan_exact_count(
     if lone_term_dismax(query)
         || lone_unbounded_leaf(query)
         || has_positional(query)
+        || term_set_plan::sparse_lone_term_set(segments, query)
         || (segments.iter().any(|s| s.live_docs.is_some()) && has_block_join(query))
         || crate::slices::independent_term_matches(segments, query).is_some_and(|n| n < min_matches)
     {
