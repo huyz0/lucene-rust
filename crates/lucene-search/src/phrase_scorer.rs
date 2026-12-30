@@ -399,6 +399,9 @@ fn exact_pair_freq<L: ExactLeg>(
 /// them one at a time cost 30% on Wikipedia articles.
 const BULK_PAIR_FREQ: i32 = 8;
 
+/// Positions [`bulk_pair_freq`] keeps buffered per term between documents.
+const PAIR_POSITIONS_KEPT: usize = 1 << 16;
+
 thread_local! {
     /// [`bulk_pair_freq`]'s position buffers, reused across documents.
     static PAIR_POSITIONS: std::cell::RefCell<(Vec<i32>, Vec<i32>)> =
@@ -428,6 +431,13 @@ fn bulk_pair_freq<L: ExactLeg>(a: &mut L, b: &mut L, oa: i32, ob: i32) -> Result
             {
                 j += usize::from(behind);
                 i += usize::from(!behind);
+            }
+        }
+        // A huge document's lists are not kept for the rest of the thread.
+        for buf in [pa, pb] {
+            if buf.capacity() > PAIR_POSITIONS_KEPT {
+                buf.clear();
+                buf.shrink_to(PAIR_POSITIONS_KEPT);
             }
         }
         Ok(freq)

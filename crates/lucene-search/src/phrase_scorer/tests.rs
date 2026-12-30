@@ -398,3 +398,21 @@ fn frequent_pair_reads_whole_lists_and_counts_the_same() {
     );
     assert!(l.iter().map(|l| l.read).sum::<usize>() < of.len() + the.len());
 }
+
+/// A huge document's positions do not stay buffered after it is counted.
+#[test]
+fn frequent_pair_buffers_shrink_after_a_huge_document() {
+    let n = (super::PAIR_POSITIONS_KEPT * 2) as i32;
+    let a: Vec<i32> = (0..n).map(|i| 2 * i).collect();
+    let b: Vec<i32> = (0..n).map(|i| 2 * i + 1).collect();
+    let mut l = legs(&[&a, &b]);
+    let mut at = vec![(0, 0); 2];
+    assert_eq!(
+        exact_phrase_freq(&mut l, &mut at, |s| s as i32, 0, false).unwrap(),
+        n
+    );
+    super::PAIR_POSITIONS.with_borrow(|(pa, pb)| {
+        assert!(pa.capacity() <= super::PAIR_POSITIONS_KEPT);
+        assert!(pb.capacity() <= super::PAIR_POSITIONS_KEPT);
+    });
+}
