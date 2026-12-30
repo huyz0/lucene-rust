@@ -224,7 +224,7 @@ final class NativeHits {
             // Tree.build needs the number of partial results for the shard reduce.
             slices = new int[ctx.searcher().getSlices().length][];
         } else {
-            request = tree.blob(slices, NativeAggregations.bucketLimit(ctx));
+            request = tree.blob(slices, NativeAggregations.bucketLimit(ctx), NativeAggregations.rewriteFilters(ctx));
         }
         byte[][] result = new byte[1][];
         int rc = NativeSearch.aggregateTree(handle, blob, request, !partitioned && SearchFlags.of(ctx).aggCache(), result);

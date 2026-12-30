@@ -735,6 +735,7 @@ fn a_failed_sort_window_replays_the_requested_document_alone() {
             terms: None,
         })
         .unwrap();
+    SORT_WINDOWS.with(|w| w.set(0));
     // Document 7 lacks a price, so a speculative window containing it
     // cannot determine the result for a hit on document 2.
     for (doc, price) in [(1, 2.25), (2, 4.0), (6, 11.0)] {
@@ -742,12 +743,21 @@ fn a_failed_sort_window_replays_the_requested_document_alone() {
             leaf.value(doc, 0.0).unwrap(),
             SortValue::Long(double_to_sortable_long(price))
         );
+        if doc == 2 {
+            // Nearby hits after the failed window: each would have asked for
+            // a window of its own, and lost it to document 7.
+            for doc in 3..=5 {
+                leaf.value(doc, 0.0).unwrap();
+            }
+        }
     }
     let e = leaf.value(7, 0.0).unwrap_err().to_string();
     assert!(
         e.contains("java.lang.IllegalStateException") && e.contains("\u{1}b0\u{1}7\u{1}"),
         "{e}"
-    );
+    ); // The failed window was the only one: the hits after it run alone, as
+       // Java runs the script once per collected document.
+    assert_eq!(SORT_WINDOWS.with(std::cell::Cell::get), 1);
 }
 
 #[cfg(not(feature = "js"))]
