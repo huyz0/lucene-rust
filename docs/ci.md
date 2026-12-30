@@ -61,7 +61,7 @@ runner minutes, 60 of them arm64. So the runs are tiered:
 | run | what runs |
 |---|---|
 | pull request push | the [light set](#tiers) the change touches, **x64 only**, tests plain (no coverage) |
-| pull request labelled `full-ci`, and the merge queue (`merge_group`) | every job the change touches (the queue: every job), x64 only, tests plain |
+| pull request labelled `full-ci`, and a merge-queue batch | every job the change touches (the queue: every job), x64 only, tests plain |
 | push to `main` | `checks`, `gate (x64)` **with the coverage gate**, `lucene-search in release (x64)`, `fips`, FFI and Java cache warming for plugin changes and fuzz dependency warming for Rust changes |
 | `workflow_dispatch` (manual) | every job, x64 and arm64, regardless of what changed |
 
@@ -85,17 +85,45 @@ light set, and the full set runs once per merge candidate.
 | light | every pull request push | `changes`, `checks`, Rust static analysis, `gate (x64)` or `focused`, lucene-search in release, the ffi library, `opensearch plugin` and `opensearch engine`, `js scripts`; about 66 runner-minutes |
 | full | the merge queue, a manual run, a pull request with the `full-ci` label | the light set plus FIPS, fuzzing, fixtures, snowball, write-path, the OpenSearch YAML, FIPS, upgrade, k-NN and ML jobs |
 
-The `ci-ok` summary names the set that ran. With the merge queue, `ci-ok` is
-required on both runs: the light one on the pull request, the full one on the
-queue's merge of main and the queued pull requests. Without the queue, add
-`full-ci` when the work is done and the light set is green, and merge after
-the full run passes on that head. A `pull_request` run already tests the
-merge with main, so merge main into a branch only when GitHub reports a
-conflict.
+The `ci-ok` summary names the set that ran. A `pull_request` run already
+tests the merge with main, so merge main into a branch only when GitHub reports
+a conflict. Without the queue, add `full-ci` when the work is done and the light
+set is green, and merge after the full run passes on that head.
 
-The queue is a ruleset on `main`: `ci-ok` required (not strict), squash
-merges, groups of up to 3, no bypass list. Enqueue a green pull request with
-auto-merge; the queue then runs `merge_group` on `gh-readonly-queue/main/*`.
+### Merge queue
+
+Mergify runs the queue (`.mergify.yml`). Add the `queue` label to a pull
+request to queue it; it enters once its light run passed (a comment whose first
+line is `@mergifyio queue` does the same, and `@mergifyio dequeue` takes it
+out). Mergify tests up to 5 queued pull requests together:
+it pushes main plus the batch to `mergify/merge-queue/*` and opens a draft
+pull request for it, and that run is the full set. `queue-ok`, which only a
+batch run has, is what lets the batch merge; the pull requests are then
+squashed onto main one by one. Two batches run at once, the second on top of
+the first.
+
+| | per pull request |
+|---|---|
+| light run on the pull request | about 60 runner-minutes a push |
+| full run on the batch | about 220 / batch size (45-55 in batches of 4-5) |
+| main push run | about 70 / batch size |
+
+A failing batch is split until the pull request that broke it leaves the queue
+and the rest merge: a batch of 4 or 5 costs one or two more rounds, each about
+one full run. Batches tested on top of it are rebuilt.
+
+The instruction-count checks (`osb-counts.py`, `perf-counts.py`) take
+`--fewer-ok` on a batch: each pull request refreshed the baseline for its own
+change, so a combination can count fewer instructions than any committed
+baseline. A count that rose still fails.
+
+When the queue replaces a batch it deletes the batch's branch, but GitHub keeps
+its run going (each batch has its own ref, so `concurrency` never replaces it);
+the first step of every job checks the branch and cancels the run when it is
+gone. GitHub's own merge queue (`merge_group`) is still handled the same way, so
+switching back needs only the ruleset. It cannot batch: every entry gets its
+own full run whatever its merge limit, about 5 pull requests an hour on the
+20-job pool.
 
 ## Main runs are not cancelled
 

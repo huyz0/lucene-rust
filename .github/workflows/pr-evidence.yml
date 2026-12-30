@@ -1,0 +1,37 @@
+# A pull request that changes engine code says how it compares with Java: the
+# approach it follows or why it deviates (measured), how it holds at scale, and
+# what else its code reaches (the owner's rule; see the port-workflow skill).
+# The script checks the evidence is there; whether it is enough is review.
+name: pr-evidence
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: self-test
+        run: python3 scripts/pr-evidence.py --self-test
+      - name: check the body against the diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .body > "$RUNNER_TEMP/body.md"
+          # The diff endpoint refuses very large pull requests; the files list
+          # carries each file's patch, enough for the constant check.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" -H "Accept: application/vnd.github.diff" > "$RUNNER_TEMP/pr.diff" 2>/dev/null \
+            || for page in 1 2 3 4 5 6 7 8 9 10; do
+                 gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100&page=$page" \
+                   --jq '.[] | "+++ b/\(.filename)\n\(.patch // "")"'
+               done > "$RUNNER_TEMP/pr.diff"
+          python3 scripts/pr-evidence.py --check "$RUNNER_TEMP/body.md" --title "$TITLE" --diff "$RUNNER_TEMP/pr.diff"

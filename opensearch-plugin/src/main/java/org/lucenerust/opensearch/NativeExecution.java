@@ -160,7 +160,7 @@ final class NativeExecution {
             byte[] request = hitsBlob;
             byte[][] rescoreBlobs = rescores == null ? null : rescores.stream().map(NativeRescore::blob).toArray(byte[][]::new);
             int[][] treeSlices = tree == null ? null : NativeAggregations.slices(ctx);
-            byte[] treeBlob = treeSlices == null ? null : tree.blob(treeSlices);
+            byte[] treeBlob = treeSlices == null ? null : tree.blob(treeSlices, -1, NativeAggregations.rewriteFilters(ctx));
             if (tree != null && treeBlob == null) {
                 request = null;
             }
