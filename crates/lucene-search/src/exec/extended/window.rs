@@ -27,7 +27,14 @@ pub(super) struct Window {
     /// One member's postings, a decoded block at a time.
     docs: Vec<i32>,
     member_freqs: Vec<i32>,
+    /// The last window held under [`SPARSE_DOCS`] documents: merge the
+    /// members' postings a document at a time ([`merged`]) instead.
+    sparse: bool,
 }
+
+/// A window holding fewer documents than this costs more to scan (its 64
+/// words) than to merge them a document at a time.
+const SPARSE_DOCS: usize = 32;
 
 impl Window {
     pub(super) fn new() -> Self {
@@ -36,6 +43,7 @@ impl Window {
             freqs: Box::new([0.0; WINDOW]),
             docs: Vec::new(),
             member_freqs: Vec::new(),
+            sparse: false,
         }
     }
 }
@@ -87,6 +95,10 @@ pub(super) fn next_docs_and_scores(
     out.docs.clear();
     out.scores.clear();
     s.batch_freqs.clear();
+    if window.sparse {
+        merged(s, window, up_to, live_docs, out)?;
+        return s.score_batch(out);
+    }
     loop {
         let mut base = s.approx.doc_id();
         // Under a threshold, `ImpactsDISI`: the window starts at the first
@@ -108,6 +120,7 @@ pub(super) fn next_docs_and_scores(
             freqs,
             docs,
             member_freqs,
+            ..
         } = &mut *window;
         for (k, (m, &w)) in s.approx.subs.iter_mut().zip(&s.weights).enumerate() {
             let mut doc = m.cursor.doc_id();
@@ -139,8 +152,10 @@ pub(super) fn next_docs_and_scores(
                 }
             }
         }
+        let mut found = 0usize;
         for (k, word) in window.words.iter_mut().enumerate() {
             let mut bits = std::mem::take(word);
+            found += bits.count_ones() as usize;
             while bits != 0 {
                 // ARITH: `k < 64` and a bit index under 64 stay in the window.
                 #[allow(clippy::arithmetic_side_effects)]
@@ -156,9 +171,85 @@ pub(super) fn next_docs_and_scores(
             }
         }
         s.approx.resync();
+        // A window cut short by `up_to` or a block bound says nothing of
+        // the density.
+        // ARITH: `base < end <= base + WINDOW`.
+        #[allow(clippy::arithmetic_side_effects)]
+        if (end - base) as usize == WINDOW {
+            window.sparse = found < SPARSE_DOCS;
+        }
         if !out.docs.is_empty() {
             break;
         }
     }
     s.score_batch(out)
+}
+
+/// [`next_docs_and_scores`] over sparse members: the next documents below
+/// `up_to` in order, each summing its members' `boost * freq` in member
+/// order (as a window does), up to a batch. Goes back to windows once the
+/// documents are dense again.
+fn merged(
+    s: &mut FreqSumScorer<'_>,
+    window: &mut Window,
+    up_to: i32,
+    live_docs: Option<&FixedBitSet>,
+    out: &mut DocScores,
+) -> Result<()> {
+    loop {
+        let mut base = s.approx.doc_id();
+        let target = s.competitive_target(base)?;
+        if target > base {
+            base = s.approx.advance(target)?;
+        }
+        if base >= up_to || base == NO_MORE_DOCS {
+            return Ok(());
+        }
+        let mut end = up_to;
+        if s.impacts && s.min_competitive > 0.0 && s.up_to >= base {
+            end = end.min(s.up_to.saturating_add(1));
+        }
+        for m in &mut s.approx.subs {
+            if m.cursor.doc_id() < base {
+                m.cursor.advance(base).map_err(super::pe)?;
+            }
+        }
+        let (mut seen, mut last) = (0usize, base);
+        loop {
+            let doc = s
+                .approx
+                .subs
+                .iter()
+                .map(|m| m.cursor.doc_id())
+                .min()
+                .unwrap_or(NO_MORE_DOCS);
+            if doc >= end {
+                break;
+            }
+            let mut f = 0.0f32;
+            for (m, &w) in s.approx.subs.iter_mut().zip(&s.weights) {
+                if m.cursor.doc_id() == doc {
+                    f += w * m.freq() as f32;
+                    m.cursor.next_doc().map_err(super::pe)?;
+                }
+            }
+            seen += 1;
+            last = doc;
+            if live_docs.is_none_or(|l| l.get_doc(doc)) {
+                out.docs.push(doc);
+                s.batch_freqs.push(f);
+                if out.docs.len() >= crate::exec::NEXT_DOCS_BATCH {
+                    break;
+                }
+            }
+        }
+        s.approx.resync();
+        // ARITH: `base <= last`, both doc ids.
+        #[allow(clippy::arithmetic_side_effects)]
+        let span = (last - base) as usize + 1;
+        window.sparse = seen.saturating_mul(WINDOW) < SPARSE_DOCS.saturating_mul(span);
+        if !out.docs.is_empty() {
+            return Ok(());
+        }
+    }
 }
