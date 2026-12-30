@@ -335,6 +335,83 @@ fn the_stock_layout_writes_one_index_file_per_field_and_searches_it() {
     assert!(r >= 0.9, "stock layout recall {r}");
 }
 
+/// A stock `HNSW` mapped with `ef_search` records it in the index, as the
+/// stock k-NN plugin does: its reader searches with the recorded `efSearch`
+/// when a query gives none. Without it the index records Faiss's 16.
+#[test]
+fn the_stock_layout_records_the_mapped_ef_search() {
+    for (format, ef_search, ef_construction) in [
+        (
+            KnnVectorsFormat::faiss_stock_hnsw(8, 64, 77).unwrap(),
+            77,
+            64,
+        ),
+        (
+            KnnVectorsFormat::faiss_stock(false, 16, 100).unwrap(),
+            16,
+            100,
+        ),
+    ] {
+        let tmp = TempDir::new("knn-faiss-stock-ef-search");
+        let dir = FsDirectory::open(&tmp);
+        build(&dir, format);
+        let files = files_with(&tmp, "faiss");
+        assert_eq!(files.len(), SEGMENTS);
+        for file in files {
+            let bytes = std::fs::read(file).unwrap();
+            // The stock file is the Faiss bytes, then a 16-byte Lucene footer.
+            let index = lucene_faiss::read_index(&bytes[..bytes.len() - 16]).unwrap();
+            let lucene_faiss::Index::IdMap { sub, .. } = index else {
+                panic!("not an id map");
+            };
+            let lucene_faiss::Index::Hnsw { hnsw, .. } = *sub else {
+                panic!("not an HNSW over flat vectors");
+            };
+            assert_eq!(hnsw.ef_search, ef_search);
+            assert_eq!(hnsw.ef_construction, ef_construction);
+        }
+        // A merge builds the merged segment's index with the same efSearch.
+        let mut w = writer(&dir, format, L2);
+        w.force_merge(1).unwrap();
+        w.commit().unwrap();
+        w.close().unwrap();
+        let merged = files_with(&tmp, "faiss");
+        assert_eq!(merged.len(), 1);
+        let bytes = std::fs::read(&merged[0]).unwrap();
+        let lucene_faiss::Index::IdMap { sub, ids } =
+            lucene_faiss::read_index(&bytes[..bytes.len() - 16]).unwrap()
+        else {
+            panic!("not an id map");
+        };
+        assert_eq!(ids.len(), DOCS);
+        let lucene_faiss::Index::Hnsw { hnsw, .. } = *sub else {
+            panic!("not an HNSW over flat vectors");
+        };
+        assert_eq!(hnsw.ef_search, ef_search);
+    }
+}
+
+#[test]
+fn a_stock_ef_search_must_be_positive() {
+    assert!(KnnVectorsFormat::faiss_stock_hnsw(16, 100, 0).is_err());
+    assert_eq!(
+        KnnVectorsFormat::faiss_stock_hnsw(16, 100, 5)
+            .unwrap()
+            .faiss_ef_search(),
+        Some(5)
+    );
+    assert_eq!(
+        KnnVectorsFormat::faiss_stock(false, 16, 100)
+            .unwrap()
+            .faiss_ef_search(),
+        None
+    );
+    assert_eq!(
+        KnnVectorsFormat::hnsw(16, 100).unwrap().faiss_ef_search(),
+        None
+    );
+}
+
 /// A compound segment lists the stock index beside its `.cfs`, as `.faissc`,
 /// and reads it from there.
 #[test]

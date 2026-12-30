@@ -1,0 +1,12 @@
+[package]
+name = "osb-replay"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Linked against a built liblucene_ffi.so (build.rs), not the lucene-ffi crate:
+# the counts are of the library that ships, and this builds in seconds.
+[workspace]
+
+[dependencies]

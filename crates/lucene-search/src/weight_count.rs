@@ -406,6 +406,11 @@ impl MatchCounts {
 /// by bit sets and only one far larger falls back to the scorer.
 const COUNT_BITMAP_BYTES: usize = 16 << 20;
 
+/// How many times longer than a rare lead the other list of a two-term count
+/// under deletions must be before walking the lead with `advance` beats
+/// windows over both lists.
+const LEAD_RATIO: i32 = 16;
+
 /// Whether `bitmaps` bit sets over `max` documents fit [`COUNT_BITMAP_BYTES`].
 fn bitmaps_fit(max: i32, bitmaps: usize) -> bool {
     usize::try_from(max)
@@ -796,11 +801,15 @@ pub(crate) fn count_boolean(
             // list that bounds the matches leads; two rare ones are merged
             // for their union. A dense operand makes windows cheaper.
             if let Some(live) = seg.live_docs {
-                let rare = match op {
-                    Op::And => left_df.min(right_df),
-                    Op::Or => left_df.max(right_df),
-                    Op::Exclude => left_df,
-                } < max / 32;
+                // A rare lead pays one `advance` of the other list per
+                // document, which beats windows only when the other list is
+                // rare too or much longer than the lead.
+                let (lead, other) = match op {
+                    Op::And => (left_df.min(right_df), left_df.max(right_df)),
+                    Op::Or => (left_df.max(right_df), left_df.max(right_df)),
+                    Op::Exclude => (left_df, right_df),
+                };
+                let rare = lead < max / 32 && (other < max / 32 || other / LEAD_RATIO >= lead);
                 if rare {
                     let mut x = a.next_doc().map_err(pe)?;
                     let mut y = second_cursor.next_doc().map_err(pe)?;

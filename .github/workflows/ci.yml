@@ -74,6 +74,7 @@ jobs:
       fixtures: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.fixtures == 'true' }}
       snowball: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.snowball == 'true' }}
       js: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.js == 'true' }}
+      osb: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.osb == 'true' }}
       # true only for the full set: the merge queue, a manual run and a pull
       # request labelled `full-ci`. A push to main runs the x64 gate and
       # release tests; a plain pull request push runs the light set.
@@ -160,6 +161,17 @@ jobs:
               - 'crates/lucene-util/**'
               - 'crates/lucene-analysis/**'
               - 'scripts/**'
+            # The OpenSearch Benchmark operations replayed on the library: the
+            # plugin that turns them into native calls, and the replay itself.
+            osb:
+              - *everything
+              - 'crates/**'
+              - 'opensearch-plugin/src/**'
+              - 'opensearch-plugin/*.gradle'
+              - 'benchmarks/osb-replay/**'
+              - 'benchmarks/native-node/**'
+              - 'benchmarks/baseline/counts/osb.tsv'
+              - 'scripts/osb-counts.py'
             # The opt-in js scripts: the V8 crate and the code that calls it.
             js:
               - *everything
@@ -962,7 +974,7 @@ jobs:
   ffi-lib:
     name: liblucene_ffi (x64, for the OpenSearch jobs)
     needs: changes
-    if: needs.changes.outputs.plugin == 'true'
+    if: needs.changes.outputs.plugin == 'true' || needs.changes.outputs.osb == 'true' || needs.changes.outputs.crates == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -1082,6 +1094,86 @@ jobs:
           else
             ./scripts/verify-opensearch.sh --docs 20000
           fi
+
+  # ---------------------------------------------------------------------------
+  # The OpenSearch Benchmark search operations (big5, http_logs, nyc_taxis, ...,
+  # vectorsearch, Wikipedia) and their indexing, counted in instructions on the
+  # library alone. A plugin node built from this checkout loads pinned corpus
+  # slices and answers each operation while the library records its native
+  # calls (ACCELERATED_CAPTURE); the replay then makes the same calls without a
+  # JVM under Cachegrind. A count more than 3% off
+  # benchmarks/baseline/counts/osb.tsv fails (benchmarks/osb-replay/README.md).
+  # ---------------------------------------------------------------------------
+  osb-counts:
+    name: OSB operation instruction counts
+    needs: [changes, ffi-lib]
+    if: (needs.changes.outputs.osb == 'true' || needs.changes.outputs.crates == 'true') && (needs.changes.outputs.heavy == 'true' || needs.changes.outputs.light == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Valgrind
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends valgrind >/dev/null
+          valgrind --version
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - uses: actions/cache/restore@v4
+        with: *plugin-java-cache
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffi-lib-x64
+          path: target/release
+      - uses: actions/cache@v5
+        id: corpora
+        with:
+          path: ~/osb-corpora
+          key: osb-corpora-${{ hashFiles('benchmarks/osb-replay/corpora.tsv') }}
+      - name: Fetch the corpus slices
+        if: steps.corpora.outputs.cache-hit != 'true'
+        run: python3 benchmarks/osb-replay/corpora.py ~/osb-corpora
+      # Two environments: pyarrow (the Wikipedia parquet) needs a numpy that
+      # opensearch-benchmark's pins refuse.
+      - name: Python tools
+        run: |
+          python3 -m venv ~/osb-venv && ~/osb-venv/bin/pip install -q opensearch-benchmark==2.5.0
+          python3 -m venv ~/wiki-venv && ~/wiki-venv/bin/pip install -q pyarrow
+      - name: Plugin node
+        run: |
+          scripts/opensearch-dist.sh
+          source benchmarks/native-node/native-node.sh
+          NATIVE_LIB=$PWD/target/release/liblucene_ffi.so GRADLE_ARGS=--no-daemon native_setup
+      - name: Capture the operations
+        env:
+          OSB_PYTHON: /home/runner/osb-venv/bin/python
+          WIKI_PYTHON: /home/runner/wiki-venv/bin/python
+        run: benchmarks/osb-replay/capture-all.sh target/release/liblucene_ffi.so ~/osb-corpora ~/osb-captures
+      - name: Build the replay
+        env:
+          LUCENE_FFI_DIR: ${{ github.workspace }}/target/release
+        run: cargo build -q --release --manifest-path benchmarks/osb-replay/Cargo.toml
+      - name: Count instructions per operation
+        run: |
+          set -o pipefail
+          python3 scripts/osb-counts.py --replay benchmarks/osb-replay/target/release/osb-replay \
+            --captures ~/osb-captures --work ~/osb-work --out counts-osb.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+      # An intended change commits counts-osb.tsv as benchmarks/baseline/counts/osb.tsv.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: osb-counts
+          path: |
+            counts-osb.tsv
+            ~/osb-captures/*.log
+          if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
   # The Rust engine. OpenSearch's own InternalEngineTests on it, one node
@@ -1514,6 +1606,7 @@ jobs:
       - gate-arm64
       - release-tests
       - perf-counts
+      - osb-counts
       - fips
       - js-scripts
       - fixtures

@@ -149,7 +149,10 @@ fn build(format: KnnVectorsFormat, field: &FaissBuildField<'_>) -> Result<FaissF
             "not a faiss format".to_string(),
         ));
     };
-    let (mut factory, params) = description(ivf, param, beam_width);
+    let (mut factory, mut params) = description(ivf, param, beam_width);
+    if let Some(ef_search) = format.faiss_ef_search().filter(|_| !ivf) {
+        params = format!("{params},efSearch={ef_search}");
+    }
     if let Some((m, bits)) = format.faiss_encoder() {
         factory = format!("{},PQ{m}x{bits}", factory.trim_end_matches(",Flat"));
     }
