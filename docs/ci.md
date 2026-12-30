@@ -94,8 +94,17 @@ merge with main, so merge main into a branch only when GitHub reports a
 conflict.
 
 The queue is a ruleset on `main`: `ci-ok` required (not strict), squash
-merges, groups of up to 3, no bypass list. Enqueue a green pull request with
-auto-merge; the queue then runs `merge_group` on `gh-readonly-queue/main/*`.
+merges, at most 3 entries built at once and up to 8 merged together, no
+bypass list. Enqueue a green pull request with auto-merge; the queue then runs
+`merge_group` on `gh-readonly-queue/main/*`.
+
+Every queue entry gets its own full run (about 22 jobs, 220 runner-minutes),
+whatever the merge limit, so the free pool of 20 jobs passes about 5 pull
+requests an hour at best. Building more entries at once does not raise that:
+it only spreads the pool over more runs, and when an entry fails every run
+behind it is rebuilt. When the queue replaces a group it deletes the group's
+branch but GitHub keeps its run going; the first step of every job checks the
+branch and cancels the run when it is gone.
 
 ## Main runs are not cancelled
 
