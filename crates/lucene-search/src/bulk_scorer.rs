@@ -2023,7 +2023,15 @@ pub(crate) struct DisMaxBulk {
     /// `topLevelScorable.minCompetitiveScore`: `0` until the collector is
     /// first handed the scorable, after this leaf's first window.
     published: f32,
+    /// The last whole window held under [`DISMAX_SPARSE_DOCS`] matches:
+    /// while nothing prunes, score a document at a time
+    /// (`DisjunctionMaxScorer`) instead.
+    sparse: bool,
 }
+
+/// A window with fewer matches than this costs more to clear and scan (its
+/// 64 words and slots) than scoring them a document at a time.
+const DISMAX_SPARSE_DOCS: usize = 32;
 
 impl DisMaxBulk {
     pub(crate) fn new(tie: f32) -> Self {
@@ -2034,6 +2042,7 @@ impl DisMaxBulk {
             others: vec![0.0; INNER_WINDOW_SIZE as usize],
             buf: DocScores::default(),
             published: 0.0,
+            sparse: false,
         }
     }
 
@@ -2064,6 +2073,10 @@ impl DisMaxBulk {
             // `topLevelScorable.minCompetitiveScore` as the window begins:
             // nothing the clauses collect into the window changes it.
             let min_competitive = if prune { self.published } else { 0.0 };
+            if self.sparse && min_competitive == 0.0 {
+                self.score_sparse(legs, live_docs, collector, start, max)?;
+                continue;
+            }
             for leg in legs.iter_mut() {
                 if leg.doc_id() >= window_max {
                     continue;
@@ -2104,6 +2117,9 @@ impl DisMaxBulk {
                 }
             }
             let tie = f64::from(self.tie);
+            if window_max - start == INNER_WINDOW_SIZE {
+                self.sparse = self.matches.cardinality() < DISMAX_SPARSE_DOCS;
+            }
             let (max_scores, others) = (&mut self.max, &mut self.others);
             self.matches.for_each_set_bit(|i| {
                 let score = (f64::from(max_scores[i]) + others[i] * tie) as f32;
@@ -2117,6 +2133,63 @@ impl DisMaxBulk {
             // raises it to.
             self.published = min_competitive_score(collector);
         }
+    }
+
+    /// [`Self::score`] a document at a time from `start`, as
+    /// `DisjunctionMaxScorer` under `DefaultBulkScorer` scores: each match's
+    /// best clause plus `tie` times the rest, summed in clause order as a
+    /// window sums them. Stops after a batch, or at `max`, and goes back to
+    /// windows once the matches are dense again.
+    fn score_sparse<C: ScoringCollector + ?Sized>(
+        &mut self,
+        legs: &mut [TermLeg<'_>],
+        live_docs: Option<&FixedBitSet>,
+        collector: &mut C,
+        start: i32,
+        max: i32,
+    ) -> Result<()> {
+        for leg in legs.iter_mut() {
+            if leg.doc_id() < start {
+                leg.advance(start)?;
+            }
+        }
+        let tie = f64::from(self.tie);
+        let (mut seen, mut last) = (0usize, start);
+        while seen < crate::exec::NEXT_DOCS_BATCH {
+            let doc = legs
+                .iter()
+                .map(TermLeg::doc_id)
+                .min()
+                .unwrap_or(NO_MORE_DOCS);
+            if doc >= max {
+                break;
+            }
+            let (mut best, mut others) = (0.0f32, 0.0f64);
+            for leg in legs.iter_mut() {
+                if leg.doc_id() == doc {
+                    let sub = leg.score()?;
+                    if sub >= best {
+                        others += f64::from(best);
+                        best = sub;
+                    } else {
+                        others += f64::from(sub);
+                    }
+                    leg.next_doc()?;
+                }
+            }
+            seen += 1;
+            last = doc;
+            if live_docs.is_none_or(|l| l.get_doc(doc)) {
+                collector.collect(doc, (f64::from(best) + others * tie) as f32);
+            }
+        }
+        // ARITH: `start <= last`, both doc ids.
+        #[allow(clippy::arithmetic_side_effects)]
+        let span = (last - start) as usize + 1;
+        self.sparse = seen.saturating_mul(INNER_WINDOW_SIZE as usize)
+            < DISMAX_SPARSE_DOCS.saturating_mul(span);
+        self.published = min_competitive_score(collector);
+        Ok(())
     }
 }
 

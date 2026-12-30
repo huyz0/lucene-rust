@@ -250,3 +250,109 @@ fn a_count_reads_a_dense_disjunctions_windows_and_steps_a_sparse_one() {
         assert_eq!(got.0, want);
     }
 }
+
+/// **Members that mark their own matches fill the same window.** A window
+/// starts on a word when unscored, so a member reading blocks into bits
+/// (`PostingsEnum.intoBitSet`) marks straight into it: the documents
+/// listed are those of a document-at-a-time walk, from a current
+/// document inside a word, with deletions and a jump between batches.
+#[test]
+fn members_marking_their_own_bits_list_what_a_walk_finds() {
+    use lucene_util::fixed_bit_set::FixedBitSet;
+    /// A list that marks its matches a word-aligned window at a time.
+    struct Marking(DocList, std::rc::Rc<std::cell::Cell<usize>>);
+    impl Scorer for Marking {
+        fn doc_id(&self) -> i32 {
+            self.0.doc_id()
+        }
+        fn next_doc(&mut self) -> Result<i32> {
+            self.0.next_doc()
+        }
+        fn advance(&mut self, target: i32) -> Result<i32> {
+            self.0.advance(target)
+        }
+        fn cost(&self) -> i64 {
+            self.0.cost()
+        }
+        fn score(&mut self) -> Result<f32> {
+            Ok(0.0)
+        }
+        fn max_score(&mut self, _up_to: i32) -> Result<f32> {
+            Ok(0.0)
+        }
+        fn fill_filter_bits(&mut self, min: i32, end: i32, words: &mut [u64]) -> Result<bool> {
+            let base = min & !63;
+            let mut d = if self.0.doc_id() < min {
+                self.0.advance(min)?
+            } else {
+                self.0.doc_id()
+            };
+            while d < end {
+                let at = (d - base) as usize;
+                words[at >> 6] |= 1 << (at & 63);
+                d = self.0.next_doc()?;
+            }
+            self.1.set(self.1.get() + 1);
+            Ok(true)
+        }
+    }
+    let lists = lists();
+    let mut want: Vec<i32> = lists.iter().flatten().copied().collect();
+    want.sort_unstable();
+    want.dedup();
+    let filled = std::rc::Rc::new(std::cell::Cell::new(0));
+    let build = || {
+        let subs: Vec<Box<dyn Scorer>> = lists
+            .iter()
+            .enumerate()
+            .map(|(i, l)| -> Box<dyn Scorer> {
+                let list = DocList::new(l.clone(), Vec::new());
+                if i == 1 {
+                    Box::new(list)
+                } else {
+                    Box::new(Marking(list, filled.clone()))
+                }
+            })
+            .collect();
+        DisjunctionScorer::new(subs, Combine::Sum, false)
+    };
+    let mut live = FixedBitSet::new(20_001);
+    for i in 0..20_001 {
+        if i % 5 != 0 {
+            live.set(i);
+        }
+    }
+    let mut out = crate::bulk_scorer::DocScores::default();
+    let rest = |d: &mut DisjunctionScorer<'_, dyn Scorer>, live: Option<&FixedBitSet>| {
+        let mut out = crate::bulk_scorer::DocScores::default();
+        let mut got = Vec::new();
+        loop {
+            d.next_docs_unscored(i32::MAX, live, &mut out).unwrap();
+            if out.docs.is_empty() {
+                return got;
+            }
+            got.extend_from_slice(&out.docs);
+        }
+    };
+    let expect = |from: i32, live: Option<&FixedBitSet>| -> Vec<i32> {
+        want.iter()
+            .copied()
+            .filter(|&x| x >= from && live.is_none_or(|l| l.get(x as usize)))
+            .collect()
+    };
+    for (start, live) in [(0, None), (101, None), (101, Some(&live))] {
+        // From a document inside a word to the end.
+        let mut d = build();
+        d.advance(start).unwrap();
+        assert_eq!(rest(&mut d, live), expect(start, live));
+        // A bounded batch, then a jump to a document inside a word.
+        let mut d = build();
+        d.advance(start).unwrap();
+        d.next_docs_unscored(7000, live, &mut out).unwrap();
+        assert_eq!(out.docs, expect(start, live)[..out.docs.len()]);
+        let target = d.doc_id() + 1234;
+        d.advance(target).unwrap();
+        assert_eq!(rest(&mut d, live), expect(target, live));
+    }
+    assert!(filled.get() > 4, "members marked their own windows");
+}

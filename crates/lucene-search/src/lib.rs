@@ -2573,11 +2573,8 @@ pub(crate) fn count_boolean_query_shortcut(
         // `MatchAllDocsQuery`'s `ConstantScoreWeight.count`: `numDocs`.
         (Some(Clause::MatchAllDocs(_)), _) => {
             if let Some(max_doc) = seg.max_doc {
-                let n = match seg.live_docs {
-                    Some(live) => live.cardinality() as u64,
-                    None => u64::try_from(max_doc).unwrap_or(0),
-                };
-                return Ok(Some(n));
+                let n = weight_count::segment_num_docs(seg, max_doc);
+                return Ok(Some(u64::try_from(n).unwrap_or(0)));
             }
         }
         (Some(Clause::Term(t)), _) => {

@@ -2794,6 +2794,35 @@ fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
         }
     }
 
+    // Required terms under a range filter, counted apart from the ranking:
+    // the count reuses the set the ranking walked, as Lucene's one pass
+    // walks the tree once.
+    let conj = BooleanQuery {
+        must: vec![
+            Clause::Term(TermQuery::new("body", "all")),
+            Clause::Term(TermQuery::new("body", "lake")),
+        ],
+        filter: vec![Clause::PointsRange(PointsRangeQuery::new("day", 1, 3))],
+        ..Default::default()
+    };
+    let expected = search_boolean_query_multi_segment(&segments, &conj, &norms, 10).unwrap();
+    let walks = &crate::exec::ranges::RANGE_WALKS;
+    walks.set(0);
+    let (hits, total) = SPLIT_COUNTS.check(1..=1, || {
+        search_boolean_query_multi_segment_maxscore_counting_split(
+            &segments,
+            &conj,
+            &norms,
+            10,
+            u64::MAX,
+        )
+        .unwrap()
+    });
+    assert_eq!(walks.get(), 1);
+    assert_eq!(hits, expected);
+    // Even documents on day 2.
+    assert_eq!(total, exact_total(1024));
+
     let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(16384);
     live.set_range(0, 16384);
     for doc in (0..16384).step_by(4) {

@@ -498,8 +498,10 @@ fn dense_memo_is_the_general_multi_norm_for_every_byte_pair() {
 /// a sparse member a document at a time, a dense one a decoded block at a
 /// time once past [`window::STEPPED`] documents, and the norms of a window's
 /// documents in one batch -- a dense byte field and a constant one (every
-/// value the same length) alike. The documents and score bits are the
-/// document-at-a-time queue's (the threshold path), deletions skipped.
+/// value the same length) alike. Sparse windows switch to merging the
+/// members a document at a time, and back once dense. The documents and
+/// score bits are the document-at-a-time queue's (the threshold path),
+/// deletions skipped.
 #[test]
 fn a_synonym_window_reads_blocks_and_scores_as_the_queue_does() {
     use crate::directory_reader::DirectoryReader;
@@ -521,6 +523,14 @@ fn a_synonym_window_reads_blocks_and_scores_as_the_queue_does() {
             }
             if i % 97 == 0 {
                 body.push_str(" sparse");
+            }
+            // `rare` keeps windows under `SPARSE_DOCS` (merged a document
+            // at a time); `late` turns them dense again past 15,000.
+            if i % 997 == 0 {
+                body.push_str(" rare");
+            }
+            if i >= 15_000 && i % 2 == 1 {
+                body.push_str(" late");
             }
             body.push_str(&" pad".repeat(i % 5));
             let fixed = match (i % 2 == 0, i % 97 == 0) {
@@ -557,7 +567,13 @@ fn a_synonym_window_reads_blocks_and_scores_as_the_queue_does() {
             vec!["dense", "sparse"],
             vec!["sparse", "dense"],
             vec!["dense"],
+            vec!["sparse", "rare"],
+            vec!["rare", "late"],
         ] {
+            // `fixed` holds neither.
+            if field == "fixed" && terms.contains(&"rare") {
+                continue;
+            }
             let q = SynonymQuery::new(
                 field,
                 terms.iter().map(|t| {
@@ -601,7 +617,8 @@ fn a_synonym_window_reads_blocks_and_scores_as_the_queue_does() {
                         .map(|(&d, s)| (d, s.to_bits())),
                 );
             }
-            assert!(want.len() > 8000, "{field} {terms:?}: {}", want.len());
+            let least = if terms.contains(&"rare") { 150 } else { 8000 };
+            assert!(want.len() > least, "{field} {terms:?}: {}", want.len());
             assert_eq!(got, want, "{field} {terms:?}");
         }
     }

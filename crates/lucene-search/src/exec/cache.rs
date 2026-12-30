@@ -1377,11 +1377,18 @@ impl Scorer for CachedScorer {
             let base = min as usize >> 6;
             let start = lo >> 6;
             let stop = hi.div_ceil(64);
+            // Or-ed in: a window may already hold another clause's marks.
             let dst = &mut words[start.saturating_sub(base)..stop.saturating_sub(base)];
-            dst.copy_from_slice(&bits.words()[start..stop]);
-            dst[0] &= u64::MAX << (lo & 63);
-            if hi & 63 != 0 {
-                *dst.last_mut().expect("nonempty bit range") &= (1u64 << (hi & 63)) - 1;
+            let last = dst.len().saturating_sub(1);
+            for (i, (d, &b)) in dst.iter_mut().zip(&bits.words()[start..stop]).enumerate() {
+                let mut b = b;
+                if i == 0 {
+                    b &= u64::MAX << (lo & 63);
+                }
+                if i == last && hi & 63 != 0 {
+                    b &= (1u64 << (hi & 63)) - 1;
+                }
+                *d |= b;
             }
         }
         self.advance(end)?;

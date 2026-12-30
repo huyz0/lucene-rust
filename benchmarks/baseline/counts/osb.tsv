@@ -184,7 +184,7 @@ clickbench/dsl-q38-counter-62-titles	142941
 clickbench/dsl-q39-counter-62-links	175357
 clickbench/dsl-q44-multi-range-no-sort	1836189
 clickbench/dsl-q45-multi-range-with-sort	18819
-clickbench/dsl-streaming-nested-string-terms	17407939
+clickbench/dsl-streaming-nested-string-terms	13764780
 clickbench/index	851880757
 geonames/asc_sort_geonameid	10208639
 geonames/asc_sort_population	104886
