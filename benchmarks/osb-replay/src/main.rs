@@ -987,7 +987,9 @@ fn run(r: &Rec, h: u64) -> (i32, i64) {
                 let (cc, vc, sc) = (r.u(4) as usize, r.u(5) as usize, r.u(6) as usize);
                 let (mut counts, mut values, mut segs) =
                     (vec![0i64; cc], vec![0f64; vc], vec![0i64; sc]);
-                let mut total = 0i64;
+                // `[counted, total, lower bound, per-segment counts written]`:
+                // the library's AGGREGATE_TOTAL slots.
+                let mut total = [0i64; 4];
                 let rc = ffi_jvm_reader_aggregate_alloc(
                     h,
                     q.as_ptr(),
@@ -999,14 +1001,14 @@ fn run(r: &Rec, h: u64) -> (i32, i64) {
                     cc,
                     values.as_mut_ptr(),
                     vc,
-                    &mut total,
+                    total.as_mut_ptr(),
                     segs.as_mut_ptr(),
                     sc,
                     &mut p,
                     &mut len,
                 );
                 let digest = if p.is_null() {
-                    total
+                    total[1]
                 } else {
                     fnv(std::slice::from_raw_parts(p, len))
                 };

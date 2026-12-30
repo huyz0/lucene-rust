@@ -241,6 +241,7 @@ http_logs-8seg-del/intra-adjacency-matrix-agg	3824221
 http_logs-8seg-del/intra-bool-must-double-phrase	20239057
 http_logs-8seg-del/intra-bool-must-match	3908580
 http_logs-8seg-del/intra-bool-should-match	3960782
+http_logs-8seg-del/intra-cardinality-agg-with-total-hits	126
 http_logs-8seg-del/intra-extended-stats-agg	1045234
 http_logs-8seg-del/intra-filter-agg	1241334
 http_logs-8seg-del/intra-filters-agg	1342851
@@ -287,6 +288,7 @@ http_logs/intra-adjacency-matrix-agg	14074840
 http_logs/intra-bool-must-double-phrase	5117995
 http_logs/intra-bool-must-match	1312344
 http_logs/intra-bool-should-match	1081851
+http_logs/intra-cardinality-agg-with-total-hits	79662
 http_logs/intra-extended-stats-agg	4363366
 http_logs/intra-filter-agg	3628653
 http_logs/intra-filters-agg	4344286

@@ -272,7 +272,7 @@ What it cannot catch:
 
 ## OpenSearch Benchmark operations
 
-The `OSB operation instruction counts` CI job does the same for 308 search
+The `OSB operation instruction counts` CI job does the same for 309 search
 operations of 14 OSB workloads (big5, http_logs, nyc_taxis, pmc, noaa,
 geonames, nested, clickbench, geo*, percolator, vectorsearch, and Wikipedia
 shapes, and a terms-by-cardinality workload of our own) plus one indexing count per workload,

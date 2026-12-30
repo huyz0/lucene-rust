@@ -57,12 +57,17 @@ That needed:
   move 2-10x between captures.
 - `PYTHONHASHSEED=0` for `wiki_bench`'s term ranking (`Counter.most_common` ties follow set
   order) and one bulk client, so the Wikipedia documents land in the same order.
+- Operations run in file-name order of the workload's `operations/*.json` (OSB itself keeps the
+  directory's listing order, which differs between machines). The order matters: the fetch phase
+  reads natively only through a reader an earlier search already opened, so an operation answered
+  in Java (`http_logs/intra-cardinality-agg-with-total-hits`) makes native fetch calls only after
+  another operation searched the same index.
 - Query and aggregation segment caches off in the replay, the index force-merged to one segment,
   and only the second run of an operation counted.
 
 ## What it covers and what it cannot catch
 
-477 counts: 308 operations of 15 workloads, 154 of them again in another layout, and one
+479 counts: 309 operations of 15 workloads, 155 of them again in another layout, and one
 indexing count per workload (the first 2,000 captured documents; fewer for the heavy ones).
 Planted slowdowns on `efc776b5`:
 
