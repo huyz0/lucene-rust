@@ -763,9 +763,11 @@ fn cached_filter_windows_mask_edges_and_resume_at_the_first_unseen_match() {
         (4159, 4160, 4160),
         (4160, 8192, NO_MORE_DOCS),
     ] {
-        let mut words = [0; 65];
+        // Another clause's marks, everywhere: or-ed into, never cleared.
+        let other = 0x8000_0000_0000_0002u64;
+        let mut words = [other; 65];
         assert!(scorer.fill_filter_bits(min, end, &mut words).unwrap());
-        let mut expected = [0; 65];
+        let mut expected = [other; 65];
         for &id in &ids {
             if (min..end).contains(&(id as i32)) {
                 expected[(id >> 6) - (min as usize >> 6)] |= 1u64 << (id & 63);
