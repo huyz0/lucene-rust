@@ -436,6 +436,9 @@ fn an_exact_total_counts_apart_from_a_pruned_ranking() {
         .iter()
         .map(|s| crate::count_boolean_query_segment(s, &query).unwrap())
         .sum();
+    // `everywhere` holds most of the postings; at a queue of one it spans a
+    // postings block per hit in each segment, so the planner splits. Larger
+    // queues run one pass, with the same hits and total.
     for &top_n in &[1usize, 10, 50] {
         let exhaustive =
             search_boolean_query_multi_segment(&segments, &query, &norms, top_n).unwrap();
@@ -450,9 +453,10 @@ fn an_exact_total_counts_apart_from_a_pruned_ranking() {
         );
         assert_eq!(total.value, counted, "top_{top_n}: the exact count");
         assert_eq!(total.relation, crate::collector::TotalHitsRelation::EqualTo);
-        assert!(
+        assert_eq!(
             skips > 0,
-            "top_{top_n}: the ranking pass pruned ({skips} skips)"
+            top_n == 1,
+            "top_{top_n}: only the split ranking prunes ({skips} skips)"
         );
     }
 }
@@ -1985,8 +1989,10 @@ fn wide_term_or_plans_by_frequency_and_preserves_scores() {
         let split = |threshold| {
             split_exact_count(&segments, &query, 10, threshold, 1, Some(&global)).unwrap()
         };
-        assert_eq!(split(u64::MAX).is_some(), (1..4).contains(&present));
-        assert_eq!(split(EXACT_COUNT_THRESHOLD).is_some(), present > 0);
+        // Repeated lists of 300 documents: never dense (the size is unknown),
+        // and too short to leave a block per hit of a 10-hit queue.
+        assert!(split(u64::MAX).is_none());
+        assert!(split(EXACT_COUNT_THRESHOLD).is_none());
         assert!(split(10).is_none());
         let expected = search_boolean_query_multi_segment(&segments, &query, &[None], 10).unwrap();
         let (hits, total) =
@@ -2019,14 +2025,13 @@ fn wide_term_or_plans_by_frequency_and_preserves_scores() {
             let planned = |leaves: &[OpenSegment<'_>], k| {
                 split_exact_count(leaves, &query, k, u64::MAX, 1, Some(&full)).unwrap()
             };
+            // Full coverage without deletes proves the total at any heap.
             assert_eq!(planned(&segments, 10), Some(max_doc as u64));
-            assert_eq!(
-                planned(&segments, max_doc as usize / 32),
-                Some(max_doc as u64)
-            );
-            assert_eq!(planned(&segments, max_doc as usize / 32 + 1), None);
+            assert_eq!(planned(&segments, max_doc as usize), Some(max_doc as u64));
+            // With deletes the dense list is counted apart, live documents
+            // only (none here).
             segments[0].live_docs = Some(&live);
-            assert_eq!(planned(&segments, 10), None);
+            assert_eq!(planned(&segments, 10), Some(0));
             segments[0].live_docs = None;
         }
         segments[0].max_doc = None;
@@ -2431,7 +2436,9 @@ fn a_ranking_that_saw_every_match_needs_no_separate_count() {
     ]);
     let counted = crate::count_boolean_query_segment(&segments[0], &or).unwrap();
     assert!(counted > 3, "the fixture matches more than the small queue");
-    for (top_n, counts) in [(counted as usize, 0), (3, 1)] {
+    // `everywhere` holds most of the postings and spans a postings block per
+    // wanted hit at a queue of one: the planner splits.
+    for (top_n, counts) in [(counted as usize, 0), (1, 1)] {
         let exhaustive =
             search_boolean_query_multi_segment(&segments, &or, &[None], top_n).unwrap();
         let (hits, total) = SPLIT_COUNTS.check(counts..=counts, || {
@@ -2484,60 +2491,7 @@ fn sparse_mixed_term_or_counts_in_the_scoring_pass() {
 }
 
 #[test]
-fn mixed_or_cost_uses_present_lists_and_respects_the_block_boundary() {
-    // Supply reader statistics directly to exercise production thresholds
-    // without materializing a large index. Pad the query with absent terms.
-    let q = BooleanQuery::new()
-        .with_should((0..1024).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
-    for present in [32, 64, 256, 1000] {
-        let mut global = crate::GlobalStats::new();
-        let mut set = |i, doc_freq| {
-            global.insert_term(
-                "body",
-                format!("t{i}").into_bytes(),
-                crate::CollectionStats {
-                    doc_freq,
-                    ..Default::default()
-                },
-            );
-        };
-        for i in 1..present {
-            set(i, 1);
-        }
-        let block = i64::from(lucene_codecs::postings::BLOCK_SIZE);
-        let head = (block - 1) * present + 1;
-        set(0, head);
-        let plan = |stats: &crate::GlobalStats, threshold| {
-            plan_exact_count(
-                &[],
-                &q,
-                10,
-                threshold,
-                SPLIT_EXACT_COUNT_MIN_MATCHES,
-                Some(stats),
-            )
-            .unwrap()
-        };
-        assert_eq!(plan(&global, u64::MAX), None);
-        assert_eq!(
-            plan(&global, EXACT_COUNT_THRESHOLD),
-            Some(SplitCount::Count)
-        );
-        assert_eq!(plan(&global, 10), None);
-        global.insert_term(
-            "body",
-            b"t0".to_vec(),
-            crate::CollectionStats {
-                doc_freq: head + 1,
-                ..Default::default()
-            },
-        );
-        assert_eq!(plan(&global, u64::MAX), Some(SplitCount::Count));
-    }
-}
-
-#[test]
-fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
+fn term_or_splits_only_when_one_list_is_dense_or_dominant() {
     use lucene_index::document::{Document, Store, TextField};
     use lucene_index::index_writer::IndexWriter;
     use lucene_index::merge_policy::upgrade::LATEST;
@@ -2563,38 +2517,37 @@ fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
     let segments = opened.as_open_segments();
     let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
     let norms: Vec<_> = fields.iter().map(Some).collect();
-    for (width, top, passes) in [
-        (31, 1, 1),
-        (65, 10, 1),
-        // The common term dominates the average. A small heap can still
-        // prune, but with a larger heap the extra count repeats the walk.
-        (29, 500, 0),
-        (37, 10, 1),
-        (37, 250, 0),
-        (31, 1000, 0),
-        (65, 100, 0),
-        (65, 1000, 0),
+    let block = lucene_codecs::postings::BLOCK_SIZE as usize;
+    let or = |head: &str, width: usize| {
+        BooleanQuery::new()
+            .with_should([TQ::new("body", head.as_bytes().to_vec())])
+            .with_should((1..width).map(|i| TQ::new("body", format!("t{i}").into_bytes())))
+    };
+    for (head, width, top, passes) in [
+        // `common` is on 3/4 of the documents: dense at any heap.
+        ("common", 9, 10, 1),
+        ("common", 9, 1000, 1),
+        ("common", 16, 10, 1),
+        // Past 16 present terms the OR is one pass.
+        ("common", 17, 10, 0),
+        // `other` (8,000 documents) holds most of the postings: split while
+        // it spans a postings block per wanted hit.
+        ("other", 9, 8000 / block, 1),
+        ("other", 9, 8000 / block + 1, 0),
+        // Balanced lists, neither dense nor dominant: one pass.
+        ("t5", 9, 10, 0),
     ] {
-        let q = BooleanQuery::new()
-            .with_should([TQ::new("body", "common")])
-            .with_should((1..width).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+        let q = or(head, width);
         let expected = search_boolean_query_multi_segment(&segments, &q, &norms, top).unwrap();
+        let counted = crate::count_boolean_query_segment(&segments[0], &q).unwrap();
         let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
-            search_boolean_query_multi_segment_maxscore_counting_split(
-                &segments,
-                &q,
-                &norms,
-                top,
-                u64::MAX,
-            )
-            .unwrap()
+            maxscore_counting_split_at(&segments, &q, &norms, top, u64::MAX, 1).unwrap()
         });
-        assert_eq!(hits, expected);
-        // Each selected multiple of four adds 16 hits outside the common term.
-        assert_eq!(total, exact_total(24000 + 16 * ((width - 1) / 4)));
+        assert_eq!(hits, expected, "{head} {width} top {top}");
+        assert_eq!(total, exact_total(counted), "{head} {width} top {top}");
     }
     // A term covering every physical document does not establish the live
-    // total after deletions. Check both plans against the masked result.
+    // total after deletions. Check both heaps against the masked result.
     let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(32000);
     live.set_range(0, 32000);
     for doc in (0..32000).step_by(10) {
@@ -2603,12 +2556,10 @@ fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
     let mut masked = opened.as_open_segments();
     assert_eq!(masked.len(), 1);
     masked[0].live_docs = Some(&live);
-    let q = BooleanQuery::new()
-        .with_should([TQ::new("body", "all")])
-        .with_should((1..53).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
-    for (top, passes) in [(10, 1), (500, 0)] {
+    let q = or("all", 9);
+    for top in [10, 500] {
         let expected = search_boolean_query_multi_segment(&masked, &q, &norms, top).unwrap();
-        let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
+        let (hits, total) = SPLIT_COUNTS.check(1..=1, || {
             search_boolean_query_multi_segment_maxscore_counting_split(
                 &masked,
                 &q,
@@ -2624,80 +2575,57 @@ fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
 }
 
 #[test]
-fn mixed_or_split_boundaries_scale_with_the_number_of_present_terms() {
-    // The same average list length should give the same decision at each width.
-    for present in [32, 65, 256, 1024] {
-        let split = |sum, top| {
+fn or_split_rule_boundaries_scale_with_segments_and_heap() {
+    let (fields, _doc, _id, _suffix, _) = open_real_segment();
+    let seg = |max_doc, live_docs| OpenSegment {
+        fields: &fields,
+        doc_in: None,
+        pos_in: None,
+        pay_in: None,
+        live_docs,
+        doc_base: 0,
+        max_doc: Some(max_doc),
+        cache: None,
+        reader: None,
+        index_sort_prefix: false,
+        termless: None,
+        similarity: None,
+        points: None,
+    };
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(10_000);
+    live.set_range(0, 9_999);
+    let block = lucene_codecs::postings::BLOCK_SIZE as u64;
+    for count in [1usize, 50] {
+        let segs: Vec<_> = (0..count).map(|_| seg(10_000, Some(&live))).collect();
+        let n = 10_000 * count as u64;
+        let plan = |sum, largest, present, top| {
             OrCost {
                 sum,
-                // Keep the other lists substantial to isolate the block rule.
-                largest: sum / 2,
+                largest,
                 present,
             }
-            .split_worthwhile(top, None)
+            .plan(&segs, top)
         };
-        let block = lucene_codecs::postings::BLOCK_SIZE as u64;
-        let postings = block * present;
-        assert!(!split(postings, 1));
-        assert!(split(postings + 1, 1));
-        assert!(split(present * 500, 124));
-        assert!(!split(present * 500, 125));
-        assert!(split(present * 500 + 1, 125));
-        assert!(!split(2 * postings, 128));
-        assert!(split(2 * postings + 1, 128));
-        assert!(split(3 * postings, 767));
-        assert!(!split(3 * postings, 768));
-        assert!(!split(4 * postings, usize::MAX));
-        assert!(!split(4 * postings + 1, 1500));
-        assert!(split(8 * postings, 1500));
+        // Dense: 3/4 of the documents, balanced lists.
+        assert_eq!(plan(4 * n, 3 * n / 4, 4, 1000), Some(SplitCount::Count));
+        assert_eq!(plan(4 * n, 3 * n / 4 - 1, 4, 1000), None);
+        assert_eq!(plan(17 * n, n, 17, 1), None);
+        // Dominant: half the postings, a block per wanted hit per segment.
+        let per_segment = 3 * block;
+        let largest = per_segment * count as u64;
+        assert_eq!(plan(2 * largest, largest, 3, 3), Some(SplitCount::Count));
+        assert_eq!(plan(2 * largest, largest, 3, 4), None);
+        assert_eq!(plan(2 * largest + 1, largest, 3, 3), None);
     }
-}
-
-#[test]
-fn a_sparse_head_offers_less_work_to_skip_for_the_same_heap() {
+    // Without deletes a list on every document proves the total, at any width.
+    let full = [seg(1000, None), seg(1000, None)];
     let cost = OrCost {
-        sum: 30000,
-        largest: 28000,
-        present: 65,
+        sum: 5000,
+        largest: 2000,
+        present: 300,
     };
-    assert!(cost.split_worthwhile(10, Some(1_000_000)));
-    assert!(!cost.split_worthwhile(100, Some(1_000_000)));
-    assert!(cost.split_worthwhile(100, Some(100_000)));
-    assert!(cost.split_worthwhile(100, None));
-    assert!(!cost.split_worthwhile(1000, Some(100_000)));
-    assert!(!cost.split_worthwhile(100, Some(16 * cost.largest)));
-    assert!(cost.split_worthwhile(100, Some(16 * cost.largest - 1)));
+    assert_eq!(cost.plan(&full, 10), Some(SplitCount::Known(2000)));
 }
-
-#[test]
-fn mixed_or_with_one_dominant_list_respects_tail_and_heap_boundaries() {
-    // Two groups of lists have the same mean. Only the share attributable
-    // to the dominant term changes. Exercise small and large readers.
-    for present in [8, 32, 128, 1024] {
-        let largest = 1024 * present;
-        let sum = largest + largest / 32;
-        let cost = OrCost {
-            sum,
-            largest,
-            present,
-        };
-        let longer_tail = OrCost {
-            largest: largest - 1,
-            ..cost
-        };
-        // Mean 1056. Missing sizes or deletes use the dense-head estimate.
-        for docs in [None, Some(largest * 2)] {
-            assert!(cost.split_worthwhile(263, docs));
-            assert!(!cost.split_worthwhile(264, docs));
-            assert!(longer_tail.split_worthwhile(264, docs));
-        }
-        let sparse = Some(largest * 32);
-        assert!(cost.split_worthwhile(131, sparse));
-        assert!(!cost.split_worthwhile(132, sparse));
-        assert!(longer_tail.split_worthwhile(132, sparse));
-    }
-}
-
 #[test]
 fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
     use crate::query::{FuzzyQuery, PointsRangeQuery, PrefixQuery, WildcardQuery};
@@ -3062,4 +2990,34 @@ fn fuzzy_leaf_states_match_exact_seeks_across_reader_views() {
             }
         }
     }
+}
+
+#[test]
+fn a_required_positional_clause_keeps_one_pass() {
+    use crate::query::{PhraseQuery, SpanQuery};
+    let phrase = || Clause::Phrase(PhraseQuery::new("body", vec!["quick", "brown"]));
+    let term = || Clause::Term(TQ::new("body", "fox"));
+    let span = || {
+        Clause::Span(SpanQuery::SpanTerm {
+            field: "body".into(),
+            term: b"fox".to_vec(),
+        })
+    };
+    assert!(has_positional(
+        &BooleanQuery::new().with_must([term(), phrase()])
+    ));
+    assert!(has_positional(
+        &BooleanQuery::new()
+            .with_must([term()])
+            .with_filter([span()])
+    ));
+    let nested = BooleanQuery::new().with_must([phrase()]);
+    assert!(has_positional(
+        &BooleanQuery::new().with_must([term(), Clause::Boolean(Box::new(nested))])
+    ));
+    // Optional positional clauses keep the split.
+    assert!(!has_positional(
+        &BooleanQuery::new().with_should([term(), phrase()])
+    ));
+    assert!(!has_positional(&BooleanQuery::new().with_must([term()])));
 }
