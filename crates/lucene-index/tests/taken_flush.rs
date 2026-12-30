@@ -405,6 +405,14 @@ fn a_flush_in_flight_stalls_adds_at_twice_the_buffer_and_counts_meanwhile() {
         assert!(i < 100_000, "never stalled");
     }
     assert!(w.ram_bytes_used() > flush.ram_bytes());
+    // One flush in flight at a time: the stall holds even once the buffer
+    // alone passes the limit, where Java would check it out for flushing.
+    let limit = w.ram_bytes_used() * 2;
+    while w.ram_bytes_used() < limit {
+        index(&mut w, &f, i, i64::from(i));
+        i += 1;
+        assert!(w.flush_stalled(), "the stall held");
+    }
     w.publish_flush(flush.build(&dir).unwrap()).unwrap();
     assert!(!w.flush_stalled(), "nothing in flight");
     w.commit().unwrap();

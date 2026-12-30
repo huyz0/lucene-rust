@@ -233,15 +233,18 @@ impl IndexWriter<'_> {
 
     /// `DocumentsWriterFlushControl.updateStallState`: whether adds should
     /// wait for the flush in flight, because it and the buffer filled since
-    /// pass twice the RAM buffer (`stallLimitBytes`) while the buffer alone
-    /// does not. Java blocks the adding threads on it; this writer is the
-    /// caller's to borrow, so the caller waits until it publishes.
+    /// pass twice the RAM buffer (`stallLimitBytes`). Java blocks the adding
+    /// threads on it; this writer is the caller's to borrow, so the caller
+    /// waits until it publishes. Java also leaves the stall once the active
+    /// buffer alone passes the limit, because another flush thread then
+    /// checks that buffer out; here only one flush is in flight at a time,
+    /// so the stall holds until it publishes, or memory would not be bounded.
     pub fn flush_stalled(&self) -> bool {
         let Some(limit) = self.ram_buffer_bytes().map(|b| b.saturating_mul(2)) else {
             return false;
         };
-        let active = self.buffered_ram_bytes();
-        active.saturating_add(self.flushing_bytes()) > limit && active < limit
+        let flushing = self.flushing_bytes();
+        flushing > 0 && self.buffered_ram_bytes().saturating_add(flushing) > limit
     }
 
     fn is_in_flight(&self, segment: &str) -> bool {
