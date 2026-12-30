@@ -249,7 +249,7 @@ fn check_version(version: &str, format: PostingsFormat) {
                 }
                 assert_eq!(pc.advance(d).unwrap(), d, "{ctx}");
                 let mut got = Vec::new();
-                pc.positions_into(&mut got).unwrap();
+                pc.positions_until(&mut got, i32::MAX).unwrap();
                 let want: Vec<i32> = positions[i].iter().map(|p| p.position).collect();
                 assert_eq!(got, want, "{ctx} positions of doc {d}");
             }
@@ -464,7 +464,7 @@ fn check_big(version: &str, format: PostingsFormat) {
                     }
                     assert_eq!(pc.advance(d).unwrap(), d, "{ctx}");
                     let mut got = Vec::new();
-                    pc.positions_into(&mut got).unwrap();
+                    pc.positions_until(&mut got, i32::MAX).unwrap();
                     let want: Vec<i32> = positions[i].iter().map(|p| p.position).collect();
                     assert_eq!(got, want, "{ctx} positions of doc {d}");
                 }

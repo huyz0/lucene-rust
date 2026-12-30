@@ -1047,7 +1047,12 @@ def phases_check(failures):
             ("script fields", {"size": 10, "query": q, "_source": no_vectors, "script_fields": {"dims": {"script": {
                 "source": "def v = params['_source']['emb']; return v instanceof List ? v.size() : -1"}}}}, "", False),
             ("highlight", {"size": 10, "query": q, "_source": no_vectors, "highlight": {
-                "fields": {"title": {}}, "highlight_query": {"match": {"title": "fox"}}}}, "", False),
+                "fields": {"title": {}}, "highlight_query": {"match": {"title": "fox"}}}}, "", True),
+            # A highlight reads the hit's unfiltered _source, where a dropped vector holds its mask:
+            # every field, the vector fields named, and a _source that leaves out the highlighted one.
+            ("highlight every field", {"size": 10, "query": q, "_source": {"includes": ["tag"]}, "highlight": {
+                "fields": {"*": {}, "emb": {}, "obj.emb": {}}, "require_field_match": False,
+                "highlight_query": {"match": {"title": "fox"}}}}, "", True),
             ("nested inner hits", {"size": 10, "_source": no_vectors, "query": {**nested_knn, "nested": {
                 **nested_knn["nested"], "inner_hits": {"size": 3, "_source": {"excludes": ["emb"]}}}}}, "", False),
             ("nested inner hits whole", {"size": 10, "_source": no_vectors, "query": {**nested_knn, "nested": {
@@ -1055,7 +1060,11 @@ def phases_check(failures):
             ("scroll", {"size": 4, "query": q, "_source": no_vectors}, "?scroll=1m", True),
         ]
         for label, body, params, drops in cases:
-            got, want = hits(OURS[1], body, params), hits(STOCK[1], body, params)
+            unspliced_before = stats()[1] if drops else 0
+            got = hits(OURS[1], body, params)
+            if drops and stats()[1] == unspliced_before:
+                failures.append(f"{index} {label} query {qi}: every _source was read with its vectors")
+            want = hits(STOCK[1], body, params)
             checked += 1
             # A radial search has no top hits a fetch phase could take.
             fetches += label != "radial named"
