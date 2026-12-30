@@ -52,6 +52,8 @@ mod simpletext_index_sort_fixtures;
 mod sorted_doc_values_lz4_dict_fixtures;
 #[path = "string_index_sort_fixtures.rs"]
 mod string_index_sort_fixtures;
+#[path = "taken_flush.rs"]
+mod taken_flush;
 #[path = "token_attributes_fixtures.rs"]
 mod token_attributes_fixtures;
 #[path = "writer_merge_policies_fixtures.rs"]
