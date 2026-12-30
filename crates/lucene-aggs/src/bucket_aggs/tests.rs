@@ -1283,7 +1283,11 @@ fn counting_from_points_declines_what_it_cannot_count_exactly() {
         let segments = plain.as_open_segments();
         // No points opened for the segment at all.
         let r = range("d", ValueKind::Double, vec![]);
-        assert!(count_from_points(&r, &segments[0], None).unwrap().is_none());
+        assert!(
+            count_from_points(&r, &segments[0], None, DEFAULT_REWRITE_FILTERS)
+                .unwrap()
+                .is_none()
+        );
     }
     plain.open_points().unwrap();
     let segments = plain.as_open_segments();
@@ -1320,15 +1324,20 @@ fn counting_from_points_declines_what_it_cannot_count_exactly() {
     ];
     for node in &declined {
         assert!(
-            count_from_points(node, seg, None).unwrap().is_none(),
+            count_from_points(node, seg, None, DEFAULT_REWRITE_FILTERS)
+                .unwrap()
+                .is_none(),
             "{node:?}"
         );
     }
-    assert!(
-        count_from_points(&range("d", ValueKind::Double, vec![]), seg, None)
-            .unwrap()
-            .is_some()
-    );
+    assert!(count_from_points(
+        &range("d", ValueKind::Double, vec![]),
+        seg,
+        None,
+        DEFAULT_REWRITE_FILTERS
+    )
+    .unwrap()
+    .is_some());
 }
 
 #[test]
@@ -1844,14 +1853,17 @@ fn counting_buckets_from_points_matches_bucketing_each_value() {
         missing: None,
         script: None,
     };
-    let Some(PointCounts::Fixed(counts)) = count_from_points(&node, &segments[0], None).unwrap()
+    let Some(PointCounts::Fixed(counts)) =
+        count_from_points(&node, &segments[0], None, DEFAULT_REWRITE_FILTERS).unwrap()
     else {
         panic!("adjacent ranges must count from points")
     };
     assert_eq!(counts, expected);
-    assert!(count_from_points(&node, &segments[0], Some((1, 4)))
-        .unwrap()
-        .is_none());
+    assert!(
+        count_from_points(&node, &segments[0], Some((1, 4)), DEFAULT_REWRITE_FILTERS)
+            .unwrap()
+            .is_none()
+    );
     for interval in [1000i64, 397, 50_000] {
         let rounding = DateRounding {
             kind: RoundingKind::Interval(interval),
@@ -1877,7 +1889,7 @@ fn counting_buckets_from_points_matches_bucketing_each_value() {
                 *want.entry(k).or_default() += 1;
             }
             let Some(PointCounts::Keyed(got)) =
-                count_from_points(&node, &segments[0], None).unwrap()
+                count_from_points(&node, &segments[0], None, DEFAULT_REWRITE_FILTERS).unwrap()
             else {
                 panic!("interval {interval}: not counted from the points")
             };
@@ -1910,7 +1922,8 @@ fn counting_buckets_from_points_matches_bucketing_each_value() {
                 *want.entry(rounding.round(v)).or_default() += 1;
             }
             let Some(PointCounts::Keyed(got)) =
-                count_from_points(&node, &segments[0], Some(clip)).unwrap()
+                count_from_points(&node, &segments[0], Some(clip), DEFAULT_REWRITE_FILTERS)
+                    .unwrap()
             else {
                 panic!("interval {interval} clip {clip:?}: not counted from the points")
             };
@@ -1978,7 +1991,7 @@ fn counting_month_buckets_in_a_zone_from_points_matches_bucketing_each_value() {
                 *want.entry(k).or_default() += 1;
             }
             let Some(PointCounts::Keyed(got)) =
-                count_from_points(&node, &segments[0], None).unwrap()
+                count_from_points(&node, &segments[0], None, DEFAULT_REWRITE_FILTERS).unwrap()
             else {
                 panic!("zone {zone_ms}: not counted from the points")
             };
@@ -4347,7 +4360,7 @@ fn counting_region_zone_buckets_from_points_matches_bucketing_each_value() {
             }
             // The walk counts from the points or declines; where it counts, it is exact.
             if let Some(PointCounts::Keyed(got)) =
-                count_from_points(&node, &segments[0], None).unwrap()
+                count_from_points(&node, &segments[0], None, DEFAULT_REWRITE_FILTERS).unwrap()
             {
                 assert_eq!(got, want.into_iter().collect::<Vec<_>>(), "{zone} {unit:?}");
                 counted += 1;
@@ -5073,4 +5086,86 @@ fn invalid_segment_ordinals_are_reported_as_corrupt() {
             .to_string()
             .contains(&format!("ordinal {ord} outside")));
     }
+}
+
+/// `search.max_aggregation_rewrite_filters`: a `date_histogram` is counted
+/// from a segment's points only up to that many buckets (empty ones
+/// included) or 10 documents per bucket, and 0 counts nothing from the
+/// points, `range` included, as OpenSearch's filter rewrite then never runs.
+#[test]
+fn counting_from_points_follows_max_aggregation_rewrite_filters() {
+    use lucene_index::document::{Document, LongPoint, SortedNumericDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        // 1,000 documents over 0..=9_999: 10,000 buckets of 1 to cover,
+        // 100 of 100.
+        for i in 0..1_000i64 {
+            let v = i * 10 + 9 * i64::from(i == 999);
+            let mut d = Document::new();
+            d.add(LongPoint::new("ts", &[v]).unwrap());
+            d.add(SortedNumericDocValuesField::new("ts", v));
+            w.add_fields_document(&d).unwrap();
+        }
+        w.commit().unwrap();
+    }
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let segments = opened.as_open_segments();
+    let histogram = |interval| AggNode::DateHistogram {
+        script: None,
+        missing: None,
+        field: "ts".to_string(),
+        rounding: DateRounding {
+            kind: RoundingKind::Interval(interval),
+            zone_ms: 0,
+            region: None,
+            offset: 0,
+        },
+        hard_bounds: (None, None),
+        subs: vec![],
+    };
+    let counted = |node: &AggNode, max| {
+        count_from_points(node, &segments[0], None, max)
+            .unwrap()
+            .is_some()
+    };
+    // 10,000 buckets: past the default, exactly at a cap of 10,000.
+    assert!(!counted(&histogram(1), DEFAULT_REWRITE_FILTERS));
+    assert!(counted(&histogram(1), 10_000));
+    assert!(!counted(&histogram(1), 9_999));
+    assert!(counted(&histogram(100), DEFAULT_REWRITE_FILTERS));
+    assert!(!counted(&histogram(100), 0));
+    // Past the setting, 10 documents per bucket still count from the points:
+    // 1,000 documents in 100 buckets, not in 102.
+    assert!(counted(&histogram(100), 1));
+    assert!(!counted(&histogram(99), 1));
+    let range = AggNode::Range {
+        field: "ts".into(),
+        kind: ValueKind::Long,
+        ranges: vec![(0., 500.), (500., 10_000.)],
+        subs: vec![],
+        missing: None,
+        script: None,
+    };
+    assert!(counted(&range, 1));
+    assert!(!counted(&range, 0));
+
+    // Through the pass: the same counts whichever way a segment is read.
+    let nodes = [histogram(1)];
+    let run = |max| {
+        let out = run_with(&reader, &all(), &nodes, &[vec![0]], |g| {
+            g.with_rewrite_filters(max)
+        })
+        .unwrap();
+        format!("{out:?}")
+    };
+    let points = run(10_000);
+    assert!(points.contains("DateHistogram"), "{points}");
+    assert_eq!(run(DEFAULT_REWRITE_FILTERS), points);
+    assert_eq!(run(0), points);
 }
