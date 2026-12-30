@@ -458,7 +458,10 @@ impl<'a, S: Scorer + ?Sized + 'a> DisjunctionScorer<'a, S> {
     /// Reads the clauses' documents from the current one on, below `up_to`,
     /// into the window; with `scored`, each clause's scores too.
     fn fill_window(&mut self, up_to: i32, scored: bool) -> Result<()> {
-        let base = self.doc;
+        // Unscored, the window starts on a word so a member can mark a
+        // block's matches straight into it (`PostingsEnum.intoBitSet`); no
+        // member is below the current document, so nothing before it is set.
+        let base = if scored { self.doc } else { self.doc & !63 };
         let end = up_to.min(base.saturating_add(WINDOW_DOCS));
         // ARITH: `base < end <= base + WINDOW_DOCS`.
         #[allow(clippy::arithmetic_side_effects)]
@@ -472,6 +475,10 @@ impl<'a, S: Scorer + ?Sized + 'a> DisjunctionScorer<'a, S> {
             win.scores.resize_with(self.subs.len(), Vec::new);
         }
         for (i, w) in self.subs.iter_mut().enumerate() {
+            if !scored && w.doc < end && w.scorer.fill_filter_bits(base, end, &mut win.bits)? {
+                w.doc = w.scorer.doc_id();
+                continue;
+            }
             if scored {
                 win.member[i].clear();
                 win.member[i].resize(len.div_ceil(64), 0);
