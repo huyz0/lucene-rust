@@ -354,13 +354,7 @@ final class DirectSearch {
                     hits = hits.withFields(fields);
                 }
                 try (SourceLease lease = CoreAccess.lease()) {
-                    boolean asStored = vectorsAsStored(service.getIndexSettings().getSettings());
-                    org.opensearch.core.common.bytes.BytesReference json;
-                    try {
-                        json = DirectResponse.write(index, searcher.getIndexReader(), start, window, hits, output, lease);
-                    } finally {
-                        vectorsRead(asStored);
-                    }
+                    var json = write(service, index, searcher.getIndexReader(), start, window, hits, output, lease);
                     if (json == null) {
                         return false;
                     }
@@ -373,6 +367,18 @@ final class DirectSearch {
                 }
             }
         });
+    }
+
+    /** The response body, reading a derived-source index's vectors as stored (masked) since the request drops them. */
+    private static org.opensearch.core.common.bytes.BytesReference write(IndexService service, String index,
+        org.apache.lucene.index.IndexReader reader, long start, DirectWindow window, DirectResponse.Hits hits,
+        DirectResponse.Shape output, SourceLease lease) throws java.io.IOException {
+        boolean asStored = vectorsAsStored(service.getIndexSettings().getSettings());
+        try {
+            return DirectResponse.write(index, reader, start, window, hits, output, lease);
+        } finally {
+            vectorsRead(asStored);
+        }
     }
 
     /**
