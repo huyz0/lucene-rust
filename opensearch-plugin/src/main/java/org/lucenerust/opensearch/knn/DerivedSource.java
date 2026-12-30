@@ -125,14 +125,20 @@ public final class DerivedSource {
     /**
      * Whether a fetch phase's output never shows a k-NN vector from {@code _source}: it returns
      * {@code _source} through a filter that drops each {@code knn_vector} field of the mapping,
-     * whatever its value, and nothing else it does reads {@code _source} (highlighting, script
-     * fields, {@code fields}, inner hits). A derived {@code _source} then reads the same without its
-     * vectors put back: they differ only in the values the filter drops.
+     * whatever its value. A derived {@code _source} then reads the same without its vectors put
+     * back: they differ only in the values the filter drops.
+     *
+     * <p>As stock k-NN's derived-source reader, which skips a vector the hit's {@code _source}
+     * includes and excludes drop, highlighting does not keep the vectors: it reads text fields of
+     * that same hit {@code _source}, and a {@code knn_vector} field is not highlighted. These do:
+     * script fields read {@code _source} through their own lookup, with the vectors (stock too);
+     * {@code fields} reads the unfiltered hit {@code _source}, where a dropped vector would show
+     * the stored mask; inner hits fetch nested documents from the root {@code _source} with no
+     * filter.
      */
     public static boolean vectorsDropped(SearchContext context) {
         if (context.sourceRequested() == false
             || context.hasFetchSourceContext() == false
-            || context.highlight() != null
             || context.hasScriptFields()
             || context.fetchFieldsContext() != null
             || (context.innerHits() != null && context.innerHits().getInnerHits().isEmpty() == false)) {
