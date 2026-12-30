@@ -1025,6 +1025,11 @@ impl SegmentQueryCache {
         self.sized_sort_column(key, max_doc, 0, build)
     }
 
+    /// Whether the sort column `key` is already cached.
+    pub(crate) fn has_sort_column(&self, key: &str) -> bool {
+        lock(&self.columns).built.contains_key(key)
+    }
+
     /// Skip expensive optional builders when their known footprint already
     /// exceeds a cap. A cached hit still wins. The final reservation below
     /// handles concurrent admissions while the lock is released.

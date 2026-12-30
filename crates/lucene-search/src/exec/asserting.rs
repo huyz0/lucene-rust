@@ -426,6 +426,9 @@ impl Scorer for AssertingScorer<'_> {
     fn prefers_unscored_batches(&self) -> bool {
         self.inner.prefers_unscored_batches()
     }
+    fn set_segment_max_doc(&mut self, max_doc: i32) {
+        self.inner.set_segment_max_doc(max_doc);
+    }
 
     fn constant_scores(&self) -> bool {
         self.inner.constant_scores()
