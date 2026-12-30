@@ -108,3 +108,26 @@ fn a_source_without_the_field_is_refused() {
         Err(Error::IllegalFieldNumber(4))
     ));
 }
+
+/// A source whose points are narrower or wider than the merged field's is
+/// refused, not cut into values of the wrong width.
+#[test]
+fn a_source_of_another_width_is_refused() {
+    let (meta, index, data) = segment(1, 1);
+    let reader = open(&meta, &index, &data, &ID, "").unwrap();
+    let doc_map: Vec<i32> = (0..DOCS).collect();
+    let source = PointsReaderSource {
+        reader: &reader,
+        field_number: 4,
+        doc_map: &doc_map,
+    };
+    assert!(source.cursor(9, 4).is_ok());
+    assert!(matches!(
+        source.cursor(9, 8),
+        Err(Error::MergeSourceWidth {
+            field_number: 9,
+            expected: 8,
+            actual: 4,
+        })
+    ));
+}

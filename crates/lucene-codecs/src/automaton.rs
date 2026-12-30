@@ -428,6 +428,9 @@ impl ByteDfa {
 pub struct CompiledDfa {
     pub dfa: ByteDfa,
     pub utf8_total: Vec<bool>,
+    /// `AUTOMATON_TYPE.ALL`: every term matches, so a dictionary walk lists
+    /// the field's terms (`terms.iterator()`) instead of stepping `dfa`.
+    pub all: bool,
     /// `ends[b]`: whether an accepted term can end in byte `b`. Tested before
     /// a term is run, as `IntersectTermsEnum` tests its common suffix; this
     /// also covers patterns whose endings only share their last byte.
@@ -456,8 +459,9 @@ impl CompiledDfa {
     pub fn new(dfa: ByteDfa) -> Self {
         let utf8_total = dfa.utf8_total_states();
         if dfa.start() != DEAD && utf8_total[dfa.start() as usize] {
-            let dfa = ByteDfa::total_bytes();
-            return Self::with_totals(dfa, vec![false]);
+            let mut all = Self::with_totals(ByteDfa::total_bytes(), vec![false]);
+            all.all = true;
+            return all;
         }
         Self::with_totals(dfa, utf8_total)
     }
@@ -467,6 +471,7 @@ impl CompiledDfa {
         CompiledDfa {
             dfa,
             utf8_total,
+            all: false,
             ends,
         }
     }

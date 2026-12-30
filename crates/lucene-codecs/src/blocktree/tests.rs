@@ -3986,3 +3986,59 @@ fn wildcard_pair_filter_covers_boundaries_and_skips_empty_leaf_scans() {
         assert_eq!(actual, expected, "{raw:?}");
     }
 }
+
+/// A pattern that accepts every string (`CompiledAutomaton`'s `ALL`) lists
+/// the field's terms with its own enum, as Lucene does, with the stats and
+/// postings pointers a walk would give.
+#[test]
+fn a_match_all_pattern_lists_every_term() {
+    let fields = multilevel_many();
+    let field = fields.field("many").unwrap();
+    let mut te = field.iter();
+    let mut every = Vec::new();
+    while let Some(term) = te.try_next_term().unwrap() {
+        let term = term.to_vec();
+        every.push((term, te.try_seeked_term().unwrap().unwrap()));
+    }
+    assert!(every.len() > 1_000);
+    for raw in ["@", ".*", "(.*)*", "a|@", "@&.*"] {
+        let pattern = RegexpPattern::parse(raw).unwrap();
+        assert!(
+            matches!(
+                wildcard_walk::open_regexp(field, &pattern),
+                wildcard_walk::RegexpIntersect::All(_)
+            ),
+            "{raw}"
+        );
+        let got: Vec<_> = field
+            .regexp_intersect_states(&pattern)
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(got, every, "{raw}");
+    }
+    for raw in [&b"*"[..], b"**"] {
+        let pattern = WildcardPattern::new(raw);
+        assert!(matches!(
+            wildcard_walk::open(field, &pattern),
+            wildcard_walk::WildcardIntersect::All(_)
+        ));
+        let got: Vec<_> = field
+            .intersect_states(&pattern)
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(got, every);
+    }
+    // Not every string: the automaton walk.
+    for raw in [".+", "a.*"] {
+        let pattern = RegexpPattern::parse(raw).unwrap();
+        assert!(!matches!(
+            wildcard_walk::open_regexp(field, &pattern),
+            wildcard_walk::RegexpIntersect::All(_)
+        ));
+    }
+    let pattern = WildcardPattern::new(b"?*");
+    assert!(!matches!(
+        wildcard_walk::open(field, &pattern),
+        wildcard_walk::WildcardIntersect::All(_)
+    ));
+}
