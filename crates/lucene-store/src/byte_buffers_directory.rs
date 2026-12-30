@@ -201,6 +201,16 @@ impl Directory for ByteBuffersDirectory {
         Ok(self.output_for(name, entry))
     }
 
+    fn keeps_files_in_memory(&self) -> bool {
+        true
+    }
+
+    fn write_file(&self, name: &str, bytes: Arc<[u8]>) -> Result<()> {
+        let entry = self.register(name)?;
+        publish(&self.files, self.on_publish.as_ref(), name, &entry, bytes);
+        Ok(())
+    }
+
     fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
         loop {
             let counter = self.temp_counter.fetch_add(1, Ordering::Relaxed);
@@ -261,6 +271,37 @@ impl Directory for ByteBuffersDirectory {
     fn pending_deletions(&self) -> Result<BTreeSet<String>> {
         Ok(BTreeSet::new())
     }
+}
+
+/// The most bytes [`zeroed_bytes`] allocates at once: far past any memory,
+/// short of where an allocation of it would panic.
+const MOST: u64 = 0x4000_0000_0000_0000;
+
+/// `len` zero bytes in one allocation, asked of the allocator as zeroed
+/// memory: a large one is fresh pages the kernel already zeroed, so no pass
+/// writes zeros over bytes about to be written. Fill them through
+/// [`Arc::get_mut`] (the allocation is not shared yet), then hand them to
+/// [`Directory::write_file`]. The whole of
+/// `len` is allocated now, so it must be within the caller's memory bound.
+///
+/// # Errors
+/// A `len` no allocation of this process can hold.
+pub fn zeroed_bytes(len: u64) -> Result<Arc<[u8]>> {
+    let len = usize::try_from(len)
+        .ok()
+        .filter(|_| len <= MOST)
+        .ok_or_else(|| {
+            Error::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{len} bytes do not fit in memory"),
+            ))
+        })?;
+    let zeroed = Arc::<[u8]>::new_zeroed_slice(len);
+    // SAFETY: `new_zeroed_slice` returns memory whose every byte is zero,
+    // and zero is a valid `u8`.
+    #[allow(unsafe_code)]
+    let bytes = unsafe { zeroed.assume_init() };
+    Ok(bytes)
 }
 
 #[cfg(test)]
