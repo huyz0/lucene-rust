@@ -9,10 +9,14 @@
 //! length; trailing bytes are an error.
 //!
 //! ```text
-//! blob     := nodes global slices [bucket_limit:i32]
-//!             (the buckets the request may still make, `search.max_buckets`
-//!              less those made; past them the call stops with
-//!              `TOO_MANY_BUCKETS`, the count made in the last error)
+//! blob     := nodes global slices [bucket_limit:i32 [rewrite_filters:i32]]
+//!             (bucket_limit: the buckets the request may still make,
+//!              `search.max_buckets` less those made, negative for none; past
+//!              them the call stops with `TOO_MANY_BUCKETS`, the count made
+//!              in the last error. rewrite_filters:
+//!              `search.max_aggregation_rewrite_filters`, the most
+//!              `date_histogram` buckets counted from a segment's points, 0
+//!              for none; `DEFAULT_REWRITE_FILTERS` when absent)
 //! nodes    := count:u8 node*                  (at most MAX_NODES in all)
 //! global   := 0 | 1 query:bytes nodes         (the global pass: its query and nodes)
 //! node     := METRIC value_kind:u8 source:u8 needs:u8 field
@@ -130,7 +134,7 @@ use std::sync::Arc;
 use lucene_aggs::bucket_aggs::{
     self, AcceptedOrds, AggNode, AggResult, CardinalityKind, CompositeAfter, CompositeKeyValue,
     CompositeSource, CompositeValues, DateRounding, DateUnit, Globals, MissingOrder, RoundingKind,
-    SignificantKey, TermsOrder,
+    SignificantKey, TermsOrder, DEFAULT_REWRITE_FILTERS,
 };
 use lucene_aggs::metric_aggs::{Source, ValueKind};
 use lucene_search::field_norms::FieldNorms;
@@ -214,6 +218,9 @@ pub struct DecodedTree {
     /// The buckets the request may still make (`search.max_buckets` less
     /// those made); `usize::MAX` when the blob gives none.
     pub bucket_limit: usize,
+    /// `search.max_aggregation_rewrite_filters`
+    /// ([`Globals::with_rewrite_filters`]).
+    pub rewrite_filters: usize,
 }
 
 pub fn bad(msg: String) -> Status {
@@ -923,6 +930,7 @@ pub fn decode_tree(blob: &[u8]) -> Result<DecodedTree, Status> {
             global: None,
             slices: Vec::new(),
             bucket_limit: 0,
+            rewrite_filters: DEFAULT_REWRITE_FILTERS,
         });
     }
     let mut c = Cursor::new(blob);
@@ -951,7 +959,13 @@ pub fn decode_tree(blob: &[u8]) -> Result<DecodedTree, Status> {
     let bucket_limit = if c.pos() == blob.len() {
         usize::MAX
     } else {
-        usize::try_from(c.i32()?).unwrap_or(0)
+        usize::try_from(c.i32()?).unwrap_or(usize::MAX)
+    };
+    let rewrite_filters = if c.pos() == blob.len() {
+        DEFAULT_REWRITE_FILTERS
+    } else {
+        let max = c.i32()?;
+        usize::try_from(max).map_err(|_| bad(format!("aggregation tree: rewrite filters {max}")))?
     };
     if c.pos() != blob.len() {
         return Err(bad(format!(
@@ -968,6 +982,7 @@ pub fn decode_tree(blob: &[u8]) -> Result<DecodedTree, Status> {
         global,
         slices,
         bucket_limit,
+        rewrite_filters,
     })
 }
 
@@ -1431,7 +1446,9 @@ pub fn aggregate_tree_blobs_cached(
             .map_err(crate::clauses::map_search_error)?;
         ords.insert(f.to_string(), g);
     }
-    let globals = Globals::new(&ords).with_bucket_limit(tree.bucket_limit);
+    let globals = Globals::new(&ords)
+        .with_bucket_limit(tree.bucket_limit)
+        .with_rewrite_filters(tree.rewrite_filters);
     // A pass scores its query behind `min_score`, or for a `top_hits`
     // (behind none: `-inf`), with the norms of the fields it scores.
     let main_scores = tree.matches == Some(true) || tree.nodes.iter().any(AggNode::needs_scores);

@@ -49,6 +49,14 @@ ratio is at least 1.0. A port left slower than Java is a bug, not a milestone.
   compares), `std::simd` + runtime dispatch, scalar fallback kept for
   correctness testing. Java's generated code (`ForUtil`, Panama vector code)
   is a spec to read, not a source to transliterate.
+- **Every SIMD kernel has an ARM twin.** x86 (AVX2/AVX-512) and aarch64 land
+  together: NEON always (Apple M-series has nothing more), plus `dotprod`/
+  `i8mm` for int8 and SVE/SVE2 where it measures better (Graviton 3 SVE
+  256-bit, Graviton 4 and Google Axion SVE2 128-bit), runtime-detected in
+  `lucene_util::cpu`. SVE intrinsics are not stable: use `#[target_feature(
+  enable = "sve2")]` on autovectorised loops. Until a real ARM box runs it,
+  cross-build plus `qemu-aarch64` results and the reasoning are the evidence.
+  List what still lacks a twin: `scripts/pr-evidence.py --simd-inventory`.
 - **Ownership over locks.** Immutable segment readers (`Arc`, lock-free), one
   owner per DWPT, rayon leaf-slices for query concurrency. `Mutex` only on
   control-plane state (commits, merge scheduling).
@@ -59,6 +67,9 @@ ratio is at least 1.0. A port left slower than Java is a bug, not a milestone.
   `ThreadLocal` pools (scoped ownership), finalizers (`Drop`).
 
 ## Enforced by
+
+- `scripts/pr-evidence.py` (workflow `pr-evidence`) refuses a PR that adds x86
+  SIMD to a file with no aarch64 path, or without a `## ARM` section naming NEON.
 
 - The reviewer checks the Java trace and benchmark evidence manually.
   CI cannot determine which Java branch ran from a result alone.
