@@ -474,7 +474,17 @@ fn setup() {
 }
 
 /// Replays the captured index writes into `out`, at most `docs` documents per index.
-fn build(recs: &[Rec], out: &Path, docs: Option<usize>, counted: bool) {
+/// `flush_every`: commit (and so flush a segment) after each that many
+/// documents of a writer, for a many-segment index; `segments`: the segments
+/// the final force merge leaves.
+fn build(
+    recs: &[Rec],
+    out: &Path,
+    docs: Option<usize>,
+    counted: bool,
+    segments: i32,
+    flush_every: Option<usize>,
+) {
     if out.exists() {
         // A writer over an existing index would append to it.
         eprintln!("{} exists; build writes a fresh index", out.display());
@@ -610,6 +620,10 @@ fn build(recs: &[Rec], out: &Path, docs: Option<usize>, counted: bool) {
                         continue;
                     }
                     *written.entry(h).or_default() += 1;
+                    if flush_every.is_some_and(|f| written[&h] % f == 0) {
+                        let mut g = 0;
+                        check(ffi_engine_writer_commit(writers[&h], 0, &mut g), "flush");
+                    }
                     let b = r.b(1);
                     check(
                         ffi_engine_writer_apply(writers[&h], b.as_ptr(), b.len()),
@@ -635,6 +649,10 @@ fn build(recs: &[Rec], out: &Path, docs: Option<usize>, counted: bool) {
                         continue;
                     }
                     *written.entry(h).or_default() += 1;
+                    if flush_every.is_some_and(|f| written[&h] % f == 0) {
+                        let mut g = 0;
+                        check(ffi_engine_writer_commit(writers[&h], 0, &mut g), "flush");
+                    }
                     check(ffi_engine_writer_apply_prepared(writers[&h], id), &r.name)
                 }
                 "ffi_jvm_ingest_register" => {
@@ -670,6 +688,10 @@ fn build(recs: &[Rec], out: &Path, docs: Option<usize>, counted: bool) {
                         continue;
                     }
                     *written.entry(h).or_default() += 1;
+                    if flush_every.is_some_and(|f| written[&h] % f == 0) {
+                        let mut g = 0;
+                        check(ffi_engine_writer_commit(writers[&h], 0, &mut g), "flush");
+                    }
                     let mut held = vec![0i64; cap.max(3)];
                     check(
                         ffi_jvm_ingest_prepare(
@@ -706,7 +728,7 @@ fn build(recs: &[Rec], out: &Path, docs: Option<usize>, counted: bool) {
                         &r.name,
                     )
                 }
-                "ffi_engine_writer_force_merge" => {
+                "ffi_engine_writer_force_merge" if flush_every.is_none() => {
                     let mut g = 0;
                     let h = writers[&r.u(0)];
                     check(
@@ -718,13 +740,14 @@ fn build(recs: &[Rec], out: &Path, docs: Option<usize>, counted: bool) {
             }
         }
     }
-    // One segment per index, committed, whatever the capture's last state was.
+    // `segments` segments per index (one unless asked), committed, whatever the
+    // capture's last state was.
     for &h in writers.values() {
         let mut g = 0;
         // SAFETY: live writer handles and out-pointers.
         unsafe {
             check(
-                ffi_engine_writer_force_merge(h, 1, 0, &mut g),
+                ffi_engine_writer_force_merge(h, segments, 0, &mut g),
                 "final force merge",
             );
             check(ffi_engine_writer_commit(h, 0, &mut g), "final commit");
@@ -755,6 +778,14 @@ fn last_commit(dir: &Path) -> Option<(i64, Vec<u8>)> {
         .max()?;
     let bytes = std::fs::read(dir.join(format!("segments_{}", to_base36(generation)))).ok()?;
     Some((generation, bytes))
+}
+
+/// FNV-1a over a result's bytes: equal results, equal digests.
+fn fnv(bytes: &[u8]) -> i64 {
+    let h = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    h as i64
 }
 
 fn to_base36(mut v: i64) -> String {
@@ -795,10 +826,8 @@ fn open_readers(recs: &[Rec], out: &Path) -> HashMap<String, u64> {
             std::process::exit(2);
         };
         let path = root.to_str().unwrap();
-        let expected = [docs];
-        let mut h = 0u64;
-        // SAFETY: live slices and out-pointer; no deletions.
-        check(
+        let open = |expected: &[i32], h: &mut u64| {
+            // SAFETY: live slices and out-pointer; no deletions.
             unsafe {
                 ffi_open_jvm_reader(
                     path.as_ptr().cast(),
@@ -808,14 +837,30 @@ fn open_readers(recs: &[Rec], out: &Path) -> HashMap<String, u64> {
                     generation,
                     0,
                     expected.as_ptr(),
-                    usize::from(docs > 0),
+                    expected.len(),
                     std::ptr::null(),
                     std::ptr::null(),
-                    &mut h,
+                    h,
                 )
-            },
-            &format!("open reader over {index}"),
-        );
+            }
+        };
+        let mut h = 0u64;
+        let expected: Vec<i32> = if docs > 0 { vec![docs] } else { vec![] };
+        let mut rc = open(&expected, &mut h);
+        if rc != 0 {
+            // A build with `--segments` above one: the library names the
+            // segments' maxDocs it found; open over those.
+            let msg = last_error();
+            let found: Option<Vec<i32>> = msg
+                .split_once("segment maxDocs [")
+                .and_then(|(_, rest)| rest.split_once(']'))
+                .map(|(list, _)| list.split(", ").filter_map(|v| v.parse().ok()).collect());
+            match found {
+                Some(segs) if segs.iter().sum::<i32>() == docs => rc = open(&segs, &mut h),
+                _ => eprintln!("{msg}"),
+            }
+        }
+        check(rc, &format!("open reader over {index}"));
         readers.insert(index, h);
     }
     readers
@@ -910,8 +955,13 @@ fn run(r: &Rec, h: u64) -> (i32, i64) {
                     &mut p,
                     &mut len,
                 );
+                let digest = if p.is_null() {
+                    total
+                } else {
+                    fnv(std::slice::from_raw_parts(p, len))
+                };
                 free(p, len);
-                (rc, total)
+                (rc, digest)
             }
             "ffi_jvm_reader_aggregate_tree_alloc"
             | "ffi_jvm_reader_aggregate_tree_cached_alloc" => {
@@ -1147,7 +1197,7 @@ impl Searcher {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let usage =
-        "osb-replay list|build|check|search CAPTURE [OUT] [OPERATION] [--docs N] [--count] [-v]";
+        "osb-replay list|build|check|search|time CAPTURE [OUT] [OPERATION] [--docs N] [--segments N] [--flush-every N] [--count] [--reps N] [-v]";
     let cmd = args.get(1).expect(usage).as_str();
     let data = std::fs::read(args.get(2).expect(usage)).unwrap();
     let recs = parse(&data);
@@ -1162,7 +1212,15 @@ fn main() {
         "build" => {
             setup();
             let docs = flag("--docs").map(|i| args[i + 1].parse().unwrap());
-            build(&recs, Path::new(&args[3]), docs, flag("--count").is_some());
+            let segments = flag("--segments").map_or(1, |i| args[i + 1].parse().unwrap());
+            build(
+                &recs,
+                Path::new(&args[3]),
+                docs,
+                flag("--count").is_some(),
+                segments,
+                flag("--flush-every").map(|i| args[i + 1].parse().unwrap()),
+            );
         }
         "check" => {
             setup();
@@ -1201,6 +1259,33 @@ fn main() {
                 eprintln!("{want}: {differ} calls returned another status than in the capture");
                 std::process::exit(1);
             }
+        }
+        "time" => {
+            setup();
+            let want = args.get(4).expect(usage);
+            let reps: usize = flag("--reps").map_or(50, |i| args[i + 1].parse().unwrap());
+            let ops = operations(&recs);
+            let (_, calls) = ops
+                .iter()
+                .find(|(n, _)| n == want)
+                .unwrap_or_else(|| panic!("no operation {want}"));
+            let s = Searcher::new(&recs, Path::new(&args[3]));
+            for _ in 0..3 {
+                s.run_all(calls, false);
+            }
+            let mut us: Vec<f64> = (0..reps)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    s.run_all(calls, false);
+                    t.elapsed().as_secs_f64() * 1e6
+                })
+                .collect();
+            us.sort_by(f64::total_cmp);
+            println!(
+                "{want}\tmin_us {:.0}\tmedian_us {:.0}",
+                us[0],
+                us[us.len() / 2]
+            );
         }
         _ => panic!("{usage}"),
     }
