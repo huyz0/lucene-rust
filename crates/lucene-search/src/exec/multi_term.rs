@@ -12,7 +12,7 @@
 //! bitset is what keeps a clause with thousands of rare terms from carrying
 //! thousands of iterators.
 
-use lucene_codecs::blocktree::SeekedTerm;
+use lucene_codecs::blocktree::{SeekedTerm, TermWalk};
 use lucene_codecs::postings::PostingsFlags;
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -104,7 +104,7 @@ pub(crate) fn multi_term<'a>(
             };
             let mut stream = StreamedTerms::new(ctx, &field, true);
             for (term, seeked) in terms {
-                stream.push(term, seeked)?;
+                stream.push(&term, seeked)?;
                 if stream.settled() {
                     break;
                 }
@@ -118,18 +118,15 @@ pub(crate) fn multi_term<'a>(
 
 /// [`constant_score_terms`] (blended) over a clause's `terms` as its
 /// `TermsEnum` yields them; see [`StreamedTerms`].
-fn blended_stream<'a, I>(
+fn blended_stream<'a>(
     ctx: &LeafContext<'a>,
     field: &str,
-    terms: I,
+    mut terms: impl TermWalk,
     boost: f32,
     mode: Mode,
-) -> Result<Option<BoxScorer<'a>>>
-where
-    I: Iterator<Item = lucene_codecs::blocktree::Result<(Vec<u8>, SeekedTerm)>>,
-{
+) -> Result<Option<BoxScorer<'a>>> {
     let mut stream = StreamedTerms::new(ctx, field, true);
-    for t in terms {
+    while let Some(t) = terms.next_term() {
         let (term, seeked) = t?;
         stream.push(term, seeked)?;
         if stream.settled() {
@@ -228,20 +225,22 @@ impl<'a> StreamedTerms<'a> {
     }
 
     /// The next term, in term order.
-    pub(crate) fn push(&mut self, term: Vec<u8>, seeked: SeekedTerm) -> Result<()> {
+    /// The bytes are copied only while the term may still be needed: past
+    /// the boolean rewrite only its postings are.
+    pub(crate) fn push(&mut self, term: &[u8], seeked: SeekedTerm) -> Result<()> {
         if self.dense.is_some() {
             return Ok(());
         }
         if self.field_doc_count == Some(seeked.stats.doc_freq) {
-            self.dense = Some((term, seeked));
+            self.dense = Some((term.to_vec(), seeked));
             return Ok(());
         }
         let Some((ft, doc_in, max_doc)) = self.inputs else {
-            self.head.push((term, seeked));
+            self.head.push((term.to_vec(), seeked));
             return Ok(());
         };
         let Some(stream) = self.stream.as_mut() else {
-            self.head.push((term, seeked));
+            self.head.push((term.to_vec(), seeked));
             if self.head.len() > BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD {
                 // Past the boolean rewrite: replay the head into a stream.
                 let mut stream = Stream {

@@ -13,7 +13,7 @@
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use lucene_codecs::blocktree::{BlockTreeFields, SeekedTerm};
+use lucene_codecs::blocktree::{BlockTreeFields, SeekedTerm, TermWalk};
 use lucene_codecs::postings::{Impact, LazyDocsCursor, PostingsFlags};
 
 use super::build::{self, Child, LeafContext};
@@ -2426,11 +2426,15 @@ pub(crate) fn expand_terms(
 ) -> Result<Vec<(Vec<u8>, SeekedTerm)>> {
     let mut out = Vec::new();
     visit_terms(fields, source, limit, &mut |term, seeked| {
-        out.push((term, seeked));
+        out.push((term.to_vec(), seeked));
         Ok(ControlFlow::Continue(()))
     })?;
     Ok(out)
 }
+
+/// What [`visit_terms`] hands each term to: the bytes are the walk's own,
+/// valid for the call.
+pub(crate) type TermSink<'s> = dyn FnMut(&[u8], SeekedTerm) -> Result<ControlFlow<()>> + 's;
 
 /// [`expand_terms`], handing each term to `sink` as the walk reaches it
 /// rather than collecting them. A sink that returns [`ControlFlow::Break`]
@@ -2440,15 +2444,17 @@ pub(crate) fn visit_terms(
     fields: &BlockTreeFields,
     source: &MultiTermSource,
     limit: Option<usize>,
-    sink: &mut dyn FnMut(Vec<u8>, SeekedTerm) -> Result<ControlFlow<()>>,
+    sink: &mut TermSink<'_>,
 ) -> Result<()> {
     let limit = limit.unwrap_or(usize::MAX);
-    let mut take = |it: &mut dyn Iterator<
-        Item = lucene_codecs::blocktree::Result<(Vec<u8>, SeekedTerm)>,
-    >|
-     -> Result<()> {
-        for t in it.take(limit) {
+    let mut take = |it: &mut dyn TermWalk| -> Result<()> {
+        let mut taken = 0usize;
+        while taken < limit {
+            let Some(t) = it.next_term() else {
+                break;
+            };
             let (term, seeked) = t?;
+            taken = taken.saturating_add(1);
             if sink(term, seeked)?.is_break() {
                 break;
             }
@@ -2494,19 +2500,19 @@ pub(crate) fn visit_terms(
             };
             let mut taken = 0usize;
             while on && taken < limit {
-                let term = it.term().map(<[u8]>::to_vec).unwrap_or_default();
+                let term = it.term().unwrap_or_default();
                 let past = match &r.upper {
                     None => false,
-                    Some(hi) if r.include_upper => term.as_slice() > hi.as_slice(),
-                    Some(hi) => term.as_slice() >= hi.as_slice(),
+                    Some(hi) if r.include_upper => term > hi.as_slice(),
+                    Some(hi) => term >= hi.as_slice(),
                 };
                 if past {
                     break;
                 }
-                if r.accepts(&term) {
+                if r.accepts(term) {
                     if let Some(seeked) = it.try_seeked_term()? {
                         taken = taken.saturating_add(1);
-                        if sink(term, seeked)?.is_break() {
+                        if sink(it.term().unwrap_or_default(), seeked)?.is_break() {
                             break;
                         }
                     }
@@ -2550,7 +2556,7 @@ pub(crate) fn visit_terms(
                 if matches!(status, AcceptStatus::Yes | AcceptStatus::YesAndSeek) {
                     if let Some(seeked) = it.try_seeked_term()? {
                         taken = taken.saturating_add(1);
-                        if sink(term, seeked)?.is_break() {
+                        if sink(&term, seeked)?.is_break() {
                             break;
                         }
                     }

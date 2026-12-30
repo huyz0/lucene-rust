@@ -2364,7 +2364,7 @@ fn rewrite_multi_term(
     let mut terms: std::collections::BTreeSet<Vec<u8>> = std::collections::BTreeSet::new();
     for seg in searcher.segments() {
         crate::exec::extended::visit_terms(seg.fields, &m.source, limit, &mut |t, _| {
-            if terms.insert(t) {
+            if terms.insert(t.to_vec()) {
                 // Java's `SCORING_SPAN_QUERY_REWRITE` holds every term and
                 // leaves the refusal to the searcher's clause-count visitor.
                 // A tree holding more terms than that visitor allows is

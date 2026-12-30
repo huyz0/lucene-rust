@@ -1143,7 +1143,7 @@ fn streamed_terms_match_the_union_of_their_postings() {
                 for order in &orders {
                     let mut stream = super::multi_term::StreamedTerms::new(c, "body", blended);
                     for (term, seeked) in order.clone() {
-                        stream.push(term, seeked).unwrap();
+                        stream.push(&term, seeked).unwrap();
                     }
                     let mut got = Vec::new();
                     if let Some(mut s) = stream.finish(c, "body", 1.0, Mode::Complete).unwrap() {
@@ -1172,7 +1172,7 @@ fn streamed_terms_match_the_union_of_their_postings() {
     let first_doc = |c: &super::build::LeafContext<'_>, field: &str, blended: bool, n: usize| {
         let mut stream = super::multi_term::StreamedTerms::new(c, field, blended);
         for (term, seeked) in terms.iter().take(n).cloned() {
-            stream.push(term, seeked).unwrap();
+            stream.push(&term, seeked).unwrap();
         }
         stream
             .finish(c, field, 1.0, Mode::Complete)
@@ -1212,7 +1212,7 @@ fn streamed_terms_match_the_union_of_their_postings() {
     let union = || {
         let mut stream = super::multi_term::StreamedTerms::new(&ctx, "body", true);
         for (term, seeked) in terms.iter().cloned() {
-            stream.push(term, seeked).unwrap();
+            stream.push(&term, seeked).unwrap();
         }
         stream
             .finish(&ctx, "body", 1.0, Mode::Complete)

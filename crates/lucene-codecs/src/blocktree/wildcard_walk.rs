@@ -1,7 +1,8 @@
 //! The term walks behind wildcard and regexp patterns: every term for a
 //! pattern that accepts everything, a scan of the prefix range for `foo*`,
 //! the term n-gram index when the pattern has no literal start but forces
-//! some text, and the lockstep automaton walk otherwise.
+//! some text, and the lockstep automaton walk otherwise; and the enum
+//! behind [`FieldTerms::compiled_terms`].
 
 use super::*;
 
@@ -66,15 +67,13 @@ pub(super) enum WildcardIntersect<'a> {
     },
 }
 
-impl Iterator for WildcardIntersect<'_> {
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl TermWalk for WildcardIntersect<'_> {
+    fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self {
-            WildcardIntersect::Walk(w) => w.next(),
-            WildcardIntersect::Prefix(w) => w.next(),
-            WildcardIntersect::Scan(w) => w.next(),
-            WildcardIntersect::All(w) => w.next(),
+            WildcardIntersect::Walk(w) => w.next_term(),
+            WildcardIntersect::Prefix(w) => w.next_term(),
+            WildcardIntersect::Scan(w) => w.next_term(),
+            WildcardIntersect::All(w) => w.next_term(),
             WildcardIntersect::Ngram {
                 field,
                 index,
@@ -87,7 +86,7 @@ impl Iterator for WildcardIntersect<'_> {
                         continue;
                     }
                     return match field.seek_term_state(term) {
-                        Ok(Some(seeked)) => Some(Ok((term.to_vec(), seeked))),
+                        Ok(Some(seeked)) => Some(Ok((index.term(ord), seeked))),
                         Ok(None) => Some(Err(Error::Store(lucene_store::Error::Corrupted(
                             "term from the n-gram index is missing from its dictionary".into(),
                         )))),
@@ -99,6 +98,7 @@ impl Iterator for WildcardIntersect<'_> {
         }
     }
 }
+owned_terms!(impl<> for WildcardIntersect<'_>);
 
 /// A wildcard pattern's matcher behind its literal-prefix scan. A bare
 /// prefix (`foo*`) matches every term the scan reaches whose bytes the
@@ -268,17 +268,15 @@ pub(super) struct NgramIntersect<'a> {
     compiled: Arc<CompiledDfa>,
 }
 
-impl Iterator for NgramIntersect<'_> {
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl TermWalk for NgramIntersect<'_> {
+    fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         for ord in self.candidates.by_ref() {
             let term = self.index.term(ord);
             if !self.compiled.dfa.run(term) {
                 continue;
             }
             return match self.field.seek_term_state(term) {
-                Ok(Some(seeked)) => Some(Ok((term.to_vec(), seeked))),
+                Ok(Some(seeked)) => Some(Ok((self.index.term(ord), seeked))),
                 // The index was built from this dictionary, so the term is
                 // there; a miss can only be corruption.
                 Ok(None) => Some(Err(Error::Store(lucene_store::Error::Corrupted(
@@ -290,6 +288,7 @@ impl Iterator for NgramIntersect<'_> {
         None
     }
 }
+owned_terms!(impl<> for NgramIntersect<'_>);
 
 /// [`FieldTerms::regexp_intersect_states`]'s walk: the lockstep automaton
 /// walk when the pattern determinizes, eagerly or lazily, and the refusal
@@ -305,16 +304,62 @@ pub(super) enum RegexpIntersect<'a> {
     TooComplex(Option<Error>),
 }
 
-impl Iterator for RegexpIntersect<'_> {
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl TermWalk for RegexpIntersect<'_> {
+    fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self {
-            RegexpIntersect::Dfa(w) => w.next(),
-            RegexpIntersect::Lazy(w) => w.next(),
-            RegexpIntersect::Ngram(w) => w.next(),
-            RegexpIntersect::All(w) => w.next(),
+            RegexpIntersect::Dfa(w) => w.next_term(),
+            RegexpIntersect::Lazy(w) => w.next_term(),
+            RegexpIntersect::Ngram(w) => w.next_term(),
+            RegexpIntersect::All(w) => w.next_term(),
             RegexpIntersect::TooComplex(e) => e.take().map(Err),
         }
     }
 }
+owned_terms!(impl<> for RegexpIntersect<'_>);
+
+/// What [`FieldTerms::compiled_terms`] returns: `TermsEnum.EMPTY`, the
+/// field's own `TermsEnum`, a `SingleTermsEnum`, or the automaton walk.
+pub enum CompiledTermsEnum<'a> {
+    Empty,
+    All(TermsEnum<'a>),
+    /// The field and the one term, until it is looked up.
+    Single(Option<(&'a FieldTerms, &'a [u8])>),
+    Normal(Box<DfaIntersect<'a, crate::automaton::RunnableTermAutomaton<'a>>>),
+}
+
+impl TermWalk for CompiledTermsEnum<'_> {
+    /// A corrupt block ends the enumeration with an error.
+    fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
+        match self {
+            CompiledTermsEnum::Empty => None,
+            CompiledTermsEnum::All(te) => {
+                let step = match te.try_next_term() {
+                    Ok(Some(_)) => te.try_seeked_term(),
+                    Ok(None) => Ok(None),
+                    Err(e) => Err(e),
+                };
+                match step {
+                    Ok(Some(s)) => match self {
+                        CompiledTermsEnum::All(te) => Some(Ok((te.term().unwrap_or_default(), s))),
+                        _ => None,
+                    },
+                    Ok(None) => None,
+                    Err(e) => {
+                        *self = CompiledTermsEnum::Empty;
+                        Some(Err(e))
+                    }
+                }
+            }
+            CompiledTermsEnum::Single(pending) => {
+                let (field, term) = pending.take()?;
+                match field.seek_term_state(term) {
+                    Ok(Some(s)) => Some(Ok((term, s))),
+                    Ok(None) => None,
+                    Err(e) => Some(Err(e)),
+                }
+            }
+            CompiledTermsEnum::Normal(walk) => walk.next_term(),
+        }
+    }
+}
+owned_terms!(impl<> for CompiledTermsEnum<'_>);
