@@ -19,6 +19,7 @@ pub fn writer_error(e: index_writer::Error) -> Status {
         | index_writer::Error::ConcurrentUnsupported(_)
         | index_writer::Error::Explicit(_)
         | index_writer::Error::LiveSearch(_)
+        | index_writer::Error::LiveIdUnresolved
         | index_writer::Error::Document(_)
         | index_writer::Error::ZeroNorm(_)
         | index_writer::Error::MergeHook(_)

@@ -251,6 +251,8 @@ pub(crate) struct DisjunctionScorer<'a, S: Scorer + ?Sized + 'a = dyn Scorer + '
     propagator: Option<BlockBoundaryPropagator>,
     /// The documents of the clauses read ahead by [`Scorer::next_docs_unscored`].
     window: Window,
+    /// The segment's `maxDoc`, when this is its top-level scorer.
+    max_doc: Option<i32>,
 }
 
 /// How many documents [`Window`] spans at most.
@@ -300,10 +302,13 @@ impl Window {
     }
 }
 
-/// The fewest matches (summed clause costs) for which an unscored listing
-/// reads windows rather than stepping: about 250 documents per window on a
-/// million-document segment.
-const UNSCORED_WINDOWS_MIN_COST: i64 = 1 << 16;
+/// `BooleanScorer` reads every unscored disjunction a window at a time. A
+/// window costs a pass over its bits, so below one match in this many
+/// documents of the segment (32 per 4096-document window) stepping is
+/// faster: 1.3-1.7x at one in 512 on segments of 62K to 20M documents, and
+/// within noise between one in 128 and one in 256. A scorer that was not told its segment's size reads
+/// windows, as Java does.
+const UNSCORED_WINDOWS_DENSITY_INVERSE: i32 = 128;
 
 /// A clause a [`BlockBoundaryPropagator`] reads through.
 pub(crate) trait Clause {
@@ -437,6 +442,7 @@ impl<'a, S: Scorer + ?Sized + 'a> DisjunctionScorer<'a, S> {
             subs,
             propagator: None,
             window: Window::default(),
+            max_doc: None,
         }
     }
 
@@ -452,7 +458,10 @@ impl<'a, S: Scorer + ?Sized + 'a> DisjunctionScorer<'a, S> {
     /// Reads the clauses' documents from the current one on, below `up_to`,
     /// into the window; with `scored`, each clause's scores too.
     fn fill_window(&mut self, up_to: i32, scored: bool) -> Result<()> {
-        let base = self.doc;
+        // Unscored, the window starts on a word so a member can mark a
+        // block's matches straight into it (`PostingsEnum.intoBitSet`); no
+        // member is below the current document, so nothing before it is set.
+        let base = if scored { self.doc } else { self.doc & !63 };
         let end = up_to.min(base.saturating_add(WINDOW_DOCS));
         // ARITH: `base < end <= base + WINDOW_DOCS`.
         #[allow(clippy::arithmetic_side_effects)]
@@ -466,6 +475,10 @@ impl<'a, S: Scorer + ?Sized + 'a> DisjunctionScorer<'a, S> {
             win.scores.resize_with(self.subs.len(), Vec::new);
         }
         for (i, w) in self.subs.iter_mut().enumerate() {
+            if !scored && w.doc < end && w.scorer.fill_filter_bits(base, end, &mut win.bits)? {
+                w.doc = w.scorer.doc_id();
+                continue;
+            }
             if scored {
                 win.member[i].clear();
                 win.member[i].resize(len.div_ceil(64), 0);
@@ -838,7 +851,82 @@ impl<S: Scorer + ?Sized> Scorer for DisjunctionScorer<'_, S> {
     fn prefers_unscored_batches(&self) -> bool {
         // A sparse disjunction fills windows that hold a few documents each,
         // which costs more than stepping to them.
-        self.cost() >= UNSCORED_WINDOWS_MIN_COST && !self.windowed_unscored_off()
+        self.max_doc
+            .is_none_or(|m| self.cost() >= i64::from(m / UNSCORED_WINDOWS_DENSITY_INVERSE))
+            && !self.windowed_unscored_off()
+    }
+
+    fn set_segment_max_doc(&mut self, max_doc: i32) {
+        self.max_doc = Some(max_doc);
+    }
+
+    /// `BooleanScorer`'s window filled for an enclosing one: each member's
+    /// matches in `[min, end)` marked straight into `words` (word zero at
+    /// `min` rounded down to 64), a member that cannot mark its own listed
+    /// a batch at a time. Unscored only; `false`, nothing moved, otherwise.
+    fn fill_filter_bits(&mut self, min: i32, end: i32, words: &mut [u64]) -> Result<bool> {
+        if self.windowed_unscored_off() || self.window.active {
+            return Ok(false);
+        }
+        let base = min & !63;
+        let batch = &mut self.window.batch;
+        for w in &mut self.subs {
+            if w.doc < min {
+                w.doc = w.scorer.advance(min)?;
+            }
+            if w.doc >= end {
+                continue;
+            }
+            if !w.scorer.fill_filter_bits(min, end, words)? {
+                while w.doc < end {
+                    w.scorer.next_docs_unscored(end, None, batch)?;
+                    for &d in &batch.docs {
+                        // ARITH: `base <= min <= d < end`, inside `words`.
+                        #[allow(clippy::arithmetic_side_effects)]
+                        let at = (d - base) as usize;
+                        words[at >> 6] |= 1 << (at & 63);
+                    }
+                    if batch.docs.is_empty() {
+                        break;
+                    }
+                    w.doc = w.scorer.doc_id();
+                }
+            }
+            w.doc = w.scorer.doc_id();
+        }
+        self.doc = self.min_doc();
+        Ok(true)
+    }
+
+    /// `BooleanScorer` under a counting collector: each window's bits
+    /// popcounted with the live ones, never listed. A window costs about
+    /// what stepping to its first few matches does, so it pays at any
+    /// density.
+    fn count_until(
+        &mut self,
+        up_to: i32,
+        live_docs: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
+    ) -> Result<Option<u64>> {
+        if self.windowed_unscored_off() || self.window.active {
+            return Ok(None);
+        }
+        let mut n = 0u64;
+        while self.doc < up_to {
+            self.fill_window(up_to, false)?;
+            let win = &self.window;
+            let first = usize::try_from(win.base >> 6).unwrap_or(0);
+            let live = live_docs.map(lucene_util::fixed_bit_set::FixedBitSet::words);
+            for (i, &b) in win.bits.iter().enumerate() {
+                // A word past the live set's is no live document's.
+                let l = live.map_or(u64::MAX, |l| {
+                    l.get(first.saturating_add(i)).copied().unwrap_or(0)
+                });
+                n = n.saturating_add(u64::from((b & l).count_ones()));
+            }
+            self.window.active = false;
+            self.doc = self.min_doc();
+        }
+        Ok(Some(n))
     }
 
     fn next_docs_unscored(

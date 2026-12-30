@@ -118,6 +118,10 @@ pub(crate) enum Bulk<'a> {
     /// (`#a ?b ?c`): `ReqOptSumScorer(FilterScorer(TermScorer),
     /// DisjunctionSumScorer)`.
     FilterOptTermSum(Box<FilterOptTermSum<'a>>, f32),
+    /// The same with a `FILTER` clause the query answers as a bit set (a
+    /// dense point range, `#range ?b ?c`): `ReqOptSumScorer(FilterScorer(
+    /// ConstantScoreScorer), DisjunctionSumScorer)`.
+    FilterBitsOptTermSum(Box<FilterBitsOptTermSum<'a>>, f32),
     /// The same over `ReqOptSumScorer(ReqExclScorer(ConjunctionScorer,
     /// TermScorer), TermScorer)` (`+a +b ?c -d`).
     ReqExclOptTerm(Box<ReqExclOptTerm<'a>>, f32),
@@ -165,6 +169,9 @@ pub(crate) type ReqOptTermSum<'a> = ReqOptSumScorer<TermScorer<'a>, TermSum<'a>>
 
 /// [`Bulk::FilterOptTermSum`]' scorer.
 pub(crate) type FilterOptTermSum<'a> = ReqOptSumScorer<ZeroScorer<TermScorer<'a>>, TermSum<'a>>;
+/// [`Bulk::FilterBitsOptTermSum`]' scorer.
+pub(crate) type FilterBitsOptTermSum<'a> =
+    ReqOptSumScorer<ZeroScorer<super::cache::CachedScorer>, TermSum<'a>>;
 
 /// [`Bulk::ReqTermExclOptTerm`]' scorer.
 pub(crate) type ReqTermExclOptTerm<'a> =
@@ -223,6 +230,7 @@ impl<'a> Bulk<'a> {
             Bulk::ReqBitsOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqOptTermSum(s, _) => super::Scorer::cost(&**s),
             Bulk::FilterOptTermSum(s, _) => super::Scorer::cost(&**s),
+            Bulk::FilterBitsOptTermSum(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqBitsExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqTermExclOptTerm(s, _) => super::Scorer::cost(&**s),
@@ -260,6 +268,7 @@ impl<'a> Bulk<'a> {
             Bulk::ReqBitsOptTerm(..) => "req_bits_opt_term",
             Bulk::ReqOptTermSum(..) => "req_opt_term_sum",
             Bulk::FilterOptTermSum(..) => "filter_opt_term_sum",
+            Bulk::FilterBitsOptTermSum(..) => "filter_bits_opt_term_sum",
             Bulk::ReqBitsExclOptTerm(..) => "req_bits_excl_opt_term",
             Bulk::ReqExclOptTerm(..) => "req_excl_opt_term",
             Bulk::ReqTermExclOptTerm(..) => "req_term_excl_opt_term",
@@ -355,6 +364,9 @@ impl<'a> Bulk<'a> {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::FilterOptTermSum(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::FilterBitsOptTermSum(s, published) => {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::ReqOptTermSum(s, published) => {
@@ -867,6 +879,12 @@ fn default_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
             );
         }
     }
+    // Only counted: the scorer's own count, where it has one.
+    if !needs_scores && !prune && !two_phase && doc < max {
+        if let Some(next) = count_until(scorer, live_docs, collector, max)? {
+            return Ok(next);
+        }
+    }
     // Matches only: the scorer's own batches, where it reads them cheaper.
     if !needs_scores && !prune && !two_phase && doc < max && scorer.prefers_unscored_batches() {
         let mut batch = DocScores::default();
@@ -985,6 +1003,27 @@ fn constant_runs_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
         doc = scorer.next_doc()?;
     }
     Ok(doc)
+}
+
+/// [`default_score`] under a collector that only counts, for a scorer
+/// with its own count ([`super::Scorer::count_until`]): the next document
+/// to score, or `None` with nothing moved. Out of line, so the scoring
+/// loop it sits in front of keeps its shape.
+#[inline(never)]
+fn count_until<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
+    scorer: &mut S,
+    live_docs: Option<&FixedBitSet>,
+    collector: &mut C,
+    max: i32,
+) -> Result<Option<i32>> {
+    if !collector.add_hits(0) {
+        return Ok(None);
+    }
+    let Some(n) = scorer.count_until(max, live_docs)? else {
+        return Ok(None);
+    };
+    collector.add_hits(n);
+    Ok(Some(scorer.doc_id()))
 }
 
 /// [`default_score`]'s loop over a constant-score scorer's runs of
@@ -2262,7 +2301,7 @@ pub(crate) fn bulk_boolean_own<'a>(
             true,
         );
         let excl = must_not.pop().expect("one prohibited clause").into_leg();
-        let mut excl = TermScorer::new(excl, false);
+        let excl = TermScorer::new(excl, false);
         let (opt, _) = should.pop().expect("one optional clause");
         let opt = Box::new(TermScorer::new(opt.into_leg(), true));
         // A sparse lead rarely probes the exclusion. Keep its postings
@@ -2274,8 +2313,9 @@ pub(crate) fn bulk_boolean_own<'a>(
                 && q.filter.is_empty()
                 && super::Scorer::cost(&conj).saturating_mul(4) >= i64::from(max_doc)
             {
+                let cost = super::Scorer::cost(&excl);
                 if let Some(super::cache::CacheResult::Hit(set)) =
-                    cache.exclusion_mask(clause, max_doc, &mut excl)?
+                    cache.exclusion_mask(clause, max_doc, cost, || fresh_exclusion(ctx, clause))?
                 {
                     let exclude = super::cache::CachedScorer::new(set);
                     let req = ReqExclScorer::new(
@@ -2292,6 +2332,38 @@ pub(crate) fn bulk_boolean_own<'a>(
         let req = ReqExclScorer::new(Box::new(conj), Box::new(excl));
         Some(Bulk::ReqExclOptTerm(
             Box::new(ReqExclOptTerm::new(Box::new(req), opt, true)?),
+            0.0,
+        ))
+    } else if let Some((set, cost)) = (must.is_empty()
+        && must_not.is_empty()
+        && msm == 0
+        && mode == Mode::TopScores
+        && (matches!(&should[..], [(Child::TermSum(_), _)])
+            || (should.len() > 1 && all_legs(&should))))
+    .then(|| match &filter[..] {
+        [(Child::Scorer(s), _)] if s.doc_id() == -1 => {
+            s.constant_bits().map(|(set, _)| (set, s.cost()))
+        }
+        _ => None,
+    })
+    .flatten()
+    {
+        // `#bits ?b ?c` for top scores: the same `ReqOptSumScorer` with the
+        // filter's own bit set iterator inside the zero-scoring
+        // `FilterScorer`, so no call per document is virtual.
+        let mut legs: Vec<TermLeg<'a>> = Vec::with_capacity(should.len());
+        for (c, _) in std::mem::take(&mut should) {
+            match c {
+                Child::TermSum(sum) => legs.extend(sum),
+                c => legs.push(c.into_leg()),
+            }
+        }
+        filter.clear();
+        let opt = Box::new(term_sum(legs, mode));
+        let req = super::cache::CachedScorer::constant(set, 0.0, false).with_cost(cost);
+        let req = Box::new(ZeroScorer(Box::new(req)));
+        Some(Bulk::FilterBitsOptTermSum(
+            Box::new(FilterBitsOptTermSum::new(req, opt, true)?),
             0.0,
         ))
     } else if must.len() + filter.len() == 1
@@ -2390,7 +2462,10 @@ pub(crate) fn bulk_boolean_own<'a>(
             if let (Some(cache), Some(max_doc), [clause]) =
                 (ctx.cache, ctx.max_doc, q.must_not.as_slice())
             {
-                match cache.dense_exclusion(clause, max_doc, &mut *scorer)? {
+                let cost = scorer.cost();
+                match cache
+                    .dense_exclusion(clause, max_doc, cost, || fresh_exclusion(ctx, clause))?
+                {
                     Some(super::cache::CacheResult::Hit(set)) => {
                         scorer = Box::new(super::cache::CachedScorer::new(set));
                     }
@@ -2423,6 +2498,16 @@ pub(crate) fn bulk_boolean_own<'a>(
         true,
     )?
     .map(Bulk::scorer))
+}
+
+/// A prohibited term's own scorer, for a cached mask to read to the end
+/// while the search keeps the one it built: `CachingWrapperWeight` caches
+/// from `in.scorer(context)`, never from the caller's iterator.
+fn fresh_exclusion<'a>(ctx: &LeafContext<'a>, clause: &Clause) -> Result<Option<BoxScorer<'a>>> {
+    Ok(match term_leg(ctx, clause, 1.0, Mode::NoScores)? {
+        TermForm::Leg(leg) => Some(Box::new(TermScorer::new(*leg, false))),
+        TermForm::Absent | TermForm::Other => None,
+    })
 }
 
 /// Whether `clause` gets a bulk scorer of its own (a boolean or a dismax,
@@ -2657,6 +2742,7 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
     collector: &mut C,
     max_doc: Option<i32>,
 ) -> Result<()> {
+    tell_max_doc(bulk, max_doc);
     // `AssertingBulkScorer`, under the test framework's asserting searcher:
     // the segment in random windows, each collector checked.
     #[cfg(any(test, feature = "asserting"))]
@@ -2699,6 +2785,13 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
         }
     }
     Ok(())
+}
+
+/// Tells a segment's top-level scorer the segment's size.
+fn tell_max_doc(bulk: &mut Bulk<'_>, max_doc: Option<i32>) {
+    if let (Bulk::Scorer(scorer, _), Some(max_doc)) = (bulk, max_doc) {
+        scorer.set_segment_max_doc(max_doc);
+    }
 }
 
 /// `CancellableBulkScorer.INITIAL_INTERVAL`: the first window's documents.
@@ -2779,6 +2872,7 @@ pub(crate) fn score_segment_time_limited<C: ScoringCollector + ?Sized>(
     max_doc: Option<i32>,
     mut should_exit: impl FnMut() -> bool,
 ) -> Result<bool> {
+    tell_max_doc(bulk, max_doc);
     #[cfg(any(test, feature = "asserting"))]
     let mut asserting = super::asserting::AssertingBulk::installed(max_doc);
     #[cfg(not(any(test, feature = "asserting")))]

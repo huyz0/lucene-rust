@@ -232,6 +232,12 @@ pub enum Error {
     /// see [`crate::concurrent_writer::ConcurrentIndexWriter::live_snapshot`].
     #[error("live search: {0}")]
     LiveSearch(String),
+    /// An ID lookup over the writer's buffers met a query delete not yet
+    /// resolved against them, so they cannot say whether the document is
+    /// live. The caller refreshes and reads the reader instead, as
+    /// OpenSearch does when its version map is not safe to read.
+    #[error("live search: unresolved query delete during ID lookup")]
+    LiveIdUnresolved,
     #[error("delete query: {0}")]
     DeleteQuery(String),
     /// A [`crate::document::Document`] the document API refuses -- Java's
@@ -10440,100 +10446,6 @@ impl IndexWriter<'_> {
         self.flushed_segments
             .retain(|_| !keep.next().copied().unwrap_or(false));
         self.prune_segment_versions();
-    }
-
-    /// `FrozenBufferedUpdates.applyQueryDeletes`' scorer walk.
-    ///
-    /// `max_doc_bound` bounds the doc space [`DeleteQuery::MatchAll`] and
-    /// [`DeleteQuery::Not`] enumerate. The packet filters all other results
-    /// through its pre-sort document limit after resolution.
-    fn resolve_delete_query(
-        query: &DeleteQuery,
-        opened: &DeleteSegmentView<'_>,
-        max_doc_bound: usize,
-    ) -> Result<Vec<i32>> {
-        let live = |doc: i32| opened.live_docs.is_none_or(|b| b.get(doc as usize));
-        Ok(match query {
-            DeleteQuery::Search(q) => q.resolve(opened.dir, opened.sci)?,
-            DeleteQuery::Term(term) => term_delete::resolve_term_doc_ids(
-                opened.fields,
-                opened.doc_in.as_ref(),
-                opened.live_docs,
-                &term.field,
-                &term.bytes,
-            )?,
-            DeleteQuery::MatchAll => (0..max_doc_bound.min(opened.max_doc) as i32)
-                .filter(|&d| live(d))
-                .collect(),
-            // Every term from the prefix on starts with it until one does not.
-            DeleteQuery::Prefix { field, prefix } => {
-                resolve_term_span(opened, field, prefix, |t| {
-                    if t.starts_with(prefix) {
-                        TermSpan::Take
-                    } else {
-                        TermSpan::Stop
-                    }
-                })?
-            }
-            DeleteQuery::TermRange {
-                field,
-                lower,
-                upper,
-                include_lower,
-                include_upper,
-            } => resolve_term_span(opened, field, lower.as_deref().unwrap_or_default(), |t| {
-                if !*include_lower && lower.as_deref() == Some(t) {
-                    return TermSpan::Skip;
-                }
-                if let Some(hi) = upper {
-                    let above = if *include_upper {
-                        t > hi.as_slice()
-                    } else {
-                        t >= hi.as_slice()
-                    };
-                    if above {
-                        return TermSpan::Stop;
-                    }
-                }
-                TermSpan::Take
-            })?,
-            DeleteQuery::Any(clauses) => {
-                let mut out = DocUnion::default();
-                for clause in clauses {
-                    out.add(Self::resolve_delete_query(clause, opened, max_doc_bound)?);
-                }
-                out.finish()
-            }
-            DeleteQuery::All(clauses) => {
-                let mut iter = clauses.iter();
-                let Some(first) = iter.next() else {
-                    // `BooleanQuery` with no MUST clause matches nothing.
-                    return Ok(Vec::new());
-                };
-                let mut out = Self::resolve_delete_query(first, opened, max_doc_bound)?;
-                out.sort_unstable();
-                out.dedup();
-                for clause in iter {
-                    // An empty required clause: no other can add a document.
-                    if out.is_empty() {
-                        break;
-                    }
-                    let mut next = Self::resolve_delete_query(clause, opened, max_doc_bound)?;
-                    next.sort_unstable();
-                    next.dedup();
-                    out.retain(|d| next.binary_search(d).is_ok());
-                }
-                out
-            }
-            DeleteQuery::Not(inner) => {
-                let mut excluded = Self::resolve_delete_query(inner, opened, max_doc_bound)?;
-                excluded.sort_unstable();
-                excluded.dedup();
-                (0..max_doc_bound.min(opened.max_doc) as i32)
-                    .filter(|&d| live(d) && excluded.binary_search(&d).is_err())
-                    .collect()
-            }
-        })
     }
 
     /// This writer's most recently committed [`SegmentInfos`] -- does not

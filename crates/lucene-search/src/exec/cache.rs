@@ -133,15 +133,15 @@ struct Entry {
 }
 
 impl Entry {
-    fn charge(key: &CacheKey, set: &CachedSet) -> usize {
-        // Include the key and value allocations and an allowance for the
-        // hash table's bucket, control byte and spare capacity.
+    /// The entry's own bytes: its set and an allowance for the value
+    /// allocations and the hash table's bucket, control byte and spare
+    /// capacity. Its key is charged to the node once, however many segments
+    /// hold it ([`Node::hold`]).
+    fn charge(set: &CachedSet) -> usize {
         const OVERHEAD: usize = size_of::<CachedSet>()
             + 4 * size_of::<usize>()
             + 2 * (size_of::<(CacheKey, Entry)>() + 1);
-        set.ram_bytes()
-            .saturating_add(key.ram_bytes())
-            .saturating_add(OVERHEAD)
+        set.ram_bytes().saturating_add(OVERHEAD)
     }
 }
 
@@ -169,6 +169,9 @@ impl Inner {
 impl Drop for Inner {
     fn drop(&mut self) {
         self.node.bytes.fetch_sub(self.bytes, Relaxed);
+        for key in self.entries.keys() {
+            self.node.release(key);
+        }
     }
 }
 
@@ -187,6 +190,7 @@ impl Inner {
         let Some(e) = self.entries.remove(&oldest) else {
             return 0;
         };
+        self.node.release(&oldest);
         if self.entries.is_empty() {
             self.entries = HashMap::default();
         } else if self.entries.capacity() > self.entries.len().saturating_mul(4) {
@@ -236,6 +240,9 @@ pub(crate) struct Node {
     evictions: std::sync::atomic::AtomicU64,
     /// Every segment cache that has held a set.
     caches: Mutex<Vec<std::sync::Weak<Mutex<Inner>>>>,
+    /// `LRUQueryCache.uniqueQueries`: one instance of each cached query, and
+    /// how many segments' entries hold it. Its bytes are in `bytes` once.
+    queries: Mutex<HashMap<CacheKey, usize, BuildHasherDefault<PassThrough>>>,
 }
 
 impl Node {
@@ -245,7 +252,48 @@ impl Node {
             budget: std::sync::atomic::AtomicUsize::new(budget),
             evictions: std::sync::atomic::AtomicU64::new(0),
             caches: Mutex::new(Vec::new()),
+            queries: Mutex::new(HashMap::with_hasher(BuildHasherDefault::new())),
         }
+    }
+
+    /// `uniqueQueries.putIfAbsent(query, query)`: the node's instance of
+    /// `key`, held by one more entry. A query first held is charged its
+    /// bytes (`onQueryCache(query, getRamBytesUsed(query))`).
+    fn hold(&self, key: CacheKey) -> CacheKey {
+        use std::collections::hash_map::Entry as Slot;
+        let mut queries = lock(&self.queries);
+        match queries.entry(key) {
+            Slot::Occupied(mut held) => {
+                *held.get_mut() += 1;
+                held.key().clone()
+            }
+            Slot::Vacant(new) => {
+                self.bytes.fetch_add(new.key().ram_bytes(), Relaxed);
+                let key = new.key().clone();
+                new.insert(1);
+                key
+            }
+        }
+    }
+
+    /// One entry holding `key` is gone; the last one gives back its bytes
+    /// (`onQueryEviction`).
+    fn release(&self, key: &CacheKey) {
+        let mut queries = lock(&self.queries);
+        let Some(count) = queries.get_mut(key) else {
+            return;
+        };
+        *count -= 1;
+        if *count == 0 {
+            queries.remove(key);
+            self.bytes.fetch_sub(key.ram_bytes(), Relaxed);
+        }
+    }
+
+    /// Distinct queries held, for tests.
+    #[cfg(test)]
+    fn queries(&self) -> usize {
+        lock(&self.queries).len()
     }
 }
 
@@ -773,29 +821,35 @@ impl SegmentQueryCache {
     /// block on each bulk search. Retain its raw membership after five uses,
     /// under the same LRU and byte limits. Ordinary term searches never ask
     /// for this mask. Live documents are applied by the required scorer.
-    pub(super) fn dense_exclusion(
+    ///
+    /// `cost` is the caller's exclusion scorer's; the mask is read from a
+    /// scorer `fresh` builds (`None` declines), never from the caller's,
+    /// which stays where it is whatever the build does
+    /// (`CachingWrapperWeight` caches from its own `in.scorer(context)`).
+    pub(super) fn dense_exclusion<'a>(
         &self,
         clause: &Clause,
         max_doc: i32,
-        scorer: &mut dyn Scorer,
+        cost: i64,
+        fresh: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if scorer.cost().saturating_mul(8) < i64::from(max_doc) * 7 {
+        if cost.saturating_mul(8) < i64::from(max_doc) * 7 {
             return Ok(None);
         }
-        self.exclusion_mask(clause, max_doc, scorer)
+        self.exclusion_mask(clause, max_doc, cost, fresh)
     }
 
     /// Point lookups in a two-phase conjunction can pay for a mask at
     /// lower densities than a bulk exclusion that already decodes by word.
-    pub(super) fn exclusion_mask(
+    /// See [`Self::dense_exclusion`] for `cost` and `fresh`.
+    pub(super) fn exclusion_mask<'a>(
         &self,
         clause: &Clause,
         max_doc: i32,
-        scorer: &mut dyn Scorer,
+        cost: i64,
+        fresh: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if !matches!(clause, Clause::Term(_))
-            || scorer.cost().saturating_mul(4) < i64::from(max_doc)
-        {
+        if !matches!(clause, Clause::Term(_)) || cost.saturating_mul(4) < i64::from(max_doc) {
             return Ok(None);
         }
         let len = usize::try_from(max_doc).unwrap_or(0);
@@ -804,6 +858,9 @@ impl SegmentQueryCache {
             return Ok(None);
         }
         self.get_or_build(clause, max_doc, true, (false, false, false), || {
+            let Some(mut scorer) = fresh()? else {
+                return Ok(None);
+            };
             if !lucene_util::memory::try_reserve(bytes) {
                 return Ok(None);
             }
@@ -910,6 +967,11 @@ impl SegmentQueryCache {
         build: &mut dyn FnMut() -> Result<SortColumn>,
     ) -> Result<Option<Arc<SortColumn>>> {
         self.sized_sort_column(key, max_doc, 0, build)
+    }
+
+    /// Whether the sort column `key` is already cached.
+    pub(crate) fn has_sort_column(&self, key: &str) -> bool {
+        lock(&self.columns).built.contains_key(key)
     }
 
     /// Skip expensive optional builders when their known footprint already
@@ -1020,19 +1082,22 @@ impl SegmentQueryCache {
     }
 
     fn insert_with_cost(&self, key: CacheKey, set: Arc<CachedSet>, cost: i64, core: bool) {
-        let bytes = Entry::charge(&key, &set);
+        let bytes = Entry::charge(&set);
         // A set the node's budget cannot hold beside a few others is not
         // kept at all (`LRUQueryCache`'s maxRamBytesUsed / 1000 rule, on the
         // node's budget).
         let node = self.node;
         {
             let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if bytes > MAX_BYTES || bytes.saturating_mul(16) > node.budget.load(Relaxed) {
+            let worst = bytes.saturating_add(key.ram_bytes());
+            if worst > MAX_BYTES || worst.saturating_mul(16) > node.budget.load(Relaxed) {
                 return;
             }
             let now = CLOCK.fetch_add(1, Relaxed);
             inner.bytes += bytes;
             node.bytes.fetch_add(bytes, Relaxed);
+            let key = node.hold(key);
+            let held = key.clone();
             if let Some(old) = inner.entries.insert(
                 key,
                 Entry {
@@ -1046,6 +1111,8 @@ impl SegmentQueryCache {
                 let freed = old.bytes;
                 inner.bytes -= freed;
                 node.bytes.fetch_sub(freed, Relaxed);
+                // The map kept its key: this entry's hold is one too many.
+                node.release(&held);
             }
             // `LRUQueryCache.evictIfNecessary`: least recently used first.
             while inner.entries.len() > MAX_ENTRIES || inner.bytes > MAX_BYTES {
@@ -1310,11 +1377,18 @@ impl Scorer for CachedScorer {
             let base = min as usize >> 6;
             let start = lo >> 6;
             let stop = hi.div_ceil(64);
+            // Or-ed in: a window may already hold another clause's marks.
             let dst = &mut words[start.saturating_sub(base)..stop.saturating_sub(base)];
-            dst.copy_from_slice(&bits.words()[start..stop]);
-            dst[0] &= u64::MAX << (lo & 63);
-            if hi & 63 != 0 {
-                *dst.last_mut().expect("nonempty bit range") &= (1u64 << (hi & 63)) - 1;
+            let last = dst.len().saturating_sub(1);
+            for (i, (d, &b)) in dst.iter_mut().zip(&bits.words()[start..stop]).enumerate() {
+                let mut b = b;
+                if i == 0 {
+                    b &= u64::MAX << (lo & 63);
+                }
+                if i == last && hi & 63 != 0 {
+                    b &= (1u64 << (hi & 63)) - 1;
+                }
+                *d |= b;
             }
         }
         self.advance(end)?;

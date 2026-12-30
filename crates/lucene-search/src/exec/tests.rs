@@ -2337,6 +2337,63 @@ mod fixture {
         assert_eq!(leads, BTreeSet::from([false, true]));
     }
 
+    #[test]
+    fn optional_terms_under_a_bit_set_filter_rank_like_the_complete_pass() {
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let mut opened = reader.open_segments().unwrap();
+        opened.open_points().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let seg = &segments[0];
+        let ctx = LeafContext {
+            fields: seg.fields,
+            doc_in: seg.doc_in,
+            pos_in: seg.pos_in,
+            pay_in: seg.pay_in,
+            live_docs: seg.live_docs,
+            points: seg.points,
+            norms: Some(&norms[0]),
+            global: None,
+            max_doc: seg.max_doc,
+            cache: None,
+            reader: seg.reader,
+            similarity: None,
+        };
+        for text in [
+            "(b 0 (? (t w0)) (? (t w1)) (# (r 1000 8000)))",
+            "(b 0 (? (t w2)) (? (t w9)) (? (t w40)) (# (r 200 11700)))",
+        ] {
+            let q = parse(text);
+            let run = |mode, threshold| {
+                let mut bulk = bulk_boolean(&ctx, &q, 1.0, mode).unwrap().unwrap();
+                let mut top = crate::TopDocsCollector::with_total_hits_threshold(10, threshold);
+                let mut min = 0;
+                for max in [63, 1023, 4097, crate::exec::NO_MORE_DOCS] {
+                    bulk.score(mode, seg.live_docs, &mut top, min, max).unwrap();
+                    min = max;
+                }
+                let hits: Vec<_> = top
+                    .top_docs()
+                    .iter()
+                    .map(|d| (d.doc_id, d.score.to_bits()))
+                    .collect();
+                (bulk.kind(), hits, top.total_hits())
+            };
+            let (_, want, total) = run(Mode::Complete, u64::MAX);
+            assert!(total.value > 100, "{text}");
+            for threshold in [0, 100, u64::MAX] {
+                let (kind, hits, got) = run(Mode::TopScores, threshold);
+                assert_eq!(kind, "filter_bits_opt_term_sum", "{text}");
+                assert_eq!(hits, want, "{text}, threshold {threshold}");
+                if threshold == u64::MAX {
+                    assert_eq!(got, total, "{text}");
+                } else {
+                    assert!(got.value >= threshold.min(total.value), "{text}");
+                }
+            }
+        }
+    }
+
     /// `GenMixedBooleanScoring`'s grammar, as `tests/mixed_boolean_fixtures.rs`
     /// parses it.
     pub(super) fn parse(text: &str) -> BooleanQuery {
@@ -4919,4 +4976,87 @@ fn a_doc_first_conjunction_tests_a_bit_set_filter_inline() {
         .collect();
     assert_eq!(collector.0, expected);
     assert_eq!(moves.get(), 0, "the filter's bits answered every candidate");
+}
+
+/// A term dismax over sparse clauses scores a document at a time
+/// (`DisMaxBulk`'s sparse path) once a window holds too few matches, and
+/// goes back to windows where a clause turns dense: every match and score
+/// bit is the scorer tree's (`DisjunctionMaxScorer`), deletions skipped.
+#[test]
+fn a_sparse_term_dismax_scores_as_the_scorer_tree_does() {
+    use crate::query::{Clause, DisjunctionMaxQuery, TermQuery};
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    const DOCS: usize = 20_000;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..DOCS {
+            let mut body = String::from("x");
+            if i % 997 == 0 {
+                body.push_str(" rare");
+            }
+            if i % 1499 == 0 {
+                body.push_str(" rare rare");
+            }
+            if i >= 15_000 && i % 2 == 1 {
+                body.push_str(" late");
+            }
+            body.push_str(&" pad".repeat(i % 5));
+            let mut d = Document::new();
+            d.add(TextField::new("body", body, Store::No));
+            writer.add_fields_document(&d).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segs = opened.as_open_segments();
+    let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(DOCS);
+    live.set_range(0, DOCS);
+    for doc in (0..live.len()).step_by(7) {
+        live.clear(doc);
+    }
+    let ctx = super::LeafContext {
+        norms: Some(&norms[0]),
+        live_docs: Some(&live),
+        ..super::LeafContext::for_spans(&segs[0])
+    };
+    for (terms, tie) in [(["rare", "late"], 0.3f32), (["late", "rare"], 0.0)] {
+        let d = DisjunctionMaxQuery::new(terms.map(|t| TermQuery::new("body", t)), tie);
+        let q = crate::query::BooleanQuery {
+            must: vec![Clause::DisjunctionMax(Box::new(d.clone()))],
+            ..Default::default()
+        };
+        let mut bulk = super::bulk::bulk_boolean(&ctx, &q, 1.0, Mode::Complete)
+            .unwrap()
+            .unwrap();
+        assert_eq!(bulk.kind(), "dismax");
+        let mut top = TopDocsCollector::with_total_hits_threshold(DOCS, u64::MAX);
+        bulk.score(Mode::Complete, Some(&live), &mut top, 0, NO_MORE_DOCS)
+            .unwrap();
+        let clause = Clause::DisjunctionMax(Box::new(d));
+        let mut scorer = super::build::build(&ctx, &clause, 1.0, Mode::Complete, false)
+            .unwrap()
+            .unwrap();
+        let mut want = TopDocsCollector::with_total_hits_threshold(DOCS, u64::MAX);
+        let mut doc = scorer.next_doc().unwrap();
+        while doc != NO_MORE_DOCS {
+            if live.get_doc(doc) {
+                want.collect(doc, scorer.score().unwrap());
+            }
+            doc = scorer.next_doc().unwrap();
+        }
+        let hits = |c: &TopDocsCollector| {
+            c.top_docs()
+                .iter()
+                .map(|d| (d.doc_id, d.score.to_bits()))
+                .collect::<Vec<_>>()
+        };
+        assert!(want.total_hits().value > 2000, "{terms:?}");
+        assert_eq!(hits(&top), hits(&want), "{terms:?}");
+        assert_eq!(top.total_hits(), want.total_hits(), "{terms:?}");
+    }
 }

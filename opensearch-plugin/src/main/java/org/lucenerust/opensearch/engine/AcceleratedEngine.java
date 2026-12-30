@@ -854,7 +854,7 @@ public class AcceleratedEngine extends Engine {
             }
         }
         VersionValue value = versionMap.getUnderLock(id);
-        return value == null && documentIndexWriter instanceof AcceleratedIndexWriter w ? BufferedVersion.lookup(w, internalReaderManager, id, source) : value;
+        return value == null && documentIndexWriter instanceof AcceleratedIndexWriter w ? BufferedVersion.lookup(w, internalReaderManager, id, source, () -> refresh("buffered_id_lookup", SearcherScope.INTERNAL, true)) : value;
     }
 
     /**

@@ -174,6 +174,7 @@ pub(crate) trait Scorer {
     }
     /// An exact zero-scoring filter that ignores competitive thresholds may
     /// mark its matches in [min, end) and advance to the first doc >= end.
+    /// Marks are or-ed in: other clauses' marks in `words` stay.
     /// Word zero starts at min rounded down to 64. On false nothing moved.
     fn fill_filter_bits(&mut self, _min: i32, _end: i32, _words: &mut [u64]) -> Result<bool> {
         Ok(false)
@@ -290,6 +291,22 @@ pub(crate) trait Scorer {
     /// where stepping pays a search per document.
     fn prefers_unscored_batches(&self) -> bool {
         false
+    }
+    /// The segment's `maxDoc`, for a scorer whose
+    /// [`Self::prefers_unscored_batches`] depends on its density. Only the
+    /// top-level scorer of a segment is told.
+    fn set_segment_max_doc(&mut self, _max_doc: i32) {}
+    /// The live matches from the current document to `up_to`, counted
+    /// without listing them, the scorer left on the first match at or past
+    /// `up_to`: what a counting collector would count stepping, where the
+    /// scorer has a cheaper way (`BooleanScorer`'s window bits, popcounted).
+    /// `None`, nothing moved, otherwise.
+    fn count_until(
+        &mut self,
+        _up_to: i32,
+        _live_docs: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
+    ) -> Result<Option<u64>> {
+        Ok(None)
     }
     /// Whether every score [`Self::next_docs_and_scores`] produces is a
     /// constant, read from nothing (so it cannot fail): a caller that

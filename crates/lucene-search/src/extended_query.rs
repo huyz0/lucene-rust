@@ -421,11 +421,24 @@ impl VisitRecord {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct SynonymQuery {
     pub field: String,
     /// `(term, boost)`, sorted by term as `Builder.build` sorts them.
     pub terms: Vec<(Vec<u8>, f32)>,
+}
+
+/// `SynonymQuery.equals`: the boosts by `floatToIntBits`.
+impl PartialEq for SynonymQuery {
+    fn eq(&self, o: &Self) -> bool {
+        let Self { field, terms } = self;
+        *field == o.field
+            && terms.len() == o.terms.len()
+            && terms
+                .iter()
+                .zip(&o.terms)
+                .all(|((a, x), (b, y))| a == b && crate::identity::same_f32(*x, *y))
+    }
 }
 
 impl SynonymQuery {
@@ -460,13 +473,26 @@ impl SynonymQuery {
 /// if they were one, each field's frequency and length scaled by its weight.
 /// lucene-sandbox's deprecated `CombinedFieldQuery` is the same query over
 /// several terms ([`CombinedFieldQuery::with_terms`]).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct CombinedFieldQuery {
     /// Sorted and distinct: one for core's query, any number for the
     /// sandbox's (none matches nothing).
     pub terms: Vec<Vec<u8>>,
     /// `(field, weight)`, sorted by field (`TreeMap`), one entry per field.
     pub fields: Vec<(String, f32)>,
+}
+
+/// `CombinedFieldQuery.equals`: the weights by `floatToIntBits`.
+impl PartialEq for CombinedFieldQuery {
+    fn eq(&self, o: &Self) -> bool {
+        let Self { terms, fields } = self;
+        *terms == o.terms
+            && fields.len() == o.fields.len()
+            && fields
+                .iter()
+                .zip(&o.fields)
+                .all(|((a, x), (b, y))| a == b && crate::identity::same_f32(*x, *y))
+    }
 }
 
 impl CombinedFieldQuery {
@@ -771,12 +797,23 @@ impl MultiTermQuery {
 // ---------------------------------------------------------------------------
 
 /// `BlendedTermQuery.RewriteMethod`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 pub enum BlendedRewrite {
     /// `BOOLEAN_REWRITE`: the blended terms as `SHOULD` clauses.
     Boolean,
     /// `DisjunctionMaxRewrite(tieBreakerMultiplier)`.
     DisjunctionMax(f32),
+}
+
+/// The tie breaker by `floatToIntBits`, as `BlendedTermQuery.equals` compares it.
+impl PartialEq for BlendedRewrite {
+    fn eq(&self, o: &Self) -> bool {
+        match (self, o) {
+            (Self::Boolean, Self::Boolean) => true,
+            (Self::DisjunctionMax(a), Self::DisjunctionMax(b)) => crate::identity::same_f32(*a, *b),
+            (Self::Boolean | Self::DisjunctionMax(_), _) => false,
+        }
+    }
 }
 
 impl Default for BlendedRewrite {
@@ -789,12 +826,25 @@ impl Default for BlendedRewrite {
 /// `BlendedTermQuery`: terms (of any fields) that all score with the same
 /// `docFreq` -- the largest of theirs -- and the sum of their
 /// `totalTermFreq`s.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct BlendedTermQuery {
     /// `(field, term, boost)`, sorted by `Term.compareTo` (field, then
     /// bytes), stably.
     pub terms: Vec<(String, Vec<u8>, f32)>,
     pub rewrite: BlendedRewrite,
+}
+
+/// `BlendedTermQuery.equals`: the boosts by `floatToIntBits`.
+impl PartialEq for BlendedTermQuery {
+    fn eq(&self, o: &Self) -> bool {
+        let Self { terms, rewrite } = self;
+        *rewrite == o.rewrite
+            && terms.len() == o.terms.len()
+            && terms
+                .iter()
+                .zip(&o.terms)
+                .all(|((f, t, x), (g, u, y))| f == g && t == u && crate::identity::same_f32(*x, *y))
+    }
 }
 
 impl BlendedTermQuery {
@@ -840,13 +890,38 @@ impl IndriAndQuery {
 
 /// `LogOddsFusionQuery`: a disjunction whose score is the sigmoid of the
 /// (weighted) mean of its clauses' gated log-odds, scaled by `n^alpha`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct LogOddsFusionQuery {
     pub clauses: Vec<Clause>,
     pub alpha: f32,
     pub weights: Option<Vec<f32>>,
     /// `logitMin`/`logitMax`: both or neither.
     pub logit_bounds: Option<(Vec<f32>, Vec<f32>)>,
+}
+
+/// The floats by `floatToIntBits`, as a query's `equals` compares them.
+impl PartialEq for LogOddsFusionQuery {
+    fn eq(&self, o: &Self) -> bool {
+        use crate::identity::{same_f32, same_f32s};
+        let Self {
+            clauses,
+            alpha,
+            weights,
+            logit_bounds,
+        } = self;
+        *clauses == o.clauses
+            && same_f32(*alpha, o.alpha)
+            && match (weights, &o.weights) {
+                (Some(a), Some(b)) => same_f32s(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+            && match (logit_bounds, &o.logit_bounds) {
+                (Some((a, b)), Some((c, d))) => same_f32s(a, c) && same_f32s(b, d),
+                (None, None) => true,
+                _ => false,
+            }
+    }
 }
 
 impl LogOddsFusionQuery {
@@ -907,12 +982,29 @@ impl LogOddsFusionQuery {
 
 /// `BayesianScoreQuery`: `sigmoid(alpha * (score - beta) + logit(baseRate))`
 /// of the wrapped query's score.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct BayesianScoreQuery {
     pub query: Box<Clause>,
     pub alpha: f32,
     pub beta: f32,
     pub base_rate: f32,
+}
+
+/// The floats by `floatToIntBits`, as a query's `equals` compares them.
+impl PartialEq for BayesianScoreQuery {
+    fn eq(&self, o: &Self) -> bool {
+        use crate::identity::same_f32;
+        let Self {
+            query,
+            alpha,
+            beta,
+            base_rate,
+        } = self;
+        *query == o.query
+            && same_f32(*alpha, o.alpha)
+            && same_f32(*beta, o.beta)
+            && same_f32(*base_rate, o.base_rate)
+    }
 }
 
 impl BayesianScoreQuery {
@@ -965,7 +1057,7 @@ impl BayesianScoreQuery {
 /// `DocAndScoreQuery`: fixed documents with fixed scores -- what
 /// `AbstractKnnVectorQuery.rewrite` turns a KNN search into, so the result
 /// can sit in a boolean like any other clause.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct DocAndScoreQuery {
     /// Global doc ids, ascending.
     pub docs: Vec<i32>,
@@ -977,6 +1069,22 @@ pub struct DocAndScoreQuery {
     /// Each segment's `docBase`, parallel to `segment_starts` minus its last
     /// entry.
     pub doc_bases: Vec<i32>,
+}
+
+/// `DocAndScoreQuery.equals`: the scores by `floatToIntBits`.
+impl PartialEq for DocAndScoreQuery {
+    fn eq(&self, o: &Self) -> bool {
+        let Self {
+            docs,
+            scores,
+            segment_starts,
+            doc_bases,
+        } = self;
+        *docs == o.docs
+            && crate::identity::same_f32s(scores, &o.scores)
+            && *segment_starts == o.segment_starts
+            && *doc_bases == o.doc_bases
+    }
 }
 
 impl DocAndScoreQuery {
@@ -1628,7 +1736,7 @@ mod tests;
 
 /// One field's terms of a [`MoreLikeThisHighlight`]: `XMoreLikeThis.createQueue`'s
 /// candidates, in the order Java's `HashMap` iterates them.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct MoreLikeThisGroup {
     /// The field the terms are of (`topField`).
     pub field: String,
@@ -1640,12 +1748,30 @@ pub struct MoreLikeThisGroup {
     pub candidates: Vec<(Vec<u8>, f32)>,
 }
 
+/// The scores by `floatToIntBits`, as a query's `equals` compares them.
+impl PartialEq for MoreLikeThisGroup {
+    fn eq(&self, o: &Self) -> bool {
+        let Self {
+            field,
+            limit,
+            candidates,
+        } = self;
+        *field == o.field
+            && *limit == o.limit
+            && candidates.len() == o.candidates.len()
+            && candidates
+                .iter()
+                .zip(&o.candidates)
+                .all(|((a, x), (b, y))| a == b && crate::identity::same_f32(*x, *y))
+    }
+}
+
 /// OpenSearch's `MoreLikeThisQuery` rewritten (`XMoreLikeThis`) over the
 /// one-document index of the text the plain highlighter highlights, in which
 /// every term the text holds has document frequency 1 in every field and the
 /// index has 1 document: the candidates the Java side collected, narrowed to
 /// the text's terms, then Lucene's bounded priority queue.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct MoreLikeThisHighlight {
     /// The boolean queries the `like` fields and the `like` texts make, each
     /// the groups whose terms it holds.
@@ -1653,6 +1779,20 @@ pub struct MoreLikeThisHighlight {
     /// `boost`, and `boostFactor`.
     pub boost: bool,
     pub boost_factor: f32,
+}
+
+/// The boost factor by `floatToIntBits`, as a query's `equals` compares it.
+impl PartialEq for MoreLikeThisHighlight {
+    fn eq(&self, o: &Self) -> bool {
+        let Self {
+            parts,
+            boost,
+            boost_factor,
+        } = self;
+        *parts == o.parts
+            && *boost == o.boost
+            && crate::identity::same_f32(*boost_factor, o.boost_factor)
+    }
 }
 
 /// An entry of a [`Heap`]: what is ranked, and its score.

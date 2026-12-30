@@ -35,7 +35,16 @@ ENV = dict(os.environ, RAYON_NUM_THREADS="1")
 # Documents per index in the counted indexing run. Large documents (pmc
 # articles, geoshape polygons) and vector graphs get fewer, so no workload's
 # run takes more than about 2 billion instructions (~20 s under Cachegrind).
-INDEX_DOCS = {"geoshape": 100, "pmc": 200, "vectorsearch": 500, "wiki": 200}
+INDEX_DOCS = {"geoshape": 100, "pmc": 200, "terms_scale": 200, "vectorsearch": 500, "wiki": 200}
+# Workloads whose searches also run over other layouts than the OSB one (one
+# segment, no deletes): 8 segments, and 8 segments with every 10th document of
+# each deleted, as a shard that has taken updates looks. Per-segment choices
+# (counting strategies, skipping, caches) and deleted-doc handling only show
+# there; a segment with deletes never takes the match-all shortcuts, so the
+# terms workload runs both. Rows are `<workload>-<layout>/<operation>`.
+SEGMENTS, DELETE_EVERY = 8, 10
+LAYOUTS = {"big5": ["8seg-del"], "http_logs": ["8seg-del"], "nyc_taxis": ["8seg-del"],
+           "terms_scale": ["8seg", "8seg-del"]}
 
 
 def cachegrind(cmd):
@@ -44,7 +53,8 @@ def cachegrind(cmd):
     m = IREFS.search(p.stderr)
     if p.returncode != 0 or not m:
         tail = "\n".join([l for l in p.stderr.splitlines() if not l.startswith("==")][-5:])
-        raise RuntimeError(f"{' '.join(cmd[1:4])}: exit {p.returncode}\n{tail}")
+        what = " ".join(c for c in cmd[1:] if not c.startswith("/"))
+        raise RuntimeError(f"{what}: exit {p.returncode}\n{tail}")
     return int(m.group(1).replace(",", ""))
 
 
@@ -95,12 +105,25 @@ def main():
             if b.returncode != 0:
                 print(f"osb-counts: building {w} failed\n{b.stderr[-2000:]}", file=sys.stderr)
                 return 2
+            seg = work / f"{w}.8seg"
+            if w in LAYOUTS:
+                shutil.rmtree(seg, ignore_errors=True)
+                b = subprocess.run([a.replay, "build", str(cap), str(seg), "--segments", str(SEGMENTS)],
+                                   capture_output=True, text=True, env=ENV)
+                if b.returncode != 0:
+                    print(f"osb-counts: building {w} in {SEGMENTS} segments failed\n{b.stderr[-2000:]}", file=sys.stderr)
+                    return 2
             ops = subprocess.run([a.replay, "list", str(cap)], capture_output=True, text=True, check=True).stdout
             for line in ops.splitlines():
                 name, calls = line.split("\t")
-                if int(calls) == 0 or (a.only and a.only not in name):
+                if int(calls) == 0:
                     continue
-                rows.append((name, [a.replay, "search", str(cap), str(idx), name]))
+                variants = [(name, [a.replay, "search", str(cap), str(idx), name])]
+                for layout in LAYOUTS.get(w, []):
+                    deletes = ["--delete-every", str(DELETE_EVERY)] if layout.endswith("-del") else []
+                    variants.append((name.replace(f"{w}/", f"{w}-{layout}/", 1),
+                                     [a.replay, "search", str(cap), str(seg), name, *deletes]))
+                rows += [v for v in variants if not a.only or a.only in v[0]]
             if not a.only:
                 shutil.rmtree(work / f"{w}.counted", ignore_errors=True)
                 rows.append((f"{w}/index", [a.replay, "build", str(cap), str(work / f"{w}.counted"),
