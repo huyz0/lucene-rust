@@ -272,10 +272,12 @@ What it cannot catch:
 
 ## OpenSearch Benchmark operations
 
-The `OSB operation instruction counts` CI job does the same for 302 search
+The `OSB operation instruction counts` CI job does the same for 308 search
 operations of 14 OSB workloads (big5, http_logs, nyc_taxis, pmc, noaa,
 geonames, nested, clickbench, geo*, percolator, vectorsearch, and Wikipedia
-shapes) plus one indexing count per workload, on the library alone. A plugin
+shapes, and a terms-by-cardinality workload of our own) plus one indexing count per workload,
+on the library alone; big5, http_logs, nyc_taxis and the terms workload also run at 8 segments
+with 10% of documents deleted. A plugin
 node built from the PR records the native calls it makes for each operation
 (`ACCELERATED_CAPTURE`), and `osb-replay` repeats them under Cachegrind with
 no JVM. Moves past 3% (and 20,000 instructions) from

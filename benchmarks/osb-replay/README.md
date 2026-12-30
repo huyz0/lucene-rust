@@ -15,12 +15,22 @@ Nothing but that baseline is committed. Each run makes its own captures:
    indices (1 shard, `index.engine.accelerated: true`), bulks the slice with fixed ids,
    force-merges, and sends each search operation once, rendered from the workload at the pinned
    commit (`opensearch-benchmark` 2.5.0 renders the templates and runs the param sources).
-   `vectors.py` does the same for `vectorsearch` on seeded random vectors (Faiss and Lucene
+   `terms_scale.py` loads 200,000 seeded documents with keyword fields of 100 to 100,000
+   values and sends a terms aggregation on each. `vectors.py` does the same for `vectorsearch` on seeded random vectors (Faiss and Lucene
    HNSW, Lucene scalar quantisation, filtered, nested, radial), `wiki.py` for the 25 query shapes
    of `benchmarks/native-node/wiki_bench.py` on 20,000 Wikipedia articles.
 3. `osb-replay build` rebuilds each captured index from the captured writer calls, and
    `osb-replay search` repeats one operation's calls on it, the second time between Cachegrind
    client requests. `scripts/osb-counts.py` runs all of them, one process each, and compares.
+4. big5, http_logs, nyc_taxis and terms_scale also run over other layouts: built in 8 segments
+   (`build --segments 8`: a commit after each eighth of the documents) and read with every 10th
+   document of each segment deleted (`search --delete-every 10`, the deletes passed as the
+   JVM's live docs). Rows `<workload>-8seg-del/<operation>`, and `terms_scale-8seg/` without
+   deletes: a segment with deletes never takes the match-all shortcuts. Fetches are skipped
+   there (they name doc ids of the node's layout).
+
+`osb-replay time CAPTURE DIR OPERATION [--reps N]` prints an operation's wall time, and
+`check -v` a digest of each aggregation's result, for comparing two builds of the library.
 
 The replay links the built library, so the counts are those of the release build the plugin
 ships. Writing a capture costs nothing when `ACCELERATED_CAPTURE` is unset (one load of a
@@ -52,13 +62,15 @@ That needed:
 
 ## What it covers and what it cannot catch
 
-316 counts: 302 operations of 14 workloads and one indexing count per workload (the first 2,000
-captured documents; fewer for the heavy ones). Planted slowdowns on `efc776b5`:
+477 counts: 308 operations of 15 workloads, 154 of them again in another layout, and one
+indexing count per workload (the first 2,000 captured documents; fewer for the heavy ones).
+Planted slowdowns on `efc776b5`:
 
 | Change | Operations flagged |
 |---|---|
 | Terms aggregation `docFreq` shortcut off | 6: big5 and noaa keyword terms 6.8-10.7x; clickbench URL terms and noaa high-cardinality terms 0.32x (faster without the shortcut) |
 | k-NN beam (`candidates`) x4 | 6 of 10 vector operations, 0.93-1.96x |
+| Terms `docFreq` shortcut limited to fields with few terms per document (an improvement) | 4 of 6 `terms_scale-8seg` operations, 0.12-0.22x; the 1-segment layout missed it |
 
 Not covered:
 
@@ -70,7 +82,8 @@ Not covered:
   calls are replayed.
 - Time: cache misses, IO, contention and multi-threaded search (the replay runs with
   `RAYON_NUM_THREADS=1`). The nightly wall-time run covers those.
-- Scale: the slices are 50,000 documents or fewer, one segment. big5's head covers about an hour
-  of timestamps, so many of its range and date operations match few documents.
+- Scale: the slices are 50,000 documents or fewer (terms_scale 200,000), at most 8 segments.
+  big5's head covers about an hour of timestamps, so many of its range and date operations match
+  few documents.
 - Faiss scalar quantisation: the plugin refuses `encoder: sq` on the `faiss` engine (stock
   accepts it), so `vectorsearch` uses Lucene's.
