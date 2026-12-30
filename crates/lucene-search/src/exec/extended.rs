@@ -2950,10 +2950,17 @@ pub(crate) fn segment_match_bits(
         similarity: seg.similarity,
     };
     let len = usize::try_from(seg.max_doc.unwrap_or(0)).unwrap_or(0);
-    let mut words = vec![0; len.div_ceil(64)];
-    if let Some(bulk) = super::bulk_clause(&ctx, lone_filter(clause), 1.0, Mode::NoScores)? {
-        crate::segment_match::mark_matches(bulk, None, ctx.max_doc, &mut words)?;
-    }
+    let clause = lone_filter(clause);
+    let mut words = match super::term_bits::term_filter_words(seg, clause, len)? {
+        Some(words) => words,
+        None => {
+            let mut words = vec![0; len.div_ceil(64)];
+            if let Some(bulk) = super::bulk_clause(&ctx, clause, 1.0, Mode::NoScores)? {
+                crate::segment_match::mark_matches(bulk, None, ctx.max_doc, &mut words)?;
+            }
+            words
+        }
+    };
     // A scorer returns this segment's documents, below `maxDoc`; a corrupt
     // one's bits past it are not kept.
     if let (Some(last), rest @ 1..) = (words.last_mut(), len & 63) {
