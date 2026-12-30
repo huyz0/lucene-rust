@@ -187,7 +187,7 @@ pub fn leaf_count(seg: &OpenSegment<'_>, query: &BooleanQuery) -> Result<LeafCou
             }
             Clause::MatchAllDocs(q) => {
                 let max_doc = seg.max_doc.unwrap_or(q.max_doc);
-                let n = crate::weight_count::count_match_all_docs(max_doc, seg.live_docs);
+                let n = crate::weight_count::segment_num_docs(seg, max_doc);
                 LeafCount::Whole(u64::try_from(n).unwrap_or(0))
             }
             Clause::MatchNoDocs(_) => LeafCount::Whole(0),

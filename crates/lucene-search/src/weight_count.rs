@@ -118,6 +118,22 @@ pub fn count_match_all_docs(max_doc: i32, live_docs: Option<&FixedBitSet>) -> i6
     }
 }
 
+/// [`count_match_all_docs`] for an open segment: `reader.numDocs()`
+/// (`maxDoc - delCount`, from the commit) when the live documents are the
+/// segment reader's own, so the count reads no bits; the live set's
+/// cardinality otherwise (a view with other deletions).
+pub(crate) fn segment_num_docs(seg: &crate::multi_segment::OpenSegment<'_>, max_doc: i32) -> i64 {
+    let own = seg.reader.filter(|r| match (r.live_docs(), seg.live_docs) {
+        (Some(a), Some(b)) => std::ptr::eq(a, b),
+        (None, None) => true,
+        _ => false,
+    });
+    match own {
+        Some(r) if r.max_doc == max_doc => i64::from(r.num_docs()),
+        _ => count_match_all_docs(max_doc, seg.live_docs),
+    }
+}
+
 /// Everything one leaf contributes to `FieldExistsQuery`'s `count` and
 /// `rewrite` decisions -- the counts Java reads off the `LeafReader` inside
 /// both loops, gathered once so the two rules can be written as pure
@@ -438,7 +454,7 @@ fn multi_term_union(
     // A term on every document runs alone (`collect_expansion`): it matches
     // every live document.
     if terms.len() == 1 && total_doc_freq == i64::from(max) {
-        return Ok(u64::try_from(count_match_all_docs(max, seg.live_docs)).ok());
+        return Ok(u64::try_from(segment_num_docs(seg, max)).ok());
     }
     if terms.len() < 2 || total_doc_freq < i64::from(max / 64) {
         return Ok(None);
