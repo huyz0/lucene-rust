@@ -45,6 +45,10 @@ def report(out, expected=None):
         cases.update(f"{kind}-head" for kind in ("prefix", "wildcard", "fuzzy") if kind in families)
         if "termphrase" in families:
             cases.update(f"{o}-{k}" for o in ("andphrase", "orphrase") for k in ("common", "middle", "rare"))
+        if "termspan" in families:
+            cases.update(f"{o}-{k}" for o in ("andspan", "orspan") for k in ("frequent", "middle", "rare"))
+        if "orrange" in families:
+            cases.update(["orrange-common", "orrange-rare"])
         if "wide" in families:
             cases.update(["prefix-wide", "wildcard-wide"])
         expected = {(f"{name}-s{n}", case, top, "exact" if limit is None else str(limit))

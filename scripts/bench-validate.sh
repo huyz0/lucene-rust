@@ -15,5 +15,5 @@ source scripts/lib-lucene-jars.sh
 JARS="${VALIDATE_CACHE:-$HOME/.cache/lucene-validate}/jars"
 mkdir -p "$JARS"
 export VALIDATE_CP
-VALIDATE_CP=$(lucene_classpath lucene-core lucene-analysis-common)
+VALIDATE_CP=$(lucene_classpath lucene-core lucene-analysis-common lucene-queries)
 exec python3 "benchmarks/on-demand/$driver.py" "$@"
