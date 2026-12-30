@@ -12,7 +12,8 @@ docs/benchmarks/perf-gate.md#instruction-counts.
   scripts/perf-counts.py --runner BIN --index benchmarks/.corpus/merged
   scripts/perf-counts.py ... --update      # rewrite the baseline
 
-Exit status: 0 within threshold, 1 a query moved past it (either way) or
+Exit status: 0 within threshold, 1 a query moved past it (either way, or
+only up with --fewer-ok) or
 is missing, 2 a run failed.
 """
 
@@ -75,6 +76,11 @@ def main():
     ap.add_argument("--queries", default=str(ROOT / "benchmarks/queries.tsv"))
     ap.add_argument("--baseline", help="default: benchmarks/baseline/counts/<index dir name>.tsv")
     ap.add_argument("--threshold", type=float, default=0.03)
+    # The merge queue tests several pull requests together: each refreshed the
+    # baseline for its own change, so the combination can count fewer
+    # instructions than any committed baseline. There only a rise fails.
+    ap.add_argument("--fewer-ok", action="store_true",
+                    help="report counts that fell past the threshold without failing")
     # Process start-up differs by about 70-90k instructions between machines
     # (measured: this cloud box vs a hosted runner), which is 5% of the
     # smallest queries' counts.
@@ -109,7 +115,7 @@ def main():
     if not base:
         print(f"perf-counts: no baseline at {base_path}; run with --update", file=sys.stderr)
         return 1
-    bad = []
+    bad, fewer = [], []
     for qid, _ in rows:
         if qid not in base:
             bad.append(f"{qid}\tnew query, not in the baseline")
@@ -117,7 +123,11 @@ def main():
         r = got[qid] / base[qid]
         if abs(r - 1) > a.threshold and abs(got[qid] - base[qid]) > a.min_delta:
             word = "MORE" if r > 1 else "fewer"
-            bad.append(f"{qid}\t{r:.3f}x\t{word} instructions ({base[qid]:,} -> {got[qid]:,})")
+            line = f"{qid}\t{r:.3f}x\t{word} instructions ({base[qid]:,} -> {got[qid]:,})"
+            if r < 1 and a.fewer_ok:
+                fewer.append(line)
+            else:
+                bad.append(line)
     gone = sorted(set(base) - set(got))
     bad += [f"{q}\tin the baseline, not in the query mix" for q in gone]
     if bad:
@@ -128,6 +138,9 @@ def main():
               f"{base_path.relative_to(ROOT)} (Valgrind 3.22, the pinned toolchain).")
         return 1
     print(f"perf-counts {layout}: {len(rows)} queries within {a.threshold:.0%} of the baseline")
+    if fewer:
+        print(f"perf-counts {layout}: {len(fewer)} queries count fewer instructions than the baseline:")
+        print("\n".join(fewer))
     return 0
 
 

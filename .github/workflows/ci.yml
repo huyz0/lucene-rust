@@ -40,6 +40,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # A merge-queue run: GitHub's queue (merge_group) or a Mergify batch, which
+  # Mergify tests through a draft pull request from mergify/merge-queue/*.
+  QUEUE_RUN: ${{ github.event_name == 'merge_group' || startsWith(github.head_ref, 'mergify/merge-queue/') }}
   # A CI build is never rebuilt incrementally: the incremental state costs
   # build time and disk, and nothing reuses it.
   CARGO_INCREMENTAL: '0'
@@ -85,31 +88,34 @@ jobs:
       # The architectures the matrix jobs run on. arm64 only in a manual run.
       arches: ${{ steps.mode.outputs.arches }}
     steps:
-      # The merge queue rebuilds every group behind a failed or removed entry
-      # and deletes the old group's branch, but GitHub keeps running the old
-      # group's workflow (each group has its own ref, so `concurrency` never
-      # replaces it). A job of a group whose branch is gone cancels its run
+      # A merge queue rebuilds every batch behind a failed or removed one and
+      # deletes the old batch's branch, but GitHub keeps running the old
+      # batch's workflow (each batch has its own ref, so `concurrency` never
+      # replaces it). A job of a batch whose branch is gone cancels its run
       # and stops at once. Every job starts with this step (`*queue-guard`).
       - &queue-guard
-        name: Stop if this merge-queue group was replaced
-        if: github.event_name == 'merge_group'
+        name: Stop if this merge-queue batch was replaced
+        if: env.QUEUE_RUN == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event_name == 'merge_group' && github.ref || format('refs/heads/{0}', github.head_ref) }}
         run: |
           rc=0
-          git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF" > /dev/null || rc=$?
+          git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY" "$QUEUE_REF" > /dev/null || rc=$?
           if [ "$rc" = 2 ]; then
-            echo "::notice::$GITHUB_REF no longer exists: the queue replaced this group"
+            echo "::notice::$QUEUE_REF no longer exists: the queue replaced this batch"
             gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" || true
             exit 1
           fi
       - id: mode
         env:
           EVENT: ${{ github.event_name }}
+          QUEUE: ${{ env.QUEUE_RUN }}
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
           full=false; heavy=true; light=false
           arches='[{"arch":"x64","runner":"ubuntu-24.04"}]'
+          if [[ "$QUEUE" == true ]]; then EVENT=merge_group; fi
           case "$EVENT" in
             workflow_dispatch)
               full=true
@@ -129,7 +135,7 @@ jobs:
           fetch-depth: 2
       # Compare the PR merge tree with its base parent, including deletions.
       - id: scope
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.mode.outputs.full != 'true'
         run: |
           plan=$(python3 scripts/change-gate.py --base HEAD^1)
           echo "gate: $plan"
@@ -745,7 +751,8 @@ jobs:
           status=0
           for layout in merged segmented; do
             python3 scripts/perf-counts.py --runner benchmarks/rust-runner/target/release/bench-runner \
-              --index "benchmarks/.corpus/$layout" --out "counts-$layout.tsv" | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+              --index "benchmarks/.corpus/$layout" --out "counts-$layout.tsv" \
+              ${{ env.QUEUE_RUN == 'true' && '--fewer-ok' || '' }} | tee -a "$GITHUB_STEP_SUMMARY" || status=1
           done
           exit $status
       # An intended change commits these files as the new baseline.
@@ -1199,7 +1206,8 @@ jobs:
         run: |
           set -o pipefail
           python3 scripts/osb-counts.py --replay benchmarks/osb-replay/target/release/osb-replay \
-            --captures ~/osb-captures --work ~/osb-work --out counts-osb.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+            --captures ~/osb-captures --work ~/osb-work --out counts-osb.tsv \
+            ${{ env.QUEUE_RUN == 'true' && '--fewer-ok' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
       # An intended change commits counts-osb.tsv as benchmarks/baseline/counts/osb.tsv.
       - uses: actions/upload-artifact@v4
         if: always()
@@ -1707,3 +1715,16 @@ jobs:
           echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null
           tier=full; [[ "$(echo "$RESULTS" | jq -r .changes.outputs.light)" == true ]] && tier=light
           echo "ci-ok: $tier set" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The check Mergify's merge_conditions require (.mergify.yml): it exists only
+  # on a batch run, so a pull request can never merge on its own light run.
+  queue-ok:
+    name: queue-ok
+    if: always() && startsWith(github.head_ref, 'mergify/merge-queue/')
+    needs: ci-ok
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *queue-guard
+      - name: The full set passed on the batch
+        run: test "${{ needs.ci-ok.result }}" = success

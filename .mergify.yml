@@ -1,0 +1,22 @@
+# Merge queue (docs/ci.md#merge-queue). Queue a pull request whose light run
+# passed with a comment that starts with `@mergifyio queue`.
+queue_rules:
+  - name: default
+    # A pull request enters the queue once its own (light) run passed ...
+    queue_conditions:
+      - check-success = ci-ok
+    # ... and merges once the full set passed on a batch: queue-ok runs only on
+    # Mergify's batch drafts, so no pull request merges on its light run alone.
+    merge_conditions:
+      - check-success = queue-ok
+    merge_method: squash
+    # One full run (about 22 jobs, 220 runner-minutes) tests up to 5 pull
+    # requests. A failing batch is split until the culprit leaves the queue.
+    batch_size: 5
+    batch_max_wait_time: 10 min
+    checks_timeout: 6 hours
+
+merge_queue:
+  # Two batches at once fill the 20-job free runner pool; more would only
+  # spread it over runs that a failure ahead throws away.
+  max_parallel_checks: 2
