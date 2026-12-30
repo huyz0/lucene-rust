@@ -3656,6 +3656,42 @@ fn leading_wildcard_uses_the_ngram_index_and_agrees_with_the_scan() {
     assert!(field.ngram_index_built());
 }
 
+/// The n-gram index is built only when the request may grow by the build's
+/// peak: refused, the query walks the dictionary and answers the same, and
+/// a later query with room builds it. A built index is counted in the
+/// gauge the host charges to its `fielddata` breaker.
+#[test]
+fn the_ngram_index_is_built_only_within_the_request_bound_and_stays_counted() {
+    use lucene_util::memory;
+    let b = Builder::new();
+    let words: Vec<String> = (0..400).map(|i| format!("w{i:04}ing")).collect();
+    let rows: Vec<(&str, u32, u64)> = words.iter().map(|w| (w.as_str(), 1, 1)).collect();
+    let (tim, tip, tmd) = b.build(IndexOptions::DocsAndFreqs, &rows);
+    let fis = FieldInfos {
+        fields: vec![field_info(0, "text", IndexOptions::DocsAndFreqs)],
+    };
+    let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
+    let field = fields.field("text").unwrap();
+    let pattern = WildcardPattern::new(b"*12*");
+    let want: Vec<Vec<u8>> = words
+        .iter()
+        .map(|w| w.as_bytes().to_vec())
+        .filter(|w| pattern.matches(w))
+        .collect();
+    let run = || -> Vec<Vec<u8>> { field.intersect(&pattern).map(|r| r.unwrap().0).collect() };
+    // Past the walks that come first, under a bound with no room.
+    let tight = memory::Scope::new("tight", 1, None);
+    for _ in 0..4 {
+        assert_eq!(memory::within(Some(&tight), run), want);
+    }
+    assert!(!field.ngram_index_built(), "refused: walked instead");
+    assert_eq!(run(), want);
+    assert!(field.ngram_index_built());
+    let held = field.ngram.get().cloned().flatten().unwrap().held_bytes();
+    assert!(held > 0, "counted while it lives");
+    assert!(crate::term_ngram::held_bytes() >= held);
+}
+
 #[test]
 fn impossible_suffix_allocation_keeps_the_reusable_buffer_intact() {
     let mut buffer = vec![1, 2, 3];
@@ -3718,8 +3754,8 @@ fn floor_records_reject_a_wrapping_pointer_or_an_exhausted_list() {
 }
 
 /// What was found ahead is what a seek finds, for more terms than are
-/// remembered, for absent ones, and in any order; and a lookup after it
-/// moves no enum.
+/// remembered, for absent ones, and in any order; a lookup after it moves no
+/// enum and takes the entry, so nothing outlives the lookups it served.
 #[test]
 fn terms_sought_ahead_are_found_again() {
     let (fields, plain) = (multilevel_many(), multilevel_many());
@@ -3756,11 +3792,15 @@ fn terms_sought_ahead_are_found_again() {
     assert_eq!(at(), terms[3]);
     many.seek_term_state(&last[4]).unwrap();
     assert_eq!(at(), terms[3], "answered from memory");
+    assert_eq!(remembered().len(), 7, "the seek took its entry");
     for term in terms.iter().rev() {
         let right = plain.seek_term_state(term).unwrap();
         assert_eq!(many.seek_term_state(term).unwrap(), right);
         assert_eq!(many.seek_exact(term), plain.seek_exact(term));
     }
+    let pooled = many.scratch.slot().lock().unwrap();
+    assert_eq!(pooled.ahead.terms().count(), 0, "every entry read once");
+    assert_eq!(pooled.ahead.capacity(), 0, "and the list freed");
 }
 
 /// A pattern too large to build even as an NFA is refused, as Lucene's

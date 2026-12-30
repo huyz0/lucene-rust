@@ -24,10 +24,13 @@
 //!   kept, and [`ConcurrentMergeScheduler::sync`] (and so `close`) returns
 //!   the first one: a Rust thread has no uncaught-exception handler to report
 //!   it to. A panicking merge is caught and kept the same way.
-//! - **`getIntraMergeExecutor`** is not ported: nothing in this port's merge
-//!   splits one merge across threads (Java's only user is the parallel HNSW
-//!   graph merge), so every merge's work runs on its merge thread, which is
-//!   what Java's executor does for any merge under 50 MB.
+//! - **`getIntraMergeExecutor`** is [`intra_merge_thread`]: the merge
+//!   writes its postings beside its other stages on a second thread (Java's
+//!   only user is the parallel HNSW graph merge) under Java's rule for that
+//!   executor: only a merge of at least 50 MB on a
+//!   [`ConcurrentMergeScheduler`] thread, and only while the scheduler has a
+//!   thread to spare (`maxThreadCount` less the running merges, less one).
+//!   Any other merge runs every stage on its own thread.
 //! - **`isAlive`** is a flag the merge thread clears as it exits, and a
 //!   thread is identified by its `ThreadId`.
 //! - **The clock** is injectable, for the IO throttle's tests.
@@ -241,6 +244,8 @@ struct CmsState {
     /// Whether `maybeStall` stalls producers; see
     /// [`ConcurrentMergeScheduler::set_stall_producers`].
     stall_producers: bool,
+    /// `CachedExecutor.activeCount`: intra-merge threads running now.
+    intra_active: i32,
 }
 
 type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
@@ -320,6 +325,7 @@ impl ConcurrentMergeScheduler {
                     errors: Vec::new(),
                     stall_waits: 0,
                     stall_producers: true,
+                    intra_active: 0,
                 }),
                 cond: Condvar::new(),
                 clock,
@@ -539,6 +545,21 @@ impl ConcurrentMergeScheduler {
         }
     }
 
+    /// Runs `f`, which merges on the calling thread (a forced merge the host
+    /// waits for), as one of this scheduler's merge threads runs a merge of
+    /// at least 50 MB: the caller counts as a merge thread, and a merge in
+    /// `f` may borrow the threads the scheduler has to spare
+    /// ([`intra_merge_thread`]). Java runs a forced merge on the
+    /// scheduler's threads, under the same rule.
+    pub fn run_as_merge_thread<T>(&self, f: impl FnOnce() -> T) -> T {
+        let _on = IntraMerge::set(MergeContext {
+            inner: Arc::clone(&self.inner),
+            big: true,
+            unlisted: 1,
+        });
+        f()
+    }
+
     /// `initDynamicDefaults`.
     fn init_dynamic_defaults(s: &mut CmsState) {
         if s.max_thread_count == AUTO_DETECT_MERGES_AND_THREADS {
@@ -704,6 +725,7 @@ impl ConcurrentMergeScheduler {
         drop(lock(&self.inner.state));
         merge.start_ns.store((self.inner.clock)(), Ordering::SeqCst);
         let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let _intra = IntraMerge::enter(&self.inner, &merge);
             source.merge(&merge, Some(Arc::clone(&limiter)))
         }));
         let failure = match outcome {
@@ -822,6 +844,95 @@ impl ConcurrentMergeScheduler {
         };
         limiter.set_mb_per_sec(rate);
     }
+}
+
+/// What [`intra_merge_thread`] knows of the merge the calling thread runs:
+/// its scheduler, whether the merge is big, and how many threads running
+/// merges for that scheduler its `merge_threads` does not list (the caller
+/// of a forced merge).
+#[derive(Clone)]
+struct MergeContext {
+    inner: Arc<CmsInner>,
+    big: bool,
+    unlisted: i32,
+}
+
+thread_local! {
+    /// The merge this thread runs, while it runs it.
+    static INTRA_MERGE: std::cell::RefCell<Option<MergeContext>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Marks the calling thread as running a merge for a scheduler until
+/// dropped: what [`intra_merge_thread`] asks.
+struct IntraMerge(Option<MergeContext>);
+
+impl IntraMerge {
+    fn enter(inner: &Arc<CmsInner>, merge: &ScheduledMerge) -> Self {
+        Self::set(MergeContext {
+            inner: Arc::clone(inner),
+            big: merge.estimated_merge_bytes >= MIN_BIG_MERGE_BYTES,
+            unlisted: 0,
+        })
+    }
+
+    fn set(context: MergeContext) -> Self {
+        IntraMerge(INTRA_MERGE.with(|m| m.borrow_mut().replace(context)))
+    }
+}
+
+impl Drop for IntraMerge {
+    fn drop(&mut self) {
+        let outer = self.0.take();
+        INTRA_MERGE.with(|m| *m.borrow_mut() = outer);
+    }
+}
+
+/// One intra-merge thread the scheduler has let a merge use, given back when
+/// dropped (`CachedExecutor`'s `activeCount`).
+#[derive(Debug)]
+pub(crate) struct IntraMergeThread(Arc<CmsInner>);
+
+impl fmt::Debug for CmsInner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CmsInner")
+    }
+}
+
+impl Drop for IntraMergeThread {
+    fn drop(&mut self) {
+        let mut s = lock(&self.0.state);
+        s.intra_active = s.intra_active.saturating_sub(1);
+    }
+}
+
+/// `getIntraMergeExecutor(merge)` asked for one thread: granted only on a
+/// [`ConcurrentMergeScheduler`] merge thread, for a merge of at least
+/// `MIN_BIG_MERGE_MB` (Java runs smaller ones on the merge thread), and
+/// only while `intra_active < maxThreadCount - mergeThreads - 1` (Java's
+/// `CachedExecutor.execute`, which otherwise runs the task on the caller).
+/// `None` means: run it on the calling thread.
+pub(crate) fn intra_merge_thread() -> Option<IntraMergeThread> {
+    let MergeContext {
+        inner,
+        big,
+        unlisted,
+    } = INTRA_MERGE.with(|m| m.borrow().clone())?;
+    if !big {
+        return None;
+    }
+    let mut s = lock(&inner.state);
+    ConcurrentMergeScheduler::init_dynamic_defaults(&mut s);
+    let threads = i32::try_from(s.merge_threads.iter().filter(|t| t.is_alive()).count())
+        .unwrap_or(i32::MAX)
+        .saturating_add(unlisted);
+    let max = s.max_thread_count.saturating_sub(threads).saturating_sub(1);
+    if s.intra_active >= max {
+        return None;
+    }
+    s.intra_active = s.intra_active.saturating_add(1);
+    drop(s);
+    Some(IntraMergeThread(inner))
 }
 
 fn panic_message(panic: &Box<dyn std::any::Any + Send>) -> String {

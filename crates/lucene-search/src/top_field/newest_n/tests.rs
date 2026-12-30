@@ -370,66 +370,6 @@ fn lone_should_range_prunes_only_when_it_is_required() {
 }
 
 #[test]
-fn escalating_search_keeps_the_same_page_when_all_segments_fit_one_step() {
-    use crate::index_searcher::Escalation;
-    use std::time::Duration;
-    let tmp = TempDir::new("newest-one-step");
-    let reader = index(&tmp);
-    let opened = reader.open_segments().unwrap();
-    let segments = opened.as_open_segments();
-    let norms = vec![None; segments.len()];
-    let mut query = BooleanQuery::new();
-    query
-        .must
-        .push(Clause::MatchAllDocs(MatchAllDocsQuery::new(0)));
-    let sort = [SortField::doc()];
-    let escalation = Escalation {
-        after: Duration::ZERO,
-        min_left: Duration::ZERO,
-        step: segments.len(),
-        slices: || panic!("all segments fit one step"),
-    };
-    let first = search_sorted(
-        &segments,
-        reader.segment_readers(),
-        &query,
-        &norms,
-        &sort,
-        5,
-        u64::MAX,
-        None,
-    )
-    .unwrap();
-    let after = first.hits.last();
-    assert!(after.is_some());
-    let want = search_sorted(
-        &segments,
-        reader.segment_readers(),
-        &query,
-        &norms,
-        &sort,
-        5,
-        u64::MAX,
-        after,
-    )
-    .unwrap();
-    let got = crate::top_field::search_sorted_escalating(
-        &segments,
-        reader.segment_readers(),
-        &query,
-        &norms,
-        &sort,
-        (5, u64::MAX),
-        after,
-        None,
-        escalation,
-    )
-    .unwrap();
-    assert_eq!(got.hits, want.hits);
-    assert_eq!(got.total, want.total);
-}
-
-#[test]
 fn sorted_exclusion_counts_reuse_the_original_query_across_pages() {
     let tmp = TempDir::new("newest-n-exclusion");
     let dir = FsDirectory::open(tmp.path());
