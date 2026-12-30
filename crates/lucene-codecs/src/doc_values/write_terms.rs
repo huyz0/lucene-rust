@@ -224,3 +224,12 @@ impl<'d> TermsDictWriter<'d> {
         meta.write_i64(data.len() as i64 - index_addresses_start);
     }
 }
+
+/// Longest common byte prefix of `a` and `b` (`StringHelper.bytesDifference`,
+/// scoped to the "always in order, never equal" case terms-dict callers
+/// guarantee -- real Lucene's version also doubles as an out-of-order
+/// assertion, not needed here since [`write_terms_dict`]'s caller already
+/// sorts+dedups).
+fn common_prefix_len(a: &[u8], b: &[u8]) -> usize {
+    a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count()
+}

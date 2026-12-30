@@ -4004,7 +4004,10 @@ fn a_match_all_pattern_lists_every_term() {
     for raw in ["@", ".*", "(.*)*", "a|@", "@&.*"] {
         let pattern = RegexpPattern::parse(raw).unwrap();
         assert!(
-            matches!(field.regexp_walk(&pattern), RegexpIntersect::All(_)),
+            matches!(
+                wildcard_walk::open_regexp(field, &pattern),
+                wildcard_walk::RegexpIntersect::All(_)
+            ),
             "{raw}"
         );
         let got: Vec<_> = field
@@ -4029,8 +4032,8 @@ fn a_match_all_pattern_lists_every_term() {
     for raw in [".+", "a.*"] {
         let pattern = RegexpPattern::parse(raw).unwrap();
         assert!(!matches!(
-            field.regexp_walk(&pattern),
-            RegexpIntersect::All(_)
+            wildcard_walk::open_regexp(field, &pattern),
+            wildcard_walk::RegexpIntersect::All(_)
         ));
     }
     let pattern = WildcardPattern::new(b"?*");

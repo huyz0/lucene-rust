@@ -5368,15 +5368,6 @@ pub fn write_single_sparse_sorted_numeric_field(
     )
 }
 
-/// Longest common byte prefix of `a` and `b` (`StringHelper.bytesDifference`,
-/// scoped to the "always in order, never equal" case terms-dict callers
-/// guarantee -- real Lucene's version also doubles as an out-of-order
-/// assertion, not needed here since [`write_terms_dict`]'s caller already
-/// sorts+dedups).
-fn common_prefix_len(a: &[u8], b: &[u8]) -> usize {
-    a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count()
-}
-
 /// Port of `Lucene90DocValuesConsumer.addSortedField`, scoped to exactly one
 /// shape: **a single SORTED field, DENSE** (every doc from `0` to `max_doc -
 /// 1` has a value -- `values[doc]` is that doc's raw term bytes; an empty
