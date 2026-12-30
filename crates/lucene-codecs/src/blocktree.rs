@@ -3246,42 +3246,7 @@ impl FieldTerms {
         &'a self,
         pattern: &'a RegexpPattern,
     ) -> impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + 'a {
-        if let Some(compiled) = pattern.compiled() {
-            // No literal prefix: the walk would visit the whole dictionary.
-            // If the pattern forces some literal text, the n-gram index can
-            // name the few terms containing it instead.
-            if pattern.literal_prefix().is_empty() {
-                let keys = pattern.required_grams();
-                if !keys.is_empty() {
-                    if let Some(index) = self.ngram_index_for_wide_query() {
-                        let limit = index.num_terms() / ngram::NGRAM_MAX_CANDIDATE_SHARE;
-                        if let Some(candidates) = index.candidates(&keys, limit) {
-                            return RegexpIntersect::Ngram(ngram::NgramIntersect {
-                                field: self,
-                                index,
-                                candidates: candidates.into_iter(),
-                                compiled,
-                            });
-                        }
-                    }
-                }
-            }
-            let mut walk = DfaIntersect::new(self, compiled);
-            walk.literal_tail = pattern.literal_tail();
-            return RegexpIntersect::Dfa(walk);
-        }
-        // Too large to determinize whole: determinize only what the
-        // dictionary reaches. Too large even as an NFA: refused, as Lucene
-        // refuses a pattern it cannot determinize.
-        match pattern.to_nfa() {
-            Some((nfa, start, end)) => RegexpIntersect::Lazy(Box::new(DfaIntersect::new(
-                self,
-                LazyDfa::new(nfa, start, end),
-            ))),
-            None => RegexpIntersect::TooComplex(Some(Error::TooComplexToDeterminize(
-                crate::automaton::MAX_NFA_STATES,
-            ))),
-        }
+        wildcard_walk::open_regexp(self, pattern)
     }
 
     /// Whether this field has built its term n-gram index -- for tests that
@@ -4332,32 +4297,6 @@ impl<A: TermAutomaton> Iterator for DfaIntersect<'_, A> {
 /// as `TooComplexToDeterminizeException` reports it in Lucene.
 fn too_complex() -> Error {
     Error::Unsupported("regexp too complex to run: its automaton exceeded the lazy state budget")
-}
-
-/// [`FieldTerms::regexp_intersect_states`]'s walk: the lockstep automaton
-/// walk when the pattern determinizes, eagerly or lazily, and the refusal
-/// when it is too large to build at all.
-// One per query walk, held on the stack: boxing the common walk would add
-// an allocation for nothing.
-#[allow(clippy::large_enum_variant)]
-enum RegexpIntersect<'a> {
-    Dfa(DfaIntersect<'a, std::sync::Arc<CompiledDfa>>),
-    Lazy(Box<DfaIntersect<'a, LazyDfa>>),
-    Ngram(ngram::NgramIntersect<'a>),
-    TooComplex(Option<Error>),
-}
-
-impl Iterator for RegexpIntersect<'_> {
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            RegexpIntersect::Dfa(w) => w.next(),
-            RegexpIntersect::Lazy(w) => w.next(),
-            RegexpIntersect::Ngram(w) => w.next(),
-            RegexpIntersect::TooComplex(e) => e.take().map(Err),
-        }
-    }
 }
 
 /// `Lucene103BlockTreeTermsReader.readBytesRef` -- the `.tmd`'s

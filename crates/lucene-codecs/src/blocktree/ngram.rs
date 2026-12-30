@@ -83,36 +83,3 @@ impl FieldTerms {
         self.ngram.get().cloned().flatten()
     }
 }
-
-/// [`FieldTerms::regexp_intersect_states`] answered from the term n-gram
-/// index: the terms containing every gram the pattern forces, in dictionary
-/// order, each confirmed by the automaton and then looked up for its state.
-pub(super) struct NgramIntersect<'a> {
-    pub(super) field: &'a FieldTerms,
-    pub(super) index: Arc<crate::term_ngram::TermNgramIndex>,
-    pub(super) candidates: std::vec::IntoIter<u32>,
-    pub(super) compiled: Arc<CompiledDfa>,
-}
-
-impl Iterator for NgramIntersect<'_> {
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        for ord in self.candidates.by_ref() {
-            let term = self.index.term(ord);
-            if !self.compiled.dfa.run(term) {
-                continue;
-            }
-            return match self.field.seek_term_state(term) {
-                Ok(Some(seeked)) => Some(Ok((term.to_vec(), seeked))),
-                // The index was built from this dictionary, so the term is
-                // there; a miss can only be corruption.
-                Ok(None) => Some(Err(Error::Store(lucene_store::Error::Corrupted(
-                    "term from the n-gram index is missing from its dictionary".into(),
-                )))),
-                Err(e) => Some(Err(e)),
-            };
-        }
-        None
-    }
-}

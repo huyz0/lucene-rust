@@ -1,6 +1,7 @@
-//! The term walk behind a wildcard pattern: a scan of the prefix range for
-//! `foo*`, the term n-gram index when the pattern has no literal start but
-//! forces some text, and the lockstep automaton walk otherwise.
+//! The term walks behind wildcard and regexp patterns: every term for a
+//! pattern that accepts everything, a scan of the prefix range for `foo*`,
+//! the term n-gram index when the pattern has no literal start but forces
+//! some text, and the lockstep automaton walk otherwise.
 
 use super::*;
 
@@ -10,8 +11,13 @@ pub(super) fn open<'a>(
     pattern: &'a WildcardPattern,
 ) -> WildcardIntersect<'a> {
     let prefix = pattern.literal_prefix();
-    // Every term of the range matches: no automaton needed.
     if pattern.is_bare_prefix() {
+        // `*` alone: `CompiledAutomaton`'s `ALL`, every term of the field
+        // listed by its own enum.
+        if prefix.is_empty() && pattern.to_dfa_cached().is_some_and(|c| c.all) {
+            return WildcardIntersect::All(CompiledTermsEnum::All(field.iter()));
+        }
+        // Every term of the range matches: no automaton needed.
         return WildcardIntersect::Prefix(Intersect::new(field, PrefixMatcher(pattern), prefix));
     }
     if prefix.is_empty() {
@@ -51,6 +57,7 @@ pub(super) enum WildcardIntersect<'a> {
     Walk(DfaIntersect<'a, Arc<CompiledDfa>>),
     Prefix(Intersect<'a, PrefixMatcher<'a>>),
     Scan(Intersect<'a, &'a WildcardPattern>),
+    All(CompiledTermsEnum<'a>),
     Ngram {
         field: &'a FieldTerms,
         index: Arc<crate::term_ngram::TermNgramIndex>,
@@ -67,6 +74,7 @@ impl Iterator for WildcardIntersect<'_> {
             WildcardIntersect::Walk(w) => w.next(),
             WildcardIntersect::Prefix(w) => w.next(),
             WildcardIntersect::Scan(w) => w.next(),
+            WildcardIntersect::All(w) => w.next(),
             WildcardIntersect::Ngram {
                 field,
                 index,
@@ -199,5 +207,114 @@ pub(super) fn contains_tail<const N: usize>(bytes: &[u8], tail: [u8; N]) -> bool
             return false;
         }
         i = i.saturating_add(32).min(last);
+    }
+}
+
+/// [`FieldTerms::regexp_intersect_states`]'s walk for `pattern`.
+pub(super) fn open_regexp<'a>(
+    field: &'a FieldTerms,
+    pattern: &'a RegexpPattern,
+) -> RegexpIntersect<'a> {
+    if let Some(compiled) = pattern.compiled() {
+        // `CompiledAutomaton.getTermsEnum`'s `ALL`: every term matches,
+        // so the field's own enum lists them with no automaton to step.
+        if compiled.all {
+            return RegexpIntersect::All(CompiledTermsEnum::All(field.iter()));
+        }
+        // No literal prefix: the walk would visit the whole dictionary.
+        // If the pattern forces some literal text, the n-gram index can
+        // name the few terms containing it instead.
+        if pattern.literal_prefix().is_empty() {
+            let keys = pattern.required_grams();
+            if !keys.is_empty() {
+                if let Some(index) = field.ngram_index_for_wide_query() {
+                    let limit = index.num_terms() / ngram::NGRAM_MAX_CANDIDATE_SHARE;
+                    if let Some(candidates) = index.candidates(&keys, limit) {
+                        return RegexpIntersect::Ngram(NgramIntersect {
+                            field,
+                            index,
+                            candidates: candidates.into_iter(),
+                            compiled,
+                        });
+                    }
+                }
+            }
+        }
+        let mut walk = DfaIntersect::new(field, compiled);
+        walk.literal_tail = pattern.literal_tail();
+        return RegexpIntersect::Dfa(walk);
+    }
+    // Too large to determinize whole: determinize only what the
+    // dictionary reaches. Too large even as an NFA: refused, as Lucene
+    // refuses a pattern it cannot determinize.
+    match pattern.to_nfa() {
+        Some((nfa, start, end)) => RegexpIntersect::Lazy(Box::new(DfaIntersect::new(
+            field,
+            LazyDfa::new(nfa, start, end),
+        ))),
+        None => RegexpIntersect::TooComplex(Some(Error::TooComplexToDeterminize(
+            crate::automaton::MAX_NFA_STATES,
+        ))),
+    }
+}
+
+/// [`FieldTerms::regexp_intersect_states`] answered from the term n-gram
+/// index: the terms containing every gram the pattern forces, in dictionary
+/// order, each confirmed by the automaton and then looked up for its state.
+pub(super) struct NgramIntersect<'a> {
+    field: &'a FieldTerms,
+    index: Arc<crate::term_ngram::TermNgramIndex>,
+    candidates: std::vec::IntoIter<u32>,
+    compiled: Arc<CompiledDfa>,
+}
+
+impl Iterator for NgramIntersect<'_> {
+    type Item = Result<(Vec<u8>, SeekedTerm)>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        for ord in self.candidates.by_ref() {
+            let term = self.index.term(ord);
+            if !self.compiled.dfa.run(term) {
+                continue;
+            }
+            return match self.field.seek_term_state(term) {
+                Ok(Some(seeked)) => Some(Ok((term.to_vec(), seeked))),
+                // The index was built from this dictionary, so the term is
+                // there; a miss can only be corruption.
+                Ok(None) => Some(Err(Error::Store(lucene_store::Error::Corrupted(
+                    "term from the n-gram index is missing from its dictionary".into(),
+                )))),
+                Err(e) => Some(Err(e)),
+            };
+        }
+        None
+    }
+}
+
+/// [`FieldTerms::regexp_intersect_states`]'s walk: the lockstep automaton
+/// walk when the pattern determinizes, eagerly or lazily, and the refusal
+/// when it is too large to build at all.
+// One per query walk, held on the stack: boxing the common walk would add
+// an allocation for nothing.
+#[allow(clippy::large_enum_variant)]
+pub(super) enum RegexpIntersect<'a> {
+    Dfa(DfaIntersect<'a, std::sync::Arc<CompiledDfa>>),
+    Lazy(Box<DfaIntersect<'a, LazyDfa>>),
+    Ngram(NgramIntersect<'a>),
+    All(CompiledTermsEnum<'a>),
+    TooComplex(Option<Error>),
+}
+
+impl Iterator for RegexpIntersect<'_> {
+    type Item = Result<(Vec<u8>, SeekedTerm)>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            RegexpIntersect::Dfa(w) => w.next(),
+            RegexpIntersect::Lazy(w) => w.next(),
+            RegexpIntersect::Ngram(w) => w.next(),
+            RegexpIntersect::All(w) => w.next(),
+            RegexpIntersect::TooComplex(e) => e.take().map(Err),
+        }
     }
 }
