@@ -863,6 +863,8 @@ impl IndexWriter<'_> {
         opened: &DeleteSegmentView<'_>,
         max_doc_bound: usize,
     ) -> Result<Vec<i32>> {
+        // FBS: `live` is asked only of docs below `opened.max_doc`, the
+        // segment's live-docs length.
         let live = |doc: i32| opened.live_docs.is_none_or(|b| b.get(doc as usize));
         Ok(match query {
             DeleteQuery::Search(q) => q.resolve(opened.dir, opened.sci, &opened.search)?,
