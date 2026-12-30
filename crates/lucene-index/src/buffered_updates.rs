@@ -61,7 +61,7 @@
 //! packet, including the writer's private flush and sort-map limits.
 
 mod search;
-pub use search::SegmentPredicate;
+pub use search::{SegmentPredicate, SegmentScratch};
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;

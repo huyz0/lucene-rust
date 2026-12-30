@@ -16,6 +16,16 @@ import java.util.Arrays;
 
 /** One transient point read under the engine's ID lock. Never installed in the version map. */
 final class BufferedVersion extends VersionValue {
+    /**
+     * {@link #lookup}'s answer when the buffers hold a query delete not yet resolved: the caller
+     * refreshes its internal reader and reads that, as for a version map unsafe to read.
+     */
+    static final VersionValue UNRESOLVED = new VersionValue(-1, -1, -1) {
+        @Override
+        public String toString() {
+            return "UNRESOLVED";
+        }
+    };
     private final byte[] bytes;
 
     private BufferedVersion(ByteBuffer data) {
@@ -74,6 +84,7 @@ final class BufferedVersion extends VersionValue {
             }
             byte[] data = out[0];
             if (data.length == 0) return null;
+            if (data.length == 1) return UNRESOLVED;
             if (data.length < 24 || (source && data.length == 24)) {
                 throw new IOException("incomplete buffered ID result");
             }

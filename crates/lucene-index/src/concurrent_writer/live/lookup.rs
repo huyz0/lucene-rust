@@ -15,7 +15,8 @@ impl ConcurrentIndexWriter<'_> {
     /// caller serializes writes to this ID, including delete tombstones.
     /// Slots can be visited separately: a flush moves a document only
     /// forward, from a slot to the flushing list and then to the reader.
-    /// The caller consults the current internal reader on a miss.
+    /// The caller consults the current internal reader on a miss, and
+    /// refreshes it first on [`Error::LiveIdUnresolved`].
     pub fn live_id(
         &self,
         uid: &[u8],
@@ -88,9 +89,7 @@ impl ConcurrentIndexWriter<'_> {
             }
             pending.apply(&tail, i32::MAX, postings, &cfg);
             if pending.by_query || columns.deletes.by_query {
-                return Err(Error::LiveSearch(
-                    "unresolved query delete during ID lookup".into(),
-                ));
+                return Err(Error::LiveIdUnresolved);
             }
             for &(doc, _) in docs.iter().rev() {
                 let at = usize::try_from(doc).expect("nonnegative posting");

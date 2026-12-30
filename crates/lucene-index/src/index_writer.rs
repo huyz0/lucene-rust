@@ -230,6 +230,12 @@ pub enum Error {
     /// see [`crate::concurrent_writer::ConcurrentIndexWriter::live_snapshot`].
     #[error("live search: {0}")]
     LiveSearch(String),
+    /// An ID lookup over the writer's buffers met a query delete not yet
+    /// resolved against them, so they cannot say whether the document is
+    /// live. The caller refreshes and reads the reader instead, as
+    /// OpenSearch does when its version map is not safe to read.
+    #[error("live search: unresolved query delete during ID lookup")]
+    LiveIdUnresolved,
     #[error("delete query: {0}")]
     DeleteQuery(String),
     /// A [`crate::document::Document`] the document API refuses -- Java's
@@ -10576,7 +10582,7 @@ impl IndexWriter<'_> {
     ) -> Result<Vec<i32>> {
         let live = |doc: i32| opened.live_docs.is_none_or(|b| b.get(doc as usize));
         Ok(match query {
-            DeleteQuery::Search(q) => q.resolve(opened.dir, opened.sci)?,
+            DeleteQuery::Search(q) => q.resolve(opened.dir, opened.sci, &opened.search)?,
             DeleteQuery::Term(term) => term_delete::resolve_term_doc_ids(
                 opened.fields,
                 opened.doc_in.as_ref(),

@@ -899,29 +899,35 @@ impl SegmentQueryCache {
     /// block on each bulk search. Retain its raw membership after five uses,
     /// under the same LRU and byte limits. Ordinary term searches never ask
     /// for this mask. Live documents are applied by the required scorer.
-    pub(super) fn dense_exclusion(
+    ///
+    /// `cost` is the caller's exclusion scorer's; the mask is read from a
+    /// scorer `fresh` builds (`None` declines), never from the caller's,
+    /// which stays where it is whatever the build does
+    /// (`CachingWrapperWeight` caches from its own `in.scorer(context)`).
+    pub(super) fn dense_exclusion<'a>(
         &self,
         clause: &Clause,
         max_doc: i32,
-        scorer: &mut dyn Scorer,
+        cost: i64,
+        fresh: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if scorer.cost().saturating_mul(8) < i64::from(max_doc) * 7 {
+        if cost.saturating_mul(8) < i64::from(max_doc) * 7 {
             return Ok(None);
         }
-        self.exclusion_mask(clause, max_doc, scorer)
+        self.exclusion_mask(clause, max_doc, cost, fresh)
     }
 
     /// Point lookups in a two-phase conjunction can pay for a mask at
     /// lower densities than a bulk exclusion that already decodes by word.
-    pub(super) fn exclusion_mask(
+    /// See [`Self::dense_exclusion`] for `cost` and `fresh`.
+    pub(super) fn exclusion_mask<'a>(
         &self,
         clause: &Clause,
         max_doc: i32,
-        scorer: &mut dyn Scorer,
+        cost: i64,
+        fresh: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if !matches!(clause, Clause::Term(_))
-            || scorer.cost().saturating_mul(4) < i64::from(max_doc)
-        {
+        if !matches!(clause, Clause::Term(_)) || cost.saturating_mul(4) < i64::from(max_doc) {
             return Ok(None);
         }
         let len = usize::try_from(max_doc).unwrap_or(0);
@@ -930,6 +936,9 @@ impl SegmentQueryCache {
             return Ok(None);
         }
         self.get_or_build(clause, max_doc, true, (false, false, false), || {
+            let Some(mut scorer) = fresh()? else {
+                return Ok(None);
+            };
             if !lucene_util::memory::try_reserve(bytes) {
                 return Ok(None);
             }

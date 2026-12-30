@@ -694,8 +694,12 @@ fn dense_exclusion_masks_obey_admission_and_cache_limits() {
     bits.set_range(0, max_doc as usize);
     bits.clear(63);
     bits.clear(8192);
-    let mut dense = bits_scorer(bits);
-    let mut sparse = bits_scorer(FixedBitSet::new(max_doc as usize));
+    let dense_cost = bits.cardinality() as i64;
+    let fresh = |b: &FixedBitSet| {
+        let b = b.clone();
+        move || -> Result<Option<BoxScorer<'static>>> { Ok(Some(Box::new(bits_scorer(b)))) }
+    };
+    let empty = FixedBitSet::new(max_doc as usize);
     let cache = SegmentQueryCache::default();
     let disabled = cache.empty_view();
     disabled.disable_query_results();
@@ -703,24 +707,25 @@ fn dense_exclusion_masks_obey_admission_and_cache_limits() {
     for _ in 0..6 {
         for c in [&disabled, &small] {
             assert!(c
-                .dense_exclusion(&term, max_doc, &mut dense)
+                .dense_exclusion(&term, max_doc, dense_cost, fresh(&bits))
                 .unwrap()
                 .is_none());
             assert_eq!(c.stats().0, 0);
         }
         assert!(cache
-            .dense_exclusion(&term, max_doc, &mut sparse)
+            .dense_exclusion(&term, max_doc, 0, fresh(&empty))
             .unwrap()
             .is_none());
     }
     for _ in 0..4 {
         assert!(cache
-            .dense_exclusion(&term, max_doc, &mut dense)
+            .dense_exclusion(&term, max_doc, dense_cost, || panic!("not admitted yet"))
             .unwrap()
             .is_none());
     }
-    assert_eq!(dense.doc_id(), -1);
-    let mut mask = hit(cache.dense_exclusion(&term, max_doc, &mut dense).unwrap());
+    let mut mask = hit(cache
+        .dense_exclusion(&term, max_doc, dense_cost, fresh(&bits))
+        .unwrap());
     assert_eq!(mask.cost(), i64::from(max_doc - 2));
     assert_eq!(mask.advance(63).unwrap(), 64);
     assert_eq!(mask.advance(8192).unwrap(), 8193);
@@ -730,6 +735,62 @@ fn dense_exclusion_masks_obey_admission_and_cache_limits() {
         .scorer(&term, max_doc, || panic!("ordinary term"))
         .unwrap()
         .is_none());
+}
+
+/// `CachingWrapperWeight` fills its cache from a scorer of its own. A mask
+/// build that stops part way (a scorer that cannot fill bits past its
+/// first window) declines, and the search's own exclusion scorer is never
+/// advanced, so the uncached path still sees every exclusion.
+#[test]
+fn an_exclusion_mask_never_moves_the_callers_scorer() {
+    struct FirstWindowOnly(BoxScorer<'static>, bool);
+    impl Scorer for FirstWindowOnly {
+        fn doc_id(&self) -> i32 {
+            self.0.doc_id()
+        }
+        fn next_doc(&mut self) -> Result<i32> {
+            self.0.next_doc()
+        }
+        fn advance(&mut self, target: i32) -> Result<i32> {
+            self.0.advance(target)
+        }
+        fn score(&mut self) -> Result<f32> {
+            self.0.score()
+        }
+        fn cost(&self) -> i64 {
+            self.0.cost()
+        }
+        fn max_score(&mut self, up_to: i32) -> Result<f32> {
+            self.0.max_score(up_to)
+        }
+        fn fill_filter_bits(&mut self, min: i32, max: i32, words: &mut [u64]) -> Result<bool> {
+            if std::mem::replace(&mut self.1, false) {
+                return self.0.fill_filter_bits(min, max, words);
+            }
+            Ok(false)
+        }
+    }
+    let term = Clause::Term(TermQuery::new("body", "common"));
+    let max_doc = MIN_SEGMENT_SIZE + 17;
+    let mut bits = FixedBitSet::new(max_doc as usize);
+    bits.set_range(0, max_doc as usize);
+    let cost = bits.cardinality() as i64;
+    let cache = SegmentQueryCache::default();
+    let callers = bits_scorer(bits.clone());
+    for _ in 0..6 {
+        let b = bits.clone();
+        let answer = cache
+            .exclusion_mask(&term, max_doc, cost, move || {
+                Ok(Some(Box::new(FirstWindowOnly(
+                    Box::new(bits_scorer(b)),
+                    true,
+                ))))
+            })
+            .unwrap();
+        assert!(answer.is_none());
+        assert_eq!(callers.doc_id(), -1);
+    }
+    assert_eq!(cache.stats().0, 0);
 }
 
 #[test]

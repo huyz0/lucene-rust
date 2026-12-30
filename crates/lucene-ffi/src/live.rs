@@ -49,9 +49,14 @@ pub extern "C" fn ffi_engine_writer_live_refresh_shared(writer: u64) -> i32 {
     })
 }
 
-/// Lookup under the caller's ID lock. Empty on miss, otherwise three
-/// little-endian i64s (version, sequence number, primary term) and the
-/// stored source bytes when requested and available.
+/// [`ffi_engine_writer_live_id`]'s one-byte answer: undecided.
+const LIVE_ID_UNRESOLVED: u8 = 1;
+
+/// Lookup under the caller's ID lock. Empty on miss, one byte when the
+/// buffers hold a query delete not yet resolved (the caller refreshes and
+/// reads its reader, as OpenSearch does for a version map unsafe to read),
+/// otherwise three little-endian i64s (version, sequence number, primary
+/// term) and the stored source bytes when requested and available.
 ///
 /// # Safety
 /// `id` readable for `len` bytes, output pointers valid for one write each.
@@ -71,11 +76,21 @@ pub unsafe extern "C" fn ffi_engine_writer_live_id(
         // SAFETY: borrowed only for this downcall.
         let uid = unsafe { bytes_from_raw(id, len)? };
         let w = engine_writer::lookup(writer)?;
-        if let Some(hit) = w
-            .writer()
-            .live_id(uid, source, (reader_version >= 0).then_some(reader_version))
-            .map_err(live_error)?
-        {
+        let found =
+            match w
+                .writer()
+                .live_id(uid, source, (reader_version >= 0).then_some(reader_version))
+            {
+                Err(lucene_index::index_writer::Error::LiveIdUnresolved) => {
+                    let mut out = crate::raw::try_with_capacity(1)?;
+                    out.push(LIVE_ID_UNRESOLVED);
+                    // SAFETY: output slots checked above, the caller frees the owned result.
+                    unsafe { crate::ffm_bridge::give(out, out_ptr, out_len) };
+                    return Ok(());
+                }
+                found => found.map_err(live_error)?,
+            };
+        if let Some(hit) = found {
             let bytes = hit.source.unwrap_or_default();
             let mut out = crate::raw::try_with_capacity(24usize.saturating_add(bytes.len()))?;
             for v in [hit.version, hit.seq_no, hit.primary_term] {

@@ -582,6 +582,7 @@ impl OpenedDeleteSegment {
             live_docs: self.live_docs.as_ref(),
             fields: &self.postings.fields,
             doc_in,
+            search: Default::default(),
         })
     }
 }
@@ -594,6 +595,8 @@ pub(super) struct DeleteSegmentView<'a> {
     pub(super) live_docs: Option<&'a FixedBitSet>,
     pub(super) fields: &'a lucene_codecs::blocktree::BlockTreeFields,
     pub(super) doc_in: Option<lucene_codecs::postings::DocInput<'a>>,
+    /// The reader this segment's search predicates share.
+    pub(super) search: crate::buffered_updates::SegmentScratch,
 }
 
 /// One field's resolved NUMERIC doc-values updates for one generation:
