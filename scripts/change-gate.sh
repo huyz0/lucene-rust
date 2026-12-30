@@ -65,5 +65,13 @@ for check in "${checks[@]}"; do
   esac
 done
 if (( ${#packages[@]} )); then
+  # A crate that outside consumers call also runs their contract
+  # (docs/public-api.md), so a removed or moved API fails on the PR.
+  for p in "${packages[@]}"; do
+    if [[ $p != -p ]] && grep -qs "^$p = " crates/lucene-api-contract/Cargo.toml; then
+      packages+=(-p lucene-api-contract)
+      break
+    fi
+  done
   run cargo test --locked "${packages[@]}" --tests
 fi
