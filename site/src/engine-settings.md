@@ -21,7 +21,7 @@ Read once, when the library first needs them, then cached. A change needs a proc
 
 | Variable | Default | What it does | Feature guide |
 |---|---|---|---|
-| `ACCELERATED_SIMD` | `avx512` | Caps the vector instruction set used for run-time kernel choices: `avx512` allows AVX-512 where the CPU has it, `avx2`, `neon` and `scalar` keep the build's baseline kernels. It cannot raise the level above what the CPU supports. An unknown value is ignored with a warning. | [Text search with AVX-512](reference/benchmarks/fts-avx512.md) |
+| `ACCELERATED_SIMD` | `avx512` | Caps the vector instruction set used for run-time kernel choices: `avx512` allows AVX-512 where the CPU has it, `avx2`, `neon` and `scalar` keep the build's baseline kernels (on aarch64 that also turns off SVE, SVE2 and i8mm detection). It cannot raise the level above what the CPU supports. An unknown value is ignored with a warning. | [Text search with AVX-512](reference/benchmarks/fts-avx512.md) |
 | `ACCELERATED_INDEX_NICE` | `5` | How much lower than a search's the scheduling priority of an indexing thread is, as a nice increment (Linux). `0` leaves indexing threads at the priority of the thread that started them. | [The accelerated engine](reference/opensearch-engine.md) |
 | `ACCELERATED_LIVE_INLINE_CHUNK` | `1024` | Realtime search: documents a buffer holds past its chunks before an indexing thread writes a chunk. `0` leaves chunks to the background warmer. | [Realtime search](guides/realtime.md) |
 | `ACCELERATED_PACKS` | unset | Directories (a path list, as `PATH`) searched for language data packs by a build without `embedded-data`. | [Operating it](reference/operations.md#language-data-packs) |

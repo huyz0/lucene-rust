@@ -16,6 +16,10 @@
 //! the `PointRangeQuery` (`LongPoint.newRangeQuery`) one. `walk/*` is the
 //! BKD walk alone into a doc-id list, `sort/*` that list's sort and dedup.
 //!
+//! `cache_fill/*` and `cache_hit/*` run with the query cache on: the second
+//! use that builds the cached set, and a fresh copy of the query finding it
+//! (the copy is timed too).
+//!
 //! `index_sort_range/*` is `IndexSortSortedNumericDocValuesRangeQuery` over
 //! a 500k-document segment sorted by its field, counted alone and in a
 //! conjunction with a doc-values range.
@@ -133,6 +137,21 @@ fn bench(c: &mut Criterion) {
                     let searcher = IndexSearcher::new(&cached, &norms).unwrap();
                     searcher.count(black_box(&q2)).unwrap() + searcher.count(&q2).unwrap()
                 })
+            });
+            // The cached set found again by a fresh copy of the query, as
+            // each request decodes its own: the cache key's hash and
+            // equality, then the cached set's count.
+            let hot = lucene_search::SegmentQueryCache::default();
+            let mut cached = opened.as_open_segments();
+            for s in &mut cached {
+                s.cache = Some(&hot);
+            }
+            let warm = IndexSearcher::new(&cached, &norms).unwrap();
+            for _ in 0..3 {
+                warm.count(&q2.clone()).unwrap();
+            }
+            g.bench_function(format!("cache_hit/{field}/{label}"), |b| {
+                b.iter(|| warm.count(&black_box(q2.clone())).unwrap())
             });
             let points = segs[0].points.unwrap();
             let number = points.field_number(field).unwrap();

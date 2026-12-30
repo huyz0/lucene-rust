@@ -14,7 +14,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 LIB=$(realpath "$1"); CORPORA=$(realpath "$2"); OUT=$3; shift 3
 OSB_COMMIT=a71703cd65ee3817dd541af1394cbb9a8674d83a
-ALL="big5 clickbench geonames geopoint geopointshape geoshape http_logs nested noaa nyc_taxis percolator pmc vectorsearch wiki"
+ALL="big5 clickbench geonames geopoint geopointshape geoshape http_logs nested noaa nyc_taxis percolator pmc terms_scale vectorsearch wiki"
 OSB_PYTHON=${OSB_PYTHON:-python3}; WIKI_PYTHON=${WIKI_PYTHON:-python3}
 mkdir -p "$OUT"; OUT=$(realpath "$OUT"); chmod 777 "$OUT"
 WORKLOADS=${WORKLOADS:-$OUT/.workloads}
@@ -35,6 +35,7 @@ for w in ${@:-$ALL}; do
   if ! native_start plugin "$DATA" "$LIB"; then echo "$w: the node did not start"; failed=1; continue; fi
   case $w in
     vectorsearch) (cd "$HERE" && python3 vectors.py "$cap") ;;
+    terms_scale) (cd "$HERE" && python3 terms_scale.py "$cap") ;;
     wiki) (cd "$HERE" && "$WIKI_PYTHON" wiki.py "$CORPORA/wiki/train-00000-of-00041.parquet" "$OUT/.wiki" "$cap") ;;
     pmc) "$OSB_PYTHON" "$HERE/capture.py" "$WORKLOADS" "$w" "$CORPORA/$w" "$cap" --docs 5000 ;;
     geoshape) "$OSB_PYTHON" "$HERE/capture.py" "$WORKLOADS" "$w" "$CORPORA/$w" "$cap" --docs 6000 ;;

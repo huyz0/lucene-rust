@@ -108,6 +108,27 @@ public final class KNNSourceExcludesProcessor extends AbstractProcessor implemen
     }
 
     /**
+     * What this processor makes of a top-level search's {@code _source} on {@code index}, for a search
+     * answered before the search pipeline runs (the plugin's direct search, whose queries have no
+     * inner hits): {@code fetch} with the index's exposed vector fields excluded, or {@code fetch}
+     * itself where the processor leaves it.
+     */
+    public static FetchSourceContext defaultExcludes(FetchSourceContext fetch, StoredFieldsContext stored, IndexMetadata index) {
+        if (shouldAppendExcludes(fetch, stored) == false) {
+            return fetch;
+        }
+        Set<String> vectorFields = exposedVectorFields(index);
+        return vectorFields.isEmpty() ? fetch : applyExcludes(fetch, vectorFields);
+    }
+
+    /** The {@code knn_vector} field paths of {@code index} its {@code _source} holds (none when it is off or excludes them). */
+    public static Set<String> exposedVectorFields(IndexMetadata index) {
+        Set<String> vectorFields = new HashSet<>();
+        collectExposedVectorFields(index, vectorFields);
+        return vectorFields;
+    }
+
+    /**
      * Resolves concrete index names from the request (handling aliases, wildcards, date-math)
      * and collects all exposed {@code knn_vector} field paths across those indices.
      * Fields whose index has {@code _source} disabled, or that are already covered by the
@@ -177,7 +198,7 @@ public final class KNNSourceExcludesProcessor extends AbstractProcessor implemen
         }
     }
 
-    private FetchSourceContext applyExcludes(FetchSourceContext current, Set<String> vectorFields) {
+    private static FetchSourceContext applyExcludes(FetchSourceContext current, Set<String> vectorFields) {
         String[] userIncludes = (current != null) ? current.includes() : new String[0];
         String[] userExcludes = (current != null) ? current.excludes() : new String[0];
         Set<String> mergedExcludes = (userExcludes.length > 0) ? new HashSet<>(Arrays.asList(userExcludes)) : new HashSet<>();

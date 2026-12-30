@@ -53,7 +53,12 @@ final class BufferedVersion extends VersionValue {
         return true;
     }
 
-    static VersionValue lookup(AcceleratedIndexWriter writer, AcceleratedReaderManager readers, BytesRef uid, boolean source) {
+    /**
+     * The buffered version of {@code uid}, or null: read the internal reader. When the buffers hold a
+     * query delete not yet resolved, {@code refresh} runs first, as for a version map unsafe to read.
+     */
+    static VersionValue lookup(AcceleratedIndexWriter writer, AcceleratedReaderManager readers, BytesRef uid, boolean source,
+                               Runnable refresh) {
         if (writer.live().idLookup() == false) return null;
         try {
             // The map miss precedes acquisition, so its retired entries are
@@ -74,6 +79,10 @@ final class BufferedVersion extends VersionValue {
             }
             byte[] data = out[0];
             if (data.length == 0) return null;
+            if (data.length == 1) {
+                refresh.run();
+                return null;
+            }
             if (data.length < 24 || (source && data.length == 24)) {
                 throw new IOException("incomplete buffered ID result");
             }

@@ -229,6 +229,9 @@ postings on a version-map miss. The lookup checks delete masks and pending
 deletes, reads `_version`, `_seq_no` and `_primary_term`, and retrieves stored
 `_source` only for a source read. It checks held hot-tier rows before writer slots
 and includes flushing buffers until the internal reader takes over.
+When a buffered query delete is not yet resolved, the buffers cannot answer:
+the engine refreshes its internal reader and reads it, as OpenSearch does
+for a version map that is not safe to read.
 An ID lookup skips retained rows that the installed internal reader already
 covers, even if external searches still need them. It bypasses shared search
 views and their staleness window.

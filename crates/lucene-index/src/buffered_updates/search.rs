@@ -3,9 +3,40 @@
 use crate::index_writer::Result;
 use crate::segment_infos::SegmentCommitInfo;
 use lucene_store::directory::Directory;
+use std::any::Any;
+use std::sync::Mutex;
 use std::{cmp::Ordering, fmt, hash::Hash, sync::Arc};
 
-type Resolver = dyn Fn(&dyn Directory, &SegmentCommitInfo) -> Result<Vec<i32>> + Send + Sync;
+type Resolver =
+    dyn Fn(&dyn Directory, &SegmentCommitInfo, &SegmentScratch) -> Result<Vec<i32>> + Send + Sync;
+
+/// What the search predicates of one apply share for one segment: the
+/// reader the first of them opens, which the rest search too.
+/// `FrozenBufferedUpdates.applyQueryDeletes` searches every query of a
+/// packet against the segment's one pooled reader (`segState.reader`).
+#[derive(Default)]
+pub struct SegmentScratch(Mutex<Option<Box<dyn Any + Send>>>);
+
+impl SegmentScratch {
+    /// Runs `search` over the segment's shared `T`, opening it with `open`
+    /// on first use. A `T` of another type, which no predicate of this
+    /// crate's callers leaves, is replaced.
+    pub fn with<T: Any + Send, R>(
+        &self,
+        open: impl FnOnce() -> Result<T>,
+        search: impl FnOnce(&T) -> Result<R>,
+    ) -> Result<R> {
+        let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !slot.as_ref().is_some_and(|v| v.is::<T>()) {
+            *slot = Some(Box::new(open()?));
+        }
+        let opened = slot
+            .as_ref()
+            .and_then(|v| v.downcast_ref::<T>())
+            .expect("just stored");
+        search(opened)
+    }
+}
 
 /// Clones share a packet key. Independently submitted scorers never coalesce,
 /// even if they happen to print the same query text.
@@ -17,11 +48,28 @@ impl SegmentPredicate {
     pub fn new(
         resolve: impl Fn(&dyn Directory, &SegmentCommitInfo) -> Result<Vec<i32>> + Send + Sync + 'static,
     ) -> Self {
+        Self::with_scratch(move |dir, sci, _| resolve(dir, sci))
+    }
+
+    /// [`Self::new`] for a resolver that keeps what it opens for a segment
+    /// in that segment's [`SegmentScratch`], for the apply's other
+    /// predicates to reuse.
+    pub fn with_scratch(
+        resolve: impl Fn(&dyn Directory, &SegmentCommitInfo, &SegmentScratch) -> Result<Vec<i32>>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
         Self(Arc::new(resolve))
     }
 
-    pub(crate) fn resolve(&self, dir: &dyn Directory, sci: &SegmentCommitInfo) -> Result<Vec<i32>> {
-        (self.0)(dir, sci)
+    pub(crate) fn resolve(
+        &self,
+        dir: &dyn Directory,
+        sci: &SegmentCommitInfo,
+        scratch: &SegmentScratch,
+    ) -> Result<Vec<i32>> {
+        (self.0)(dir, sci, scratch)
     }
 
     pub(super) fn ram_bytes(&self) -> usize {

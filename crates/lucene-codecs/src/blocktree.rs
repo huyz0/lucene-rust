@@ -2815,10 +2815,13 @@ pub struct FieldTerms {
     /// thread slot, so concurrent searches each keep their own warm state.
     scratch: ScratchPool,
     /// The field's term n-gram index ([`crate::term_ngram`]), built the
-    /// first time it is worth it: [`NGRAM_BUILD_AFTER`] regexp walks that
+    /// first time it is worth it: [`ngram::NGRAM_BUILD_AFTER`] regexp walks that
     /// had to cover the whole dictionary. A field never asked such a query
     /// never pays for one.
     ngram: std::sync::OnceLock<Option<Arc<crate::term_ngram::TermNgramIndex>>>,
+    /// Set while one query builds [`Self::ngram`]: the others walk the
+    /// dictionary meanwhile rather than wait for it.
+    ngram_building: std::sync::atomic::AtomicBool,
     wide_walks: std::sync::atomic::AtomicU32,
     /// Where this field's `.doc`, `.pos` and `.pay` begin inside the buffers
     /// the segment's reader hands the postings decoder: `[0; 3]` for a
@@ -2870,6 +2873,7 @@ impl Clone for FieldTerms {
             index: self.index.clone(),
             scratch: ScratchPool::default(),
             ngram: self.ngram.clone(),
+            ngram_building: std::sync::atomic::AtomicBool::new(false),
             wide_walks: std::sync::atomic::AtomicU32::new(
                 self.wide_walks.load(std::sync::atomic::Ordering::Relaxed),
             ),
@@ -3619,6 +3623,7 @@ impl FieldTerms {
             index: TermsIndex::Fst(Arc::new(index)),
             scratch: ScratchPool::default(),
             ngram: std::sync::OnceLock::new(),
+            ngram_building: std::sync::atomic::AtomicBool::new(false),
             wide_walks: std::sync::atomic::AtomicU32::new(0),
             postings_base: [0; 3],
             hidden_terms: None,
@@ -4175,55 +4180,6 @@ impl<A: TermAutomaton> Iterator for DfaIntersect<'_, A> {
                 Some(Err(e))
             }
         }
-    }
-}
-
-/// Dictionary-wide regexp walks a field serves before it builds its term
-/// n-gram index: a one-off query never pays for the build, a field that keeps
-/// being asked "contains" questions does, once.
-const NGRAM_BUILD_AFTER: u32 = 2;
-
-/// The n-gram path is taken only when its candidates are at most this
-/// fraction (`1 / n`) of the dictionary; past that, verifying candidates one
-/// by one (each a dictionary lookup) costs more than walking.
-const NGRAM_MAX_CANDIDATE_SHARE: usize = 8;
-
-/// Fields with more terms than this never build an n-gram index. It costs
-/// about 30 bytes per term (6 MB for the benchmark's 200 000-term field),
-/// outside the JVM's view and its circuit breakers, so it is kept to a size
-/// that is small next to the index it serves: about 60 MB at the cap.
-const NGRAM_MAX_TERMS: i64 = 2_000_000;
-
-impl FieldTerms {
-    /// The field's n-gram index, if one is built or this query is the one
-    /// that makes it worth building ([`NGRAM_BUILD_AFTER`]); `None`
-    /// otherwise, and for a field too large or unreadable to index.
-    fn ngram_index_for_wide_query(&self) -> Option<Arc<crate::term_ngram::TermNgramIndex>> {
-        if let Some(built) = self.ngram.get() {
-            return built.clone();
-        }
-        let seen = self
-            .wide_walks
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if seen < NGRAM_BUILD_AFTER || self.num_terms > NGRAM_MAX_TERMS {
-            return None;
-        }
-        self.ngram
-            .get_or_init(|| {
-                // Streamed: each term goes straight from the dictionary into
-                // the builder, with no intermediate copy of the dictionary.
-                let mut e = self.iter();
-                let mut b = crate::term_ngram::TermNgramBuilder::default();
-                loop {
-                    match e.try_next_term() {
-                        Ok(Some(t)) => b.push(t)?,
-                        Ok(None) => break,
-                        Err(_) => return None,
-                    }
-                }
-                b.finish().map(Arc::new)
-            })
-            .clone()
     }
 }
 
@@ -5110,6 +5066,7 @@ pub fn open_shared(
                 }),
                 scratch: ScratchPool::default(),
                 ngram: std::sync::OnceLock::new(),
+                ngram_building: std::sync::atomic::AtomicBool::new(false),
                 wide_walks: std::sync::atomic::AtomicU32::new(0),
                 postings_base: [0; 3],
                 hidden_terms: None,
@@ -5141,6 +5098,7 @@ mod ahead;
 mod fields;
 mod fuzzy_walk;
 pub use fuzzy_walk::FuzzyIntersect;
+mod ngram;
 mod wildcard_walk;
 
 mod positions;

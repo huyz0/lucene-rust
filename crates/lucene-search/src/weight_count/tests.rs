@@ -576,7 +576,8 @@ fn masked_range_counts_match_the_scorer_on_every_leaf_shape() {
                 assert_eq!(count_boolean(&seg, &query).unwrap(), None);
             }
         }
-        // A segment past a million documents still counts by bit sets.
+        // Two ranges are bit sets whatever their density, so a segment
+        // past a million documents still counts them by windows.
         let broad = pair(all.clone(), all);
         seg.max_doc = Some((1 << 20) + 1);
         assert_eq!(count_boolean(&seg, &broad).unwrap(), Some(docs as u64));
@@ -682,20 +683,21 @@ fn bit_sliced_votes_match_scalar_counts() {
     const LEN: usize = 137;
     for n in [3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 65, 129] {
         for k in 1..=n {
-            let mut counts = super::MatchCounts::default();
+            let mut counts = super::WindowCounts::new(n);
             for vote in 1..=n {
-                let mut bits = FixedBitSet::new(LEN);
+                let mut bits = [0u64; super::WINDOW_WORDS];
                 for doc in 0..LEN {
                     if (doc * 53) % LEN >= vote {
-                        bits.set(doc);
+                        bits[doc >> 6] |= 1 << (doc & 63);
                     }
                 }
-                counts.add(bits, vote);
+                counts.add(&bits[..LEN.div_ceil(64)]);
             }
-            let result = counts.at_least(LEN, k).unwrap();
+            let mut result = [0u64; super::WINDOW_WORDS];
+            counts.at_least(k, &mut result);
             for doc in 0..LEN {
                 assert_eq!(
-                    result.get(doc),
+                    result[doc >> 6] >> (doc & 63) & 1 == 1,
                     (doc * 53) % LEN >= k,
                     "n={n} k={k} doc={doc}"
                 );
@@ -818,19 +820,16 @@ fn large_y(i: i64) -> i64 {
 }
 
 #[test]
-fn bit_set_counts_are_bounded_by_bytes_not_by_segment_size() {
-    // The old fixed cap (2^20 documents) refused a two-set AND on any
-    // larger segment; a 16 MiB budget takes two sets up to 64M documents.
-    assert!(bitmaps_fit((1 << 20) + 1, 2));
-    assert!(bitmaps_fit(64 << 20, 2));
-    assert!(!bitmaps_fit((64 << 20) + 8, 2));
-    // Eleven counter planes and two working sets for a 1,024-clause minimum.
-    assert!(bitmaps_fit(8 << 20, 13));
+fn single_set_counts_are_bounded_by_bytes_not_by_segment_size() {
+    // A 16 MiB set covers 134M documents.
+    assert!(bitmaps_fit((1 << 20) + 1, 1));
+    assert!(bitmaps_fit(128 << 20, 1));
+    assert!(!bitmaps_fit((128 << 20) + 8, 1));
     assert!(!bitmaps_fit(i32::MAX, 1));
 }
 
 #[test]
-fn dense_counts_keep_their_bit_set_plans_past_a_million_documents() {
+fn dense_count_plans_follow_density_relative_to_the_segment() {
     use crate::directory_reader::DirectoryReader;
     use crate::query::{BooleanQuery, Clause, PointsRangeQuery, TermQuery};
     let dir = large_count_fixture();
@@ -842,8 +841,11 @@ fn dense_counts_keep_their_bit_set_plans_past_a_million_documents() {
     let x = |lo, hi| Clause::PointsRange(PointsRangeQuery::new("x", lo, hi));
     let y = |lo, hi| Clause::PointsRange(PointsRangeQuery::new("y", lo, hi));
     let k = || Clause::Term(TermQuery::new("k", "a"));
+    let w = |t: &str| Clause::Term(TermQuery::new("w", t));
     let count = |f: &dyn Fn(i64) -> bool| (0..LARGE_DOCS).filter(|&i| f(i)).count() as u64;
-    let cases: Vec<(BooleanQuery, u64)> = vec![
+    // (query, count, cost the rule reads, segment fraction it must reach;
+    // 0 for none)
+    let cases: Vec<(BooleanQuery, u64, i64, i32)> = vec![
         (
             BooleanQuery {
                 filter: vec![x(1_000, 35_000), y(5_000, 30_000), k()],
@@ -854,6 +856,20 @@ fn dense_counts_keep_their_bit_set_plans_past_a_million_documents() {
                     && (5_000..=30_000).contains(&large_y(i))
                     && i % 2 == 0
             }),
+            // A sparse lead whose other clauses are bit sets still counts
+            // by windows, jumping to the lead's documents.
+            0,
+            0,
+        ),
+        (
+            BooleanQuery {
+                filter: vec![x(1_000, 35_000), k(), w("t02")],
+                ..Default::default()
+            },
+            count(&|i| (1_000..=35_000).contains(&i) && i % 20 == 2),
+            // A sparse term lead walks the other clauses.
+            2_000,
+            256,
         ),
         (
             BooleanQuery {
@@ -861,6 +877,8 @@ fn dense_counts_keep_their_bit_set_plans_past_a_million_documents() {
                 ..Default::default()
             },
             count(&|i| i <= 30_000 && large_y(i) >= 10_000),
+            0,
+            0,
         ),
         (
             BooleanQuery {
@@ -871,6 +889,10 @@ fn dense_counts_keep_their_bit_set_plans_past_a_million_documents() {
             count(&|i| {
                 u8::from(i % 2 == 0) + u8::from(i <= 20_000) + u8::from(large_y(i) <= 20_000) >= 2
             }),
+            // Counted by windows at any density (each clause is over
+            // one document in 128).
+            0,
+            0,
         ),
         (
             BooleanQuery {
@@ -878,6 +900,8 @@ fn dense_counts_keep_their_bit_set_plans_past_a_million_documents() {
                 ..Default::default()
             },
             count(&|i| i <= 20_000 || large_y(i) <= 20_000 || i % 2 == 0),
+            0,
+            0,
         ),
         // A dense term and a dense range: the pair's window loop.
         (
@@ -887,17 +911,20 @@ fn dense_counts_keep_their_bit_set_plans_past_a_million_documents() {
                 ..Default::default()
             },
             count(&|i| i % 2 == 0 && large_y(i) <= 25_000),
+            0,
+            0,
         ),
     ];
-    // Bit sets sized to the claimed segment: documents past the real ones
-    // match nothing, so the counts are unchanged, but every plan has to
-    // accept a segment of a million and more documents.
+    // Documents past the real ones match nothing, so the counts are
+    // unchanged, but Java's density rules are relative to the segment: the
+    // same clauses are sparse in a larger one and lead the scorer.
     for max in [LARGE_DOCS as i32, (1 << 20) + 1, 2_000_000] {
         seg.max_doc = Some(max);
-        for (query, expected) in &cases {
+        for (query, expected, cost, fraction) in &cases {
+            let dense = *fraction == 0 || *cost >= i64::from(max / fraction);
             assert_eq!(
                 count_boolean(&seg, query).unwrap(),
-                Some(*expected),
+                dense.then_some(*expected),
                 "{max} documents: {query:?}"
             );
         }
@@ -1105,4 +1132,238 @@ fn a_rare_term_reads_the_doc_values_side_of_a_wide_range() {
     // Without doc values, or with a range near the term's size, the points.
     assert_eq!(count(index(39_000)), Some(78));
     assert_eq!(count(either(300)), Some(0));
+}
+
+#[test]
+fn a_range_lead_reads_windows_down_to_one_document_in_128() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let query = |hi| BooleanQuery {
+        filter: vec![
+            Clause::PointsRange(PointsRangeQuery::new("x", 0, hi)),
+            Clause::PointsRange(PointsRangeQuery::new("y", 0, 30_000)),
+            Clause::Term(TermQuery::new("k", "a")),
+        ],
+        ..Default::default()
+    };
+    let expected = |hi| {
+        (0..LARGE_DOCS)
+            .filter(|&i| i <= hi && large_y(i) <= 30_000 && i % 2 == 0)
+            .count() as u64
+    };
+    // A range lead is over one document in 128 (40,000 / 128 = 312) by
+    // its BKD estimate, so it never falls under the term rule's one in
+    // 256: past that cut-off it counts by windows that jump to its
+    // documents.
+    let max = LARGE_DOCS as i32;
+    assert_eq!(dense_boolean(&seg, max, &query(299)).unwrap(), None);
+    for hi in [599, 1_999] {
+        assert_eq!(
+            dense_boolean(&seg, max, &query(hi)).unwrap(),
+            Some(expected(hi))
+        );
+    }
+}
+
+#[test]
+fn an_index_or_doc_values_range_far_costlier_than_the_lead_leaves_the_windows() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::extended_query::{ExtendedQuery, IndexOrDocValuesQuery, NumericDocValuesRangeQuery};
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let index = |hi| Clause::PointsRange(PointsRangeQuery::new("y", 0, hi));
+    let either = |hi| {
+        let dv = NumericDocValuesRangeQuery::new("y", 0, hi);
+        Clause::Extended(Box::new(ExtendedQuery::IndexOrDocValues(
+            IndexOrDocValuesQuery::new(
+                index(hi),
+                Clause::Extended(Box::new(ExtendedQuery::NumericDocValuesRange(dv))),
+            ),
+        )))
+    };
+    // The lead matches about 1,000 documents (a BKD estimate), so a range
+    // walking more than 16 points per lead document is left to the scorer,
+    // which reads its doc values at the lead's documents.
+    let query = |range| BooleanQuery {
+        filter: vec![
+            Clause::PointsRange(PointsRangeQuery::new("x", 0, 999)),
+            range,
+        ],
+        ..Default::default()
+    };
+    let expected = |hi| (0..1_000).filter(|&i| large_y(i) <= hi).count() as u64;
+    let max = LARGE_DOCS as i32;
+    assert_eq!(
+        dense_boolean(&seg, max, &query(either(19_999))).unwrap(),
+        None
+    );
+    assert_eq!(
+        dense_boolean(&seg, max, &query(either(9_999))).unwrap(),
+        Some(expected(9_999))
+    );
+    // A plain points range has no doc-values side.
+    assert_eq!(
+        dense_boolean(&seg, max, &query(index(19_999))).unwrap(),
+        Some(expected(19_999))
+    );
+}
+
+#[test]
+fn windows_jump_gaps_in_the_lead_and_apply_deletions() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause};
+    use lucene_index::document::{Document, Store, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    const DOCS: usize = 20_000;
+    let in_g = |i: usize| i < 700 || (15_000..16_000).contains(&i) || i == DOCS - 1;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for i in 0..DOCS {
+        let mut doc = Document::new();
+        if in_g(i) {
+            doc.add(StringField::new("g", "x", Store::No));
+        }
+        doc.add(StringField::new(
+            "h",
+            if i % 2 == 0 { "x" } else { "y" },
+            Store::No,
+        ));
+        doc.add(StringField::new("a", "x", Store::No));
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.force_merge(1).unwrap();
+    writer.commit().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let t = |f: &str| Clause::Term(TermQuery::new(f, "x"));
+    let conjunction = BooleanQuery {
+        filter: vec![t("a"), t("h"), t("g")],
+        ..Default::default()
+    };
+    let exclusion = BooleanQuery {
+        must: vec![t("g"), t("a")],
+        must_not: vec![t("h")],
+        ..Default::default()
+    };
+    let mut live = FixedBitSet::new(DOCS);
+    live.set_range(0, DOCS);
+    for i in (0..DOCS).step_by(7) {
+        live.clear(i);
+    }
+    for mask in [None, Some(&live)] {
+        seg.live_docs = mask;
+        let visible = |i: usize| mask.is_none_or(|m| m.get(i));
+        for (query, parity) in [(&conjunction, 0), (&exclusion, 1)] {
+            let expected = (0..DOCS)
+                .filter(|&i| in_g(i) && i % 2 == parity && visible(i))
+                .count() as u64;
+            assert_eq!(
+                dense_boolean(&seg, DOCS as i32, query).unwrap(),
+                Some(expected),
+                "{query:?} deletions={}",
+                mask.is_some()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_two_term_count_walks_only_a_lead_under_one_document_in_256() {
+    assert!(walks_lead(0, 256));
+    assert!(!walks_lead(1, 256));
+    assert!(walks_lead(3_905, 1_000_000));
+    assert!(!walks_lead(3_907, 1_000_000));
+    // No overflow at the largest segment.
+    assert!(walks_lead(8_388_607, i32::MAX));
+    assert!(!walks_lead(i32::MAX, i32::MAX));
+}
+
+#[test]
+fn two_term_counts_walk_a_rare_lead_and_window_the_rest() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, TermQuery};
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let term = |f: &str, t: &str| Clause::Term(TermQuery::new(f, t));
+    // `r` holds 80 documents (one in 500), `w` 2,000 (one in 20), `k` half.
+    let (r7, r9, w3, k) = (
+        term("r", "7"),
+        term("r", "9"),
+        term("w", "t03"),
+        term("k", "a"),
+    );
+    let size = LARGE_DOCS as usize;
+    let mut live = FixedBitSet::new(size);
+    for d in (0..size).filter(|d| d % 10 != 1) {
+        live.set(d);
+    }
+    let and = |a: &Clause, b: &Clause| BooleanQuery {
+        filter: vec![a.clone(), b.clone()],
+        ..Default::default()
+    };
+    let or = |a: &Clause, b: &Clause| BooleanQuery {
+        should: vec![a.clone(), b.clone()],
+        ..Default::default()
+    };
+    let not = |a: &Clause, b: &Clause| BooleanQuery {
+        filter: vec![a.clone()],
+        must_not: vec![b.clone()],
+        ..Default::default()
+    };
+    // Under deletions the lead is the rarer list of an intersection, the
+    // longer of a union and the required side of a difference. Without, one
+    // intersection answers all three, so the rarer list leads.
+    type Case = (BooleanQuery, fn(i64) -> bool, [bool; 2]);
+    let cases: [Case; 6] = [
+        (and(&r7, &k), |d| d % 500 == 7 && d % 2 == 0, [true, true]),
+        (and(&w3, &k), |d| d % 20 == 3 && d % 2 == 0, [false, false]),
+        (or(&r7, &r9), |d| d % 500 == 7 || d % 500 == 9, [true, true]),
+        (or(&r7, &w3), |d| d % 500 == 7 || d % 20 == 3, [true, false]),
+        (not(&r7, &k), |d| d % 500 == 7 && d % 2 != 0, [true, true]),
+        (
+            not(&w3, &r9),
+            |d| d % 20 == 3 && d % 500 != 9,
+            [true, false],
+        ),
+    ];
+    for (deletions, mask) in [None, Some(&live)].into_iter().enumerate() {
+        seg.live_docs = mask;
+        for (query, matches, walks) in &cases {
+            let expected = (0..LARGE_DOCS)
+                .filter(|&d| matches(d) && mask.is_none_or(|m| m.get(d as usize)))
+                .count() as u64;
+            let before = WALKED_PAIRS.with(std::cell::Cell::get);
+            let got = count_boolean(&seg, query).unwrap();
+            let walked = WALKED_PAIRS.with(std::cell::Cell::get) > before;
+            assert_eq!(
+                got,
+                Some(expected),
+                "{query:?}, deletions {}",
+                mask.is_some()
+            );
+            assert_eq!(
+                walked,
+                walks[deletions],
+                "{query:?}, deletions {}",
+                mask.is_some()
+            );
+        }
+    }
 }

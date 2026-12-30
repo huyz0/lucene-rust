@@ -298,8 +298,7 @@ fn a_distance_sorts_hit_continues_the_search() {
 fn every_sorted_search_reports_a_distance_sorts_metres() {
     use lucene_index::document::Geo3DDocValuesField;
     use lucene_search::document::geo::geo3d::geo3d_doc_values_field;
-    use lucene_search::index_searcher::Escalation;
-    use lucene_search::top_field::{search_sorted_escalating, search_sorted_min_score, FieldDoc};
+    use lucene_search::top_field::{search_sorted_min_score, FieldDoc};
     use lucene_spatial3d::GeoPoint;
     let wgs84 = lucene_spatial3d::PlanetModel::wgs84();
     with_segments(
@@ -355,27 +354,6 @@ fn every_sorted_search_reports_a_distance_sorts_metres() {
                     .unwrap()
                     .hits
                 };
-                let escalating = |after: Option<&FieldDoc>| {
-                    let now = Escalation {
-                        after: std::time::Duration::ZERO,
-                        min_left: std::time::Duration::ZERO,
-                        slices: || 2,
-                        step: 1,
-                    };
-                    search_sorted_escalating(
-                        segments,
-                        readers,
-                        &q,
-                        &norms,
-                        &sort,
-                        (2, 100),
-                        after,
-                        None,
-                        now,
-                    )
-                    .unwrap()
-                    .hits
-                };
                 let want = searcher
                     .search_sorted(readers, &q, 2, &sort, None)
                     .unwrap()
@@ -386,12 +364,12 @@ fn every_sorted_search_reports_a_distance_sorts_metres() {
                     assert!((metres / degrees - 111_195.0).abs() < 200.0, "{metres}");
                 }
                 let halves = [vec![0], (1..segments.len()).collect()];
-                for page in [sliced(None, &[]), sliced(None, &halves), escalating(None)] {
+                for page in [sliced(None, &[]), sliced(None, &halves)] {
                     assert_eq!(page, want);
                 }
                 // The last hit continues the search in each of them.
                 let last = want.last();
-                for page in [sliced(last, &[]), sliced(last, &halves), escalating(last)] {
+                for page in [sliced(last, &[]), sliced(last, &halves)] {
                     assert_eq!(page.iter().map(|h| h.doc).collect::<Vec<_>>(), [2]);
                 }
             }

@@ -2099,25 +2099,6 @@ impl<'d> IndexWriter<'d> {
         self.add_explicit_with_delete(None, docs, None, Rows::Block)
     }
 
-    /// [`Self::add_explicit_documents`] for documents the caller builds
-    /// itself from fields it registered: they hold by construction what the
-    /// schema check asks of a caller's, so the check runs only in debug
-    /// builds, as the document API's (`add_explicit_documents_with_vectors`)
-    /// does. A caller must show its builder never emits what the check would
-    /// refuse (a differential test over its inputs, run in a debug build).
-    pub fn add_explicit_documents_trusted(
-        &mut self,
-        docs: Vec<ExplicitDocument>,
-    ) -> Result<super::SeqNo> {
-        self.write_pending_try_changes()?;
-        if cfg!(debug_assertions) {
-            self.explicit_documents_check(&docs)?;
-        } else if !self.cfg.explicit {
-            return Err(explicit_error("explicit documents are not enabled"));
-        }
-        self.add_explicit_with_delete(None, docs, None, Rows::Block)
-    }
-
     /// `IndexWriter.updateDocuments(term, docs)` for explicit documents.
     pub fn update_explicit_documents(
         &mut self,
@@ -2143,18 +2124,7 @@ impl<'d> IndexWriter<'d> {
         docs: Vec<ExplicitDocument>,
         soft_deletes: &[super::DocValuesUpdate],
     ) -> Result<super::SeqNo> {
-        self.soft_update_explicit_checked(term, docs, soft_deletes, false)
-    }
-
-    /// [`Self::soft_update_explicit_documents`] for documents the caller
-    /// builds itself; see [`Self::add_explicit_documents_trusted`].
-    pub fn soft_update_explicit_documents_trusted(
-        &mut self,
-        term: super::Term,
-        docs: Vec<ExplicitDocument>,
-        soft_deletes: &[super::DocValuesUpdate],
-    ) -> Result<super::SeqNo> {
-        self.soft_update_explicit_checked(term, docs, soft_deletes, true)
+        self.soft_update_explicit_checked(term, docs, soft_deletes)
     }
 
     fn soft_update_explicit_checked(
@@ -2162,17 +2132,12 @@ impl<'d> IndexWriter<'d> {
         term: super::Term,
         docs: Vec<ExplicitDocument>,
         soft_deletes: &[super::DocValuesUpdate],
-        trusted: bool,
     ) -> Result<super::SeqNo> {
         self.write_pending_try_changes()?;
         if soft_deletes.is_empty() {
             return Err(Error::NoSoftDeletesSupplied);
         }
-        if !trusted || cfg!(debug_assertions) {
-            self.explicit_documents_check(&docs)?;
-        } else if !self.cfg.explicit {
-            return Err(explicit_error("explicit documents are not enabled"));
-        }
+        self.explicit_documents_check(&docs)?;
         // `verifyOrCreateDvOnlyField`: an update to a field this writer has
         // never registered would resolve against nothing and vanish.
         for update in soft_deletes {
@@ -2237,15 +2202,11 @@ impl<'d> IndexWriter<'d> {
         rows: Rows,
     ) -> Result<super::SeqNo> {
         self.write_pending_try_changes()?;
-        self.explicit_mode_check()?;
-        // The document API builds these documents itself, from fields it has
-        // just registered: they hold by construction what
-        // `validate_explicit` checks of a caller's, so the check runs only
-        // in debug builds, where the debug test run still exercises it (the
-        // release run of `lucene-search`'s tests does not).
-        if cfg!(debug_assertions) {
-            self.explicit_documents_check(&docs)?;
-        }
+        // `IndexingChain` checks every document in every build. The
+        // document API's own documents pass by construction; the check
+        // costs 0.1-2% of an add (5- to 1,000-term documents), and a caller
+        // of this public entry point gets an error, not a corrupt segment.
+        self.explicit_documents_check(&docs)?;
         if vectors.len() != docs.len() {
             return Err(explicit_error("one vector list per document"));
         }

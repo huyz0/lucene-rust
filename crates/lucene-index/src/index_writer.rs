@@ -192,12 +192,14 @@ mod lifecycle;
 mod merge_integrity_tests;
 mod merge_reading;
 use merge_reading::SourceDocValueColumns;
+mod flush_tickets;
 pub(crate) mod packed_fields;
 pub(crate) mod pending_postings;
 mod pluggable_merge;
 mod segment_attributes;
 mod segment_partitions;
 mod segment_state;
+pub use flush_tickets::{BuiltFlush, FailedFlush, TakenFlush};
 pub(crate) use segment_partitions::set_attribute;
 pub use segment_partitions::SegmentPartitioning;
 mod try_modify;
@@ -230,6 +232,12 @@ pub enum Error {
     /// see [`crate::concurrent_writer::ConcurrentIndexWriter::live_snapshot`].
     #[error("live search: {0}")]
     LiveSearch(String),
+    /// An ID lookup over the writer's buffers met a query delete not yet
+    /// resolved against them, so they cannot say whether the document is
+    /// live. The caller refreshes and reads the reader instead, as
+    /// OpenSearch does when its version map is not safe to read.
+    #[error("live search: unresolved query delete during ID lookup")]
+    LiveIdUnresolved,
     #[error("delete query: {0}")]
     DeleteQuery(String),
     /// A [`crate::document::Document`] the document API refuses -- Java's
@@ -521,6 +529,11 @@ pub enum Error {
          rollback() first"
     )]
     PreparedCommitPending(&'static str),
+    /// An operation that would freeze or sweep what a taken flush
+    /// ([`IndexWriter::take_flush`]) still has to publish; publish or abandon
+    /// it first.
+    #[error("{0}: a taken flush is not yet published or abandoned")]
+    FlushInFlight(&'static str),
     /// An operation [`crate::concurrent_writer::ConcurrentIndexWriter`] does
     /// not offer; do it on the single-threaded writer
     /// ([`crate::concurrent_writer::ConcurrentIndexWriter::into_writer`]).
@@ -918,6 +931,9 @@ pub(crate) struct IndexingConfig {
     /// for the next round (see [`crate::reader_pool`]). Shared, not copied,
     /// when the configuration is.
     reader_pool: std::sync::Arc<crate::reader_pool::ReaderPool>,
+    /// The doc-values updates the segments running merges read take
+    /// meanwhile; see [`delete_resolve::MergingUpdates`].
+    merging_updates: std::sync::Arc<delete_resolve::MergingUpdates>,
     /// Each IVF field's clusters from the last flush that wrote it, which
     /// live search routes buffered vectors to. Shared, not copied, when the
     /// configuration is.
@@ -3826,6 +3842,14 @@ pub struct IndexWriter<'d> {
     /// fresh [`IndexWriter::open`]/reader has deliberately not been written
     /// yet).
     prepared_commit: Option<SegmentInfos>,
+    /// The segment a [`IndexWriter::take_flush`] took and has not published
+    /// or abandoned yet, and the buffer bytes it holds.
+    in_flight: Option<(String, usize)>,
+    /// Whether a buffer over its thresholds waits for the caller's
+    /// [`IndexWriter::take_flush`] instead of flushing in the add.
+    defer_flush: bool,
+    /// A deferred automatic flush is due.
+    flush_wanted: bool,
     /// `IndexWriter.changeCount`: bumped by every change that has to reach the
     /// next commit even though it leaves the segment list alone
     /// ([`IndexWriter::delete_all`], [`IndexWriter::set_live_commit_data`],
@@ -5341,6 +5365,7 @@ impl<'d> IndexWriter<'d> {
                 knn_vectors_formats: Vec::new(),
                 codec: None,
                 reader_pool: std::sync::Arc::default(),
+                merging_updates: std::sync::Arc::default(),
                 ivf_clusters: std::sync::Arc::default(),
                 merged_segment_warmer: None,
             }),
@@ -5364,6 +5389,9 @@ impl<'d> IndexWriter<'d> {
             pending_custom_freq_terms: Vec::new(),
             pending_sort_map: Vec::new(),
             prepared_commit: None,
+            in_flight: None,
+            defer_flush: false,
+            flush_wanted: false,
             // `IndexWriter`'s constructor calls `changed()` for an index it
             // creates, so the first commit of a new index is always written.
             change_count: u64::from(generation < 0),
@@ -6651,7 +6679,7 @@ impl IndexWriter<'_> {
     /// Java has, which in turn needs both a borrowed-token analyzer API and a
     /// byte-pool posting representation.
     pub fn ram_bytes_used(&self) -> usize {
-        self.buffered_ram_bytes()
+        self.held_ram_bytes()
     }
 
     /// `LiveIndexWriterConfig.setRAMBufferSizeMB(double)`: flush the buffered
@@ -6781,6 +6809,9 @@ impl IndexWriter<'_> {
     /// The sweep protects live segments and the active prepared commit.
     /// Returns errors from the policy or file cleanup.
     pub fn delete_unused_files(&mut self) -> Result<()> {
+        if self.in_flight.is_some() {
+            return Err(Error::FlushInFlight("delete_unused_files"));
+        }
         self.write_pending_try_changes()?;
         self.release_nrt_holds()?;
         self.deleter.revisit_policy()?;
@@ -6810,7 +6841,8 @@ impl IndexWriter<'_> {
     /// and stop counting. Deferred while a commit is prepared, as
     /// [`Self::maybe_flush`] is.
     fn maybe_apply_deletes(&mut self) -> Result<()> {
-        if self.prepared_commit.is_some() {
+        // A taken flush's segment would miss the packet: it waits for the publish.
+        if self.prepared_commit.is_some() || self.in_flight.is_some() {
             return Ok(());
         }
         if self
@@ -6851,6 +6883,15 @@ impl IndexWriter<'_> {
         // an explicit `flush()` in it is refused outright rather than deferred,
         // since a caller asking for it deserves to be told.
         if self.prepared_commit.is_some() {
+            return Ok(());
+        }
+        if self.defer_flush || self.in_flight.is_some() {
+            // `hardMaxBytesPerDWPT` still holds a deferring writer's buffer:
+            // past it, and with nothing in flight, the add flushes itself.
+            if self.in_flight.is_none() && self.deferred_past_cap() {
+                return self.flush();
+            }
+            self.flush_wanted |= self.over_flush_thresholds();
             return Ok(());
         }
         if self.max_buffered_docs != DISABLE_AUTO_FLUSH
@@ -7554,6 +7595,10 @@ impl IndexWriter<'_> {
     /// before the error is returned (Java's `DocumentsWriterPerThread.abort()` +
     /// `IndexFileDeleter.deleteNewFiles`), so a failed flush does not leak.
     pub fn flush(&mut self) -> Result<()> {
+        if self.in_flight.is_some() {
+            return Err(Error::FlushInFlight("flush"));
+        }
+        self.flush_wanted = false;
         if !self.parked.is_empty() {
             return self.flush_parked();
         }
@@ -7691,161 +7736,6 @@ impl IndexWriter<'_> {
         self.pending_has_blocks = false;
         let private = self.delete_queue.freeze_private_buffer(&segment_name);
         self.publish_segment(ticket, sci, si_files, private, sort_map)
-    }
-
-    /// The first half of a flush, `DocumentsWriter.doFlush`'s
-    /// `FlushTicket`: freeze what the **already written** segments owe as of
-    /// now, and claim the new segment's name and id.
-    ///
-    /// The frozen packet is *carried*, not pushed: `publish_segment` pushes it
-    /// immediately before the segment's own packet, in ticket order. Java's
-    /// `publishFlushedSegment` does exactly that, and it is what keeps
-    /// generations honest when builds overlap: a delete issued after this
-    /// segment's documents were taken but before its publish is frozen by a
-    /// *later* ticket, so it gets a higher generation than this segment and
-    /// applies to it. Pushed here instead, it would sort below this segment
-    /// and skip it.
-    ///
-    /// `reserved` is a name and id [`Self::reserve_segment`] handed out
-    /// earlier, for a buffer that started writing its segment's files.
-    pub(crate) fn begin_segment(
-        &mut self,
-        reserved: Option<&(String, [u8; ID_LENGTH])>,
-    ) -> SegmentTicket {
-        let global = self.delete_queue.freeze_global_buffer();
-        let (segment_name, segment_id) = match reserved {
-            Some((name, id)) => (name.clone(), *id),
-            None => self.reserve_segment(),
-        };
-        SegmentTicket {
-            segment_name,
-            segment_id,
-            global,
-        }
-    }
-
-    /// A new segment's name and id, taken now for a segment written later.
-    pub(crate) fn reserve_segment(&mut self) -> (String, [u8; ID_LENGTH]) {
-        let segment_name = self.new_segment_name();
-        let segment_id = generate_segment_id(self.segment_infos.counter);
-        (segment_name, segment_id)
-    }
-
-    /// Pins files a buffer writes before its segment exists against the
-    /// deleter's sweeps, until [`Self::release_files`].
-    pub(crate) fn hold_new_files(&mut self, files: &[String]) {
-        self.deleter.hold_files(files);
-    }
-
-    /// A ticket whose segment could not be built: its frozen packet still
-    /// joins the stream, since the segments already written owe it regardless.
-    pub(crate) fn abandon_segment(&mut self, ticket: SegmentTicket) {
-        if let Some(global) = ticket.global {
-            self.updates_stream.push(global);
-        }
-    }
-
-    /// The last half of a flush, `IndexWriter.publishFlushedSegment`: the
-    /// segment just written joins this writer's view, its own deletes
-    /// (`private`, each still carrying the buffer position it was issued at,
-    /// in the pre-sort doc space `sort_map` translates) are resolved against
-    /// it, and every other pending packet is applied.
-    pub(crate) fn publish_segment(
-        &mut self,
-        ticket: SegmentTicket,
-        sci: SegmentCommitInfo,
-        si_files: Vec<String>,
-        private: Option<crate::buffered_updates::FrozenBufferedUpdates>,
-        sort_map: Option<Vec<usize>>,
-    ) -> Result<()> {
-        self.publish_segment_with(ticket, sci, si_files, private, sort_map, true)
-    }
-
-    /// [`Self::publish_segment`], with the choice of whether the deletes
-    /// buffered *since* the ticket are frozen and applied too.
-    /// [`IndexWriter::flush`] does (`true`): nothing is in flight, so this is
-    /// Java's `applyAllDeletes`. A
-    /// [`crate::concurrent_writer::ConcurrentIndexWriter`] must not (`false`)
-    /// while another segment is still being built: those deletes are owed to
-    /// that segment too, and only a packet pushed after its own ticket can
-    /// reach it -- freezing them now would apply them to every published
-    /// segment and drop them before the in-flight one exists. Java routes
-    /// every such freeze through its ticket queue for the same reason.
-    pub(crate) fn publish_segment_with(
-        &mut self,
-        ticket: SegmentTicket,
-        sci: SegmentCommitInfo,
-        si_files: Vec<String>,
-        private: Option<crate::buffered_updates::FrozenBufferedUpdates>,
-        sort_map: Option<Vec<usize>>,
-        freeze_global: bool,
-    ) -> Result<()> {
-        let segment_name = sci.segment_name.clone();
-        debug_assert_eq!(segment_name, ticket.segment_name);
-        // `publishFrozenUpdates` before `publishFlushedSegment`: the packet the
-        // ticket froze takes the lower generation.
-        if let Some(global) = ticket.global {
-            self.updates_stream.push(global);
-        }
-        // `IndexWriter.publishFlushedSegment`: `rld.sortMap = sortMap`. See
-        // [`Self::pending_sort_map`] for why this port scopes it to this call
-        // rather than pooling a reader for the writer's lifetime.
-        if let Some(m) = sort_map {
-            self.pending_sort_map
-                .retain(|(name, _)| name != &segment_name);
-            self.pending_sort_map.push((segment_name.clone(), m));
-        }
-
-        // `IndexWriter.publishFlushedSegment`: the segment-private packet
-        // (this segment's own deletes, each still carrying the buffer position
-        // it was issued at) is pushed, and the generation it receives becomes
-        // the segment's `bufferedDeletesGen`. With no private packet, Java
-        // burns a generation anyway (`bufferedUpdatesStream.getNextGen()`), so
-        // that every packet pushed *before* this flush sorts strictly below
-        // the new segment and therefore cannot touch it.
-        let mut sci = sci;
-        let gen = match private {
-            Some(packet) => self.updates_stream.push(packet),
-            None => self.updates_stream.next_gen(),
-        };
-        sci.set_buffered_deletes_gen(gen);
-        // `SegmentCommitInfo` holding its `SegmentInfo` is what lets Java's
-        // `SegmentInfos.files()` -- and therefore every `IndexFileDeleter`
-        // checkpoint -- read a segment's file set out of memory. This port's
-        // `SegmentCommitInfo` deliberately does not own the parsed `.si`, so
-        // the list is handed over explicitly here, from the same in-memory
-        // `SegmentInfo` `seal_flushed_segment` just encoded.
-        self.deleter.record_segment_files(&sci, &si_files);
-        // Its `.si` carries this writer's version; recorded here for the same
-        // reason, so no commit ever reads it back.
-        self.segment_versions.insert(
-            sci.segment_name.clone(),
-            to_segment_infos_version(self.cfg.lucene_version),
-        );
-        self.flushed_segments.push(sci);
-
-        // `IndexFileDeleter.checkpoint(segmentInfos, false)`: the new segment's
-        // files are now referenced by this writer's in-memory view, so nothing
-        // reclaims them before a commit names them.
-        let live = self.live_infos();
-        self.deleter.checkpoint(&live, false)?;
-
-        // Only now that the segment and the packets are in: a failure here
-        // must not lose documents and deletes already acknowledged.
-        self.write_pending_try_changes()?;
-        if freeze_global {
-            self.apply_all_deletes_and_updates()?;
-        } else {
-            self.apply_stream_packets()?;
-        }
-        // Every packet with a limit below `MAX_DOC_ID_UPTO` for this segment
-        // was applied above (`apply_all_deletes_and_updates` drains the whole
-        // stream), so the map has no further reader.
-        self.pending_sort_map.clear();
-
-        let live = self.live_infos();
-        self.deleter.checkpoint(&live, false)?;
-        Ok(())
     }
 
     /// The activation half of a real two-phase commit, port of real
@@ -10111,6 +10001,7 @@ impl IndexWriter<'_> {
         let mut attributes = self.merged_partition_attributes(&sources)?;
         self.merged_segment_attributes(&sources, &mut attributes)?;
         let held = self.deleter.hold_segment_files(&sources)?;
+        self.cfg.merging_updates.start(names);
         Ok(MergePlan {
             early_compound,
             attributes,
@@ -10134,6 +10025,7 @@ impl IndexWriter<'_> {
     /// A later `delete_unused_files` or reopen reclaims any leftovers, including
     /// files from a completed merge that failed before publication.
     pub(crate) fn abort_merge(&mut self, plan: MergePlan) -> Result<()> {
+        self.cfg.merging_updates.stop(&plan.names);
         self.write_pending_try_changes()?;
         self.deleter.release_files(&plan.held)?;
         Ok(())
@@ -10157,12 +10049,15 @@ impl IndexWriter<'_> {
     /// Returns whether the merge was published (`false`: abandoned).
     pub(crate) fn finish_merge(&mut self, plan: MergePlan, outcome: MergeOutcome) -> Result<bool> {
         let held = plan.held.clone();
+        let names = plan.names.clone();
         // As in `begin_merge`: a packet whose apply failed while the merge
         // ran is owed by the sources, not by the merged segment.
         let result = self
             .write_pending_try_changes()
             .and_then(|()| self.apply_stream_packets())
             .and_then(|()| self.finish_merge_holding(plan, outcome));
+        // Taken by a published merge; an abandoned or failed one drops them.
+        self.cfg.merging_updates.stop(&names);
         // After the merge is published (or abandoned): released last, so the
         // sources' files go only once nothing else references them.
         // A published merge already dropped its sources' pooled postings in
@@ -10222,26 +10117,10 @@ impl IndexWriter<'_> {
                 return Ok(false);
             };
             let map = &merged.doc_id_maps[i];
-            values.add(self.dir, snapshot, current, map, &self.cfg)?;
-            if current.del_gen == snapshot.del_gen {
-                continue;
-            }
-            let liv = self.dir.open(&deletes::liv_file_name(
-                &current.segment_name,
-                current.del_gen,
-            ))?;
-            let now_live = lucene_codecs::live_docs::parse(
-                &liv,
-                &current.segment_id,
-                current.del_gen,
-                map.len(),
-                current.del_count as usize,
-            )?;
-            let was_live = |doc: usize| source_live[i].as_ref().is_none_or(|b| b.get(doc));
-            for (doc, &merged_doc) in map.iter().enumerate() {
-                if merged_doc >= 0 && was_live(doc) && !now_live.get(doc) {
-                    carried.push(merged_doc);
-                }
+            values.add(self.cfg.merging_updates.take(&snapshot.segment_name), map);
+            if current.del_gen != snapshot.del_gen {
+                let was_live = source_live[i].as_ref();
+                delete_resolve::carry_deletes(self.dir, current, map, was_live, &mut carried)?;
             }
         }
         if !carried.is_empty() {
@@ -10398,6 +10277,11 @@ impl IndexWriter<'_> {
     /// update for the same document wins, matching Java's `mergedIterator`
     /// ordering.
     fn apply_all_deletes_and_updates(&mut self) -> Result<()> {
+        // Frozen now, the packet would take a generation below the taken
+        // segment's and skip its documents.
+        if self.in_flight.is_some() {
+            return Err(Error::FlushInFlight("apply deletes"));
+        }
         if let Some(global) = self.delete_queue.freeze_global_buffer() {
             self.updates_stream.push(global);
         }
@@ -10564,100 +10448,6 @@ impl IndexWriter<'_> {
         self.prune_segment_versions();
     }
 
-    /// `FrozenBufferedUpdates.applyQueryDeletes`' scorer walk.
-    ///
-    /// `max_doc_bound` bounds the doc space [`DeleteQuery::MatchAll`] and
-    /// [`DeleteQuery::Not`] enumerate. The packet filters all other results
-    /// through its pre-sort document limit after resolution.
-    fn resolve_delete_query(
-        query: &DeleteQuery,
-        opened: &DeleteSegmentView<'_>,
-        max_doc_bound: usize,
-    ) -> Result<Vec<i32>> {
-        let live = |doc: i32| opened.live_docs.is_none_or(|b| b.get(doc as usize));
-        Ok(match query {
-            DeleteQuery::Search(q) => q.resolve(opened.dir, opened.sci)?,
-            DeleteQuery::Term(term) => term_delete::resolve_term_doc_ids(
-                opened.fields,
-                opened.doc_in.as_ref(),
-                opened.live_docs,
-                &term.field,
-                &term.bytes,
-            )?,
-            DeleteQuery::MatchAll => (0..max_doc_bound.min(opened.max_doc) as i32)
-                .filter(|&d| live(d))
-                .collect(),
-            // Every term from the prefix on starts with it until one does not.
-            DeleteQuery::Prefix { field, prefix } => {
-                resolve_term_span(opened, field, prefix, |t| {
-                    if t.starts_with(prefix) {
-                        TermSpan::Take
-                    } else {
-                        TermSpan::Stop
-                    }
-                })?
-            }
-            DeleteQuery::TermRange {
-                field,
-                lower,
-                upper,
-                include_lower,
-                include_upper,
-            } => resolve_term_span(opened, field, lower.as_deref().unwrap_or_default(), |t| {
-                if !*include_lower && lower.as_deref() == Some(t) {
-                    return TermSpan::Skip;
-                }
-                if let Some(hi) = upper {
-                    let above = if *include_upper {
-                        t > hi.as_slice()
-                    } else {
-                        t >= hi.as_slice()
-                    };
-                    if above {
-                        return TermSpan::Stop;
-                    }
-                }
-                TermSpan::Take
-            })?,
-            DeleteQuery::Any(clauses) => {
-                let mut out = DocUnion::default();
-                for clause in clauses {
-                    out.add(Self::resolve_delete_query(clause, opened, max_doc_bound)?);
-                }
-                out.finish()
-            }
-            DeleteQuery::All(clauses) => {
-                let mut iter = clauses.iter();
-                let Some(first) = iter.next() else {
-                    // `BooleanQuery` with no MUST clause matches nothing.
-                    return Ok(Vec::new());
-                };
-                let mut out = Self::resolve_delete_query(first, opened, max_doc_bound)?;
-                out.sort_unstable();
-                out.dedup();
-                for clause in iter {
-                    // An empty required clause: no other can add a document.
-                    if out.is_empty() {
-                        break;
-                    }
-                    let mut next = Self::resolve_delete_query(clause, opened, max_doc_bound)?;
-                    next.sort_unstable();
-                    next.dedup();
-                    out.retain(|d| next.binary_search(d).is_ok());
-                }
-                out
-            }
-            DeleteQuery::Not(inner) => {
-                let mut excluded = Self::resolve_delete_query(inner, opened, max_doc_bound)?;
-                excluded.sort_unstable();
-                excluded.dedup();
-                (0..max_doc_bound.min(opened.max_doc) as i32)
-                    .filter(|&d| live(d) && excluded.binary_search(&d).is_err())
-                    .collect()
-            }
-        })
-    }
-
     /// This writer's most recently committed [`SegmentInfos`] -- does not
     /// reflect any not-yet-`commit()`ed [`IndexWriter::add_document`] calls.
     /// Exposed so a caller can drive [`crate::merge_policy::find_merges`]/
@@ -10710,7 +10500,7 @@ impl IndexWriter<'_> {
     /// what `IndexWriter.nrtIsCurrent` checks beside the segment list
     /// (`docWriter.anyChanges()`, `bufferedUpdatesStream.any()`).
     pub(crate) fn has_buffered_changes(&self) -> bool {
-        self.buffered_docs() > 0
+        self.buffered_or_in_flight()
             || !self.pending_try_deletes.is_empty()
             || !self.pending_try_updates.is_empty()
             || self.delete_queue.any_changes()
@@ -10732,7 +10522,7 @@ impl IndexWriter<'_> {
     /// segment flushed since the last commit, or deletes already applied to a
     /// committed segment.
     pub fn has_uncommitted_changes(&self) -> bool {
-        self.buffered_docs() > 0
+        self.buffered_or_in_flight()
             || !self.pending_try_deletes.is_empty()
             || !self.pending_try_updates.is_empty()
             || self.delete_queue.any_changes()
@@ -10865,6 +10655,10 @@ impl IndexWriter<'_> {
         // Retained configuration may conflict with fields from the restored
         // commit after deleteAll. Reject before changing any document state.
         let field_numbers = self.prepare_rollback_field_numbers()?;
+        // A taken flush belongs to the state rolled back: its publish is
+        // refused, and the sweep below may remove what it wrote.
+        self.in_flight = None;
+        self.flush_wanted = false;
         self.discard_pending_try_changes();
         // `ReaderPool.dropAll()`: nothing opened for the discarded changes
         // survives the rollback.
@@ -10946,7 +10740,7 @@ impl IndexWriter<'_> {
         self.pending_vectors.clear();
         self.pending_explicit.clear();
         self.pending_postings.clear();
-        self.ram_bytes_used = 0;
+        (self.ram_bytes_used, self.in_flight) = (0, None); // aborts a taken flush, as Java's
         self.pending_has_blocks = false;
         // Java's `deleteAll`: `docWriter.lockAndAbortAll()` (which clears the
         // delete queue) and `bufferedUpdatesStream.clear()`. Every buffered

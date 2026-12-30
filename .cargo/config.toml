@@ -12,7 +12,23 @@ include = [{ path = "sccache.toml", optional = true }]
 # 0.70x of Lucene's (docs/benchmarks/).
 #
 # x86-64-v3 is also where the server ecosystem now sets its floor (RHEL 10
-# requires it), so it costs no supported deployment anything. `aarch64` needs
-# nothing: NEON is part of its baseline.
+# requires it), so it costs no supported deployment anything.
 [target.x86_64-unknown-linux-gnu]
 rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+# Build Linux aarch64 for Neoverse N1 (Armv8.2-A: LSE atomics, dotprod, fp16,
+# rcpc), the oldest core any ARM deployment target uses: AWS Graviton 2 is N1,
+# Graviton 3 is V1, Graviton 4 and Google Axion are V2, and Azure Cobalt 100
+# (GitHub's arm64 runners) is N2; all of them have every N1 feature.
+#
+# The armv8.0 default has no LSE, so every contended atomic (reference counts,
+# the pager's page states, lock words) is a load-exclusive/store-exclusive
+# retry loop instead of one `ldadd`/`cas`, which degrades sharply under
+# contention on many-core Gravitons. It also has no `sdot`/`udot` for the int8
+# vector kernels and no half-precision conversions.
+#
+# SVE, SVE2 and i8mm (Graviton 3/4, Axion) are not in N1, so kernels that use
+# them check `crate::cpu` at run time. macOS (`aarch64-apple-darwin`) needs
+# nothing here: rustc already targets apple-m1 there, a superset of N1.
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=neoverse-n1"]

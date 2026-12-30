@@ -4,7 +4,9 @@ use lucene_search::{
     directory_reader::DirectoryReader,
     index_searcher::IndexSearcher,
     multi_segment::search_boolean_query_multi_segment_maxscore_counting_split as search,
-    query::{Clause, FuzzyQuery, PhraseQuery, PointsRangeQuery, PrefixQuery, WildcardQuery},
+    query::{
+        Clause, FuzzyQuery, PhraseQuery, PointsRangeQuery, PrefixQuery, SpanQuery, WildcardQuery,
+    },
     BooleanQuery, TermQuery,
 };
 use lucene_store::FsDirectory;
@@ -46,6 +48,7 @@ pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
             parts.next();
             let mut q = BooleanQuery::new();
             let term = parts.clone().next().unwrap().as_bytes().to_vec();
+            let mut return_query = false;
             let clause = match kind {
                 "@phrase" => Clause::Phrase(PhraseQuery {
                     field: "body".into(),
@@ -69,6 +72,59 @@ pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
                         parts.map(|t| TermQuery::new("body", t.as_bytes().to_vec())),
                     )))
                 }
+                "@orrange" => {
+                    // Terms beside a range, all optional: a union of a
+                    // leg and a non-term clause.
+                    q.should.extend(
+                        parts.map(|t| Clause::Term(TermQuery::new("body", t.as_bytes().to_vec()))),
+                    );
+                    q.should
+                        .push(Clause::PointsRange(PointsRangeQuery::new("day", 90, 119)));
+                    return_query = true;
+                    Clause::Term(TermQuery::new("body", Vec::new()))
+                }
+                "@andphrase" | "@orphrase" => {
+                    let head = Clause::Term(TermQuery::new("body", term));
+                    parts.next();
+                    let phrase = Clause::Phrase(PhraseQuery {
+                        field: "body".into(),
+                        terms: parts.map(|t| t.as_bytes().to_vec()).collect(),
+                        ..Default::default()
+                    });
+                    if kind == "@andphrase" {
+                        q.must.push(head);
+                        q.must.push(phrase);
+                    } else {
+                        q.should.push(head);
+                        q.should.push(phrase);
+                    }
+                    return_query = true;
+                    Clause::Term(TermQuery::new("body", Vec::new()))
+                }
+                "@andspan" | "@orspan" => {
+                    // `head` beside `spanOr(near(a, b), near(a, c))`, slop 2, in order.
+                    let head = Clause::Term(TermQuery::new("body", term));
+                    parts.next();
+                    let w: Vec<&str> = parts.collect();
+                    let near = |x: &str, y: &str| {
+                        SpanQuery::span_near(
+                            [x, y].map(|t| SpanQuery::span_term("body", t.as_bytes().to_vec())),
+                            2,
+                            true,
+                        )
+                    };
+                    let span =
+                        Clause::Span(SpanQuery::span_or([near(w[0], w[1]), near(w[0], w[2])]));
+                    if kind == "@andspan" {
+                        q.must.push(head);
+                        q.must.push(span);
+                    } else {
+                        q.should.push(head);
+                        q.should.push(span);
+                    }
+                    return_query = true;
+                    Clause::Term(TermQuery::new("body", Vec::new()))
+                }
                 "@prefix" => Clause::Prefix(PrefixQuery::new("body", term)),
                 "@wildcard" => Clause::Wildcard(WildcardQuery::new("body", term)),
                 "@fuzzy" => Clause::Fuzzy(FuzzyQuery {
@@ -81,7 +137,9 @@ pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
                 }),
                 _ => panic!("unknown query kind"),
             };
-            q.must.push(clause);
+            if !return_query {
+                q.must.push(clause);
+            }
             q
         } else {
             BooleanQuery::new()

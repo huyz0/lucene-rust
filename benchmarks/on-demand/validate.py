@@ -114,6 +114,37 @@ def replay(args, name, segment_count, commands, out, samples):
             df, term = next((df, t) for df, t in terms if len(t) >= 5 and t.isalnum())
             pattern = {"prefix": term[:-2], "wildcard": term[:-2] + "?" + term[-1], "fuzzy": term}[kind]
             shapes[f"{kind}-head"] = [(df, pattern)]
+    if "termphrase" in args.queries:
+        # A frequent term next to a phrase: an exact total walks positions.
+        if len(pairs) < 3:
+            raise ValueError("Not enough adjacent terms to sample phrases")
+        dfs = {word: df for df, word in terms}
+        for kind, pos in [("common", 0), ("middle", len(pairs)//2), ("rare", -1)]:
+            words = [(dfs.get(w, 1), w) for w in pairs[pos][1].split()]
+            for occur in ("andphrase", "orphrase"):
+                shapes[f"{occur}-{kind}"] = [terms[0], *words]
+    if "termspan" in args.queries:
+        # A term beside a span union of near pairs over frequent words (the
+        # three most frequent skipped: near every document): the union's
+        # positions are read per candidate.
+        if len(terms) < 8:
+            raise ValueError("Not enough terms for span unions")
+        union = terms[3:6]
+        near = lambda target: min(terms[6:], key=lambda t: abs(t[0] - target))
+        for kind, head in [("frequent", terms[6]), ("middle", near(union[0][0] // 4)), ("rare", near(1000))]:
+            for occur in ("andspan", "orspan"):
+                shapes[f"{occur}-{kind}"] = [head, *union]
+    if "orrange" in args.queries:
+        # Terms beside a range, all optional: a count unions term postings
+        # with the range's matches.
+        shapes["orrange-common"] = terms[:1]
+        shapes["orrange-rare"] = [terms[len(terms) // 2]]
+    if "wide" in args.queries:
+        # Expansions past the 16 terms Lucene rewrites to a disjunction, so the
+        # constant-score union runs: a three-letter prefix and a wildcard on it.
+        df, term = next((df, t) for df, t in terms if len(t) >= 5 and t[0].isalpha() and t.isalnum())
+        shapes["prefix-wide"] = [(df, term[:3])]
+        shapes["wildcard-wide"] = [(df, term[:2] + "?*")]
     label = f"{name}-s{segment_count}"
     print(f"{label}: {len(shapes)} term lists, {len(commands)} engines", flush=True)
     metadata = {"source": SOURCES[name], "corpus_sha256": sha, "index_key": path.parent.name,
@@ -129,7 +160,7 @@ def replay(args, name, segment_count, commands, out, samples):
         for key, selected in shapes.items():
             words = [w for _, w in selected]
             kind = key.split("-")[0]
-            if kind in ("phrase", "range", "prefix", "wildcard", "fuzzy"):
+            if kind in ("phrase", "range", "prefix", "wildcard", "fuzzy", "andphrase", "orphrase", "andspan", "orspan", "orrange"):
                 words.insert(0, "@" + kind)
             for top in args.top:
                 ref, _ = request(engines["java"], 1, top, 2147483647, words)
@@ -182,7 +213,7 @@ def arguments():
     p.add_argument("--datasets", default=",".join(SOURCES))
     p.add_argument("--analyzer", choices=["standard", "english"], default="standard")
     p.add_argument("--instructions", choices=["auto", "required", "off"], default="auto")
-    p.add_argument("--queries", help="comma-separated boolean,term,phrase,head,range,prefix,wildcard,fuzzy")
+    p.add_argument("--queries", help="comma-separated boolean,term,phrase,head,range,prefix,wildcard,fuzzy,wide,termphrase,termspan,orrange")
     p.add_argument("--docs", type=int)
     p.add_argument("--widths", type=numbers)
     p.add_argument("--top", type=numbers, default=[10])
@@ -202,7 +233,7 @@ def arguments():
     if args.queries is None:
         args.queries = "boolean,term,head,phrase,range" if args.mode == "boolean-scale" else "boolean"
     args.queries = args.queries.split(",")
-    if set(args.queries) - {"boolean", "term", "phrase", "range", "head", "prefix", "wildcard", "fuzzy"}:
+    if set(args.queries) - {"boolean", "term", "phrase", "range", "head", "prefix", "wildcard", "fuzzy", "wide", "termphrase", "termspan", "orrange"}:
         p.error("Unknown query family, see --help")
     args.thresholds = [None if x == "exact" else int(x) for x in args.thresholds.split(",")]
     for key, default in zip(("docs", "widths", "rounds", "repeats"), MODES[args.mode]):

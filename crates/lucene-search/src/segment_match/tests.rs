@@ -164,3 +164,81 @@ fn ordering_a_scored_range_keeps_the_first_score_for_each_doc() {
     assert_eq!(docs, [2, 4, 9]);
     assert_eq!(scores, [2., 3., 1.]);
 }
+
+/// **A scorer's runs of matches are marked a word at a time, live ones
+/// only.** Runs that start and end inside words, a lone match between
+/// them and deleted documents in a run mark what the document-at-a-time
+/// loop marks; a scorer whose first run is short is left to that loop.
+#[test]
+fn runs_of_matches_mark_what_collecting_marks() {
+    struct Runs {
+        runs: Vec<(i32, i32)>,
+        doc: i32,
+    }
+    impl exec::Scorer for Runs {
+        fn doc_id(&self) -> i32 {
+            self.doc
+        }
+        fn next_doc(&mut self) -> Result<i32> {
+            self.advance(self.doc + 1)
+        }
+        fn advance(&mut self, target: i32) -> Result<i32> {
+            self.doc = self
+                .runs
+                .iter()
+                .find(|&&(_, e)| e > target)
+                .map_or(exec::NO_MORE_DOCS, |&(s, _)| s.max(target));
+            Ok(self.doc)
+        }
+        fn cost(&self) -> i64 {
+            self.runs.iter().map(|&(s, e)| i64::from(e - s)).sum()
+        }
+        fn score(&mut self) -> Result<f32> {
+            Ok(0.0)
+        }
+        fn max_score(&mut self, _up_to: i32) -> Result<f32> {
+            Ok(0.0)
+        }
+        fn doc_id_run_end(&self) -> i32 {
+            self.runs
+                .iter()
+                .find(|&&(s, e)| s <= self.doc && self.doc < e)
+                .map_or(self.doc + 1, |&(_, e)| e)
+        }
+    }
+    const MAX_DOC: i32 = 10_000;
+    let mut live = FixedBitSet::new(MAX_DOC as usize);
+    for d in 0..MAX_DOC {
+        if d % 7 != 3 {
+            live.set(d as usize);
+        }
+    }
+    for (runs, copied) in [
+        (vec![(5, 3000), (4100, 4101), (5003, 9999)], true),
+        (vec![(0, 10), (64, 6000)], false),
+    ] {
+        for live in [None, Some(&live)] {
+            let want: Vec<i32> = runs
+                .iter()
+                .flat_map(|&(s, e)| s..e)
+                .filter(|&d| live.is_none_or(|l| l.get(d as usize)))
+                .collect();
+            let mut bulk = exec::Bulk::Scorer(
+                Box::new(Runs {
+                    runs: runs.clone(),
+                    doc: -1,
+                }),
+                0.0,
+            );
+            let mut words = vec![0u64; (MAX_DOC as usize).div_ceil(64)];
+            assert_eq!(copy_runs(&mut bulk, live, &mut words).unwrap(), copied);
+            if !copied {
+                continue;
+            }
+            let got: Vec<i32> = (0..MAX_DOC)
+                .filter(|&d| words[d as usize >> 6] >> (d & 63) & 1 == 1)
+                .collect();
+            assert_eq!(got, want);
+        }
+    }
+}

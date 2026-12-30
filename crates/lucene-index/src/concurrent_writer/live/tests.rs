@@ -295,7 +295,10 @@ fn live_id_across_slots_flush_and_deletes() {
     assert_eq!(lookup().unwrap().version, 33);
     w.delete_documents_by_query(&[DeleteQuery::Term(id(4))])
         .unwrap();
-    assert!(w.live_id(b"d4", false, None).is_err());
+    assert!(matches!(
+        w.live_id(b"d4", false, None),
+        Err(Error::LiveIdUnresolved)
+    ));
 }
 
 /// A soft update hides the copy it replaces, in its own buffer or in

@@ -53,8 +53,18 @@ def marker(capture, name):
 
 
 def render(wdir, name):
+    import glob
+    import types
+
     from osbenchmark.workload import loader  # only the OSB workloads need it
 
+    # The workload's `collect(parts="operations/*.json")` keeps the directory's listing order, which
+    # differs between file systems. Sorted, the operations run in the same order everywhere: an
+    # operation's native calls can depend on what ran before it (the fetch phase reads natively
+    # only through a reader an earlier search already opened).
+    sorted_glob = lambda p, **k: sorted(glob.glob(p, **k))  # noqa: E731
+    loader.TemplateSource.__init__.__defaults__ = (loader.io.FileSource, sorted_glob)
+    loader.glob = types.SimpleNamespace(glob=sorted_glob)
     return json.loads(loader.render_template_from_file(os.path.join(wdir, name), PARAMS))
 
 

@@ -98,11 +98,11 @@ use std::sync::Arc;
 mod cached_columns;
 mod collapse;
 mod comparator;
-mod escalating;
 mod leaf_bound;
 mod manager;
 mod newest_n;
 mod opensearch;
+mod segments_state;
 mod selector;
 mod skip_iter;
 mod stats;
@@ -121,13 +121,12 @@ pub use comparator::{
     LeafFieldComparator, LeafTerms, RewrittenSource, SortValue,
 };
 use comparator::{key_source, sort_value_of, sort_value_parts, UNREGISTERED};
-use escalating::merge_top_docs;
-pub use escalating::search_sorted_escalating;
 pub use leaf_bound::numeric_bounds;
 use manager::{check_sort, reported};
 pub use manager::{CollectedTopFields, TopFieldCollector, TopFieldCollectorManager};
 use opensearch::decode_id;
 pub use opensearch::{HalfFloatSort, ScaledFloatSort, ShardDocSort, UnsignedLongSort};
+use segments_state::merge_top_docs;
 use skip_iter::{AdaptiveSkip, SkipIter, SkipState};
 use stats::{merged_stats, reader_sort};
 #[cfg(test)]
@@ -4747,7 +4746,7 @@ fn leaf_context<'r>(run: &Run<'r, '_>, seg: &OpenSegment<'r>, i: usize) -> exec:
 
 /// One collector over the segments at `order`, in that order.
 fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
-    let mut state = escalating::SegmentsState::new(run);
+    let mut state = segments_state::SegmentsState::new(run);
     search_segments_into(run, order, &mut state)?;
     Ok(state.finish(run))
 }
@@ -4757,7 +4756,7 @@ fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
 fn search_segments_into(
     run: &Run<'_, '_>,
     order: &[usize],
-    state: &mut escalating::SegmentsState,
+    state: &mut segments_state::SegmentsState,
 ) -> Result<()> {
     let Run {
         segments,
@@ -4771,7 +4770,7 @@ fn search_segments_into(
         limit,
         ..
     } = *run;
-    let escalating::SegmentsState { tf, max_score } = state;
+    let segments_state::SegmentsState { tf, max_score } = state;
     let want_scores = tf.needs_scores || track || min_score.is_some();
     let reads_unscored = sort.iter().any(key_reads_unscored_scorer);
     let clause = rewritten_clause(query);

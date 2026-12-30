@@ -1,6 +1,13 @@
 #![cfg(test)]
 #![allow(clippy::arithmetic_side_effects)]
+use super::key::{hash_clause, KEYS, KEY_MEMO, KEY_MEMO_BYTES};
 use super::*;
+use crate::query::{BoostQuery, RegexpQuery, WildcardQuery};
+
+/// A key for a test entry: a term clause named `name`.
+fn key(name: &str) -> CacheKey {
+    CacheKey::new(Clause::Term(TermQuery::new("k", name)))
+}
 
 /// **The node's budget holds across segments**: sets past it go least
 /// recently used first, from whichever segment holds them, and a set
@@ -8,7 +15,7 @@ use super::*;
 #[test]
 fn the_node_budget_evicts_the_oldest_set_of_any_segment() {
     let set = |n: usize| Arc::new(CachedSet::Docs(vec![0; n]));
-    let budget = 32 * Entry::charge(&CacheKey::from("s00"), &set(256));
+    let budget = 32 * (Entry::charge(&set(256)) + key("s00").ram_bytes());
     let node: &'static Node = Box::leak(Box::new(Node::new(budget)));
     let (a, b) = (
         SegmentQueryCache::in_node(node),
@@ -16,44 +23,44 @@ fn the_node_budget_evicts_the_oldest_set_of_any_segment() {
     );
     for i in 0..32 {
         let c = if i % 2 == 0 { &a } else { &b };
-        c.insert(format!("s{i:02}").into(), set(256));
+        c.insert(key(&format!("s{i:02}")), set(256));
     }
     assert_eq!(node.bytes.load(Relaxed), budget);
     assert_eq!(node.evictions.load(Relaxed), 0);
     // One more evicts the oldest, which is a's first, though b inserted.
-    b.insert("new".into(), set(256));
+    b.insert(key("new"), set(256));
     assert_eq!(node.bytes.load(Relaxed), budget);
     assert!(
-        !lock(&a.inner).entries.contains_key(&CacheKey::from("s00")),
+        !lock(&a.inner).entries.contains_key(&key("s00")),
         "the oldest set went"
     );
-    assert!(lock(&a.inner).entries.contains_key(&CacheKey::from("s02")));
-    assert!(lock(&b.inner).entries.contains_key(&CacheKey::from("new")));
+    assert!(lock(&a.inner).entries.contains_key(&key("s02")));
+    assert!(lock(&b.inner).entries.contains_key(&key("new")));
     assert_eq!(node.evictions.load(Relaxed), 1);
     // Past a sixteenth of the budget: not kept at all.
-    b.insert("huge".into(), set(1024));
-    assert!(!lock(&b.inner).entries.contains_key(&CacheKey::from("huge")));
+    b.insert(key("huge"), set(1024));
+    assert!(!lock(&b.inner).entries.contains_key(&key("huge")));
     // A segment's cache going away gives its bytes back.
-    let held = lock(&a.inner).bytes;
+    let held = {
+        let inner = lock(&a.inner);
+        inner.bytes + inner.entries.len() * key("s00").ram_bytes()
+    };
     drop(a);
     assert_eq!(node.bytes.load(Relaxed), budget - held);
 }
 
 #[test]
 fn zero_budget_evicts_empty_sets_and_bypasses_cache_materialization() {
-    let node: &'static Node = Box::leak(Box::new(Node::new(4096)));
+    let node: &'static Node = Box::leak(Box::new(Node::new(64 << 10)));
     let cache = SegmentQueryCache::in_node(node);
     let other = SegmentQueryCache::in_node(node);
-    cache.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
+    cache.insert(key("empty"), Arc::new(CachedSet::Docs(Vec::new())));
     assert_eq!(
         cache.stats(),
-        (
-            1,
-            Entry::charge(&CacheKey::from("empty"), &CachedSet::Docs(Vec::new()))
-        )
+        (1, Entry::charge(&CachedSet::Docs(Vec::new())))
     );
-    other.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
-    cache.insert("later".into(), Arc::new(CachedSet::Docs(Vec::new())));
+    other.insert(key("empty"), Arc::new(CachedSet::Docs(Vec::new())));
+    cache.insert(key("later"), Arc::new(CachedSet::Docs(Vec::new())));
     node.budget.store(0, Relaxed);
     evict_node(node);
     let query = Clause::Prefix(PrefixQuery::new("f", "q"));
@@ -61,7 +68,7 @@ fn zero_budget_evicts_empty_sets_and_bypasses_cache_materialization() {
         let result = cache.scorer(&query, 20_000, || panic!("cache must be bypassed"));
         assert!(result.unwrap().is_none());
     }
-    cache.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
+    cache.insert(key("empty"), Arc::new(CachedSet::Docs(Vec::new())));
     assert_eq!(cache.stats(), (0, 0));
     assert_eq!(other.stats(), (0, 0));
     assert_eq!(lock(&cache.inner).entries.capacity(), 0);
@@ -69,10 +76,10 @@ fn zero_budget_evicts_empty_sets_and_bypasses_cache_materialization() {
 
 #[test]
 fn closed_segment_registrations_do_not_grow_under_budget() {
-    let node: &'static Node = Box::leak(Box::new(Node::new(4096)));
+    let node: &'static Node = Box::leak(Box::new(Node::new(64 << 10)));
     for _ in 0..256 {
         let cache = SegmentQueryCache::in_node(node);
-        cache.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
+        cache.insert(key("empty"), Arc::new(CachedSet::Docs(Vec::new())));
         assert_eq!(cache.stats().0, 1);
     }
     assert_eq!(node.bytes.load(Relaxed), 0);
@@ -402,12 +409,9 @@ fn dense_sets_are_bitsets_with_runs_and_empty_ones_match_nothing() {
 fn a_racing_second_insert_replaces_the_first() {
     let cache = SegmentQueryCache::default();
     let set = || Arc::new(CachedSet::Docs(vec![1, 2, 3]));
-    cache.insert("q".into(), set());
-    cache.insert("q".into(), set());
-    assert_eq!(
-        cache.stats(),
-        (1, Entry::charge(&CacheKey::from("q"), &set()))
-    );
+    cache.insert(key("q"), set());
+    cache.insert(key("q"), set());
+    assert_eq!(cache.stats(), (1, Entry::charge(&set())));
 }
 
 #[test]
@@ -499,37 +503,41 @@ fn a_sort_column_is_decoded_on_its_second_use_within_the_budget() {
 /// same address gets its own; an equal clause elsewhere gets an equal
 /// key.
 #[test]
-fn a_clause_is_formatted_once_per_search() {
+fn a_clause_is_keyed_once_per_search() {
+    let kept = |k: ClauseKey<'_>| match k {
+        ClauseKey::Kept(k) => k,
+        ClauseKey::Borrowed { .. } => panic!("small clauses are kept"),
+    };
     let mut c = Clause::Prefix(PrefixQuery::new("f", "a"));
-    let first = clause_key(&c);
-    assert!(Arc::ptr_eq(&first.text, &clause_key(&c).text));
-    assert_eq!(&*first, format!("{c:?}"));
+    let first = kept(clause_key(&c));
+    assert!(Arc::ptr_eq(&first.clause, &kept(clause_key(&c)).clause));
+    assert_eq!(*first.clause, c);
     c = Clause::Prefix(PrefixQuery::new("f", "b"));
-    let other = clause_key(&c);
+    let other = kept(clause_key(&c));
     assert_ne!(first, other);
-    assert_eq!(&*other, format!("{c:?}"));
+    assert_eq!(*other.clause, c);
     let elsewhere = Box::new(Clause::Prefix(PrefixQuery::new("f", "a")));
-    assert_eq!(clause_key(&elsewhere), first);
-    // Past the memo's size, the oldest is formatted again, alike.
+    assert_eq!(kept(clause_key(&elsewhere)), first);
+    // Past the memo's size, the oldest is keyed again, alike.
     let many: Vec<Clause> = (0..KEY_MEMO + 2)
         .map(|i| Clause::Prefix(PrefixQuery::new("f", format!("m{i}"))))
         .collect();
-    for m in &many {
-        assert_eq!(&*clause_key(m), format!("{m:?}"));
-    }
-    assert_eq!(&*clause_key(&many[0]), format!("{:?}", many[0]));
+    let keys: Vec<CacheKey> = many.iter().map(|m| kept(clause_key(m))).collect();
+    let again = kept(clause_key(&many[0]));
+    assert!(!Arc::ptr_eq(&again.clause, &keys[0].clause));
+    assert_eq!(again, keys[0]);
 }
 
-/// A key carries its text's hash, taken once: equal text gives an equal
-/// key and hash, different text a different key, and a map that keeps the
-/// hash as is finds both.
+/// A key carries its hash, taken once: equal clauses give an equal key and
+/// hash, different ones a different key, and a map that keeps the hash as
+/// is finds both, by an owned key or by a clause it does not own.
 // A key's functions are told apart by address, which nothing inside them changes.
 #[allow(clippy::mutable_key_type)]
 #[test]
 fn a_key_carries_its_hash_and_the_map_keeps_it() {
-    let a = CacheKey::from("same");
-    let b = CacheKey::from(String::from("same"));
-    let c = CacheKey::from("other");
+    let a = key("same");
+    let b = key("same");
+    let c = key("other");
     assert_eq!(a, b);
     assert_eq!(a.hash, b.hash);
     assert_ne!(a, c);
@@ -538,7 +546,97 @@ fn a_key_carries_its_hash_and_the_map_keeps_it() {
     map.insert(c.clone(), 2);
     assert_eq!(map.get(&b), Some(&1));
     assert_eq!(map.get(&c), Some(&2));
-    assert_eq!(map.get(&CacheKey::from("absent")), None);
+    assert_eq!(map.get(&key("absent")), None);
+    let probe = Clause::Term(TermQuery::new("k", "same"));
+    let (hash, bytes) = hash_clause(&probe);
+    let borrowed = ClauseKey::Borrowed {
+        clause: &probe,
+        hash,
+        bytes,
+    };
+    assert_eq!(map.get(borrowed.as_key()), Some(&1));
+    // A hash that disagrees is a miss, whatever the clause.
+    let wrong = ClauseKey::Borrowed {
+        clause: &probe,
+        hash: hash ^ 1,
+        bytes,
+    };
+    assert_eq!(map.get(wrong.as_key()), None);
+    assert_eq!(*borrowed.into_owned().clause, probe);
+}
+
+/// What the key compares is the clause's own equality (`Query.equals`),
+/// not its printed form: two clauses that print alike but differ are two
+/// keys, and two that are equal but print differently are one.
+#[test]
+fn keys_compare_clauses_not_their_text() {
+    use crate::function::FunctionMatchQuery;
+    // Equal clauses: one key.
+    let (a, b) = (
+        Clause::from(BoostQuery::new(
+            Clause::Prefix(PrefixQuery::new("f", "a")),
+            1.0,
+        )),
+        Clause::from(BoostQuery::new(
+            Clause::Prefix(PrefixQuery::new("f", "a")),
+            1.0,
+        )),
+    );
+    assert_eq!(CacheKey::new(a), CacheKey::new(b));
+    // Two predicates that print alike: two keys.
+    let predicate = |f: Arc<dyn Fn(f64) -> bool + Send + Sync>| {
+        Clause::from(FunctionMatchQuery::new(
+            crate::values_source::constant(1.0),
+            f,
+        ))
+    };
+    let (p, q) = (
+        predicate(Arc::new(|v| v > 0.0)),
+        predicate(Arc::new(|v| v < 0.0)),
+    );
+    assert_eq!(format!("{p:?}"), format!("{q:?}"));
+    assert_ne!(CacheKey::new(p.clone()), CacheKey::new(q));
+    assert_eq!(CacheKey::new(p.clone()), CacheKey::new(p));
+    // Every core clause kind hashes its parameters: one changed parameter
+    // changes the hash.
+    let pairs = [
+        (
+            Clause::Term(TermQuery::new("f", "a")),
+            Clause::Term(TermQuery::new("f", "b")),
+        ),
+        (
+            Clause::Wildcard(WildcardQuery::new("f", "a*")),
+            Clause::Wildcard(WildcardQuery::new("f", "b*")),
+        ),
+        (
+            Clause::Regexp(RegexpQuery::new("f", "a.")),
+            Clause::Regexp(RegexpQuery::new("f", "b.")),
+        ),
+        (
+            Clause::TermInSet(crate::query::TermInSetQuery::new("f", ["a", "b"])),
+            Clause::TermInSet(crate::query::TermInSetQuery::new("f", ["a", "c"])),
+        ),
+        (
+            Clause::from(DisjunctionMaxQuery::new(
+                vec![Clause::Term(TermQuery::new("f", "a"))],
+                0.1,
+            )),
+            Clause::from(DisjunctionMaxQuery::new(
+                vec![Clause::Term(TermQuery::new("f", "a"))],
+                0.2,
+            )),
+        ),
+        (
+            Clause::from(BooleanQuery::new().with_filter([Clause::Term(TermQuery::new("f", "a"))])),
+            Clause::from(
+                BooleanQuery::new().with_must_not([Clause::Term(TermQuery::new("f", "a"))]),
+            ),
+        ),
+    ];
+    for (x, y) in pairs {
+        assert_ne!(hash_clause(&x).0, hash_clause(&y).0, "{x:?} and {y:?}");
+        assert_ne!(CacheKey::new(x), CacheKey::new(y));
+    }
 }
 
 /// A timing run, not a check: 100 segments' caches each asked for three
@@ -665,9 +763,11 @@ fn cached_filter_windows_mask_edges_and_resume_at_the_first_unseen_match() {
         (4159, 4160, 4160),
         (4160, 8192, NO_MORE_DOCS),
     ] {
-        let mut words = [0; 65];
+        // Another clause's marks, everywhere: or-ed into, never cleared.
+        let other = 0x8000_0000_0000_0002u64;
+        let mut words = [other; 65];
         assert!(scorer.fill_filter_bits(min, end, &mut words).unwrap());
-        let mut expected = [0; 65];
+        let mut expected = [other; 65];
         for &id in &ids {
             if (min..end).contains(&(id as i32)) {
                 expected[(id >> 6) - (min as usize >> 6)] |= 1u64 << (id & 63);
@@ -694,8 +794,12 @@ fn dense_exclusion_masks_obey_admission_and_cache_limits() {
     bits.set_range(0, max_doc as usize);
     bits.clear(63);
     bits.clear(8192);
-    let mut dense = bits_scorer(bits);
-    let mut sparse = bits_scorer(FixedBitSet::new(max_doc as usize));
+    let dense_cost = bits.cardinality() as i64;
+    let fresh = |b: &FixedBitSet| {
+        let b = b.clone();
+        move || -> Result<Option<BoxScorer<'static>>> { Ok(Some(Box::new(bits_scorer(b)))) }
+    };
+    let empty = FixedBitSet::new(max_doc as usize);
     let cache = SegmentQueryCache::default();
     let disabled = cache.empty_view();
     disabled.disable_query_results();
@@ -703,24 +807,25 @@ fn dense_exclusion_masks_obey_admission_and_cache_limits() {
     for _ in 0..6 {
         for c in [&disabled, &small] {
             assert!(c
-                .dense_exclusion(&term, max_doc, &mut dense)
+                .dense_exclusion(&term, max_doc, dense_cost, fresh(&bits))
                 .unwrap()
                 .is_none());
             assert_eq!(c.stats().0, 0);
         }
         assert!(cache
-            .dense_exclusion(&term, max_doc, &mut sparse)
+            .dense_exclusion(&term, max_doc, 0, fresh(&empty))
             .unwrap()
             .is_none());
     }
     for _ in 0..4 {
         assert!(cache
-            .dense_exclusion(&term, max_doc, &mut dense)
+            .dense_exclusion(&term, max_doc, dense_cost, || panic!("not admitted yet"))
             .unwrap()
             .is_none());
     }
-    assert_eq!(dense.doc_id(), -1);
-    let mut mask = hit(cache.dense_exclusion(&term, max_doc, &mut dense).unwrap());
+    let mut mask = hit(cache
+        .dense_exclusion(&term, max_doc, dense_cost, fresh(&bits))
+        .unwrap());
     assert_eq!(mask.cost(), i64::from(max_doc - 2));
     assert_eq!(mask.advance(63).unwrap(), 64);
     assert_eq!(mask.advance(8192).unwrap(), 8193);
@@ -732,23 +837,79 @@ fn dense_exclusion_masks_obey_admission_and_cache_limits() {
         .is_none());
 }
 
+/// `CachingWrapperWeight` fills its cache from a scorer of its own. A mask
+/// build that stops part way (a scorer that cannot fill bits past its
+/// first window) declines, and the search's own exclusion scorer is never
+/// advanced, so the uncached path still sees every exclusion.
+#[test]
+fn an_exclusion_mask_never_moves_the_callers_scorer() {
+    struct FirstWindowOnly(BoxScorer<'static>, bool);
+    impl Scorer for FirstWindowOnly {
+        fn doc_id(&self) -> i32 {
+            self.0.doc_id()
+        }
+        fn next_doc(&mut self) -> Result<i32> {
+            self.0.next_doc()
+        }
+        fn advance(&mut self, target: i32) -> Result<i32> {
+            self.0.advance(target)
+        }
+        fn score(&mut self) -> Result<f32> {
+            self.0.score()
+        }
+        fn cost(&self) -> i64 {
+            self.0.cost()
+        }
+        fn max_score(&mut self, up_to: i32) -> Result<f32> {
+            self.0.max_score(up_to)
+        }
+        fn fill_filter_bits(&mut self, min: i32, max: i32, words: &mut [u64]) -> Result<bool> {
+            if std::mem::replace(&mut self.1, false) {
+                return self.0.fill_filter_bits(min, max, words);
+            }
+            Ok(false)
+        }
+    }
+    let term = Clause::Term(TermQuery::new("body", "common"));
+    let max_doc = MIN_SEGMENT_SIZE + 17;
+    let mut bits = FixedBitSet::new(max_doc as usize);
+    bits.set_range(0, max_doc as usize);
+    let cost = bits.cardinality() as i64;
+    let cache = SegmentQueryCache::default();
+    let callers = bits_scorer(bits.clone());
+    for _ in 0..6 {
+        let b = bits.clone();
+        let answer = cache
+            .exclusion_mask(&term, max_doc, cost, move || {
+                Ok(Some(Box::new(FirstWindowOnly(
+                    Box::new(bits_scorer(b)),
+                    true,
+                ))))
+            })
+            .unwrap();
+        assert!(answer.is_none());
+        assert_eq!(callers.doc_id(), -1);
+    }
+    assert_eq!(cache.stats().0, 0);
+}
+
 #[test]
 fn metadata_pushing_an_entry_over_the_limit_preserves_the_hot_set() {
     // Allow enough node memory that only the segment limit applies.
     let node = Box::leak(Box::new(Node::new(MAX_BYTES * 32)));
     let cache = SegmentQueryCache::in_node(node);
-    cache.insert("hot".into(), Arc::new(CachedSet::Docs(vec![42])));
+    cache.insert(key("hot"), Arc::new(CachedSet::Docs(vec![42])));
     let before = cache.stats();
     let large = Arc::new(CachedSet::Bits {
         bits: FixedBitSet::new((MAX_BYTES - 8) * 8),
         cardinality: 0,
     });
     assert!(large.ram_bytes() < MAX_BYTES);
-    assert!(Entry::charge(&"large".into(), &large) > MAX_BYTES);
-    cache.insert("large".into(), large);
+    assert!(Entry::charge(&large) + key("large").ram_bytes() > MAX_BYTES);
+    cache.insert(key("large"), large);
     assert_eq!(cache.stats(), before);
     assert_eq!(node.evictions.load(Relaxed), 0);
-    assert_eq!(node.bytes.load(Relaxed), before.1);
+    assert_eq!(node.bytes.load(Relaxed), before.1 + key("hot").ram_bytes());
 }
 
 /// An exact total over a constant cached bit set: once the queue is full
@@ -805,7 +966,7 @@ fn an_exact_count_over_constant_bits_counts_past_a_full_queue_by_popcount() {
 }
 
 #[test]
-fn predicate_keys_keep_identity_without_retaining_captures() {
+fn predicate_keys_compare_functions_and_hold_them() {
     use crate::function::FunctionMatchQuery;
     use crate::query::{BooleanQuery, BoostQuery, ConstantScoreQuery, DisjunctionMaxQuery};
     let capture = Arc::new(1.0);
@@ -824,23 +985,19 @@ fn predicate_keys_keep_identity_without_retaining_captures() {
         let must = Clause::from(ConstantScoreQuery::new(boost, 1.0));
         Clause::from(BooleanQuery::new().with_must([must]).with_must_not([y]))
     };
-    let key = clause_key(&nested(a.clone(), b.clone()));
-    assert_eq!(key, CacheKey::for_clause(&nested(a.clone(), b.clone())));
-    let mut swapped = CacheKey::for_clause(&nested(b, a));
-    assert_eq!(key.text, swapped.text);
-    swapped.hash = key.hash;
+    let key = CacheKey::new(nested(a.clone(), b.clone()));
+    assert_eq!(key, CacheKey::new(nested(a.clone(), b.clone())));
+    // The same text, functions exchanged: a different clause.
+    let swapped = CacheKey::new(nested(b, a));
+    assert_eq!(format!("{:?}", key.clause), format!("{:?}", swapped.clause));
     assert_ne!(key, swapped);
-    // Evict the cloned query from the per-thread memo. The segment key
-    // alone must neither retain captures nor let the address be reused.
-    for i in 0..KEY_MEMO {
-        clause_key(&Clause::Prefix(PrefixQuery::new(
-            "field",
-            format!("evict{i}"),
-        )));
-    }
+    // As `LRUQueryCache` holds the query, a key holds its clause and what
+    // it captures: while the key lives, no other value takes its address.
+    KEYS.with(|keys| keys.borrow_mut().clear());
+    assert!(weak.upgrade().is_some());
+    drop((key, swapped));
     assert!(weak.upgrade().is_none());
-    let set = CachedSet::Docs(Vec::new());
-    assert!(Entry::charge(&key, &set) > Entry::charge(&CacheKey::new(key.text.clone()), &set));
+    assert!(self::key("q").ram_bytes() >= super::key::QUERY_DEFAULT_RAM_BYTES_USED);
 }
 
 #[test]
@@ -933,7 +1090,8 @@ fn uncacheable_predicates_sample_without_source_keys_or_memo_retention() {
     // Once memoized, a subsequent uncacheable leaf must bypass even the
     // memo's equality comparison and the existing cached hit.
     let before = counts();
-    assert!(before.0 > 0 && before.1 > 0);
+    assert_eq!(before.0, 0, "a key never prints its clause");
+    assert!(before.1 > 0);
     sample(&clause);
     assert_eq!(counts(), before);
     let mut again = hit(cache.scorer(&clause, 20_000, || panic!("cached")).unwrap());
@@ -983,7 +1141,7 @@ fn ineligible_ordinary_clauses_reuse_keys_and_nested_wide_filters_skip_them() {
             .with_filter([Clause::from(DisjunctionMaxQuery::new(vec![term; 64], 0.0))]),
     );
     let hash = uncacheable_hash(&ordinary);
-    let first = KEYS.with(|keys| keys.borrow()[0].2.clone());
+    let first = KEYS.with(|keys| keys.borrow()[0].1.clone());
     assert_eq!(hash, first.hash);
     for _ in 0..9 {
         assert_eq!(uncacheable_hash(&ordinary), hash);
@@ -992,7 +1150,7 @@ fn ineligible_ordinary_clauses_reuse_keys_and_nested_wide_filters_skip_them() {
     KEYS.with(|keys| {
         let keys = keys.borrow();
         assert_eq!(keys.len(), 1);
-        assert!(Arc::ptr_eq(&first.text, &keys[0].2.text));
+        assert!(Arc::ptr_eq(&first.clause, &keys[0].1.clause));
     });
 }
 
@@ -1002,25 +1160,30 @@ fn ineligible_ordinary_clauses_reuse_keys_and_nested_wide_filters_skip_them() {
 fn the_keys_a_thread_keeps_are_bounded_in_bytes() {
     KEYS.with(|keys| keys.borrow_mut().clear());
     let wide = |field: &str, len: usize| Clause::Term(TermQuery::new(field, "x".repeat(len)));
-    let held = || KEYS.with(|keys| keys.borrow().iter().map(|k| k.2.text.len()).sum::<usize>());
+    let held = || KEYS.with(|keys| keys.borrow().iter().map(|k| k.1.bytes).sum::<usize>());
+    let kept = |c: &Clause| match clause_key(c) {
+        ClauseKey::Kept(k) => k,
+        ClauseKey::Borrowed { .. } => panic!("under the budget"),
+    };
     let clauses: Vec<Clause> = (0..6)
-        .map(|i| wide(&format!("f{i}"), KEY_MEMO_BYTES / 20))
+        .map(|i| wide(&format!("f{i}"), KEY_MEMO_BYTES / 4))
         .collect();
     for c in &clauses {
-        // A term is written byte by byte, so several times its length.
-        assert!(
-            clause_key(c).text.len() > KEY_MEMO_BYTES / 6,
-            "eight would not fit"
-        );
+        assert!(kept(c).bytes > KEY_MEMO_BYTES / 4, "five would not fit");
         assert!(held() <= KEY_MEMO_BYTES, "{}", held());
     }
     let last = clauses.last().unwrap();
-    let key = clause_key(last);
-    assert!(Arc::ptr_eq(&key.text, &clause_key(last).text), "still kept");
-    // One past the budget alone is keyed and not kept, and evicts nothing.
+    let key = kept(last);
+    assert!(Arc::ptr_eq(&key.clause, &kept(last).clause), "still kept");
+    // One past the budget alone is borrowed, not copied or kept, and
+    // evicts nothing.
     let before = held();
     let huge = wide("f", KEY_MEMO_BYTES);
-    assert_eq!(clause_key(&huge), clause_key(&huge));
+    let ClauseKey::Borrowed { clause, hash, .. } = clause_key(&huge) else {
+        panic!("too wide to keep");
+    };
+    assert!(std::ptr::eq(clause, &huge));
+    assert_eq!(hash, clause_key(&huge).hash());
     assert_eq!(held(), before);
 }
 
@@ -1054,7 +1217,12 @@ fn a_doc_values_update_keeps_the_sets_of_postings_and_points() {
     let next = cache.after_doc_values_update();
     assert_eq!(next.stats().0, 2);
     assert!(ask(&next, &prefix) && ask(&next, &either));
-    assert_eq!(node.bytes.load(Relaxed), cache.stats().1 + next.stats().1);
+    // Each query once, though both readers hold the two that went along.
+    assert_eq!(node.queries(), 3);
+    assert_eq!(
+        node.bytes.load(Relaxed),
+        cache.stats().1 + next.stats().1 + 3 * super::key::QUERY_DEFAULT_RAM_BYTES_USED
+    );
     // Its second use overall: the history went along too.
     assert!(ask(&next, &twice));
     assert_eq!((cache.stats().0, next.stats().0), (3, 3));
@@ -1080,11 +1248,165 @@ fn a_joins_key_holds_its_parents_functions() {
             ScoreMode::None,
         ))
     };
-    let (a, mut b) = (
-        CacheKey::for_clause(&join(1.0)),
-        CacheKey::for_clause(&join(2.0)),
-    );
-    assert_eq!(a.text, b.text);
-    b.hash = a.hash;
+    let (a, b) = (CacheKey::new(join(1.0)), CacheKey::new(join(2.0)));
+    assert_eq!(format!("{:?}", a.clause), format!("{:?}", b.clause));
+    assert_eq!(a.hash, b.hash, "the predicate is left to equality");
     assert_ne!(a, b);
+}
+
+/// A timing run, not a check: one search of `segments` segments asking each
+/// segment's cache for one cached clause, a fresh copy of the clause per
+/// search as each request decodes its own.
+/// `cargo test -p lucene-search --release --lib cache_key_timing -- --ignored --nocapture`
+#[test]
+#[ignore = "a timing run; prints its numbers"]
+fn cache_key_timing() {
+    let wide = Clause::TermInSet(crate::query::TermInSetQuery::new(
+        "id",
+        (0..65_536u32).map(|i| format!("{i:020}").into_bytes()),
+    ));
+    let small = Clause::from(
+        BooleanQuery::new()
+            .with_filter([
+                Clause::Term(TermQuery::new("status", "200")),
+                Clause::Prefix(PrefixQuery::new("host", "web")),
+            ])
+            .with_must_not([Clause::Term(TermQuery::new("deleted", "true"))]),
+    );
+    for (name, clause, segments, rounds) in [
+        ("terms_in_set_65536x20", &wide, 50, 20),
+        ("bool_3_leaves", &small, 50, 2_000),
+    ] {
+        // A budget every segment's entry fits in.
+        let node: &'static Node = Box::leak(Box::new(Node::new(4 << 30)));
+        let caches: Vec<SegmentQueryCache> = (0..segments)
+            .map(|_| SegmentQueryCache::in_node(node))
+            .collect();
+        for c in &caches {
+            for _ in 0..6 {
+                let _ = c
+                    .scorer_if_cacheable(clause, 20_000, true, || Ok(false), || list(vec![5]))
+                    .unwrap();
+            }
+        }
+        assert!(caches.iter().all(|c| c.stats().0 == 1), "{name}: cached");
+        let sets: usize = caches.iter().map(|c| c.stats().1).sum();
+        println!(
+            "{name}: node charged {} KiB, of which {} KiB the cached sets",
+            node.bytes.load(Relaxed) >> 10,
+            sets >> 10
+        );
+        let copies: Vec<Clause> = (0..rounds).map(|_| clause.clone()).collect();
+        let mut best = std::time::Duration::MAX;
+        for _ in 0..5 {
+            let t = std::time::Instant::now();
+            for copy in &copies {
+                for c in &caches {
+                    let r = c
+                        .scorer_if_cacheable(copy, 20_000, true, || Ok(false), || panic!("hit"))
+                        .unwrap();
+                    std::hint::black_box(r);
+                }
+            }
+            best = best.min(t.elapsed());
+        }
+        println!(
+            "{name}: {segments} segments, {:.1} us per search",
+            best.as_secs_f64() * 1e6 / rounds as f64
+        );
+    }
+}
+
+/// The usage policy counts uses by the key's hash, as Java counts
+/// `hashCode`s: queries of one kind that differ must not share a count, or
+/// one-off queries would reach the caching threshold together.
+#[test]
+fn queries_of_one_kind_do_not_share_a_usage_count() {
+    use crate::extended_query::{ExtendedQuery, SynonymQuery};
+    let synonym = |a: &str, b: &str| {
+        Clause::Extended(Box::new(ExtendedQuery::Synonym(SynonymQuery {
+            field: "body".into(),
+            terms: vec![(a.as_bytes().to_vec(), 1.0), (b.as_bytes().to_vec(), 1.0)],
+        })))
+    };
+    let queries: Vec<Clause> = (0..8).map(|i| synonym("x", &format!("y{i}"))).collect();
+    let hashes: std::collections::HashSet<u64> = queries.iter().map(|q| hash_clause(q).0).collect();
+    assert_eq!(hashes.len(), queries.len());
+    assert_eq!(hash_clause(&queries[0]), hash_clause(&synonym("x", "y0")));
+    // One use each of eight different queries caches none of them.
+    let cache = SegmentQueryCache::default();
+    for q in &queries {
+        assert!(cache
+            .scorer(q, 20_000, || panic!("one use is not enough"))
+            .unwrap()
+            .is_none());
+    }
+    assert_eq!(cache.stats().0, 0);
+}
+
+/// `LRUQueryCache.uniqueQueries`: a query cached in several segments is one
+/// instance, charged once, and its bytes go when its last entry does.
+#[test]
+fn a_query_in_several_segments_is_one_instance_charged_once() {
+    let node: &'static Node = Box::leak(Box::new(Node::new(64 << 20)));
+    let caches: Vec<SegmentQueryCache> = (0..3).map(|_| SegmentQueryCache::in_node(node)).collect();
+    let set = || Arc::new(CachedSet::Docs(vec![1, 2, 3]));
+    let wide = || {
+        CacheKey::new(Clause::TermInSet(crate::query::TermInSetQuery::new(
+            "id",
+            (0..1000u32).map(|i| format!("{i:08}").into_bytes()),
+        )))
+    };
+    let query = wide().ram_bytes();
+    assert!(query > super::key::QUERY_DEFAULT_RAM_BYTES_USED);
+    // Each segment is given its own copy, as separate searches would.
+    for c in &caches {
+        c.insert(wide(), set());
+    }
+    let sets: usize = caches.iter().map(|c| c.stats().1).sum();
+    assert_eq!(node.bytes.load(Relaxed), sets + query, "the query once");
+    assert_eq!(node.queries(), 1);
+    let instances: Vec<Arc<Clause>> = caches
+        .iter()
+        .map(|c| Arc::clone(&lock(&c.inner).entries.keys().next().unwrap().clause))
+        .collect();
+    assert!(instances.iter().all(|i| Arc::ptr_eq(i, &instances[0])));
+    // The same query stored again in a segment that has it: still once.
+    caches[0].insert(wide(), set());
+    assert_eq!(node.bytes.load(Relaxed), sets + query);
+    // Evicted from one segment, dropped with another: still held by the third.
+    assert!(lock(&caches[0].inner).evict_oldest() > 0);
+    let mut caches = caches.into_iter();
+    drop(caches.next());
+    drop(caches.next());
+    let last = caches.next().unwrap();
+    assert_eq!(node.queries(), 1);
+    assert_eq!(node.bytes.load(Relaxed), last.stats().1 + query);
+    drop(last);
+    assert_eq!(node.queries(), 0);
+    assert_eq!(node.bytes.load(Relaxed), 0);
+}
+
+/// A query's `equals` compares floats by `floatToIntBits`: a `NaN` boost
+/// equals itself, so the query is found again rather than stored anew, and
+/// `0.0` and `-0.0` are two queries.
+#[test]
+fn floats_compare_as_java_compares_them() {
+    let boosted = |b: f32| {
+        Clause::from(BoostQuery::new(
+            Clause::Prefix(PrefixQuery::new("f", "a")),
+            b,
+        ))
+    };
+    assert_eq!(
+        CacheKey::new(boosted(f32::NAN)),
+        CacheKey::new(boosted(f32::NAN))
+    );
+    assert_ne!(CacheKey::new(boosted(0.0)), CacheKey::new(boosted(-0.0)));
+    let cache = SegmentQueryCache::default();
+    for _ in 0..8 {
+        let nan = boosted(f32::NAN);
+        let _ = cache.scorer(&nan, 20_000, || list(vec![4])).unwrap();
+    }
+    assert_eq!(cache.stats().0, 1, "found again, not stored anew");
 }

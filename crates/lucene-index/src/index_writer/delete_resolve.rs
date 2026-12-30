@@ -335,14 +335,7 @@ impl IndexingConfig {
         }
 
         if !numeric_updates.is_empty() || !binary_updates.is_empty() {
-            Self::write_doc_values_update_generation(
-                dir,
-                sci,
-                &numeric_updates,
-                &binary_updates,
-                &self.fields,
-                self.codec.as_deref(),
-            )?;
+            self.write_doc_values_update_generation(dir, sci, &numeric_updates, &binary_updates)?;
         }
         // `PendingDeletes.isFullyDeleted`: `getDelCount() == info.info.maxDoc()`.
         Ok(i64::from(sci.del_count) == max_doc as i64)
@@ -358,12 +351,11 @@ impl IndexingConfig {
     /// generation-suffixed `.dvm`/`.dvd`/`.dvs` triple, and a new `.fnm`
     /// generation records the field's `FieldInfo.docValuesGen`.
     pub(super) fn write_doc_values_update_generation(
+        &self,
         dir: &dyn Directory,
         sci: &mut SegmentCommitInfo,
         numeric: &[PerFieldNumericUpdates],
         binary: &[PerFieldBinaryUpdates],
-        schema: &[FieldInfo],
-        codec: Option<&dyn lucene_codecs::codec::Lucene104Codec>,
     ) -> Result<()> {
         crate::field_updates::write_field_updates_with_codec(
             dir,
@@ -371,9 +363,11 @@ impl IndexingConfig {
             numeric,
             binary,
             &per_field_codec_suffix(DOC_VALUES_FORMAT_NAME),
-            schema,
-            codec,
+            &self.fields,
+            self.codec.as_deref(),
         )?;
+        self.merging_updates
+            .record(&sci.segment_name, numeric, binary);
         Ok(())
     }
 
@@ -582,6 +576,7 @@ impl OpenedDeleteSegment {
             live_docs: self.live_docs.as_ref(),
             fields: &self.postings.fields,
             doc_in,
+            search: Default::default(),
         })
     }
 }
@@ -594,6 +589,8 @@ pub(super) struct DeleteSegmentView<'a> {
     pub(super) live_docs: Option<&'a FixedBitSet>,
     pub(super) fields: &'a lucene_codecs::blocktree::BlockTreeFields,
     pub(super) doc_in: Option<lucene_codecs::postings::DocInput<'a>>,
+    /// The reader this segment's search predicates share.
+    pub(super) search: crate::buffered_updates::SegmentScratch,
 }
 
 /// One field's resolved NUMERIC doc-values updates for one generation:
@@ -602,6 +599,114 @@ pub(super) type PerFieldNumericUpdates = (i32, Vec<(i32, Option<i64>)>);
 
 /// One field's resolved BINARY doc-values updates for one generation.
 pub(super) type PerFieldBinaryUpdates = (i32, Vec<(i32, Option<Vec<u8>>)>);
+
+/// `IndexWriter.carryOverHardDeletes`: the merged documents of one source
+/// that were live when the merge read it (`was_live`, `None` for all) and
+/// are deleted in `current`.
+pub(super) fn carry_deletes(
+    dir: &dyn Directory,
+    current: &SegmentCommitInfo,
+    doc_id_map: &[i32],
+    was_live: Option<&FixedBitSet>,
+    carried: &mut Vec<i32>,
+) -> Result<()> {
+    let liv = dir.open(&deletes::liv_file_name(
+        &current.segment_name,
+        current.del_gen,
+    ))?;
+    let now_live = lucene_codecs::live_docs::parse(
+        &liv,
+        &current.segment_id,
+        current.del_gen,
+        doc_id_map.len(),
+        current.del_count as usize,
+    )?;
+    for (doc, &merged_doc) in doc_id_map.iter().enumerate() {
+        // FBS: `was_live` and `now_live` are the source's live docs, one bit
+        // per document, as the doc map has one entry per document.
+        if merged_doc >= 0 && was_live.is_none_or(|b| b.get(doc)) && !now_live.get(doc) {
+            carried.push(merged_doc);
+        }
+    }
+    Ok(())
+}
+
+/// `ReadersAndUpdates.mergingDVUpdates`: the doc-values updates each
+/// segment a running merge reads takes after the merge's snapshot, in the
+/// order they were written, by the segment's own doc ids. Registered at
+/// [`IndexWriter::begin_merge`], taken at [`IndexWriter::finish_merge`],
+/// dropped when the merge is abandoned. Shared, not copied, when the
+/// configuration is.
+#[derive(Default)]
+pub(super) struct MergingUpdates {
+    by_segment: std::sync::Mutex<std::collections::HashMap<String, SourceUpdates>>,
+}
+
+impl IndexingConfig {
+    /// The segments buffering doc-values updates for a running merge now.
+    #[cfg(test)]
+    pub(crate) fn merging_segments_buffering(&self) -> usize {
+        self.merging_updates.lock().len()
+    }
+}
+
+/// One merging segment's buffered updates.
+#[derive(Default)]
+pub(super) struct SourceUpdates {
+    numeric: Vec<PerFieldNumericUpdates>,
+    binary: Vec<PerFieldBinaryUpdates>,
+}
+
+impl MergingUpdates {
+    fn lock(&self) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, SourceUpdates>> {
+        // The map holds plain values: a panic elsewhere leaves it usable.
+        self.by_segment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// `ReadersAndUpdates.setIsMerging`: start buffering for `segments`.
+    pub(super) fn start(&self, segments: &[String]) {
+        let mut map = self.lock();
+        for name in segments {
+            map.insert(name.clone(), SourceUpdates::default());
+        }
+    }
+
+    /// `ReadersAndUpdates.dropMergingUpdates`: stop buffering for `segments`.
+    pub(super) fn stop(&self, segments: &[String]) {
+        let mut map = self.lock();
+        for name in segments {
+            map.remove(name);
+        }
+    }
+
+    /// `ReadersAndUpdates.addDVUpdate`'s `if (isMerging)` branch: a
+    /// generation just written to `segment` is buffered too when a merge
+    /// reads it.
+    pub(super) fn record(
+        &self,
+        segment: &str,
+        numeric: &[PerFieldNumericUpdates],
+        binary: &[PerFieldBinaryUpdates],
+    ) {
+        let mut map = self.lock();
+        let Some(buffered) = map.get_mut(segment) else {
+            return;
+        };
+        for (number, docs) in numeric {
+            super::entry_for(&mut buffered.numeric, *number).extend_from_slice(docs);
+        }
+        for (number, docs) in binary {
+            super::entry_for(&mut buffered.binary, *number).extend(docs.iter().cloned());
+        }
+    }
+
+    /// What `segment` buffered; it stops buffering.
+    pub(super) fn take(&self, segment: &str) -> SourceUpdates {
+        self.lock().remove(segment).unwrap_or_default()
+    }
+}
 
 /// The doc values a merge's sources gained while it ran, by the merged
 /// segment's documents.
@@ -612,44 +717,26 @@ pub(super) struct CarriedValues {
 }
 
 impl CarriedValues {
-    /// Takes what changed in one source between `snapshot`, which the merge
-    /// read, and `current`.
-    pub(super) fn add(
-        &mut self,
-        dir: &dyn Directory,
-        snapshot: &SegmentCommitInfo,
-        current: &SegmentCommitInfo,
-        doc_id_map: &[i32],
-        cfg: &IndexingConfig,
-    ) -> Result<()> {
-        use crate::field_updates::{changed_values, ChangedValues};
-        if current.field_infos_gen == snapshot.field_infos_gen
-            && current.doc_values_gen == snapshot.doc_values_gen
-        {
-            return Ok(());
+    /// `IndexWriter.commitMergedDeletesAndUpdates`' doc-values half: one
+    /// source's buffered updates, replayed in order through the merge's map
+    /// of its documents (`-1` for one the merge dropped). A later update of
+    /// a document still wins, as the generation writer keeps the last.
+    pub(super) fn add(&mut self, buffered: SourceUpdates, doc_id_map: &[i32]) {
+        let merged = |doc: i32| {
+            usize::try_from(doc)
+                .ok()
+                .and_then(|d| doc_id_map.get(d))
+                .copied()
+                .filter(|&m| m >= 0)
+        };
+        for (number, docs) in buffered.numeric {
+            let slot = super::entry_for(&mut self.numeric, number);
+            slot.extend(docs.into_iter().filter_map(|(d, v)| Some((merged(d)?, v))));
         }
-        for (name, changed) in changed_values(dir, snapshot, current, doc_id_map)? {
-            // An update names a field of the writer's schema.
-            let number = cfg
-                .field_by_name(&name)
-                .ok_or_else(|| {
-                    Error::from(crate::field_updates::Error::MissingFieldInfos(format!(
-                        "{} (field {name})",
-                        current.segment_name
-                    )))
-                })?
-                .number;
-            match changed {
-                ChangedValues::Numeric(v) if !v.is_empty() => {
-                    super::entry_for(&mut self.numeric, number).extend(v);
-                }
-                ChangedValues::Binary(v) if !v.is_empty() => {
-                    super::entry_for(&mut self.binary, number).extend(v);
-                }
-                _ => {}
-            }
+        for (number, docs) in buffered.binary {
+            let slot = super::entry_for(&mut self.binary, number);
+            slot.extend(docs.into_iter().filter_map(|(d, v)| Some((merged(d)?, v))));
         }
-        Ok(())
     }
 
     /// Writes them as the merged segment's first update generation.
@@ -662,14 +749,7 @@ impl CarriedValues {
         if self.numeric.is_empty() && self.binary.is_empty() {
             return Ok(());
         }
-        IndexingConfig::write_doc_values_update_generation(
-            dir,
-            info,
-            &self.numeric,
-            &self.binary,
-            &cfg.fields,
-            cfg.codec.as_deref(),
-        )
+        cfg.write_doc_values_update_generation(dir, info, &self.numeric, &self.binary)
     }
 }
 
@@ -773,6 +853,102 @@ impl DocUnion {
 }
 
 impl IndexWriter<'_> {
+    /// `FrozenBufferedUpdates.applyQueryDeletes`' scorer walk.
+    ///
+    /// `max_doc_bound` bounds the doc space [`DeleteQuery::MatchAll`] and
+    /// [`DeleteQuery::Not`] enumerate. The packet filters all other results
+    /// through its pre-sort document limit after resolution.
+    fn resolve_delete_query(
+        query: &DeleteQuery,
+        opened: &DeleteSegmentView<'_>,
+        max_doc_bound: usize,
+    ) -> Result<Vec<i32>> {
+        // FBS: `live` is asked only of docs below `opened.max_doc`, the
+        // segment's live-docs length.
+        let live = |doc: i32| opened.live_docs.is_none_or(|b| b.get(doc as usize));
+        Ok(match query {
+            DeleteQuery::Search(q) => q.resolve(opened.dir, opened.sci, &opened.search)?,
+            DeleteQuery::Term(term) => term_delete::resolve_term_doc_ids(
+                opened.fields,
+                opened.doc_in.as_ref(),
+                opened.live_docs,
+                &term.field,
+                &term.bytes,
+            )?,
+            DeleteQuery::MatchAll => (0..max_doc_bound.min(opened.max_doc) as i32)
+                .filter(|&d| live(d))
+                .collect(),
+            // Every term from the prefix on starts with it until one does not.
+            DeleteQuery::Prefix { field, prefix } => {
+                resolve_term_span(opened, field, prefix, |t| {
+                    if t.starts_with(prefix) {
+                        TermSpan::Take
+                    } else {
+                        TermSpan::Stop
+                    }
+                })?
+            }
+            DeleteQuery::TermRange {
+                field,
+                lower,
+                upper,
+                include_lower,
+                include_upper,
+            } => resolve_term_span(opened, field, lower.as_deref().unwrap_or_default(), |t| {
+                if !*include_lower && lower.as_deref() == Some(t) {
+                    return TermSpan::Skip;
+                }
+                if let Some(hi) = upper {
+                    let above = if *include_upper {
+                        t > hi.as_slice()
+                    } else {
+                        t >= hi.as_slice()
+                    };
+                    if above {
+                        return TermSpan::Stop;
+                    }
+                }
+                TermSpan::Take
+            })?,
+            DeleteQuery::Any(clauses) => {
+                let mut out = DocUnion::default();
+                for clause in clauses {
+                    out.add(Self::resolve_delete_query(clause, opened, max_doc_bound)?);
+                }
+                out.finish()
+            }
+            DeleteQuery::All(clauses) => {
+                let mut iter = clauses.iter();
+                let Some(first) = iter.next() else {
+                    // `BooleanQuery` with no MUST clause matches nothing.
+                    return Ok(Vec::new());
+                };
+                let mut out = Self::resolve_delete_query(first, opened, max_doc_bound)?;
+                out.sort_unstable();
+                out.dedup();
+                for clause in iter {
+                    // An empty required clause: no other can add a document.
+                    if out.is_empty() {
+                        break;
+                    }
+                    let mut next = Self::resolve_delete_query(clause, opened, max_doc_bound)?;
+                    next.sort_unstable();
+                    next.dedup();
+                    out.retain(|d| next.binary_search(d).is_ok());
+                }
+                out
+            }
+            DeleteQuery::Not(inner) => {
+                let mut excluded = Self::resolve_delete_query(inner, opened, max_doc_bound)?;
+                excluded.sort_unstable();
+                excluded.dedup();
+                (0..max_doc_bound.min(opened.max_doc) as i32)
+                    .filter(|&d| live(d) && excluded.binary_search(&d).is_err())
+                    .collect()
+            }
+        })
+    }
+
     /// The atomic delete-by-term + add-document real Lucene calls
     /// `updateDocument`, committed at once: the term delete is resolved
     /// against every segment `delete_sources` supplies an opened source for

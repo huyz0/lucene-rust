@@ -8,16 +8,22 @@
 //! reports how far (its *bound*). The next document tried is the smallest
 //! bound, before which no near can match.
 //!
-//! Frequent terms are not stepped a document at a time at all: a second,
+//! When the union walks its own documents one after another (it leads), its
+//! frequent terms are not stepped a document at a time at all: a second,
 //! documents-only cursor of each marks a window of documents in a bit set, and
 //! ANDing and ORing those gives the documents to read positions in, without a
-//! hard-to-predict branch per document and term.
+//! hard-to-predict branch per document and term. A window is read whole, so a
+//! long jump past the loaded one (a much rarer clause leads) goes to the
+//! cursors, which skip as Lucene's `TermSpans` do. A jump that the densest
+//! term's skip data could not skip (within one of its postings blocks) still
+//! reads a window: the cursors would decode the same documents.
 //!
 //! The documents, the frequency and the order its terms are added in are
 //! `SpanOrQuery`'s: the matches of the nears on the document, merged by
 //! `(startPosition, endPosition)`.
 
-use lucene_codecs::postings::{LazyDocsCursor, PostingsFlags};
+use lucene_codecs::blocktree::{FieldTerms, SeekedTerm};
+use lucene_codecs::postings::{DocInput, LazyDocsCursor, PostingsFlags, BLOCK_SIZE};
 use lucene_util::fixed_bit_set::next_set_bit_in_words;
 
 use super::span::{near, ordered_terms_freq, ordered_terms_walk, LeafPositions};
@@ -98,8 +104,16 @@ const SKEW: i64 = 32;
 
 type Bits = [u64; WORDS];
 
+#[cfg(test)]
+crate::work_budget::counter!(WINDOW_LOADS);
+#[cfg(test)]
+crate::work_budget::counter!(CURSOR_SEEKS);
+
 /// The window mode's state.
 struct Windows<'a> {
+    /// Each leaf's term, its documents opened from it on the first window.
+    terms: Vec<(&'a FieldTerms, SeekedTerm)>,
+    doc_in: &'a DocInput<'a>,
     /// Each leaf's documents, and the one its cursor is on.
     docs: Vec<(LazyDocsCursor<'a>, i32)>,
     leaf_bits: Vec<Bits>,
@@ -109,12 +123,24 @@ struct Windows<'a> {
     /// The window is `[base, end)`.
     base: i32,
     end: i32,
+    /// The longest jump that stays within one postings block of the densest
+    /// term: no skip data passes over it.
+    short_jump: i32,
 }
 
 impl Windows<'_> {
     /// Marks the first window at or after `target` that is not empty of
     /// every term; `false` when there is none.
     fn load(&mut self, target: i32, nears: &[Near]) -> Result<bool> {
+        #[cfg(test)]
+        WINDOW_LOADS.add(1);
+        if self.docs.is_empty() {
+            for (terms, state) in &self.terms {
+                let cursor =
+                    terms.lazy_postings_for(state, self.doc_in, PostingsFlags::DocsOnly)?;
+                self.docs.push((cursor, -1));
+            }
+        }
         let mut base = NO_MORE_DOCS;
         for (cursor, doc) in &mut self.docs {
             if *doc < target {
@@ -172,11 +198,24 @@ impl Windows<'_> {
     }
 }
 
+/// Documents a postings block of a term in `most` of `max_doc` documents
+/// spans, on average.
+fn short_jump(max_doc: Option<i32>, most: Option<i64>) -> i32 {
+    let (Some(max_doc), Some(most)) = (max_doc, most) else {
+        return 0;
+    };
+    let span = i64::from(BLOCK_SIZE).saturating_mul(i64::from(max_doc)) / most.max(1);
+    i32::try_from(span).unwrap_or(i32::MAX)
+}
+
 /// See the module documentation.
 pub(crate) struct NearUnion<'a> {
     leaves: Vec<Leaf<'a>>,
     nears: Vec<Near>,
     windows: Option<Windows<'a>>,
+    /// Whether `doc` was found in the loaded window, so the window's bits say
+    /// which nears have every term on it.
+    in_window: bool,
     /// Whether the frequency is asked for, or only whether a near matches.
     scored: bool,
     doc: i32,
@@ -245,7 +284,9 @@ impl<'a> NearUnion<'a> {
             });
         }
 
-        let mut stats = Vec::with_capacity(keys.len());
+        // Each term is sought once, as `TermStates` does; its positions and
+        // documents are opened from what the seek found.
+        let mut found = Vec::with_capacity(keys.len());
         for (field, term) in &keys {
             let Some(terms) = ctx.fields.field(field) else {
                 return Ok(None);
@@ -253,8 +294,9 @@ impl<'a> NearUnion<'a> {
             if !terms.index_options().subsumes_positions() {
                 return Ok(None);
             }
-            stats.push(terms.try_seek_exact(term)?);
+            found.push((terms, terms.seek_term_state(term)?));
         }
+        let stats: Vec<_> = found.iter().map(|(_, s)| s.map(|s| s.stats)).collect();
         // A near without one of its terms here has no spans.
         nears.retain(|n| n.clauses.iter().all(|&i| stats[i].is_some()));
         if nears.is_empty() {
@@ -281,12 +323,15 @@ impl<'a> NearUnion<'a> {
             }
         }
         let mut leaves = Vec::with_capacity(keys.len());
-        for ((field, term), &named) in keys.iter().zip(&named) {
+        for (((field, term), &named), (terms, state)) in keys.iter().zip(&named).zip(&found) {
             leaves.push(Leaf {
-                positions: if named {
-                    LeafPositions::open(ctx, pos_in, field, term)?
-                } else {
-                    LeafPositions::Absent
+                positions: match (named, state, ctx.doc_in) {
+                    (false, _, _) | (_, None, _) => LeafPositions::Absent,
+                    (true, Some(state), Some(doc_in)) => LeafPositions::Lazy(Box::new(
+                        terms.lazy_positions_for(state, doc_in, pos_in)?,
+                    )),
+                    // No `.doc` file: every term is in one document.
+                    (true, Some(_), None) => LeafPositions::open(ctx, pos_in, field, term)?,
                 },
                 doc: -1,
                 pos: Vec::new(),
@@ -300,34 +345,31 @@ impl<'a> NearUnion<'a> {
             .filter_map(|(s, _)| s.as_ref())
             .map(|s| i64::from(s.doc_freq))
             .max();
-        let mut windows = None;
-        if let Some(doc_in) = ctx
-            .doc_in
-            .filter(|_| most.is_some_and(|m| m <= cost.saturating_mul(SKEW)))
-        {
-            // A near dropped above leaves its own terms out.
-            let mut docs = Vec::with_capacity(keys.len());
-            for ((field, term), &named) in keys.iter().zip(&named) {
-                let terms = ctx.fields.field(field).filter(|_| named);
-                let cursor = match terms {
-                    Some(t) => t.lazy_postings_with_flags(term, doc_in, PostingsFlags::DocsOnly)?,
-                    None => None,
-                };
-                docs.extend(cursor.map(|c| (c, -1)));
-            }
-            if docs.len() == keys.len() {
-                windows = Some(Windows {
-                    leaf_bits: vec![[0; WORDS]; docs.len()],
-                    docs,
+        // Every term of the nears kept, and a `.doc` file to read windows of.
+        let terms: Option<Vec<_>> = found
+            .iter()
+            .zip(&named)
+            .map(|((terms, state), &named)| state.filter(|_| named).map(|s| (*terms, s)))
+            .collect();
+        let windows = match (terms, ctx.doc_in) {
+            (Some(terms), Some(doc_in)) if most.is_some_and(|m| m <= cost.saturating_mul(SKEW)) => {
+                Some(Windows {
+                    leaf_bits: vec![[0; WORDS]; terms.len()],
+                    docs: Vec::with_capacity(terms.len()),
+                    terms,
+                    doc_in,
                     near_bits: vec![[0; WORDS]; nears.len()],
                     any: [0; WORDS],
                     base: 0,
                     end: 0,
-                });
+                    short_jump: short_jump(ctx.max_doc, most),
+                })
             }
-        }
+            _ => None,
+        };
         Ok(Some(NearUnion {
             windows,
+            in_window: false,
             scored,
             leaves,
             nears,
@@ -341,12 +383,26 @@ impl<'a> NearUnion<'a> {
     }
 
     /// The first document at or after `target` that holds every term of some
-    /// near.
-    fn seek(&mut self, mut target: i32) -> Result<i32> {
+    /// near. `walk` is set when the caller asks for the next document
+    /// (`nextDoc`, as a lead does), not a target: only then may a new window
+    /// be read.
+    fn seek(&mut self, target: i32, walk: bool) -> Result<i32> {
         if let Some(w) = &mut self.windows {
-            self.doc = w.seek(target, &self.nears)?;
-            return Ok(self.doc);
+            if walk || target < w.end || target.saturating_sub(self.doc) <= w.short_jump {
+                self.in_window = true;
+                self.doc = w.seek(target, &self.nears)?;
+                return Ok(self.doc);
+            }
         }
+        self.in_window = false;
+        self.seek_cursors(target)
+    }
+
+    /// [`Self::seek`] with each term's own cursor, as `SpanOrQuery` over
+    /// `SpanNearQuery`s does.
+    fn seek_cursors(&mut self, mut target: i32) -> Result<i32> {
+        #[cfg(test)]
+        CURSOR_SEEKS.add(1);
         loop {
             let mut min = NO_MORE_DOCS;
             for n in &mut self.nears {
@@ -383,7 +439,7 @@ impl<'a> NearUnion<'a> {
     /// one does.
     fn any_match(&mut self, doc: i32) -> Result<bool> {
         for (at, n) in self.nears.iter_mut().enumerate() {
-            if let Some(w) = &self.windows {
+            if let Some(w) = self.windows.as_ref().filter(|_| self.in_window) {
                 n.bound = doc;
                 n.on = w.on(at, doc);
             }
@@ -420,7 +476,7 @@ impl<'a> NearUnion<'a> {
         let mut on = 0usize;
         let mut last = 0usize;
         for (at, n) in self.nears.iter_mut().enumerate() {
-            if let Some(w) = &self.windows {
+            if let Some(w) = self.windows.as_ref().filter(|_| self.in_window) {
                 n.bound = doc;
                 n.on = w.on(at, doc);
             }
@@ -510,10 +566,10 @@ impl ScoredSpans for NearUnion<'_> {
         self.doc
     }
     fn next_doc(&mut self) -> Result<i32> {
-        self.seek(self.doc.saturating_add(1))
+        self.seek(self.doc.saturating_add(1), true)
     }
     fn advance(&mut self, target: i32) -> Result<i32> {
-        self.seek(target)
+        self.seek(target, false)
     }
     fn cost(&self) -> i64 {
         self.cost

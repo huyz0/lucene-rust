@@ -239,35 +239,40 @@ pub(super) fn merge_segments_mapped_inner(
         // The default codec: stored fields, doc values, norms and term
         // vectors read only the sources and write files of their own, as
         // does the postings merge, so the postings (the longest stage, most
-        // of it one thread encoding) run beside the others. The file names
-        // are listed in the order the stages used to run.
+        // of it one thread encoding) can run beside the others, on a thread
+        // the merge scheduler lends ([`crate::merge_scheduler::intra_merge_thread`]:
+        // big merges only, while it has one to spare); otherwise one after
+        // the other on this thread. The file names are listed in the order
+        // the stages run on one thread.
         let (mut beside, mut postings_files) = (Vec::new(), Vec::new());
-        let (others, postings) = join_on_own_threads(
-            || -> Result<()> {
-                writer.write_stored(&stored, &mut beside)?;
-                writer.write_doc_values(&doc_values_sources, &doc_values_groups, &mut beside)?;
-                if !merged_norms.is_empty() {
-                    writer.write_native_norms(&merged_norms, &mut beside)?;
+        let mut others = || -> Result<()> {
+            writer.write_stored(&stored, &mut beside)?;
+            writer.write_doc_values(&doc_values_sources, &doc_values_groups, &mut beside)?;
+            if !merged_norms.is_empty() {
+                writer.write_native_norms(&merged_norms, &mut beside)?;
+            }
+            if let Some((tvd, tvx, tvm)) = &tv_files {
+                for (ext, bytes) in [("tvd", tvd), ("tvx", tvx), ("tvm", tvm)] {
+                    let name = writer.format_file(&stored, ext);
+                    write_file(dir, &name, bytes)?;
+                    beside.push(name);
                 }
-                if let Some((tvd, tvx, tvm)) = &tv_files {
-                    for (ext, bytes) in [("tvd", tvd), ("tvx", tvx), ("tvm", tvm)] {
-                        let name = writer.format_file(&stored, ext);
-                        write_file(dir, &name, bytes)?;
-                        beside.push(name);
-                    }
-                }
-                Ok(())
-            },
-            || {
-                writer.write_postings(
-                    &postings_plans,
-                    &postings_field_names,
-                    &merged_norms,
-                    None,
-                    &mut postings_files,
-                )
-            },
-        );
+            }
+            Ok(())
+        };
+        let mut postings = || {
+            writer.write_postings(
+                &postings_plans,
+                &postings_field_names,
+                &merged_norms,
+                None,
+                &mut postings_files,
+            )
+        };
+        let (others, postings) = match crate::merge_scheduler::intra_merge_thread() {
+            Some(_lent) => join_on_own_threads(others, postings),
+            None => (others(), postings()),
+        };
         others?;
         postings?;
         files.extend(beside);

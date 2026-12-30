@@ -98,7 +98,7 @@
 
 use crate::collector::{
     FieldValueDoc, LeafCollector, ScoreDoc, ScoringCollector, SortDirection, TopDocsCollector,
-    TopFieldCollector, TotalHits, TotalHitsRelation,
+    TopFieldCollector, TotalHits,
 };
 use crate::field_norms::FieldNorms;
 use crate::global_stats::OwnFreqs;
@@ -106,6 +106,7 @@ use crate::query::{BooleanQuery, Clause, TermQuery};
 use crate::Result;
 
 mod merge_terms;
+mod term_set_plan;
 pub(crate) use merge_terms::merge_in;
 pub use merge_terms::merge_terms;
 
@@ -1259,70 +1260,64 @@ struct OrCost {
 }
 
 impl OrCost {
-    /// Java's BooleanScorerSupplier.optionalBulkScorer uses one scored
-    /// pass for COMPLETE. Splitting pays when MaxScore can skip enough
-    /// postings to offset setting up the lists again for the count.
-    /// A larger heap delays pruning. The cutoffs are empirical, see
-    /// docs/benchmarks/perf-gate.md, "Exact term disjunctions".
-    fn split_worthwhile(self, top_n: usize, all_docs: Option<u64>) -> bool {
-        if self.present < 8 {
-            return true;
-        }
-        let block = lucene_codecs::postings::BLOCK_SIZE as u64;
-        let mean = self.sum.div_ceil(self.present);
-        let heap = top_n as u64;
-        // One long list can inflate the mean even when all other terms
-        // together have very few postings. Once the heap fills slowly,
-        // reopening those lists to count costs more than pruning saves.
-        let short_tail = self.sum.saturating_sub(self.largest) <= self.largest / 32;
-        if mean <= block {
-            false
-        } else if mean <= 2 * block || short_tail {
-            // A sparse head leaves fewer postings to skip per window.
-            // Without a reliable size, retain the dense-list estimate.
-            let sparse_head = all_docs.is_some_and(|docs| self.largest <= docs / 16);
-            heap.saturating_mul(if sparse_head { 8 } else { 4 }) < mean
-        } else {
-            heap < mean
-        }
-    }
-
+    /// Java's `BooleanScorerSupplier` scores a plain OR in one COMPLETE pass
+    /// when the total must be exact, and so does this unless a separate count
+    /// was measured to win: an unscored count followed by a ranking that
+    /// skips by block-max scores (docs/benchmarks/perf-gate.md, "Exact term
+    /// disjunctions"). With at most [`SPLIT_OR_MAX_TERMS`] present terms, that
+    /// pays when
+    ///
+    /// - the largest list covers at least 3/4 of the documents: the count
+    ///   walks dense blocks as bit sets and the list's low weight lets the
+    ///   ranking skip it; or
+    /// - the largest list holds at least half of the OR's postings and spans
+    ///   at least one postings block per wanted hit in an average segment,
+    ///   so the ranking has whole blocks of it to skip.
+    ///
+    /// Anything else (balanced lists, short segments, a heap as large as the
+    /// lists, many terms) is one pass, as in Java.
+    ///
+    /// A list on every document of a reader without deletes proves the total
+    /// outright, and the ranking then needs no count at all.
     // Keep term-only planning out of the general query path.
     #[inline(never)]
-    fn plan(
-        self,
-        segments: &[OpenSegment<'_>],
-        width: usize,
-        top_n: usize,
-        total_hits_threshold: u64,
-    ) -> Option<SplitCount> {
-        let Self { sum, largest, .. } = self;
-        // A posting list covering every physical document proves the OR's
-        // total without decoding any lists. Require a known size for every
-        // leaf: collection statistics can omit leaves of unknown size.
-        // With deletes, docFreq alone cannot give the live total.
-        let all_docs = segments.iter().try_fold(0u64, |n, s| {
-            if s.live_docs.is_some() {
-                return None;
-            }
-            n.checked_add(u64::try_from(s.max_doc?).ok()?)
-        });
-        let complete = width >= 8
-            && total_hits_threshold == u64::MAX
-            && segments.iter().all(|s| s.similarity.is_none());
-        let balanced = complete && largest <= sum / 4;
-        // Large heaps delay the competitive cutoff. On wide balanced ORs
-        // only switch away from exhaustive scoring for small windows.
-        // Big5 and HTTP Logs sweeps still saved work at 3%, but lost at 10%.
-        if all_docs == Some(largest) && (!balanced || top_n as u64 <= largest / 32) {
+    fn plan(self, segments: &[OpenSegment<'_>], top_n: usize) -> Option<SplitCount> {
+        let Self {
+            sum,
+            largest,
+            present,
+        } = self;
+        // With deletes, docFreq alone cannot give the live total. Require a
+        // known size for every leaf: collection statistics can omit leaves
+        // of unknown size.
+        let docs = |deletes_ok: bool| {
+            segments.iter().try_fold(0u64, |n, s| {
+                if !deletes_ok && s.live_docs.is_some() {
+                    return None;
+                }
+                n.checked_add(u64::try_from(s.max_doc?).ok()?)
+            })
+        };
+        if docs(false) == Some(largest) {
             return Some(SplitCount::Known(largest));
         }
-        if complete && (balanced || !self.split_worthwhile(top_n, all_docs)) {
+        // Scores from another similarity have no measured split benefit.
+        if present > SPLIT_OR_MAX_TERMS || segments.iter().any(|s| s.similarity.is_some()) {
             return None;
         }
-        Some(SplitCount::Count)
+        let dense = docs(true).is_some_and(|n| largest.saturating_mul(4) >= n.saturating_mul(3));
+        let per_segment = largest / segments.len().max(1) as u64;
+        let block = lucene_codecs::postings::BLOCK_SIZE as u64;
+        let dominant =
+            largest.saturating_mul(2) >= sum && per_segment >= (top_n as u64).saturating_mul(block);
+        (dense || dominant).then_some(SplitCount::Count)
     }
 }
+
+/// The most present terms of a plain OR whose exact count may be split from
+/// its ranking ([`OrCost::plan`]). At 64 and 256 terms one pass measured up
+/// to 1.7x faster even with one list dominating or covering every document.
+const SPLIT_OR_MAX_TERMS: u64 = 16;
 
 fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<OrCost> {
     if query.should.is_empty()
@@ -1371,6 +1366,30 @@ fn lone_term_dismax(query: &BooleanQuery) -> bool {
         && query.must_not.is_empty()
         && matches!(inner, Clause::DisjunctionMax(d)
             if d.disjuncts.iter().all(|c| matches!(c, Clause::Term(_))))
+}
+
+/// `query` requires a phrase, span or interval query (a `must` or `filter`
+/// clause, also inside a required nested boolean). A separate count walks the
+/// positional intersection again, and the ranking's pruning skips none of the
+/// position checks: Java's single COMPLETE pass reads them once. An optional
+/// positional clause keeps the split: there the pruned ranking measured
+/// faster than this crate's single pass.
+fn has_positional(query: &BooleanQuery) -> bool {
+    fn positional(c: &Clause) -> bool {
+        match c {
+            Clause::Phrase(_) | Clause::MultiPhrase(_) | Clause::Span(_) => true,
+            Clause::Extended(e) => matches!(
+                **e,
+                crate::extended_query::ExtendedQuery::Span(_)
+                    | crate::extended_query::ExtendedQuery::Interval(_)
+            ),
+            Clause::Boolean(b) => has_positional(b),
+            Clause::Boost(b) => positional(&b.inner),
+            Clause::ConstantScore(c) => positional(&c.inner),
+            _ => false,
+        }
+    }
+    query.must.iter().chain(&query.filter).any(positional)
 }
 
 /// `query` is one point set, span or interval query, required or filtering
@@ -1494,6 +1513,8 @@ fn plan_exact_count(
     // deleted (`exec::join::BlockJoinBulk`).
     if lone_term_dismax(query)
         || lone_unbounded_leaf(query)
+        || has_positional(query)
+        || term_set_plan::sparse_lone_term_set(segments, query)
         || (segments.iter().any(|s| s.live_docs.is_some()) && has_block_join(query))
         || crate::slices::independent_term_matches(segments, query).is_some_and(|n| n < min_matches)
     {
@@ -1501,7 +1522,7 @@ fn plan_exact_count(
     }
     if let Some(cost) = cost {
         // Plain terms need no reader expansion or function preparation.
-        return Ok(cost.plan(segments, query.should.len(), top_n, total_hits_threshold));
+        return Ok(cost.plan(segments, top_n));
     }
     // A range mask already visits the point tree and filters the term
     // batches before scoring. A second walk offers little to skip.
@@ -1943,183 +1964,34 @@ pub(crate) fn maxscore_counting_split_at(
         let seg_norms = norms.get(i).copied().flatten();
         crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
     };
-    let slices = positional_slices(segments, query);
-    let (hits, total) = if slices.len() > 1 {
-        search_slices_counting(&doc_bases, &slices, top_n, ranked_threshold, search_leaf)?
+    let both_passes = || -> Result<(Vec<ScoreDoc>, TotalHits)> {
+        // One collector over the leaves in order: Lucene's `IndexSearcher`
+        // without an executor. Concurrency is the caller's to ask for.
+        let (hits, total) =
+            search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, search_leaf)?;
+        let total = match split {
+            None => total,
+            Some(SplitCount::Known(n)) => exact_total(n),
+            // The ranking ran under a threshold of 0 yet never pruned (it kept
+            // every match it met, as few as the queue holds) and visited every
+            // segment: its count is the total. Terms that seldom meet end here
+            // without walking the intersection twice.
+            Some(SplitCount::Count)
+                if total.relation == crate::collector::TotalHitsRelation::EqualTo
+                    && !skipped.load(std::sync::atomic::Ordering::Relaxed) =>
+            {
+                total
+            }
+            Some(SplitCount::Count) => exact_total(count_split(segments, query)?),
+        };
+        Ok((hits, total))
+    };
+    // A range the ranking walked is walked again by the count, unless kept.
+    if split == Some(SplitCount::Count) && crate::exec::ranges::has_points_range(query) {
+        crate::exec::ranges::reusing_ranges(both_passes)
     } else {
-        search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, search_leaf)?
-    };
-    let total = match split {
-        None => total,
-        Some(SplitCount::Known(n)) => exact_total(n),
-        // The ranking ran under a threshold of 0 yet never pruned (it kept
-        // every match it met, as few as the queue holds) and visited every
-        // segment: its count is the total. Terms that seldom meet end here
-        // without walking the intersection twice.
-        Some(SplitCount::Count)
-            if total.relation == crate::collector::TotalHitsRelation::EqualTo
-                && !skipped.load(std::sync::atomic::Ordering::Relaxed) =>
-        {
-            total
-        }
-        Some(SplitCount::Count) => exact_total(count_split(segments, query)?),
-    };
-    Ok((hits, total))
-}
-
-/// A positional query whose candidates (its rarest term's documents, over
-/// every segment) number at least this many is searched as concurrent
-/// slices; below it, handing slices to pool threads costs more than it
-/// saves (a phrase of two 16k-document terms over 8 segments was 20% slower).
-const POSITIONAL_SLICE_MIN_CANDIDATES: u64 = if cfg!(test) { 100 } else { 100_000 };
-
-/// The concurrent-search slices for a scored search of `query`: more than one
-/// only when the query matches on positions (a phrase or span query, whose
-/// every candidate document reads its positions, so pruning saves little)
-/// over several segments, with enough candidates to pay for the threads.
-/// Stock OpenSearch searches segments as concurrent slices (`auto` mode); a
-/// span query over 10 segments of 90k documents each ran on one thread here
-/// and lost to it (0.94x). Each slice holds whole segments, balanced by
-/// document count, at most one per pool thread.
-fn positional_slices(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Vec<Vec<usize>> {
-    let threads = rayon::current_num_threads();
-    if segments.len() < 2
-        || threads < 2
-        || crate::exec::profile::active()
-        || positional_candidates(segments, query) < POSITIONAL_SLICE_MIN_CANDIDATES
-    {
-        return vec![(0..segments.len()).collect()];
+        both_passes()
     }
-    // Largest segment first, each to the slice holding the fewest documents.
-    let mut order: Vec<usize> = (0..segments.len()).collect();
-    order.sort_by_key(|&i| std::cmp::Reverse(segments[i].max_doc.unwrap_or(0)));
-    let mut slices: Vec<(i64, Vec<usize>)> = vec![(0, Vec::new()); threads.min(segments.len())];
-    for i in order {
-        if let Some(lightest) = slices.iter_mut().min_by_key(|(n, _)| *n) {
-            lightest.0 = lightest
-                .0
-                .saturating_add(i64::from(segments[i].max_doc.unwrap_or(0)));
-            lightest.1.push(i);
-        }
-    }
-    slices
-        .into_iter()
-        .map(|(_, s)| s)
-        .filter(|s| !s.is_empty())
-        .collect()
-}
-
-/// How many documents the positional clauses of `query` that score (its
-/// `must` and `should`) must read positions for, from the term dictionaries:
-/// a phrase's or span near's rarest term, a span or's terms summed; the
-/// largest over the clauses, 0 when none matches on positions.
-fn positional_candidates(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> u64 {
-    use crate::query::SpanQuery;
-    let df = |field: &str, term: &[u8]| -> u64 {
-        segments
-            .iter()
-            .map(
-                |s| match s.fields.field(field).map(|f| f.try_seek_exact(term)) {
-                    Some(Ok(Some(st))) => u64::try_from(st.doc_freq).unwrap_or(0),
-                    Some(Err(_)) => u64::try_from(s.max_doc.unwrap_or(0)).unwrap_or(0),
-                    _ => 0,
-                },
-            )
-            .fold(0, u64::saturating_add)
-    };
-    fn span(q: &SpanQuery, df: &dyn Fn(&str, &[u8]) -> u64) -> u64 {
-        match q {
-            SpanQuery::SpanTerm { field, term } => df(field, term),
-            SpanQuery::SpanNear { clauses, .. } => {
-                clauses.iter().map(|c| span(c, df)).min().unwrap_or(0)
-            }
-            SpanQuery::SpanOr { clauses } => clauses
-                .iter()
-                .map(|c| span(c, df))
-                .fold(0, u64::saturating_add),
-        }
-    }
-    fn clause(c: &Clause, df: &dyn Fn(&str, &[u8]) -> u64) -> u64 {
-        match c {
-            Clause::Phrase(p) => p.terms.iter().map(|t| df(&p.field, t)).min().unwrap_or(0),
-            Clause::MultiPhrase(p) => p
-                .term_arrays
-                .iter()
-                .map(|ts| {
-                    ts.iter()
-                        .map(|t| df(&p.field, t))
-                        .fold(0, u64::saturating_add)
-                })
-                .min()
-                .unwrap_or(0),
-            Clause::Span(q) => span(q, df),
-            Clause::Boolean(b) => scoring(b, df),
-            Clause::Boost(b) => clause(&b.inner, df),
-            Clause::DisjunctionMax(d) => {
-                d.disjuncts.iter().map(|c| clause(c, df)).max().unwrap_or(0)
-            }
-            _ => 0,
-        }
-    }
-    fn scoring(b: &BooleanQuery, df: &dyn Fn(&str, &[u8]) -> u64) -> u64 {
-        b.must
-            .iter()
-            .chain(&b.should)
-            .map(|c| clause(c, df))
-            .max()
-            .unwrap_or(0)
-    }
-    scoring(query, &df)
-}
-
-/// [`search_leaves_shared_counting`] over concurrent `slices`, as Lucene's
-/// `TopScoreDocCollectorManager` runs a concurrent search: one collector per
-/// slice, its leaves in ascending `doc_base` order, every slice pruning
-/// against the best threshold any slice has published (a shared
-/// [`crate::collector::MaxScoreAccumulator`]), then the slices' top hits
-/// merged (score, then the lower doc id). The total is the slices' counts
-/// summed, a lower bound when any slice's is.
-pub(crate) fn search_slices_counting<F>(
-    doc_bases: &[i32],
-    slices: &[Vec<usize>],
-    top_n: usize,
-    total_hits_threshold: u64,
-    per_segment_search: F,
-) -> Result<(Vec<ScoreDoc>, TotalHits)>
-where
-    F: Fn(usize, &mut LeafCollector<'_, TopDocsCollector>) -> Result<()> + Sync,
-{
-    let acc = std::sync::Arc::new(crate::collector::MaxScoreAccumulator::new());
-    let parts = crate::slices::run_slices(slices, |slice| -> Result<_> {
-        let mut order = slice.to_vec();
-        order.sort_by_key(|&i| doc_bases[i]);
-        // The collector sees global doc ids (each leaf shifts its own), so
-        // the accumulator's doc base is 0: no leaf is assumed to start past
-        // a published hit, which only ever prunes less.
-        let mut shared = TopDocsCollector::with_total_hits_threshold(top_n, total_hits_threshold)
-            .with_shared_max_score(std::sync::Arc::clone(&acc), 0);
-        for i in order {
-            let mut leaf = LeafCollector::new(&mut shared, doc_bases[i]);
-            per_segment_search(i, &mut leaf)?;
-        }
-        Ok((shared.top_docs().to_vec(), shared.total_hits()))
-    });
-    let mut hits = Vec::new();
-    let mut total = TotalHits {
-        value: 0,
-        relation: TotalHitsRelation::EqualTo,
-    };
-    for part in parts {
-        let (h, t) = part?;
-        hits.extend(h);
-        total.value = total.value.saturating_add(t.value);
-        if t.relation == TotalHitsRelation::GreaterThanOrEqualTo {
-            total.relation = TotalHitsRelation::GreaterThanOrEqualTo;
-        }
-    }
-    hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc_id.cmp(&b.doc_id)));
-    hits.truncate(top_n);
-    Ok((hits, total))
 }
 
 /// The one score every match of `q` gets when only constant-score clauses

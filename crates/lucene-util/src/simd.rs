@@ -19,6 +19,199 @@
 //! is the specification: the tests run both and compare.
 
 pub mod byte_range;
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "avx2",
+    target_feature = "fma"
+))]
+/// AVX-512 float similarity kernels: the AVX2 kernels' layout at 16 lanes,
+/// as `PanamaVectorUtilSupport` runs on a CPU whose preferred species is 512
+/// bits. Each matches its `_spec` at 16 lanes bit for bit. Callers run them
+/// only where `cpu::level` found AVX-512 (`super::float_lanes`).
+mod float_avx512 {
+    use std::arch::x86_64::*;
+
+    /// Sixteen lanes per register.
+    const LANES: usize = 16;
+
+    /// `reduceLanes(ADD)` of one 16-lane register, in registers: the high 256
+    /// bits added onto the low (`v[j] + v[j + 8]`), then `fold8`.
+    #[inline(always)]
+    fn fold_lanes(v: __m512) -> f32 {
+        // SAFETY: only reached from the `avx512f` kernels below, on a CPU
+        // `cpu::level` found AVX-512 on.
+        unsafe {
+            let hi = _mm256_castpd_ps(_mm512_extractf64x4_pd::<1>(_mm512_castps_pd(v)));
+            super::fold8_m256(_mm256_add_ps(_mm512_castps512_ps256(v), hi))
+        }
+    }
+
+    /// `fold_groups(.., 16, 4)`: `(a0 + a1) + (a2 + a3)` lane by lane.
+    #[inline(always)]
+    fn fold4(acc: &[__m512; 4]) -> f32 {
+        // SAFETY: as in `fold_lanes`.
+        fold_lanes(unsafe {
+            _mm512_add_ps(_mm512_add_ps(acc[0], acc[1]), _mm512_add_ps(acc[2], acc[3]))
+        })
+    }
+
+    /// `fold_groups(.., 16, 2)`.
+    #[inline(always)]
+    fn fold2(acc: &[__m512; 2]) -> f32 {
+        // SAFETY: as in `fold_lanes`.
+        fold_lanes(unsafe { _mm512_add_ps(acc[0], acc[1]) })
+    }
+
+    /// `super::dot_f32_spec(a, b, 16)`.
+    ///
+    /// # Safety
+    /// The CPU must have AVX-512F.
+    #[target_feature(enable = "avx512f")]
+    pub(super) unsafe fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
+        let n = a.len().min(b.len());
+        let (pa, pb) = (a.as_ptr(), b.as_ptr());
+        let mut acc = [_mm512_setzero_ps(); 4];
+        let mut i = 0;
+        while i + 4 * LANES <= n {
+            for (k, slot) in acc.iter_mut().enumerate() {
+                // SAFETY: the loop guard keeps `i + 16 * k + 16 <= n`, inside both slices.
+                let (x, y) = unsafe {
+                    (
+                        _mm512_loadu_ps(pa.add(i + LANES * k)),
+                        _mm512_loadu_ps(pb.add(i + LANES * k)),
+                    )
+                };
+                *slot = _mm512_fmadd_ps(x, y, *slot);
+            }
+            i += 4 * LANES;
+        }
+        while i + LANES <= n {
+            // SAFETY: the guard keeps `i + 16 <= n`, inside both slices.
+            let (x, y) = unsafe { (_mm512_loadu_ps(pa.add(i)), _mm512_loadu_ps(pb.add(i))) };
+            acc[0] = _mm512_fmadd_ps(x, y, acc[0]);
+            i += LANES;
+        }
+        let mut sum = fold4(&acc);
+        while i < n {
+            sum = a[i].mul_add(b[i], sum);
+            i += 1;
+        }
+        sum
+    }
+
+    /// `super::square_distance_f32_spec(a, b, 16)`.
+    ///
+    /// # Safety
+    /// The CPU must have AVX-512F.
+    #[target_feature(enable = "avx512f")]
+    pub(super) unsafe fn square_distance_f32(a: &[f32], b: &[f32]) -> f32 {
+        let n = a.len().min(b.len());
+        let (pa, pb) = (a.as_ptr(), b.as_ptr());
+        let mut acc = [_mm512_setzero_ps(); 4];
+        let mut i = 0;
+        while i + 4 * LANES <= n {
+            for (k, slot) in acc.iter_mut().enumerate() {
+                // SAFETY: the loop guard keeps `i + 16 * k + 16 <= n`, inside both slices.
+                let d = unsafe {
+                    _mm512_sub_ps(
+                        _mm512_loadu_ps(pa.add(i + LANES * k)),
+                        _mm512_loadu_ps(pb.add(i + LANES * k)),
+                    )
+                };
+                *slot = _mm512_fmadd_ps(d, d, *slot);
+            }
+            i += 4 * LANES;
+        }
+        while i + LANES <= n {
+            // SAFETY: the guard keeps `i + 16 <= n`, inside both slices.
+            let d =
+                unsafe { _mm512_sub_ps(_mm512_loadu_ps(pa.add(i)), _mm512_loadu_ps(pb.add(i))) };
+            acc[0] = _mm512_fmadd_ps(d, d, acc[0]);
+            i += LANES;
+        }
+        let mut sum = fold4(&acc);
+        while i < n {
+            let d = a[i] - b[i];
+            sum = d.mul_add(d, sum);
+            i += 1;
+        }
+        sum
+    }
+
+    /// The first and third sums of `super::cosine_parts_f32_spec(a, b, 16)`.
+    ///
+    /// # Safety
+    /// The CPU must have AVX-512F.
+    #[target_feature(enable = "avx512f")]
+    pub(super) unsafe fn dot_and_norm_f32(a: &[f32], b: &[f32]) -> (f32, f32) {
+        let n = a.len().min(b.len());
+        let (pa, pb) = (a.as_ptr(), b.as_ptr());
+        let mut s = [_mm512_setzero_ps(); 2];
+        let mut n2 = [_mm512_setzero_ps(); 2];
+        let mut i = 0;
+        while i + 2 * LANES <= n {
+            for k in 0..2 {
+                // SAFETY: the guard keeps `i + 32 <= n`, inside both slices.
+                let (x, y) = unsafe {
+                    (
+                        _mm512_loadu_ps(pa.add(i + LANES * k)),
+                        _mm512_loadu_ps(pb.add(i + LANES * k)),
+                    )
+                };
+                s[k] = _mm512_fmadd_ps(x, y, s[k]);
+                n2[k] = _mm512_fmadd_ps(y, y, n2[k]);
+            }
+            i += 2 * LANES;
+        }
+        let mut sum = fold2(&s);
+        let mut norm2 = fold2(&n2);
+        while i < n {
+            let (x, y) = (a[i], b[i]);
+            sum = x.mul_add(y, sum);
+            norm2 = y.mul_add(y, norm2);
+            i += 1;
+        }
+        (sum, norm2)
+    }
+
+    /// `super::cosine_parts_f32_spec(a, b, 16)`.
+    ///
+    /// # Safety
+    /// The CPU must have AVX-512F.
+    #[target_feature(enable = "avx512f")]
+    pub(super) unsafe fn cosine_parts_f32(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
+        let n = a.len().min(b.len());
+        let (pa, pb) = (a.as_ptr(), b.as_ptr());
+        let mut s = [_mm512_setzero_ps(); 2];
+        let mut n1 = [_mm512_setzero_ps(); 2];
+        let mut n2 = [_mm512_setzero_ps(); 2];
+        let mut i = 0;
+        while i + 2 * LANES <= n {
+            for k in 0..2 {
+                // SAFETY: the guard keeps `i + 32 <= n`, inside both slices.
+                let (x, y) = unsafe {
+                    (
+                        _mm512_loadu_ps(pa.add(i + LANES * k)),
+                        _mm512_loadu_ps(pb.add(i + LANES * k)),
+                    )
+                };
+                s[k] = _mm512_fmadd_ps(x, y, s[k]);
+                n1[k] = _mm512_fmadd_ps(x, x, n1[k]);
+                n2[k] = _mm512_fmadd_ps(y, y, n2[k]);
+            }
+            i += 2 * LANES;
+        }
+        let (mut sum, mut norm1, mut norm2) = (fold2(&s), fold2(&n1), fold2(&n2));
+        while i < n {
+            let (x, y) = (a[i], b[i]);
+            sum = x.mul_add(y, sum);
+            norm1 = x.mul_add(x, norm1);
+            norm2 = y.mul_add(y, norm2);
+            i += 1;
+        }
+        (sum, norm1, norm2)
+    }
+}
 
 /// `out[i] = base + deltas[0] + ... + deltas[i]`, in wrapping 32-bit
 /// arithmetic -- turning one decoded postings block of doc-id deltas into doc
@@ -36,7 +229,16 @@ pub fn prefix_sum_256(base: i32, deltas: &[u32; 256], out: &mut [i32; 256]) {
         // fixed-size arrays it is handed.
         unsafe { prefix_sum_256_avx2(base, deltas, out) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: NEON is the aarch64 baseline; the kernel reads and writes
+    // exactly the 256 lanes of the two arrays.
+    unsafe {
+        crate::neon::prefix_sum_256(base, deltas, out)
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     prefix_sum_256_scalar(base, deltas, out)
 }
 
@@ -90,7 +292,22 @@ pub fn find_next_geq(buf: &[i32], target: i32) -> usize {
         // with safe indexing.
         unsafe { find_next_geq_avx2(buf, target) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON is the aarch64 baseline; the kernel reads only whole
+        // 8-lane chunks inside `buf`.
+        match unsafe { crate::neon::find_next_geq(buf, target) } {
+            Some(at) => at,
+            None => {
+                let tail = buf.len() / 8 * 8;
+                tail + find_next_geq_scalar(&buf[tail..], target)
+            }
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     find_next_geq_scalar(buf, target)
 }
 
@@ -141,7 +358,21 @@ pub fn count_less_than(buf: &[i32], target: i32) -> usize {
         // whole 8-lane chunks inside `buf` and counts the tail safely.
         unsafe { count_less_than_avx2(buf, target) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // As on x86: no 32-bit lane may wrap.
+        if buf.len() >= 1 << 31 {
+            return count_less_than_scalar(buf, target);
+        }
+        // SAFETY: NEON is the aarch64 baseline; the kernel reads only whole
+        // 16-lane steps inside `buf`.
+        let (head, done) = unsafe { crate::neon::count_less_than(buf, target) };
+        head + count_less_than_scalar(&buf[done..], target)
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     count_less_than_scalar(buf, target)
 }
 
@@ -199,7 +430,16 @@ pub fn geq_mask8(chunk: &[i32; 8], target: i32) -> u32 {
             _mm256_movemask_ps(_mm256_castsi256_ps(gt)) as u32
         }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: NEON is the aarch64 baseline; the kernel reads the eight lanes
+    // of the array.
+    unsafe {
+        crate::neon::geq_mask8(chunk, target)
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     geq_mask8_scalar(chunk, target)
 }
 
@@ -269,36 +509,72 @@ fn fmadd(a: f32, b: f32, c: f32) -> f32 {
     }
 }
 
-/// Four 8-lane groups folded into one (`acc1.add(acc2)...`), then the eight
-/// lanes pairwise.
-#[inline(always)]
-fn fold32(acc: &[f32; 32]) -> f32 {
-    let mut v = [0.0f32; 8];
-    for (j, slot) in v.iter_mut().enumerate() {
-        *slot = (acc[j] + acc[j + 8]) + (acc[j + 16] + acc[j + 24]);
-    }
-    fold8(&v)
-}
-
 #[inline(always)]
 fn fold8(v: &[f32; 8]) -> f32 {
     ((v[0] + v[1]) + (v[2] + v[3])) + ((v[4] + v[5]) + (v[6] + v[7]))
 }
 
-#[inline(always)]
-fn fold16(acc: &[f32; 16]) -> f32 {
-    let mut v = [0.0f32; 8];
-    for (j, slot) in v.iter_mut().enumerate() {
-        *slot = acc[j] + acc[j + 8];
+/// The lane count the float similarity kernels accumulate and fold in:
+/// `PanamaVectorUtilSupport`'s `FLOAT_SPECIES` on this CPU. Java takes the
+/// preferred species, 512 bits where the CPU has AVX-512, so these kernels
+/// take 16 lanes where run-time kernels may use AVX-512 ([`crate::cpu`]), else
+/// the 8 of the AVX2 and NEON baselines. Scores therefore differ in the last
+/// bits between such CPUs, as Lucene's do.
+#[inline]
+pub fn float_lanes() -> usize {
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_feature = "avx2",
+        target_feature = "fma"
+    ))]
+    if crate::cpu::level() == crate::cpu::Level::Avx512 {
+        return 16;
     }
-    fold8(&v)
+    8
 }
 
 /// Vectors this short (`<= 2 * FLOAT_SPECIES.length()`) are not vectorized by
 /// `PanamaVectorUtilSupport` either: it runs a plain sequential `fma` loop,
 /// and so do these kernels, so their results match Lucene's bit for bit
 /// there.
-const SHORT_VECTOR: usize = 16;
+#[inline(always)]
+fn short_vector(n: usize, lanes: usize) -> bool {
+    n <= 2 * lanes
+}
+
+/// `groups` accumulators of `lanes` lanes each (`acc[g * lanes + j]`) folded
+/// as Panama does: the accumulators added pairwise (`acc1.add(acc2)` ...),
+/// then [`fold_lanes`].
+#[inline(always)]
+fn fold_groups(acc: &[f32], lanes: usize, groups: usize) -> f32 {
+    let mut v = [0.0f32; 16];
+    for (j, slot) in v.iter_mut().enumerate().take(lanes) {
+        *slot = if groups == 4 {
+            (acc[j] + acc[j + lanes]) + (acc[j + 2 * lanes] + acc[j + 3 * lanes])
+        } else {
+            acc[j] + acc[j + lanes]
+        };
+    }
+    fold_lanes(&v[..lanes])
+}
+
+/// `reduceLanes(ADD)`: a 16-lane vector halved into eight lanes (`v[j] +
+/// v[j + 8]`, as a 512-bit register folds onto its low half), then
+/// [`fold8`].
+#[inline(always)]
+fn fold_lanes(v: &[f32]) -> f32 {
+    if v.len() == 16 {
+        let mut w = [0.0f32; 8];
+        for (j, slot) in w.iter_mut().enumerate() {
+            *slot = v[j] + v[j + 8];
+        }
+        fold8(&w)
+    } else {
+        let mut w = [0.0f32; 8];
+        w.copy_from_slice(&v[..8]);
+        fold8(&w)
+    }
+}
 
 /// Java's scalar `dotProduct` loop: `res = fma(a[i], b[i], res)`.
 fn dot_f32_sequential(a: &[f32], b: &[f32]) -> f32 {
@@ -762,10 +1038,21 @@ pub fn f16_le_to_f32(bytes: &[u8], out: &mut [f32]) {
         // writes only whole 8-lane chunks inside both slices.
         unsafe { f16_le_to_f32_f16c(bytes, out) }
     }
-    #[cfg(not(all(
-        target_arch = "x86_64",
-        target_feature = "avx2",
-        target_feature = "f16c"
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON with half-precision conversions is the aarch64
+        // baseline; the kernel reads and writes whole 8-lane chunks inside
+        // both slices.
+        let done = unsafe { crate::neon::f16_le_to_f32(bytes, out) };
+        f16_le_to_f32_scalar(&bytes[2 * done..], &mut out[done..]);
+    }
+    #[cfg(not(any(
+        all(
+            target_arch = "x86_64",
+            target_feature = "avx2",
+            target_feature = "f16c"
+        ),
+        target_arch = "aarch64"
     )))]
     f16_le_to_f32_scalar(bytes, out);
 }
@@ -808,7 +1095,8 @@ unsafe fn f16_le_to_f32_f16c(bytes: &[u8], out: &mut [f32]) {
 /// Dot product of the common prefix of `a` and `b`.
 #[inline]
 pub fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
-    if a.len().min(b.len()) <= SHORT_VECTOR {
+    let lanes = float_lanes();
+    if short_vector(a.len().min(b.len()), lanes) {
         return dot_f32_sequential(a, b);
     }
     #[cfg(all(
@@ -817,6 +1105,12 @@ pub fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
         target_feature = "fma"
     ))]
     {
+        if lanes == 16 {
+            // SAFETY: `float_lanes` is 16 only where `cpu::level` found
+            // AVX-512F; the kernel reads only whole 16-lane chunks inside
+            // both slices.
+            return unsafe { float_avx512::dot_f32(a, b) };
+        }
         // SAFETY: AVX2 and FMA are enabled for this whole build; the kernel
         // reads only whole 8-lane chunks inside both slices.
         unsafe { dot_f32_avx2(a, b) }
@@ -838,28 +1132,35 @@ pub fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
     dot_f32_scalar(a, b)
 }
 
-/// The specification [`dot_f32`] must match exactly.
+/// The specification [`dot_f32`] must match exactly, at [`float_lanes`].
 pub fn dot_f32_scalar(a: &[f32], b: &[f32]) -> f32 {
-    if a.len().min(b.len()) <= SHORT_VECTOR {
+    dot_f32_spec(a, b, float_lanes())
+}
+
+/// [`dot_f32_scalar`] at `lanes` (8 or 16): four `lanes`-wide accumulators
+/// over `4 * lanes`-element steps, one more `lanes` step at a time into the
+/// first, then a scalar tail.
+pub fn dot_f32_spec(a: &[f32], b: &[f32], lanes: usize) -> f32 {
+    let n = a.len().min(b.len());
+    if short_vector(n, lanes) {
         return dot_f32_sequential(a, b);
     }
-    let n = a.len().min(b.len());
     let (a, b) = (&a[..n], &b[..n]);
-    let mut acc = [0.0f32; 32];
+    let mut acc = [0.0f32; 64];
     let mut i = 0;
-    while i + 32 <= n {
-        for j in 0..32 {
+    while i + 4 * lanes <= n {
+        for j in 0..4 * lanes {
             acc[j] = fmadd(a[i + j], b[i + j], acc[j]);
         }
-        i += 32;
+        i += 4 * lanes;
     }
-    while i + 8 <= n {
-        for j in 0..8 {
+    while i + lanes <= n {
+        for j in 0..lanes {
             acc[j] = fmadd(a[i + j], b[i + j], acc[j]);
         }
-        i += 8;
+        i += lanes;
     }
-    let mut sum = fold32(&acc);
+    let mut sum = fold_groups(&acc, lanes, 4);
     while i < n {
         sum = fmadd(a[i], b[i], sum);
         i += 1;
@@ -870,7 +1171,8 @@ pub fn dot_f32_scalar(a: &[f32], b: &[f32]) -> f32 {
 /// Squared Euclidean distance over the common prefix of `a` and `b`.
 #[inline]
 pub fn square_distance_f32(a: &[f32], b: &[f32]) -> f32 {
-    if a.len().min(b.len()) <= SHORT_VECTOR {
+    let lanes = float_lanes();
+    if short_vector(a.len().min(b.len()), lanes) {
         return square_distance_f32_sequential(a, b);
     }
     #[cfg(all(
@@ -879,6 +1181,10 @@ pub fn square_distance_f32(a: &[f32], b: &[f32]) -> f32 {
         target_feature = "fma"
     ))]
     {
+        if lanes == 16 {
+            // SAFETY: as for `dot_f32`.
+            return unsafe { float_avx512::square_distance_f32(a, b) };
+        }
         // SAFETY: as for `dot_f32`.
         unsafe { square_distance_f32_avx2(a, b) }
     }
@@ -899,30 +1205,35 @@ pub fn square_distance_f32(a: &[f32], b: &[f32]) -> f32 {
     square_distance_f32_scalar(a, b)
 }
 
-/// The specification [`square_distance_f32`] must match exactly.
+/// The specification [`square_distance_f32`] must match exactly, at [`float_lanes`].
 pub fn square_distance_f32_scalar(a: &[f32], b: &[f32]) -> f32 {
-    if a.len().min(b.len()) <= SHORT_VECTOR {
+    square_distance_f32_spec(a, b, float_lanes())
+}
+
+/// [`square_distance_f32_scalar`] at `lanes`, laid out as [`dot_f32_spec`].
+pub fn square_distance_f32_spec(a: &[f32], b: &[f32], lanes: usize) -> f32 {
+    let n = a.len().min(b.len());
+    if short_vector(n, lanes) {
         return square_distance_f32_sequential(a, b);
     }
-    let n = a.len().min(b.len());
     let (a, b) = (&a[..n], &b[..n]);
-    let mut acc = [0.0f32; 32];
+    let mut acc = [0.0f32; 64];
     let mut i = 0;
-    while i + 32 <= n {
-        for j in 0..32 {
+    while i + 4 * lanes <= n {
+        for j in 0..4 * lanes {
             let d = a[i + j] - b[i + j];
             acc[j] = fmadd(d, d, acc[j]);
         }
-        i += 32;
+        i += 4 * lanes;
     }
-    while i + 8 <= n {
-        for j in 0..8 {
+    while i + lanes <= n {
+        for j in 0..lanes {
             let d = a[i + j] - b[i + j];
             acc[j] = fmadd(d, d, acc[j]);
         }
-        i += 8;
+        i += lanes;
     }
-    let mut sum = fold32(&acc);
+    let mut sum = fold_groups(&acc, lanes, 4);
     while i < n {
         let d = a[i] - b[i];
         sum = fmadd(d, d, sum);
@@ -935,7 +1246,8 @@ pub fn square_distance_f32_scalar(a: &[f32], b: &[f32]) -> f32 {
 /// `VectorUtil.cosine` divides.
 #[inline]
 pub fn cosine_parts_f32(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
-    if a.len().min(b.len()) <= SHORT_VECTOR {
+    let lanes = float_lanes();
+    if short_vector(a.len().min(b.len()), lanes) {
         return cosine_parts_f32_sequential(a, b);
     }
     #[cfg(all(
@@ -944,6 +1256,10 @@ pub fn cosine_parts_f32(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
         target_feature = "fma"
     ))]
     {
+        if lanes == 16 {
+            // SAFETY: as for `dot_f32`.
+            return unsafe { float_avx512::cosine_parts_f32(a, b) };
+        }
         // SAFETY: as for `dot_f32`.
         unsafe { cosine_parts_f32_avx2(a, b) }
     }
@@ -969,7 +1285,8 @@ pub fn cosine_parts_f32(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
 /// once instead of once per candidate.
 #[inline]
 pub fn dot_and_norm_f32(a: &[f32], b: &[f32]) -> (f32, f32) {
-    if a.len().min(b.len()) <= SHORT_VECTOR {
+    let lanes = float_lanes();
+    if short_vector(a.len().min(b.len()), lanes) {
         return a.iter().zip(b).fold((0.0, 0.0), |(s, n2), (&x, &y)| {
             (fmadd(x, y, s), fmadd(y, y, n2))
         });
@@ -980,6 +1297,10 @@ pub fn dot_and_norm_f32(a: &[f32], b: &[f32]) -> (f32, f32) {
         target_feature = "fma"
     ))]
     {
+        if lanes == 16 {
+            // SAFETY: as for `dot_f32`.
+            return unsafe { float_avx512::dot_and_norm_f32(a, b) };
+        }
         // SAFETY: as for `dot_f32`.
         unsafe { dot_and_norm_f32_avx2(a, b) }
     }
@@ -1003,26 +1324,35 @@ pub fn dot_and_norm_f32(a: &[f32], b: &[f32]) -> (f32, f32) {
     }
 }
 
-/// The specification [`cosine_parts_f32`] must match exactly: two 8-lane
-/// accumulators per sum over 16-element steps, then a scalar tail.
+/// The specification [`cosine_parts_f32`] must match exactly, at [`float_lanes`].
 pub fn cosine_parts_f32_scalar(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
-    if a.len().min(b.len()) <= SHORT_VECTOR {
+    cosine_parts_f32_spec(a, b, float_lanes())
+}
+
+/// [`cosine_parts_f32_scalar`] at `lanes`: two `lanes`-wide accumulators per
+/// sum over `2 * lanes`-element steps, then a scalar tail.
+pub fn cosine_parts_f32_spec(a: &[f32], b: &[f32], lanes: usize) -> (f32, f32, f32) {
+    let n = a.len().min(b.len());
+    if short_vector(n, lanes) {
         return cosine_parts_f32_sequential(a, b);
     }
-    let n = a.len().min(b.len());
     let (a, b) = (&a[..n], &b[..n]);
-    let (mut s, mut n1, mut n2) = ([0.0f32; 16], [0.0f32; 16], [0.0f32; 16]);
+    let (mut s, mut n1, mut n2) = ([0.0f32; 32], [0.0f32; 32], [0.0f32; 32]);
     let mut i = 0;
-    while i + 16 <= n {
-        for j in 0..16 {
+    while i + 2 * lanes <= n {
+        for j in 0..2 * lanes {
             let (x, y) = (a[i + j], b[i + j]);
             s[j] = fmadd(x, y, s[j]);
             n1[j] = fmadd(x, x, n1[j]);
             n2[j] = fmadd(y, y, n2[j]);
         }
-        i += 16;
+        i += 2 * lanes;
     }
-    let (mut sum, mut norm1, mut norm2) = (fold16(&s), fold16(&n1), fold16(&n2));
+    let (mut sum, mut norm1, mut norm2) = (
+        fold_groups(&s, lanes, 2),
+        fold_groups(&n1, lanes, 2),
+        fold_groups(&n2, lanes, 2),
+    );
     while i < n {
         let (x, y) = (a[i], b[i]);
         sum = fmadd(x, y, sum);
@@ -1066,7 +1396,7 @@ unsafe fn dot_f32_avx2(a: &[f32], b: &[f32]) -> f32 {
         acc[0] = _mm256_fmadd_ps(x, y, acc[0]);
         i += 8;
     }
-    let mut sum = fold32(&spill4(&acc));
+    let mut sum = fold4_m256(&acc);
     while i < n {
         sum = a[i].mul_add(b[i], sum);
         i += 1;
@@ -1106,7 +1436,7 @@ unsafe fn square_distance_f32_avx2(a: &[f32], b: &[f32]) -> f32 {
         acc[0] = _mm256_fmadd_ps(d, d, acc[0]);
         i += 8;
     }
-    let mut sum = fold32(&spill4(&acc));
+    let mut sum = fold4_m256(&acc);
     while i < n {
         let d = a[i] - b[i];
         sum = d.mul_add(d, sum);
@@ -1143,7 +1473,7 @@ unsafe fn dot_and_norm_f32_avx2(a: &[f32], b: &[f32]) -> (f32, f32) {
         }
         i += 16;
     }
-    let (mut sum, mut norm2) = (fold16(&spill2(&s)), fold16(&spill2(&n2)));
+    let (mut sum, mut norm2) = (fold2_m256(&s), fold2_m256(&n2));
     while i < n {
         let (x, y) = (a[i], b[i]);
         sum = x.mul_add(y, sum);
@@ -1183,11 +1513,7 @@ unsafe fn cosine_parts_f32_avx2(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
         }
         i += 16;
     }
-    let (mut sum, mut norm1, mut norm2) = (
-        fold16(&spill2(&s)),
-        fold16(&spill2(&n1)),
-        fold16(&spill2(&n2)),
-    );
+    let (mut sum, mut norm1, mut norm2) = (fold2_m256(&s), fold2_m256(&n1), fold2_m256(&n2));
     while i < n {
         let (x, y) = (a[i], b[i]);
         sum = x.mul_add(y, sum);
@@ -1204,32 +1530,49 @@ unsafe fn cosine_parts_f32_avx2(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
     target_feature = "fma"
 ))]
 #[inline(always)]
-fn spill4(acc: &[std::arch::x86_64::__m256; 4]) -> [f32; 32] {
-    // `__m256` is eight `f32`s with no padding; four of them are 32.
-    let mut out = [0.0f32; 32];
-    for (k, v) in acc.iter().enumerate() {
-        // SAFETY: `__m256` and `[f32; 8]` have the same size and every bit
-        // pattern is a valid `f32`.
-        let lanes: [f32; 8] = unsafe { std::mem::transmute(*v) };
-        out[8 * k..8 * k + 8].copy_from_slice(&lanes);
+pub(crate) fn fold8_m256(v: std::arch::x86_64::__m256) -> f32 {
+    use std::arch::x86_64::*;
+    // SAFETY: AVX is in the build baseline (the cfg above).
+    unsafe {
+        // [v0+v1, v2+v3, ..] per 128-bit half, then [(v0+v1)+(v2+v3), ..]:
+        // the low half's lane 0 and the high half's lane 0 are the two
+        // halves of `fold8`, added last as it adds them.
+        let h = _mm256_hadd_ps(v, v);
+        let h = _mm256_hadd_ps(h, h);
+        _mm_cvtss_f32(_mm_add_ss(
+            _mm256_castps256_ps128(h),
+            _mm256_extractf128_ps::<1>(h),
+        ))
     }
-    out
 }
 
+/// `fold_groups(.., 8, 4)` of four 8-lane accumulators, in registers: `(a0 + a1) + (a2 +
+/// a3)` lane by lane, then [`fold8_m256`].
 #[cfg(all(
     target_arch = "x86_64",
     target_feature = "avx2",
     target_feature = "fma"
 ))]
 #[inline(always)]
-fn spill2(acc: &[std::arch::x86_64::__m256; 2]) -> [f32; 16] {
-    let mut out = [0.0f32; 16];
-    for (k, v) in acc.iter().enumerate() {
-        // SAFETY: as in `spill4`.
-        let lanes: [f32; 8] = unsafe { std::mem::transmute(*v) };
-        out[8 * k..8 * k + 8].copy_from_slice(&lanes);
-    }
-    out
+fn fold4_m256(acc: &[std::arch::x86_64::__m256; 4]) -> f32 {
+    use std::arch::x86_64::*;
+    // SAFETY: AVX is in the build baseline (the cfg above).
+    fold8_m256(unsafe {
+        _mm256_add_ps(_mm256_add_ps(acc[0], acc[1]), _mm256_add_ps(acc[2], acc[3]))
+    })
+}
+
+/// `fold_groups(.., 8, 2)` of two 8-lane accumulators, in registers.
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "avx2",
+    target_feature = "fma"
+))]
+#[inline(always)]
+fn fold2_m256(acc: &[std::arch::x86_64::__m256; 2]) -> f32 {
+    use std::arch::x86_64::*;
+    // SAFETY: AVX is in the build baseline (the cfg above).
+    fold8_m256(unsafe { _mm256_add_ps(acc[0], acc[1]) })
 }
 
 // ---------------------------------------------------------------------------
@@ -1253,6 +1596,49 @@ fn spill_neon<const R: usize, const L: usize>(
         unsafe { std::arch::aarch64::vst1q_f32(out.as_mut_ptr().add(4 * k), *v) };
     }
     out
+}
+
+/// `fold8` of one 8-lane vector held as two 4-lane registers, in
+/// registers: pairwise adds give `[(v0+v1)+(v2+v3), (v4+v5)+(v6+v7), ..]`,
+/// then the two halves are added, as `fold8` adds them.
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+fn fold8_neon_pair(
+    lo: std::arch::aarch64::float32x4_t,
+    hi: std::arch::aarch64::float32x4_t,
+) -> f32 {
+    use std::arch::aarch64::*;
+    // SAFETY: NEON is in every aarch64 target's baseline.
+    unsafe {
+        let p = vpaddq_f32(lo, hi);
+        let p = vpaddq_f32(p, p);
+        vgetq_lane_f32::<0>(p) + vgetq_lane_f32::<1>(p)
+    }
+}
+
+/// `fold_groups(.., 8, 4)` of eight 4-lane accumulators (32 lanes), in registers.
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+fn fold8_neon(acc: &[std::arch::aarch64::float32x4_t; 8]) -> f32 {
+    use std::arch::aarch64::*;
+    // SAFETY: NEON is in every aarch64 target's baseline.
+    let (lo, hi) = unsafe {
+        (
+            vaddq_f32(vaddq_f32(acc[0], acc[2]), vaddq_f32(acc[4], acc[6])),
+            vaddq_f32(vaddq_f32(acc[1], acc[3]), vaddq_f32(acc[5], acc[7])),
+        )
+    };
+    fold8_neon_pair(lo, hi)
+}
+
+/// `fold_groups(.., 8, 2)` of four 4-lane accumulators (16 lanes), in registers.
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+fn fold4_neon(acc: &[std::arch::aarch64::float32x4_t; 4]) -> f32 {
+    use std::arch::aarch64::*;
+    // SAFETY: NEON is in every aarch64 target's baseline.
+    let (lo, hi) = unsafe { (vaddq_f32(acc[0], acc[2]), vaddq_f32(acc[1], acc[3])) };
+    fold8_neon_pair(lo, hi)
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -1281,7 +1667,7 @@ unsafe fn dot_f32_neon(a: &[f32], b: &[f32]) -> f32 {
         }
         i += 8;
     }
-    let mut sum = fold32(&spill_neon::<8, 32>(&acc));
+    let mut sum = fold8_neon(&acc);
     while i < n {
         sum = a[i].mul_add(b[i], sum);
         i += 1;
@@ -1317,7 +1703,7 @@ unsafe fn square_distance_f32_neon(a: &[f32], b: &[f32]) -> f32 {
         }
         i += 8;
     }
-    let mut sum = fold32(&spill_neon::<8, 32>(&acc));
+    let mut sum = fold8_neon(&acc);
     while i < n {
         let d = a[i] - b[i];
         sum = d.mul_add(d, sum);
@@ -1350,11 +1736,7 @@ unsafe fn cosine_parts_f32_neon(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
         }
         i += 16;
     }
-    let (mut sum, mut norm1, mut norm2) = (
-        fold16(&spill_neon::<4, 16>(&s)),
-        fold16(&spill_neon::<4, 16>(&n1)),
-        fold16(&spill_neon::<4, 16>(&n2)),
-    );
+    let (mut sum, mut norm1, mut norm2) = (fold4_neon(&s), fold4_neon(&n1), fold4_neon(&n2));
     while i < n {
         let (x, y) = (a[i], b[i]);
         sum = x.mul_add(y, sum);
@@ -1384,10 +1766,7 @@ unsafe fn dot_and_norm_f32_neon(a: &[f32], b: &[f32]) -> (f32, f32) {
         }
         i += 16;
     }
-    let (mut sum, mut norm2) = (
-        fold16(&spill_neon::<4, 16>(&s)),
-        fold16(&spill_neon::<4, 16>(&n2)),
-    );
+    let (mut sum, mut norm2) = (fold4_neon(&s), fold4_neon(&n2));
     while i < n {
         let (x, y) = (a[i], b[i]);
         sum = x.mul_add(y, sum);
@@ -1567,6 +1946,10 @@ unsafe fn nibble_luts_neon(query: &[u8], out: &mut [u8]) {
 /// C2 vectorizes and unrolls. Written out as four 256-bit registers per step,
 /// because LLVM kept the chunked loop at one register and half Lucene's
 /// throughput on L2-resident sets.
+///
+/// aarch64 keeps the plain loop: LLVM compiles it to `ldp`/`orr`/`stp` on
+/// 32-byte steps, already at the load/store limit on Neoverse N1, V1 and V2
+/// (`llvm-mca`); an unrolled NEON form measured slower there.
 #[inline]
 pub fn or_words(dst: &mut [u64], src: &[u64]) {
     let n = dst.len().min(src.len());

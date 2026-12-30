@@ -14,6 +14,27 @@ use crate::function::ValueSource;
 use crate::query::Clause;
 use crate::values_source::{DoubleValuesSource, LongValuesSource};
 
+/// `Float.floatToIntBits`: the bits a query's `equals` and `hashCode`
+/// compare a float by. Every `NaN` is one value, and `0.0` and `-0.0` are
+/// two, where `==` says the opposite of both.
+pub fn java_bits(f: f32) -> u32 {
+    if f.is_nan() {
+        f32::NAN.to_bits()
+    } else {
+        f.to_bits()
+    }
+}
+
+/// Two floats equal as a query's `equals` compares them ([`java_bits`]).
+pub fn same_f32(a: f32, b: f32) -> bool {
+    java_bits(a) == java_bits(b)
+}
+
+/// Two float lists equal element by element as [`same_f32`] compares them.
+pub fn same_f32s(a: &[f32], b: &[f32]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_f32(*x, *y))
+}
+
 /// The parts of one source, appended by its `identity` method. Every source
 /// starts with its type ([`Identity::of_type`]), which fixes the parts that
 /// follow; a list writes its length first. So two different trees never
@@ -39,20 +60,15 @@ enum Part {
 /// another value while a key holds it, without keeping the value alive.
 trait Allocation: Send + Sync {
     fn addr(&self) -> usize;
-    fn bytes(&self) -> usize;
 }
 
 struct Held<T: ?Sized> {
     weak: Weak<T>,
-    bytes: usize,
 }
 
 impl<T: ?Sized + Send + Sync> Allocation for Held<T> {
     fn addr(&self) -> usize {
         self.weak.as_ptr().cast::<()>().addr()
-    }
-    fn bytes(&self) -> usize {
-        self.bytes
     }
 }
 
@@ -154,7 +170,6 @@ impl Identity {
     /// A function or object that only equals itself, as a Java lambda does.
     pub fn shared<T: ?Sized + Send + Sync + 'static>(&mut self, v: &Arc<T>) -> &mut Self {
         self.parts.push(Part::Shared(Arc::new(Held {
-            bytes: size_of_val(v.as_ref()),
             weak: Arc::downgrade(v),
         })));
         self
@@ -191,24 +206,6 @@ impl Identity {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.parts.is_empty()
-    }
-
-    /// Bytes held by the parts, the allocations their keys pin included.
-    pub(crate) fn ram_bytes(&self) -> usize {
-        self.parts
-            .iter()
-            .map(|p| match p {
-                Part::Bytes(b) => b.len(),
-                Part::Query(_) => size_of::<Clause>(),
-                Part::Shared(a) => a
-                    .bytes()
-                    .saturating_add(size_of::<Held<dyn Fn()>>() + 4 * size_of::<usize>()),
-                Part::Type(_) | Part::Num(_) | Part::Only(..) => 0,
-            })
-            .fold(
-                self.parts.capacity().saturating_mul(size_of::<Part>()),
-                usize::saturating_add,
-            )
     }
 }
 

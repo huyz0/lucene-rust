@@ -36,10 +36,12 @@ use std::sync::{Arc, Mutex};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 use super::{exact_next, BoxScorer, Scorer, NO_MORE_DOCS};
-use crate::identity::Identity;
 use crate::query::Clause;
 use crate::query_cache::{CachingCost, QueryCachingPolicy, UsageTrackingPolicy};
 use crate::Result;
+use key::{clause_key, CacheKey, ClauseKey};
+
+mod key;
 
 /// Cached queries per segment (OpenSearch's node-wide
 /// `indices.queries.cache.count` is 10,000; Lucene's own default 1,000).
@@ -131,16 +133,15 @@ struct Entry {
 }
 
 impl Entry {
-    fn charge(key: &CacheKey, set: &CachedSet) -> usize {
-        // Include the key and value allocations and an allowance for the
-        // hash table's bucket, control byte and spare capacity.
+    /// The entry's own bytes: its set and an allowance for the value
+    /// allocations and the hash table's bucket, control byte and spare
+    /// capacity. Its key is charged to the node once, however many segments
+    /// hold it ([`Node::hold`]).
+    fn charge(set: &CachedSet) -> usize {
         const OVERHEAD: usize = size_of::<CachedSet>()
             + 4 * size_of::<usize>()
             + 2 * (size_of::<(CacheKey, Entry)>() + 1);
-        set.ram_bytes()
-            .saturating_add(key.text.len())
-            .saturating_add(key.functions.as_ref().map_or(0, |f| f.ram_bytes()))
-            .saturating_add(OVERHEAD)
+        set.ram_bytes().saturating_add(OVERHEAD)
     }
 }
 
@@ -168,6 +169,9 @@ impl Inner {
 impl Drop for Inner {
     fn drop(&mut self) {
         self.node.bytes.fetch_sub(self.bytes, Relaxed);
+        for key in self.entries.keys() {
+            self.node.release(key);
+        }
     }
 }
 
@@ -186,6 +190,7 @@ impl Inner {
         let Some(e) = self.entries.remove(&oldest) else {
             return 0;
         };
+        self.node.release(&oldest);
         if self.entries.is_empty() {
             self.entries = HashMap::default();
         } else if self.entries.capacity() > self.entries.len().saturating_mul(4) {
@@ -235,6 +240,9 @@ pub(crate) struct Node {
     evictions: std::sync::atomic::AtomicU64,
     /// Every segment cache that has held a set.
     caches: Mutex<Vec<std::sync::Weak<Mutex<Inner>>>>,
+    /// `LRUQueryCache.uniqueQueries`: one instance of each cached query, and
+    /// how many segments' entries hold it. Its bytes are in `bytes` once.
+    queries: Mutex<HashMap<CacheKey, usize, BuildHasherDefault<PassThrough>>>,
 }
 
 impl Node {
@@ -244,7 +252,48 @@ impl Node {
             budget: std::sync::atomic::AtomicUsize::new(budget),
             evictions: std::sync::atomic::AtomicU64::new(0),
             caches: Mutex::new(Vec::new()),
+            queries: Mutex::new(HashMap::with_hasher(BuildHasherDefault::new())),
         }
+    }
+
+    /// `uniqueQueries.putIfAbsent(query, query)`: the node's instance of
+    /// `key`, held by one more entry. A query first held is charged its
+    /// bytes (`onQueryCache(query, getRamBytesUsed(query))`).
+    fn hold(&self, key: CacheKey) -> CacheKey {
+        use std::collections::hash_map::Entry as Slot;
+        let mut queries = lock(&self.queries);
+        match queries.entry(key) {
+            Slot::Occupied(mut held) => {
+                *held.get_mut() += 1;
+                held.key().clone()
+            }
+            Slot::Vacant(new) => {
+                self.bytes.fetch_add(new.key().ram_bytes(), Relaxed);
+                let key = new.key().clone();
+                new.insert(1);
+                key
+            }
+        }
+    }
+
+    /// One entry holding `key` is gone; the last one gives back its bytes
+    /// (`onQueryEviction`).
+    fn release(&self, key: &CacheKey) {
+        let mut queries = lock(&self.queries);
+        let Some(count) = queries.get_mut(key) else {
+            return;
+        };
+        *count -= 1;
+        if *count == 0 {
+            queries.remove(key);
+            self.bytes.fetch_sub(key.ram_bytes(), Relaxed);
+        }
+    }
+
+    /// Distinct queries held, for tests.
+    #[cfg(test)]
+    fn queries(&self) -> usize {
+        lock(&self.queries).len()
     }
 }
 
@@ -454,35 +503,22 @@ impl std::fmt::Debug for SegmentQueryCache {
     }
 }
 
-/// A clause whose matches depend on a function: its debug text names the
-/// function without all the function depends on.
+/// A clause whose matches depend on a function, sampled by
+/// [`uncacheable_hash`] without reading the function's parameters.
 enum Function<'q> {
     Match(&'q crate::function::FunctionMatchQuery),
-    MinScore(&'q crate::function::FunctionScoreQuery, f32),
+    MinScore(&'q crate::function::FunctionScoreQuery),
     Covering(&'q crate::sandbox::search::covering::CoveringQuery),
     /// One whose key does not say all of it.
     Document(&'q crate::extended_query::DocumentClause),
 }
 
 impl Function<'_> {
-    fn identity(&self, id: &mut Identity) {
-        match self {
-            Function::Match(q) => id.num(0).shared(&q.filter).values(q.source.as_ref()),
-            Function::MinScore(q, min) => id.num(1).float(*min).values(q.source.as_ref()),
-            Function::Covering(q) => id.num(2).longs(q.minimum_number_match.as_ref()),
-            Function::Document(q) => {
-                id.num(3);
-                q.query.identity(id);
-                id
-            }
-        };
-    }
-
     /// A sample of it for the usage history, without its source's parameters.
     fn sample(&self) -> usize {
         match self {
             Function::Match(q) => Arc::as_ptr(&q.filter).cast::<()>().addr(),
-            Function::MinScore(q, _) => Arc::as_ptr(&q.source).cast::<()>().addr(),
+            Function::MinScore(q) => Arc::as_ptr(&q.source).cast::<()>().addr(),
             Function::Covering(q) => Arc::as_ptr(&q.minimum_number_match).cast::<()>().addr(),
             Function::Document(q) => Arc::as_ptr(&q.query).cast::<()>().addr(),
         }
@@ -508,8 +544,8 @@ fn visit_functions(clause: &Clause, limit: usize, visit: &mut impl FnMut(Functio
                 ExtendedQuery::FunctionMatch(q) => visit(Function::Match(q)),
                 // Without a minimum its matches are the wrapped query's.
                 ExtendedQuery::FunctionScore(q) => {
-                    if let Some(min) = q.min_score {
-                        visit(Function::MinScore(q, min));
+                    if q.min_score.is_some() {
+                        visit(Function::MinScore(q));
                     }
                 }
                 ExtendedQuery::Covering(q) => visit(Function::Covering(q)),
@@ -594,76 +630,7 @@ fn uncacheable_hash(clause: &Clause) -> u64 {
         return h.finish();
     }
     // Keep ordinary clauses' existing samples across eligibility changes.
-    clause_key(clause).hash
-}
-
-/// A clause's cache key: its formatted text and that text's hash, taken
-/// once when the key is made. Every segment's cache and the usage policy
-/// take the stored hash, so a search hashes each clause once, not once a
-/// segment (twice in the policy and once in the map).
-#[derive(Clone, Debug)]
-struct CacheKey {
-    text: Arc<str>,
-    hash: u64,
-    functions: Option<Arc<Identity>>,
-}
-
-impl CacheKey {
-    fn new(text: Arc<str>) -> Self {
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        text.hash(&mut h);
-        CacheKey {
-            text,
-            hash: h.finish(),
-            functions: None,
-        }
-    }
-
-    fn for_clause(clause: &Clause) -> Self {
-        let mut key = Self::new(format!("{clause:?}").into());
-        let mut functions = Identity::default();
-        visit_functions(clause, usize::MAX, &mut |f| f.identity(&mut functions));
-        if !functions.is_empty() {
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            (key.hash, &functions).hash(&mut h);
-            key.hash = h.finish();
-            key.functions = Some(Arc::new(functions));
-        }
-        key
-    }
-}
-
-impl From<&str> for CacheKey {
-    fn from(text: &str) -> Self {
-        CacheKey::new(text.into())
-    }
-}
-
-impl From<String> for CacheKey {
-    fn from(text: String) -> Self {
-        CacheKey::new(text.into())
-    }
-}
-
-impl std::ops::Deref for CacheKey {
-    type Target = str;
-    fn deref(&self) -> &str {
-        &self.text
-    }
-}
-
-impl PartialEq for CacheKey {
-    fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash && self.text == other.text && self.functions == other.functions
-    }
-}
-
-impl Eq for CacheKey {}
-
-impl Hash for CacheKey {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        state.write_u64(self.hash);
-    }
+    clause_key(clause).hash()
 }
 
 /// A hasher for keys that already carry their hash: it keeps the one
@@ -685,51 +652,6 @@ impl Hasher for PassThrough {
     fn write_u64(&mut self, n: u64) {
         self.0 = n;
     }
-}
-
-/// Formatted clause keys a thread keeps ([`clause_key`]).
-const KEY_MEMO: usize = 8;
-/// Bytes of key text a thread keeps. A worker thread outlives its requests,
-/// so one wide query must not stay behind on each of them.
-const KEY_MEMO_BYTES: usize = 4 << 20;
-
-thread_local! {
-    /// The last clauses a thread keyed, by address, with their keys: a
-    /// search asks every segment's cache about the same clauses.
-    static KEYS: std::cell::RefCell<Vec<(usize, Clause, CacheKey)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// `clause`'s debug text and function identities (`Query.equals` and `hashCode`
-/// for the cache's map). Formatted once per clause a search asks about,
-/// not once per segment: a clause at the same address and equal to one
-/// keyed before takes that key. Equal clauses format alike but for a float
-/// `0.0` against `-0.0`, which only boosts, tie breakers and constant
-/// scores carry: none changes what an unscored clause matches.
-fn clause_key(clause: &Clause) -> CacheKey {
-    let addr = std::ptr::from_ref(clause).addr();
-    let found = KEYS.with(|k| {
-        k.borrow()
-            .iter()
-            .find(|(a, c, _)| *a == addr && c == clause)
-            .map(|(_, _, key)| key.clone())
-    });
-    if let Some(key) = found {
-        return key;
-    }
-    let key = CacheKey::for_clause(clause);
-    if key.text.len() > KEY_MEMO_BYTES {
-        return key;
-    }
-    KEYS.with(|k| {
-        let mut k = k.borrow_mut();
-        let mut held: usize = k.iter().map(|(_, _, key)| key.text.len()).sum();
-        while k.len() >= KEY_MEMO || held.saturating_add(key.text.len()) > KEY_MEMO_BYTES {
-            held -= k.remove(0).2.text.len();
-        }
-        k.push((addr, clause.clone(), key.clone()));
-    });
-    key
 }
 
 /// What the policy is asked about: the clause's identity and shape.
@@ -899,29 +821,35 @@ impl SegmentQueryCache {
     /// block on each bulk search. Retain its raw membership after five uses,
     /// under the same LRU and byte limits. Ordinary term searches never ask
     /// for this mask. Live documents are applied by the required scorer.
-    pub(super) fn dense_exclusion(
+    ///
+    /// `cost` is the caller's exclusion scorer's; the mask is read from a
+    /// scorer `fresh` builds (`None` declines), never from the caller's,
+    /// which stays where it is whatever the build does
+    /// (`CachingWrapperWeight` caches from its own `in.scorer(context)`).
+    pub(super) fn dense_exclusion<'a>(
         &self,
         clause: &Clause,
         max_doc: i32,
-        scorer: &mut dyn Scorer,
+        cost: i64,
+        fresh: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if scorer.cost().saturating_mul(8) < i64::from(max_doc) * 7 {
+        if cost.saturating_mul(8) < i64::from(max_doc) * 7 {
             return Ok(None);
         }
-        self.exclusion_mask(clause, max_doc, scorer)
+        self.exclusion_mask(clause, max_doc, cost, fresh)
     }
 
     /// Point lookups in a two-phase conjunction can pay for a mask at
     /// lower densities than a bulk exclusion that already decodes by word.
-    pub(super) fn exclusion_mask(
+    /// See [`Self::dense_exclusion`] for `cost` and `fresh`.
+    pub(super) fn exclusion_mask<'a>(
         &self,
         clause: &Clause,
         max_doc: i32,
-        scorer: &mut dyn Scorer,
+        cost: i64,
+        fresh: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if !matches!(clause, Clause::Term(_))
-            || scorer.cost().saturating_mul(4) < i64::from(max_doc)
-        {
+        if !matches!(clause, Clause::Term(_)) || cost.saturating_mul(4) < i64::from(max_doc) {
             return Ok(None);
         }
         let len = usize::try_from(max_doc).unwrap_or(0);
@@ -930,6 +858,9 @@ impl SegmentQueryCache {
             return Ok(None);
         }
         self.get_or_build(clause, max_doc, true, (false, false, false), || {
+            let Some(mut scorer) = fresh()? else {
+                return Ok(None);
+            };
             if !lucene_util::memory::try_reserve(bytes) {
                 return Ok(None);
             }
@@ -972,7 +903,7 @@ impl SegmentQueryCache {
         let policy_key = PolicyKey {
             hash: key
                 .as_ref()
-                .map_or_else(|| uncacheable_hash(clause), |k| k.hash),
+                .map_or_else(|| uncacheable_hash(clause), ClauseKey::hash),
             costly,
             composite,
             never,
@@ -984,7 +915,17 @@ impl SegmentQueryCache {
             let Some(key) = key else {
                 return Ok(None);
             };
-            if let Some(entry) = inner.entries.get_mut(&key) {
+            let found = inner
+                .entries
+                .get_key_value(key.as_key())
+                .map(|(stored, _)| stored.clone());
+            // Found again by address: the clauses are compared once.
+            if let Some(entry) = found.and_then(|stored| {
+                if let ClauseKey::Kept(ours) = &key {
+                    key::adopt(clause, ours, &stored);
+                }
+                inner.entries.get_mut(&stored)
+            }) {
                 entry.last_used = now;
                 if entry.set.is_empty() {
                     return Ok(Some((CacheResult::Empty, entry.cost)));
@@ -1002,11 +943,14 @@ impl SegmentQueryCache {
         let result = build()?;
         match &result {
             Some((CacheResult::Hit(set), cost)) => {
-                self.insert_with_cost(key, Arc::clone(set), *cost, core)
+                self.insert_with_cost(key.into_owned(), Arc::clone(set), *cost, core)
             }
-            Some((CacheResult::Empty, _)) => {
-                self.insert_with_cost(key, Arc::new(CachedSet::Docs(Vec::new())), 0, core)
-            }
+            Some((CacheResult::Empty, _)) => self.insert_with_cost(
+                key.into_owned(),
+                Arc::new(CachedSet::Docs(Vec::new())),
+                0,
+                core,
+            ),
             None => {}
         }
         Ok(result)
@@ -1023,6 +967,11 @@ impl SegmentQueryCache {
         build: &mut dyn FnMut() -> Result<SortColumn>,
     ) -> Result<Option<Arc<SortColumn>>> {
         self.sized_sort_column(key, max_doc, 0, build)
+    }
+
+    /// Whether the sort column `key` is already cached.
+    pub(crate) fn has_sort_column(&self, key: &str) -> bool {
+        lock(&self.columns).built.contains_key(key)
     }
 
     /// Skip expensive optional builders when their known footprint already
@@ -1133,19 +1082,22 @@ impl SegmentQueryCache {
     }
 
     fn insert_with_cost(&self, key: CacheKey, set: Arc<CachedSet>, cost: i64, core: bool) {
-        let bytes = Entry::charge(&key, &set);
+        let bytes = Entry::charge(&set);
         // A set the node's budget cannot hold beside a few others is not
         // kept at all (`LRUQueryCache`'s maxRamBytesUsed / 1000 rule, on the
         // node's budget).
         let node = self.node;
         {
             let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if bytes > MAX_BYTES || bytes.saturating_mul(16) > node.budget.load(Relaxed) {
+            let worst = bytes.saturating_add(key.ram_bytes());
+            if worst > MAX_BYTES || worst.saturating_mul(16) > node.budget.load(Relaxed) {
                 return;
             }
             let now = CLOCK.fetch_add(1, Relaxed);
             inner.bytes += bytes;
             node.bytes.fetch_add(bytes, Relaxed);
+            let key = node.hold(key);
+            let held = key.clone();
             if let Some(old) = inner.entries.insert(
                 key,
                 Entry {
@@ -1159,6 +1111,8 @@ impl SegmentQueryCache {
                 let freed = old.bytes;
                 inner.bytes -= freed;
                 node.bytes.fetch_sub(freed, Relaxed);
+                // The map kept its key: this entry's hold is one too many.
+                node.release(&held);
             }
             // `LRUQueryCache.evictIfNecessary`: least recently used first.
             while inner.entries.len() > MAX_ENTRIES || inner.bytes > MAX_BYTES {
@@ -1423,11 +1377,18 @@ impl Scorer for CachedScorer {
             let base = min as usize >> 6;
             let start = lo >> 6;
             let stop = hi.div_ceil(64);
+            // Or-ed in: a window may already hold another clause's marks.
             let dst = &mut words[start.saturating_sub(base)..stop.saturating_sub(base)];
-            dst.copy_from_slice(&bits.words()[start..stop]);
-            dst[0] &= u64::MAX << (lo & 63);
-            if hi & 63 != 0 {
-                *dst.last_mut().expect("nonempty bit range") &= (1u64 << (hi & 63)) - 1;
+            let last = dst.len().saturating_sub(1);
+            for (i, (d, &b)) in dst.iter_mut().zip(&bits.words()[start..stop]).enumerate() {
+                let mut b = b;
+                if i == 0 {
+                    b &= u64::MAX << (lo & 63);
+                }
+                if i == last && hi & 63 != 0 {
+                    b &= (1u64 << (hi & 63)) - 1;
+                }
+                *d |= b;
             }
         }
         self.advance(end)?;
