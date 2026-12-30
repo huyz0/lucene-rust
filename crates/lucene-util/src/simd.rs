@@ -229,7 +229,16 @@ pub fn prefix_sum_256(base: i32, deltas: &[u32; 256], out: &mut [i32; 256]) {
         // fixed-size arrays it is handed.
         unsafe { prefix_sum_256_avx2(base, deltas, out) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: NEON is the aarch64 baseline; the kernel reads and writes
+    // exactly the 256 lanes of the two arrays.
+    unsafe {
+        crate::neon::prefix_sum_256(base, deltas, out)
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     prefix_sum_256_scalar(base, deltas, out)
 }
 
@@ -283,7 +292,22 @@ pub fn find_next_geq(buf: &[i32], target: i32) -> usize {
         // with safe indexing.
         unsafe { find_next_geq_avx2(buf, target) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON is the aarch64 baseline; the kernel reads only whole
+        // 8-lane chunks inside `buf`.
+        match unsafe { crate::neon::find_next_geq(buf, target) } {
+            Some(at) => at,
+            None => {
+                let tail = buf.len() / 8 * 8;
+                tail + find_next_geq_scalar(&buf[tail..], target)
+            }
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     find_next_geq_scalar(buf, target)
 }
 
@@ -334,7 +358,21 @@ pub fn count_less_than(buf: &[i32], target: i32) -> usize {
         // whole 8-lane chunks inside `buf` and counts the tail safely.
         unsafe { count_less_than_avx2(buf, target) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // As on x86: no 32-bit lane may wrap.
+        if buf.len() >= 1 << 31 {
+            return count_less_than_scalar(buf, target);
+        }
+        // SAFETY: NEON is the aarch64 baseline; the kernel reads only whole
+        // 16-lane steps inside `buf`.
+        let (head, done) = unsafe { crate::neon::count_less_than(buf, target) };
+        head + count_less_than_scalar(&buf[done..], target)
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     count_less_than_scalar(buf, target)
 }
 
@@ -392,7 +430,16 @@ pub fn geq_mask8(chunk: &[i32; 8], target: i32) -> u32 {
             _mm256_movemask_ps(_mm256_castsi256_ps(gt)) as u32
         }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: NEON is the aarch64 baseline; the kernel reads the eight lanes
+    // of the array.
+    unsafe {
+        crate::neon::geq_mask8(chunk, target)
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     geq_mask8_scalar(chunk, target)
 }
 
@@ -991,10 +1038,21 @@ pub fn f16_le_to_f32(bytes: &[u8], out: &mut [f32]) {
         // writes only whole 8-lane chunks inside both slices.
         unsafe { f16_le_to_f32_f16c(bytes, out) }
     }
-    #[cfg(not(all(
-        target_arch = "x86_64",
-        target_feature = "avx2",
-        target_feature = "f16c"
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON with half-precision conversions is the aarch64
+        // baseline; the kernel reads and writes whole 8-lane chunks inside
+        // both slices.
+        let done = unsafe { crate::neon::f16_le_to_f32(bytes, out) };
+        f16_le_to_f32_scalar(&bytes[2 * done..], &mut out[done..]);
+    }
+    #[cfg(not(any(
+        all(
+            target_arch = "x86_64",
+            target_feature = "avx2",
+            target_feature = "f16c"
+        ),
+        target_arch = "aarch64"
     )))]
     f16_le_to_f32_scalar(bytes, out);
 }
@@ -1888,6 +1946,10 @@ unsafe fn nibble_luts_neon(query: &[u8], out: &mut [u8]) {
 /// C2 vectorizes and unrolls. Written out as four 256-bit registers per step,
 /// because LLVM kept the chunked loop at one register and half Lucene's
 /// throughput on L2-resident sets.
+///
+/// aarch64 keeps the plain loop: LLVM compiles it to `ldp`/`orr`/`stp` on
+/// 32-byte steps, already at the load/store limit on Neoverse N1, V1 and V2
+/// (`llvm-mca`); an unrolled NEON form measured slower there.
 #[inline]
 pub fn or_words(dst: &mut [u64], src: &[u64]) {
     let n = dst.len().min(src.len());

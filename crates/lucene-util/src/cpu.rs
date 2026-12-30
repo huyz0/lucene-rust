@@ -1,15 +1,18 @@
 //! The vector instructions this process may use beyond the build's
 //! baseline, found once per process.
 //!
-//! The build targets x86-64-v3 (AVX2, FMA) or aarch64 (NEON), and kernels for
-//! those are picked at compile time. AVX-512 is not in that baseline, so a
-//! kernel that has an AVX-512 variant asks [`level`] (or [`avx512_popcount`])
-//! which one to run. Both are resolved on first use and cached: the check
+//! The build targets x86-64-v3 (AVX2, FMA) or, on aarch64, Neoverse N1
+//! (NEON with dotprod, fp16 and LSE; apple-m1 on macOS), and kernels for those
+//! are picked at compile time. AVX-512 is not in that baseline, so a kernel
+//! that has an AVX-512 variant asks [`level`] (or [`avx512_popcount`]) which
+//! one to run. On aarch64, SVE, SVE2 and i8mm (Graviton 3/4, Google Axion,
+//! Apple silicon since 2022 for i8mm) are past the baseline the same way: [`sve`],
+//! [`sve2`] and [`i8mm`] say whether this CPU has them. Both are resolved on first use and cached: the check
 //! is a load after that, never a CPUID or an environment read per call.
 //!
 //! `ACCELERATED_SIMD` caps what is used, read once with the detection:
 //! `avx2` (or `neon`, or `scalar`) keeps every run-time choice on the
-//! baseline kernels, and `avx512` (the default) allows AVX-512 where the CPU
+//! baseline kernels (on aarch64: no SVE, SVE2 or i8mm), and `avx512` (the default) allows AVX-512 where the CPU
 //! has it. It cannot raise the level above what the CPU supports, and it
 //! does not change kernels chosen at compile time.
 
@@ -35,6 +38,10 @@ struct Features {
     popcount: bool,
     /// AVX-512 VNNI as well as [`Level::Avx512`].
     vnni: bool,
+    /// aarch64 SVE, SVE2 and the int8 matrix multiply (`smmla`).
+    sve: bool,
+    sve2: bool,
+    i8mm: bool,
 }
 
 fn features() -> Features {
@@ -61,25 +68,34 @@ fn detect() -> Features {
             level: if avx512 { Level::Avx512 } else { base },
             popcount: avx512 && std::arch::is_x86_feature_detected!("avx512vpopcntdq"),
             vnni: avx512 && std::arch::is_x86_feature_detected!("avx512vnni"),
+            ..NONE
         }
     }
     #[cfg(target_arch = "aarch64")]
     {
         Features {
             level: Level::Neon,
-            popcount: false,
-            vnni: false,
+            sve: std::arch::is_aarch64_feature_detected!("sve"),
+            sve2: std::arch::is_aarch64_feature_detected!("sve2"),
+            i8mm: std::arch::is_aarch64_feature_detected!("i8mm"),
+            ..NONE
         }
     }
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     {
-        Features {
-            level: Level::Scalar,
-            popcount: false,
-            vnni: false,
-        }
+        NONE
     }
 }
+
+/// No run-time extension at all.
+const NONE: Features = Features {
+    level: Level::Scalar,
+    popcount: false,
+    vnni: false,
+    sve: false,
+    sve2: false,
+    i8mm: false,
+};
 
 /// `detected`, lowered to the `ACCELERATED_SIMD` cap when one is set.
 /// `avx2`, `neon` and `scalar` all mean the build's baseline (no run-time
@@ -101,6 +117,8 @@ fn resolve(detected: Features, cap: Option<&str>) -> Features {
         level,
         popcount: detected.popcount && level == Level::Avx512,
         vnni: detected.vnni && level == Level::Avx512,
+        // Any cap is at or below the baseline, so it turns these off too.
+        ..NONE
     }
 }
 
@@ -124,6 +142,31 @@ pub fn avx512_vnni() -> bool {
     features().vnni
 }
 
+/// Whether aarch64 SVE may be used (Graviton 3 and 4, Google Axion; not
+/// Graviton 2 or any Apple chip so far).
+///
+/// No kernel in this crate asks yet: on every target core a NEON kernel
+/// already issues as many vector operations per cycle (Graviton 3 runs SVE on
+/// two 256-bit pipes and NEON on four 128-bit ones; Graviton 4 and Axion have
+/// 128-bit SVE), so SVE pays only for an instruction NEON lacks.
+#[inline]
+pub fn sve() -> bool {
+    features().sve
+}
+
+/// Whether aarch64 SVE2 may be used (Graviton 4, Google Axion).
+#[inline]
+pub fn sve2() -> bool {
+    features().sve2
+}
+
+/// Whether the aarch64 int8 matrix multiply (`smmla`, `ummla`, `usdot`) may
+/// be used (Graviton 3 and 4, Google Axion, Apple silicon since 2022).
+#[inline]
+pub fn i8mm() -> bool {
+    features().i8mm
+}
+
 /// The CPU features the build's baseline was compiled to require and that
 /// this host lacks, found once per process. Empty when the host meets it.
 ///
@@ -134,19 +177,19 @@ pub fn avx512_vnni() -> bool {
 /// from inside the same binary: the check itself is built for the baseline.
 /// A deployment that must never crash can also test `/proc/cpuinfo` before
 /// exec. Wiring this into a node's startup is up to the embedder; nothing in
-/// this crate calls it. aarch64 (NEON is architectural) and other targets require nothing.
+/// this crate calls it. On aarch64 the Neoverse N1 build (`.cargo/config.toml`)
+/// needs Armv8.2's LSE, dotprod, fp16 and rcpc, which an Armv8.0 core such as
+/// Graviton 1 or a Cortex-A72 lacks. Other targets require nothing.
 pub fn missing_baseline() -> &'static [&'static str] {
     static MISSING: OnceLock<Vec<&'static str>> = OnceLock::new();
     MISSING.get_or_init(|| {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
         {
-            {
-                let req = required_x86();
-                let names: Vec<&'static str> = req.iter().map(|r| r.0).collect();
-                missing_from(&names, |f| req.iter().any(|r| r.0 == f && (r.1)()))
-            }
+            let req = required();
+            let names: Vec<&'static str> = req.iter().map(|r| r.0).collect();
+            missing_from(&names, |f| req.iter().any(|r| r.0 == f && (r.1)()))
         }
-        #[cfg(not(target_arch = "x86_64"))]
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         {
             Vec::new()
         }
@@ -188,18 +231,21 @@ impl std::fmt::Display for BaselineError {
 impl std::error::Error for BaselineError {}
 
 /// The members of `required` that `has` denies, in order.
-#[cfg_attr(not(any(test, target_arch = "x86_64")), allow(dead_code))]
+#[cfg_attr(
+    not(any(test, target_arch = "x86_64", target_arch = "aarch64")),
+    allow(dead_code)
+)]
 fn missing_from(required: &[&'static str], has: impl Fn(&str) -> bool) -> Vec<&'static str> {
     required.iter().copied().filter(|f| !has(f)).collect()
 }
 
-/// The v3 features the code relies on, each with its run-time probe, in one
-/// table so a name and its probe cannot drift apart.
-#[cfg(target_arch = "x86_64")]
+/// The baseline features the code relies on, each with its run-time probe, in
+/// one table so a name and its probe cannot drift apart.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 type Probe = (&'static str, fn() -> bool);
 
 #[cfg(target_arch = "x86_64")]
-fn required_x86() -> Vec<Probe> {
+fn required() -> Vec<Probe> {
     let mut r: Vec<Probe> = Vec::new();
     macro_rules! need {
         ($($f:tt),*) => { $( if cfg!(target_feature = $f) {
@@ -207,6 +253,19 @@ fn required_x86() -> Vec<Probe> {
         } )* };
     }
     need!("avx", "avx2", "bmi1", "bmi2", "f16c", "fma", "lzcnt", "movbe", "popcnt");
+    r
+}
+
+/// Neoverse N1's features past Armv8.0 that the compiler may emit anywhere.
+#[cfg(target_arch = "aarch64")]
+fn required() -> Vec<Probe> {
+    let mut r: Vec<Probe> = Vec::new();
+    macro_rules! need {
+        ($($f:tt),*) => { $( if cfg!(target_feature = $f) {
+            r.push(($f, || std::arch::is_aarch64_feature_detected!($f)));
+        } )* };
+    }
+    need!("lse", "dotprod", "fp16", "rcpc", "rdm", "crc");
     r
 }
 
@@ -218,6 +277,9 @@ mod tests {
         level: Level::Avx512,
         popcount: true,
         vnni: true,
+        sve: false,
+        sve2: false,
+        i8mm: false,
     };
 
     #[test]
@@ -232,8 +294,7 @@ mod tests {
         assert_eq!((r.level, r.popcount), (Level::Avx512, true));
         let base = Features {
             level: Level::Avx2,
-            popcount: false,
-            vnni: false,
+            ..NONE
         };
         let r = resolve(base, Some("avx512"));
         assert_eq!((r.level, r.popcount), (Level::Avx2, false));
@@ -259,11 +320,40 @@ mod tests {
         assert_eq!(check_baseline(), Ok(()));
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn a_cap_turns_the_arm_extensions_off() {
+        let arm = Features {
+            level: Level::Neon,
+            sve: true,
+            sve2: true,
+            i8mm: true,
+            ..NONE
+        };
+        let r = resolve(arm, None);
+        assert!(r.sve && r.sve2 && r.i8mm);
+        for cap in ["neon", "scalar"] {
+            let r = resolve(arm, Some(cap));
+            assert!(!(r.sve || r.sve2 || r.i8mm), "{cap}");
+        }
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn the_arm_build_requires_neoverse_n1s_features() {
+        // `.cargo/config.toml` builds Linux aarch64 for Neoverse N1 and macOS
+        // for apple-m1; both imply these.
+        let names: Vec<&str> = required().iter().map(|r| r.0).collect();
+        for f in ["lse", "dotprod", "fp16"] {
+            assert!(names.contains(&f), "{f} missing from {names:?}");
+        }
+        assert!(!sve2() || sve());
+    }
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     #[test]
     fn every_listed_feature_has_a_probe_that_agrees_on_this_host() {
         // Probes are real: a host that runs this build has each feature.
-        for (name, probe) in required_x86() {
+        for (name, probe) in required() {
             assert!(probe(), "{name}");
         }
     }
