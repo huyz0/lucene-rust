@@ -16,6 +16,8 @@ permissions:
 
 jobs:
   pr-attribution:
+    # Mergify's batch drafts carry its own body, not a session's.
+    if: ${{ !startsWith(github.head_ref, 'mergify/merge-queue/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

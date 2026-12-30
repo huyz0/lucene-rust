@@ -23,8 +23,32 @@ SOURCES = {
     "eventdata": OSB + "eventdata/eventdata.json.bz2",
     "noaa": OSB + "noaa/documents.json.bz2",
     "wiki": "https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles-multistream1.xml-p1p41242.bz2",
+    "wikipedia": "https://huggingface.co/datasets/wikimedia/wikipedia/resolve/"
+                 "b04c8d1ceb2f5cd4588862100d08de323dccfbaa/20231101.en/train-00000-of-00041.parquet",
     "synthetic": "seed:959",
 }
+# Downloads checked before use; the other sources stream and are checked by
+# the projected corpus' own digest.
+PINNED = {"wikipedia": "382e7f6f09e488b24793a7f7cfc659879d5a22da2cf2efec6491665f0c019677"}
+
+
+def fetch_pinned(cache, name):
+    """The pinned download for `name` in `cache`, fetched once and verified."""
+    dest = cache / f"{name}-{PINNED[name][:12]}.src"
+    if not dest.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256()
+        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as tmp:
+            request = urllib.request.Request(SOURCES[name], headers={"User-Agent": "lucene-rust-bench/1.0 (https://github.com/zeroio/lucene-rust)"})
+            with urllib.request.urlopen(request, timeout=120) as raw:
+                while chunk := raw.read(1 << 20):
+                    digest.update(chunk)
+                    tmp.write(chunk)
+        if digest.hexdigest() != PINNED[name]:
+            Path(tmp.name).unlink()
+            raise ValueError(f"{name}: SHA-256 {digest.hexdigest()} is not the pinned {PINNED[name]}")
+        Path(tmp.name).rename(dest)
+    return dest
 
 
 def project(name, doc):
@@ -59,7 +83,14 @@ def project(name, doc):
     return " ".join(terms)
 
 
-def documents(name):
+def documents(name, cache=None):
+    if name == "wikipedia":
+        # Whole articles (4.5 KB on average), the long-document case.
+        import pyarrow.parquet as pq
+        source = pq.ParquetFile(fetch_pinned(cache, name))
+        for batch in source.iter_batches(columns=["text"], batch_size=2048):
+            yield from batch.column(0).to_pylist()
+        return
     if name == "synthetic":
         rng = random.Random(959)
         while True:
@@ -98,7 +129,7 @@ def prepare(cache, name, count):
             digest = hashlib.sha256()
             with (path / "body").open("wb") as f:
                 rows = 0
-                for text in documents(name):
+                for text in documents(name, cache):
                     line = (" ".join(text.split()) + "\n").encode()
                     if line == b"\n":
                         continue

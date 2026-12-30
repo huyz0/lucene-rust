@@ -59,7 +59,10 @@ hardcode) and stay tracked.
    a redesign made before the faithful port and its benchmark exist is too.
    Before every optimisation, including changes to existing fast paths, trace
    the same case through the pinned Java source and measure its strategy as
-   the baseline. See **port-workflow**, then **rust-performance** for stage 3.
+   the baseline. Fixes and fast paths follow Java unless measured better,
+   bracket every new constant on 1 and 16 segments with deletes, and measure
+   the other shapes the changed code reaches; the PR body says so
+   (`scripts/pr-evidence.py`). See **port-workflow**, then **rust-performance** for stage 3.
 4. **`unsafe` anywhere, for a measured reason.** `lucene-util`, `lucene-store` and
    `lucene-ffi` hold it by design. Any other crate that uses it states the
    measurement on an `// UNSAFE-REASON:` line in its `lib.rs`; a crate without

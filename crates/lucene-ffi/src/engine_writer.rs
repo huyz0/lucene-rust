@@ -105,7 +105,7 @@ pub unsafe extern "C" fn ffi_engine_writer_open_codec(
     compression_level: i32,
     out_handle: *mut u64,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         if out_handle.is_null() {
             return Err(FfiStatus::NullPointer);
         }
@@ -167,7 +167,30 @@ pub unsafe extern "C" fn ffi_engine_writer_open_codec(
         // SAFETY: caller contract.
         unsafe { *out_handle = handle };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_open_codec",
+                rc,
+                &[
+                    B(bytes(path.cast::<u8>(), path_len)),
+                    F(ram_buffer_mb),
+                    U(u64::from(flags)),
+                    B(bytes(index_sort, index_sort_len)),
+                    B(bytes(parent_field.cast::<u8>(), parent_field_len)),
+                    I(i64::from(max_docs)),
+                    U(u64::from(stored_fields)),
+                    I(i64::from(compression_level)),
+                ],
+                &[read_out(out_handle as *const i64)],
+            )
+        };
+    }
+    rc
 }
 
 /// Registers a field ([`decode_field`]) and writes its global number.
@@ -181,7 +204,7 @@ pub unsafe extern "C" fn ffi_engine_writer_register_field(
     spec_len: usize,
     out_number: *mut i32,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         if out_number.is_null() {
             return Err(FfiStatus::NullPointer);
         }
@@ -192,7 +215,21 @@ pub unsafe extern "C" fn ffi_engine_writer_register_field(
         // SAFETY: caller contract.
         unsafe { *out_number = number };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_register_field",
+                rc,
+                &[U(handle), B(bytes(spec, spec_len))],
+                &[read_out(out_number)],
+            )
+        };
+    }
+    rc
 }
 
 /// How much lower than a search's an indexing thread's scheduling priority
@@ -249,13 +286,27 @@ pub(crate) fn yield_to_searches() {
 /// `op` valid for `op_len` bytes.
 #[no_mangle]
 pub unsafe extern "C" fn ffi_engine_writer_apply(handle: u64, op: *const u8, op_len: usize) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         yield_to_searches();
         crate::purge::writing();
         // SAFETY: caller contract.
         let op = decode_op(unsafe { bytes_from_raw(op, op_len)? })?;
         apply_op(handle, op)
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_apply",
+                rc,
+                &[U(handle), B(bytes(op, op_len))],
+                &[],
+            )
+        };
+    }
+    rc
 }
 
 /// Decoded operations waiting for [`ffi_engine_writer_apply_prepared`], by id.
@@ -274,7 +325,7 @@ static NEXT_PREPARED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// `op` valid for `op_len` bytes; `out_id` valid for one write.
 #[no_mangle]
 pub unsafe extern "C" fn ffi_engine_prepare(op: *const u8, op_len: usize, out_id: *mut u64) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         yield_to_searches();
         if out_id.is_null() {
             return Err(FfiStatus::NullPointer);
@@ -289,13 +340,27 @@ pub unsafe extern "C" fn ffi_engine_prepare(op: *const u8, op_len: usize, out_id
         // SAFETY: caller contract.
         unsafe { *out_id = id };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_prepare",
+                rc,
+                &[B(bytes(op, op_len))],
+                &[read_out(out_id as *const i64)],
+            )
+        };
+    }
+    rc
 }
 
 /// Applies (and forgets) the operation [`ffi_engine_prepare`] decoded.
 #[no_mangle]
 pub extern "C" fn ffi_engine_writer_apply_prepared(handle: u64, id: u64) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         yield_to_searches();
         crate::purge::writing();
         let op = PREPARED
@@ -307,7 +372,17 @@ pub extern "C" fn ffi_engine_writer_apply_prepared(handle: u64, id: u64) -> i32 
                 FfiStatus::InvalidHandle
             })?;
         apply_op(handle, op)
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{record, Arg::*};
+        record(
+            "ffi_engine_writer_apply_prepared",
+            rc,
+            &[U(handle), U(id)],
+            &[],
+        );
+    }
+    rc
 }
 
 thread_local! {
@@ -340,7 +415,7 @@ pub unsafe extern "C" fn ffi_engine_writer_apply_ingested(
     primary_term: i64,
     version: i64,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         yield_to_searches();
         // SAFETY: caller contract.
         let soft_field = unsafe { bytes_from_raw(soft_field, soft_len)? };
@@ -379,7 +454,30 @@ pub unsafe extern "C" fn ffi_engine_writer_apply_ingested(
             }
         };
         apply_op(handle, op)
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_apply_ingested",
+                rc,
+                &[
+                    U(handle),
+                    U(token),
+                    U(u64::from(kind)),
+                    B(bytes(soft_field, soft_len)),
+                    I(soft_value),
+                    I(seq_no),
+                    I(primary_term),
+                    I(version),
+                ],
+                &[],
+            )
+        };
+    }
+    rc
 }
 
 /// Forgets a prepared operation that will not be applied.
@@ -702,7 +800,7 @@ pub unsafe extern "C" fn ffi_engine_writer_commit(
     context: u64,
     out_generation: *mut i64,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         crate::purge::writing();
         if out_generation.is_null() {
             return Err(FfiStatus::NullPointer);
@@ -725,7 +823,17 @@ pub unsafe extern "C" fn ffi_engine_writer_commit(
         // SAFETY: caller contract.
         unsafe { *out_generation = generation };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{record, Arg::*};
+        record(
+            "ffi_engine_writer_commit",
+            rc,
+            &[U(handle), U(context)],
+            &[],
+        );
+    }
+    rc
 }
 
 /// Starts the merges the last commit made possible, on the writer's merge
@@ -912,13 +1020,18 @@ pub extern "C" fn ffi_engine_writer_set_retention(
 /// before the first document.
 #[no_mangle]
 pub extern "C" fn ffi_engine_writer_set_adaptive_auto(handle: u64) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         with_writer(handle, |w| {
             w.writer()
                 .with_writer(|iw| iw.set_adaptive_doc_values_auto());
             Ok(())
         })
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{record, Arg::*};
+        record("ffi_engine_writer_set_adaptive_auto", rc, &[U(handle)], &[]);
+    }
+    rc
 }
 
 /// `auto`'s choice ([`ffi_engine_writer_set_adaptive_auto`]): 1 adaptive, 0
@@ -1026,7 +1139,7 @@ pub extern "C" fn ffi_engine_writer_set_options(
     check_pending_flush: u8,
     shuffle_forced_merges: u8,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         with_writer(handle, |w| {
             set_options(
                 w,
@@ -1037,7 +1150,24 @@ pub extern "C" fn ffi_engine_writer_set_options(
                 shuffle_forced_merges != 0,
             )
         })
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{record, Arg::*};
+        record(
+            "ffi_engine_writer_set_options",
+            rc,
+            &[
+                U(handle),
+                U(u64::from(use_compound_file)),
+                F(no_cfs_ratio),
+                I(max_cfs_segment_bytes),
+                U(u64::from(check_pending_flush)),
+                U(u64::from(shuffle_forced_merges)),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// Merge-on-commit/refresh as OpenSearch's `NativeLuceneIndexWriterFactory`
@@ -1097,7 +1227,17 @@ pub extern "C" fn ffi_engine_writer_set_ivf_partition_clusters(
 /// The Lucene format generation the shard writes: `105` or `106`.
 #[no_mangle]
 pub extern "C" fn ffi_engine_writer_set_index_format(handle: u64, format: i32) -> i32 {
-    guard(|| with_writer(handle, |w| set_index_format(w, format)))
+    let rc = guard(|| with_writer(handle, |w| set_index_format(w, format)));
+    if crate::capture::on() {
+        use crate::capture::{record, Arg::*};
+        record(
+            "ffi_engine_writer_set_index_format",
+            rc,
+            &[U(handle), I(i64::from(format))],
+            &[],
+        );
+    }
+    rc
 }
 
 /// `index.codec.stored_fields.recompress_on_merge: non_force` (with the open
@@ -1140,7 +1280,7 @@ pub unsafe extern "C" fn ffi_engine_writer_set_bp_reorder(
     fields: *const u8,
     fields_len: usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         // SAFETY: caller contract.
         let fields = unsafe { bytes_from_raw(fields, fields_len)? };
         let bp = if enabled == 0 {
@@ -1158,7 +1298,32 @@ pub unsafe extern "C" fn ffi_engine_writer_set_bp_reorder(
             })?)
         };
         with_writer(handle, |w| set_bp_reorder(w, bp))
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_engine_writer_set_bp_reorder",
+                rc,
+                &[
+                    U(handle),
+                    U(u64::from(enabled)),
+                    I(i64::from(min_doc_freq)),
+                    F(f64::from(max_doc_freq)),
+                    I(i64::from(min_partition_size)),
+                    I(i64::from(max_iters)),
+                    F(ram_budget_mb),
+                    I(i64::from(min_merge_docs)),
+                    F(f64::from(min_merge_ratio)),
+                    B(bytes(fields, fields_len)),
+                ],
+                &[],
+            )
+        };
+    }
+    rc
 }
 
 /// `forceMerge(max_segments)`, or `forceMergeDeletes()` when
@@ -1174,7 +1339,7 @@ pub unsafe extern "C" fn ffi_engine_writer_force_merge(
     only_deletes: u8,
     out_generation: *mut i64,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         crate::purge::writing();
         if out_generation.is_null() {
             return Err(FfiStatus::NullPointer);
@@ -1191,7 +1356,21 @@ pub unsafe extern "C" fn ffi_engine_writer_force_merge(
         // SAFETY: caller contract.
         unsafe { *out_generation = generation };
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{record, Arg::*};
+        record(
+            "ffi_engine_writer_force_merge",
+            rc,
+            &[
+                U(handle),
+                I(i64::from(max_segments)),
+                U(u64::from(only_deletes)),
+            ],
+            &[],
+        );
+    }
+    rc
 }
 
 /// OpenSearch's segment upgrade (`IndexShard.upgrade`): rewrites, each on
@@ -1260,7 +1439,7 @@ pub unsafe extern "C" fn ffi_engine_writer_stats(handle: u64, out: *mut i64, n: 
 /// discarded; commits stay. Works on a tragically failed writer too.
 #[no_mangle]
 pub extern "C" fn ffi_engine_writer_close(handle: u64) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         let removed = lock_recovering(engine_writers()).remove(handle);
         let Some(shared) = removed else {
             set_last_error("ffi_engine_writer_close: unknown or already-closed handle");
@@ -1268,7 +1447,12 @@ pub extern "C" fn ffi_engine_writer_close(handle: u64) -> i32 {
         };
         close(&shared);
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{record, Arg::*};
+        record("ffi_engine_writer_close", rc, &[U(handle)], &[]);
+    }
+    rc
 }
 
 #[cfg(test)]
