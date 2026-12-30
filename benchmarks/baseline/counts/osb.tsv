@@ -162,6 +162,7 @@ http_logs/intra-adjacency-matrix-agg	14074262
 http_logs/intra-bool-must-double-phrase	5117845
 http_logs/intra-bool-must-match	1312281
 http_logs/intra-bool-should-match	1082336
+http_logs/intra-cardinality-agg-with-total-hits	79612
 http_logs/intra-extended-stats-agg	4363963
 http_logs/intra-filter-agg	3628638
 http_logs/intra-filters-agg	4344394
@@ -178,7 +179,7 @@ http_logs/intra-percentile-ranks-agg	23561883
 http_logs/intra-percentiles-agg	23561578
 http_logs/intra-query-string	14633413
 http_logs/intra-significant-terms-agg	2549419
-http_logs/intra-span-near-query	5336445
+http_logs/intra-span-near-query	4794549
 http_logs/intra-stats-agg	3820289
 http_logs/intra-sum-agg	2513127
 http_logs/intra-terms-significant-terms-agg	79624
