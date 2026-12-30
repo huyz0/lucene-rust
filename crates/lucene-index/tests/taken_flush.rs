@@ -146,6 +146,17 @@ fn stream(seed: u64) {
     let (mut inline, g) = open(&dir_b);
     let mut rng = Rng(seed | 1);
     let mut in_flight: Option<(TakenFlush, u64)> = None;
+    // A merge reclaims the deletes of the segments it merges: a document
+    // still in a taken flush is reclaimed later than one flushed in place,
+    // so after one the live documents are compared, not the counts.
+    let mut merged = false;
+    let same = |a: &FsDirectory, b: &FsDirectory, merged: bool| {
+        if merged {
+            live(a) == live(b)
+        } else {
+            counts(a) == counts(b)
+        }
+    };
     for seq in 0..600i64 {
         let row = rng.next(40) as u32;
         index(&mut taken, &f, row, seq);
@@ -164,15 +175,26 @@ fn stream(seed: u64) {
             }
         }
         if in_flight.is_none() && rng.next(17) == 0 {
+            let before = taken.ram_bytes_used();
             if let Some(flush) = taken.take_flush().unwrap() {
+                // The taken documents still count until published, as
+                // Java's ramBytesUsed counts the flushing bytes.
+                assert_eq!(taken.ram_bytes_used(), before, "seed {seed} at {seq}");
                 in_flight = Some((flush, rng.next(6)));
             }
             inline.flush().unwrap();
         }
+        // Merge the written segments, often while a flush is in flight.
+        if rng.next(31) == 0 {
+            assert!(!taken.flush_stalled(), "16 MB never fills here");
+            taken.force_merge(1).unwrap();
+            inline.force_merge(1).unwrap();
+            merged = true;
+        }
         if in_flight.is_none() && rng.next(97) == 0 {
             taken.commit().unwrap();
             inline.commit().unwrap();
-            assert_eq!(counts(&dir_a), counts(&dir_b), "seed {seed} at {seq}");
+            assert!(same(&dir_a, &dir_b, merged), "seed {seed} at {seq}");
         }
     }
     if let Some((flush, _)) = in_flight {
@@ -180,7 +202,8 @@ fn stream(seed: u64) {
     }
     taken.commit().unwrap();
     inline.commit().unwrap();
-    assert_eq!(counts(&dir_a), counts(&dir_b), "seed {seed}");
+    assert!(same(&dir_a, &dir_b, merged), "seed {seed}");
+    assert!(merged, "seed {seed} merged nothing");
 }
 
 #[test]
@@ -353,6 +376,39 @@ fn a_deferring_writer_that_never_takes_flushes_at_twice_the_buffer() {
     assert!(w.segment_count() > 0, "the adds flushed in place");
     w.commit().unwrap();
     assert_eq!(live(&dir), 2_000);
+}
+
+#[test]
+fn a_flush_in_flight_stalls_adds_at_twice_the_buffer_and_counts_meanwhile() {
+    let tmp = TempDir::new("taken-flush-stall");
+    let dir = FsDirectory::open(&tmp);
+    let (mut w, f) = open(&dir);
+    w.set_ram_buffer_size_mb(0.01).unwrap();
+    w.set_defer_flush(true);
+    let mut i = 0;
+    let flush = loop {
+        index(&mut w, &f, i, i64::from(i));
+        i += 1;
+        if let Some(flush) = w.take_flush().unwrap() {
+            break flush;
+        }
+    };
+    assert_eq!(
+        w.ram_bytes_used(),
+        flush.ram_bytes(),
+        "the taken bytes count"
+    );
+    assert!(!w.flush_stalled());
+    while !w.flush_stalled() {
+        index(&mut w, &f, i, i64::from(i));
+        i += 1;
+        assert!(i < 100_000, "never stalled");
+    }
+    assert!(w.ram_bytes_used() > flush.ram_bytes());
+    w.publish_flush(flush.build(&dir).unwrap()).unwrap();
+    assert!(!w.flush_stalled(), "nothing in flight");
+    w.commit().unwrap();
+    assert_eq!(live(&dir), i64::from(i));
 }
 
 #[test]

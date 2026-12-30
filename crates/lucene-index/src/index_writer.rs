@@ -6669,7 +6669,7 @@ impl IndexWriter<'_> {
     /// Java has, which in turn needs both a borrowed-token analyzer API and a
     /// byte-pool posting representation.
     pub fn ram_bytes_used(&self) -> usize {
-        self.buffered_ram_bytes()
+        self.held_ram_bytes()
     }
 
     /// `LiveIndexWriterConfig.setRAMBufferSizeMB(double)`: flush the buffered

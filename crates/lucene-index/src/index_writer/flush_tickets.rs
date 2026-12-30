@@ -218,10 +218,30 @@ impl IndexWriter<'_> {
     }
 
     /// The buffer bytes a taken flush holds until it is published or
-    /// abandoned, which [`Self::ram_bytes_used`] no longer counts: a caller
-    /// bounding the writer's memory adds them.
+    /// abandoned (`DocumentsWriterFlushControl.flushBytes`), which
+    /// [`Self::ram_bytes_used`] counts with the buffer, as Java's
+    /// `ramBytesUsed` does.
     pub fn flushing_bytes(&self) -> usize {
         self.in_flight.as_ref().map_or(0, |(_, bytes)| *bytes)
+    }
+
+    /// The buffer and the flush in flight (`DocumentsWriter.ramBytesUsed`).
+    pub(super) fn held_ram_bytes(&self) -> usize {
+        self.buffered_ram_bytes()
+            .saturating_add(self.flushing_bytes())
+    }
+
+    /// `DocumentsWriterFlushControl.updateStallState`: whether adds should
+    /// wait for the flush in flight, because it and the buffer filled since
+    /// pass twice the RAM buffer (`stallLimitBytes`) while the buffer alone
+    /// does not. Java blocks the adding threads on it; this writer is the
+    /// caller's to borrow, so the caller waits until it publishes.
+    pub fn flush_stalled(&self) -> bool {
+        let Some(limit) = self.ram_buffer_bytes().map(|b| b.saturating_mul(2)) else {
+            return false;
+        };
+        let active = self.buffered_ram_bytes();
+        active.saturating_add(self.flushing_bytes()) > limit && active < limit
     }
 
     fn is_in_flight(&self, segment: &str) -> bool {
