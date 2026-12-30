@@ -829,5 +829,73 @@ pub fn extract_terms(clause: &Clause) -> BTreeSet<Term> {
     c.terms
 }
 
+/// `IndexSearcher.getNumClausesCheckVisitor()`: counts every leaf, term
+/// group and term matcher of the whole tree, negated clauses included, and
+/// fails once more than [`crate::extended_query::MAX_CLAUSE_COUNT`] were
+/// counted before the next one. `IndexSearcher.rewrite` runs it over every
+/// query it is given.
+#[derive(Debug, Default)]
+struct NumClausesCheck {
+    clauses: usize,
+    exceeded: bool,
+}
+
+impl NumClausesCheck {
+    fn count(&mut self) {
+        if self.clauses > crate::extended_query::MAX_CLAUSE_COUNT {
+            self.exceeded = true;
+        }
+        self.clauses = self.clauses.saturating_add(1);
+    }
+}
+
+impl QueryVisitor for NumClausesCheck {
+    fn consume_terms(&mut self, _query: &Clause, _terms: &[Term]) {
+        self.count();
+    }
+    fn consume_terms_matching(
+        &mut self,
+        _query: &Clause,
+        _field: &str,
+        _matcher: &dyn TermMatcher,
+    ) {
+        self.count();
+    }
+    fn visit_leaf(&mut self, _query: &Clause) {
+        self.count();
+    }
+    /// This visitor even for `MUST_NOT`, not the empty one.
+    fn sub_visitor(&mut self, _occur: Occur, _parent: &Clause) -> SubVisitor {
+        SubVisitor::Same
+    }
+}
+
+/// `query.visit(getNumClausesCheckVisitor())`, as `IndexSearcher.rewrite`
+/// ends.
+///
+/// # Errors
+/// [`crate::Error::InvalidQuery`] with `TooManyNestedClauses`' message when
+/// the tree holds too many clauses.
+pub fn check_num_clauses(query: &crate::query::BooleanQuery) -> crate::Result<()> {
+    let mut check = NumClausesCheck::default();
+    // The visitor is its own sub-visitor, so the query's clauses visited
+    // in turn are the query visited.
+    for c in query
+        .must
+        .iter()
+        .chain(&query.filter)
+        .chain(&query.should)
+        .chain(&query.must_not)
+    {
+        visit(c, &mut check);
+        if check.exceeded {
+            return Err(crate::Error::InvalidQuery(
+                crate::extended_query::TOO_MANY_NESTED_CLAUSES.into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;

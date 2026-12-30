@@ -34,6 +34,13 @@ pub(crate) fn words(words: &[u64]) -> usize {
         // SAFETY: `avx512_popcount` checked the CPU supports the target features.
         return unsafe { avx512::words(words) };
     }
+    #[cfg(target_arch = "aarch64")]
+    if words.len() >= 8 {
+        // SAFETY: NEON is the aarch64 baseline; no second slice.
+        let (head, done) =
+            unsafe { crate::neon::popcount_zip(words, None, crate::neon::PopOp::And) };
+        return head + scalar_words(&words[done..]);
+    }
     scalar_words(words)
 }
 
@@ -47,6 +54,17 @@ pub(crate) fn zip(a: &[u64], b: &[u64], op: Op) -> usize {
     if n >= 32 && crate::cpu::avx512_popcount() {
         // SAFETY: `avx512_popcount` checked the CPU supports the target features.
         return unsafe { avx512::zip(a, b, op) };
+    }
+    #[cfg(target_arch = "aarch64")]
+    if n >= 8 {
+        let nop = match op {
+            Op::And => crate::neon::PopOp::And,
+            Op::Or => crate::neon::PopOp::Or,
+            Op::AndNot => crate::neon::PopOp::AndNot,
+        };
+        // SAFETY: NEON is the aarch64 baseline; `a` and `b` are both `n` long.
+        let (head, done) = unsafe { crate::neon::popcount_zip(a, Some(b), nop) };
+        return head + scalar_zip(&a[done..], &b[done..], op);
     }
     scalar_zip(a, b, op)
 }

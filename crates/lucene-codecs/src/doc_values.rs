@@ -3381,6 +3381,10 @@ pub enum WriteError {
     /// the memory building a substring field's gram map takes.
     #[error("substring doc values: out of memory reserving {0} bytes to build a field")]
     OutOfMemory(u64),
+    /// A merged dictionary's terms did not match the count written before
+    /// them: a source segment is corrupt.
+    #[error("terms dictionary announced {announced} terms but {added} were added")]
+    TermsDictSize { announced: usize, added: usize },
 }
 
 pub type WriteResult<T> = std::result::Result<T, WriteError>;
@@ -5362,15 +5366,6 @@ pub fn write_single_sparse_sorted_numeric_field(
         segment_id,
         segment_suffix,
     )
-}
-
-/// Longest common byte prefix of `a` and `b` (`StringHelper.bytesDifference`,
-/// scoped to the "always in order, never equal" case terms-dict callers
-/// guarantee -- real Lucene's version also doubles as an out-of-order
-/// assertion, not needed here since [`write_terms_dict`]'s caller already
-/// sorts+dedups).
-fn common_prefix_len(a: &[u8], b: &[u8]) -> usize {
-    a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count()
 }
 
 /// Port of `Lucene90DocValuesConsumer.addSortedField`, scoped to exactly one

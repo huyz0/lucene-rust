@@ -470,3 +470,44 @@ fn matchers_can_be_kept_past_the_visit() {
     // a plain closure keeps nothing
     assert!((|_: &[u8]| true).to_owned_matcher().is_none());
 }
+
+/// `IndexSearcher.getNumClausesCheckVisitor`: the whole tree is counted,
+/// negated clauses included, and the count is checked before each one, so
+/// `MAX_CLAUSE_COUNT + 1` pass and one more fails.
+#[test]
+fn the_clause_count_check_counts_the_whole_tree() {
+    use crate::extended_query::{MAX_CLAUSE_COUNT, TOO_MANY_NESTED_CLAUSES};
+    let terms = |n: usize, field: &str| -> Vec<Clause> {
+        (0..n)
+            .map(|i| Clause::Term(TermQuery::new(field, format!("t{i}"))))
+            .collect()
+    };
+    let nested = |a: usize, b: usize| {
+        BooleanQuery::new().with_should([
+            Clause::from(BooleanQuery::new().with_should(terms(a, "a"))),
+            Clause::from(BooleanQuery::new().with_should(terms(b, "b"))),
+        ])
+    };
+    // Each sub-query is under the builder's limit; together they are not.
+    let refused = check_num_clauses(&nested(600, 600)).unwrap_err();
+    assert_eq!(refused.to_string(), TOO_MANY_NESTED_CLAUSES);
+    check_num_clauses(&nested(500, 500)).unwrap();
+    // The boundary: MAX + 1 leaves pass, MAX + 2 do not.
+    check_num_clauses(&nested(MAX_CLAUSE_COUNT, 1)).unwrap();
+    assert!(check_num_clauses(&nested(MAX_CLAUSE_COUNT, 2)).is_err());
+    // A negated clause counts too, and so does a phrase (once) and a prefix.
+    let negated = BooleanQuery::new()
+        .with_should(terms(MAX_CLAUSE_COUNT, "a"))
+        .with_must_not([
+            Clause::Phrase(crate::query::PhraseQuery::new("f", ["x", "y"])),
+            Clause::Prefix(crate::query::PrefixQuery::new("f", "p")),
+        ]);
+    assert!(check_num_clauses(&negated).is_err());
+    let one_less = BooleanQuery::new()
+        .with_should(terms(MAX_CLAUSE_COUNT, "a"))
+        .with_must_not([Clause::Phrase(crate::query::PhraseQuery::new(
+            "f",
+            ["x", "y"],
+        ))]);
+    check_num_clauses(&one_less).unwrap();
+}

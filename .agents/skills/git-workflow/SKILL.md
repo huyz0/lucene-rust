@@ -31,6 +31,7 @@ leaves the tree green.
 
 - `.githooks/commit-msg` — validates the subject format and refuses AI attribution.
 - `.github/workflows/pr-attribution.yml` — strips the tool-appended footer from a PR body and refuses any other attribution there (`scripts/pr-attribution.py`).
+- `.github/workflows/pr-evidence.yml` — a PR changing engine code carries `## Java approach`, `## Scale` and `## Other areas` and names each new constant (`scripts/pr-evidence.py`; run it on your body before opening the PR).
 - `.githooks/pre-commit` — runs the selected checks on staged paths.
 - Install once: `git config core.hooksPath .githooks` (or run
   `scripts/setup-hooks.sh`).

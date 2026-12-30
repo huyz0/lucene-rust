@@ -12,6 +12,16 @@ MODEL = ["algorithm", "model_version", "model_format", "model_state", "model_con
          "rate_limiter", "is_hidden", "planning_worker_node_count", "current_worker_node_count"]
 
 
+# Seconds to let a deployed model's node caches take an update before predicting. Stock answers
+# the update once each node has *received* the cache refresh (UpdateModelCacheTransportAction
+# returns "received", then MLModelManager.updateModelCache rereads the model document
+# asynchronously), so the 200 does not mean the predictor changed, and no API reports the cached
+# enable flag or rate limiter. Predicting at once raced that reread: on a loaded runner stock
+# served a disabled model and ignored every rate limit.
+# Ours applies the update before answering; both sides wait the same so their counts match.
+CACHE_SETTLE_S = 2.0
+
+
 def pick(doc, fields):
     return {f: doc.get(f) for f in fields if f in doc}
 
@@ -214,6 +224,7 @@ def modelops(c, ours, stock, zips, register, run):
                 raise AssertionError((side, body, status, result))
             if "is_enabled" in body and doc(n, side).get("is_enabled") != body["is_enabled"]:
                 raise AssertionError((side, body, doc(n, side)))
+        time.sleep(CACHE_SETTLE_S)
 
     c.same("predict deployed", predict(ours, "ours"), predict(stock, "stock"))
     update_deployed({"is_enabled": False})

@@ -46,6 +46,7 @@ pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
             parts.next();
             let mut q = BooleanQuery::new();
             let term = parts.clone().next().unwrap().as_bytes().to_vec();
+            let mut return_query = false;
             let clause = match kind {
                 "@phrase" => Clause::Phrase(PhraseQuery {
                     field: "body".into(),
@@ -69,6 +70,24 @@ pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
                         parts.map(|t| TermQuery::new("body", t.as_bytes().to_vec())),
                     )))
                 }
+                "@andphrase" | "@orphrase" => {
+                    let head = Clause::Term(TermQuery::new("body", term));
+                    parts.next();
+                    let phrase = Clause::Phrase(PhraseQuery {
+                        field: "body".into(),
+                        terms: parts.map(|t| t.as_bytes().to_vec()).collect(),
+                        ..Default::default()
+                    });
+                    if kind == "@andphrase" {
+                        q.must.push(head);
+                        q.must.push(phrase);
+                    } else {
+                        q.should.push(head);
+                        q.should.push(phrase);
+                    }
+                    return_query = true;
+                    Clause::Term(TermQuery::new("body", Vec::new()))
+                }
                 "@prefix" => Clause::Prefix(PrefixQuery::new("body", term)),
                 "@wildcard" => Clause::Wildcard(WildcardQuery::new("body", term)),
                 "@fuzzy" => Clause::Fuzzy(FuzzyQuery {
@@ -81,7 +100,9 @@ pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
                 }),
                 _ => panic!("unknown query kind"),
             };
-            q.must.push(clause);
+            if !return_query {
+                q.must.push(clause);
+            }
             q
         } else {
             BooleanQuery::new()

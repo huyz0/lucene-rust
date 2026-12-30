@@ -253,7 +253,7 @@ last-error slot).
 
 ### Optional source transport
 
-A single plugin build works with stock OpenSearch 3.9.0 and the [experimental source transport](https://github.com/huyz0/OpenSearch/commit/199576f84ef77fbe41b764e4a253c921fde5beaa). Startup links the optional owned binary visitor once. Direct source responses additionally require both DirectResponseBytes and PendingHttpResponse, including failure cleanup before channel handoff. Stock and partially upgraded servers keep the heap response path. The compile-only OpenSearch signatures under src/optional are excluded from the plugin JAR.
+A single plugin build works with stock OpenSearch 3.9.0 and with the core patch on branch [accelerated-core-3.9](https://github.com/zeroio/OpenSearch/tree/accelerated-core-3.9), which adds the source transport and a date_histogram fix. Startup links the optional owned binary visitor once. Direct source responses additionally require both DirectResponseBytes and PendingHttpResponse, including failure cleanup before channel handoff. Stock and partially upgraded servers keep the heap response path. The compile-only OpenSearch signatures under src/optional are excluded from the plugin JAR.
 
 The node setting `search.accelerated.direct.source_cache_mb` controls reuse of decoded document results for unfiltered direct responses. It defaults to 0 (disabled), accepts 0–1024 MiB, and requires a restart to change. The cache can retain **plaintext** outside the Java heap until eviction or reader close. Leave it disabled for sensitive data or low reuse. It is only useful with the optional transport. It does not cache filtered, derived or live source responses.
 

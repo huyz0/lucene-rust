@@ -269,7 +269,6 @@ crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_after@4
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_collector@530	search.entry
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_leaves@631	search.slices
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_manager@711	search.manager
-crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_manager_escalating@756	search.escalation
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_prepared@646	search.timeout,search.manager
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_slice_collector@542	search.slices
 crates/lucene-search/src/index_searcher.rs#IndexSearcher<'s, 'a>::search_sorted@461	sort.page
@@ -372,7 +371,6 @@ crates/lucene-search/src/top_field/collapse.rs#Collapser::top_docs@901	collector
 crates/lucene-search/src/top_field/collapse.rs#search_collapsed@99	collector.collapse
 crates/lucene-search/src/top_field/collapse.rs#search_collapsed_in@132	collector.collapse
 crates/lucene-search/src/top_field/collapse.rs#search_collapsed_until@211	collector.collapse
-crates/lucene-search/src/top_field/escalating.rs#search_sorted_escalating@46	search.escalation
 crates/lucene-search/src/top_field/newest_n.rs#search@414	sort.newest
 crates/lucene-search/src/values_source.rs#DoubleAsLongSource as LongValuesSource::rewrite@997	function.values
 crates/lucene-search/src/values_source.rs#DoubleValuesSource::rewrite@317	function.values

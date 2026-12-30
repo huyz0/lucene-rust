@@ -289,95 +289,69 @@ scale): [`benchmarks/osb-replay/README.md`](../../benchmarks/osb-replay/README.m
 
 ## Exact term disjunctions
 
-For a mixed OR, the largest posting list can dominate the document count
-while hundreds of small lists dominate the cost of setting up scorers.
-Splitting an exact search into MaxScore ranking and a separate count then
-reopens those lists. Lucene's exhaustive Boolean scorer gets both results
-in one pass.
+With an exact total, Lucene 10.6.1 scores a plain OR in one `COMPLETE` pass
+(`BooleanScorerSupplier.optionalBulkScorer`). The planner (`OrCost::plan`)
+keeps that pass unless a separate unscored count followed by a block-max
+ranking was measured to win. With at most 16 present terms it splits when:
 
-In Lucene 10.6.1, `TopScoreDocCollector.scoreMode` selects `COMPLETE`
-for exact totals. For a plain OR, `BooleanScorerSupplier.optionalBulkScorer`
-then chooses `BooleanScorer`. The Rust comparison used the existing exhaustive
-scoring path with split counting disabled for wide term ORs. The split
-introduced to skip scoring long lists can lose its advantage when the heap
-takes longer to fill. In a Geonames sweep, always scoring in one pass also
-used more instructions on small heaps, so the planner estimates when splitting pays.
+| Shape | Rule | Why it pays |
+|---|---|---|
+| Dense list | the largest list covers at least 3/4 of the documents | the count walks dense blocks as bit sets and the low-weight list is skipped by the ranking |
+| Dominant list | the largest list holds at least half of the OR's postings and spans at least one 256-doc postings block per wanted hit in an average segment | the ranking has whole blocks of it to skip |
 
-For an unlimited hit threshold, default similarity and at least eight
-present plain terms, start with one pass. The planner uses reader-wide
-document frequencies already gathered for scoring. Let M be the mean
-postings per present list rounded up. Absent terms do not affect M.
-The balanced-list rule and known-total shortcut still apply.
+Everything else is one pass: balanced lists, many short segments, a heap as
+large as the lists, more than 16 terms. A list on every document of a reader
+without deletes still proves the total without a count. A required phrase,
+span or interval (`must` or `filter`, also nested) keeps one pass, because
+the count would walk the positional intersection again; an optional one keeps
+the split, where this crate's single pass measured 1.2-1.6x slower.
 
-| Average postings M | When to split an unbalanced OR requiring a count |
-|---|---|
-| Up to one block (256) | Keep one pass |
-| Over one block, and either M ≤ 512 or one list dominates | Split if 4 × top K < M for dense or unknown coverage, or 8 × top K < M for sparse coverage |
-| Over two blocks without a dominant list | Split if top K < M |
+Evidence: 366 cases, each run as one pass and as a split, judged by the faster
+of the two. The rule is within 2.5% of the per-case best; the old planner was
+12% off and Java's approach alone 11% off (up to 10x on universal terms).
 
-A list dominates when the other lists together have at most 1/32 of its
-postings. A high mean in this case can hide the cost of reopening many
-short lists. Reuse the short-list heap rule. A small heap can still make
-skipping profitable. The decision uses physical posting counts only for
-planning. The collector still checks live documents and computes the exact
-total. The known-total shortcut requires a reader without deletes.
+| Layout | New rule vs old planner | vs Java 10.6.1 |
+|---|---:|---:|
+| Geonames 1M, 50 segments, 10% deleted | 0.86x time | 0.46x |
+| Big5 1M, 50 segments, 10% deleted | 0.92x | 0.36x |
+| Geonames 10M, 1 segment | 0.92x | 0.39x |
+| Synthetic 10M, 1 segment | 0.87x | 0.58x |
 
-Here sparse means that the most frequent term covers at most 1/16 of all
-documents, using known segment sizes without deletes. That leaves fewer
-postings to skip per window. When a size is unknown or a leaf has deletes,
-the planner uses the dense estimate. These are empirical estimates.
-The short-list cutoff allows for the cost
-of opening many small lists twice. Exercise both sides with
-`cargo test -p lucene-search --lib mixed_or_split_boundaries`. The
-`mixed_term_or` tests count actual second passes and compare the hits with
-exhaustive scoring.
+The 192-case density sweep (16 tokens at 3, 10, 25, 50, 75 and 100% density,
+2-16 terms, balanced and one-dense-plus-filler, top 10 and 1,000, 1 segment and
+50 segments with 10% deleted, 2M documents) placed the dense boundary: 1/2
+gave 3.1% over best, 3/4 gave 2.5%, 7/8 gave 4.0%. A 17th term or more lost
+1.2-1.7x when split at 64 and 256 terms. The remaining worst case is four
+balanced lists at 50% density, top 10 (split 2x faster, one pass chosen).
 
-To reproduce the mixed lists, use the [manual replay](../../benchmarks/on-demand/README.md)
-with `--mode boolean-scale --datasets geonames --widths 2,7,8,9,16,64,256,512,1000
---seed 959 --top 10 --thresholds exact --instructions required
---rounds 9 --repeats 9 --warmup 65`. Set
-`--docs 100000` or `--docs 1000000`. For the deleted index add
-`--segments 4 --deletes 10` at 100,000 documents. Keep the whole width list
-because the sampler advances its random state at each width.
+To reproduce, stage the change and run
+`scripts/bench-validate.sh --base <main> --candidate new=INDEX --queries boolean
+--widths 2,4,7,8,9,16,64,256 --top 10,1000 --thresholds exact` with
+`--datasets geonames --docs 1000000 --segments 50 --deletes 10`, the same
+for big5, and `--docs 10000000 --segments 1` for geonames and synthetic.
+`--queries termphrase` adds a frequent term required or optional next to the
+sampled phrases. `cargo test -p lucene-search --lib or_split_rule` checks the
+boundaries; `term_or_splits_only_when` counts actual second passes.
 
-Geonames mixed 1,000-term OR, exact top 10, seed 959. Median retired user
-instructions per search on the replay thread, in millions (nine rounds).
-All three runs matched Java's ordered hits, scores and exact total.
+### Constant-score unions with a known fill
 
-| Documents | Segments | Rust `681dbc9c4` | Single pass | Java 10.6.1 |
-|---|---:|---:|---:|---:|
-| 100k | 1 | 40.26 | 21.02 | 31.08 |
-| 1M | 1 | 71.49 | 23.82 | 35.99 |
-| 100k, 10% deletes | 4 | 75.51 | 41.95 | 64.60 |
+Above 16 expanded terms Lucene's blended rewrite ORs every term but the 16
+most frequent into a `DocIdSetBuilder`. When the collector needs only `need`
+documents, `cutoff_constant_score_union` reads each term only below the
+`need`-th match instead. It runs when that reads fewer postings:
+`total * need / largest < postings outside the 16 most frequent`. Total
+hits past a full queue are counted at once, as the bit-set union does.
 
-For the larger heaps, use the same Geonames setup with
-`--widths 31,65,127,193,383,769,1024 --top 1,100,1000 --seed 171 --queries boolean,head --warmup 60`.
-The same nine-round comparison for mixed lists gave these results in
-millions of instructions per exact search.
+| Layout, query | Fill (threshold) | New vs old | New vs Java 10.6.1 |
+|---|---|---:|---:|
+| Synthetic 10M, `t11*` (111 terms) and `t1?*` (1,110), all about 160k docs | 129 (0) | 0.96-1.04x | 0.002x |
+| Synthetic 10M, same | 513-5,000 (0), 10,001 (10,000) | 0.00-0.06x | 0.005-0.07x |
+| Geonames 10M, `cre*` (1,187 terms) and `cr?*` (6,146), one term at 154k | 129-5,000 (0) | 0.35-1.01x | 0.65-0.77x |
+| Geonames 10M, same | 10,001 (10,000) | 0.96-1.00x | 0.59-0.99x |
+| Geonames and big5 1M, 50 segments, 10% deleted | 129-10,001 | 0.93-1.14x, geomean 0.99-1.00x | 0.03-0.18x |
 
-| Documents | Terms | Top K | Rust `681dbc9c4` | Single pass | Java 10.6.1 |
-|---|---:|---:|---:|---:|---:|
-| 100k | 31 | 1,000 | 7.78 | 4.73 | 6.77 |
-| 100k | 65 | 1,000 | 9.27 | 5.04 | 7.49 |
-| 1M | 31 | 1,000 | 9.02 | 3.48 | 8.21 |
-| 1M | 65 | 100 | 9.21 | 3.05 | 8.05 |
-| 1M | 65 | 1,000 | 17.69 | 4.38 | 9.50 |
-
-### Dominant term replay
-
-Use the same manual replay with `--widths 8,17,29,37,53,64,81,112,200
---top 5,25,75,125,250,500,1500 --thresholds exact --queries boolean,head
---seed 67443 --rounds 7 --repeats 5 --warmup 40 --instructions required`.
-The previous 14 mixed-list gaps used Geonames at 1M documents, Geonames
-at 100k with four segments and 10% deletes, and Eventdata at 100k with
-one segment and 10% deletes.
-
-For these queries Lucene uses a single scored pass even with deletes.
-Compare with `3a473bd00`, which required top K to reach the mean for
-lists averaging more than two blocks. Test the boundary with
-`cargo test -p lucene-search --lib mixed_or_with_one_dominant_list`.
-The `mixed_term_or` work budget also checks a term covering every physical
-document under a live-document mask.
+The old rule (cutoff only for fills of at most 1,024, or 512 when crowded)
+sent the synthetic cases at fills 513 and above to the bit set, 20-400x slower.
 
 ## Filtered terms and expansions
 

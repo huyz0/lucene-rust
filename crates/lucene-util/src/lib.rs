@@ -27,6 +27,8 @@ pub mod lz4_fast;
 pub mod math_util;
 pub mod max_sim;
 pub mod memory;
+#[cfg(target_arch = "aarch64")]
+mod neon;
 pub mod numeric_utils;
 pub mod packed;
 pub mod packed_longs;

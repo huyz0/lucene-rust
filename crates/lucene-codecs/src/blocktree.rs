@@ -2768,10 +2768,13 @@ pub struct FieldTerms {
     /// thread slot, so concurrent searches each keep their own warm state.
     scratch: ScratchPool,
     /// The field's term n-gram index ([`crate::term_ngram`]), built the
-    /// first time it is worth it: [`NGRAM_BUILD_AFTER`] regexp walks that
+    /// first time it is worth it: [`ngram::NGRAM_BUILD_AFTER`] regexp walks that
     /// had to cover the whole dictionary. A field never asked such a query
     /// never pays for one.
     ngram: std::sync::OnceLock<Option<Arc<crate::term_ngram::TermNgramIndex>>>,
+    /// Set while one query builds [`Self::ngram`]: the others walk the
+    /// dictionary meanwhile rather than wait for it.
+    ngram_building: std::sync::atomic::AtomicBool,
     wide_walks: std::sync::atomic::AtomicU32,
     /// Where this field's `.doc`, `.pos` and `.pay` begin inside the buffers
     /// the segment's reader hands the postings decoder: `[0; 3]` for a
@@ -2823,6 +2826,7 @@ impl Clone for FieldTerms {
             index: self.index.clone(),
             scratch: ScratchPool::default(),
             ngram: self.ngram.clone(),
+            ngram_building: std::sync::atomic::AtomicBool::new(false),
             wide_walks: std::sync::atomic::AtomicU32::new(
                 self.wide_walks.load(std::sync::atomic::Ordering::Relaxed),
             ),
@@ -3242,42 +3246,7 @@ impl FieldTerms {
         &'a self,
         pattern: &'a RegexpPattern,
     ) -> impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + 'a {
-        if let Some(compiled) = pattern.compiled() {
-            // No literal prefix: the walk would visit the whole dictionary.
-            // If the pattern forces some literal text, the n-gram index can
-            // name the few terms containing it instead.
-            if pattern.literal_prefix().is_empty() {
-                let keys = pattern.required_grams();
-                if !keys.is_empty() {
-                    if let Some(index) = self.ngram_index_for_wide_query() {
-                        let limit = index.num_terms() / NGRAM_MAX_CANDIDATE_SHARE;
-                        if let Some(candidates) = index.candidates(&keys, limit) {
-                            return RegexpIntersect::Ngram(NgramIntersect {
-                                field: self,
-                                index,
-                                candidates: candidates.into_iter(),
-                                compiled,
-                            });
-                        }
-                    }
-                }
-            }
-            let mut walk = DfaIntersect::new(self, compiled);
-            walk.literal_tail = pattern.literal_tail();
-            return RegexpIntersect::Dfa(walk);
-        }
-        // Too large to determinize whole: determinize only what the
-        // dictionary reaches. Too large even as an NFA: refused, as Lucene
-        // refuses a pattern it cannot determinize.
-        match pattern.to_nfa() {
-            Some((nfa, start, end)) => RegexpIntersect::Lazy(Box::new(DfaIntersect::new(
-                self,
-                LazyDfa::new(nfa, start, end),
-            ))),
-            None => RegexpIntersect::TooComplex(Some(Error::TooComplexToDeterminize(
-                crate::automaton::MAX_NFA_STATES,
-            ))),
-        }
+        wildcard_walk::open_regexp(self, pattern)
     }
 
     /// Whether this field has built its term n-gram index -- for tests that
@@ -3638,6 +3607,7 @@ impl FieldTerms {
             index: TermsIndex::Fst(Arc::new(index)),
             scratch: ScratchPool::default(),
             ngram: std::sync::OnceLock::new(),
+            ngram_building: std::sync::atomic::AtomicBool::new(false),
             wide_walks: std::sync::atomic::AtomicU32::new(0),
             postings_base: [0; 3],
             hidden_terms: None,
@@ -4323,118 +4293,10 @@ impl<A: TermAutomaton> Iterator for DfaIntersect<'_, A> {
     }
 }
 
-/// Dictionary-wide regexp walks a field serves before it builds its term
-/// n-gram index: a one-off query never pays for the build, a field that keeps
-/// being asked "contains" questions does, once.
-const NGRAM_BUILD_AFTER: u32 = 2;
-
-/// The n-gram path is taken only when its candidates are at most this
-/// fraction (`1 / n`) of the dictionary; past that, verifying candidates one
-/// by one (each a dictionary lookup) costs more than walking.
-const NGRAM_MAX_CANDIDATE_SHARE: usize = 8;
-
-/// Fields with more terms than this never build an n-gram index. It costs
-/// about 30 bytes per term (6 MB for the benchmark's 200 000-term field),
-/// outside the JVM's view and its circuit breakers, so it is kept to a size
-/// that is small next to the index it serves: about 60 MB at the cap.
-const NGRAM_MAX_TERMS: i64 = 2_000_000;
-
-impl FieldTerms {
-    /// The field's n-gram index, if one is built or this query is the one
-    /// that makes it worth building ([`NGRAM_BUILD_AFTER`]); `None`
-    /// otherwise, and for a field too large or unreadable to index.
-    fn ngram_index_for_wide_query(&self) -> Option<Arc<crate::term_ngram::TermNgramIndex>> {
-        if let Some(built) = self.ngram.get() {
-            return built.clone();
-        }
-        let seen = self
-            .wide_walks
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if seen < NGRAM_BUILD_AFTER || self.num_terms > NGRAM_MAX_TERMS {
-            return None;
-        }
-        self.ngram
-            .get_or_init(|| {
-                // Streamed: each term goes straight from the dictionary into
-                // the builder, with no intermediate copy of the dictionary.
-                let mut e = self.iter();
-                let mut b = crate::term_ngram::TermNgramBuilder::default();
-                loop {
-                    match e.try_next_term() {
-                        Ok(Some(t)) => b.push(t)?,
-                        Ok(None) => break,
-                        Err(_) => return None,
-                    }
-                }
-                b.finish().map(Arc::new)
-            })
-            .clone()
-    }
-}
-
-/// [`FieldTerms::regexp_intersect_states`] answered from the term n-gram
-/// index: the terms containing every gram the pattern forces, in dictionary
-/// order, each confirmed by the automaton and then looked up for its state.
-struct NgramIntersect<'a> {
-    field: &'a FieldTerms,
-    index: Arc<crate::term_ngram::TermNgramIndex>,
-    candidates: std::vec::IntoIter<u32>,
-    compiled: Arc<CompiledDfa>,
-}
-
-impl Iterator for NgramIntersect<'_> {
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        for ord in self.candidates.by_ref() {
-            let term = self.index.term(ord);
-            if !self.compiled.dfa.run(term) {
-                continue;
-            }
-            return match self.field.seek_term_state(term) {
-                Ok(Some(seeked)) => Some(Ok((term.to_vec(), seeked))),
-                // The index was built from this dictionary, so the term is
-                // there; a miss can only be corruption.
-                Ok(None) => Some(Err(Error::Store(lucene_store::Error::Corrupted(
-                    "term from the n-gram index is missing from its dictionary".into(),
-                )))),
-                Err(e) => Some(Err(e)),
-            };
-        }
-        None
-    }
-}
-
 /// A lazy automaton ran out of states: the pattern is too complex to run,
 /// as `TooComplexToDeterminizeException` reports it in Lucene.
 fn too_complex() -> Error {
     Error::Unsupported("regexp too complex to run: its automaton exceeded the lazy state budget")
-}
-
-/// [`FieldTerms::regexp_intersect_states`]'s walk: the lockstep automaton
-/// walk when the pattern determinizes, eagerly or lazily, and the refusal
-/// when it is too large to build at all.
-// One per query walk, held on the stack: boxing the common walk would add
-// an allocation for nothing.
-#[allow(clippy::large_enum_variant)]
-enum RegexpIntersect<'a> {
-    Dfa(DfaIntersect<'a, std::sync::Arc<CompiledDfa>>),
-    Lazy(Box<DfaIntersect<'a, LazyDfa>>),
-    Ngram(NgramIntersect<'a>),
-    TooComplex(Option<Error>),
-}
-
-impl Iterator for RegexpIntersect<'_> {
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            RegexpIntersect::Dfa(w) => w.next(),
-            RegexpIntersect::Lazy(w) => w.next(),
-            RegexpIntersect::Ngram(w) => w.next(),
-            RegexpIntersect::TooComplex(e) => e.take().map(Err),
-        }
-    }
 }
 
 /// `Lucene103BlockTreeTermsReader.readBytesRef` -- the `.tmd`'s
@@ -5314,6 +5176,7 @@ pub fn open_shared(
                 }),
                 scratch: ScratchPool::default(),
                 ngram: std::sync::OnceLock::new(),
+                ngram_building: std::sync::atomic::AtomicBool::new(false),
                 wide_walks: std::sync::atomic::AtomicU32::new(0),
                 postings_base: [0; 3],
                 hidden_terms: None,
@@ -5344,6 +5207,7 @@ pub fn open_shared(
 mod ahead;
 mod fields;
 mod fuzzy_walk;
+mod ngram;
 mod wildcard_walk;
 
 mod positions;

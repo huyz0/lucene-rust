@@ -5530,11 +5530,12 @@ fn large_leaf_prefix_limits_the_cutoff_bitset_before_rare_terms() {
     let opened = reader.open_segments().unwrap();
     let segments = opened.as_open_segments();
     let seg = &segments[0];
-    // 1,088 postings fill two 513-hit windows on paper. In reality
-    // all 17 terms share 64 documents, so a single word suffices.
+    // 1,088 postings of 17 terms that share 64 documents: no list can reach
+    // 512 hits, so a cutoff would read everything and the blended bit set
+    // runs instead.
     let shared = Clause::Prefix(PrefixQuery::new("overlap", "shared"));
     let mut top = collector::TopDocsCollector::with_total_hits_threshold(512, 0);
-    CUTOFF_WORDS.check(1..=1, || {
+    CUTOFF_WORDS.check(0..=0, || {
         assert!(stream_constant_score_clause(
             seg.fields,
             seg.doc_in,

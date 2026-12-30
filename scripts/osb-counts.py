@@ -84,6 +84,11 @@ def main():
                     help="documents per index in the counted indexing run")
     ap.add_argument("--only", help="only operations whose name contains this")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
+    # The merge queue tests several pull requests together: each refreshed the
+    # baseline for its own change, so the combination can count fewer
+    # instructions than any committed baseline. There only a rise fails.
+    ap.add_argument("--fewer-ok", action="store_true",
+                    help="report counts that fell past the threshold without failing")
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--out", help="also write this run's counts here")
     a = ap.parse_args()
@@ -162,7 +167,8 @@ def main():
         r = got[k] / base[k] if base[k] else float("inf")
         if abs(r - 1) > a.threshold and abs(got[k] - base[k]) > a.min_delta:
             word = "MORE" if r > 1 else "fewer"
-            bad.append(f"{k}\t{r:.3f}x\t{word} instructions ({base[k]:,} -> {got[k]:,})")
+            line = f"{k}\t{r:.3f}x\t{word} instructions ({base[k]:,} -> {got[k]:,})"
+            (notes if r < 1 and a.fewer_ok else bad).append(line)
     if not a.only:
         notes += [f"{k}\tin the baseline, not run (no native call this time)" for k in base if k not in got]
     print(f"osb-counts: {len(got)} counts, {len(bad)} outside {a.threshold:.0%} (and {a.min_delta:,} instructions)")

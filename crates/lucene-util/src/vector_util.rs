@@ -79,7 +79,16 @@ pub fn dot_product_i8(a: &[u8], b: &[u8]) -> i32 {
         // SAFETY: AVX2 is enabled for this whole build; lengths are equal.
         unsafe { byte_kernel_avx2::<true, false>(a, b) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON and dotprod are in the aarch64 build baseline.
+        let (head, done) = unsafe { crate::neon::byte_kernel(crate::neon::ByteOp::DotI8, a, b) };
+        head.wrapping_add(dot_product_i8_scalar(&a[done..], &b[done..]))
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     dot_product_i8_scalar(a, b)
 }
 
@@ -106,7 +115,16 @@ pub fn uint8_dot_product(a: &[u8], b: &[u8]) -> i32 {
         // SAFETY: AVX2 is enabled for this whole build; lengths are equal.
         unsafe { byte_kernel_avx2::<false, false>(a, b) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON and dotprod are in the aarch64 build baseline.
+        let (head, done) = unsafe { crate::neon::byte_kernel(crate::neon::ByteOp::DotU8, a, b) };
+        head.wrapping_add(uint8_dot_product_scalar(&a[done..], &b[done..]))
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     uint8_dot_product_scalar(a, b)
 }
 
@@ -421,7 +439,21 @@ pub fn int4_dot_product_single_packed(unpacked: &[u8], packed: &[u8]) -> i32 {
         // 32-byte chunks strictly inside `0..n`.
         unsafe { int4_single_packed_avx2(lo, hi, packed) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON and dotprod are in the aarch64 build baseline; the
+        // three slices are all `n` bytes.
+        let (head, done) = unsafe { crate::neon::int4_single_packed(lo, hi, packed) };
+        head.wrapping_add(int4_single_packed_scalar(
+            &lo[done..],
+            &hi[done..],
+            &packed[done..],
+        ))
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     int4_single_packed_scalar(lo, hi, packed)
 }
 
@@ -497,7 +529,16 @@ pub fn square_distance_i8(a: &[u8], b: &[u8]) -> i32 {
         // SAFETY: AVX2 is enabled for this whole build; lengths are equal.
         unsafe { byte_kernel_avx2::<true, true>(a, b) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON and dotprod are in the aarch64 build baseline.
+        let (head, done) = unsafe { crate::neon::byte_kernel(crate::neon::ByteOp::SquareI8, a, b) };
+        head.wrapping_add(square_distance_i8_scalar(&a[done..], &b[done..]))
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     square_distance_i8_scalar(a, b)
 }
 
@@ -513,6 +554,10 @@ pub fn square_distance_i8_scalar(a: &[u8], b: &[u8]) -> i32 {
 /// The three `int` sums `DefaultVectorUtilSupport.cosine(byte[], byte[])`
 /// accumulates over signed bytes: `(a.b, a.a, b.b)`. The caller applies
 /// Java's `f64` division and square root to them.
+///
+/// aarch64 runs the specification: built for Neoverse N1 (or apple-m1),
+/// LLVM already turns its loop into three `sdot` chains, which a hand
+/// kernel only matched.
 #[inline]
 pub fn cosine_sums_i8(a: &[u8], b: &[u8]) -> (i32, i32, i32) {
     check_same(a.len(), b.len());
@@ -649,7 +694,16 @@ pub fn uint8_square_distance(a: &[u8], b: &[u8]) -> i32 {
         // SAFETY: AVX2 is enabled for this whole build; lengths are equal.
         unsafe { byte_kernel_avx2::<false, true>(a, b) }
     }
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON and dotprod are in the aarch64 build baseline.
+        let (head, done) = unsafe { crate::neon::byte_kernel(crate::neon::ByteOp::SquareU8, a, b) };
+        head.wrapping_add(uint8_square_distance_scalar(&a[done..], &b[done..]))
+    }
+    #[cfg(not(any(
+        all(target_arch = "x86_64", target_feature = "avx2"),
+        target_arch = "aarch64"
+    )))]
     uint8_square_distance_scalar(a, b)
 }
 

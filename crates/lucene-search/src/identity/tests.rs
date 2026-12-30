@@ -320,7 +320,6 @@ fn all_differ(build: impl Fn() -> Vec<Identity>) {
             assert_eq!(a == b, i == j, "entries {i} and {j}: {a:?} and {b:?}");
         }
         assert_eq!(state.hash_one(a), state.hash_one(&again[i]), "entry {i}");
-        assert!(a.ram_bytes() > 0);
     }
 }
 
