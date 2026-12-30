@@ -201,6 +201,16 @@ impl Directory for ByteBuffersDirectory {
         Ok(self.output_for(name, entry))
     }
 
+    fn keeps_files_in_memory(&self) -> bool {
+        true
+    }
+
+    fn write_file(&self, name: &str, bytes: Arc<[u8]>) -> Result<()> {
+        let entry = self.register(name)?;
+        publish(&self.files, self.on_publish.as_ref(), name, &entry, bytes);
+        Ok(())
+    }
+
     fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
         loop {
             let counter = self.temp_counter.fetch_add(1, Ordering::Relaxed);
@@ -262,6 +272,10 @@ impl Directory for ByteBuffersDirectory {
         Ok(BTreeSet::new())
     }
 }
+
+mod zeroed;
+
+pub use zeroed::zeroed_bytes;
 
 #[cfg(test)]
 mod tests;
