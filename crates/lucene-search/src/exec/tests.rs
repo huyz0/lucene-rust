@@ -4977,3 +4977,86 @@ fn a_doc_first_conjunction_tests_a_bit_set_filter_inline() {
     assert_eq!(collector.0, expected);
     assert_eq!(moves.get(), 0, "the filter's bits answered every candidate");
 }
+
+/// A term dismax over sparse clauses scores a document at a time
+/// (`DisMaxBulk`'s sparse path) once a window holds too few matches, and
+/// goes back to windows where a clause turns dense: every match and score
+/// bit is the scorer tree's (`DisjunctionMaxScorer`), deletions skipped.
+#[test]
+fn a_sparse_term_dismax_scores_as_the_scorer_tree_does() {
+    use crate::query::{Clause, DisjunctionMaxQuery, TermQuery};
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    const DOCS: usize = 20_000;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..DOCS {
+            let mut body = String::from("x");
+            if i % 997 == 0 {
+                body.push_str(" rare");
+            }
+            if i % 1499 == 0 {
+                body.push_str(" rare rare");
+            }
+            if i >= 15_000 && i % 2 == 1 {
+                body.push_str(" late");
+            }
+            body.push_str(&" pad".repeat(i % 5));
+            let mut d = Document::new();
+            d.add(TextField::new("body", body, Store::No));
+            writer.add_fields_document(&d).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segs = opened.as_open_segments();
+    let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(DOCS);
+    live.set_range(0, DOCS);
+    for doc in (0..DOCS).step_by(7) {
+        live.clear(doc);
+    }
+    let ctx = super::LeafContext {
+        norms: Some(&norms[0]),
+        live_docs: Some(&live),
+        ..super::LeafContext::for_spans(&segs[0])
+    };
+    for (terms, tie) in [(["rare", "late"], 0.3f32), (["late", "rare"], 0.0)] {
+        let d = DisjunctionMaxQuery::new(terms.map(|t| TermQuery::new("body", t)), tie);
+        let q = crate::query::BooleanQuery {
+            must: vec![Clause::DisjunctionMax(Box::new(d.clone()))],
+            ..Default::default()
+        };
+        let mut bulk = super::bulk::bulk_boolean(&ctx, &q, 1.0, Mode::Complete)
+            .unwrap()
+            .unwrap();
+        assert_eq!(bulk.kind(), "dismax");
+        let mut top = TopDocsCollector::with_total_hits_threshold(DOCS, u64::MAX);
+        bulk.score(Mode::Complete, Some(&live), &mut top, 0, NO_MORE_DOCS)
+            .unwrap();
+        let clause = Clause::DisjunctionMax(Box::new(d));
+        let mut scorer = super::build::build(&ctx, &clause, 1.0, Mode::Complete, false)
+            .unwrap()
+            .unwrap();
+        let mut want = TopDocsCollector::with_total_hits_threshold(DOCS, u64::MAX);
+        let mut doc = scorer.next_doc().unwrap();
+        while doc != NO_MORE_DOCS {
+            if live.get_doc(doc) {
+                want.collect(doc, scorer.score().unwrap());
+            }
+            doc = scorer.next_doc().unwrap();
+        }
+        let hits = |c: &TopDocsCollector| {
+            c.top_docs()
+                .iter()
+                .map(|d| (d.doc_id, d.score.to_bits()))
+                .collect::<Vec<_>>()
+        };
+        assert!(want.total_hits().value > 2000, "{terms:?}");
+        assert_eq!(hits(&top), hits(&want), "{terms:?}");
+        assert_eq!(top.total_hits(), want.total_hits(), "{terms:?}");
+    }
+}
