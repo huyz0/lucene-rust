@@ -377,10 +377,9 @@ fn frequent_pair_reads_whole_lists_and_counts_the_same() {
             want,
             "lead {lead}"
         );
-        assert_eq!(
-            l.iter().map(|l| l.read).sum::<usize>(),
-            of.len() + the.len()
-        );
+        // `the` (shorter) whole; `of` only up to `the`'s last position, 262.
+        assert_eq!(l[0].read, 39, "lead {lead}");
+        assert_eq!(l[1].read, the.len(), "lead {lead}");
     }
     // The second term three positions after the first.
     let later: Vec<i32> = the.iter().map(|&p| p + 2).collect();
@@ -397,6 +396,31 @@ fn frequent_pair_reads_whole_lists_and_counts_the_same() {
         1
     );
     assert!(l.iter().map(|l| l.read).sum::<usize>() < of.len() + the.len());
+}
+
+/// A frequent word paired with one whose positions cluster early in a long
+/// document: the frequent word is read only as far as the other can match,
+/// as the lazy walk reads it.
+#[test]
+fn frequent_pair_with_an_early_cluster_reads_only_the_start() {
+    let early: Vec<i32> = (0..8).map(|i| i * 3).collect();
+    let frequent: Vec<i32> = (0..10_000).map(|i| i * 2 + 1).collect();
+    for (lists, offsets) in [
+        ([&early, &frequent], [0, 1]),
+        ([&frequent, &early], [0, -1]),
+    ] {
+        let want = lists[0]
+            .iter()
+            .filter(|&&p| lists[1].contains(&(p - offsets[0] + offsets[1])))
+            .count() as i32;
+        assert!(want > 0);
+        let mut l = legs(&lists.map(Vec::as_slice));
+        let mut at = vec![(0, 0); 2];
+        let got = exact_phrase_freq(&mut l, &mut at, |s| offsets[s], 0, false).unwrap();
+        assert_eq!(got, want);
+        let read: usize = l.iter().map(|l| l.read).sum();
+        assert!(read <= 8 + 13, "read {read} positions");
+    }
 }
 
 /// A huge document's positions do not stay buffered after it is counted.

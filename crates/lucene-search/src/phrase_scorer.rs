@@ -231,7 +231,7 @@ fn buffered_sloppy_freq(
     for leg in legs.iter_mut() {
         let buf = &mut positions[leg.slot];
         buf.clear();
-        leg.cursor.positions_into(buf).map_err(pe)?;
+        leg.cursor.positions_until(buf, i32::MAX).map_err(pe)?;
     }
     // A stack array for any ordinary phrase, a heap `Vec` only past eight terms.
     let mut inline: [&[i32]; 8] = [&[]; 8];
@@ -258,8 +258,17 @@ pub(crate) trait ExactLeg {
     fn slot(&self) -> usize;
     /// Every position of the document not yet read, appended to `out`.
     fn positions_into(&mut self, out: &mut Vec<i32>) -> Result<()> {
+        self.positions_until(out, i32::MAX)
+    }
+    /// [`Self::positions_into`] that may stop once a position past `limit`
+    /// is read, leaving the rest unread.
+    fn positions_until(&mut self, out: &mut Vec<i32>, limit: i32) -> Result<()> {
         for _ in 0..self.freq() {
-            out.push(self.next_position()?);
+            let p = self.next_position()?;
+            out.push(p);
+            if p > limit {
+                break;
+            }
         }
         Ok(())
     }
@@ -278,9 +287,9 @@ impl ExactLeg for PhraseLeg<'_> {
     fn slot(&self) -> usize {
         self.slot
     }
-    fn positions_into(&mut self, out: &mut Vec<i32>) -> Result<()> {
+    fn positions_until(&mut self, out: &mut Vec<i32>, limit: i32) -> Result<()> {
         self.cursor
-            .positions_into(out)
+            .positions_until(out, limit)
             .map_err(|e| blocktree::Error::Postings(e).into())
     }
 }
@@ -415,11 +424,21 @@ fn bulk_pair_freq<L: ExactLeg>(a: &mut L, b: &mut L, oa: i32, ob: i32) -> Result
     PAIR_POSITIONS.with_borrow_mut(|(pa, pb)| {
         pa.clear();
         pb.clear();
-        a.positions_into(pa)?;
-        b.positions_into(pb)?;
         // `b` at `p - oa + ob` for each position `p` of `a`; positions wrap as
         // Java's `int` arithmetic does.
         let shift = ob.wrapping_sub(oa);
+        // The shorter list whole, the longer only as far as the shorter's
+        // last position can still match: a frequent word paired with one that
+        // clusters early reads no more than the lazy walk (plus one block).
+        if a.freq() <= b.freq() {
+            a.positions_into(pa)?;
+            let last = pa.last().map_or(i32::MIN, |&p| p.wrapping_add(shift));
+            b.positions_until(pb, last)?;
+        } else {
+            b.positions_into(pb)?;
+            let last = pb.last().map_or(i32::MIN, |&p| p.wrapping_sub(shift));
+            a.positions_until(pa, last)?;
+        }
         let (mut i, mut j, mut freq) = (0usize, 0usize, 0i32);
         while i < pa.len() && j < pb.len() {
             let target = pa[i].wrapping_add(shift);

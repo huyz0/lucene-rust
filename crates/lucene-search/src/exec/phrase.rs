@@ -123,8 +123,8 @@ impl crate::phrase_scorer::ExactLeg for PhraseTerm<'_> {
     fn slot(&self) -> usize {
         self.slot
     }
-    fn positions_into(&mut self, out: &mut Vec<i32>) -> Result<()> {
-        self.cursor.positions_into(out)
+    fn positions_until(&mut self, out: &mut Vec<i32>, limit: i32) -> Result<()> {
+        self.cursor.positions_until(out, limit)
     }
 }
 
