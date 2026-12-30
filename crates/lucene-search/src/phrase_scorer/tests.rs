@@ -358,3 +358,85 @@ fn exact_phrase_freq_stops_reading_once_a_term_runs_out() {
         assert!(read <= 8, "{rare:?} read {read} positions");
     }
 }
+
+/// Two terms each in the document `BULK_PAIR_FREQ` times or more are read
+/// whole and counted as the lazy walk counts them, for either lead and any
+/// offsets.
+#[test]
+fn frequent_pair_reads_whole_lists_and_counts_the_same() {
+    // "of the" in a long document: interleaved, with some phrase matches.
+    let of: Vec<i32> = (0..40).map(|i| i * 7).collect();
+    let the: Vec<i32> = (0..30).map(|i| i * 9 + 1).collect();
+    let want = crate::phrase_freq_exact(&[&of, &the]);
+    assert!(want > 0);
+    for lead in 0..2 {
+        let mut l = legs(&[&of, &the]);
+        let mut at = vec![(0, 0); 2];
+        assert_eq!(
+            exact_phrase_freq(&mut l, &mut at, |s| s as i32, lead, false).unwrap(),
+            want,
+            "lead {lead}"
+        );
+        // `the` (shorter) whole; `of` only up to `the`'s last position, 262.
+        assert_eq!(l[0].read, 39, "lead {lead}");
+        assert_eq!(l[1].read, the.len(), "lead {lead}");
+    }
+    // The second term three positions after the first.
+    let later: Vec<i32> = the.iter().map(|&p| p + 2).collect();
+    let mut l = legs(&[&of, &later]);
+    let mut at = vec![(0, 0); 2];
+    assert_eq!(
+        exact_phrase_freq(&mut l, &mut at, |s| 3 * s as i32, 0, false).unwrap(),
+        want
+    );
+    // Asked only whether it occurs, the walk stays lazy.
+    let mut l = legs(&[&of, &the]);
+    assert_eq!(
+        exact_phrase_freq(&mut l, &mut at, |s| s as i32, 0, true).unwrap(),
+        1
+    );
+    assert!(l.iter().map(|l| l.read).sum::<usize>() < of.len() + the.len());
+}
+
+/// A frequent word paired with one whose positions cluster early in a long
+/// document: the frequent word is read only as far as the other can match,
+/// as the lazy walk reads it.
+#[test]
+fn frequent_pair_with_an_early_cluster_reads_only_the_start() {
+    let early: Vec<i32> = (0..8).map(|i| i * 3).collect();
+    let frequent: Vec<i32> = (0..10_000).map(|i| i * 2 + 1).collect();
+    for (lists, offsets) in [
+        ([&early, &frequent], [0, 1]),
+        ([&frequent, &early], [0, -1]),
+    ] {
+        let want = lists[0]
+            .iter()
+            .filter(|&&p| lists[1].contains(&(p - offsets[0] + offsets[1])))
+            .count() as i32;
+        assert!(want > 0);
+        let mut l = legs(&lists.map(Vec::as_slice));
+        let mut at = vec![(0, 0); 2];
+        let got = exact_phrase_freq(&mut l, &mut at, |s| offsets[s], 0, false).unwrap();
+        assert_eq!(got, want);
+        let read: usize = l.iter().map(|l| l.read).sum();
+        assert!(read <= 8 + 13, "read {read} positions");
+    }
+}
+
+/// A huge document's positions do not stay buffered after it is counted.
+#[test]
+fn frequent_pair_buffers_shrink_after_a_huge_document() {
+    let n = (super::PAIR_POSITIONS_KEPT * 2) as i32;
+    let a: Vec<i32> = (0..n).map(|i| 2 * i).collect();
+    let b: Vec<i32> = (0..n).map(|i| 2 * i + 1).collect();
+    let mut l = legs(&[&a, &b]);
+    let mut at = vec![(0, 0); 2];
+    assert_eq!(
+        exact_phrase_freq(&mut l, &mut at, |s| s as i32, 0, false).unwrap(),
+        n
+    );
+    super::PAIR_POSITIONS.with_borrow(|(pa, pb)| {
+        assert!(pa.capacity() <= super::PAIR_POSITIONS_KEPT);
+        assert!(pb.capacity() <= super::PAIR_POSITIONS_KEPT);
+    });
+}

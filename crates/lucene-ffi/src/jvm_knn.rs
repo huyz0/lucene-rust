@@ -122,7 +122,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_knn(
     buf_len: usize,
     out_count: *mut usize,
 ) -> i32 {
-    guard(|| {
+    let rc = guard(|| {
         if out_docs.is_null() || out_scores.is_null() || out_count.is_null() {
             return Err(FfiStatus::NullPointer);
         }
@@ -139,7 +139,21 @@ pub unsafe extern "C" fn ffi_jvm_reader_knn(
         let hits = search(&h, &request, &[])?;
         // SAFETY: caller contract.
         unsafe { write_hits(&hits, out_docs, out_scores, buf_len, out_count) }
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_knn",
+                rc,
+                &[U(handle), B(bytes(request, request_len)), U(buf_len as u64)],
+                &[read_out(out_count as *const i64)],
+            )
+        };
+    }
+    rc
 }
 
 /// Writes `hits` out as [`ffi_jvm_reader_knn`] does, or the count they
