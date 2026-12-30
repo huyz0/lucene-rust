@@ -1106,3 +1106,90 @@ fn a_rare_term_reads_the_doc_values_side_of_a_wide_range() {
     assert_eq!(count(index(39_000)), Some(78));
     assert_eq!(count(either(300)), Some(0));
 }
+
+#[test]
+fn a_two_term_count_walks_only_a_lead_under_one_document_in_256() {
+    assert!(walks_lead(0, 256));
+    assert!(!walks_lead(1, 256));
+    assert!(walks_lead(3_905, 1_000_000));
+    assert!(!walks_lead(3_907, 1_000_000));
+    // No overflow at the largest segment.
+    assert!(walks_lead(8_388_607, i32::MAX));
+    assert!(!walks_lead(i32::MAX, i32::MAX));
+}
+
+#[test]
+fn two_term_counts_walk_a_rare_lead_and_window_the_rest() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, TermQuery};
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let term = |f: &str, t: &str| Clause::Term(TermQuery::new(f, t));
+    // `r` holds 80 documents (one in 500), `w` 2,000 (one in 20), `k` half.
+    let (r7, r9, w3, k) = (
+        term("r", "7"),
+        term("r", "9"),
+        term("w", "t03"),
+        term("k", "a"),
+    );
+    let size = LARGE_DOCS as usize;
+    let mut live = FixedBitSet::new(size);
+    for d in (0..size).filter(|d| d % 10 != 1) {
+        live.set(d);
+    }
+    let and = |a: &Clause, b: &Clause| BooleanQuery {
+        filter: vec![a.clone(), b.clone()],
+        ..Default::default()
+    };
+    let or = |a: &Clause, b: &Clause| BooleanQuery {
+        should: vec![a.clone(), b.clone()],
+        ..Default::default()
+    };
+    let not = |a: &Clause, b: &Clause| BooleanQuery {
+        filter: vec![a.clone()],
+        must_not: vec![b.clone()],
+        ..Default::default()
+    };
+    // Under deletions the lead is the rarer list of an intersection, the
+    // longer of a union and the required side of a difference. Without, one
+    // intersection answers all three, so the rarer list leads.
+    type Case = (BooleanQuery, fn(i64) -> bool, [bool; 2]);
+    let cases: [Case; 6] = [
+        (and(&r7, &k), |d| d % 500 == 7 && d % 2 == 0, [true, true]),
+        (and(&w3, &k), |d| d % 20 == 3 && d % 2 == 0, [false, false]),
+        (or(&r7, &r9), |d| d % 500 == 7 || d % 500 == 9, [true, true]),
+        (or(&r7, &w3), |d| d % 500 == 7 || d % 20 == 3, [true, false]),
+        (not(&r7, &k), |d| d % 500 == 7 && d % 2 != 0, [true, true]),
+        (
+            not(&w3, &r9),
+            |d| d % 20 == 3 && d % 500 != 9,
+            [true, false],
+        ),
+    ];
+    for (deletions, mask) in [None, Some(&live)].into_iter().enumerate() {
+        seg.live_docs = mask;
+        for (query, matches, walks) in &cases {
+            let expected = (0..LARGE_DOCS)
+                .filter(|&d| matches(d) && mask.is_none_or(|m| m.get(d as usize)))
+                .count() as u64;
+            let before = WALKED_PAIRS.with(std::cell::Cell::get);
+            let got = count_boolean(&seg, query).unwrap();
+            let walked = WALKED_PAIRS.with(std::cell::Cell::get) > before;
+            assert_eq!(
+                got,
+                Some(expected),
+                "{query:?}, deletions {}",
+                mask.is_some()
+            );
+            assert_eq!(
+                walked,
+                walks[deletions],
+                "{query:?}, deletions {}",
+                mask.is_some()
+            );
+        }
+    }
+}
