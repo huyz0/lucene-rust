@@ -43,6 +43,10 @@ def report(out, expected=None):
         if "range" in families:
             cases.update(["range-2", "range-5"])
         cases.update(f"{kind}-head" for kind in ("prefix", "wildcard", "fuzzy") if kind in families)
+        if "termphrase" in families:
+            cases.update(f"{o}-{k}" for o in ("andphrase", "orphrase") for k in ("common", "middle", "rare"))
+        if "wide" in families:
+            cases.update(["prefix-wide", "wildcard-wide"])
         expected = {(f"{name}-s{n}", case, top, "exact" if limit is None else str(limit))
                     for name in args["datasets"] for n in args["segments"] for case in cases for top in args["top"] for limit in args["thresholds"]}
     if set(keys) != expected:

@@ -42,6 +42,7 @@ PROFDATA="$sysroot/lib/rustlib/$host/bin/llvm-profdata"
 # RUSTFLAGS replaces .cargo/config.toml's rustflags, so restate its target CPU.
 base_flags=""
 [ "$host" = x86_64-unknown-linux-gnu ] && base_flags="-C target-cpu=x86-64-v3"
+[ "$host" = aarch64-unknown-linux-gnu ] && base_flags="-C target-cpu=neoverse-n1"
 
 data="$PWD/target/pgo-data"
 rm -rf "$data"; mkdir -p "$data"

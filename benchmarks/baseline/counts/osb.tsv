@@ -17,8 +17,8 @@ big5/desc_sort_timestamp_no_can_match_shortcut	3694206
 big5/desc_sort_with_after_timestamp	3915106
 big5/field-collapsing-high-cardinality	18784023
 big5/field-collapsing-low-cardinality	29377854
-big5/high-frequency-and-count	185701
-big5/high-frequency-or-count	197263
+big5/high-frequency-and-count	107764
+big5/high-frequency-or-count	119336
 big5/index	465643425
 big5/intra-adjacency-matrix-agg	7084825
 big5/intra-bool-must-double-phrase	21648889
@@ -38,7 +38,7 @@ big5/intra-min-score-agg	554244
 big5/intra-multi-terms-agg	557064
 big5/intra-percentile-ranks-agg	21936301
 big5/intra-percentiles-agg	21936519
-big5/intra-post-filter-agg	662655
+big5/intra-post-filter-agg	617325
 big5/intra-query-string-on-message	3745112
 big5/intra-search-after-agg	1439169
 big5/intra-significant-terms-agg	409163
@@ -178,7 +178,7 @@ http_logs/intra-percentile-ranks-agg	23561883
 http_logs/intra-percentiles-agg	23561578
 http_logs/intra-query-string	14633413
 http_logs/intra-significant-terms-agg	2549419
-http_logs/intra-span-near-query	5336445
+http_logs/intra-span-near-query	4794549
 http_logs/intra-stats-agg	3820289
 http_logs/intra-sum-agg	2513127
 http_logs/intra-terms-significant-terms-agg	79624
@@ -306,7 +306,7 @@ wiki/match-2-mid-or	2652740
 wiki/match-4-mixed-or	2573358
 wiki/match-frequent-mid-and	4357386
 wiki/match-frequent-mid-or	3114860
-wiki/phrase-2-words-frequent-bigram	62596637
+wiki/phrase-2-words-frequent-bigram	60199165
 wiki/phrase-2-words-real	8638206
 wiki/phrase-3-words-real	14538996
 wiki/term-frequent	2317866

@@ -265,7 +265,7 @@ fn an_empty_buffer_freezes_to_a_packet_that_reports_nothing() {
 }
 
 #[test]
-fn a_parked_buffer_counts_its_copy_of_every_delete() {
+fn parked_buffers_share_one_logged_copy_of_every_delete() {
     let mut q = DeleteQueue::new();
     q.add_global_bytes(10);
     assert_eq!(q.global_ram_bytes(), 10);
@@ -274,15 +274,66 @@ fn a_parked_buffer_counts_its_copy_of_every_delete() {
     q.add_global_bytes(10);
     assert_eq!(
         q.global_ram_bytes(),
-        40,
-        "the buffer itself and two parked copies"
+        30,
+        "the global buffer and one logged copy, however many are parked"
     );
-    q.add_term_deletes(&[t("id", "a")], 3);
+    let term = t("id", "a");
+    q.add_term_deletes(std::slice::from_ref(&term), 3);
     assert!(q.any_changes());
     q.unpark_private(0);
     q.unpark_private(0);
+    assert_eq!(
+        q.global_ram_bytes(),
+        30 + 2 * term.ram_bytes(),
+        "each buffer's copy counted as it is made"
+    );
     q.add_global_bytes(10);
-    assert_eq!(q.global_ram_bytes(), 50, "no parked copies left");
+    assert_eq!(
+        q.global_ram_bytes(),
+        40 + 2 * term.ram_bytes(),
+        "no logged copy left"
+    );
+}
+
+/// A delete issued while buffers are set aside is logged once and reaches
+/// each of them, limited to its own documents, when it is the active one
+/// again; the log keeps only what a parked buffer has not read.
+#[test]
+fn a_parked_buffer_reads_the_deletes_logged_since_it_was_set_aside() {
+    let mut q = DeleteQueue::new();
+    q.add_term_deletes(&[t("id", "before")], 4);
+    q.park_private(4);
+    q.add_term_deletes(&[t("id", "a")], 0);
+    q.park_private(2);
+    q.add_query_deletes(&[DeleteQuery::Term(t("id", "b"))], 0);
+    assert_eq!(q.log.len(), 2);
+    q.unpark_private(0);
+    let first = q.private_updates();
+    assert_eq!(first.delete_terms.get(&t("id", "before")), Some(&4));
+    assert_eq!(first.delete_terms.get(&t("id", "a")), Some(&4));
+    assert_eq!(
+        first.delete_queries.get(&DeleteQuery::Term(t("id", "b"))),
+        Some(&4)
+    );
+    assert_eq!(
+        q.log.len(),
+        1,
+        "the other parked buffer has read only the first"
+    );
+    q.private.clear();
+    q.unpark_private(0);
+    let second = q.private_updates();
+    assert!(!second.delete_terms.contains_key(&t("id", "a")));
+    assert_eq!(
+        second.delete_queries.get(&DeleteQuery::Term(t("id", "b"))),
+        Some(&2)
+    );
+    assert!(q.log.is_empty());
+    q.add_term_deletes(&[t("id", "c")], 0);
+    assert!(
+        q.log.is_empty(),
+        "nothing is logged with no buffer set aside"
+    );
 }
 
 /// `DocumentsWriterDeleteQueue`'s slices only reach a thread's buffered

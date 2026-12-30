@@ -12,9 +12,9 @@ does for the query mix: a move past the threshold either way fails.
 
   scripts/osb-counts.py --replay BIN --captures DIR [--update] [--out FILE]
 
-Exit status: 0 within threshold, 1 a count moved past it (either way), is new
-or is missing, 2 a run failed or a replayed call returned another status than
-on the node.
+Exit status: 0 within threshold, 1 a count moved past it (either way), 2 a run
+failed or a replayed call returned another status than on the node. An
+operation new to the baseline or missing from the run is listed, not failed.
 """
 
 import argparse
@@ -74,6 +74,11 @@ def main():
                     help="documents per index in the counted indexing run")
     ap.add_argument("--only", help="only operations whose name contains this")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
+    # The merge queue tests several pull requests together: each refreshed the
+    # baseline for its own change, so the combination can count fewer
+    # instructions than any committed baseline. There only a rise fails.
+    ap.add_argument("--fewer-ok", action="store_true",
+                    help="report counts that fell past the threshold without failing")
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--out", help="also write this run's counts here")
     a = ap.parse_args()
@@ -127,19 +132,24 @@ def main():
     if not base:
         print(f"osb-counts: no baseline at {base_path}; run with --update", file=sys.stderr)
         return 1
-    bad = []
+    # An operation joins or leaves the set when the node answers it with or
+    # without native calls (one with none is not counted). That can change from
+    # one capture to the next (http_logs/intra-cardinality-agg-with-total-hits
+    # did), so it is reported, not failed: only a count that moved fails.
+    bad, notes = [], []
     for k in names:
         if k not in base:
-            bad.append(f"{k}\tnew operation, not in the baseline")
+            notes.append(f"{k}\tnew operation, not in the baseline")
             continue
         r = got[k] / base[k] if base[k] else float("inf")
         if abs(r - 1) > a.threshold and abs(got[k] - base[k]) > a.min_delta:
             word = "MORE" if r > 1 else "fewer"
-            bad.append(f"{k}\t{r:.3f}x\t{word} instructions ({base[k]:,} -> {got[k]:,})")
+            line = f"{k}\t{r:.3f}x\t{word} instructions ({base[k]:,} -> {got[k]:,})"
+            (notes if r < 1 and a.fewer_ok else bad).append(line)
     if not a.only:
-        bad += [f"{k}\tin the baseline, not run" for k in base if k not in got]
+        notes += [f"{k}\tin the baseline, not run (no native call this time)" for k in base if k not in got]
     print(f"osb-counts: {len(got)} counts, {len(bad)} outside {a.threshold:.0%} (and {a.min_delta:,} instructions)")
-    for line in bad:
+    for line in bad + notes:
         print(line)
     return 1 if bad else 0
 

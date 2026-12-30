@@ -941,17 +941,14 @@ public final class NativeAggregationTree {
      * {@code global} over every document (one pass), in the request's order within each.
      */
     public record Tree(List<Node> main, List<Node> global, byte[] globalQuery) {
-        /** The tree blob ({@code decode_tree} in {@code agg_tree.rs}), without a bucket limit. */
-        byte[] blob(int[][] slices) {
-            return blob(slices, -1);
-        }
-
         /**
-         * The tree blob with {@code bucketLimit}, the buckets the request may still make ({@link
+         * The tree blob ({@code decode_tree} in {@code agg_tree.rs}) with {@code bucketLimit}, the buckets the request may still make ({@link
          * NativeAggregations#bucketLimit}; negative for none): past it the native pass stops before
-         * building its buckets.
+         * building its buckets. {@code rewriteFilters} is {@code search.max_aggregation_rewrite_filters}
+         * ({@link NativeAggregations#rewriteFilters}; negative to leave the native default): the most
+         * {@code date_histogram} buckets counted from a segment's points, none at 0.
          */
-        byte[] blob(int[][] slices, int bucketLimit) {
+        byte[] blob(int[][] slices, int bucketLimit, int rewriteFilters) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             out.write(main.size());
             for (Node n : main) {
@@ -969,8 +966,11 @@ public final class NativeAggregationTree {
                 }
             }
             NativeAggregations.writeSlices(out, slices);
-            if (bucketLimit >= 0) {
-                NativeAggregations.writeInt(out, bucketLimit);
+            if (bucketLimit >= 0 || rewriteFilters >= 0) {
+                NativeAggregations.writeInt(out, Math.max(-1, bucketLimit));
+            }
+            if (rewriteFilters >= 0) {
+                NativeAggregations.writeInt(out, rewriteFilters);
             }
             return out.toByteArray();
         }

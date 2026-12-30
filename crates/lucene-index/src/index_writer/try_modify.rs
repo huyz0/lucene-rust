@@ -382,13 +382,11 @@ impl IndexWriter<'_> {
             return Ok(());
         };
         let mut sci = target.clone();
-        let written = super::IndexingConfig::write_doc_values_update_generation(
+        let written = self.cfg.write_doc_values_update_generation(
             self.dir,
             &mut sci,
             &pending.numeric,
             &pending.binary,
-            &self.cfg.fields,
-            self.cfg.codec.as_deref(),
         );
         // On failure `sci` describes only files that exist, with its
         // next-write generations advanced past the failed attempt's.

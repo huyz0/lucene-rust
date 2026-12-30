@@ -2,7 +2,9 @@ use crate::agg_tree::*;
 use crate::query_blob::{test_support::Blob, Cursor, NODE_MATCH_ALL, QUERY_MIN_SCORE, QUERY_TREE};
 use crate::status::Status;
 use crate::writer_blob::test_support::Blob as Bytes;
-use lucene_aggs::bucket_aggs::{AggNode, AggResult, CompositeKeyValue, TermsOrder};
+use lucene_aggs::bucket_aggs::{
+    AggNode, AggResult, CompositeKeyValue, TermsOrder, DEFAULT_REWRITE_FILTERS,
+};
 use lucene_aggs::metric_aggs::{Source, ValueKind, NEED_MAX};
 
 const ALL: &[u8] = &[QUERY_TREE, NODE_MATCH_ALL];
@@ -256,7 +258,25 @@ fn numeric_metrics_validate_scale_and_reject_trailing_bytes() {
         wide_value_kind(&mut Cursor::new(&[3])).unwrap(),
         ValueKind::HalfFloat
     );
-    for input in [metric(-1.0), metric(f64::NAN), metric(1.0).i32(10).u8(0)] {
+    // Trailing limits: none, the bucket limit, then the rewrite filters.
+    let limits = |blob: Blob| decode_tree(&blob.0).map(|t| (t.bucket_limit, t.rewrite_filters));
+    assert_eq!(
+        limits(metric(1.0)),
+        Ok((usize::MAX, DEFAULT_REWRITE_FILTERS))
+    );
+    assert_eq!(
+        limits(metric(1.0).i32(10)),
+        Ok((10, DEFAULT_REWRITE_FILTERS))
+    );
+    assert_eq!(limits(metric(1.0).i32(-1).i32(0)), Ok((usize::MAX, 0)));
+    assert_eq!(limits(metric(1.0).i32(10).i32(5000)), Ok((10, 5000)));
+    for input in [
+        metric(-1.0),
+        metric(f64::NAN),
+        metric(1.0).i32(10).u8(0),
+        metric(1.0).i32(10).i32(-1),
+        metric(1.0).i32(10).i32(3000).u8(0),
+    ] {
         assert!(matches!(
             decode_tree(&input.0),
             Err(Status::InvalidArgument)

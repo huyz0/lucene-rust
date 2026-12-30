@@ -163,3 +163,29 @@ pub(super) fn retain_live(window: &mut [u64], live: &FixedBitSet, start_word: us
         *word &= keep;
     }
 }
+
+/// Whether [`super::cutoff_constant_score_union`] reads fewer postings than the
+/// blended rewrite's bit set for a collector that needs `need` documents.
+///
+/// The bit set ORs every posting of all terms but the
+/// [`crate::exec::multi_term::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD`] most frequent,
+/// which stay lazy iterators read only as far as the hits reach. The cutoff
+/// reads every term only below the `need`-th match. The union holds at least
+/// the largest list, so for matches spread evenly that match lies within
+/// `need / largest` of the doc-id space. Terms opened by both are not
+/// counted; neither is the per-document cost of the collector, which both pay.
+pub(super) fn cutoff_union_pays(terms: &[(Vec<u8>, blocktree::SeekedTerm)], need: u64) -> bool {
+    let lazy = crate::exec::multi_term::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD;
+    let mut dfs: Vec<u64> = terms
+        .iter()
+        .map(|(_, s)| u64::try_from(s.stats.doc_freq).unwrap_or(0))
+        .collect();
+    if dfs.len() <= lazy {
+        return false;
+    }
+    dfs.select_nth_unstable_by(lazy, |a, b| b.cmp(a));
+    let largest = dfs[..lazy].iter().copied().max().unwrap_or(0).max(1);
+    let total: u128 = dfs.iter().map(|&d| u128::from(d)).sum();
+    let ored: u128 = dfs[lazy..].iter().map(|&d| u128::from(d)).sum();
+    total * u128::from(need) / u128::from(largest) < ored
+}

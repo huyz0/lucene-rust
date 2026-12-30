@@ -42,6 +42,11 @@ pub fn compact_by_score(docs: &mut [i32], scores: &mut [f64], min: f64) -> usize
         // are both `len` long, and `n <= len`.
         return unsafe { avx512::compact_from(docs, scores, n, min) };
     }
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: NEON is the aarch64 baseline; the slices are both `len` long,
+    // and `n <= len`.
+    return unsafe { crate::neon::compact_from(docs, scores, n, min) };
+    #[cfg(not(target_arch = "aarch64"))]
     compact_from_scalar(docs, scores, n, min)
 }
 
@@ -115,7 +120,11 @@ pub fn copy_by_score(
     } else {
         copy_scalar(src_docs, src_scores, min, docs, scores)
     };
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: NEON is the aarch64 baseline; the kernel bounds every access
+    // by the shortest of the four slices.
+    let n = unsafe { crate::neon::copy_by_score(src_docs, src_scores, min, docs, scores) };
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     let n = copy_scalar(src_docs, src_scores, min, docs, scores);
     docs.truncate(n);
     scores.truncate(n);
