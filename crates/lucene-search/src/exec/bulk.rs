@@ -880,10 +880,9 @@ fn default_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
         }
     }
     // Only counted: the scorer's own count, where it has one.
-    if !needs_scores && !prune && !two_phase && doc < max && collector.add_hits(0) {
-        if let Some(n) = scorer.count_until(max, live_docs)? {
-            collector.add_hits(n);
-            return Ok(scorer.doc_id());
+    if !needs_scores && !prune && !two_phase && doc < max {
+        if let Some(next) = count_until(scorer, live_docs, collector, max)? {
+            return Ok(next);
         }
     }
     // Matches only: the scorer's own batches, where it reads them cheaper.
@@ -1004,6 +1003,27 @@ fn constant_runs_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
         doc = scorer.next_doc()?;
     }
     Ok(doc)
+}
+
+/// [`default_score`] under a collector that only counts, for a scorer
+/// with its own count ([`super::Scorer::count_until`]): the next document
+/// to score, or `None` with nothing moved. Out of line, so the scoring
+/// loop it sits in front of keeps its shape.
+#[inline(never)]
+fn count_until<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
+    scorer: &mut S,
+    live_docs: Option<&FixedBitSet>,
+    collector: &mut C,
+    max: i32,
+) -> Result<Option<i32>> {
+    if !collector.add_hits(0) {
+        return Ok(None);
+    }
+    let Some(n) = scorer.count_until(max, live_docs)? else {
+        return Ok(None);
+    };
+    collector.add_hits(n);
+    Ok(Some(scorer.doc_id()))
 }
 
 /// [`default_score`]'s loop over a constant-score scorer's runs of
