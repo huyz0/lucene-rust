@@ -8,7 +8,7 @@ Install the plugin on every node of an OpenSearch 3.9.0 cluster, then check that
 |---|---|
 | OpenSearch | **3.9.0** exactly (a plugin must match its node's version) |
 | JDK | the one OpenSearch 3.9.0 bundles (25) |
-| Platform | Linux x86_64 or aarch64, glibc 2.34 or newer. No Windows or macOS |
+| Platform | Linux x86_64 or aarch64, glibc 2.34 or newer. No Windows or macOS. CPU: x86-64-v3 (Haswell, Zen 1 or newer); on aarch64, Armv8.2 with dotprod (Neoverse N1: Graviton 2 or newer, Ampere Altra, Axion). Graviton 1 and Cortex-A72 boards are not supported |
 | Storage | a local file system, remote-backed storage, or searchable snapshots |
 | Other plugins | none that registers a `QueryPhaseSearcher`; `neural-search` does, and this plugin serves its APIs itself |
 

@@ -261,6 +261,18 @@ pub enum Index {
 use crate::pq::{IvfPq, PqFlat, Product};
 use crate::store::VectorStore;
 impl Index {
+    /// The `efSearch` an HNSW index recorded when it was written (the
+    /// `hnsw.efSearch` `faiss::write_index` keeps), `None` for another kind.
+    pub fn recorded_ef_search(&self) -> Option<i32> {
+        match self {
+            Index::IdMap { sub, .. } => sub.recorded_ef_search(),
+            Index::Hnsw { hnsw, .. } | Index::HnswPq { hnsw, .. } | Index::HnswSq { hnsw, .. } => {
+                Some(hnsw.ef_search)
+            }
+            _ => None,
+        }
+    }
+
     /// Whether a search ranks approximate product codes.
     pub fn uses_pq(&self) -> bool {
         match self {

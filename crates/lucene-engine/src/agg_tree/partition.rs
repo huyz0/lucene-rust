@@ -72,6 +72,14 @@ fn collect_with(reader: &SegmentReader, spec: &[u8], parallel: bool) -> Result<V
         average: op == 0,
         stats,
     };
+    // A field some document lacks sends the leaf back to the JVM: decline
+    // before any slice reads it, rather than after a pass.
+    if !std::iter::once(&plan.field)
+        .chain(&plan.stats)
+        .all(|f| every_document_has(reader, f))
+    {
+        return Ok(Vec::new());
+    }
     let mut out = Vec::new();
     let results = lucene_search::slices::run_slices_if(parallel, &ranges, |range| {
         plan.fold(reader, range[0] as i32, range[1] as i32)
@@ -86,6 +94,24 @@ fn collect_with(reader: &SegmentReader, spec: &[u8], parallel: bool) -> Result<V
         encode_result(&result, &mut out)?;
     }
     Ok(out)
+}
+
+/// Whether `field`'s doc values (numeric, or sorted-numeric with one value
+/// per document) hold a value for every document of the segment, by the
+/// field's metadata alone.
+fn every_document_has(reader: &SegmentReader, field: &str) -> bool {
+    let Some(info) = reader.field_infos().field_by_name(field) else {
+        return false;
+    };
+    let Some((meta, _)) = reader.doc_values_for_field(info.number) else {
+        return false;
+    };
+    match meta.sorted_numeric_entry(info.number) {
+        Some(e) => e.addresses.is_none() && e.numeric.is_dense(),
+        None => meta
+            .numeric_entry(info.number)
+            .is_some_and(|e| e.is_dense()),
+    }
 }
 
 fn dense(
@@ -109,6 +135,8 @@ impl Plan {
         let mut sub = [0; WINDOW];
         let mut avg = MetricState::default();
         let mut states = Vec::new();
+        let mut outliers: std::collections::HashMap<u64, MetricState> =
+            std::collections::HashMap::new();
         while lo < hi {
             lucene_util::memory::checkpoint().ok()?;
             let len = WINDOW.min(hi.checked_sub(lo)? as usize);
@@ -127,18 +155,24 @@ impl Plan {
                     continue;
                 }
                 let key = (value / self.scale).floor();
-                // Keep signed zero and outlying keys on the general collector.
-                if key.is_sign_negative() || !(0.0..LIMIT as f64).contains(&key) {
-                    return None;
-                }
-                let index = key as usize;
-                if index >= states.len() {
-                    states.resize(index.checked_add(1)?, MetricState::default());
-                }
-                if stats.is_some() {
-                    states[index].one::<{ NEED_COUNT | NEED_SUM | NEED_MIN_MAX }>(v as f64);
+                // Keys `0..LIMIT` by index; any other (negative, -0.0,
+                // past the array, NaN) by its bits, as
+                // `Double.doubleToLongBits` keys `NumericHistogramAggregator`'s
+                // buckets, so no key sends the leaf back to the JVM.
+                let state = if !key.is_sign_negative() && key < LIMIT as f64 {
+                    let index = key as usize;
+                    if index >= states.len() {
+                        states.resize(index.checked_add(1)?, MetricState::default());
+                    }
+                    &mut states[index]
                 } else {
-                    states[index].one::<NEED_COUNT>(0.0);
+                    let bits = if key.is_nan() { f64::NAN } else { key }.to_bits();
+                    outliers.entry(bits).or_default()
+                };
+                if stats.is_some() {
+                    state.one::<{ NEED_COUNT | NEED_SUM | NEED_MIN_MAX }>(v as f64);
+                } else {
+                    state.one::<NEED_COUNT>(0.0);
                 }
             }
             lo = lo.checked_add(len as i32)?;
@@ -146,15 +180,27 @@ impl Plan {
         if self.average {
             return Some(AggResult::Metric(vec![avg]));
         }
-        let buckets = states
-            .iter()
+        // Every bucket by key ascending as `Double.compare` orders them
+        // (`total_cmp` for the one canonical NaN and signed zeros).
+        let mut keyed: Vec<(f64, MetricState)> = states
+            .into_iter()
             .enumerate()
             .filter(|(_, s)| s.count > 0)
-            .map(|(i, s)| (i as f64, s.count))
+            .map(|(i, s)| (i as f64, s))
             .collect();
+        if !outliers.is_empty() {
+            keyed.extend(
+                outliers
+                    .into_iter()
+                    .map(|(bits, s)| (f64::from_bits(bits), s)),
+            );
+            keyed.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        }
+        let buckets = keyed.iter().map(|(k, s)| (*k, s.count)).collect();
         let subs = if stats.is_some() {
-            states.retain(|s| s.count > 0);
-            vec![AggResult::Metric(states)]
+            vec![AggResult::Metric(
+                keyed.into_iter().map(|(_, s)| s).collect(),
+            )]
         } else {
             Vec::new()
         };
@@ -193,6 +239,11 @@ mod tests {
         use lucene_index::merge_policy::upgrade::LATEST;
         use lucene_search::directory_reader::DirectoryReader;
         use lucene_util::numeric_utils::double_to_sortable_long;
+        let signed = |i: i64| match i % 50 {
+            0 => -0.0,
+            1 => f64::NAN,
+            _ => (i - 300) as f64 * 3.5,
+        };
         let dir = lucene_store::ByteBuffersDirectory::new();
         {
             let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
@@ -203,6 +254,10 @@ mod tests {
                     double_to_sortable_long((i % 2) as f64),
                 ));
                 doc.add(SortedNumericDocValuesField::new("n", i));
+                doc.add(SortedNumericDocValuesField::new(
+                    "signed",
+                    double_to_sortable_long(signed(i)),
+                ));
                 if i != 257 {
                     doc.add(SortedNumericDocValuesField::new("sparse", i));
                 }
@@ -219,7 +274,7 @@ mod tests {
                 .collect();
             b.push(op);
             super::super::put_bytes(&mut b, name.as_bytes()).unwrap();
-            b.push(u8::from(name == "price"));
+            b.push(u8::from(name == "price" || name == "signed"));
             b.extend_from_slice(&(if op == 0 { 3.0f64 } else { 1.0f64 }).to_le_bytes());
             if op == 2 {
                 super::super::put_bytes(&mut b, b"n").unwrap();
@@ -239,10 +294,47 @@ mod tests {
         }
         assert!(collect(r, &spec(3, "price")).is_err());
         assert!(collect(r, &spec(1, "absent")).unwrap().is_empty());
-        let mut narrow = spec(1, "n");
-        let end = narrow.len().checked_sub(8).unwrap();
-        narrow[end..].copy_from_slice(&0.01f64.to_le_bytes());
-        assert!(collect(r, &narrow).unwrap().is_empty());
+        // Keys past the dense array, negative, -0.0 and NaN are buckets too,
+        // keyed and ordered as `NumericHistogramAggregator` keys them.
+        let histogram = |name: &str, interval: f64| {
+            let mut b = spec(1, name);
+            let end = b.len().checked_sub(8).unwrap();
+            b[end..].copy_from_slice(&interval.to_le_bytes());
+            let bytes = collect(r, &b).unwrap();
+            let mut c = Cursor::new(&bytes);
+            let mut parts = Vec::new();
+            for _ in 0..2 {
+                assert_eq!(c.i32().unwrap(), 1);
+                let n = c.i32().unwrap();
+                let list: Vec<(u64, i64)> = (0..n)
+                    .map(|_| (c.f64().unwrap().to_bits(), c.i64().unwrap()))
+                    .collect();
+                parts.push(list);
+            }
+            assert_eq!(c.remaining(), 0);
+            parts
+        };
+        let want = |value: &dyn Fn(i64) -> f64, interval: f64| {
+            [(257, 515), (0, 257)]
+                .map(|(lo, hi)| {
+                    let mut keys: Vec<(f64, i64)> = Vec::new();
+                    for i in lo..hi {
+                        let k = (value(i) / interval).floor();
+                        let k = if k.is_nan() { f64::NAN } else { k };
+                        match keys.iter_mut().find(|e| e.0.to_bits() == k.to_bits()) {
+                            Some(e) => e.1 += 1,
+                            None => keys.push((k, 1)),
+                        }
+                    }
+                    keys.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    keys.into_iter()
+                        .map(|(k, n)| (k.to_bits(), n))
+                        .collect::<Vec<_>>()
+                })
+                .to_vec()
+        };
+        assert_eq!(histogram("n", 0.01), want(&|i| i as f64, 0.01));
+        assert_eq!(histogram("signed", 7.0), want(&signed, 7.0));
         let simple = collect(r, &spec(1, "price")).unwrap();
         let mut first = Cursor::new(&simple);
         assert_eq!(first.i32().unwrap(), 1);

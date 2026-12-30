@@ -125,14 +125,20 @@ public final class DerivedSource {
     /**
      * Whether a fetch phase's output never shows a k-NN vector from {@code _source}: it returns
      * {@code _source} through a filter that drops each {@code knn_vector} field of the mapping,
-     * whatever its value, and nothing else it does reads {@code _source} (highlighting, script
-     * fields, {@code fields}, inner hits). A derived {@code _source} then reads the same without its
-     * vectors put back: they differ only in the values the filter drops.
+     * whatever its value. A derived {@code _source} then reads the same without its vectors put
+     * back: they differ only in the values the filter drops.
+     *
+     * <p>As stock k-NN's derived-source reader, which skips a vector the hit's {@code _source}
+     * includes and excludes drop, highlighting does not keep the vectors: it reads text fields of
+     * that same hit {@code _source}, and a {@code knn_vector} field is not highlighted. These do:
+     * script fields read {@code _source} through their own lookup, with the vectors (stock too);
+     * {@code fields} reads the unfiltered hit {@code _source}, where a dropped vector would show
+     * the stored mask; inner hits fetch nested documents from the root {@code _source} with no
+     * filter.
      */
     public static boolean vectorsDropped(SearchContext context) {
         if (context.sourceRequested() == false
             || context.hasFetchSourceContext() == false
-            || context.highlight() != null
             || context.hasScriptFields()
             || context.fetchFieldsContext() != null
             || (context.innerHits() != null && context.innerHits().getInnerHits().isEmpty() == false)) {
@@ -144,6 +150,22 @@ public final class DerivedSource {
         }
         String[] paths = vectorPaths(context.mapperService());
         return paths.length > 0 && dropped(source.getFilter(), paths);
+    }
+
+    /**
+     * Whether a fetch that filters an index's stored {@code _source} bytes by {@code fetch}, as
+     * the plugin's direct search does, returns what the search action would: the index's vectors
+     * ({@code vectorPaths}) are stored whole, or {@code fetch} returns no {@code _source} or drops
+     * them, masks and all.
+     */
+    public static boolean storedSourceServes(Settings settings, java.util.Collection<String> vectorPaths, FetchSourceContext fetch) {
+        if (forIndex(settings) == false || vectorPaths.isEmpty() || fetch != null && fetch.fetchSource() == false) {
+            return true;
+        }
+        if (fetch == null || fetch.includes().length == 0 && fetch.excludes().length == 0) {
+            return false;
+        }
+        return dropped(fetch.getFilter(), vectorPaths.toArray(new String[0]));
     }
 
     /** Whether {@code filter} drops each of {@code paths}, holding a number or an array, under objects or arrays of them. */

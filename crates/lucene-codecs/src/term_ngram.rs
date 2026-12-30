@@ -68,6 +68,18 @@ pub struct TermNgramIndex {
     /// `postings`.
     grams: FxHashMap<u32, (u32, u32, u32)>,
     postings: Vec<u8>,
+    /// [`Self::heap_bytes`], in [`held_bytes`] while the index lives.
+    held: Option<lucene_util::memory::Held>,
+}
+
+/// The bytes every live [`TermNgramIndex`] holds: an index outlives the
+/// query that built it, as global ordinals do, so the host charges these to
+/// the same breaker (`fielddata`).
+static HELD: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// See [`HELD`].
+pub fn held_bytes() -> i64 {
+    HELD.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 impl TermNgramIndex {
@@ -163,6 +175,13 @@ impl TermNgramIndex {
         out
     }
 
+    /// What this index counts in [`held_bytes`].
+    pub fn held_bytes(&self) -> i64 {
+        self.held
+            .as_ref()
+            .map_or(0, lucene_util::memory::Held::bytes)
+    }
+
     /// Bytes this index holds, for memory accounting.
     // ARITH: sums of in-memory buffer sizes.
     #[allow(clippy::arithmetic_side_effects)]
@@ -227,12 +246,16 @@ impl TermNgramBuilder {
             grams.insert(k, (start, u32::try_from(buf.len()).ok()?, count));
         }
         self.bytes.shrink_to_fit();
-        Some(TermNgramIndex {
+        self.offsets.shrink_to_fit();
+        let mut index = TermNgramIndex {
             bytes: self.bytes,
             offsets: self.offsets,
             grams,
             postings,
-        })
+            held: None,
+        };
+        index.held = Some(lucene_util::memory::Held::new(&HELD, index.heap_bytes()));
+        Some(index)
     }
 }
 

@@ -174,7 +174,7 @@ impl<'a> LeafPositions<'a> {
             LeafPositions::Absent => {}
             LeafPositions::Lazy(cursor) => {
                 if cursor.doc_id() == doc {
-                    cursor.positions_into(out)?;
+                    cursor.positions_until(out, i32::MAX)?;
                 }
             }
             LeafPositions::Flat((docs, positions, ranges), at) => {

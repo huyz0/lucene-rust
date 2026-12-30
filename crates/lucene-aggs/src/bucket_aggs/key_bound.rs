@@ -16,6 +16,17 @@ impl Globals<'_> {
         self
     }
 
+    /// These globals with OpenSearch's `search.max_aggregation_rewrite_filters`
+    /// ([`DEFAULT_REWRITE_FILTERS`] unless set): a `date_histogram` over more
+    /// buckets than this in a segment is read document by document instead
+    /// of counted from the points, and 0 counts nothing from the points, as
+    /// the filter rewrite then never runs.
+    #[must_use]
+    pub fn with_rewrite_filters(mut self, max: usize) -> Self {
+        self.rewrite_filters = max;
+        self
+    }
+
     /// These globals with a bound on what a pass holds: each nested
     /// histogram's or `terms`' key table takes at most `limit` keys (at least
     /// one), all owners' together, and a pass that meets one more, or whose

@@ -710,14 +710,59 @@ pub struct DeleteQueue {
     /// to the buffer position the delete was issued at.
     private: BufferedUpdates,
     /// The private deletes of the buffers a partitioning writer has set aside
-    /// (see `IndexWriter::set_buffer_partition`), each with how many
-    /// documents its buffer holds: every delete reaches those documents and
-    /// not the ones added after it, as it does the active buffer's.
-    parked: Vec<(i32, BufferedUpdates)>,
+    /// (see `IndexWriter::set_buffer_partition`): every delete reaches those
+    /// documents and not the ones added after it, as it does the active
+    /// buffer's. A delete issued while a buffer is set aside is not copied
+    /// into it: it goes once into [`Self::log`], and the buffer applies what
+    /// the log gained since it was set aside when it becomes the active one
+    /// again (Java's `DeleteSlice`, applied by a `DocumentsWriterPerThread`
+    /// at its next update or flush).
+    parked: Vec<Parked>,
+    /// The deletes issued while any buffer is set aside, in order, from
+    /// [`Self::log_base`] on; dropped once every parked buffer has read them.
+    log: std::collections::VecDeque<Logged>,
+    /// The position of `log[0]` in the stream of logged deletes.
+    log_base: usize,
     /// The RAM `global` holds, as the writer counted it when buffering
     /// ([`Self::add_global_bytes`]) -- `ramBytesUsed()`, what the flush
     /// policy weighs as `getDeleteBytesUsed()`.
     global_bytes: usize,
+}
+
+/// A set-aside buffer's private deletes: those issued before it was set
+/// aside, limited to its `docs`, and where in the log the later ones start.
+#[derive(Debug)]
+struct Parked {
+    docs: i32,
+    private: BufferedUpdates,
+    from: usize,
+}
+
+/// One delete in [`DeleteQueue::log`].
+#[derive(Debug)]
+enum Logged {
+    Term(Arc<Term>),
+    Query(DeleteQuery),
+    DocValues(DocValuesUpdate),
+}
+
+impl Logged {
+    /// The heap a buffer's copy of this delete holds.
+    fn ram_bytes(&self) -> usize {
+        match self {
+            Logged::Term(term) => term.ram_bytes(),
+            Logged::Query(query) => query.ram_bytes(),
+            Logged::DocValues(update) => update.ram_bytes(),
+        }
+    }
+
+    fn apply(&self, to: &mut BufferedUpdates, docs: i32) {
+        match self {
+            Logged::Term(term) => to.add_shared_term(term, docs),
+            Logged::Query(query) => to.add_query(query.clone(), docs),
+            Logged::DocValues(update) => to.add_doc_values_update(update, docs),
+        }
+    }
 }
 
 impl Default for DeleteQueue {
@@ -733,15 +778,18 @@ impl DeleteQueue {
             global: BufferedUpdates::default(),
             private: BufferedUpdates::default(),
             parked: Vec::new(),
+            log: std::collections::VecDeque::new(),
+            log_base: 0,
             global_bytes: 0,
         }
     }
 
-    /// Counts `bytes` more held by the global buffer, and by the private
-    /// buffer of each set-aside partition's buffer, which every delete is
-    /// copied into: the flush policy weighs all of them.
+    /// Counts `bytes` more held by the global buffer, and by the log the
+    /// set-aside buffers read, when any is set aside: the flush policy weighs
+    /// both. A set-aside buffer's own copy is counted when it is made, as the
+    /// buffer becomes the active one again ([`Self::unpark_private`]).
     pub(crate) fn add_global_bytes(&mut self, bytes: usize) {
-        let copies = self.parked.len().saturating_add(1);
+        let copies = if self.parked.is_empty() { 1usize } else { 2 };
         self.global_bytes = self
             .global_bytes
             .saturating_add(bytes.saturating_mul(copies));
@@ -806,9 +854,7 @@ impl DeleteQueue {
             if doc_id_upto > 0 {
                 self.private.add_shared_term(&term, doc_id_upto);
             }
-            for (docs, parked) in &mut self.parked {
-                parked.add_shared_term(&term, *docs);
-            }
+            self.log_delete(|| Logged::Term(Arc::clone(&term)));
         }
         self.next_sequence_number()
     }
@@ -824,9 +870,7 @@ impl DeleteQueue {
             if doc_id_upto > 0 {
                 self.private.add_shared_term(term, doc_id_upto);
             }
-            for (docs, parked) in &mut self.parked {
-                parked.add_shared_term(term, *docs);
-            }
+            self.log_delete(|| Logged::Term(Arc::clone(term)));
         }
         self.next_sequence_number()
     }
@@ -838,9 +882,7 @@ impl DeleteQueue {
             if doc_id_upto > 0 {
                 self.private.add_query(query.clone(), doc_id_upto);
             }
-            for (docs, parked) in &mut self.parked {
-                parked.add_query(query.clone(), *docs);
-            }
+            self.log_delete(|| Logged::Query(query.clone()));
         }
         self.next_sequence_number()
     }
@@ -856,30 +898,73 @@ impl DeleteQueue {
             if doc_id_upto > 0 {
                 self.private.add_doc_values_update(update, doc_id_upto);
             }
-            for (docs, parked) in &mut self.parked {
-                parked.add_doc_values_update(update, *docs);
-            }
+            self.log_delete(|| Logged::DocValues(update.clone()));
         }
         self.next_sequence_number()
     }
 
     /// `DocumentsWriterDeleteQueue.anyChanges()`.
     pub fn any_changes(&self) -> bool {
-        self.global.any() || self.private.any() || self.parked.iter().any(|(_, p)| p.any())
+        self.global.any()
+            || self.private.any()
+            || !self.log.is_empty()
+            || self.parked.iter().any(|p| p.private.any())
+    }
+
+    /// Logs a delete for the set-aside buffers, if there are any.
+    fn log_delete(&mut self, delete: impl FnOnce() -> Logged) {
+        if !self.parked.is_empty() {
+            self.log.push_back(delete());
+        }
+    }
+
+    /// Where the next logged delete goes in the stream.
+    fn log_end(&self) -> usize {
+        self.log_base.saturating_add(self.log.len())
     }
 
     /// Sets the private deletes aside for a buffer of `docs` documents that
     /// leaves the active place: later deletes reach it, limited to `docs`.
     pub(crate) fn park_private(&mut self, docs: i32) {
         let private = std::mem::take(&mut self.private);
-        self.parked.push((docs, private));
+        let from = self.log_end();
+        self.parked.push(Parked {
+            docs,
+            private,
+            from,
+        });
     }
 
-    /// Makes the oldest parked deletes the active private ones again, for the
-    /// buffer they belong to. The active private deletes must be empty.
+    /// Makes the parked deletes at `index` the active private ones again,
+    /// for the buffer they belong to, with every delete logged since it was
+    /// set aside applied. The active private deletes must be empty.
     pub(crate) fn unpark_private(&mut self, index: usize) {
-        let (_, private) = self.parked.remove(index);
+        let Parked {
+            docs,
+            mut private,
+            from,
+        } = self.parked.remove(index);
+        let mut copied = 0usize;
+        for logged in self.log.iter().skip(from.saturating_sub(self.log_base)) {
+            logged.apply(&mut private, docs);
+            copied = copied.saturating_add(logged.ram_bytes());
+        }
         self.private = private;
+        // The buffer's copies now exist: the flush policy weighs them.
+        self.global_bytes = self.global_bytes.saturating_add(copied);
+        // What no parked buffer still has to read.
+        let keep_from = self
+            .parked
+            .iter()
+            .map(|p| p.from)
+            .min()
+            .unwrap_or_else(|| self.log_end());
+        let read = keep_from.saturating_sub(self.log_base).min(self.log.len());
+        self.log.drain(..read);
+        self.log_base = self.log_base.saturating_add(read);
+        if self.log.is_empty() {
+            self.log = std::collections::VecDeque::new();
+        }
     }
 
     /// The private buffer, for the segment currently being built.
@@ -949,6 +1034,8 @@ impl DeleteQueue {
         self.global.clear();
         self.private.clear();
         self.parked.clear();
+        self.log_base = self.log_end();
+        self.log.clear();
         self.global_bytes = 0;
     }
 }

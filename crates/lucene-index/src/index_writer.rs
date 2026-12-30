@@ -924,6 +924,9 @@ pub(crate) struct IndexingConfig {
     /// for the next round (see [`crate::reader_pool`]). Shared, not copied,
     /// when the configuration is.
     reader_pool: std::sync::Arc<crate::reader_pool::ReaderPool>,
+    /// The doc-values updates the segments running merges read take
+    /// meanwhile; see [`delete_resolve::MergingUpdates`].
+    merging_updates: std::sync::Arc<delete_resolve::MergingUpdates>,
     /// Each IVF field's clusters from the last flush that wrote it, which
     /// live search routes buffered vectors to. Shared, not copied, when the
     /// configuration is.
@@ -5347,6 +5350,7 @@ impl<'d> IndexWriter<'d> {
                 knn_vectors_formats: Vec::new(),
                 codec: None,
                 reader_pool: std::sync::Arc::default(),
+                merging_updates: std::sync::Arc::default(),
                 ivf_clusters: std::sync::Arc::default(),
                 merged_segment_warmer: None,
             }),
@@ -10117,6 +10121,7 @@ impl IndexWriter<'_> {
         let mut attributes = self.merged_partition_attributes(&sources)?;
         self.merged_segment_attributes(&sources, &mut attributes)?;
         let held = self.deleter.hold_segment_files(&sources)?;
+        self.cfg.merging_updates.start(names);
         Ok(MergePlan {
             early_compound,
             attributes,
@@ -10140,6 +10145,7 @@ impl IndexWriter<'_> {
     /// A later `delete_unused_files` or reopen reclaims any leftovers, including
     /// files from a completed merge that failed before publication.
     pub(crate) fn abort_merge(&mut self, plan: MergePlan) -> Result<()> {
+        self.cfg.merging_updates.stop(&plan.names);
         self.write_pending_try_changes()?;
         self.deleter.release_files(&plan.held)?;
         Ok(())
@@ -10163,12 +10169,15 @@ impl IndexWriter<'_> {
     /// Returns whether the merge was published (`false`: abandoned).
     pub(crate) fn finish_merge(&mut self, plan: MergePlan, outcome: MergeOutcome) -> Result<bool> {
         let held = plan.held.clone();
+        let names = plan.names.clone();
         // As in `begin_merge`: a packet whose apply failed while the merge
         // ran is owed by the sources, not by the merged segment.
         let result = self
             .write_pending_try_changes()
             .and_then(|()| self.apply_stream_packets())
             .and_then(|()| self.finish_merge_holding(plan, outcome));
+        // Taken by a published merge; an abandoned or failed one drops them.
+        self.cfg.merging_updates.stop(&names);
         // After the merge is published (or abandoned): released last, so the
         // sources' files go only once nothing else references them.
         // A published merge already dropped its sources' pooled postings in
@@ -10228,26 +10237,10 @@ impl IndexWriter<'_> {
                 return Ok(false);
             };
             let map = &merged.doc_id_maps[i];
-            values.add(self.dir, snapshot, current, map, &self.cfg)?;
-            if current.del_gen == snapshot.del_gen {
-                continue;
-            }
-            let liv = self.dir.open(&deletes::liv_file_name(
-                &current.segment_name,
-                current.del_gen,
-            ))?;
-            let now_live = lucene_codecs::live_docs::parse(
-                &liv,
-                &current.segment_id,
-                current.del_gen,
-                map.len(),
-                current.del_count as usize,
-            )?;
-            let was_live = |doc: usize| source_live[i].as_ref().is_none_or(|b| b.get(doc));
-            for (doc, &merged_doc) in map.iter().enumerate() {
-                if merged_doc >= 0 && was_live(doc) && !now_live.get(doc) {
-                    carried.push(merged_doc);
-                }
+            values.add(self.cfg.merging_updates.take(&snapshot.segment_name), map);
+            if current.del_gen != snapshot.del_gen {
+                let was_live = source_live[i].as_ref();
+                delete_resolve::carry_deletes(self.dir, current, map, was_live, &mut carried)?;
             }
         }
         if !carried.is_empty() {

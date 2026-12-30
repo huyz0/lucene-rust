@@ -567,3 +567,48 @@ fn stalled_producers_do_not_wake_each_other() {
     });
     cms.sync().unwrap();
 }
+
+/// `getIntraMergeExecutor`: a second thread only for a merge of at least
+/// 50 MB on a merge thread, and only while `maxThreadCount` less the merge
+/// threads, less one, are not already lent; given back when dropped.
+#[test]
+fn an_intra_merge_thread_is_lent_only_to_big_merges_with_threads_to_spare() {
+    assert!(intra_merge_thread().is_none(), "not on a merge thread");
+    let cms = ConcurrentMergeScheduler::new();
+    cms.set_max_merges_and_threads(6, 4).unwrap();
+    let small = ScheduledMerge::new(vec!["_0".into()], MIN_BIG_MERGE_BYTES - 1);
+    {
+        let _on = IntraMerge::enter(&cms.inner, &small);
+        assert!(intra_merge_thread().is_none(), "a small merge runs alone");
+    }
+    let big = ScheduledMerge::new(vec!["_1".into()], MIN_BIG_MERGE_BYTES);
+    let _on = IntraMerge::enter(&cms.inner, &big);
+    // No merge thread registered: 4 - 0 - 1 = 3 to lend.
+    let lent: Vec<_> = (0..5).filter_map(|_| intra_merge_thread()).collect();
+    assert_eq!(lent.len(), 3);
+    drop(lent);
+    assert_eq!(lock(&cms.inner.state).intra_active, 0, "all given back");
+    cms.set_max_merges_and_threads(1, 1).unwrap();
+    assert!(
+        intra_merge_thread().is_none(),
+        "one thread has none to spare"
+    );
+}
+
+/// A forced merge run on the caller counts the caller as a merge thread,
+/// and the merge thread's own context comes back after it.
+#[test]
+fn a_forced_merge_on_the_caller_borrows_as_a_merge_thread_would() {
+    let cms = ConcurrentMergeScheduler::new();
+    cms.set_max_merges_and_threads(6, 3).unwrap();
+    // 3 - 1 (the caller) - 1 = 1 to lend.
+    let lent = cms.run_as_merge_thread(|| {
+        let held: Vec<_> = (0..3).filter_map(|_| intra_merge_thread()).collect();
+        held.len()
+    });
+    assert_eq!(lent, 1);
+    assert!(
+        intra_merge_thread().is_none(),
+        "the context ends with the call"
+    );
+}

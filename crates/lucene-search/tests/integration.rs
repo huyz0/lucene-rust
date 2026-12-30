@@ -211,6 +211,8 @@ mod statistics_source;
 mod substring_field;
 #[path = "substring_reserve.rs"]
 mod substring_reserve;
+#[path = "term_filter_bits.rs"]
+mod term_filter_bits;
 #[path = "term_in_set_query_fixtures.rs"]
 mod term_in_set_query_fixtures;
 #[path = "term_query_fixtures.rs"]

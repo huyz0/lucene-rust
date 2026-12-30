@@ -63,9 +63,7 @@ use crate::compound_reader::CompoundReader;
 use crate::segment_info;
 use crate::segment_infos::SegmentCommitInfo;
 
-mod carry;
 mod overlay;
-pub(crate) use carry::{changed_values, ChangedValues};
 pub use overlay::open_overlay;
 
 /// `PerFieldDocValuesFormat.PER_FIELD_FORMAT_KEY`.

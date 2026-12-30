@@ -309,7 +309,7 @@ fn positions_past_a_short_total_term_freq_are_an_error_not_a_hang() {
                 }
                 let r = if bulk {
                     out.clear();
-                    c.positions_into(&mut out)
+                    c.positions_until(&mut out, i32::MAX)
                 } else {
                     (0..c.freq()).try_for_each(|_| c.next_position().map(drop))
                 };
@@ -324,7 +324,7 @@ fn positions_past_a_short_total_term_freq_are_an_error_not_a_hang() {
 
 /// The inline step ([`PositionsCursor::try_next_position`] and
 /// `try_start_doc`) against a cursor reading every document whole
-/// ([`PositionsCursor::positions_into`]): documents skipped, `k < freq`
+/// ([`PositionsCursor::positions_until`]): documents skipped, `k < freq`
 /// positions read and the rest left behind, under several patterns, each
 /// position compared. The walk must take `try_start_doc`'s step over
 /// skipped documents inside a `.doc` block, with positions left over from
@@ -340,7 +340,7 @@ fn inline_position_steps_match_whole_document_reads() {
         let mut expected = Vec::new();
         while whole.next_doc().unwrap() != NO_MORE_DOCS {
             let mut out = Vec::new();
-            whole.positions_into(&mut out).unwrap();
+            whole.positions_until(&mut out, i32::MAX).unwrap();
             expected.push(out);
         }
         assert!(expected.iter().map(Vec::len).sum::<usize>() > 2 * BLOCK_SIZE as usize);
@@ -4032,4 +4032,38 @@ fn masked_block_skips_expansion_and_keeps_unfiltered_frequency_ranks() {
         );
     }
     assert_eq!(cursor.doc_id(), NO_MORE_DOCS);
+}
+
+/// [`PositionsCursor::positions_until`] stops within one block of its limit
+/// and leaves the rest of the document behind, as a partial
+/// [`PositionsCursor::next_position`] walk does: the next document still
+/// reads its own positions.
+#[test]
+fn positions_until_stops_near_its_limit_and_leaves_the_rest() {
+    with_skip_fixture(|field, doc_in, pos_in, _, term| {
+        let open = || field.lazy_positions(term, doc_in, pos_in).unwrap().unwrap();
+        let mut whole = open();
+        let mut expected = Vec::new();
+        while whole.next_doc().unwrap() != NO_MORE_DOCS {
+            let mut out = Vec::new();
+            whole.positions_until(&mut out, i32::MAX).unwrap();
+            expected.push(out);
+        }
+        let mut c = open();
+        let (mut i, mut cut) = (0, 0);
+        while c.next_doc().unwrap() != NO_MORE_DOCS {
+            let want = &expected[i];
+            let limit = want[want.len() / 3];
+            let mut out = Vec::new();
+            c.positions_until(&mut out, limit).unwrap();
+            assert_eq!(out[..], want[..out.len()], "doc {i}");
+            let past = want.iter().position(|&p| p > limit).unwrap_or(want.len());
+            assert!(out.len() >= past.min(want.len()), "doc {i} stopped early");
+            assert!(out.len() <= past + BLOCK_SIZE as usize, "doc {i} read on");
+            cut += usize::from(out.len() < want.len());
+            i += 1;
+        }
+        assert_eq!(i, expected.len());
+        assert!(cut > 0, "no document was left part-read");
+    });
 }

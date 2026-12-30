@@ -132,20 +132,6 @@ impl ByteBuffersDirectory {
         )
     }
 
-    /// A [`SizedFile`] of `len` bytes over `entry`, which `name` lists.
-    fn sized_file_for(&self, name: &str, entry: Arc<FileEntry>, len: usize) -> SizedFile {
-        let files = Arc::clone(&self.files);
-        let on_publish = self.on_publish.clone();
-        let file_name = name.to_string();
-        SizedFile::new(
-            name,
-            len,
-            Box::new(move |bytes: Arc<[u8]>| {
-                publish(&files, on_publish.as_ref(), &file_name, &entry, bytes);
-            }),
-        )
-    }
-
     /// Registers a new entry under `name`, refusing an existing one.
     fn register(&self, name: &str) -> Result<Arc<FileEntry>> {
         let entry = Arc::new(FileEntry::default());
@@ -215,22 +201,6 @@ impl Directory for ByteBuffersDirectory {
         Ok(self.output_for(name, entry))
     }
 
-    fn create_output_sized(&self, name: &str, len: u64) -> Result<FsIndexOutput> {
-        let len = sized::sized(name, len)?;
-        let entry = self.register(name)?;
-        let file = self.sized_file_for(name, entry, len);
-        Ok(FsIndexOutput::from_sink(
-            name,
-            Box::new(sized::SizedSink::new(file)),
-        ))
-    }
-
-    fn create_sized_file(&self, name: &str, len: u64) -> Result<Option<SizedFile>> {
-        let len = sized::sized(name, len)?;
-        let entry = self.register(name)?;
-        Ok(Some(self.sized_file_for(name, entry, len)))
-    }
-
     fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
         loop {
             let counter = self.temp_counter.fetch_add(1, Ordering::Relaxed);
@@ -292,10 +262,6 @@ impl Directory for ByteBuffersDirectory {
         Ok(BTreeSet::new())
     }
 }
-
-mod sized;
-
-pub use sized::SizedFile;
 
 #[cfg(test)]
 mod tests;
