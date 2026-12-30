@@ -142,6 +142,12 @@ def knn_cases():
     yield "knn query", "", {"query": {"knn": {"v": {"vector": [0.5, 0.25, 0.0, 1.0], "k": 2}}}, "_source": {"includes": ["n"]}}, False, False
 
 
+def stock_has_knn(stock):
+    """Whether the stock node runs the k-NN plugin (`index.knn` is its setting)."""
+    plugins = benchhttp.req(stock, "GET", "/_cat/plugins?format=json")
+    return any(p.get("component") == "opensearch-knn" for p in plugins)
+
+
 def check_knn(plugin, stock, shards):
     """An index.knn index whose vectors are stored as k-NN derived-source masks: a direct search
     answers what the search action and stock answer, with k-NN's knn_default_excludes processor
@@ -154,8 +160,13 @@ def check_knn(plugin, stock, shards):
     lines = [line for n, d in enumerate(docs) for line in (json.dumps({"index": {"_id": str(n)}}), json.dumps(d))]
     factories = "cluster.search.enabled_system_generated_factories"
     created, errors = [], []
+    # A stock node without the k-NN plugin refuses `index.knn`: the direct path
+    # is then held to the plugin's own search action alone.
+    nodes = (plugin, stock) if stock_has_knn(stock) else (plugin,)
+    if len(nodes) == 1:
+        print("direct search: stock node has no k-NN plugin; k-NN cases compare direct with the search action only")
     try:
-        for node in (plugin, stock):
+        for node in nodes:
             options = {"number_of_shards": shards, "number_of_replicas": 0, "index.knn": True,
                        "index.knn.derived_source.enabled": True}
             if node == plugin:
@@ -174,7 +185,7 @@ def check_knn(plugin, stock, shards):
             return benchhttp.req(plugin, "GET", "/_plugins/accelerated/stats")["accelerated_sources_without_vectors"]
 
         for excludes in (False, True):
-            for node in (plugin, stock):
+            for node in nodes:
                 benchhttp.req(node, "PUT", "/_cluster/settings",
                               {"persistent": {factories: ["knn_default_excludes_factory"] if excludes else None}})
             for label, suffix, body, off, on in knn_cases():
@@ -186,7 +197,7 @@ def check_knn(plugin, stock, shards):
                         benchhttp.req(plugin, "POST", path, body)
                         if unspliced() == before:
                             raise AssertionError("the direct search put the vectors back into _source to drop them again")
-                    baseline = benchhttp.req(stock, "POST", path, body)
+                    baseline = benchhttp.req(stock, "POST", path, body) if stock in nodes else action
                     if "knn" in body["query"]:
                         # Both graphs find the same two of six documents; scores differ in the last bits.
                         got = [sorted(h["_id"] for h in r["hits"]["hits"]) for r in (direct, action, baseline)]
@@ -197,7 +208,7 @@ def check_knn(plugin, stock, shards):
                 except AssertionError as exc:
                     errors.append(f"knn {shards} shard(s), excludes processor {'on' if excludes else 'off'}, {label}: {exc}")
     finally:
-        for node in (plugin, stock):
+        for node in nodes:
             benchhttp.req(node, "PUT", "/_cluster/settings", {"persistent": {factories: None}})
         for node in created:
             benchhttp.req(node, "DELETE", name)
