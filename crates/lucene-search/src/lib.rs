@@ -663,7 +663,7 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     let need = collector.constant_score_hits_needed();
     if max_doc.is_some_and(|max| total_doc_freq < i64::from(max / 128))
         && (collector.score_mode().is_exhaustive()
-            || need.is_some_and(|n| n <= CUTOFF_UNION_MAX_NEED && total_doc_freq as u64 <= n))
+            || need.is_some_and(|n| total_doc_freq as u64 <= n))
     {
         if terms.len() <= exec::multi_term::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD {
             return small_constant_score_union(
@@ -684,39 +684,12 @@ fn stream_constant_score_clause<C: ScoringCollector>(
         );
     }
     // A collector whose fill size is known needs only the first `need`
-    // matching documents in doc-id order -- see `cutoff_constant_score_union`,
-    // which reads each term only below a shrinking doc-id cutoff.
+    // matching documents in doc-id order.
     if let Some(need) = need {
         // A handful of terms (a `terms` query, a narrow prefix): Lucene's
         // rewrite is a constant-scored disjunction of them, and a plain
-        // k-way merge that stops at `need` beats the cutoff machinery built
-        // for hundreds of expansions.
-        // A large fill (the `totalHits` threshold, 10,000 by default) is
-        // most of a segment's union anyway: build it as Lucene's
-        // constant-score rewrite does (one bit-set pass over every posting)
-        // rather than keep a sorted cutoff set of `2 * need` documents.
-        // At intermediate fills, amortize the blended rewrite only
-        // when the postings can fill two windows of candidates.
-        let crowded = total_doc_freq as u64 >= need.saturating_mul(2);
-        if let Some(max_doc) = max_doc {
-            // Even many lists may overlap on a handful of documents.
-            // Keep DocIdSetBuilder's sparse threshold for intermediate fills.
-            let dense = total_doc_freq >= i64::from(max_doc / 128);
-            if terms.len() > 16
-                && (need > CUTOFF_UNION_MAX_NEED || (need > 512 && crowded && dense))
-            {
-                return exec::multi_term::bitset_constant_score_union(
-                    field_terms,
-                    &terms,
-                    total_doc_freq,
-                    doc_in,
-                    live_docs,
-                    max_doc,
-                    collector,
-                );
-            }
-        }
-        if terms.len() <= 16 {
+        // k-way merge that stops at `need` is that disjunction.
+        if terms.len() <= exec::multi_term::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD {
             return small_constant_score_union(
                 field_terms,
                 &terms,
@@ -726,9 +699,33 @@ fn stream_constant_score_clause<C: ScoringCollector>(
                 collector,
             );
         }
-        // A large sparse bitset can spend more time growing than
-        // collecting. Establish a low cutoff with a frequent term first.
-        if crowded && need <= 128 && max_doc.is_some_and(|n| n > 8 * 32 * 1024) {
+        // Past that, Lucene's blended rewrite ORs every term but the most
+        // frequent into a `DocIdSetBuilder`. Reading each term only below a
+        // cutoff (`cutoff_constant_score_union`) replaces that when it reads
+        // fewer postings.
+        if let Some(max_doc) = max_doc.filter(|_| !small_union::cutoff_union_pays(&terms, need)) {
+            if total_doc_freq < i64::from(max_doc / 128) {
+                return exec::multi_term::sparse_constant_score_union(
+                    field_terms,
+                    &terms,
+                    doc_in,
+                    live_docs,
+                    collector,
+                );
+            }
+            return exec::multi_term::bitset_constant_score_union(
+                field_terms,
+                &terms,
+                total_doc_freq,
+                doc_in,
+                live_docs,
+                max_doc,
+                collector,
+            );
+        }
+        // The most frequent term first sets a low cutoff soonest, before a
+        // late singleton can grow the set's bit set far into a large leaf.
+        if max_doc.is_some_and(|n| n > CUTOFF_LEAD_MIN_DOCS) {
             small_union::lead_with_frequent_term(&mut terms);
         }
         return cutoff_constant_score_union(
@@ -847,9 +844,11 @@ fn stream_constant_score_clause<C: ScoringCollector>(
 mod small_union;
 use small_union::small_constant_score_union;
 
-/// The largest fill [`cutoff_constant_score_union`] takes; past it the
-/// union is materialized.
-const CUTOFF_UNION_MAX_NEED: u64 = 1024;
+/// Leaves above this many documents (a 32 KiB bit set) read the most frequent
+/// term first in [`cutoff_constant_score_union`]. On smaller leaves the
+/// reordering measured 9% more instructions (4 segments, K = 2) and nothing
+/// to gain: docs/benchmarks/wildcard-execution.md.
+const CUTOFF_LEAD_MIN_DOCS: i32 = 8 * 32 * 1024;
 
 /// A constant-scoring clause's union when the collector's fill size is known:
 /// the first `need` matching documents in doc-id order are the whole answer,
@@ -953,12 +952,20 @@ fn cutoff_constant_score_union<C: ScoringCollector>(
             add(&mut set, &mut cutoff, doc);
         }
     }
+    // Once the queue is full, the rest only add to the total: count them at
+    // once, as the bit-set union does.
+    let mut remaining = set.len() as u64;
     let mut done = false;
     set.for_each(|doc| {
         if done {
             return;
         }
+        if collector.count_losing_hits(remaining, 1.0) {
+            done = true;
+            return;
+        }
         collector.collect(doc, 1.0);
+        remaining = remaining.saturating_sub(1);
         if collector.pruning_threshold().is_some_and(|s| s >= 1.0) {
             done = true;
         }

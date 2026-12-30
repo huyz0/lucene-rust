@@ -344,7 +344,6 @@ crates/lucene-search/src/memory/reader.rs#MemoryIndexReader::search@443	ea746e4f
 crates/lucene-search/src/memory/reader.rs#MemoryIndexReader::search_segment@480	f0a1b7811404c1585194f3ef2d111a3a62eab0d0e5e88fde64f21c2baebe2a91	search.memory
 crates/lucene-search/src/mlt.rs#MoreLikeThisQuery::rewrite@670	624cfcf3680d64613452c5f6592f6946b0a29f868c4fde2f74e6aad9d2ea0e51	rewrite.similar
 crates/lucene-search/src/mlt_search.rs#MoreLikeThisSearch::rewrite@73	5bcc10542ce51a51f30c381375ad3bffb3a5e8a39c6a8f480d0d77550536fc47	rewrite.similar
-crates/lucene-search/src/multi_segment.rs#OrCost::split_worthwhile@1085	ae7d611279114342bff8e969d8861c238f252e86472b21aa9adca0269aac2f62	planning.exact-or
 crates/lucene-search/src/multi_segment.rs#OrCost::plan@1110	70a82d4f2504a9e1a6db9a2ea9c2c460c66306b5cd2f2c3f7bd1d176ae24b321	planning.exact-or
 crates/lucene-search/src/multi_segment.rs#plan_exact_count@1275	703eb7c63ccddc3c61d15663eb1ef704f87c11fd128793a612fc244554ac4375	planning.filtered
 crates/lucene-search/src/multi_segment.rs#term_counting_split_at@1375	7de53b6d12bd4aea5e9fe6f60d00f65e42a2988d9d783026622004c1b1a921d4	planning.term-count

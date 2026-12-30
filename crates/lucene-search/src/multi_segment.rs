@@ -1259,70 +1259,64 @@ struct OrCost {
 }
 
 impl OrCost {
-    /// Java's BooleanScorerSupplier.optionalBulkScorer uses one scored
-    /// pass for COMPLETE. Splitting pays when MaxScore can skip enough
-    /// postings to offset setting up the lists again for the count.
-    /// A larger heap delays pruning. The cutoffs are empirical, see
-    /// docs/benchmarks/perf-gate.md, "Exact term disjunctions".
-    fn split_worthwhile(self, top_n: usize, all_docs: Option<u64>) -> bool {
-        if self.present < 8 {
-            return true;
-        }
-        let block = lucene_codecs::postings::BLOCK_SIZE as u64;
-        let mean = self.sum.div_ceil(self.present);
-        let heap = top_n as u64;
-        // One long list can inflate the mean even when all other terms
-        // together have very few postings. Once the heap fills slowly,
-        // reopening those lists to count costs more than pruning saves.
-        let short_tail = self.sum.saturating_sub(self.largest) <= self.largest / 32;
-        if mean <= block {
-            false
-        } else if mean <= 2 * block || short_tail {
-            // A sparse head leaves fewer postings to skip per window.
-            // Without a reliable size, retain the dense-list estimate.
-            let sparse_head = all_docs.is_some_and(|docs| self.largest <= docs / 16);
-            heap.saturating_mul(if sparse_head { 8 } else { 4 }) < mean
-        } else {
-            heap < mean
-        }
-    }
-
+    /// Java's `BooleanScorerSupplier` scores a plain OR in one COMPLETE pass
+    /// when the total must be exact, and so does this unless a separate count
+    /// was measured to win: an unscored count followed by a ranking that
+    /// skips by block-max scores (docs/benchmarks/perf-gate.md, "Exact term
+    /// disjunctions"). With at most [`SPLIT_OR_MAX_TERMS`] present terms, that
+    /// pays when
+    ///
+    /// - the largest list covers at least 3/4 of the documents: the count
+    ///   walks dense blocks as bit sets and the list's low weight lets the
+    ///   ranking skip it; or
+    /// - the largest list holds at least half of the OR's postings and spans
+    ///   at least one postings block per wanted hit in an average segment,
+    ///   so the ranking has whole blocks of it to skip.
+    ///
+    /// Anything else (balanced lists, short segments, a heap as large as the
+    /// lists, many terms) is one pass, as in Java.
+    ///
+    /// A list on every document of a reader without deletes proves the total
+    /// outright, and the ranking then needs no count at all.
     // Keep term-only planning out of the general query path.
     #[inline(never)]
-    fn plan(
-        self,
-        segments: &[OpenSegment<'_>],
-        width: usize,
-        top_n: usize,
-        total_hits_threshold: u64,
-    ) -> Option<SplitCount> {
-        let Self { sum, largest, .. } = self;
-        // A posting list covering every physical document proves the OR's
-        // total without decoding any lists. Require a known size for every
-        // leaf: collection statistics can omit leaves of unknown size.
-        // With deletes, docFreq alone cannot give the live total.
-        let all_docs = segments.iter().try_fold(0u64, |n, s| {
-            if s.live_docs.is_some() {
-                return None;
-            }
-            n.checked_add(u64::try_from(s.max_doc?).ok()?)
-        });
-        let complete = width >= 8
-            && total_hits_threshold == u64::MAX
-            && segments.iter().all(|s| s.similarity.is_none());
-        let balanced = complete && largest <= sum / 4;
-        // Large heaps delay the competitive cutoff. On wide balanced ORs
-        // only switch away from exhaustive scoring for small windows.
-        // Big5 and HTTP Logs sweeps still saved work at 3%, but lost at 10%.
-        if all_docs == Some(largest) && (!balanced || top_n as u64 <= largest / 32) {
+    fn plan(self, segments: &[OpenSegment<'_>], top_n: usize) -> Option<SplitCount> {
+        let Self {
+            sum,
+            largest,
+            present,
+        } = self;
+        // With deletes, docFreq alone cannot give the live total. Require a
+        // known size for every leaf: collection statistics can omit leaves
+        // of unknown size.
+        let docs = |deletes_ok: bool| {
+            segments.iter().try_fold(0u64, |n, s| {
+                if !deletes_ok && s.live_docs.is_some() {
+                    return None;
+                }
+                n.checked_add(u64::try_from(s.max_doc?).ok()?)
+            })
+        };
+        if docs(false) == Some(largest) {
             return Some(SplitCount::Known(largest));
         }
-        if complete && (balanced || !self.split_worthwhile(top_n, all_docs)) {
+        // Scores from another similarity have no measured split benefit.
+        if present > SPLIT_OR_MAX_TERMS || segments.iter().any(|s| s.similarity.is_some()) {
             return None;
         }
-        Some(SplitCount::Count)
+        let dense = docs(true).is_some_and(|n| largest.saturating_mul(4) >= n.saturating_mul(3));
+        let per_segment = largest / segments.len().max(1) as u64;
+        let block = lucene_codecs::postings::BLOCK_SIZE as u64;
+        let dominant =
+            largest.saturating_mul(2) >= sum && per_segment >= (top_n as u64).saturating_mul(block);
+        (dense || dominant).then_some(SplitCount::Count)
     }
 }
+
+/// The most present terms of a plain OR whose exact count may be split from
+/// its ranking ([`OrCost::plan`]). At 64 and 256 terms one pass measured up
+/// to 1.7x faster even with one list dominating or covering every document.
+const SPLIT_OR_MAX_TERMS: u64 = 16;
 
 fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<OrCost> {
     if query.should.is_empty()
@@ -1371,6 +1365,30 @@ fn lone_term_dismax(query: &BooleanQuery) -> bool {
         && query.must_not.is_empty()
         && matches!(inner, Clause::DisjunctionMax(d)
             if d.disjuncts.iter().all(|c| matches!(c, Clause::Term(_))))
+}
+
+/// `query` requires a phrase, span or interval query (a `must` or `filter`
+/// clause, also inside a required nested boolean). A separate count walks the
+/// positional intersection again, and the ranking's pruning skips none of the
+/// position checks: Java's single COMPLETE pass reads them once. An optional
+/// positional clause keeps the split: there the pruned ranking measured
+/// faster than this crate's single pass.
+fn has_positional(query: &BooleanQuery) -> bool {
+    fn positional(c: &Clause) -> bool {
+        match c {
+            Clause::Phrase(_) | Clause::MultiPhrase(_) | Clause::Span(_) => true,
+            Clause::Extended(e) => matches!(
+                **e,
+                crate::extended_query::ExtendedQuery::Span(_)
+                    | crate::extended_query::ExtendedQuery::Interval(_)
+            ),
+            Clause::Boolean(b) => has_positional(b),
+            Clause::Boost(b) => positional(&b.inner),
+            Clause::ConstantScore(c) => positional(&c.inner),
+            _ => false,
+        }
+    }
+    query.must.iter().chain(&query.filter).any(positional)
 }
 
 /// `query` is one point set, span or interval query, required or filtering
@@ -1494,6 +1512,7 @@ fn plan_exact_count(
     // deleted (`exec::join::BlockJoinBulk`).
     if lone_term_dismax(query)
         || lone_unbounded_leaf(query)
+        || has_positional(query)
         || (segments.iter().any(|s| s.live_docs.is_some()) && has_block_join(query))
         || crate::slices::independent_term_matches(segments, query).is_some_and(|n| n < min_matches)
     {
@@ -1501,7 +1520,7 @@ fn plan_exact_count(
     }
     if let Some(cost) = cost {
         // Plain terms need no reader expansion or function preparation.
-        return Ok(cost.plan(segments, query.should.len(), top_n, total_hits_threshold));
+        return Ok(cost.plan(segments, top_n));
     }
     // A range mask already visits the point tree and filters the term
     // batches before scoring. A second walk offers little to skip.
