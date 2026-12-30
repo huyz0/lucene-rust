@@ -213,6 +213,13 @@ pub enum KnnVectorsFormat {
         stock: bool,
         /// Product encoder (subvector count, bits per code).
         pq: Option<(u16, u8)>,
+        /// The `efSearch` an `HNSW` index records, which a Faiss reader
+        /// searches with when a query names none; `None` records Faiss's
+        /// default, 16. The stock k-NN plugin records the field's
+        /// `ef_search` (100 unless mapped). Only [`Self::faiss_stock_hnsw`]
+        /// sets it: IVF and product-quantized indexes, and the engine's
+        /// `faiss_stock` wire spelling, keep 16.
+        ef_search: Option<i32>,
     },
     /// A format that wraps `format` without changing its files
     /// (`AssertingKnnVectorsFormat`'s `Asserting`): fields record `name` and
@@ -490,6 +497,7 @@ impl KnnVectorsFormat {
             beam_width,
             stock: false,
             pq: None,
+            ef_search: None,
         })
     }
 
@@ -507,8 +515,39 @@ impl KnnVectorsFormat {
                 beam_width,
                 stock: true,
                 pq: None,
+                ef_search: None,
             }),
             other => Ok(other),
+        }
+    }
+
+    /// [`Self::faiss_stock`] for `HNSW<m>` as the stock k-NN plugin writes
+    /// a field mapped with `m`, `ef_construction` and `ef_search`: the index
+    /// records `efSearch = ef_search`, which the plugin's reader searches
+    /// with when a query gives no `ef_search` of its own.
+    pub fn faiss_stock_hnsw(
+        m: i32,
+        ef_construction: i32,
+        ef_search: i32,
+    ) -> Result<Self, InvalidFormat> {
+        if ef_search < 1 {
+            return Err(InvalidFormat(format!(
+                "ef_search must be positive; ef_search={ef_search}"
+            )));
+        }
+        let mut format = Self::faiss_stock(false, m, ef_construction)?;
+        if let Self::Faiss { ef_search: ef, .. } = &mut format {
+            *ef = Some(ef_search);
+        }
+        Ok(format)
+    }
+
+    /// The `efSearch` a [`KnnVectorsFormat::Faiss`] `HNSW` index records, if
+    /// not Faiss's default.
+    pub fn faiss_ef_search(&self) -> Option<i32> {
+        match *self.files_format() {
+            Self::Faiss { ef_search, .. } => ef_search,
+            _ => None,
         }
     }
 
@@ -789,6 +828,7 @@ pub fn for_name(name: &str) -> Option<KnnVectorsFormat> {
             beam_width: hnsw::DEFAULT_BEAM_WIDTH,
             stock: false,
             pq: None,
+            ef_search: None,
         },
         KnnVectorsFormat::Faiss {
             ivf: false,
@@ -796,6 +836,7 @@ pub fn for_name(name: &str) -> Option<KnnVectorsFormat> {
             beam_width: hnsw::DEFAULT_BEAM_WIDTH,
             stock: true,
             pq: None,
+            ef_search: None,
         },
     ];
     if let Some(format) = builtin.into_iter().find(|f| f.name() == name) {

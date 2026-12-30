@@ -1905,6 +1905,7 @@ impl FieldComparator for SortComparator {
                 first: -1,
                 previous: -1,
                 values: Vec::new(),
+                scalar_only: false,
             }));
         }
         Ok(Box::new(SortLeaf(leaf)))
@@ -1942,22 +1943,36 @@ impl LeafFieldComparator for SortLeaf<'_> {
 
 // Reuse a short window only while the scorer is visiting nearby docs.
 // Misses on sparse scorers cost one scalar invocation. A window with a
-// script error is discarded and the requested doc is replayed alone.
+// script error is discarded and the requested doc is replayed alone; the
+// window also ran documents that may not match (one without the field the
+// script reads, under an `exists` query), so the rest of the segment runs
+// the script once per collected document, as `ScriptSortBuilder` does,
+// instead of paying a window for each hit.
+#[cfg(test)]
+thread_local! {
+    /// Tests: windows [`ColumnSort`] ran.
+    pub(crate) static SORT_WINDOWS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 struct ColumnSort<'a> {
     scalar: SortLeaf<'a>,
     first: i32,
     previous: i32,
     values: Vec<f64>,
+    /// A window failed: every later document runs alone.
+    scalar_only: bool,
 }
 impl LeafFieldComparator for ColumnSort<'_> {
     fn value(&mut self, doc: i32, score: f32) -> Result<SortValue> {
         let previous = std::mem::replace(&mut self.previous, doc);
         let at = doc.wrapping_sub(self.first) as usize;
         if at >= self.values.len() {
-            if previous < 0 || doc.wrapping_sub(previous) as u32 > 3 {
+            if self.scalar_only || previous < 0 || doc.wrapping_sub(previous) as u32 > 3 {
                 return self.scalar.value(doc, score);
             }
             const WIDTH: usize = 256;
+            #[cfg(test)]
+            SORT_WINDOWS.with(|w| w.set(w.get().saturating_add(1)));
             let s = &mut self.scalar.0;
             let n = WIDTH.min(s.env.reader.max_doc.saturating_sub(doc) as usize);
             let mut docs = [0; WIDTH];
@@ -1975,6 +1990,7 @@ impl LeafFieldComparator for ColumnSort<'_> {
             .is_err()
             {
                 self.values.clear();
+                self.scalar_only = true;
                 return self.scalar.value(doc, score);
             }
             self.first = doc;
