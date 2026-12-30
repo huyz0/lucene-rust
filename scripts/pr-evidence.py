@@ -14,6 +14,10 @@ judgment. What a script can decide is that the evidence is there:
   or float> = ...` under `crates/*/src/`, tests excluded) is named in the body,
   so the sweep that brackets it (below, at, above) is written down.
 * No table with a `Before` column leaves a cell of that column empty.
+* A production line the diff adds with `cfg!(test)` (a value that differs
+  between tests and production, so the production one is never tested) or
+  `cfg!(debug_assertions)` (a check a release build skips) is explained in the
+  body, which names `cfg!(test)` or `debug_assertions`.
 
 It applies when the diff touches production Rust under `crates/*/src/` and the
 title's type is not `docs`, `test`, `ci`, `build` or `chore`. A line
@@ -41,6 +45,7 @@ WAIVER = re.compile(r"^\s*Java-first:\s*n/a\s*\(\s*\S.*\)\s*$", re.I | re.M)
 CONST = re.compile(
     r"^\+\s*(?:pub(?:\([\w:]+\))?\s+)?const\s+([A-Z][A-Z0-9_]*)\s*:\s*(?:[ui](?:8|16|32|64|128|size)|f32|f64)\s*=")
 FILE = re.compile(r"^\+\+\+ b/(.+)$")
+BUILD_SPLIT = (("cfg!(test)", "cfg!(test)"), ("cfg!(debug_assertions)", "debug_assertions"))
 
 
 def production(path):
@@ -50,8 +55,8 @@ def production(path):
 
 
 def added_constants(diff):
-    """Names of numeric constants added to production files, and whether any production file changed."""
-    names, touched, current = [], False, None
+    """Numeric constants and build-dependent switches added to production files, and whether one changed."""
+    names, splits, touched, current = [], set(), False, None
     for line in diff.splitlines():
         m = FILE.match(line)
         if m:
@@ -62,7 +67,11 @@ def added_constants(diff):
             c = CONST.match(line)
             if c:
                 names.append(c.group(1))
-    return names, touched
+            if line.startswith("+") and not line.startswith("+++"):
+                for needle, word in BUILD_SPLIT:
+                    if needle in line:
+                        splits.add(word)
+    return names, sorted(splits), touched
 
 
 def section_text(body, key):
@@ -95,7 +104,7 @@ def blank_before_cells(body):
 def check(body, title, diff):
     problems = []
     kind = re.match(r"\s*(\w+)", title or "")
-    names, touched = added_constants(diff)
+    names, splits, touched = added_constants(diff)
     if not touched or (kind and kind.group(1).lower() in SKIP_TYPES):
         return problems
     if not WAIVER.search(body):
@@ -114,6 +123,9 @@ def check(body, title, diff):
     for name in names:
         if not re.search(r"\b" + re.escape(name) + r"\b", body):
             problems.append(f"new constant {name} is not named in the body (say how it was bracketed)")
+    for word in splits:
+        if word not in body:
+            problems.append(f"the diff adds {word} to production code; say in the body why the release build may differ")
     problems.extend(blank_before_cells(body))
     return problems
 
@@ -155,6 +167,12 @@ def self_test():
          "+++ b/crates/lucene-search/src/a.rs\n+pub(crate) const SKEW: i64 = 32;\n", 1),
         # PR 1030's body shape: a Before column with blanks.
         ("blank Before cell", GOOD.replace("| a | 1 ms | 0.5 ms |", "| a | 1 ms | 0.5 ms |\n| b |  | 4,200 |"), "perf: x", SRC_DIFF, 1),
+        ("cfg test constant", GOOD, "perf: x",
+         "+++ b/crates/lucene-search/src/a.rs\n+const LEAD_RATIO: u64 = if cfg!(test) { 2 } else { 16 };\n", 1),
+        ("debug-only check", GOOD, "perf: x",
+         "+++ b/crates/lucene-index/src/a.rs\n+        if cfg!(debug_assertions) {\n", 1),
+        ("debug-only explained", GOOD + "\ndebug_assertions: O(n) re-check, release keeps the O(1) one.\n", "perf: x",
+         "+++ b/crates/lucene-index/src/a.rs\n+        if cfg!(debug_assertions) {\n", 0),
         ("waiver skips sections", "Java-first: n/a (plumbing only)\nLEAD_RATIO\n", "refactor: x", SRC_DIFF, 0),
         ("waiver needs a reason", "Java-first: n/a ()\nLEAD_RATIO\n", "refactor: x", SRC_DIFF, 3),
     ]

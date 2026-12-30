@@ -54,13 +54,21 @@ prove the change holds at scale and costs nothing elsewhere.
    changed, concurrency and lock hold for writer code, peak memory). Run them
    before and after; fill every Before cell. The query-mix and OSB instruction
    counts (`scripts/perf-counts.py`) are the floor, not the whole answer.
-5. **Write it in the PR body** under `## Java approach` (follows / deviates /
+5. **Keep the contract you sit inside.** A fast path inside a generic Java
+   mechanism (`ReqExclBulkScorer`'s acceptDocs, `IndexOrDocValuesQuery`'s
+   lead cost, `BooleanWeight.count`) keeps that mechanism's rule or ships a
+   differential test over every sibling variant. Limits are never the
+   benchmark's own sizes; memory built on a query thread is accounted; no
+   parallelism the caller did not ask for, measured on throughput too.
+6. **Write it in the PR body** under `## Java approach` (follows / deviates /
    no Java counterpart), `## Scale` and `## Other areas`, naming each new
    constant.
 
 Past misses this prevents: a lead rule regressed two-term counts on 8-16
 segments with deletes; a span window mode tuned on one 400k corpus decodes
-whole lists under a rare lead; a cache-key change measured with the cache off.
+whole lists under a rare lead; a cache-key change measured with the cache off;
+a block cache gated to exactly the fixture sizes (131,072..=1,048,576 docs);
+schema checks that only debug builds run.
 
 ## Enforced by
 
