@@ -240,16 +240,27 @@ pub(super) enum PointCounts {
     Fixed(Vec<u64>),
 }
 
-/// At most this many `date_histogram` buckets, empty ones included, are
-/// counted from the points in one segment's walk; past it the segment is
-/// read document by document.
-const MAX_POINT_BUCKETS: usize = 1 << 16;
+/// `search.max_aggregation_rewrite_filters`' default (`SearchService`): at
+/// most this many `date_histogram` buckets, empty ones included, are counted
+/// from one segment's points; past it the segment is read document by
+/// document, as OpenSearch then skips its filter rewrite.
+pub const DEFAULT_REWRITE_FILTERS: usize = 3000;
+
+/// Past `search.max_aggregation_rewrite_filters`, a segment whose points
+/// hold at least this many documents per bucket is still counted from them.
+/// One walk then costs less than reading every document: a 1M-document
+/// segment with 10,000 to 200,000 one-hour-or-less buckets counted 17-28%
+/// faster from its points, a 100,000-document one with 10,000 buckets 11%
+/// faster; at 5 documents per bucket the two were level on 100,000
+/// documents, and with fewer the documents won (1,000 documents with 57,600
+/// buckets 7x). Only the time differs: the counts are the same.
+const POINT_DOCS_PER_BUCKET: usize = 10;
 
 /// Adjacent integral intervals can share the histogram visitor. Boundaries
 /// and segment values must compare exactly as doubles, including at the ends.
 fn adjacent(ranges: &[(f64, f64)], min: i64, max: i64) -> Option<(Vec<i64>, i64)> {
     const EXACT: i64 = 1 << 53;
-    if !(2..=MAX_POINT_BUCKETS).contains(&ranges.len()) || min < -EXACT || max > EXACT {
+    if ranges.len() < 2 || min < -EXACT || max > EXACT {
         return None;
     }
     let mut starts = Vec::with_capacity(ranges.len());
@@ -281,11 +292,25 @@ fn adjacent(ranges: &[(f64, f64)], min: i64, max: i64) -> Option<(Vec<i64>, i64)
 /// from a segment's points -- valid when every document of the segment is a
 /// match (the caller's check) and the field has one point per document, so
 /// that the points hold each document's one value. `None` otherwise.
+///
+/// `max_filters` is `search.max_aggregation_rewrite_filters`
+/// ([`Globals::with_rewrite_filters`]): with 0 nothing is counted, and a
+/// `date_histogram` over more buckets than it in this segment is not
+/// (`Helper.createRangesFromAgg`), unless the segment's points hold at least
+/// [`POINT_DOCS_PER_BUCKET`] documents per bucket.
 pub(super) fn count_from_points(
     node: &AggNode,
     seg: &OpenSegment<'_>,
     clip: Option<(i64, i64)>,
+    max_filters: usize,
 ) -> Result<Option<PointCounts>> {
+    if max_filters == 0 {
+        return Ok(None);
+    }
+    // ARITH: a count of documents, divided by a non-zero constant.
+    #[allow(clippy::arithmetic_side_effects)]
+    let max_buckets =
+        |docs: i32| max_filters.max(usize::try_from(docs).unwrap_or(0) / POINT_DOCS_PER_BUCKET);
     let Some((reader, num, pf, decode, kind)) = countable_points(node, seg) else {
         return Ok(None);
     };
@@ -327,6 +352,7 @@ pub(super) fn count_from_points(
             // never built, and cells outside them never decoded.
             let (min, max) = (min.max(clip_lo), max.min(clip_hi));
             let first = hard_bounds.0.map_or(min, |m| min.max(m));
+            let max_buckets = max_buckets(pf.doc_count);
             let mut starts = Vec::new();
             let mut end = i64::MIN;
             let mut at = first;
@@ -336,7 +362,7 @@ pub(super) fn count_from_points(
                 };
                 // Back to back: every bucket after the first starts where the
                 // last one ended.
-                if starts.len() >= MAX_POINT_BUCKETS
+                if starts.len() >= max_buckets
                     || to <= from
                     || from > at
                     || (!starts.is_empty() && from != at)
@@ -413,6 +439,23 @@ pub(super) fn count_from_points(
             Ok(Some(PointCounts::Fixed(out)))
         }
         _ => Ok(None),
+    }
+}
+
+/// The points range a clause is: itself, or the index side of an `IndexOrDocValuesQuery` (what
+/// OpenSearch builds for a range on an indexed date or number; both sides match the same documents).
+pub(super) fn points_range_of(
+    clause: &lucene_search::query::Clause,
+) -> Option<&lucene_search::query::PointsRangeQuery> {
+    use lucene_search::extended_query::ExtendedQuery;
+    use lucene_search::query::Clause;
+    match clause {
+        Clause::PointsRange(q) => Some(q),
+        Clause::Extended(e) => match &**e {
+            ExtendedQuery::IndexOrDocValues(q) => points_range_of(&q.index_query),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

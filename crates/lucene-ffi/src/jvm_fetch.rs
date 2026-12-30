@@ -135,7 +135,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_prefetch_documents(
     docs: *const i32,
     count: usize,
 ) -> i32 {
-    crate::error::guard(|| {
+    let rc = crate::error::guard(|| {
         if docs.is_null() && count > 0 {
             return Err(FfiStatus::NullPointer);
         }
@@ -146,7 +146,21 @@ pub unsafe extern "C" fn ffi_jvm_reader_prefetch_documents(
             unsafe { std::slice::from_raw_parts(docs, count) }
         };
         prefetch_documents(handle, segment, docs)
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_prefetch_documents",
+                rc,
+                &[U(handle), I(i64::from(segment)), B(bytes(docs, count))],
+                &[],
+            )
+        };
+    }
+    rc
 }
 
 const FETCH_BATCH_DOCS: usize = 32;
@@ -178,7 +192,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
     out: *mut u8,
     cap: usize,
 ) -> i32 {
-    crate::error::guard(|| {
+    let rc = crate::error::guard(|| {
         if docs.is_null() || out.is_null() || (filter_len != 0 && filter.is_null()) {
             return Err(FfiStatus::NullPointer);
         }
@@ -249,7 +263,28 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
         }
         dst[..4].write_copy_of_slice(&frames.to_le_bytes());
         Ok(())
-    })
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_documents",
+                rc,
+                &[
+                    U(handle),
+                    I(i64::from(segment)),
+                    B(bytes(docs, count)),
+                    U(u64::from(flags)),
+                    B(bytes(filter, filter_len)),
+                    U(cap as u64),
+                ],
+                &[],
+            )
+        };
+    }
+    rc
 }
 
 /// `source` (`source_len` bytes) with the members the `_source` filter (`filter`, `filter_len`

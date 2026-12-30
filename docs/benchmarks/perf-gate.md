@@ -268,6 +268,22 @@ What it cannot catch:
   warmup search and five measured ones. q62 and q67 doubled when term
   block-max was off, yet their steady-state wall time didn't move.
 - Shapes outside the mix: aggregations, k-NN, exact counts, geo, nested.
+  The OSB job below covers those.
+
+## OpenSearch Benchmark operations
+
+The `OSB operation instruction counts` CI job does the same for 302 search
+operations of 14 OSB workloads (big5, http_logs, nyc_taxis, pmc, noaa,
+geonames, nested, clickbench, geo*, percolator, vectorsearch, and Wikipedia
+shapes) plus one indexing count per workload, on the library alone. A plugin
+node built from the PR records the native calls it makes for each operation
+(`ACCELERATED_CAPTURE`), and `osb-replay` repeats them under Cachegrind with
+no JVM. Moves past 3% (and 20,000 instructions) from
+`benchmarks/baseline/counts/osb.tsv` fail. Two captures of the same build
+agree within 1.4%. A terms aggregation `docFreq` shortcut turned off and a
+k-NN beam four times wider each flagged 6 operations. How it works, what is
+left out (43 operations OpenSearch answers in Java, the JVM side, wall time,
+scale): [`benchmarks/osb-replay/README.md`](../../benchmarks/osb-replay/README.md).
 
 ## Exact term disjunctions
 
