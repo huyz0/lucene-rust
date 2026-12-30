@@ -1172,51 +1172,79 @@ fn a_range_lead_reads_windows_down_to_one_document_in_128() {
 }
 
 #[test]
-fn an_index_or_doc_values_range_far_costlier_than_the_lead_leaves_the_windows() {
+fn an_index_or_doc_values_range_far_costlier_than_the_lead_is_checked_by_doc_values() {
     use crate::directory_reader::DirectoryReader;
     use crate::extended_query::{ExtendedQuery, IndexOrDocValuesQuery, NumericDocValuesRangeQuery};
     use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
-    let dir = large_count_fixture();
+    use lucene_index::document::{Document, LongPoint, SortedNumericDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    // `x` = i; `y` a permutation of i and `m` both values, as points and
+    // doc values.
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for i in 0..LARGE_DOCS {
+        let mut doc = Document::new();
+        doc.add(LongPoint::new("x", &[i]).unwrap());
+        doc.add(LongPoint::new("y", &[large_y(i)]).unwrap());
+        doc.add(SortedNumericDocValuesField::new("y", large_y(i)));
+        for v in [i, large_y(i)] {
+            doc.add(LongPoint::new("m", &[v]).unwrap());
+            doc.add(SortedNumericDocValuesField::new("m", v));
+        }
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.force_merge(1).unwrap();
+    writer.commit().unwrap();
     let reader = DirectoryReader::open(&dir).unwrap();
     let mut opened = reader.open_segments().unwrap();
     opened.open_points().unwrap();
-    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 1);
+    let mut seg = segments.into_iter().next().unwrap();
     seg.cache = None;
-    let index = |hi| Clause::PointsRange(PointsRangeQuery::new("y", 0, hi));
-    let either = |hi| {
-        let dv = NumericDocValuesRangeQuery::new("y", 0, hi);
+    let either = |field: &str, lo, hi| {
+        let dv = NumericDocValuesRangeQuery::new(field, lo, hi);
         Clause::Extended(Box::new(ExtendedQuery::IndexOrDocValues(
             IndexOrDocValuesQuery::new(
-                index(hi),
+                Clause::PointsRange(PointsRangeQuery::new(field, lo, hi)),
                 Clause::Extended(Box::new(ExtendedQuery::NumericDocValuesRange(dv))),
             ),
         )))
     };
-    // The lead matches about 1,000 documents (a BKD estimate), so a range
-    // walking more than 16 points per lead document is left to the scorer,
-    // which reads its doc values at the lead's documents.
-    let query = |range| BooleanQuery {
-        filter: vec![
-            Clause::PointsRange(PointsRangeQuery::new("x", 0, 999)),
-            range,
-        ],
-        ..Default::default()
-    };
-    let expected = |hi| (0..1_000).filter(|&i| large_y(i) <= hi).count() as u64;
-    let max = LARGE_DOCS as i32;
-    assert_eq!(
-        dense_boolean(&seg, max, &query(either(19_999))).unwrap(),
-        None
-    );
-    assert_eq!(
-        dense_boolean(&seg, max, &query(either(9_999))).unwrap(),
-        Some(expected(9_999))
-    );
-    // A plain points range has no doc-values side.
-    assert_eq!(
-        dense_boolean(&seg, max, &query(index(19_999))).unwrap(),
-        Some(expected(19_999))
-    );
+    // A lead of about 1,000 documents (a BKD estimate): a range walking more
+    // than 8 points per lead document is checked by doc values, at the
+    // windows' candidates; one walking fewer is a bit set. Both count the
+    // same documents, with and without deletions.
+    let lead = || Clause::PointsRange(PointsRangeQuery::new("x", 0, 999));
+    let mut live = FixedBitSet::new(LARGE_DOCS as usize);
+    live.set_range(0, LARGE_DOCS as usize);
+    for i in (0..LARGE_DOCS as usize).step_by(5) {
+        live.clear(i);
+    }
+    for mask in [None, Some(&live)] {
+        seg.live_docs = mask;
+        let visible = |i: i64| mask.is_none_or(|m| m.get(i as usize));
+        for (field, hi, single) in [
+            ("y", 19_999, true),
+            ("y", 4_999, true),
+            ("m", 19_999, false),
+        ] {
+            let query = BooleanQuery {
+                filter: vec![lead(), either(field, 0, hi)],
+                ..Default::default()
+            };
+            let expected = (0..1_000)
+                .filter(|&i| visible(i) && (large_y(i) <= hi || (!single && i <= hi)))
+                .count() as u64;
+            assert_eq!(
+                dense_boolean(&seg, LARGE_DOCS as i32, &query).unwrap(),
+                Some(expected),
+                "{field} 0..={hi} deletions={}",
+                mask.is_some()
+            );
+        }
+    }
 }
 
 #[test]
