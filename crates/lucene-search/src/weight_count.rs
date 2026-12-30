@@ -363,6 +363,25 @@ const INDEX_WORK_PER_LEAD_DOC: i64 = 16;
 /// range) may hold in one segment-sized bit set: 134M documents.
 const COUNT_BITMAP_BYTES: usize = 16 << 20;
 
+/// A conjunction whose lead matches fewer than one document in this many
+/// is left to the scorer when another clause is a term, whose postings
+/// windows would read whole. Lucene's `DenseConjunctionBulkScorer` needs a
+/// lead of one in 32; our windows cost little per posting and about a
+/// microsecond each, so they beat leap-frogging down to about 64 lead
+/// documents per window. Swept on 2M and 8M documents, 1 and 32-80
+/// segments: 1/32 made a 2% lead with a dense term 2.4x slower than
+/// windows, 1/1024 made a 0.1% lead 25% slower than the scorer.
+const SCORER_LEAD_SHARE: i64 = 256;
+
+/// A conjunction of terms only is also left to the scorer when the other
+/// terms hold more than this many postings per lead document: with no bit
+/// set to check, the scorer's `advance` per lead document beats reading
+/// every posting. Measured on 2M and 8M documents, three terms: 105
+/// postings per lead document read 2x faster by windows, 143 and more
+/// 1.1-1.4x faster by the scorer. A range among the clauses keeps windows
+/// faster to at least 166.
+const TERM_POSTINGS_PER_LEAD_DOC: i64 = 128;
+
 /// How many times longer than a rare lead the other list of a two-term count
 /// under deletions must be before walking the lead with `advance` beats
 /// windows over both lists.
@@ -593,12 +612,15 @@ impl Source<'_> {
 }
 
 /// Java's unscored Boolean bulk scorers, counted a window at a time:
-/// `DenseConjunctionBulkScorer` for a conjunction whose cheapest clause
-/// matches at least one document in 32, and `BooleanScorer` for a
-/// disjunction (a minimum-should-match one only once the clauses' cost
-/// reaches a third of the segment). Anything sparser leads the regular
+/// `DenseConjunctionBulkScorer` for a conjunction, and `BooleanScorer` for
+/// a disjunction or minimum-should-match. A conjunction with a term clause
+/// under a lead sparser than [`SCORER_LEAD_SHARE`] leads the regular
 /// scorer, and so does an `IndexOrDocValuesQuery` range that Java would
-/// verify by doc values under a cheaper lead.
+/// verify by doc values under a cheaper lead. Java takes windows for
+/// minimum-should-match only once the clauses' cost reaches a third of
+/// the segment; ours beat the scorer below that (2M documents, 2 of 4
+/// terms of 0.7-8%: 1.2 vs 33 ms), so only a clause under one document in
+/// 128 sends it to the scorer.
 fn dense_boolean(
     seg: &crate::multi_segment::OpenSegment<'_>,
     max: i32,
@@ -660,8 +682,6 @@ fn dense_boolean(
             _ => return Ok(None),
         }
     }
-    // `DenseConjunctionBulkScorer.DENSITY_THRESHOLD_INVERSE`.
-    let dense_lead = i64::from(max / 32);
     enum Leg<'a> {
         Range(
             &'a crate::points_query::PointsInput<'a>,
@@ -778,11 +798,22 @@ fn dense_boolean(
         // iterators; the exclusions stay last.
         plan[..positive].sort_by_key(|p| p.cost);
         let lead = plan[0].cost;
-        // Under a sparse lead Java advances every other clause to the
-        // lead's documents. A range or multi-term clause is a bit set either
-        // way, so windows that jump to the lead's documents do the same
-        // work; a term's postings would be read whole.
-        if lead < dense_lead && plan[1..].iter().any(|p| matches!(p.leg, Leg::Term(..))) {
+        // Under a sparse lead the scorer advances every other clause to
+        // the lead's documents. A range or multi-term clause is a bit set
+        // either way, so windows that jump to the lead's documents do the
+        // same work; a term's postings would be read whole, which pays only
+        // past [`SCORER_LEAD_SHARE`] and, among terms only, under
+        // [`TERM_POSTINGS_PER_LEAD_DOC`].
+        let others = &plan[1..];
+        let postings: i64 = others
+            .iter()
+            .filter(|p| matches!(p.leg, Leg::Term(..)))
+            .map(|p| p.cost)
+            .sum();
+        let all_terms = others.iter().all(|p| matches!(p.leg, Leg::Term(..)));
+        if (postings > 0 && lead.saturating_mul(SCORER_LEAD_SHARE) < i64::from(max))
+            || (all_terms && postings > lead.saturating_mul(TERM_POSTINGS_PER_LEAD_DOC))
+        {
             return Ok(None);
         }
         // `IndexOrDocValuesQuery.scorerSupplier` checks a range by doc
@@ -796,15 +827,6 @@ fn dense_boolean(
                 && matches!(p.leg, Leg::Range(..))
                 && p.work > lead.saturating_mul(INDEX_WORK_PER_LEAD_DOC)
         }) {
-            return Ok(None);
-        }
-    }
-    if threshold {
-        // `costWithMinShouldMatch`: the cheapest `n - k + 1` clauses.
-        let mut costs: smallvec::SmallVec<[i64; 8]> = plan.iter().map(|p| p.cost).collect();
-        costs.sort_unstable();
-        let cost: i64 = costs[..query.should.len() - k + 1].iter().sum();
-        if cost < i64::from(max / 3) {
             return Ok(None);
         }
     }

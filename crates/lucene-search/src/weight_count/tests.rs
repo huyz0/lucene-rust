@@ -869,7 +869,7 @@ fn dense_count_plans_follow_density_relative_to_the_segment() {
             count(&|i| (1_000..=35_000).contains(&i) && i % 20 == 2),
             // A sparse term lead walks the other clauses.
             2_000,
-            32,
+            256,
         ),
         (
             BooleanQuery {
@@ -889,9 +889,10 @@ fn dense_count_plans_follow_density_relative_to_the_segment() {
             count(&|i| {
                 u8::from(i % 2 == 0) + u8::from(i <= 20_000) + u8::from(large_y(i) <= 20_000) >= 2
             }),
-            // The two cheapest clauses.
-            40_001,
-            3,
+            // Counted by windows at any density (each clause is over
+            // one document in 128).
+            0,
+            0,
         ),
         (
             BooleanQuery {
@@ -1134,7 +1135,7 @@ fn a_rare_term_reads_the_doc_values_side_of_a_wide_range() {
 }
 
 #[test]
-fn a_conjunction_reads_windows_only_under_a_lead_of_one_document_in_32() {
+fn a_range_lead_reads_windows_down_to_one_document_in_128() {
     use crate::directory_reader::DirectoryReader;
     use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
     let dir = large_count_fixture();
@@ -1156,13 +1157,18 @@ fn a_conjunction_reads_windows_only_under_a_lead_of_one_document_in_32() {
             .filter(|&i| i <= hi && large_y(i) <= 30_000 && i % 2 == 0)
             .count() as u64
     };
-    // 40,000 / 32 = 1,250: a lead of 600 documents walks the others.
+    // A range lead is over one document in 128 (40,000 / 128 = 312) by
+    // its BKD estimate, so it never falls under the term rule's one in
+    // 256: past that cut-off it counts by windows that jump to its
+    // documents.
     let max = LARGE_DOCS as i32;
-    assert_eq!(dense_boolean(&seg, max, &query(599)).unwrap(), None);
-    assert_eq!(
-        dense_boolean(&seg, max, &query(1_999)).unwrap(),
-        Some(expected(1_999))
-    );
+    assert_eq!(dense_boolean(&seg, max, &query(299)).unwrap(), None);
+    for hi in [599, 1_999] {
+        assert_eq!(
+            dense_boolean(&seg, max, &query(hi)).unwrap(),
+            Some(expected(hi))
+        );
+    }
 }
 
 #[test]
