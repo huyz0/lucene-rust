@@ -6,7 +6,7 @@
 //! are picked at compile time. AVX-512 is not in that baseline, so a kernel
 //! that has an AVX-512 variant asks [`level`] (or [`avx512_popcount`]) which
 //! one to run. On aarch64, SVE, SVE2 and i8mm (Graviton 3/4, Google Axion,
-//! Apple M2 and later for i8mm) are past the baseline the same way: [`sve`],
+//! Apple silicon since 2022 for i8mm) are past the baseline the same way: [`sve`],
 //! [`sve2`] and [`i8mm`] say whether this CPU has them. Both are resolved on first use and cached: the check
 //! is a load after that, never a CPUID or an environment read per call.
 //!
@@ -161,7 +161,7 @@ pub fn sve2() -> bool {
 }
 
 /// Whether the aarch64 int8 matrix multiply (`smmla`, `ummla`, `usdot`) may
-/// be used (Graviton 3 and 4, Google Axion, Apple M2 and later).
+/// be used (Graviton 3 and 4, Google Axion, Apple silicon since 2022).
 #[inline]
 pub fn i8mm() -> bool {
     features().i8mm
