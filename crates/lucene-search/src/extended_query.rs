@@ -1021,7 +1021,7 @@ impl DocAndScoreQuery {
 /// `SortedNumericDocValuesField.newSlowRangeQuery`, whose base is
 /// `NumericDocValuesRangeQuery`): documents with a value in
 /// `[lower, upper]`, from the field's doc values, constant-scored.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NumericDocValuesRangeQuery {
     pub field: String,
     pub lower: i64,
@@ -1054,7 +1054,7 @@ pub enum SubstringKind {
 /// OpenSearch's `MultiPhrasePrefixQuery`, what `match_phrase_prefix`
 /// builds: a multi-phrase whose last position's terms are prefixes. Every
 /// position but the last holds whole terms.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MultiPhrasePrefixQuery {
     pub field: String,
     /// `termArrays`: each position's terms, the last one's prefixes.
@@ -1355,7 +1355,7 @@ impl IndexSortSortedNumericDocValuesRangeQuery {
 
 /// `PointRangeQuery` over any number of dimensions and any width: the
 /// packed lower and upper corners, inclusive.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PointRangeQuery {
     pub field: String,
     pub num_dims: usize,
@@ -1432,7 +1432,7 @@ impl PointRangeQuery {
 }
 
 /// `PointInSetQuery`: documents with a point equal to one of a set.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PointInSetQuery {
     pub field: String,
     pub num_dims: usize,
@@ -1552,9 +1552,8 @@ pub fn inet_bytes(v: std::net::IpAddr) -> [u8; 16] {
 ///
 /// `key` is the query's identity, which Java's `Query.equals` is: two
 /// clauses are equal exactly when their keys, filters and fallbacks are (and
-/// what [`crate::document::DocumentQuery::identity`] adds). Those are what
-/// [`std::fmt::Debug`] prints, so the query cache (which keys a clause by its
-/// debug form and those identities) tells two geo queries apart by them. The caller builds it from
+/// what [`crate::document::DocumentQuery::identity`] adds), which is how the
+/// query cache tells two geo queries apart. The caller builds it from
 /// everything the query depends on -- the FFI decoder uses the query's own
 /// wire bytes.
 #[derive(Clone)]
