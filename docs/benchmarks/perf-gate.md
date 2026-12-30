@@ -330,7 +330,24 @@ To reproduce, stage the change and run
 `--datasets geonames --docs 1000000 --segments 50 --deletes 10`, the same
 for big5, and `--docs 10000000 --segments 1` for geonames and synthetic.
 `--queries termphrase` adds a frequent term required or optional next to the
-sampled phrases. `cargo test -p lucene-search --lib or_split_rule` checks the
+sampled phrases. `--queries termspan` puts a term (frequent, a quarter of the
+union's frequency, df 1,000) beside `spanOr(near(a, b), near(a, c))` over
+frequent words, and `--queries orrange` puts terms beside a range, all
+optional.
+
+The count of such a split unions its optional clauses a window of 4096
+documents at a time, as `BooleanScorer` does without buckets: terms mark a
+block of documents, a phrase, span or range its matches, and a candidate a
+term already marked skips its positions. Against the heap disjunction it
+replaced (150k-document wikipedia, 100k pmc, 1 and 8 segments, top 10):
+
+| Shape, exact total | New vs before | New vs Java 10.6.1 |
+|---|---:|---:|
+| Term OR phrase, other phrases (pmc `et al` included) | 0.16-0.66x time | 0.20-0.55x |
+| Term OR phrase `of the` (wikipedia: the ranking dominates) | 0.92-0.93x | 1.00-1.03x |
+| Term OR span union | 0.96-1.01x | 0.63-0.99x |
+| Term OR range | 0.78-1.01x | 0.06-1.00x |
+| Term AND phrase or span (one pass, path unchanged) | 0.94-1.03x | 0.57-1.08x | `cargo test -p lucene-search --lib or_split_rule` checks the
 boundaries; `term_or_splits_only_when` counts actual second passes.
 
 ### Constant-score unions with a known fill

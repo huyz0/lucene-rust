@@ -139,10 +139,11 @@ pub(crate) enum Bulk<'a> {
     ReqExcl(Box<Bulk<'a>>, BoxScorer<'a>, FixedBitSet),
     /// A dismax of terms, a window at a time. See `DisMaxBulk`.
     DisMax(Vec<TermLeg<'a>>, Box<DisMaxBulk>),
-    /// A disjunction of terms whose scores nobody reads: their documents
-    /// OR-ed into a window's bits, as `DenseConjunctionBulkScorer` unions a
-    /// dense `COMPLETE_NO_SCORES` disjunction. See [`union_score`].
-    Union(Vec<TermLeg<'a>>),
+    /// A disjunction whose scores nobody reads: its terms' documents and its
+    /// other clauses' matches OR-ed into a window's bits, as `BooleanScorer`
+    /// fills its `matching` bits when neither scores nor `minShouldMatch`
+    /// need buckets. See [`union_score`].
+    Union(Vec<TermLeg<'a>>, Vec<BoxScorer<'a>>),
     /// `DenseConjunctionBulkScorer`: a conjunction of terms whose scores
     /// nobody reads, dense enough that each window is the AND of its legs'
     /// bits. See [`dense_conjunction_score`].
@@ -217,8 +218,11 @@ impl<'a> Bulk<'a> {
             Bulk::ScorerConjunction(scorers, _) => min(scorers.iter().map(|s| s.cost())),
             Bulk::Disjunction(legs, _, _)
             | Bulk::TermFilteredDisjunction(legs, _, _)
-            | Bulk::DisMax(legs, _)
-            | Bulk::Union(legs) => sum(legs.iter().map(|l| l.cost)),
+            | Bulk::DisMax(legs, _) => sum(legs.iter().map(|l| l.cost)),
+            Bulk::Union(legs, others) => sum(legs
+                .iter()
+                .map(|l| l.cost)
+                .chain(others.iter().map(|s| s.cost()))),
             Bulk::MinShouldMatch(legs, msm) => crate::bulk_scorer::cost_with_min_should_match(
                 legs.iter().map(|l| l.cost),
                 msm.msm(),
@@ -379,7 +383,7 @@ impl<'a> Bulk<'a> {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::DisMax(legs, state) => state.score(legs, live_docs, collector, min, max),
-            Bulk::Union(legs) => union_score(legs, live_docs, collector, min, max),
+            Bulk::Union(legs, others) => union_score(legs, others, live_docs, collector, min, max),
             Bulk::DenseConjunction(legs) => {
                 dense_conjunction_score(legs, live_docs, collector, min, max)
             }
@@ -599,13 +603,16 @@ fn dense_conjunction_score<C: ScoringCollector + ?Sized>(
     }
 }
 
-/// [`Bulk::Union`]: the documents of any leg in `[min, max)`, live ones
-/// collected in order with a score of 0 (the mode reads none). A window of
-/// 4096 documents at a time: every leg marks its documents in the window's
-/// bits, which are then read in order -- no per-document merge of the legs'
-/// heads. Returns the next document to score.
+/// [`Bulk::Union`]: the documents of any leg or other clause in
+/// `[min, max)`, live ones collected in order with a score of 0 (the mode
+/// reads none). A window of 4096 documents at a time, as `BooleanScorer`'s:
+/// every leg marks its documents in the window's bits, a block at a time, and
+/// every other clause its matches (a two-phase clause confirms each
+/// candidate), which are then read in order -- no per-document merge of the
+/// clauses' heads. Returns the next document to score.
 fn union_score<C: ScoringCollector + ?Sized>(
     legs: &mut [TermLeg<'_>],
+    others: &mut [BoxScorer<'_>],
     live_docs: Option<&FixedBitSet>,
     collector: &mut C,
     min: i32,
@@ -620,10 +627,16 @@ fn union_score<C: ScoringCollector + ?Sized>(
             leg.advance(min)?;
         }
     }
+    for other in others.iter_mut() {
+        if other.doc_id() < min {
+            other.advance(min)?;
+        }
+    }
     loop {
         let base = legs
             .iter()
             .map(TermLeg::doc_id)
+            .chain(others.iter().map(|s| s.doc_id()))
             .min()
             .unwrap_or(NO_MORE_DOCS);
         if base >= max {
@@ -642,6 +655,22 @@ fn union_score<C: ScoringCollector + ?Sized>(
                     let i = (doc - base) as usize;
                     words[i >> 6] |= 1u64 << (i & 63);
                 }
+            }
+        }
+        for other in others.iter_mut() {
+            let two_phase = other.two_phase();
+            let mut doc = other.doc_id();
+            while doc < end {
+                // ARITH: base <= doc < base + WINDOW.
+                let i = (doc - base) as usize;
+                let bit = 1u64 << (i & 63);
+                // A document already in the union needs no confirmation:
+                // the terms mark theirs first, so their documents skip the
+                // positions of a phrase or span beside them.
+                if words[i >> 6] & bit == 0 && (!two_phase || other.matches()?) {
+                    words[i >> 6] |= bit;
+                }
+                doc = other.next_doc()?;
             }
         }
         if count_only {
@@ -1667,7 +1696,7 @@ fn bulk_indri_terms<'a>(
             TermForm::Other => return Ok(None),
         }
     }
-    Ok((legs.len() >= 2).then_some(Bulk::Union(legs)))
+    Ok((legs.len() >= 2).then_some(Bulk::Union(legs, Vec::new())))
 }
 
 /// A scored dismax whose disjuncts are all terms, as [`DisMaxBulk`]; `None`
@@ -1866,13 +1895,18 @@ pub(crate) fn bulk_boolean_own<'a>(
         if should.len() == 1 {
             let (c, clause) = should.pop().expect("one optional clause");
             lone(ctx, c, clause, boost, mode)?
-        } else if msm <= 1 && all_legs(&should) && !mode.needs_scores() {
-            // Nobody reads a score: the union, a window of bits at a time.
-            let legs: Vec<TermLeg<'a>> = std::mem::take(&mut should)
-                .into_iter()
-                .map(|(c, _)| c.into_leg())
-                .collect();
-            Some(Bulk::Union(legs))
+        } else if msm <= 1 && !mode.needs_scores() {
+            // Nobody reads a score: the union, a window of bits at a time,
+            // as `BooleanScorer` without buckets.
+            let (mut legs, mut others) = (Vec::new(), Vec::new());
+            for (c, _) in std::mem::take(&mut should) {
+                if c.is_leg() {
+                    legs.push(c.into_leg());
+                } else {
+                    others.push(c.into_scorer(mode));
+                }
+            }
+            Some(Bulk::Union(legs, others))
         } else if msm <= 1 && all_legs(&should) {
             let mut legs: Vec<TermLeg<'a>> = std::mem::take(&mut should)
                 .into_iter()

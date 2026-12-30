@@ -714,3 +714,57 @@ fn lone_spans_and_intervals_count_while_they_rank() {
         assert!(crate::multi_segment::lone_unbounded_leaf(&must(lone)));
     }
 }
+
+/// `BooleanScorer` without buckets: a count of terms beside a phrase or a
+/// span marks a window of bits at a time, and a candidate a term already
+/// marked skips its positions. Windows of 4096 documents are crossed, and
+/// the phrase's candidates include documents whose terms are not adjacent.
+#[test]
+fn a_count_of_terms_beside_positions_is_their_union() {
+    let tokens: Vec<Vec<(&str, i32)>> = (0..9000)
+        .map(|i| {
+            let mut t = vec![("x", 9)];
+            if i % 3 == 0 {
+                t.push(("t", 8));
+            }
+            if i % 5 == 0 {
+                t.extend([("a", 0), ("b", 1)]);
+            } else if i % 7 == 0 {
+                t.extend([("a", 0), ("b", 4)]);
+            }
+            t
+        })
+        .collect();
+    type Field<'a> = (&'a str, &'a [(&'a str, i32)]);
+    let fields: Vec<[Field<'_>; 1]> = tokens.iter().map(|t| [("f", t.as_slice())]).collect();
+    let docs: Vec<Doc<'_>> = fields.iter().map(|f| f.as_slice()).collect();
+    let (_dir, r) = index(&[&docs]);
+    let opened = r.open_segments().unwrap();
+    let seg = &opened.as_open_segments()[0];
+    let want = (0..9000).filter(|i| i % 3 == 0 || i % 5 == 0).count() as u64;
+    let phrase = Clause::Phrase(PhraseQuery::new("f", ["a", "b"]));
+    let span = Clause::Span(SpanQuery::span_near(
+        [
+            SpanQuery::span_term("f", "a"),
+            SpanQuery::span_term("f", "b"),
+        ],
+        0,
+        true,
+    ));
+    for positional in [phrase, span] {
+        let term = Clause::Term(crate::TermQuery::new("f", b"t".to_vec()));
+        for should in [
+            vec![term.clone(), positional.clone()],
+            vec![positional.clone(), term.clone()],
+        ] {
+            let q = BooleanQuery::new().with_should(should);
+            assert_eq!(crate::count_boolean_query_segment(seg, &q).unwrap(), want);
+        }
+        let alone = BooleanQuery::new().with_should([positional.clone(), positional]);
+        let phrases = (0..9000).filter(|i| i % 5 == 0).count() as u64;
+        assert_eq!(
+            crate::count_boolean_query_segment(seg, &alone).unwrap(),
+            phrases
+        );
+    }
+}
