@@ -17,8 +17,8 @@ big5/desc_sort_timestamp_no_can_match_shortcut	3694206
 big5/desc_sort_with_after_timestamp	3915106
 big5/field-collapsing-high-cardinality	18784023
 big5/field-collapsing-low-cardinality	29377854
-big5/high-frequency-and-count	185701
-big5/high-frequency-or-count	197263
+big5/high-frequency-and-count	107764
+big5/high-frequency-or-count	119336
 big5/index	465643425
 big5/intra-adjacency-matrix-agg	7084825
 big5/intra-bool-must-double-phrase	21648889
@@ -38,7 +38,7 @@ big5/intra-min-score-agg	554244
 big5/intra-multi-terms-agg	557064
 big5/intra-percentile-ranks-agg	21936301
 big5/intra-percentiles-agg	21936519
-big5/intra-post-filter-agg	662655
+big5/intra-post-filter-agg	617325
 big5/intra-query-string-on-message	3745112
 big5/intra-search-after-agg	1439169
 big5/intra-significant-terms-agg	409163
@@ -162,6 +162,7 @@ http_logs/intra-adjacency-matrix-agg	14074262
 http_logs/intra-bool-must-double-phrase	5117845
 http_logs/intra-bool-must-match	1312281
 http_logs/intra-bool-should-match	1082336
+http_logs/intra-cardinality-agg-with-total-hits	79612
 http_logs/intra-extended-stats-agg	4363963
 http_logs/intra-filter-agg	3628638
 http_logs/intra-filters-agg	4344394
