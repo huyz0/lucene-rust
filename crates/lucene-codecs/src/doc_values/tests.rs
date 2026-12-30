@@ -5504,3 +5504,79 @@ fn one_of_a_documents_values_is_read_alone() {
         assert!(one.picked_value(-1, |_| 0).is_err());
     }
 }
+
+/// `any_in_range` answers what a scan of `values` would, on every shape a
+/// multi-valued column takes, including one whose blocks of values are
+/// packed at different widths.
+#[test]
+fn a_range_check_stops_at_the_first_value_at_or_above_the_lower_bound() {
+    let id = [6u8; ID_LENGTH];
+    let row = |d: i64| (0..1 + d % 4).map(|i| d * 31 % 977 + i * i).collect();
+    let dense: Vec<Vec<i64>> = (0..3_000).map(row).collect();
+    let single: Vec<Vec<i64>> = (0..3_000).map(|d| vec![d * 17 % 401]).collect();
+    let sparse: Vec<(i32, Vec<i64>)> = (0..3_000)
+        .filter(|d| d % 11 == 4)
+        .map(|d| (d, row(i64::from(d))))
+        .collect();
+    // Small values first, then wide ones: blocks of different widths (and
+    // too many distinct values for a table).
+    let varying: Vec<Vec<i64>> = (0..40_000i64)
+        .map(|d| {
+            let v = if d < 20_000 {
+                d % 1_000
+            } else {
+                d * 7_919 % 1_000_003 * 1_000_000
+            };
+            vec![v, v + 5]
+        })
+        .collect();
+    let mut saw_varying = false;
+    for (docs, (meta, data, _)) in [
+        (
+            3_000,
+            write_single_dense_sorted_numeric_field(0, &dense, &id, "").unwrap(),
+        ),
+        (
+            3_000,
+            write_single_dense_sorted_numeric_field(0, &single, &id, "").unwrap(),
+        ),
+        (
+            3_000,
+            write_single_sparse_sorted_numeric_field(0, &sparse, 3_000, &id, "").unwrap(),
+        ),
+        (
+            40_000,
+            write_single_dense_sorted_numeric_field(0, &varying, &id, "").unwrap(),
+        ),
+    ] {
+        let (_, meta) = parse_meta(&meta, &id, "", &sorted_numeric_field_infos()).unwrap();
+        let entry = meta.sorted_numeric_entry(0).unwrap();
+        saw_varying |= entry.numeric.block_shift.is_some();
+        let (mut one, mut all) = (
+            SortedNumericReader::new(&data, entry),
+            SortedNumericReader::new(&data, entry),
+        );
+        let mut row = Vec::new();
+        for (lower, upper) in [
+            (0, 0),
+            (3, 400),
+            (500, 976),
+            (1, i64::MAX),
+            (7, 21),
+            (1 << 41, 1 << 42),
+        ] {
+            for doc in (0..docs).chain([7, docs - 1, 4]) {
+                all.values(doc, &mut row).unwrap();
+                let expected = row.iter().any(|&v| v >= lower && v <= upper);
+                assert_eq!(
+                    one.any_in_range(doc, lower, upper).unwrap(),
+                    expected,
+                    "doc {doc} in {lower}..={upper}"
+                );
+            }
+        }
+        assert!(one.any_in_range(-1, 0, 1).is_err());
+        assert!(one.any_in_range_at_rank(i64::from(docs) + 1, 0, 1).is_err());
+    }
+    assert!(saw_varying, "no column used blocks of different widths");
+}

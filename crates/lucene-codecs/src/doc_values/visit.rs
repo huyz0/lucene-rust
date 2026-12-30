@@ -1,9 +1,9 @@
 //! Walking a column by the documents that have a value.
 
 use super::{
-    adaptive_run, decode_value_cached, direct_monotonic, region, BinaryEntry, Error,
-    MultiValueAddresses, NumericEntry, NumericReader, Result, SortedNumericEntry,
-    SortedNumericReader,
+    adaptive_run, decode_value_cached, decode_varying_cached, direct_monotonic, low_bits_mask,
+    read_varying_block, region, AdaptiveBlock, BinaryEntry, Error, MultiValueAddresses,
+    NumericEntry, NumericReader, Result, SortedNumericEntry, SortedNumericReader, VaryingBlock,
 };
 use crate::indexed_disi::{DisiCursor, NO_MORE_DOCS};
 
@@ -336,6 +336,61 @@ impl SortedNumericReader<'_> {
         Ok((start, end))
     }
 
+    /// Whether one of `doc`'s values lies in `lower..=upper`:
+    /// `SortedNumericDocValuesRangeQuery`'s per-document match, which reads
+    /// the ascending values only up to the first at or above `lower`.
+    ///
+    /// # Errors
+    /// What [`Self::values`] reports.
+    #[inline]
+    pub fn any_in_range(&mut self, doc: i32, lower: i64, upper: i64) -> Result<bool> {
+        match self.rank_of(doc)? {
+            Some(rank) => self.any_in_range_at_rank(rank, lower, upper),
+            None => Ok(false),
+        }
+    }
+
+    /// [`Self::any_in_range`] for the document of rank `rank` among those
+    /// with a value, as [`Self::values_at_rank`] takes it.
+    ///
+    /// # Errors
+    /// What [`Self::values_at_rank`] reports.
+    #[inline]
+    pub fn any_in_range_at_rank(&mut self, rank: i64, lower: i64, upper: i64) -> Result<bool> {
+        if rank < 0 || rank >= i64::from(self.entry.num_docs_with_field) {
+            return Err(Error::DocOutOfRange(
+                i32::try_from(rank).unwrap_or(i32::MAX),
+                self.entry.numeric.num_values,
+            ));
+        }
+        let entry = self.entry;
+        let (start, end) = match &entry.addresses {
+            // ARITH: a rank is `i32`-bounded.
+            #[allow(clippy::arithmetic_side_effects)]
+            None => (rank, rank + 1),
+            Some(addrs) => self.range_at(rank, addrs)?,
+        };
+        for at in start..end {
+            let fast = i32::try_from(at)
+                .ok()
+                .and_then(|i| self.fast.as_ref()?.get(i));
+            let value = match fast {
+                Some(v) => v,
+                None => decode_value_cached_fast(
+                    self.data,
+                    &entry.numeric,
+                    at,
+                    &mut self.block,
+                    &mut self.adaptive_block,
+                )?,
+            };
+            if value >= lower {
+                return Ok(value <= upper);
+            }
+        }
+        Ok(false)
+    }
+
     /// One of `doc`'s `n` ascending values, the `pick(n)`-th, without
     /// decoding the others; `None` without a value.
     ///
@@ -370,5 +425,40 @@ impl SortedNumericReader<'_> {
                 &mut self.adaptive_block,
             )?,
         }))
+    }
+}
+
+/// [`decode_value_cached`] with the packed read dispatched on the block's
+/// width ([`crate::direct_reader::get_fast`]) before the generic formula.
+#[inline(always)]
+fn decode_value_cached_fast(
+    data: &[u8],
+    entry: &NumericEntry,
+    ordinal: i64,
+    cache: &mut Option<VaryingBlock>,
+    adaptive_cache: &mut Option<Box<AdaptiveBlock>>,
+) -> Result<i64> {
+    let (Some(shift), None) = (entry.block_shift, &entry.adaptive) else {
+        return decode_value_cached(data, entry, ordinal, cache, adaptive_cache);
+    };
+    let index = ordinal >> shift;
+    let block = match *cache {
+        Some(b) if b.index == index => b,
+        _ => {
+            let b = read_varying_block(data, entry, index)?;
+            *cache = Some(b);
+            b
+        }
+    };
+    if block.bits_per_value == 0 {
+        return Ok(block.delta);
+    }
+    let values = data.get(block.values_start..block.values_end);
+    let raw = values.and_then(|v| {
+        crate::direct_reader::get_fast(v, block.bits_per_value, ordinal & low_bits_mask(shift))
+    });
+    match raw {
+        Some(raw) => Ok(entry.gcd.wrapping_mul(raw).wrapping_add(block.delta)),
+        None => decode_varying_cached(data, entry, shift, ordinal, cache),
     }
 }
