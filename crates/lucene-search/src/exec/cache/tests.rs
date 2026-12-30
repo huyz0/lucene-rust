@@ -2,7 +2,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 use super::key::{hash_clause, KEYS, KEY_MEMO, KEY_MEMO_BYTES};
 use super::*;
-use crate::query::{ConstantScoreQuery, RegexpQuery, WildcardQuery};
+use crate::query::{BoostQuery, RegexpQuery, WildcardQuery};
 
 /// A key for a test entry: a term clause named `name`.
 fn key(name: &str) -> CacheKey {
@@ -15,7 +15,7 @@ fn key(name: &str) -> CacheKey {
 #[test]
 fn the_node_budget_evicts_the_oldest_set_of_any_segment() {
     let set = |n: usize| Arc::new(CachedSet::Docs(vec![0; n]));
-    let budget = 32 * Entry::charge(&key("s00"), &set(256));
+    let budget = 32 * (Entry::charge(&set(256)) + key("s00").ram_bytes());
     let node: &'static Node = Box::leak(Box::new(Node::new(budget)));
     let (a, b) = (
         SegmentQueryCache::in_node(node),
@@ -41,7 +41,10 @@ fn the_node_budget_evicts_the_oldest_set_of_any_segment() {
     b.insert(key("huge"), set(1024));
     assert!(!lock(&b.inner).entries.contains_key(&key("huge")));
     // A segment's cache going away gives its bytes back.
-    let held = lock(&a.inner).bytes;
+    let held = {
+        let inner = lock(&a.inner);
+        inner.bytes + inner.entries.len() * key("s00").ram_bytes()
+    };
     drop(a);
     assert_eq!(node.bytes.load(Relaxed), budget - held);
 }
@@ -54,10 +57,7 @@ fn zero_budget_evicts_empty_sets_and_bypasses_cache_materialization() {
     cache.insert(key("empty"), Arc::new(CachedSet::Docs(Vec::new())));
     assert_eq!(
         cache.stats(),
-        (
-            1,
-            Entry::charge(&key("empty"), &CachedSet::Docs(Vec::new()))
-        )
+        (1, Entry::charge(&CachedSet::Docs(Vec::new())))
     );
     other.insert(key("empty"), Arc::new(CachedSet::Docs(Vec::new())));
     cache.insert(key("later"), Arc::new(CachedSet::Docs(Vec::new())));
@@ -411,7 +411,7 @@ fn a_racing_second_insert_replaces_the_first() {
     let set = || Arc::new(CachedSet::Docs(vec![1, 2, 3]));
     cache.insert(key("q"), set());
     cache.insert(key("q"), set());
-    assert_eq!(cache.stats(), (1, Entry::charge(&key("q"), &set())));
+    assert_eq!(cache.stats(), (1, Entry::charge(&set())));
 }
 
 #[test]
@@ -571,16 +571,18 @@ fn a_key_carries_its_hash_and_the_map_keeps_it() {
 #[test]
 fn keys_compare_clauses_not_their_text() {
     use crate::function::FunctionMatchQuery;
-    // Equal clauses, `0.0` against `-0.0` in a constant score: one key.
-    let constant = |score: f32| {
-        Clause::from(ConstantScoreQuery::new(
+    // Equal clauses: one key.
+    let (a, b) = (
+        Clause::from(BoostQuery::new(
             Clause::Prefix(PrefixQuery::new("f", "a")),
-            score,
-        ))
-    };
-    let (zero, negative) = (constant(0.0), constant(-0.0));
-    assert_ne!(format!("{zero:?}"), format!("{negative:?}"));
-    assert_eq!(CacheKey::new(zero), CacheKey::new(negative));
+            1.0,
+        )),
+        Clause::from(BoostQuery::new(
+            Clause::Prefix(PrefixQuery::new("f", "a")),
+            1.0,
+        )),
+    );
+    assert_eq!(CacheKey::new(a), CacheKey::new(b));
     // Two predicates that print alike: two keys.
     let predicate = |f: Arc<dyn Fn(f64) -> bool + Send + Sync>| {
         Clause::from(FunctionMatchQuery::new(
@@ -840,11 +842,11 @@ fn metadata_pushing_an_entry_over_the_limit_preserves_the_hot_set() {
         cardinality: 0,
     });
     assert!(large.ram_bytes() < MAX_BYTES);
-    assert!(Entry::charge(&key("large"), &large) > MAX_BYTES);
+    assert!(Entry::charge(&large) + key("large").ram_bytes() > MAX_BYTES);
     cache.insert(key("large"), large);
     assert_eq!(cache.stats(), before);
     assert_eq!(node.evictions.load(Relaxed), 0);
-    assert_eq!(node.bytes.load(Relaxed), before.1);
+    assert_eq!(node.bytes.load(Relaxed), before.1 + key("hot").ram_bytes());
 }
 
 /// An exact total over a constant cached bit set: once the queue is full
@@ -932,11 +934,7 @@ fn predicate_keys_compare_functions_and_hold_them() {
     assert!(weak.upgrade().is_some());
     drop((key, swapped));
     assert!(weak.upgrade().is_none());
-    let set = CachedSet::Docs(Vec::new());
-    assert!(
-        Entry::charge(&self::key("q"), &set)
-            >= super::key::QUERY_DEFAULT_RAM_BYTES_USED + set.ram_bytes()
-    );
+    assert!(self::key("q").ram_bytes() >= super::key::QUERY_DEFAULT_RAM_BYTES_USED);
 }
 
 #[test]
@@ -1156,7 +1154,12 @@ fn a_doc_values_update_keeps_the_sets_of_postings_and_points() {
     let next = cache.after_doc_values_update();
     assert_eq!(next.stats().0, 2);
     assert!(ask(&next, &prefix) && ask(&next, &either));
-    assert_eq!(node.bytes.load(Relaxed), cache.stats().1 + next.stats().1);
+    // Each query once, though both readers hold the two that went along.
+    assert_eq!(node.queries(), 3);
+    assert_eq!(
+        node.bytes.load(Relaxed),
+        cache.stats().1 + next.stats().1 + 3 * super::key::QUERY_DEFAULT_RAM_BYTES_USED
+    );
     // Its second use overall: the history went along too.
     assert!(ask(&next, &twice));
     assert_eq!((cache.stats().0, next.stats().0), (3, 3));
@@ -1224,6 +1227,12 @@ fn cache_key_timing() {
             }
         }
         assert!(caches.iter().all(|c| c.stats().0 == 1), "{name}: cached");
+        let sets: usize = caches.iter().map(|c| c.stats().1).sum();
+        println!(
+            "{name}: node charged {} KiB, of which {} KiB the cached sets",
+            node.bytes.load(Relaxed) >> 10,
+            sets >> 10
+        );
         let copies: Vec<Clause> = (0..rounds).map(|_| clause.clone()).collect();
         let mut best = std::time::Duration::MAX;
         for _ in 0..5 {
@@ -1270,4 +1279,71 @@ fn queries_of_one_kind_do_not_share_a_usage_count() {
             .is_none());
     }
     assert_eq!(cache.stats().0, 0);
+}
+
+/// `LRUQueryCache.uniqueQueries`: a query cached in several segments is one
+/// instance, charged once, and its bytes go when its last entry does.
+#[test]
+fn a_query_in_several_segments_is_one_instance_charged_once() {
+    let node: &'static Node = Box::leak(Box::new(Node::new(64 << 20)));
+    let caches: Vec<SegmentQueryCache> = (0..3).map(|_| SegmentQueryCache::in_node(node)).collect();
+    let set = || Arc::new(CachedSet::Docs(vec![1, 2, 3]));
+    let wide = || {
+        CacheKey::new(Clause::TermInSet(crate::query::TermInSetQuery::new(
+            "id",
+            (0..1000u32).map(|i| format!("{i:08}").into_bytes()),
+        )))
+    };
+    let query = wide().ram_bytes();
+    assert!(query > super::key::QUERY_DEFAULT_RAM_BYTES_USED);
+    // Each segment is given its own copy, as separate searches would.
+    for c in &caches {
+        c.insert(wide(), set());
+    }
+    let sets: usize = caches.iter().map(|c| c.stats().1).sum();
+    assert_eq!(node.bytes.load(Relaxed), sets + query, "the query once");
+    assert_eq!(node.queries(), 1);
+    let instances: Vec<Arc<Clause>> = caches
+        .iter()
+        .map(|c| Arc::clone(&lock(&c.inner).entries.keys().next().unwrap().clause))
+        .collect();
+    assert!(instances.iter().all(|i| Arc::ptr_eq(i, &instances[0])));
+    // The same query stored again in a segment that has it: still once.
+    caches[0].insert(wide(), set());
+    assert_eq!(node.bytes.load(Relaxed), sets + query);
+    // Evicted from one segment, dropped with another: still held by the third.
+    assert!(lock(&caches[0].inner).evict_oldest() > 0);
+    let mut caches = caches.into_iter();
+    drop(caches.next());
+    drop(caches.next());
+    let last = caches.next().unwrap();
+    assert_eq!(node.queries(), 1);
+    assert_eq!(node.bytes.load(Relaxed), last.stats().1 + query);
+    drop(last);
+    assert_eq!(node.queries(), 0);
+    assert_eq!(node.bytes.load(Relaxed), 0);
+}
+
+/// A query's `equals` compares floats by `floatToIntBits`: a `NaN` boost
+/// equals itself, so the query is found again rather than stored anew, and
+/// `0.0` and `-0.0` are two queries.
+#[test]
+fn floats_compare_as_java_compares_them() {
+    let boosted = |b: f32| {
+        Clause::from(BoostQuery::new(
+            Clause::Prefix(PrefixQuery::new("f", "a")),
+            b,
+        ))
+    };
+    assert_eq!(
+        CacheKey::new(boosted(f32::NAN)),
+        CacheKey::new(boosted(f32::NAN))
+    );
+    assert_ne!(CacheKey::new(boosted(0.0)), CacheKey::new(boosted(-0.0)));
+    let cache = SegmentQueryCache::default();
+    for _ in 0..8 {
+        let nan = boosted(f32::NAN);
+        let _ = cache.scorer(&nan, 20_000, || list(vec![4])).unwrap();
+    }
+    assert_eq!(cache.stats().0, 1, "found again, not stored anew");
 }

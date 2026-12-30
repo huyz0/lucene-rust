@@ -266,10 +266,9 @@ pub(super) fn hash_clause(clause: &Clause) -> (u64, usize) {
     (h.finish(), h.bytes)
 }
 
-/// A float that `PartialEq` compares with `==`: `0.0` and `-0.0` are equal,
-/// so they hash alike.
+/// A float as `equals` and `hashCode` take it (`floatToIntBits`).
 fn float(f: f32, h: &mut Counting) {
-    if f == 0.0 { 0 } else { f.to_bits() }.hash(h);
+    crate::identity::java_bits(f).hash(h);
 }
 
 fn walk(clause: &Clause, h: &mut Counting) {

@@ -44,7 +44,7 @@ pub struct MoreLikeThisPart {
 }
 
 /// OpenSearch's `MoreLikeThisQuery`, rewritten against the searcher.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct MoreLikeThisSearch {
     /// The disjunctions, each a `SHOULD` clause of the query.
     pub parts: Vec<MoreLikeThisPart>,
@@ -62,6 +62,28 @@ pub struct MoreLikeThisSearch {
     pub boost: bool,
     /// `boostFactor`.
     pub boost_factor: f32,
+}
+
+/// `MoreLikeThisQuery.equals`'s fields, the boost factor by `floatToIntBits`.
+impl PartialEq for MoreLikeThisSearch {
+    fn eq(&self, o: &Self) -> bool {
+        let Self {
+            parts,
+            min_term_freq,
+            min_doc_freq,
+            max_doc_freq,
+            max_query_terms,
+            boost,
+            boost_factor,
+        } = self;
+        *parts == o.parts
+            && *min_term_freq == o.min_term_freq
+            && *min_doc_freq == o.min_doc_freq
+            && *max_doc_freq == o.max_doc_freq
+            && *max_query_terms == o.max_query_terms
+            && *boost == o.boost
+            && crate::identity::same_f32(*boost_factor, o.boost_factor)
+    }
 }
 
 impl MoreLikeThisSearch {
