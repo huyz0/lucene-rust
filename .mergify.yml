@@ -18,6 +18,8 @@ queue_rules:
     checks_timeout: 6 hours
 
 merge_queue:
+  # No label when a pull request leaves the queue: labels only add events.
+  dequeued_label: null
   # Two batches at once fill the 20-job free runner pool; more would only
   # spread it over runs that a failure ahead throws away.
   max_parallel_checks: 2

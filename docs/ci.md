@@ -88,7 +88,8 @@ light set, and the full set runs once per merge candidate.
 The `ci-ok` summary names the set that ran. A `pull_request` run already
 tests the merge with main, so merge main into a branch only when GitHub reports
 a conflict. Without the queue, add `full-ci` when the work is done and the light
-set is green, and merge after the full run passes on that head.
+set is green (it takes effect on the next push: label events start no run, since
+Mergify's queue labels would cancel the run in flight), and merge after the full run passes on that head.
 
 ### Merge queue
 

@@ -20,8 +20,11 @@ on:
   push:
     branches: [main]
   pull_request:
-    # labeled: adding `full-ci` starts the full set on the PR's head.
-    types: [opened, synchronize, reopened, labeled]
+    # No `labeled`: Mergify labels a pull request as it enters and leaves the
+    # queue, and each label would start a run that cancels the one in flight
+    # (the concurrency group), failing ci-ok and dequeuing it. A `full-ci`
+    # label takes effect on the next push.
+    types: [opened, synchronize, reopened]
   # The merge queue's temporary branch: the full set, x64, on main plus the
   # queued pull requests.
   merge_group:
