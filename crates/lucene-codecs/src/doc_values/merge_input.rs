@@ -78,7 +78,7 @@ impl FieldsWriter<'_> {
             write_ords_entry(meta, data, field, max_doc, format.adaptive)?;
             let mut terms = TermsDictWriter::new(meta, data, size);
             each(&mut terms)?;
-            terms.finish(meta);
+            terms.finish(meta)?;
             Ok(())
         })
     }

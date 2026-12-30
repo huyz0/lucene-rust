@@ -20,7 +20,7 @@ pub(super) fn write_terms_dict<T: AsRef<[u8]>>(meta: &mut Vec<u8>, data: &mut Dv
     for term in terms {
         writer.add(term.as_ref());
     }
-    writer.finish(meta);
+    writer.write_tail(meta);
 }
 
 /// [`write_terms_dict`] one term at a time: it holds a block of terms and
@@ -160,10 +160,24 @@ impl<'d> TermsDictWriter<'d> {
         self.data.settle();
     }
 
+    /// Ends the dictionary. The size written up front must be the number of
+    /// terms added: a source that lists fewer or more terms than it
+    /// announced is corrupt, and the segment would read past or short of its
+    /// dictionary.
+    pub(super) fn finish(self, meta: &mut Vec<u8>) -> WriteResult<()> {
+        if self.ord != self.size {
+            return Err(WriteError::TermsDictSize {
+                announced: self.size,
+                added: self.ord,
+            });
+        }
+        self.write_tail(meta);
+        Ok(())
+    }
+
     // ARITH: offsets recorded from earlier `data.len()`s.
     #[allow(clippy::arithmetic_side_effects)]
-    pub(super) fn finish(mut self, meta: &mut Vec<u8>) {
-        debug_assert_eq!(self.ord, self.size, "the dictionary's announced size");
+    fn write_tail(mut self, meta: &mut Vec<u8>) {
         self.end_block();
         let data = self.data;
         // `DirectMonotonicWriter` flushes each completed block's meta entry as
@@ -209,4 +223,13 @@ impl<'d> TermsDictWriter<'d> {
         meta.write_i64(index_addresses_start);
         meta.write_i64(data.len() as i64 - index_addresses_start);
     }
+}
+
+/// Longest common byte prefix of `a` and `b` (`StringHelper.bytesDifference`,
+/// scoped to the "always in order, never equal" case terms-dict callers
+/// guarantee -- real Lucene's version also doubles as an out-of-order
+/// assertion, not needed here since [`write_terms_dict`]'s caller already
+/// sorts+dedups).
+fn common_prefix_len(a: &[u8], b: &[u8]) -> usize {
+    a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count()
 }

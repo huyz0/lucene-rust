@@ -98,5 +98,39 @@ fn bench_compiled_terms(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_compiled_terms);
+/// `RegexpQuery` and `WildcardQuery` walks, including the patterns that
+/// accept every term (`CompiledAutomaton`'s `ALL`), which list the whole
+/// dictionary rather than stepping an automaton.
+fn bench_pattern_walks(c: &mut Criterion) {
+    let fields = open();
+    let field = fields.field("body").expect("body");
+    let mut group = c.benchmark_group("pattern_walk");
+    for re in ["@", ".*", "(t|a).*", ".*z", "t[^0-9].*"] {
+        let pattern = lucene_codecs::regexp::RegexpPattern::parse(re).unwrap();
+        group.bench_function(format!("regexp {re}"), |b| {
+            b.iter(|| {
+                let mut n = 0usize;
+                for r in field.regexp_intersect_states(&pattern) {
+                    n += r.unwrap().0.len();
+                }
+                black_box(n)
+            })
+        });
+    }
+    for wc in ["*", "t*", "*z"] {
+        let pattern = lucene_codecs::wildcard::WildcardPattern::new(wc.as_bytes());
+        group.bench_function(format!("wildcard {wc}"), |b| {
+            b.iter(|| {
+                let mut n = 0usize;
+                for r in field.intersect_states(&pattern) {
+                    n += r.unwrap().0.len();
+                }
+                black_box(n)
+            })
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, bench_compiled_terms, bench_pattern_walks);
 criterion_main!(benches);
