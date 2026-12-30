@@ -492,104 +492,6 @@ fn term_doc_ids(
         .collect())
 }
 
-/// A wildcard-family clause's expansion: the field it targets, the terms it
-/// matched, and the sum of their document frequencies.
-///
-/// The last is what [`stream_constant_score_clause`] weighs its setup cost
-/// against, so it is gathered during the term scan rather than by re-seeking
-/// each term afterwards.
-type ExpandedTerms = Vec<(Vec<u8>, blocktree::SeekedTerm)>;
-type Expansion = (String, ExpandedTerms, i64);
-
-/// The terms a wildcard-family clause expands to, or `None` when the clause is
-/// not one of that family (or its field is absent from this segment). With
-/// `stop`, a prefix, wildcard or regexp walk stops at a term on every document
-/// ([`collect_expansion`]), as for running the query; without, every term, as
-/// `Matches` reports them.
-pub(crate) fn expanded_terms(
-    fields: &BlockTreeFields,
-    clause: &Clause,
-    stop: bool,
-) -> Result<Option<Expansion>> {
-    #[cfg(test)]
-    TERM_EXPANSIONS.add(1);
-    let out = match clause {
-        // `TermInSetQuery`: each distinct term that is in this segment, in
-        // term order, as its `TermsEnum` over the sorted set visits them.
-        Clause::TermInSet(q) => {
-            let Some(ft) = fields.field(&q.field) else {
-                return Ok(None);
-            };
-            let mut sorted: Vec<&Vec<u8>> = q.terms.iter().collect();
-            if !q.is_sorted_set() {
-                sorted.sort_unstable();
-                sorted.dedup();
-            }
-            let mut df = 0i64;
-            let mut terms = Vec::with_capacity(sorted.len());
-            for t in sorted {
-                if let Some(seeked) = ft.seek_term_state(t)? {
-                    df += seeked.stats.doc_freq as i64;
-                    terms.push((t.clone(), seeked));
-                }
-            }
-            (q.field.clone(), terms, df)
-        }
-        Clause::Prefix(q) => {
-            let Some(ft) = fields.field(&q.field) else {
-                return Ok(None);
-            };
-            let pattern = WildcardPattern::prefix(&q.prefix);
-            let (terms, df) =
-                collect_expansion(ft.intersect_states(&pattern), stop.then_some(ft.doc_count))?;
-            (q.field.clone(), terms, df)
-        }
-        Clause::Wildcard(q) => {
-            let Some(ft) = fields.field(&q.field) else {
-                return Ok(None);
-            };
-            let pattern = WildcardPattern::new(&q.pattern);
-            let (terms, df) =
-                collect_expansion(ft.intersect_states(&pattern), stop.then_some(ft.doc_count))?;
-            (q.field.clone(), terms, df)
-        }
-        Clause::Regexp(q) => {
-            let Some(ft) = fields.field(&q.field) else {
-                return Ok(None);
-            };
-            let pattern = q.compile()?;
-            let (terms, df) = collect_expansion(
-                ft.regexp_intersect_states(&pattern),
-                stop.then_some(ft.doc_count),
-            )?;
-            (q.field.clone(), terms, df)
-        }
-        _ => return Ok(None),
-    };
-    Ok(Some(out))
-}
-
-/// A multi-term walk's terms and their summed `docFreq`, as
-/// `AbstractMultiTermQueryConstantScoreWrapper` collects them: the walk stops
-/// at a term on every document (`docFreq == docCount`), which then runs alone.
-/// `None` collects every term.
-fn collect_expansion(
-    walk: impl Iterator<Item = lucene_codecs::blocktree::Result<(Vec<u8>, blocktree::SeekedTerm)>>,
-    doc_count: Option<i32>,
-) -> Result<(ExpandedTerms, i64)> {
-    let (mut terms, mut df) = (Vec::new(), 0i64);
-    for r in walk {
-        let (t, s) = r?;
-        if Some(s.stats.doc_freq) == doc_count {
-            let df = i64::from(s.stats.doc_freq);
-            return Ok((vec![(t, s)], df));
-        }
-        df += i64::from(s.stats.doc_freq);
-        terms.push((t, s));
-    }
-    Ok((terms, df))
-}
-
 /// Whether the multi-term `clause` is one the scorer tree runs through the
 /// segment's query cache: a term set of 2 to 16 terms (Lucene's
 /// `rewriteAsBooleanQuery`) on a segment the cache takes. Its size bounds its
@@ -647,13 +549,13 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     if collector.constant_score_hits_needed() == Some(0) {
         return Ok(true);
     }
-    let Some((field, mut terms, mut total_doc_freq)) = expanded_terms(fields, clause, true)? else {
+    let Some((field, mut terms, mut total_doc_freq)) = expanded_states(fields, clause, true)? else {
         return Ok(false);
     };
     let Some(field_terms) = fields.field(&field) else {
         return Ok(false);
     };
-    exec::multi_term::dense_term_alone(&mut terms, &mut total_doc_freq, field_terms.doc_count);
+    exec::multi_term::dense_term_alone(&mut terms, &mut total_doc_freq, field_terms.doc_count, |s| s);
     let Some(doc_in) = doc_in else {
         return Ok(false);
     };
@@ -801,7 +703,7 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     }
 
     let mut cursors = Vec::with_capacity(terms.len());
-    for (_, seeked) in &terms {
+    for seeked in &terms {
         let cursor = field_terms.lazy_postings_for(
             seeked,
             doc_in,
@@ -876,7 +778,7 @@ const CUTOFF_LEAD_MIN_DOCS: i32 = 8 * 32 * 1024;
 /// its term metadata.
 fn cutoff_constant_score_union<C: ScoringCollector>(
     field_terms: &blocktree::FieldTerms,
-    terms: &[(Vec<u8>, blocktree::SeekedTerm)],
+    terms: &[blocktree::SeekedTerm],
     doc_in: &DocInput<'_>,
     live_docs: Option<&FixedBitSet>,
     need: u64,
@@ -895,7 +797,7 @@ fn cutoff_constant_score_union<C: ScoringCollector>(
     };
     // One cursor, reset per term (`TermsEnum.postings(reuse, ...)`).
     let mut reuse = None;
-    for (term, seeked) in terms {
+    for seeked in terms {
         // Pulsed into the term dictionary: the expansion walk already holds
         // the document, so no second seek.
         if let Some(doc) = seeked.singleton_doc() {
@@ -906,15 +808,14 @@ fn cutoff_constant_score_union<C: ScoringCollector>(
         }
         if seeked.stats.doc_freq <= 1 {
             // Pulsed into the term dictionary: no `.doc` bytes to open lazily.
-            if let Some(postings) = field_terms.postings_with_flags(
-                term,
+            let postings = field_terms.postings_for_with_flags(
+                seeked,
                 Some(doc_in),
                 lucene_codecs::postings::PostingsFlags::DocsOnly,
-            )? {
-                for &doc in &postings.docs {
-                    if doc < cutoff {
-                        add(&mut set, &mut cutoff, doc);
-                    }
+            )?;
+            for &doc in &postings.docs {
+                if doc < cutoff {
+                    add(&mut set, &mut cutoff, doc);
                 }
             }
             continue;

@@ -68,6 +68,7 @@ pub(super) enum WildcardIntersect<'a> {
 }
 
 impl TermWalk for WildcardIntersect<'_> {
+    #[inline]
     fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self {
             WildcardIntersect::Walk(w) => w.next_term(),
@@ -269,6 +270,7 @@ pub(super) struct NgramIntersect<'a> {
 }
 
 impl TermWalk for NgramIntersect<'_> {
+    #[inline]
     fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         for ord in self.candidates.by_ref() {
             let term = self.index.term(ord);
@@ -305,6 +307,7 @@ pub(super) enum RegexpIntersect<'a> {
 }
 
 impl TermWalk for RegexpIntersect<'_> {
+    #[inline]
     fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self {
             RegexpIntersect::Dfa(w) => w.next_term(),
@@ -329,6 +332,7 @@ pub enum CompiledTermsEnum<'a> {
 
 impl TermWalk for CompiledTermsEnum<'_> {
     /// A corrupt block ends the enumeration with an error.
+    #[inline]
     fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self {
             CompiledTermsEnum::Empty => None,
@@ -363,3 +367,9 @@ impl TermWalk for CompiledTermsEnum<'_> {
     }
 }
 owned_terms!(impl<> for CompiledTermsEnum<'_>);
+
+/// A lazy automaton ran out of states: the pattern is too complex to run,
+/// as `TooComplexToDeterminizeException` reports it in Lucene.
+pub(super) fn too_complex() -> Error {
+    Error::Unsupported("regexp too complex to run: its automaton exceeded the lazy state budget")
+}

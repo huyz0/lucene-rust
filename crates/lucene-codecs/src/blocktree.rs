@@ -296,6 +296,7 @@ macro_rules! owned_terms {
         impl<$($g: $b),*> Iterator for $t {
             type Item = Result<(Vec<u8>, SeekedTerm)>;
 
+            #[inline]
             fn next(&mut self) -> Option<Self::Item> {
                 self.next_term().map(|r| r.map(|(term, s)| (term.to_vec(), s)))
             }
@@ -3863,6 +3864,7 @@ impl<M: TermMatcher> TermWalk for Intersect<'_, M> {
     /// Each match comes with its [`SeekedTerm`] -- the walk decoded the
     /// postings pointers anyway -- so a caller can open its postings with
     /// [`FieldTerms::lazy_postings_for`] instead of seeking the term again.
+    #[inline]
     fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self.next_result() {
             Ok(Some(seeked)) => Some(Ok((self.enum_.term().unwrap_or_default(), seeked))),
@@ -4144,6 +4146,7 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
 
 impl<A: TermAutomaton> TermWalk for DfaIntersect<'_, A> {
     /// As [`Intersect`]'s: a corrupt block ends the walk with an error.
+    #[inline]
     fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self.next_result() {
             Ok(Some(seeked)) => Some(Ok((self.terms.st.term.get(), seeked))),
@@ -4156,12 +4159,6 @@ impl<A: TermAutomaton> TermWalk for DfaIntersect<'_, A> {
     }
 }
 owned_terms!(impl<A: TermAutomaton> for DfaIntersect<'_, A>);
-
-/// A lazy automaton ran out of states: the pattern is too complex to run,
-/// as `TooComplexToDeterminizeException` reports it in Lucene.
-fn too_complex() -> Error {
-    Error::Unsupported("regexp too complex to run: its automaton exceeded the lazy state budget")
-}
 
 /// `Lucene103BlockTreeTermsReader.readBytesRef` -- the `.tmd`'s
 /// `minTerm`/`maxTerm`.
@@ -5073,6 +5070,7 @@ mod fields;
 mod fuzzy_walk;
 pub use fuzzy_walk::FuzzyIntersect;
 pub use wildcard_walk::CompiledTermsEnum;
+use wildcard_walk::too_complex;
 mod ngram;
 mod wildcard_walk;
 

@@ -885,3 +885,126 @@ pub(super) fn term_in_set_doc_ids(
     let doc_ids = acc.into_sorted_vec();
     Ok(doc_ids)
 }
+
+/// A wildcard-family clause's expansion: the field it targets, the terms it
+/// matched, and the sum of their document frequencies.
+///
+/// The last is what [`stream_constant_score_clause`] weighs its setup cost
+/// against, so it is gathered during the term scan rather than by re-seeking
+/// each term afterwards.
+type ExpandedTerms = Vec<(Vec<u8>, blocktree::SeekedTerm)>;
+type Expansion = (String, ExpandedTerms, i64);
+/// [`Expansion`] without the term bytes, for a caller that only opens each
+/// term's postings.
+type StateExpansion = (String, Vec<blocktree::SeekedTerm>, i64);
+
+/// The terms a wildcard-family clause expands to, or `None` when the clause is
+/// not one of that family (or its field is absent from this segment). With
+/// `stop`, a prefix, wildcard or regexp walk stops at a term on every document
+/// ([`collect_expansion`]), as for running the query; without, every term, as
+/// `Matches` reports them.
+pub(crate) fn expanded_terms(
+    fields: &BlockTreeFields,
+    clause: &Clause,
+    stop: bool,
+) -> Result<Option<Expansion>> {
+    expansion(fields, clause, stop, |term, s| (term.to_vec(), s))
+}
+
+/// [`expanded_terms`] keeping only each term's state: no copy of the bytes,
+/// which for a short prefix is one allocation per term of the dictionary.
+pub(crate) fn expanded_states(
+    fields: &BlockTreeFields,
+    clause: &Clause,
+    stop: bool,
+) -> Result<Option<StateExpansion>> {
+    expansion(fields, clause, stop, |_, s| s)
+}
+
+/// [`expanded_terms`] with what `keep` makes of each term.
+fn expansion<T>(
+    fields: &BlockTreeFields,
+    clause: &Clause,
+    stop: bool,
+    keep: impl Fn(&[u8], blocktree::SeekedTerm) -> T,
+) -> Result<Option<(String, Vec<T>, i64)>> {
+    #[cfg(test)]
+    TERM_EXPANSIONS.add(1);
+    let out = match clause {
+        // `TermInSetQuery`: each distinct term that is in this segment, in
+        // term order, as its `TermsEnum` over the sorted set visits them.
+        Clause::TermInSet(q) => {
+            let Some(ft) = fields.field(&q.field) else {
+                return Ok(None);
+            };
+            let mut sorted: Vec<&Vec<u8>> = q.terms.iter().collect();
+            if !q.is_sorted_set() {
+                sorted.sort_unstable();
+                sorted.dedup();
+            }
+            let mut df = 0i64;
+            let mut terms = Vec::with_capacity(sorted.len());
+            for t in sorted {
+                if let Some(seeked) = ft.seek_term_state(t)? {
+                    df += seeked.stats.doc_freq as i64;
+                    terms.push(keep(t, seeked));
+                }
+            }
+            (q.field.clone(), terms, df)
+        }
+        Clause::Prefix(q) => {
+            let Some(ft) = fields.field(&q.field) else {
+                return Ok(None);
+            };
+            let pattern = WildcardPattern::prefix(&q.prefix);
+            let (terms, df) =
+                collect_expansion(ft.intersect_states(&pattern), stop.then_some(ft.doc_count), &keep)?;
+            (q.field.clone(), terms, df)
+        }
+        Clause::Wildcard(q) => {
+            let Some(ft) = fields.field(&q.field) else {
+                return Ok(None);
+            };
+            let pattern = WildcardPattern::new(&q.pattern);
+            let (terms, df) =
+                collect_expansion(ft.intersect_states(&pattern), stop.then_some(ft.doc_count), &keep)?;
+            (q.field.clone(), terms, df)
+        }
+        Clause::Regexp(q) => {
+            let Some(ft) = fields.field(&q.field) else {
+                return Ok(None);
+            };
+            let pattern = q.compile()?;
+            let (terms, df) = collect_expansion(
+                ft.regexp_intersect_states(&pattern),
+                stop.then_some(ft.doc_count),
+                &keep,
+            )?;
+            (q.field.clone(), terms, df)
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(out))
+}
+
+/// A multi-term walk's terms and their summed `docFreq`, as
+/// `AbstractMultiTermQueryConstantScoreWrapper` collects them: the walk stops
+/// at a term on every document (`docFreq == docCount`), which then runs alone.
+/// `None` collects every term.
+fn collect_expansion<T>(
+    mut walk: impl blocktree::TermWalk,
+    doc_count: Option<i32>,
+    keep: &impl Fn(&[u8], blocktree::SeekedTerm) -> T,
+) -> Result<(Vec<T>, i64)> {
+    let (mut terms, mut df) = (Vec::new(), 0i64);
+    while let Some(r) = walk.next_term() {
+        let (t, s) = r?;
+        if Some(s.stats.doc_freq) == doc_count {
+            let df = i64::from(s.stats.doc_freq);
+            return Ok((vec![keep(t, s)], df));
+        }
+        df += i64::from(s.stats.doc_freq);
+        terms.push(keep(t, s));
+    }
+    Ok((terms, df))
+}

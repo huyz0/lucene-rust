@@ -36,18 +36,20 @@ thread_local! {
 
 /// `MultiTermQueryConstantScoreBlendedWrapper`'s rule: a term whose `docFreq`
 /// is the field's `docCount` matches every document any other term can, so
-/// it runs alone; `total_doc_freq` becomes its `docFreq`.
-pub(crate) fn dense_term_alone(
-    terms: &mut Vec<(Vec<u8>, SeekedTerm)>,
+/// it runs alone; `total_doc_freq` becomes its `docFreq`. `state` reads a
+/// list entry's term state.
+pub(crate) fn dense_term_alone<T>(
+    terms: &mut Vec<T>,
     total_doc_freq: &mut i64,
     doc_count: i32,
+    state: impl Fn(&T) -> &SeekedTerm,
 ) {
     if let Some(i) = terms
         .iter()
-        .position(|(_, s)| s.stats.doc_freq == doc_count)
+        .position(|t| state(t).stats.doc_freq == doc_count)
     {
         let dense = terms.swap_remove(i);
-        *total_doc_freq = i64::from(dense.1.stats.doc_freq);
+        *total_doc_freq = i64::from(state(&dense).stats.doc_freq);
         *terms = vec![dense];
     }
     #[cfg(test)]
@@ -671,7 +673,7 @@ impl Scorer for TermUnion<'_> {
 #[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
 pub(crate) fn union_words(
     field_terms: &lucene_codecs::blocktree::FieldTerms,
-    terms: &[(Vec<u8>, SeekedTerm)],
+    terms: &[SeekedTerm],
     doc_in: &lucene_codecs::postings::DocInput<'_>,
     max_doc: i32,
 ) -> Result<Vec<u64>> {
@@ -680,7 +682,7 @@ pub(crate) fn union_words(
     let mut words = vec![0u64; nwords];
     let end = (nwords * 64).min(i32::MAX as usize) as i32;
     let mut reuse = None;
-    for (term, seeked) in terms {
+    for seeked in terms {
         if let Some(doc) = seeked.singleton_doc() {
             if let Some(w) = words.get_mut(doc as usize >> 6) {
                 *w |= 1u64 << (doc & 63);
@@ -688,13 +690,11 @@ pub(crate) fn union_words(
             continue;
         }
         if seeked.stats.doc_freq <= 1 {
-            if let Some(postings) =
-                field_terms.postings_with_flags(term, Some(doc_in), PostingsFlags::DocsOnly)?
-            {
-                for &doc in &postings.docs {
-                    if let Some(w) = words.get_mut(doc as usize >> 6) {
-                        *w |= 1u64 << (doc & 63);
-                    }
+            let postings =
+                field_terms.postings_for_with_flags(seeked, Some(doc_in), PostingsFlags::DocsOnly)?;
+            for &doc in &postings.docs {
+                if let Some(w) = words.get_mut(doc as usize >> 6) {
+                    *w |= 1u64 << (doc & 63);
                 }
             }
             continue;
@@ -711,14 +711,14 @@ pub(crate) fn union_words(
 /// sum of posting counts fits in less space than a segment-sized bit set.
 pub(crate) fn sparse_constant_score_union<C: crate::collector::ScoringCollector>(
     field: &lucene_codecs::blocktree::FieldTerms,
-    terms: &[(Vec<u8>, SeekedTerm)],
+    terms: &[SeekedTerm],
     input: &lucene_codecs::postings::DocInput<'_>,
     live_docs: Option<&FixedBitSet>,
     collector: &mut C,
 ) -> Result<bool> {
     let mut docs = Vec::new();
     let mut reuse = None;
-    for (_, state) in terms {
+    for state in terms {
         if let Some(doc) = state.singleton_doc() {
             docs.push(doc);
             continue;
@@ -753,7 +753,7 @@ pub(crate) fn sparse_constant_score_union<C: crate::collector::ScoringCollector>
 #[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
 pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>(
     field_terms: &lucene_codecs::blocktree::FieldTerms,
-    terms: &[(Vec<u8>, SeekedTerm)],
+    terms: &[SeekedTerm],
     total_doc_freq: i64,
     doc_in: &lucene_codecs::postings::DocInput<'_>,
     live_docs: Option<&FixedBitSet>,
@@ -800,17 +800,17 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
     // previous stable tie order without sorting the long tail.
     if by_freq.len() > BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD {
         by_freq.select_nth_unstable_by_key(BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD, |&i| {
-            (std::cmp::Reverse(terms[i].1.stats.doc_freq), i)
+            (std::cmp::Reverse(terms[i].stats.doc_freq), i)
         });
     }
     let mut lazy = vec![false; terms.len()];
     for &i in by_freq.iter().take(BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD) {
-        lazy[i] = terms[i].1.singleton_doc().is_none() && terms[i].1.stats.doc_freq > 1;
+        lazy[i] = terms[i].singleton_doc().is_none() && terms[i].stats.doc_freq > 1;
     }
     let mut cursors = Vec::new();
     let mut heads = Vec::new();
     let mut reuse = None;
-    for ((term, seeked), lazy) in terms.iter().zip(lazy) {
+    for (seeked, lazy) in terms.iter().zip(lazy) {
         if lazy {
             let mut c = field_terms.lazy_postings_for(seeked, doc_in, PostingsFlags::DocsOnly)?;
             heads.push(c.next_doc().map_err(pe)?);
@@ -824,13 +824,11 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
             continue;
         }
         if seeked.stats.doc_freq <= 1 {
-            if let Some(postings) =
-                field_terms.postings_with_flags(term, Some(doc_in), PostingsFlags::DocsOnly)?
-            {
-                for &doc in &postings.docs {
-                    if let Some(w) = words.get_mut(doc as usize >> 6) {
-                        *w |= 1u64 << (doc & 63);
-                    }
+            let postings =
+                field_terms.postings_for_with_flags(seeked, Some(doc_in), PostingsFlags::DocsOnly)?;
+            for &doc in &postings.docs {
+                if let Some(w) = words.get_mut(doc as usize >> 6) {
+                    *w |= 1u64 << (doc & 63);
                 }
             }
             continue;
