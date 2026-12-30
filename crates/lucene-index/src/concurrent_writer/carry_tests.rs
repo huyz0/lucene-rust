@@ -135,7 +135,9 @@ fn updates_are_carried(compound: bool) {
     }
     w.delete_documents_by_term(&[id("m2")]).unwrap();
     w.flush().unwrap();
+    assert_eq!(w.cfg().merging_segments_buffering(), plan.names.len());
     assert!(lock(&w.core).writer.finish_merge(plan, outcome).unwrap());
+    assert_eq!(w.cfg().merging_segments_buffering(), 0);
     w.commit().unwrap();
 
     let infos = segment_infos::read_latest(&dir).unwrap();
@@ -230,5 +232,43 @@ fn steady_updates_do_not_stop_merges() {
             "d{i:02}"
         );
     }
+    assert_clean(&dir);
+}
+
+/// `dropMergingUpdates`: a merge given up stops its sources buffering, and
+/// what they buffered is not replayed by a later merge of them.
+#[test]
+fn an_aborted_merge_drops_what_its_sources_buffered() {
+    let tmp = TempDir::new("concurrent-merge-carry-abort");
+    let dir = FsDirectory::open(&tmp);
+    let w = committed_segments(&dir, false);
+    let names = || -> Vec<String> {
+        lock(&w.core)
+            .writer
+            .live_infos()
+            .segments
+            .iter()
+            .map(|s| s.segment_name.clone())
+            .collect()
+    };
+    let sources = names();
+    let plan = lock(&w.core).writer.begin_merge(&sources).unwrap();
+    w.update_doc_values(id("m0"), &[number("m0", "score", Some(1))])
+        .unwrap();
+    w.flush().unwrap();
+    assert_eq!(w.cfg().merging_segments_buffering(), plan.names.len());
+    lock(&w.core).writer.abort_merge(plan).unwrap();
+    assert_eq!(w.cfg().merging_segments_buffering(), 0);
+    // Not merging: an update is written, not buffered.
+    w.update_doc_values(id("m0"), &[number("m0", "score", Some(2))])
+        .unwrap();
+    w.flush().unwrap();
+    assert_eq!(w.cfg().merging_segments_buffering(), 0);
+    let sources = names();
+    let plan = lock(&w.core).writer.begin_merge(&sources).unwrap();
+    let outcome = w.cfg().run_merge(&dir, &plan).unwrap();
+    assert!(lock(&w.core).writer.finish_merge(plan, outcome).unwrap());
+    w.commit().unwrap();
+    assert_eq!(values_by_id(&dir, "score")["m0"].as_deref(), Some("2"));
     assert_clean(&dir);
 }
