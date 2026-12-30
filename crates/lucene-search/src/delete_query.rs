@@ -13,12 +13,22 @@ use lucene_index::index_writer::Error;
 fn predicate(
     matches: impl Fn(&OpenSegment<'_>) -> crate::Result<Vec<i32>> + Send + Sync + 'static,
 ) -> DeleteQuery {
-    DeleteQuery::Search(SegmentPredicate::new(move |dir, sci| {
-        let reader =
-            SegmentReader::open_one(dir, sci).map_err(|e| Error::DeleteQuery(e.to_string()))?;
-        reader
-            .with_open_segment(0, &matches)
-            .map_err(|e| Error::DeleteQuery(e.to_string()))
+    // `applyQueryDeletes` searches the segment's one pooled reader for
+    // every query of the packet: the first predicate opens it, the rest of
+    // the apply reuse it.
+    DeleteQuery::Search(SegmentPredicate::with_scratch(move |dir, sci, scratch| {
+        scratch.with(
+            || {
+                #[cfg(test)]
+                tests::OPENS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                SegmentReader::open_one(dir, sci).map_err(|e| Error::DeleteQuery(e.to_string()))
+            },
+            |reader: &SegmentReader| {
+                reader
+                    .with_open_segment(0, &matches)
+                    .map_err(|e| Error::DeleteQuery(e.to_string()))
+            },
+        )
     }))
 }
 
@@ -69,3 +79,6 @@ pub fn document(query: impl DocumentQuery + 'static) -> DeleteQuery {
         Ok(docs.0)
     })
 }
+
+#[cfg(test)]
+mod tests;

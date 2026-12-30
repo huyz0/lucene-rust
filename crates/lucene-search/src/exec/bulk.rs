@@ -2262,7 +2262,7 @@ pub(crate) fn bulk_boolean_own<'a>(
             true,
         );
         let excl = must_not.pop().expect("one prohibited clause").into_leg();
-        let mut excl = TermScorer::new(excl, false);
+        let excl = TermScorer::new(excl, false);
         let (opt, _) = should.pop().expect("one optional clause");
         let opt = Box::new(TermScorer::new(opt.into_leg(), true));
         // A sparse lead rarely probes the exclusion. Keep its postings
@@ -2274,8 +2274,9 @@ pub(crate) fn bulk_boolean_own<'a>(
                 && q.filter.is_empty()
                 && super::Scorer::cost(&conj).saturating_mul(4) >= i64::from(max_doc)
             {
+                let cost = super::Scorer::cost(&excl);
                 if let Some(super::cache::CacheResult::Hit(set)) =
-                    cache.exclusion_mask(clause, max_doc, &mut excl)?
+                    cache.exclusion_mask(clause, max_doc, cost, || fresh_exclusion(ctx, clause))?
                 {
                     let exclude = super::cache::CachedScorer::new(set);
                     let req = ReqExclScorer::new(
@@ -2390,7 +2391,10 @@ pub(crate) fn bulk_boolean_own<'a>(
             if let (Some(cache), Some(max_doc), [clause]) =
                 (ctx.cache, ctx.max_doc, q.must_not.as_slice())
             {
-                match cache.dense_exclusion(clause, max_doc, &mut *scorer)? {
+                let cost = scorer.cost();
+                match cache
+                    .dense_exclusion(clause, max_doc, cost, || fresh_exclusion(ctx, clause))?
+                {
                     Some(super::cache::CacheResult::Hit(set)) => {
                         scorer = Box::new(super::cache::CachedScorer::new(set));
                     }
@@ -2423,6 +2427,16 @@ pub(crate) fn bulk_boolean_own<'a>(
         true,
     )?
     .map(Bulk::scorer))
+}
+
+/// A prohibited term's own scorer, for a cached mask to read to the end
+/// while the search keeps the one it built: `CachingWrapperWeight` caches
+/// from `in.scorer(context)`, never from the caller's iterator.
+fn fresh_exclusion<'a>(ctx: &LeafContext<'a>, clause: &Clause) -> Result<Option<BoxScorer<'a>>> {
+    Ok(match term_leg(ctx, clause, 1.0, Mode::NoScores)? {
+        TermForm::Leg(leg) => Some(Box::new(TermScorer::new(*leg, false))),
+        TermForm::Absent | TermForm::Other => None,
+    })
 }
 
 /// Whether `clause` gets a bulk scorer of its own (a boolean or a dismax,

@@ -2476,37 +2476,37 @@ fn explicit_documents_index_from_several_threads() {
     assert_eq!(late, 1, "one segment holds the late field");
 }
 
-/// A trusted add takes a valid document as an ordinary add does, and a debug
-/// build still refuses an invalid one (the release build trusts the caller).
+/// `IndexingChain` refuses a malformed document in every build: the
+/// document API's entry point (`add_explicit_documents_with_vectors`) checks
+/// it as the plain add does, in release as in debug, and buffers nothing.
 #[test]
-fn trusted_adds_check_only_in_debug_builds() {
-    let tmp = TempDir::new("explicit-trusted");
+fn every_add_checks_documents_in_every_build() {
+    let tmp = TempDir::new("explicit-always-checked");
     let dir = FsDirectory::open(tmp.path());
     let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
     let f = register(&mut w);
-    w.add_explicit_documents_trusted(vec![doc(&f, 1)]).unwrap();
-    let term = Term {
-        field: "_id".to_string(),
-        bytes: b"d1".to_vec(),
-    };
-    let soft = [DocValuesUpdate::Numeric {
-        term: term.clone(),
-        field: "__soft_deletes".to_string(),
-        value: Some(1),
-    }];
-    w.soft_update_explicit_documents_trusted(term, vec![doc(&f, 1)], &soft)
+    w.add_explicit_documents_with_vectors(None, vec![doc(&f, 1)], vec![Vec::new()])
         .unwrap();
-    let mut bad = doc(&f, 2);
-    bad.fields.inverted[1].terms.edit(|t| t.push(t[0].clone()));
-    let refused = w.add_explicit_documents_trusted(vec![bad]).is_err();
-    assert_eq!(refused, cfg!(debug_assertions));
-    // Without explicit documents enabled, a trusted add is refused in every build.
-    let tmp2 = TempDir::new("explicit-trusted-off");
-    let dir2 = FsDirectory::open(tmp2.path());
-    let mut off = IndexWriter::open(&dir2, Vec::new(), "Lucene104", VERSION).unwrap();
-    assert!(off
-        .add_explicit_documents_trusted(vec![doc(&f, 3)])
-        .is_err());
+    let pending = w.pending_doc_count();
+    let mut repeated = doc(&f, 2);
+    repeated.fields.inverted[1]
+        .terms
+        .edit(|t| t.push(t[0].clone()));
+    let mut descending = doc(&f, 3);
+    descending.fields.inverted[1].terms.edit(|t| {
+        t[0].freq = 2;
+        t[0].positions = vec![5, 1];
+        t[0].offsets = vec![(30, 35), (6, 11)];
+    });
+    for bad in [repeated, descending] {
+        assert!(w.add_explicit_documents(vec![bad.clone()]).is_err());
+        assert!(w
+            .add_explicit_documents_with_vectors(None, vec![bad], vec![Vec::new()])
+            .is_err());
+    }
+    assert_eq!(w.pending_doc_count(), pending);
+    w.commit().unwrap();
+    check(&dir);
 }
 
 /// A writer of native documents refuses explicit ones with vectors in every

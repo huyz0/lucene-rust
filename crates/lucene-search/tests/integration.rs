@@ -171,6 +171,8 @@ mod reader_manager;
 mod reader_wide_rewrites;
 #[path = "regexp_query_fixtures.rs"]
 mod regexp_query_fixtures;
+#[path = "req_excl_variants.rs"]
+mod req_excl_variants;
 #[path = "rescore_fixtures.rs"]
 mod rescore_fixtures;
 #[path = "scoring_fixtures.rs"]
