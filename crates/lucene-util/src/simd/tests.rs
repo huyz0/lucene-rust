@@ -51,6 +51,101 @@ fn float_kernels_match_the_scalar_specification_exactly() {
     assert_eq!(dot_f32(&[], &[]), 0.0);
 }
 
+/// Each x86 kernel against its specification at its own lane count, whatever
+/// `float_lanes` picks on this CPU: the AVX2 ones at 8 lanes always, the
+/// AVX-512 ones at 16 where the CPU has AVX-512F. A 16-lane result differs
+/// from the 8-lane one only in rounding.
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "avx2",
+    target_feature = "fma"
+))]
+#[test]
+fn x86_float_kernels_match_their_specification_at_each_lane_count() {
+    let mut s = 0x05EE_D0FF_10A7_u64;
+    let mut f = || (xorshift(&mut s) >> 40) as f32 / (1u64 << 23) as f32 - 1.0;
+    let avx512 = std::arch::is_x86_feature_detected!("avx512f");
+    for len in (33..140).chain([383, 384, 385, 767, 768, 1023, 1024, 1536]) {
+        let a: Vec<f32> = (0..len).map(|_| f()).collect();
+        let b: Vec<f32> = (0..len + len % 3).map(|_| f()).collect();
+        let bits3 = |x: (f32, f32, f32)| (x.0.to_bits(), x.1.to_bits(), x.2.to_bits());
+        // SAFETY: AVX2 and FMA are this build's baseline.
+        let avx2 = unsafe {
+            (
+                dot_f32_avx2(&a, &b),
+                square_distance_f32_avx2(&a, &b),
+                cosine_parts_f32_avx2(&a, &b),
+                dot_and_norm_f32_avx2(&a, &b),
+            )
+        };
+        assert_eq!(
+            avx2.0.to_bits(),
+            dot_f32_spec(&a, &b, 8).to_bits(),
+            "avx2 dot {len}"
+        );
+        assert_eq!(
+            avx2.1.to_bits(),
+            square_distance_f32_spec(&a, &b, 8).to_bits(),
+            "avx2 l2 {len}"
+        );
+        let cos8 = cosine_parts_f32_spec(&a, &b, 8);
+        assert_eq!(bits3(avx2.2), bits3(cos8), "avx2 cos {len}");
+        assert_eq!(
+            (avx2.3 .0.to_bits(), avx2.3 .1.to_bits()),
+            (cos8.0.to_bits(), cos8.2.to_bits()),
+            "avx2 dot and norm {len}"
+        );
+        if avx512 {
+            // SAFETY: the CPU has AVX-512F.
+            let wide = unsafe {
+                (
+                    float_avx512::dot_f32(&a, &b),
+                    float_avx512::square_distance_f32(&a, &b),
+                    float_avx512::cosine_parts_f32(&a, &b),
+                    float_avx512::dot_and_norm_f32(&a, &b),
+                )
+            };
+            assert_eq!(
+                wide.0.to_bits(),
+                dot_f32_spec(&a, &b, 16).to_bits(),
+                "avx512 dot {len}"
+            );
+            assert_eq!(
+                wide.1.to_bits(),
+                square_distance_f32_spec(&a, &b, 16).to_bits(),
+                "avx512 l2 {len}"
+            );
+            let cos16 = cosine_parts_f32_spec(&a, &b, 16);
+            assert_eq!(bits3(wide.2), bits3(cos16), "avx512 cos {len}");
+            assert_eq!(
+                (wide.3 .0.to_bits(), wide.3 .1.to_bits()),
+                (cos16.0.to_bits(), cos16.2.to_bits()),
+                "avx512 dot and norm {len}"
+            );
+            let exact: f64 = a
+                .iter()
+                .zip(&b)
+                .map(|(&x, &y)| f64::from(x) * f64::from(y))
+                .sum();
+            assert!(
+                (f64::from(wide.0) - exact).abs() < 1e-3,
+                "avx512 dot {len} rounds near the exact sum"
+            );
+        }
+    }
+}
+
+#[test]
+fn float_lanes_follow_the_cpu_level() {
+    let wide = crate::cpu::level() == crate::cpu::Level::Avx512
+        && cfg!(all(
+            target_arch = "x86_64",
+            target_feature = "avx2",
+            target_feature = "fma"
+        ));
+    assert_eq!(float_lanes(), if wide { 16 } else { 8 });
+}
+
 #[test]
 fn geq_mask8_matches_the_scalar_specification() {
     let mut s = 0xFEED_FACE_CAFE_BEEFu64;
