@@ -280,7 +280,7 @@ pmc/scroll	3380511
 pmc/term	3319974
 vectorsearch/filtered-queries-faiss-attributes	13136856
 vectorsearch/filtered-queries-faiss-restrictive	9737490
-vectorsearch/index	1190981280
+vectorsearch/index	1227919367
 vectorsearch/nested-queries-faiss	35845650
 vectorsearch/prod-queries-faiss-fp32	8678672
 vectorsearch/prod-queries-lucene-fp32	8841994
