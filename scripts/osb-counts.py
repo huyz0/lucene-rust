@@ -53,7 +53,8 @@ def cachegrind(cmd):
     m = IREFS.search(p.stderr)
     if p.returncode != 0 or not m:
         tail = "\n".join([l for l in p.stderr.splitlines() if not l.startswith("==")][-5:])
-        raise RuntimeError(f"{' '.join(cmd[1:4])}: exit {p.returncode}\n{tail}")
+        what = " ".join(c for c in cmd[1:] if not c.startswith("/"))
+        raise RuntimeError(f"{what}: exit {p.returncode}\n{tail}")
     return int(m.group(1).replace(",", ""))
 
 
