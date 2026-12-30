@@ -17,7 +17,7 @@ big5-8seg-del/desc_sort_timestamp_no_can_match_shortcut	1107496
 big5-8seg-del/desc_sort_with_after_timestamp	992824
 big5-8seg-del/field-collapsing-high-cardinality	12041142
 big5-8seg-del/field-collapsing-low-cardinality	25487287
-big5-8seg-del/high-frequency-and-count	322788
+big5-8seg-del/high-frequency-and-count	302175
 big5-8seg-del/high-frequency-or-count	407570
 big5-8seg-del/intra-adjacency-matrix-agg	1126215
 big5-8seg-del/intra-bool-must-double-phrase	1064
