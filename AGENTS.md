@@ -91,6 +91,11 @@ hardcode) and stay tracked.
    what it *cannot* catch. This sweep found three checks that could not fail
    and one that reported "pass" over a segment it had never opened. See
    [`docs/mechanical-gates.md`](docs/mechanical-gates.md).
+11. **Outside consumers' API is stable.** opensearch-serverless builds on these
+   crates. "No caller in this repository" is not dead code: an item listed in
+   `crates/lucene-api-contract` is changed or removed only by deprecating it
+   first, and removed only with Huy's approval. See
+   [`docs/public-api.md`](docs/public-api.md).
 
 ## Commands
 

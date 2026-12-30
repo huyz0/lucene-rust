@@ -1,0 +1,16 @@
+# Paths opensearch-serverless names that the generated contract leaves out, one
+# a line, with the reason after a tab. Removal needs the owner's approval
+# (docs/public-api.md); keep each line until the consumer no longer names it.
+lucene_search::index_searcher::Escalation	removed by #1058; serverless drops search escalation (approved 2026-12-30)
+lucene_search::top_field::search_sorted_escalating	removed by #1058; serverless drops search escalation (approved 2026-12-30)
+lucene_store::SizedFile	removed by #1058; serverless moves to Directory::write_file (#1071) (approved 2026-12-30)
+lucene_search::BoostQuery::new	generic: cannot be named without its type argument; the downstream build covers it
+lucene_search::ConstantScoreQuery::new	generic: cannot be named without its type argument; the downstream build covers it
+lucene_search::DisjunctionMaxQuery::new	generic: cannot be named without its type argument; the downstream build covers it
+lucene_search::PrefixQuery::new	generic: cannot be named without its type argument; the downstream build covers it
+lucene_search::TermQuery::new	generic: cannot be named without its type argument; the downstream build covers it
+lucene_search::extended_query::PointInSetQuery::int_set	generic: cannot be named without its type argument; the downstream build covers it
+lucene_search::extended_query::PointRangeQuery::new	generic: cannot be named without its type argument; the downstream build covers it
+lucene_store::FsDirectory::open	generic: cannot be named without its type argument; the downstream build covers it
+lucene_store::MmapDirectory::with_read_threshold	generic: cannot be named without its type argument; the downstream build covers it
+lucene_store::Directory::file_length	trait method: needs an implementing type to name; the downstream build covers it

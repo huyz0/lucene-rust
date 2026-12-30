@@ -304,6 +304,13 @@ jobs:
       - name: User-facing names never say rust
         run: python3 scripts/check-user-names.py
 
+      # A path an outside consumer names leaves its contract only through an
+      # approved exemption (docs/public-api.md).
+      - name: Outside consumers' API leaves only by approval
+        run: |
+          git fetch -q --depth=1 origin main
+          python3 scripts/api-contract.py guard FETCH_HEAD
+
       - name: The commit hook intercepts commits and blocks on a failing check
         run: python3 scripts/test-commit-check.py
 
