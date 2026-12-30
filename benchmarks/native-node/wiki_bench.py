@@ -34,6 +34,7 @@ WARMUP_S = float(os.environ.get("WARMUP_S", "3"))
 NQ = int(os.environ.get("NQ", "60"))
 SHARDS = int(os.environ.get("SHARDS", "4"))
 SAMPLE_EVERY = int(os.environ.get("SAMPLE_EVERY", "5"))  # term statistics come from every Nth document
+BULK_CLIENTS = int(os.environ.get("BULK_CLIENTS", "3"))  # 1 keeps the document order, and so the index, the same every run
 INDEX = "wiki"
 
 
@@ -218,7 +219,7 @@ def load(base, out, settings):
         if r["errors"]:
             raise RuntimeError("bulk errors")
 
-    with concurrent.futures.ThreadPoolExecutor(3) as ex:
+    with concurrent.futures.ThreadPoolExecutor(BULK_CLIENTS) as ex:
         list(ex.map(send, files))
     t1 = time.perf_counter() - t0
     cpu1 = _node_cpu()
