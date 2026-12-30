@@ -58,14 +58,7 @@ const MATCH_FACTOR: u64 = 1;
 /// Past this many segments, the fewest estimated matches per segment the
 /// slices pay for.
 const MANY_SEGMENTS: u64 = 16;
-
 const MIN_MATCHES_PER_SEGMENT: u64 = 1024;
-/// [`interleaved`]: the median pair overlap past which segment values are
-/// in no order with the document (measured: nyc fares 0.49 and uniform
-/// fields 0.9-1.0 prune better in the ordinary search; so's heavy-tailed
-/// counts at 0.30 and time-ordered fields near 0 do better in slices).
-const INTERLEAVED_OVERLAP: f64 = 0.375;
-
 /// Fewer matches than this in all are read, not bounded.
 const FEW_MATCHES: u64 = 256;
 
@@ -135,46 +128,6 @@ enum Source<'a> {
         bytes: usize,
     },
     Skipper(&'a lucene_codecs::doc_values::DocValuesSkipIndex),
-}
-
-/// Whether the points segments' value ranges overlap like values in no
-/// order with the document: the median segment pair shares more than
-/// [`INTERLEAVED_OVERLAP`] of their joint range (intersection over union).
-/// Segments flushed in time order share almost none; a heavy-tailed field
-/// whose segments' maxima differ by orders of magnitude, which the slices
-/// still read best first, shares little.
-fn interleaved(sources: &[Source<'_>]) -> bool {
-    let mut ranges = Vec::new();
-    for source in sources {
-        let Source::Points { reader, field, .. } = source else {
-            continue;
-        };
-        let Some(f) = reader.field(*field) else {
-            continue;
-        };
-        if let (Some(lo), Some(hi)) = (unpack(&f.min_packed_value), unpack(&f.max_packed_value)) {
-            ranges.push((lo as f64, hi as f64));
-        }
-    }
-    overlap_interleaves(&ranges)
-}
-
-/// [`interleaved`] over the segments' `(min, max)` ranges.
-pub(super) fn overlap_interleaves(ranges: &[(f64, f64)]) -> bool {
-    if ranges.len() < 3 {
-        return false;
-    }
-    let mut shares = Vec::with_capacity(ranges.len() * ranges.len() / 2);
-    for (i, a) in ranges.iter().enumerate() {
-        for b in &ranges[i + 1..] {
-            let union = a.1.max(b.1) - a.0.min(b.0);
-            let both = (a.1.min(b.1) - a.0.max(b.0)).max(0.0);
-            shares.push(if union > 0.0 { both / union } else { 1.0 });
-        }
-    }
-    let mid = shares.len() / 2;
-    shares.select_nth_unstable_by(mid, f64::total_cmp);
-    shares[mid] > INTERLEAVED_OVERLAP
 }
 
 /// A packed point value as the comparable long the key compares: the
@@ -504,16 +457,6 @@ pub(super) fn search(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
             let (a, b) = (good(key, r.min), good(key, r.max));
             window = (window.0.max(a.min(b)), window.1.min(a.max(b)));
         }
-    }
-    // Values in no order with the document: the ordinary search's
-    // competitive iterator prunes them past the threshold as well as the
-    // slices do, without re-running the query per slice. A query or
-    // `searchAfter` bounding the key leaves the slices their head start.
-    if run.total_hits_threshold < matches
-        && window == (i128::MIN, i128::MAX)
-        && interleaved(&sources)
-    {
-        return Ok(None);
     }
     let missing = good(key, key.missing);
     let single = points_cover

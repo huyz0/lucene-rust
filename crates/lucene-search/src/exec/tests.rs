@@ -5016,7 +5016,7 @@ fn a_sparse_term_dismax_scores_as_the_scorer_tree_does() {
     let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
     let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(DOCS);
     live.set_range(0, DOCS);
-    for doc in (0..DOCS).step_by(7) {
+    for doc in (0..live.len()).step_by(7) {
         live.clear(doc);
     }
     let ctx = super::LeafContext {
