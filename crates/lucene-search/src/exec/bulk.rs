@@ -118,6 +118,10 @@ pub(crate) enum Bulk<'a> {
     /// (`#a ?b ?c`): `ReqOptSumScorer(FilterScorer(TermScorer),
     /// DisjunctionSumScorer)`.
     FilterOptTermSum(Box<FilterOptTermSum<'a>>, f32),
+    /// The same with a `FILTER` clause the query answers as a bit set (a
+    /// dense point range, `#range ?b ?c`): `ReqOptSumScorer(FilterScorer(
+    /// ConstantScoreScorer), DisjunctionSumScorer)`.
+    FilterBitsOptTermSum(Box<FilterBitsOptTermSum<'a>>, f32),
     /// The same over `ReqOptSumScorer(ReqExclScorer(ConjunctionScorer,
     /// TermScorer), TermScorer)` (`+a +b ?c -d`).
     ReqExclOptTerm(Box<ReqExclOptTerm<'a>>, f32),
@@ -165,6 +169,9 @@ pub(crate) type ReqOptTermSum<'a> = ReqOptSumScorer<TermScorer<'a>, TermSum<'a>>
 
 /// [`Bulk::FilterOptTermSum`]' scorer.
 pub(crate) type FilterOptTermSum<'a> = ReqOptSumScorer<ZeroScorer<TermScorer<'a>>, TermSum<'a>>;
+/// [`Bulk::FilterBitsOptTermSum`]' scorer.
+pub(crate) type FilterBitsOptTermSum<'a> =
+    ReqOptSumScorer<ZeroScorer<super::cache::CachedScorer>, TermSum<'a>>;
 
 /// [`Bulk::ReqTermExclOptTerm`]' scorer.
 pub(crate) type ReqTermExclOptTerm<'a> =
@@ -223,6 +230,7 @@ impl<'a> Bulk<'a> {
             Bulk::ReqBitsOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqOptTermSum(s, _) => super::Scorer::cost(&**s),
             Bulk::FilterOptTermSum(s, _) => super::Scorer::cost(&**s),
+            Bulk::FilterBitsOptTermSum(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqBitsExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqTermExclOptTerm(s, _) => super::Scorer::cost(&**s),
@@ -260,6 +268,7 @@ impl<'a> Bulk<'a> {
             Bulk::ReqBitsOptTerm(..) => "req_bits_opt_term",
             Bulk::ReqOptTermSum(..) => "req_opt_term_sum",
             Bulk::FilterOptTermSum(..) => "filter_opt_term_sum",
+            Bulk::FilterBitsOptTermSum(..) => "filter_bits_opt_term_sum",
             Bulk::ReqBitsExclOptTerm(..) => "req_bits_excl_opt_term",
             Bulk::ReqExclOptTerm(..) => "req_excl_opt_term",
             Bulk::ReqTermExclOptTerm(..) => "req_term_excl_opt_term",
@@ -355,6 +364,9 @@ impl<'a> Bulk<'a> {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::FilterOptTermSum(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::FilterBitsOptTermSum(s, published) => {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::ReqOptTermSum(s, published) => {
@@ -2293,6 +2305,38 @@ pub(crate) fn bulk_boolean_own<'a>(
         let req = ReqExclScorer::new(Box::new(conj), Box::new(excl));
         Some(Bulk::ReqExclOptTerm(
             Box::new(ReqExclOptTerm::new(Box::new(req), opt, true)?),
+            0.0,
+        ))
+    } else if let Some((set, cost)) = (must.is_empty()
+        && must_not.is_empty()
+        && msm == 0
+        && mode == Mode::TopScores
+        && (matches!(&should[..], [(Child::TermSum(_), _)])
+            || (should.len() > 1 && all_legs(&should))))
+    .then(|| match &filter[..] {
+        [(Child::Scorer(s), _)] if s.doc_id() == -1 => {
+            s.constant_bits().map(|(set, _)| (set, s.cost()))
+        }
+        _ => None,
+    })
+    .flatten()
+    {
+        // `#bits ?b ?c` for top scores: the same `ReqOptSumScorer` with the
+        // filter's own bit set iterator inside the zero-scoring
+        // `FilterScorer`, so no call per document is virtual.
+        let mut legs: Vec<TermLeg<'a>> = Vec::with_capacity(should.len());
+        for (c, _) in std::mem::take(&mut should) {
+            match c {
+                Child::TermSum(sum) => legs.extend(sum),
+                c => legs.push(c.into_leg()),
+            }
+        }
+        filter.clear();
+        let opt = Box::new(term_sum(legs, mode));
+        let req = super::cache::CachedScorer::constant(set, 0.0, false).with_cost(cost);
+        let req = Box::new(ZeroScorer(Box::new(req)));
+        Some(Bulk::FilterBitsOptTermSum(
+            Box::new(FilterBitsOptTermSum::new(req, opt, true)?),
             0.0,
         ))
     } else if must.len() + filter.len() == 1

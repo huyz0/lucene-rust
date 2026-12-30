@@ -2337,6 +2337,63 @@ mod fixture {
         assert_eq!(leads, BTreeSet::from([false, true]));
     }
 
+    #[test]
+    fn optional_terms_under_a_bit_set_filter_rank_like_the_complete_pass() {
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let mut opened = reader.open_segments().unwrap();
+        opened.open_points().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let seg = &segments[0];
+        let ctx = LeafContext {
+            fields: seg.fields,
+            doc_in: seg.doc_in,
+            pos_in: seg.pos_in,
+            pay_in: seg.pay_in,
+            live_docs: seg.live_docs,
+            points: seg.points,
+            norms: Some(&norms[0]),
+            global: None,
+            max_doc: seg.max_doc,
+            cache: None,
+            reader: seg.reader,
+            similarity: None,
+        };
+        for text in [
+            "(b 0 (? (t w0)) (? (t w1)) (# (r 1000 8000)))",
+            "(b 0 (? (t w2)) (? (t w9)) (? (t w40)) (# (r 200 11700)))",
+        ] {
+            let q = parse(text);
+            let run = |mode, threshold| {
+                let mut bulk = bulk_boolean(&ctx, &q, 1.0, mode).unwrap().unwrap();
+                let mut top = crate::TopDocsCollector::with_total_hits_threshold(10, threshold);
+                let mut min = 0;
+                for max in [63, 1023, 4097, crate::exec::NO_MORE_DOCS] {
+                    bulk.score(mode, seg.live_docs, &mut top, min, max).unwrap();
+                    min = max;
+                }
+                let hits: Vec<_> = top
+                    .top_docs()
+                    .iter()
+                    .map(|d| (d.doc_id, d.score.to_bits()))
+                    .collect();
+                (bulk.kind(), hits, top.total_hits())
+            };
+            let (_, want, total) = run(Mode::Complete, u64::MAX);
+            assert!(total.value > 100, "{text}");
+            for threshold in [0, 100, u64::MAX] {
+                let (kind, hits, got) = run(Mode::TopScores, threshold);
+                assert_eq!(kind, "filter_bits_opt_term_sum", "{text}");
+                assert_eq!(hits, want, "{text}, threshold {threshold}");
+                if threshold == u64::MAX {
+                    assert_eq!(got, total, "{text}");
+                } else {
+                    assert!(got.value >= threshold.min(total.value), "{text}");
+                }
+            }
+        }
+    }
+
     /// `GenMixedBooleanScoring`'s grammar, as `tests/mixed_boolean_fixtures.rs`
     /// parses it.
     pub(super) fn parse(text: &str) -> BooleanQuery {
