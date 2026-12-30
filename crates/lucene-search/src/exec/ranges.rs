@@ -102,6 +102,66 @@ impl Column<'_> {
     }
 }
 
+/// `SortedNumericDocValuesRangeQuery`'s per-document check, applied to the
+/// candidates of a counted window: what the doc-values side of an
+/// `IndexOrDocValuesQuery` does at its lead's documents, without a scorer
+/// per document.
+pub(crate) struct DocValuesRangeCheck<'a> {
+    column: Column<'a>,
+    single: bool,
+    buf: Vec<i64>,
+    lower: i64,
+    upper: i64,
+}
+
+impl<'a> DocValuesRangeCheck<'a> {
+    pub(crate) fn open(reader: &'a SegmentReader, q: &NumericDocValuesRangeQuery) -> Option<Self> {
+        let values = Values::open(reader, &q.field)?;
+        Some(Self {
+            single: values.is_single(),
+            column: values.column(),
+            buf: Vec::new(),
+            lower: q.lower,
+            upper: q.upper,
+        })
+    }
+
+    /// Clears the bits of `words` (document `base + i` at bit `i`) whose
+    /// document has no value in the range.
+    pub(crate) fn retain(&mut self, base: i32, words: &mut [u64]) -> Result<()> {
+        let (lower, upper) = (self.lower, self.upper);
+        for (w, word) in words.iter_mut().enumerate() {
+            let mut bits = *word;
+            while bits != 0 {
+                let b = bits.trailing_zeros();
+                bits &= bits - 1;
+                let doc = base + (w as i32) * 64 + b as i32;
+                let keep = if self.single {
+                    match &mut self.column {
+                        Column::Numeric(r) => {
+                            r.value(doc)?.is_some_and(|v| v >= lower && v <= upper)
+                        }
+                        Column::Sorted(r) => {
+                            r.values(doc, &mut self.buf)?;
+                            self.buf.first().is_some_and(|&v| v >= lower && v <= upper)
+                        }
+                    }
+                } else {
+                    self.column.values(doc, &mut self.buf)?;
+                    self.buf
+                        .iter()
+                        .find(|&&v| v >= lower)
+                        .is_some_and(|&v| v <= upper)
+                };
+                if !keep {
+                    *word &= !(1u64 << b);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A two-phase leaf over a column: the approximation is the documents with a
 /// value, `matches` asks `accept` about the rank of the one it stands on.
 /// `DocValuesRangeIterator`'s shape for a
