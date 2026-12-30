@@ -346,6 +346,34 @@ pub(crate) fn unscored_operand(mut c: &crate::query::Clause) -> &crate::query::C
     }
 }
 
+/// The doc-values side of an `IndexOrDocValuesQuery` clause, when it is a
+/// numeric doc-values range.
+fn doc_values_side(
+    mut c: &crate::query::Clause,
+) -> Option<&crate::extended_query::NumericDocValuesRangeQuery> {
+    use crate::extended_query::ExtendedQuery;
+    use crate::query::Clause;
+    loop {
+        c = match c {
+            Clause::ConstantScore(q) => &q.inner,
+            Clause::Boost(q) => &q.inner,
+            Clause::Extended(e) => {
+                let ExtendedQuery::IndexOrDocValues(q) = &**e else {
+                    return None;
+                };
+                let Clause::Extended(dv) = &*q.dv_query else {
+                    return None;
+                };
+                let ExtendedQuery::NumericDocValuesRange(r) = &**dv else {
+                    return None;
+                };
+                return Some(r);
+            }
+            _ => return None,
+        };
+    }
+}
+
 /// Whether [`unscored_operand`] of `c` is the index side of an
 /// `IndexOrDocValuesQuery`.
 fn is_index_or_doc_values(mut c: &crate::query::Clause) -> bool {
@@ -365,15 +393,15 @@ fn is_index_or_doc_values(mut c: &crate::query::Clause) -> bool {
     }
 }
 
-/// How many BKD points a dense count may walk per document of its lead
-/// before an `IndexOrDocValuesQuery` range is left to the scorer, which
-/// checks the range's doc values at the lead's documents. Java's rule is
-/// eight times the lead's cost; on 2M-20M document segments the bit set
-/// stayed faster up to ten times the lead (a 5% lead and a 50% range: 1.5
-/// ms against 3.5 ms) and doc values from fifty times (1% and 50%: 0.7 ms
-/// against 1.4 ms). Once the field's block masks are cached the walk is
-/// nearly free (0.2 ms for both), so the index side is kept.
-const INDEX_WORK_PER_LEAD_DOC: i64 = 16;
+/// `IndexOrDocValuesQuery`'s `cost >>> 3 > leadCost`: past eight BKD
+/// points per document of the lead, a range is checked by doc values at the
+/// candidates of each window instead of read whole from the index. The
+/// points counted are the ones the bit set's walk visits (the non-matching
+/// side of a single-valued field over half the segment, none once its block
+/// masks are cached), not the range's cost: with masks cached a 5% lead and
+/// a 50% range count in 0.25 ms by the index against 1.6 ms by doc values
+/// (2M documents; 1.3 against 6.5 ms at 8M).
+const INDEX_WORK_PER_LEAD_DOC: i64 = 8;
 
 /// The most the single-set counts (a lone multi-term clause, a term AND a
 /// range) may hold in one segment-sized bit set: 134M documents.
@@ -643,12 +671,12 @@ impl Source<'_> {
 /// `DenseConjunctionBulkScorer` for a conjunction, and `BooleanScorer` for
 /// a disjunction or minimum-should-match. A conjunction with a term clause
 /// under a lead sparser than [`SCORER_LEAD_SHARE`] leads the regular
-/// scorer, and so does an `IndexOrDocValuesQuery` range that Java would
-/// verify by doc values under a cheaper lead. Java takes windows for
-/// minimum-should-match only once the clauses' cost reaches a third of
-/// the segment; ours beat the scorer below that (2M documents, 2 of 4
-/// terms of 0.7-8%: 1.2 vs 33 ms), so only a clause under one document in
-/// 128 sends it to the scorer.
+/// scorer. An `IndexOrDocValuesQuery` range that Java would verify by doc
+/// values under a cheaper lead is checked by doc values at each window's
+/// candidates. Java takes windows for minimum-should-match only once the
+/// clauses' cost reaches a third of the segment; ours beat the scorer
+/// below that (2M documents, 2 of 4 terms of 0.7-8%: 1.2 vs 33 ms), so
+/// only a clause under one document in 128 sends it to the scorer.
 fn dense_boolean(
     seg: &crate::multi_segment::OpenSegment<'_>,
     max: i32,
@@ -681,7 +709,7 @@ fn dense_boolean(
     }
     // Clauses that must match: the required ones, or every optional one
     // when all of them must.
-    let positive = if optional {
+    let mut positive = if optional {
         query.should.len()
     } else {
         required
@@ -726,7 +754,7 @@ fn dense_boolean(
         leg: Leg<'a>,
         cost: i64,
         work: i64,
-        doc_values: bool,
+        doc_values: Option<&'a crate::extended_query::NumericDocValuesRangeQuery>,
     }
     let mut plan = smallvec::SmallVec::<[Planned<'_>; 3]>::new();
     for (i, clause) in clauses.enumerate() {
@@ -818,9 +846,10 @@ fn dense_boolean(
             leg,
             cost,
             work,
-            doc_values: is_index_or_doc_values(clause),
+            doc_values: doc_values_side(clause),
         });
     }
+    let mut checks = smallvec::SmallVec::<[crate::exec::ranges::DocValuesRangeCheck<'_>; 1]>::new();
     if conjunction {
         // Cheapest first, as `DenseConjunctionBulkScorer` orders its
         // iterators; the exclusions stay last.
@@ -844,18 +873,34 @@ fn dense_boolean(
         {
             return Ok(None);
         }
-        // `IndexOrDocValuesQuery.scorerSupplier` checks a range by doc
-        // values at the lead's documents when its cost is over eight times
-        // the lead's. Here the range's side is the BKD work of its bit set,
-        // which skips the matching half of a single-valued field, and the
-        // bound is [`INDEX_WORK_PER_LEAD_DOC`]: this BKD walk is cheaper
-        // per point than the doc-values check is per document.
-        if plan[1..positive].iter().any(|p| {
-            p.doc_values
+        // `IndexOrDocValuesQuery.scorerSupplier`: a range far costlier than
+        // the lead is checked by doc values at the lead's documents
+        // ([`INDEX_WORK_PER_LEAD_DOC`]). Here that check runs on each
+        // window's candidates once the other clauses are applied.
+        let to_doc_values = |p: &Planned<'_>| {
+            p.doc_values.is_some()
                 && matches!(p.leg, Leg::Range(..))
                 && p.work > lead.saturating_mul(INDEX_WORK_PER_LEAD_DOC)
-        }) {
-            return Ok(None);
+        };
+        if plan[1..positive].iter().any(to_doc_values) {
+            let Some(reader) = seg.reader else {
+                return Ok(None);
+            };
+            let mut kept = smallvec::SmallVec::<[Planned<'_>; 3]>::new();
+            for (i, p) in std::mem::take(&mut plan).into_iter().enumerate() {
+                if i > 0 && i < positive && to_doc_values(&p) {
+                    let q = p.doc_values.expect("checked");
+                    let Some(check) = crate::exec::ranges::DocValuesRangeCheck::open(reader, q)
+                    else {
+                        return Ok(None);
+                    };
+                    checks.push(check);
+                } else {
+                    kept.push(p);
+                }
+            }
+            positive -= checks.len();
+            plan = kept;
         }
     }
     let mut sources = smallvec::SmallVec::<[Source<'_>; 3]>::new();
@@ -924,6 +969,11 @@ fn dense_boolean(
                 } else {
                     acc.iter_mut().zip(window).for_each(|(x, &y)| *x &= y);
                 }
+            }
+        }
+        if !checks.is_empty() && acc.iter().any(|&w| w != 0) {
+            for check in &mut checks {
+                check.retain(base, acc)?;
             }
         }
         let from = base as usize >> 6;
