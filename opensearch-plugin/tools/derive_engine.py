@@ -434,7 +434,7 @@ def derive_engine(src: str) -> str:
     p.sub("getVersionFromMap(op.uid().bytes())", "getVersionFromMap(op.uid().bytes(), false)", 2)
     p.sub("private VersionValue getVersionFromMap(BytesRef id)", "private VersionValue getVersionFromMap(BytesRef id, boolean source)")
     p.sub("        return versionMap.getUnderLock(id);", """        VersionValue value = versionMap.getUnderLock(id);
-        return value == null && documentIndexWriter instanceof AcceleratedIndexWriter w ? BufferedVersion.lookup(w, internalReaderManager, id, source) : value;""")
+        return value == null && documentIndexWriter instanceof AcceleratedIndexWriter w ? BufferedVersion.lookup(w, internalReaderManager, id, source, () -> refresh("buffered_id_lookup", SearcherScope.INTERNAL, true)) : value;""")
     p.sub("if (versionValue.getLocation() != null) {", "if (versionValue instanceof BufferedVersion || versionValue.getLocation() != null) {")
     p.sub("Translog.Operation operation = translogManager.readOperation(versionValue.getLocation());",
           "Translog.Operation operation = versionValue instanceof BufferedVersion hit ? hit.operation(get.id()) : translogManager.readOperation(versionValue.getLocation());")
