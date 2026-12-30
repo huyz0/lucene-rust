@@ -60,6 +60,12 @@ fn main() {
         .unwrap_or(1)
         .max(1);
 
+    // `BENCH_NO_QUERY_CACHE=1`: no cached sets, as a Lucene `IndexSearcher`
+    // run with `setQueryCache(null)`, so a repeated query does its work each
+    // time.
+    if std::env::var("BENCH_NO_QUERY_CACHE").is_ok() {
+        lucene_search::query_cache_budget::set_node_budget(0);
+    }
     let queries = load_queries(queries_path);
     let dir = MmapDirectory::open(dir_path.clone());
     let reader = DirectoryReader::open(&dir).expect("open index");

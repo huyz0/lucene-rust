@@ -312,6 +312,14 @@ pub enum SeekStatus {
 // with the position passed by reference.
 // ---------------------------------------------------------------------------
 
+#[cold]
+#[inline(never)]
+fn entry_overrun() -> Error {
+    Error::Store(lucene_store::Error::Corrupted(
+        "terms block entry cursor ran past entCount".into(),
+    ))
+}
+
 fn eof_err(what: &str) -> Error {
     Error::Store(lucene_store::Error::Corrupted(format!(
         "terms block {what} region read past its end"
@@ -1000,23 +1008,33 @@ impl Frame {
     }
 
     /// `SegmentTermsEnumFrame.nextLeaf`.
-    // ARITH: the guard immediately above the increment leaves
-    // `0 <= next_ent < ent_count as i32`, and `ent_count <= i32::MAX` by the
-    // `ENT_COUNT` invariant, so `next_ent + 1 <= i32::MAX`.
-    #[allow(clippy::arithmetic_side_effects)]
     #[inline]
     fn next_leaf(&mut self, term: &mut TermBuf) -> Result<()> {
+        self.step_leaf(term)
+    }
+
+    /// [`Self::next_leaf`] always inlined, for [`EnumState::next_in_leaf`]
+    /// alone: inlined into the block walks too, it slowed them by 2%.
+    // ARITH: the guard immediately above the increment leaves
+    // `0 <= next_ent < ent_count as i32`, and `ent_count <= i32::MAX` by the
+    // `ENT_COUNT` invariant, so `next_ent + 1 <= i32::MAX`; the one-byte
+    // length path advances `suffix_lengths_pos` only past a byte it read.
+    #[allow(clippy::arithmetic_side_effects)]
+    #[inline(always)]
+    fn step_leaf(&mut self, term: &mut TermBuf) -> Result<()> {
         if self.next_ent < 0 || self.next_ent >= self.ent_count as i32 {
-            return Err(Error::Store(lucene_store::Error::Corrupted(
-                "terms block entry cursor ran past entCount".into(),
-            )));
+            return Err(entry_overrun());
         }
         self.next_ent += 1;
-        let len = read_vint_at(
-            &self.suffix_length_bytes[..self.suffix_length_bytes_len],
-            &mut self.suffix_lengths_pos,
-            "suffix lengths",
-        )? as usize;
+        // Most suffix lengths fit one byte, as in `next_entry`.
+        let lengths = &self.suffix_length_bytes[..self.suffix_length_bytes_len];
+        let len = match lengths.get(self.suffix_lengths_pos) {
+            Some(&b) if b < 128 => {
+                self.suffix_lengths_pos += 1;
+                usize::from(b)
+            }
+            _ => read_vint_at(lengths, &mut self.suffix_lengths_pos, "suffix lengths")? as usize,
+        };
         self.take_suffix(len)?;
         self.fill_term(term);
         Ok(())
@@ -1571,6 +1589,27 @@ struct EnumState {
 }
 
 impl EnumState {
+    /// `SegmentTermsEnum.next()` when the current frame is a leaf block
+    /// with entries left -- nearly every call: the next entry, with no
+    /// frame popped or pushed. `None` when the general path must run.
+    #[inline(always)]
+    fn next_in_leaf(&mut self) -> Option<Result<()>> {
+        if self.eof || self.current < 0 {
+            return None;
+        }
+        let f = &mut self.stack[self.current as usize];
+        if !f.is_leaf_block || f.next_ent == f.ent_count as i32 {
+            return None;
+        }
+        self.target_before_current_length = self.current;
+        if let Err(e) = f.step_leaf(&mut self.term) {
+            return Some(Err(e));
+        }
+        self.term_exists = true;
+        self.on_term = true;
+        Some(Ok(()))
+    }
+
     /// Unpositioned, as a new enum is, keeping the frames' buffers and the
     /// stack (`SegmentTermsEnum::reset`, without the enum).
     fn unposition(&mut self) {
@@ -2188,6 +2227,10 @@ impl<'a> SegmentTermsEnum<'a> {
         }
         self.st.target_before_current_length = self.st.current;
 
+        if let Some(stepped) = self.st.next_in_leaf() {
+            return stepped.map(|()| true);
+        }
+
         // Pop finished blocks.
         loop {
             let (next_ent, ent_count, is_last_in_floor, ord, fp_orig) = {
@@ -2377,6 +2420,10 @@ impl<'a> TermsEnum<'a> {
     /// every term costs exactly what [`Self::try_next`] does, and the saving
     /// is real only for the terms whose stats are never asked for.
     pub fn try_next_term(&mut self) -> Result<Option<&[u8]>> {
+        if let Some(stepped) = self.st.next_in_leaf() {
+            stepped?;
+            return Ok(Some(self.st.term.get()));
+        }
         if !self.ste().next()? {
             return Ok(None);
         }
@@ -3198,37 +3245,6 @@ impl FieldTerms {
         }
     }
 
-    /// `FuzzyQuery`-equivalent term matching: every term within `pattern`'s
-    /// edit-distance budget, in sorted order, with its stats. Same shape as
-    /// [`Self::intersect`], with `pattern`'s required `prefixLength`-byte
-    /// exact prefix as the seek target.
-    pub fn fuzzy_intersect<'a>(&'a self, pattern: &'a FuzzyMatch<'a>) -> FuzzyIntersect<'a> {
-        let matcher = FuzzyMatcher {
-            pattern,
-            max_edits: pattern.max_edits(),
-            last_edits: 0,
-        };
-        // `FuzzyTermsEnum`'s `terms.intersect(compiled, lastTerm)`: the
-        // block-tree walk stepping the Levenshtein automaton, which skips
-        // every block whose prefix it proves dead. The exact distance still
-        // confirms each term (the budget can fall mid-walk).
-        if let Some(compiled) = pattern.cached_compiled_dfa() {
-            return FuzzyIntersect {
-                walk: FuzzyWalk::Dfa(Box::new(DfaIntersect::new(self, compiled)), matcher),
-                field: self,
-                last_term: None,
-                resume_after: None,
-            };
-        }
-        let prefix = pattern.literal_prefix().to_vec();
-        FuzzyIntersect {
-            walk: FuzzyWalk::Scan(Box::new(Intersect::new(self, matcher, prefix))),
-            field: self,
-            last_term: None,
-            resume_after: None,
-        }
-    }
-
     /// `RegexpQuery`'s matching terms, in order, with their stats: the
     /// `IntersectTermsEnum` walk, which never loads a block whose prefix the
     /// automaton rules out.
@@ -3715,132 +3731,6 @@ impl BlockTreeFields {
 /// What [`Intersect`] asks of a pattern.
 trait TermMatcher {
     fn matches(&mut self, term: &[u8]) -> bool;
-}
-
-struct FuzzyMatcher<'a, 'b> {
-    pattern: &'a FuzzyMatch<'b>,
-    /// The budget **currently in force**, which starts at the pattern's own
-    /// `maxEdits` and can only fall -- see [`FuzzyIntersect::set_max_edits`].
-    max_edits: u8,
-    /// The exact edit distance of the last term this matcher **accepted**, so
-    /// a consumer scoring that term does not run the DP a second time for an
-    /// answer already computed -- see [`FuzzyIntersect::last_edits`]. Java gets
-    /// this for free: `FuzzyTermsEnum.next` computes `ed` and sets
-    /// `boostAtt` in the same method.
-    last_edits: usize,
-}
-impl TermMatcher for FuzzyMatcher<'_, '_> {
-    fn matches(&mut self, term: &[u8]) -> bool {
-        match self.pattern.edits_within(term, self.max_edits) {
-            Some(ed) => {
-                self.last_edits = ed;
-                true
-            }
-            None => false,
-        }
-    }
-}
-
-/// [`FieldTerms::fuzzy_intersect`]'s walk, as a named type so a caller can
-/// tighten the edit budget **while it is running**.
-///
-/// That is `FuzzyTermsEnum`'s `MaxNonCompetitiveBoostAttribute` channel:
-/// `TopTermsRewrite.collectTerms` publishes the worst boost still in its
-/// size-`maxExpansions` queue, `FuzzyTermsEnum.next` notices it changed, and
-/// `bottomChanged` drops `maxEdits` for as long as no term at that distance
-/// could still compete --
-///
-/// ```java
-/// while (maxEdits > 0) {
-///   float maxBoost = 1.0f - ((float) maxEdits / (float) termLength);
-///   if (bottom < maxBoost || (bottom == maxBoost && termAfter == false)) break;
-///   maxEdits--;
-/// }
-/// ```
-///
-/// -- then swaps in `automata[maxEdits]`, seeked back to where it was
-/// (`getAutomatonEnum(maxEdits, lastTerm)`). The block-tree walk does the
-/// same: it restarts over the smaller automaton, which prunes far more of
-/// the dictionary, and passes over the terms up to the last one it yielded
-/// (`resume_after`) -- a restart from the root standing in for the seek,
-/// which a smaller automaton keeps cheap. The forward scan (no automaton)
-/// needs no swap: tightening the exact test takes effect on the next term
-/// and the position is already correct.
-pub struct FuzzyIntersect<'a> {
-    walk: FuzzyWalk<'a>,
-    field: &'a FieldTerms,
-    /// The term this walk last yielded: `lastTerm`, `None` before the first
-    /// (the empty term is one it can yield).
-    last_term: Option<Vec<u8>>,
-    /// After an automaton swap, the terms at or before this one were already
-    /// walked under the larger automaton and are passed over.
-    resume_after: Option<Vec<u8>>,
-}
-
-/// How a [`FuzzyIntersect`] finds its candidates.
-enum FuzzyWalk<'a> {
-    /// The block-tree intersection with the Levenshtein DFA, each term it
-    /// accepts confirmed by the exact matcher.
-    Dfa(
-        Box<DfaIntersect<'a, std::sync::Arc<crate::automaton::CompiledDfa>>>,
-        FuzzyMatcher<'a, 'a>,
-    ),
-    /// A pattern too large for a DFA: the forward scan, every term tested.
-    /// Boxed like the DFA walk: both carry a terms enum's frame stack.
-    Scan(Box<Intersect<'a, FuzzyMatcher<'a, 'a>>>),
-}
-
-impl<'a> FuzzyIntersect<'a> {
-    fn matcher(&self) -> &FuzzyMatcher<'a, 'a> {
-        match &self.walk {
-            FuzzyWalk::Dfa(_, m) => m,
-            FuzzyWalk::Scan(scan) => &scan.matcher,
-        }
-    }
-
-    fn matcher_mut(&mut self) -> &mut FuzzyMatcher<'a, 'a> {
-        match &mut self.walk {
-            FuzzyWalk::Dfa(_, m) => m,
-            FuzzyWalk::Scan(scan) => &mut scan.matcher,
-        }
-    }
-
-    /// `bottomChanged`'s `actualEnum = getAutomatonEnum(maxEdits, lastTerm)`.
-    ///
-    /// Only ever lowers: a budget at or above the one in force is ignored,
-    /// because widening mid-scan would make the walk yield terms it had
-    /// already rejected further back, which no caller could interpret.
-    pub fn set_max_edits(&mut self, max_edits: u8) {
-        let m = self.matcher_mut();
-        if max_edits >= m.max_edits {
-            return;
-        }
-        m.max_edits = max_edits;
-        let pattern = m.pattern;
-        if let FuzzyWalk::Dfa(walk, _) = &mut self.walk {
-            if let Some(compiled) = pattern.cached_compiled_dfa_within(max_edits) {
-                **walk = DfaIntersect::new(self.field, compiled);
-                self.resume_after.clone_from(&self.last_term);
-            }
-        }
-    }
-
-    /// The budget currently in force.
-    pub fn max_edits(&self) -> u8 {
-        self.matcher().max_edits
-    }
-
-    /// The exact edit distance of the term this walk last yielded -- what
-    /// `FuzzyTermsEnum.next` has in hand when it sets `BoostAttribute`. Pair
-    /// it with [`crate::fuzzy::FuzzyMatch::boost_from_edits`] rather than
-    /// re-deriving the distance from the term.
-    ///
-    /// Meaningless before the first yielded term (it reads `0`, which is also
-    /// a legitimate distance), which is why it is not an `Option`: every
-    /// caller reads it immediately after a `Some` from [`Iterator::next`].
-    pub fn last_edits(&self) -> usize {
-        self.matcher().last_edits
-    }
 }
 
 /// Seeks to a literal prefix and tests each term that has it: the walk for
@@ -5207,6 +5097,7 @@ pub fn open_shared(
 mod ahead;
 mod fields;
 mod fuzzy_walk;
+pub use fuzzy_walk::FuzzyIntersect;
 mod ngram;
 mod wildcard_walk;
 

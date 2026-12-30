@@ -670,7 +670,7 @@ search/FloatVectorSimilarityValuesSource	ported	crates/lucene-search/src/values_
 search/FullPrecisionFloatVectorSimilarityValuesSource	ported	crates/lucene-search/src/values_source.rs::full_precision_float_vector_similarity
 search/FuzzyAutomatonBuilder	ported	crates/lucene-codecs/src/fuzzy.rs::FuzzyMatch
 search/FuzzyQuery	ported	crates/lucene-search/src/exec/extended.rs::fuzzy_sim
-search/FuzzyTermsEnum	ported	crates/lucene-codecs/src/blocktree.rs::fuzzy_intersect
+search/FuzzyTermsEnum	ported	crates/lucene-codecs/src/blocktree/fuzzy_walk.rs::fuzzy_intersect
 search/HitQueue	ported	crates/lucene-search/src/collector.rs::TopDocsCollector
 search/HnswQueueSaturationCollector	ported	crates/lucene-search/src/knn_collectors.rs::HnswQueueSaturationCollector
 search/ImpactsDISI	ported	crates/lucene-search/src/bulk_scorer.rs::TermLeg
