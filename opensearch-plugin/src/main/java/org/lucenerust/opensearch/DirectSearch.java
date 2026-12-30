@@ -354,7 +354,13 @@ final class DirectSearch {
                     hits = hits.withFields(fields);
                 }
                 try (SourceLease lease = CoreAccess.lease()) {
-                    org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, window, hits, output, lease);
+                    boolean asStored = vectorsAsStored(service.getIndexSettings().getSettings());
+                    org.opensearch.core.common.bytes.BytesReference json;
+                    try {
+                        json = DirectResponse.write(index, searcher.getIndexReader(), start, window, hits, output, lease);
+                    } finally {
+                        vectorsRead(asStored);
+                    }
                     if (json == null) {
                         return false;
                     }
@@ -419,6 +425,27 @@ final class DirectSearch {
             search.allowPartialSearchResults(Boolean.parseBoolean(partial));
         }
         return search;
+    }
+
+    /**
+     * Starts leaving k-NN derived-source vectors as stored, masks and all, in this thread's reads of
+     * the hits, as a fetch phase whose filter drops them does ({@link org.lucenerust.opensearch.knn.DerivedSource#vectorsDropped}):
+     * a direct search reaches the read only when its {@code _source} shows no vector ({@link #knnSource}).
+     * False, and nothing started, on an index that does not mask its vectors; true asks for {@link #vectorsRead}.
+     */
+    static boolean vectorsAsStored(org.opensearch.common.settings.Settings settings) {
+        if (org.lucenerust.opensearch.knn.DerivedSource.forIndex(settings) == false) {
+            return false;
+        }
+        NativeStoredFieldsReader.fetchStarted(true, false);
+        return true;
+    }
+
+    /** Ends what {@link #vectorsAsStored} started, when it did. */
+    static void vectorsRead(boolean started) {
+        if (started) {
+            NativeStoredFieldsReader.fetchEnded();
+        }
     }
 
     /** The {@code _source} a direct search returns, which may be none ({@code null} fetch: the whole {@code _source}). */

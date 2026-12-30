@@ -455,6 +455,17 @@ final class DirectShardSearch implements ActionFilter {
         }
     }
 
+    /** The index settings of the shards searched on this node, or empty when none was. */
+    private static org.opensearch.common.settings.Settings localSettings(AtomicReferenceArray<ShardHits> results) {
+        for (int i = 0; i < results.length(); i++) {
+            ShardHits s = results.get(i);
+            if (s != null && s.shard != null) {
+                return s.shard.indexSettings().getSettings();
+            }
+        }
+        return org.opensearch.common.settings.Settings.EMPTY;
+    }
+
     private static ScoreDoc[] toScoreDocs(SearchHit[] hits, int[] docs, int shardIndex) {
         ScoreDoc[] out = new ScoreDoc[hits.length];
         for (int i = 0; i < hits.length; i++) {
@@ -765,35 +776,40 @@ final class DirectShardSearch implements ActionFilter {
         DirectResponse.HitFields visitor = null;
         FetchSourceContext fetch = source.fetchSource();
         boolean wantSource = fetch == null || fetch.fetchSource();
-        for (int h = 0; h < hits.length; h++) {
-            ScoreDoc d = merged.scoreDocs[h];
-            int shard = original[d.shardIndex];
-            ShardHits s = results.get(shard);
-            SearchHit hit;
-            if (s.fetched != null) {
-                hit = s.fetched[rank.get(d)];
-            } else {
-                if (stored[shard] == null) {
-                    stored[shard] = s.searcher.getIndexReader().storedFields();
+        boolean asStored = DirectSearch.vectorsAsStored(localSettings(results));
+        try {
+            for (int h = 0; h < hits.length; h++) {
+                ScoreDoc d = merged.scoreDocs[h];
+                int shard = original[d.shardIndex];
+                ShardHits s = results.get(shard);
+                SearchHit hit;
+                if (s.fetched != null) {
+                    hit = s.fetched[rank.get(d)];
+                } else {
+                    if (stored[shard] == null) {
+                        stored[shard] = s.searcher.getIndexReader().storedFields();
+                    }
+                    if (visitor == null) {
+                        visitor = new DirectResponse.HitFields(wantSource);
+                    }
+                    long fetchStart = System.nanoTime();
+                    hit = localHit(stored[shard], visitor, d, fetch, wantSource, s.formats);
+                    fetchNanos[shard] += System.nanoTime() - fetchStart;
+                    if (hit == null) {
+                        return null;
+                    }
                 }
-                if (visitor == null) {
-                    visitor = new DirectResponse.HitFields(wantSource);
-                }
-                long fetchStart = System.nanoTime();
-                hit = localHit(stored[shard], visitor, d, fetch, wantSource, s.formats);
-                fetchNanos[shard] += System.nanoTime() - fetchStart;
-                if (hit == null) {
-                    return null;
+                hit.shard(new SearchShardTarget(s.node, s.shardId, null, null));
+                hits[h] = hit;
+            }
+            for (int i = 0; i < n; i++) {
+                if (stored[i] != null) {
+                    // As the fetch phase counts: on the shards that had hits on the page.
+                    ShardSearchCounts.fetch(results.get(i).shard, fetchNanos[i]);
                 }
             }
-            hit.shard(new SearchShardTarget(s.node, s.shardId, null, null));
-            hits[h] = hit;
-        }
-        for (int i = 0; i < n; i++) {
-            if (stored[i] != null) {
-                // As the fetch phase counts: on the shards that had hits on the page.
-                ShardSearchCounts.fetch(results.get(i).shard, fetchNanos[i]);
-            }
+        } finally {
+            DirectSearch.vectorsRead(asStored);
         }
         return hits;
     }
@@ -1055,12 +1071,17 @@ final class DirectShardSearch implements ActionFilter {
                 StoredFields stored = s.top.length == 0 ? null : s.searcher.getIndexReader().storedFields();
                 DirectResponse.HitFields visitor = new DirectResponse.HitFields(wantSource);
                 long fetchStart = System.nanoTime();
-                for (int k = 0; k < s.top.length; k++) {
-                    docs[i][k] = s.top[k].doc;
-                    hits[i][k] = localHit(stored, visitor, s.top[k], fetch, wantSource, s.formats);
-                    if (hits[i][k] == null) {
-                        return DECLINED;
+                boolean asStored = DirectSearch.vectorsAsStored(service.getIndexSettings().getSettings());
+                try {
+                    for (int k = 0; k < s.top.length; k++) {
+                        docs[i][k] = s.top[k].doc;
+                        hits[i][k] = localHit(stored, visitor, s.top[k], fetch, wantSource, s.formats);
+                        if (hits[i][k] == null) {
+                            return DECLINED;
+                        }
                     }
+                } finally {
+                    DirectSearch.vectorsRead(asStored);
                 }
                 if (s.top.length > 0) {
                     ShardSearchCounts.fetch(s.shard, System.nanoTime() - fetchStart);

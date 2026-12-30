@@ -170,6 +170,9 @@ def check_knn(plugin, stock, shards):
         def counter():
             return benchhttp.req(plugin, "GET", "/_plugins/accelerated/stats")["direct_searches"]
 
+        def unspliced():
+            return benchhttp.req(plugin, "GET", "/_plugins/accelerated/stats")["accelerated_sources_without_vectors"]
+
         for excludes in (False, True):
             for node in (plugin, stock):
                 benchhttp.req(node, "PUT", "/_cluster/settings",
@@ -178,6 +181,11 @@ def check_knn(plugin, stock, shards):
                 path = name + "/_search?request_cache=false" + suffix
                 try:
                     direct, action = run_pair(benchhttp.for_thread(plugin).json, counter, path, body, on if excludes else off)
+                    if (on if excludes else off) and body.get("_source") is not False:
+                        before = unspliced()
+                        benchhttp.req(plugin, "POST", path, body)
+                        if unspliced() == before:
+                            raise AssertionError("the direct search put the vectors back into _source to drop them again")
                     baseline = benchhttp.req(stock, "POST", path, body)
                     if "knn" in body["query"]:
                         # Both graphs find the same two of six documents; scores differ in the last bits.
