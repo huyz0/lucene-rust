@@ -349,62 +349,38 @@ fn is_index_or_doc_values(mut c: &crate::query::Clause) -> bool {
     }
 }
 
-/// Each plane holds one binary digit of every document's match count.
-/// Reuse the operand for carries. A new digit is needed only at powers
-/// of two, so N operands need floor(log2(N)) + 1 planes and one scratch.
-#[derive(Default)]
-struct MatchCounts {
-    planes: smallvec::SmallVec<[Vec<u64>; 4]>,
-}
+/// How many BKD points a dense count may walk per document of its lead
+/// before an `IndexOrDocValuesQuery` range is left to the scorer, which
+/// checks the range's doc values at the lead's documents. Java's rule is
+/// eight times the lead's cost; on 2M-20M document segments the bit set
+/// stayed faster up to ten times the lead (a 5% lead and a 50% range: 1.5
+/// ms against 3.5 ms) and doc values from fifty times (1% and 50%: 0.7 ms
+/// against 1.4 ms). Once the field's block masks are cached the walk is
+/// nearly free (0.2 ms for both), so the index side is kept.
+const INDEX_WORK_PER_LEAD_DOC: i64 = 16;
 
-impl MatchCounts {
-    fn add(&mut self, bits: FixedBitSet, ordinal: usize) {
-        let len = bits.len();
-        let mut carry = bits.into_words();
-        for plane in &mut self.planes {
-            for (digit, incoming) in plane.iter_mut().zip(&mut carry) {
-                let next = *digit & *incoming;
-                *digit ^= *incoming;
-                *incoming = next;
-            }
-        }
-        if ordinal.is_power_of_two() {
-            self.planes.push(carry);
-        } else {
-            crate::bit_set_pool::give(FixedBitSet::from_words(carry, len));
-        }
-    }
-
-    /// Compare from low to high. Below the lowest set bit of K all
-    /// counts qualify. That bit must be set, then each higher digit
-    /// either requires both (K bit 1) or accepts either (K bit 0).
-    fn at_least(self, len: usize, mut k: usize) -> Option<FixedBitSet> {
-        let mut result: Option<FixedBitSet> = None;
-        for words in self.planes {
-            let plane = FixedBitSet::from_words(words, len);
-            if let Some(ref mut bits) = result {
-                if k & 1 == 1 {
-                    bits.and(&plane);
-                } else {
-                    bits.or(&plane);
-                }
-            } else if k & 1 == 1 {
-                result = Some(plane);
-                k >>= 1;
-                continue;
-            }
-            crate::bit_set_pool::give(plane);
-            k >>= 1;
-        }
-        result
-    }
-}
-
-/// The most a count may hold in segment-sized bit sets at once. Lucene builds
-/// one `FixedBitSet(maxDoc)` per dense range operand; this bounds the whole
-/// plan instead, so a segment of tens of millions of documents still counts
-/// by bit sets and only one far larger falls back to the scorer.
+/// The most the single-set counts (a lone multi-term clause, a term AND a
+/// range) may hold in one segment-sized bit set: 134M documents.
 const COUNT_BITMAP_BYTES: usize = 16 << 20;
+
+/// A conjunction whose lead matches fewer than one document in this many
+/// is left to the scorer when another clause is a term, whose postings
+/// windows would read whole. Lucene's `DenseConjunctionBulkScorer` needs a
+/// lead of one in 32; our windows cost little per posting and about a
+/// microsecond each, so they beat leap-frogging down to about 64 lead
+/// documents per window. Swept on 2M and 8M documents, 1 and 32-80
+/// segments: 1/32 made a 2% lead with a dense term 2.4x slower than
+/// windows, 1/1024 made a 0.1% lead 25% slower than the scorer.
+const SCORER_LEAD_SHARE: i64 = 256;
+
+/// A conjunction of terms only is also left to the scorer when the other
+/// terms hold more than this many postings per lead document: with no bit
+/// set to check, the scorer's `advance` per lead document beats reading
+/// every posting. Measured on 2M and 8M documents, three terms: 105
+/// postings per lead document read 2x faster by windows, 143 and more
+/// 1.1-1.4x faster by the scorer. A range among the clauses keeps windows
+/// faster to at least 166.
+const TERM_POSTINGS_PER_LEAD_DOC: i64 = 128;
 
 /// A two-term count walks its lead with `advance` only while the lead holds
 /// fewer than one document in this many of the segment; past that, windows
@@ -515,14 +491,154 @@ fn is_multi_term(clause: &crate::query::Clause) -> bool {
     )
 }
 
-/// Plan before materializing so a sparse last clause can still lead the
-/// normal scorer. AND and OR keep their two-set path.
+/// Documents per window of a dense count. `DenseConjunctionBulkScorer` and
+/// `BooleanScorer` read their clauses 4096 documents at a time, between
+/// collector calls. A count has no collector to feed, and at 4096 the fixed
+/// cost of each window made dense term counts on 62K-document segments 3-10%
+/// slower than whole-segment bit sets; at 16,384 (2 KiB per clause) they
+/// match them, and 2M-20M-document segments count 5-10% faster.
+const WINDOW: i32 = 16_384;
+const WINDOW_WORDS: usize = WINDOW as usize / 64;
+
+/// Per-window match counts for a minimum-should-match count, as
+/// `BooleanScorer` keeps a counter per document of its window. Each plane
+/// holds one binary digit of every document's count, so N operands need
+/// floor(log2(N)) + 1 planes and a sum never carries out of the top one.
+struct WindowCounts {
+    planes: smallvec::SmallVec<[[u64; WINDOW_WORDS]; 4]>,
+}
+
+impl WindowCounts {
+    fn new(operands: usize) -> Self {
+        let digits = (usize::BITS - operands.leading_zeros()) as usize;
+        Self {
+            planes: smallvec::smallvec![[0u64; WINDOW_WORDS]; digits],
+        }
+    }
+
+    fn clear(&mut self) {
+        for plane in &mut self.planes {
+            plane.fill(0);
+        }
+    }
+
+    fn add(&mut self, bits: &[u64]) {
+        let mut carry = [0u64; WINDOW_WORDS];
+        carry[..bits.len()].copy_from_slice(bits);
+        for plane in &mut self.planes {
+            for (digit, incoming) in plane.iter_mut().zip(&mut carry) {
+                let next = *digit & *incoming;
+                *digit ^= *incoming;
+                *incoming = next;
+            }
+        }
+    }
+
+    /// Documents counted at least `k` times. Compare from low to high:
+    /// below the lowest set bit of `k` every count qualifies, that bit must
+    /// be set, then each higher digit either requires both (`k` bit 1) or
+    /// accepts either (`k` bit 0).
+    fn at_least(&self, mut k: usize, out: &mut [u64; WINDOW_WORDS]) {
+        let mut started = false;
+        for plane in &self.planes {
+            if started {
+                for (o, &p) in out.iter_mut().zip(plane) {
+                    if k & 1 == 1 {
+                        *o &= p;
+                    } else {
+                        *o |= p;
+                    }
+                }
+            } else if k & 1 == 1 {
+                *out = *plane;
+                started = true;
+            }
+            k >>= 1;
+        }
+        if k != 0 {
+            // A digit above every plane: no count reaches `k`.
+            out.fill(0);
+        } else if !started {
+            // `k == 0`: every document qualifies.
+            out.fill(u64::MAX);
+        }
+    }
+}
+
+/// An operand of [`dense_boolean`], read a window at a time.
+enum Source<'a> {
+    /// Postings, marked into each window (`DocIdSetIterator.intoBitSet`).
+    Postings(Box<lucene_codecs::postings::LazyDocsCursor<'a>>, i32),
+    /// A segment-sized bit set, built once like `PointRangeQuery`'s
+    /// `DocIdSetBuilder` or a constant-score multi-term rewrite.
+    Bits(Vec<u64>),
+}
+
+impl Source<'_> {
+    /// Fills `out` (zeroed by the caller) with the window `[base, end)`.
+    fn fill(&mut self, base: i32, end: i32, out: &mut [u64]) -> Result<()> {
+        let pe = |e| crate::Error::from(lucene_codecs::blocktree::Error::Postings(e));
+        match self {
+            Source::Postings(cursor, doc) => {
+                if *doc < base {
+                    *doc = cursor.advance(base).map_err(pe)?;
+                }
+                if *doc < end {
+                    *doc = cursor.into_window(base, end, out).map_err(pe)?;
+                }
+            }
+            Source::Bits(words) => {
+                let from = base as usize >> 6;
+                let len = out.len();
+                out.copy_from_slice(&words[from..from + len]);
+            }
+        }
+        Ok(())
+    }
+
+    /// The window `[base, end)`: a slice of the bit set, or the postings
+    /// marked into `scratch`.
+    fn window<'s>(&'s mut self, base: i32, end: i32, scratch: &'s mut [u64]) -> Result<&'s [u64]> {
+        if let Source::Bits(words) = self {
+            let from = base as usize >> 6;
+            return Ok(&words[from..from + scratch.len()]);
+        }
+        scratch.fill(0);
+        self.fill(base, end, scratch)?;
+        Ok(scratch)
+    }
+
+    /// The first document at or after `target` this operand may match.
+    fn next_candidate(&mut self, target: i32) -> Result<i32> {
+        let pe = |e| crate::Error::from(lucene_codecs::blocktree::Error::Postings(e));
+        Ok(match self {
+            Source::Postings(cursor, doc) => {
+                if *doc < target {
+                    *doc = cursor.advance(target).map_err(pe)?;
+                }
+                *doc
+            }
+            Source::Bits(_) => target,
+        })
+    }
+}
+
+/// Java's unscored Boolean bulk scorers, counted a window at a time:
+/// `DenseConjunctionBulkScorer` for a conjunction, and `BooleanScorer` for
+/// a disjunction or minimum-should-match. A conjunction with a term clause
+/// under a lead sparser than [`SCORER_LEAD_SHARE`] leads the regular
+/// scorer, and so does an `IndexOrDocValuesQuery` range that Java would
+/// verify by doc values under a cheaper lead. Java takes windows for
+/// minimum-should-match only once the clauses' cost reaches a third of
+/// the segment; ours beat the scorer below that (2M documents, 2 of 4
+/// terms of 0.7-8%: 1.2 vs 33 ms), so only a clause under one document in
+/// 128 sends it to the scorer.
 fn dense_boolean(
     seg: &crate::multi_segment::OpenSegment<'_>,
     max: i32,
     query: &crate::query::BooleanQuery,
 ) -> Result<Option<u64>> {
-    use crate::points_query::pack_i64;
+    use crate::points_query::{estimate_doc_count, pack_i64};
     use crate::query::Clause;
     use lucene_codecs::blocktree::{FieldTerms, SeekedTerm};
     use lucene_codecs::postings::PostingsFlags;
@@ -541,17 +657,19 @@ fn dense_boolean(
     }
     let union = optional && k <= 1;
     let threshold = k > 1 && k < query.should.len();
-    // The accumulator and the operand being folded in, plus the counter
-    // planes and their scratch set for an intermediate minimum.
-    let clause_count = required + query.should.len() + query.must_not.len();
-    let bitmaps = if threshold {
-        (usize::BITS - clause_count.leading_zeros()) as usize + 2
-    } else {
-        2
-    };
-    if !bitmaps_fit(max, bitmaps) {
+    let conjunction = !union && !threshold;
+    // `requiredBulkScorer` takes `DenseConjunctionBulkScorer` only on a
+    // segment of at least half of its 4096-document window.
+    if conjunction && max < 2048 {
         return Ok(None);
     }
+    // Clauses that must match: the required ones, or every optional one
+    // when all of them must.
+    let positive = if optional {
+        query.should.len()
+    } else {
+        required
+    };
     let clauses = query
         .must
         .iter()
@@ -588,10 +706,18 @@ fn dense_boolean(
         Term(&'a FieldTerms, SeekedTerm, &'a DocInput<'a>),
         MultiTerm(&'a FieldTerms, Vec<(Vec<u8>, SeekedTerm)>, &'a DocInput<'a>),
     }
-    let mut plan = smallvec::SmallVec::<[Leg<'_>; 3]>::new();
-    for clause in clauses {
+    struct Planned<'a> {
+        leg: Leg<'a>,
+        cost: i64,
+        work: i64,
+        doc_values: bool,
+    }
+    let mut plan = smallvec::SmallVec::<[Planned<'_>; 3]>::new();
+    for (i, clause) in clauses.enumerate() {
         lucene_util::memory::checkpoint()?;
-        let leg = match unscored_operand(clause) {
+        let lead_candidate = conjunction && i < positive;
+        let mut work = 0i64;
+        let (leg, cost) = match unscored_operand(clause) {
             Clause::PointsRange(q) => {
                 let Some(points) = seg.points else {
                     return Ok(None);
@@ -611,8 +737,8 @@ fn dense_boolean(
                 if estimate <= i64::from(max >> 7) {
                     // A negative cannot supply candidates. Either required
                     // operand can lead an AND, regardless of clause order.
-                    if pair && !optional && plan.len() < required {
-                        let other = if plan.is_empty() { b } else { a };
+                    if pair && !optional && i < required {
+                        let other = if i == 0 { b } else { a };
                         return crate::exec::ranges::probe_range(
                             seg,
                             number,
@@ -624,7 +750,20 @@ fn dense_boolean(
                     }
                     return Ok(None);
                 }
-                Leg::Range(points, number, info, lo, hi, estimate)
+                // `PointRangeQuery`'s scorer cost: `estimateDocCount`.
+                let cost = estimate_doc_count(estimate, info.point_count, info.doc_count);
+                // `materialize_range` ORs cached block masks, or walks the
+                // non-matching side of a single-valued field matching over
+                // half the segment.
+                let single = info.doc_count == max && i64::from(info.doc_count) == info.point_count;
+                work = if crate::exec::ranges::range_blocks_cached(seg.cache, number, max) {
+                    0
+                } else if single && estimate > i64::from(max / 2) {
+                    i64::from(max) - estimate
+                } else {
+                    estimate
+                };
+                (Leg::Range(points, number, info, lo, hi, estimate), cost)
             }
             Clause::Term(t) => {
                 let (Some(field), Some(input)) = (seg.fields.field(&t.field), seg.doc_in) else {
@@ -633,10 +772,11 @@ fn dense_boolean(
                 let Some(state) = field.seek_term_state(&t.term)? else {
                     return Ok(None);
                 };
-                if state.stats.doc_freq <= max >> 7 {
+                let cost = i64::from(state.stats.doc_freq);
+                if !lead_candidate && cost <= i64::from(max >> 7) {
                     return Ok(None);
                 }
-                Leg::Term(field, state, input)
+                (Leg::Term(field, state, input), cost)
             }
             c if is_multi_term(c) => {
                 let Some(input) = seg.doc_in else {
@@ -651,73 +791,143 @@ fn dense_boolean(
                     return Ok(None);
                 };
                 // Bounded like a term leg: a sparse union leads the scorer.
-                if total_doc_freq <= i64::from(max >> 7) {
+                if !lead_candidate && total_doc_freq <= i64::from(max >> 7) {
                     return Ok(None);
                 }
-                Leg::MultiTerm(field, terms, input)
+                (Leg::MultiTerm(field, terms, input), total_doc_freq)
             }
             _ => return Ok(None),
         };
-        plan.push(leg);
+        plan.push(Planned {
+            leg,
+            cost,
+            work,
+            doc_values: is_index_or_doc_values(clause),
+        });
     }
-    let len = max as usize;
-    let mut acc: Option<FixedBitSet> = None;
-    let mut counts = MatchCounts::default();
-    for (ordinal, leg) in (1..).zip(plan) {
+    if conjunction {
+        // Cheapest first, as `DenseConjunctionBulkScorer` orders its
+        // iterators; the exclusions stay last.
+        plan[..positive].sort_by_key(|p| p.cost);
+        let lead = plan[0].cost;
+        // Under a sparse lead the scorer advances every other clause to
+        // the lead's documents. A range or multi-term clause is a bit set
+        // either way, so windows that jump to the lead's documents do the
+        // same work; a term's postings would be read whole, which pays only
+        // past [`SCORER_LEAD_SHARE`] and, among terms only, under
+        // [`TERM_POSTINGS_PER_LEAD_DOC`].
+        let others = &plan[1..];
+        let postings: i64 = others
+            .iter()
+            .filter(|p| matches!(p.leg, Leg::Term(..)))
+            .map(|p| p.cost)
+            .sum();
+        let all_terms = others.iter().all(|p| matches!(p.leg, Leg::Term(..)));
+        if (postings > 0 && lead.saturating_mul(SCORER_LEAD_SHARE) < i64::from(max))
+            || (all_terms && postings > lead.saturating_mul(TERM_POSTINGS_PER_LEAD_DOC))
+        {
+            return Ok(None);
+        }
+        // `IndexOrDocValuesQuery.scorerSupplier` checks a range by doc
+        // values at the lead's documents when its cost is over eight times
+        // the lead's. Here the range's side is the BKD work of its bit set,
+        // which skips the matching half of a single-valued field, and the
+        // bound is [`INDEX_WORK_PER_LEAD_DOC`]: this BKD walk is cheaper
+        // per point than the doc-values check is per document.
+        if plan[1..positive].iter().any(|p| {
+            p.doc_values
+                && matches!(p.leg, Leg::Range(..))
+                && p.work > lead.saturating_mul(INDEX_WORK_PER_LEAD_DOC)
+        }) {
+            return Ok(None);
+        }
+    }
+    let mut sources = smallvec::SmallVec::<[Source<'_>; 3]>::new();
+    for p in plan {
         lucene_util::memory::checkpoint()?;
-        let bits = match leg {
+        sources.push(match p.leg {
             Leg::Range(points, number, info, lo, hi, estimate) => {
-                let words = crate::exec::ranges::materialize_range(
+                Source::Bits(crate::exec::ranges::materialize_range(
                     points, number, info, max, &lo, &hi, estimate, seg.cache,
-                )?;
-                FixedBitSet::from_words(words, len)
+                )?)
             }
             Leg::Term(field, state, input) => {
                 let pe = |e| crate::Error::from(lucene_codecs::blocktree::Error::Postings(e));
-                let mut docs = field.lazy_postings_for(&state, input, PostingsFlags::DocsOnly)?;
-                let mut words = crate::bit_set_pool::take(len)
-                    .unwrap_or_else(|| FixedBitSet::new(len))
-                    .into_words();
-                docs.next_doc().map_err(pe)?;
-                let mut base = 0i32;
-                for window in words.chunks_mut(64) {
-                    lucene_util::memory::checkpoint()?;
-                    let end = base.saturating_add(4096).min(max);
-                    docs.into_window(base, end, window).map_err(pe)?;
-                    base = end;
-                }
-                FixedBitSet::from_words(words, len)
+                // Boxed: a cursor holds several KiB of block scratch.
+                let mut docs =
+                    Box::new(field.lazy_postings_for(&state, input, PostingsFlags::DocsOnly)?);
+                let doc = docs.next_doc().map_err(pe)?;
+                Source::Postings(docs, doc)
             }
-            Leg::MultiTerm(field, terms, input) => FixedBitSet::from_words(
+            Leg::MultiTerm(field, terms, input) => Source::Bits(
                 crate::exec::multi_term::union_words(field, &terms, input, max)?,
-                len,
             ),
-        };
-        if threshold {
-            counts.add(bits, ordinal);
-        } else if let Some(set) = &mut acc {
-            if union {
-                set.or(&bits);
-            } else if !optional && ordinal > required {
-                set.and_not(&bits);
-            } else {
-                set.and(&bits);
+        });
+    }
+    let live = seg.live_docs.map(FixedBitSet::words);
+    let mut counts = threshold.then(|| WindowCounts::new(sources.len()));
+    let mut acc = [0u64; WINDOW_WORDS];
+    let mut scratch = [0u64; WINDOW_WORDS];
+    let mut total = 0u64;
+    let mut base = 0i32;
+    while base < max {
+        lucene_util::memory::checkpoint()?;
+        if conjunction {
+            // Jump to the lead's next document, keeping windows word-aligned.
+            let next = sources[0].next_candidate(base)?;
+            if next >= max {
+                break;
             }
-            crate::bit_set_pool::give(bits);
+            base = next & !63;
+        }
+        let end = base.saturating_add(WINDOW).min(max);
+        let words = ((end - base) as usize).div_ceil(64);
+        let acc = &mut acc[..words];
+        acc.fill(0);
+        if let Some(counts) = &mut counts {
+            counts.clear();
+            for source in &mut sources {
+                counts.add(source.window(base, end, &mut scratch[..words])?);
+            }
+            let mut out = [0u64; WINDOW_WORDS];
+            counts.at_least(k, &mut out);
+            acc.copy_from_slice(&out[..words]);
         } else {
-            acc = Some(bits);
+            let (first, rest) = sources.split_first_mut().expect("two operands");
+            first.fill(base, end, acc)?;
+            for (ordinal, source) in (1..).zip(rest) {
+                if conjunction && acc.iter().all(|&w| w == 0) {
+                    // Nothing left to keep or exclude in this window.
+                    break;
+                }
+                let window = source.window(base, end, &mut scratch[..words])?;
+                if union {
+                    acc.iter_mut().zip(window).for_each(|(x, &y)| *x |= y);
+                } else if ordinal >= positive {
+                    acc.iter_mut().zip(window).for_each(|(x, &y)| *x &= !y);
+                } else {
+                    acc.iter_mut().zip(window).for_each(|(x, &y)| *x &= y);
+                }
+            }
+        }
+        let from = base as usize >> 6;
+        let count: u32 = match live {
+            Some(live) => acc
+                .iter()
+                .zip(&live[from..from + words])
+                .map(|(&x, &l)| (x & l).count_ones())
+                .sum(),
+            None => acc.iter().map(|x| x.count_ones()).sum(),
+        };
+        total = total.saturating_add(u64::from(count));
+        base = end;
+    }
+    for source in sources {
+        if let Source::Bits(words) = source {
+            crate::bit_set_pool::give(FixedBitSet::from_words(words, max as usize));
         }
     }
-    if threshold {
-        acc = counts.at_least(len, k);
-    }
-    let Some(set) = acc else { return Ok(None) };
-    let count = seg.live_docs.map_or_else(
-        || set.cardinality(),
-        |live| FixedBitSet::intersection_count(&set, live),
-    );
-    crate::bit_set_pool::give(set);
-    Ok(Some(count as u64))
+    Ok(Some(total))
 }
 
 /// Exact Boolean counts, with sparse cursors and bit windows for term pairs.

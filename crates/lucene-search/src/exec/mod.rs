@@ -291,6 +291,10 @@ pub(crate) trait Scorer {
     fn prefers_unscored_batches(&self) -> bool {
         false
     }
+    /// The segment's `maxDoc`, for a scorer whose
+    /// [`Self::prefers_unscored_batches`] depends on its density. Only the
+    /// top-level scorer of a segment is told.
+    fn set_segment_max_doc(&mut self, _max_doc: i32) {}
     /// Whether every score [`Self::next_docs_and_scores`] produces is a
     /// constant, read from nothing (so it cannot fail): a caller that
     /// does not read the scores may take its batches anyway.

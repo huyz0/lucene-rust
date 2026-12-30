@@ -251,6 +251,8 @@ pub(crate) struct DisjunctionScorer<'a, S: Scorer + ?Sized + 'a = dyn Scorer + '
     propagator: Option<BlockBoundaryPropagator>,
     /// The documents of the clauses read ahead by [`Scorer::next_docs_unscored`].
     window: Window,
+    /// The segment's `maxDoc`, when this is its top-level scorer.
+    max_doc: Option<i32>,
 }
 
 /// How many documents [`Window`] spans at most.
@@ -300,10 +302,13 @@ impl Window {
     }
 }
 
-/// The fewest matches (summed clause costs) for which an unscored listing
-/// reads windows rather than stepping: about 250 documents per window on a
-/// million-document segment.
-const UNSCORED_WINDOWS_MIN_COST: i64 = 1 << 16;
+/// `BooleanScorer` reads every unscored disjunction a window at a time. A
+/// window costs a pass over its bits, so below one match in this many
+/// documents of the segment (32 per 4096-document window) stepping is
+/// faster: 1.3-1.7x at one in 512 on segments of 62K to 20M documents, and
+/// within noise between one in 128 and one in 256. A scorer that was not told its segment's size reads
+/// windows, as Java does.
+const UNSCORED_WINDOWS_DENSITY_INVERSE: i32 = 128;
 
 /// A clause a [`BlockBoundaryPropagator`] reads through.
 pub(crate) trait Clause {
@@ -437,6 +442,7 @@ impl<'a, S: Scorer + ?Sized + 'a> DisjunctionScorer<'a, S> {
             subs,
             propagator: None,
             window: Window::default(),
+            max_doc: None,
         }
     }
 
@@ -838,7 +844,13 @@ impl<S: Scorer + ?Sized> Scorer for DisjunctionScorer<'_, S> {
     fn prefers_unscored_batches(&self) -> bool {
         // A sparse disjunction fills windows that hold a few documents each,
         // which costs more than stepping to them.
-        self.cost() >= UNSCORED_WINDOWS_MIN_COST && !self.windowed_unscored_off()
+        self.max_doc
+            .is_none_or(|m| self.cost() >= i64::from(m / UNSCORED_WINDOWS_DENSITY_INVERSE))
+            && !self.windowed_unscored_off()
+    }
+
+    fn set_segment_max_doc(&mut self, max_doc: i32) {
+        self.max_doc = Some(max_doc);
     }
 
     fn next_docs_unscored(

@@ -1152,6 +1152,21 @@ fn build_blocks(
     Ok(super::cache::SortColumn::PointBlocks(blocks))
 }
 
+/// Whether [`materialize_range`] reads field `number`'s BKD block masks
+/// from the segment's cache: the range then costs little whatever it
+/// matches.
+pub(crate) fn range_blocks_cached(
+    cache: Option<&crate::SegmentQueryCache>,
+    number: i32,
+    max_doc: i32,
+) -> bool {
+    cache.is_some_and(|c| c.has_sort_column(&blocks_key(number, max_doc)))
+}
+
+fn blocks_key(number: i32, max_doc: i32) -> String {
+    format!("bkd-blocks:{number}:{max_doc}")
+}
+
 /// Use the estimate already gathered during Boolean planning. Repeating
 /// the BKD estimate here would walk the same boundary cells twice.
 #[allow(clippy::too_many_arguments)]
@@ -1176,17 +1191,13 @@ pub(crate) fn materialize_range(
     let blocks = match cache {
         Some(c)
             if single_valued
-                && (131072..=1048576).contains(&len)
                 && info.num_leaves >= BLOCKS as i32
                 && work >= i64::from(max_doc >> 4) =>
         {
             let bytes = lucene_util::fixed_bit_set::bits2words(len) * BLOCKS * 8;
-            c.sized_sort_column(
-                &format!("bkd-blocks:{number}:{len}"),
-                max_doc,
-                bytes,
-                &mut || build_blocks(points, number, len),
-            )?
+            c.sized_sort_column(&blocks_key(number, max_doc), max_doc, bytes, &mut || {
+                build_blocks(points, number, len)
+            })?
         }
         _ => None,
     };

@@ -2671,6 +2671,7 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
     collector: &mut C,
     max_doc: Option<i32>,
 ) -> Result<()> {
+    tell_max_doc(bulk, max_doc);
     // `AssertingBulkScorer`, under the test framework's asserting searcher:
     // the segment in random windows, each collector checked.
     #[cfg(any(test, feature = "asserting"))]
@@ -2713,6 +2714,13 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
         }
     }
     Ok(())
+}
+
+/// Tells a segment's top-level scorer the segment's size.
+fn tell_max_doc(bulk: &mut Bulk<'_>, max_doc: Option<i32>) {
+    if let (Bulk::Scorer(scorer, _), Some(max_doc)) = (bulk, max_doc) {
+        scorer.set_segment_max_doc(max_doc);
+    }
 }
 
 /// `CancellableBulkScorer.INITIAL_INTERVAL`: the first window's documents.
@@ -2793,6 +2801,7 @@ pub(crate) fn score_segment_time_limited<C: ScoringCollector + ?Sized>(
     max_doc: Option<i32>,
     mut should_exit: impl FnMut() -> bool,
 ) -> Result<bool> {
+    tell_max_doc(bulk, max_doc);
     #[cfg(any(test, feature = "asserting"))]
     let mut asserting = super::asserting::AssertingBulk::installed(max_doc);
     #[cfg(not(any(test, feature = "asserting")))]

@@ -195,8 +195,9 @@ fn a_scored_window_scores_as_the_walk_does() {
 }
 
 /// A match-only pass (a count) lists a dense disjunction through its windows
-/// -- a word at a time -- and a sparse one a document at a time, where a
-/// window would hold a few documents; both list exactly what stepping finds.
+/// -- a word at a time -- and one sparse for its segment a document at a
+/// time, where a window would hold a few documents; both list exactly what
+/// stepping finds.
 #[test]
 fn a_count_reads_a_dense_disjunctions_windows_and_steps_a_sparse_one() {
     use crate::collector::ScoringCollector;
@@ -222,7 +223,19 @@ fn a_count_reads_a_dense_disjunctions_windows_and_steps_a_sparse_one() {
         }
     }
     for (lists, windows) in [(dense, true), (lists(), false)] {
-        let d = disjunction(&lists);
+        let mut d = disjunction(&lists);
+        // Not told its segment's size: Java's windows.
+        assert!(d.prefers_unscored_batches());
+        // The density rule is relative: the same clauses are dense in a
+        // segment of at most 128 times their cost.
+        let cost = i32::try_from(d.cost()).unwrap();
+        let edge = cost * UNSCORED_WINDOWS_DENSITY_INVERSE;
+        d.set_segment_max_doc(edge);
+        assert!(d.prefers_unscored_batches());
+        d.set_segment_max_doc(edge + UNSCORED_WINDOWS_DENSITY_INVERSE);
+        assert!(!d.prefers_unscored_batches());
+        // The sparse lists in a segment 1,000 times their reach.
+        d.set_segment_max_doc(if windows { MAX } else { 20_000_000 });
         assert_eq!(d.prefers_unscored_batches(), windows);
         let mut want: Vec<i32> = lists.iter().flatten().copied().collect();
         want.sort_unstable();
