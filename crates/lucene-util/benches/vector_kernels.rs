@@ -1,7 +1,8 @@
 //! The float similarity kernels and the IVF per-probe query setup, each
 //! beside its portable specification: `simd::{dot_f32, square_distance_f32,
 //! cosine_parts_f32, residual_stats, quantize_residual, nibble_luts}`. On
-//! x86_64 the dispatched kernel is the AVX2 build baseline, on aarch64 NEON;
+//! x86_64 the float kernels run at 16 lanes on AVX-512 and at the AVX2 build
+//! baseline elsewhere (`ACCELERATED_SIMD=avx2` caps them), on aarch64 NEON;
 //! the `_scalar` rows are the same work through the specification.
 //!
 //! `gather` scores 32 random rows of a table far larger than the caches, as

@@ -56,9 +56,21 @@ pub(super) fn faiss_leaf_results(
         collector_k,
         collector_k.saturating_mul(FAISS_MAX_LIST_GROWTH),
     );
+    // A stock index is walked as the k-NN plugin walks it: with the
+    // `efSearch` the index recorded at least (`hnsw.efSearch`, the field's
+    // `ef_search`), which faiss takes when a query names none.
+    let recorded = if faiss.is_stock() {
+        field
+            .index()
+            .recorded_ef_search()
+            .and_then(|ef| usize::try_from(ef).ok())
+            .unwrap_or(0)
+    } else {
+        0
+    };
     let k = plan.per_leaf_top_k.min(size).max(1);
     let params = lucene_faiss::SearchParams {
-        ef_search: Some(ef_search.max(k)),
+        ef_search: Some(ef_search.max(k).max(recorded)),
         nprobe: (plan.extras.ivf_nprobes != 0).then_some(plan.extras.ivf_nprobes),
     };
     let pq = field.index().uses_pq();

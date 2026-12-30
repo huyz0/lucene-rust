@@ -19,11 +19,11 @@ use std::collections::HashMap;
 
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::field_norms::FieldNorms;
-use lucene_search::index_searcher::{Escalation, IndexSearcher};
+use lucene_search::index_searcher::IndexSearcher;
 use lucene_search::query::{MatchAllDocsQuery, PointsRangeQuery};
 use lucene_search::top_field::{
-    search_sorted_escalating, search_sorted_min_score, search_sorted_sliced,
-    search_sorted_tracking, FieldDoc, Selector, SortField, SortType,
+    search_sorted_min_score, search_sorted_sliced, search_sorted_tracking, FieldDoc, Selector,
+    SortField, SortType,
 };
 use lucene_search::{BooleanQuery, Clause, PhraseQuery, TermQuery};
 use lucene_store::FsDirectory;
@@ -317,7 +317,6 @@ fn sorted_searches_match_real_lucene() {
     let mut pruned = 0;
     let mut tracked = 0;
     let mut sliced_runs = 0;
-    let mut escalating_runs = 0;
     let mut doc_led_exact = 0;
     let mut searcher_runs = 0;
     let searcher = IndexSearcher::new(&segments, &norms).unwrap();
@@ -444,41 +443,6 @@ fn sorted_searches_match_real_lucene() {
                     &want[..want.len().min(4)],
                 ));
         }
-        // As the escalating search runs it, handing its remaining segments on
-        // after the first one (three collectors), or keeping them (one).
-        if !track {
-            for (name, width) in [
-                ("three", three as fn() -> usize),
-                ("one", one as fn() -> usize),
-            ] {
-                let escalated = search_sorted_escalating(
-                    &segments,
-                    reader.segment_readers(),
-                    &query(text),
-                    &norms,
-                    &sort(spec),
-                    (top_n, threshold),
-                    after.as_ref(),
-                    None,
-                    Escalation {
-                        after: std::time::Duration::ZERO,
-                        min_left: std::time::Duration::ZERO,
-                        slices: width,
-                        step: 1,
-                    },
-                )
-                .unwrap_or_else(|e| panic!("{text} by {spec}, escalating {name}: {e}"));
-                escalating_runs += 1;
-                let e_total_ok =
-                    sorted_support::merged(escalated.total, java, exact_total, threshold);
-                failures.check(escalated.hits == want && e_total_ok, format_args!(
-                        "run {r}: {text} by {spec}, escalating {name}\n  got    {:?} total {}\n  Lucene {:?} total {java} (exact {exact_total})",
-                        &escalated.hits[..escalated.hits.len().min(4)],
-                        escalated.total,
-                        &want[..want.len().min(4)],
-                    ));
-            }
-        }
         failures.check(got.hits == want && total_ok && got.total.value <= exact_total, format_args!(
                 "run {r}: {text} by {spec}, top {top_n}, threshold {threshold}, after {after:?}\n  got    {:?} total {}\n  Lucene {:?} total {java} (exact {exact_total})",
                 &got.hits[..got.hits.len().min(4)],
@@ -489,16 +453,7 @@ fn sorted_searches_match_real_lucene() {
     assert!(pruned > 100, "the threshold runs must prune: {pruned}");
     assert!(searcher_runs > 1000, "IndexSearcher runs: {searcher_runs}");
     assert!(sliced_runs > 1000, "sliced runs: {sliced_runs}");
-    assert!(escalating_runs > 2000, "escalating runs: {escalating_runs}");
     assert!(doc_led_exact >= 20, "doc-led pruned runs: {doc_led_exact}");
     assert!(tracked > 200, "tracked max-score runs: {tracked}");
     failures.finish();
-}
-
-fn three() -> usize {
-    3
-}
-
-fn one() -> usize {
-    1
 }

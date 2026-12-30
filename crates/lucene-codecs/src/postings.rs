@@ -6532,15 +6532,14 @@ impl<'a> PositionsCursor<'a> {
         Ok(self.position)
     }
 
-    /// Every position of the current document not yet read, appended to
-    /// `out` in order: [`Self::next_position`] `doc_left` times, with the
-    /// checks made once per positions block instead of once per position. A
-    /// phrase scorer reads each term's positions whole before matching them.
-    pub fn positions_into(&mut self, out: &mut Vec<i32>) -> Result<()> {
+    /// The positions [`Self::next_position`] has yet to read, appended to
+    /// `out` with the checks made once per positions block, stopping after
+    /// the block holding the first position past `limit` (`i32::MAX`: all).
+    pub fn positions_until(&mut self, out: &mut Vec<i32>, limit: i32) -> Result<()> {
         if self.docs.doc_id != self.pos_doc {
             self.start_doc()?;
         }
-        while self.doc_left > 0 {
+        while self.doc_left > 0 && self.position <= limit {
             if self.buf_upto >= self.block.len {
                 self.refill()?;
                 // An empty refill (the frequencies claim more positions than

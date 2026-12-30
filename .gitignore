@@ -24,6 +24,7 @@ benchmarks/.corpus/
 benchmarks/.results/
 benchmarks/rust-runner/target/
 benchmarks/rust-runner/Cargo.lock
+benchmarks/confluence/rust/Cargo.lock
 
 # Python bytecode from the scripts/ gate checkers.
 __pycache__/

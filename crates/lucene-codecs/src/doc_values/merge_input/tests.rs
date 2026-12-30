@@ -186,3 +186,32 @@ fn values_out_of_order_and_repeated_fields_are_refused() {
         Err(WriteError::DocIdOutOfRange(2, 2))
     ));
 }
+
+/// A merged dictionary that lists fewer or more terms than it announced is
+/// an error in every build, not a segment that reads past its dictionary.
+#[test]
+fn a_dictionary_of_the_wrong_size_is_refused() {
+    let c = columns();
+    let sorted = SortedOrdsColumn {
+        docs: c.docs.clone(),
+        ords: c.ords.clone(),
+        dict: Vec::new(),
+    };
+    let field = DenseField::SortedOrds(4, &sorted);
+    for (announced, added) in [
+        (c.dict.len() + 1, c.dict.len()),
+        (c.dict.len() - 1, c.dict.len()),
+    ] {
+        let mut w = FieldsWriter::new(&[], MAX_DOC, &ID, "x", Lucene90DocValuesFormat::default());
+        let err = w
+            .write_ords_with(&field, announced, |terms| {
+                c.dict.iter().take(added).for_each(|t| terms.add(t));
+                Ok::<_, WriteError>(())
+            })
+            .unwrap_err();
+        assert!(
+            matches!(err, WriteError::TermsDictSize { announced: a, added: n } if a == announced && n == added),
+            "{err}"
+        );
+    }
+}

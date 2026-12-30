@@ -80,6 +80,15 @@ public final class NativeAggregations {
     }
 
     /**
+     * {@code search.max_aggregation_rewrite_filters} for {@code ctx}'s request: the most {@code
+     * date_histogram} buckets OpenSearch's filter rewrite counts from a segment's points, 0 to count
+     * nothing from them.
+     */
+    public static int rewriteFilters(SearchContext ctx) {
+        return Math.max(0, ctx.maxAggRewriteFilters());
+    }
+
+    /**
      * For a native pass that stopped with {@link NativeBridge#TOO_MANY_BUCKETS}: counts the buckets
      * it made, which throws OpenSearch's own {@code too_many_buckets_exception}. Returns for any
      * other status.

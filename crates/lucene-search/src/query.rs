@@ -79,7 +79,7 @@ impl TermQuery {
 /// terms, just the flat `1.0` a caller can rescale via `Clause::Boost` if it
 /// ever needs to, the same way `ConstantScoreQuery`/`BoostQuery` already
 /// compose with any other clause).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WildcardQuery {
     pub field: String,
     pub pattern: Vec<u8>,
@@ -137,7 +137,7 @@ impl WildcardQuery {
 /// **Scoring**: unscored/constant (flat `1.0` per match), same choice
 /// `WildcardQuery` makes and for the same reason — see
 /// [`crate::clause_scores`]'s `Clause::Prefix` arm.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PrefixQuery {
     pub field: String,
     pub prefix: Vec<u8>,
@@ -299,7 +299,7 @@ impl FuzzyQuery {
 /// **Scoring**: unscored/constant (flat `1.0` per match), same choice
 /// `WildcardQuery`/`PrefixQuery`/`FuzzyQuery` make and for the same reason —
 /// see [`crate::clause_scores`]'s `Clause::Regexp` arm.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RegexpQuery {
     pub field: String,
     pub pattern: String,
@@ -368,7 +368,7 @@ impl FieldExistsQuery {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PointsRangeQuery {
     pub field: String,
     /// Inclusive lower bound. [`crate::query_parser`]'s `*` (open-ended)
@@ -437,7 +437,7 @@ impl PointsRangeQuery {
 ///   `SpanOrQuery`'s exact semantics, the same "pure union" contract
 ///   [`DisjunctionMaxQuery`] already uses for whole-doc matching, here
 ///   applied at the span-range granularity instead).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SpanQuery {
     /// A leaf span matching a single term's occurrences, real
     /// `SpanTermQuery`'s equivalent.
@@ -1862,7 +1862,7 @@ impl BooleanQuery {
 /// `slop` doesn't change this: it widens how far apart the (still implicitly
 /// `0..N`-numbered) terms may drift at match time, it doesn't let a caller assign
 /// arbitrary per-term positions.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct PhraseQuery {
     pub field: String,
     pub terms: Vec<Vec<u8>>,
@@ -1982,7 +1982,7 @@ impl PhraseQuery {
 ///   `BooleanQuery` of `SHOULD` `TermQuery`s -- this port's executor reproduces
 ///   both outcomes directly (see [`crate::search_multi_phrase_query_scored`]),
 ///   with no rewrite step required.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct MultiPhraseQuery {
     pub field: String,
     /// One entry per phrase position; each entry is that position's set of

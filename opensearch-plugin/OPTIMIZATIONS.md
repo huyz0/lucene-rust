@@ -16,5 +16,5 @@ The plugin measurements used a demo admin account on one host. The full stock in
 
 The following branches target the OpenSearch 3.9 release family. The plugin does not require them.
 
-- [OpenSearch core](https://github.com/huyz0/OpenSearch/tree/perf/local-exact-fetch-3.9/OPTIMIZATIONS.md) tracks local ranking, exact fetch, cancellation and executor work. Evaluate the opt-in path on multiple nodes before considering defaults.
+- [OpenSearch core](https://github.com/zeroio/OpenSearch/tree/perf/local-exact-fetch-3.9/OPTIMIZATIONS.md) tracks local ranking, exact fetch, cancellation and executor work. Evaluate the opt-in path on multiple nodes before considering defaults.
 - [OpenSearch Security](https://github.com/huyz0/security/tree/perf/reader-privileges-3.9/OPTIMIZATIONS.md) tracks administrator checks, role mapping and deferred field metadata. Validate role changes, field masking and audit behavior against the upstream suites.

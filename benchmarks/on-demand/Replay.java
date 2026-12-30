@@ -76,6 +76,12 @@ public final class Replay {
             case "@range" -> new BooleanQuery.Builder()
                     .add(builder.build(), BooleanClause.Occur.MUST)
                     .add(LongPoint.newRangeQuery("day", 90, 119), BooleanClause.Occur.FILTER).build();
+            case "@andphrase", "@orphrase" -> {
+                var occur = parts[3].equals("@andphrase") ? BooleanClause.Occur.MUST : BooleanClause.Occur.SHOULD;
+                yield new BooleanQuery.Builder()
+                        .add(new TermQuery(new Term("body", parts[4])), occur)
+                        .add(new PhraseQuery("body", Arrays.copyOfRange(parts, 5, parts.length)), occur).build();
+            }
             case "@prefix" -> new PrefixQuery(new Term("body", parts[4]));
             case "@wildcard" -> new WildcardQuery(new Term("body", parts[4]));
             case "@fuzzy" -> new FuzzyQuery(new Term("body", parts[4]), 1);

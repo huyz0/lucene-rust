@@ -177,11 +177,11 @@ public final class NativeMemory {
     /**
      * The library's counters: bytes held, the most held, the bound, requests stopped by the request
      * breaker, requests stopped by the bound, requests cancelled mid-call, the query caches' bytes,
-     * budget and evictions, decoded sort columns' bytes, and the global ordinals' bytes. Null when
-     * unavailable.
+     * budget and evictions, decoded sort columns' bytes, the global ordinals' bytes, requests that
+     * stopped at their deadline, and the term n-gram indexes' bytes. Null when unavailable.
      */
     public static long[] stats() {
-        long[] out = new long[12];
+        long[] out = new long[13];
         return NativeLimits.memoryStats(out) == NativeBridge.OK ? out : null;
     }
 
@@ -345,10 +345,11 @@ public final class NativeMemory {
     }
 
     /**
-     * Brings the {@code fielddata} breaker to what the library's global ordinals hold now, as
-     * OpenSearch charges it for the global ordinals it builds on the heap: they outlive the request
-     * that built them, so the parent breaker counts them until the reader holding them closes. The
-     * charge follows the library's count; it never refuses, since the ordinals are already built.
+     * Brings the {@code fielddata} breaker to what the library's global ordinals and term n-gram
+     * indexes hold now, as OpenSearch charges it for the global ordinals it builds on the heap: they
+     * outlive the request that built them, so the parent breaker counts them until the reader
+     * holding them closes. The charge follows the library's count; it never refuses, since they are
+     * already built (an n-gram index is only built when the request's breaker grants its peak).
      */
     private static void syncFielddata() {
         CircuitBreakerService service = breakers;
@@ -359,7 +360,7 @@ public final class NativeMemory {
         if (s == null) {
             return;
         }
-        long now = Math.max(0, s[10]);
+        long now = Math.max(0, s[10]) + Math.max(0, s[12]);
         long delta = now - fielddataCharged;
         if (delta != 0) {
             service.getBreaker(CircuitBreaker.FIELDDATA).addWithoutBreaking(delta);

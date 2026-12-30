@@ -59,6 +59,7 @@ pub use sort_prefix::pinned_sort_keys;
 mod near_union;
 pub(crate) mod span;
 pub(crate) mod spans;
+mod term_bits;
 mod term_dismax;
 #[cfg(any(test, feature = "asserting"))]
 pub(crate) mod test_queries;

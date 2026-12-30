@@ -169,7 +169,8 @@ pub extern "C" fn ffi_memory_set_process_limit(bytes: i64) -> i32 {
 /// stopped by the process bound, requests cancelled; then the query caches'
 /// bytes, their node budget and sets evicted, decoded sort columns' bytes,
 /// the global ordinals' bytes (what the host charges its `fielddata`
-/// breaker), and requests that stopped collecting at their deadline.
+/// breaker), requests that stopped collecting at their deadline, and the
+/// term n-gram indexes' bytes (charged to `fielddata` with the ordinals).
 ///
 /// # Safety
 /// `out` valid for `n` writes (null when 0).
@@ -195,6 +196,7 @@ pub unsafe extern "C" fn ffi_memory_stats(out: *mut i64, n: usize) -> i32 {
             i(lucene_search::sort_column_bytes()),
             lucene_search::ordinal_map::held_bytes(),
             s.timed_out,
+            lucene_codecs::term_ngram::held_bytes(),
         ];
         for (i, v) in values.iter().take(n).enumerate() {
             // SAFETY: `out` is valid for `n > i` writes (caller contract).
@@ -283,10 +285,11 @@ mod tests {
 
     #[test]
     fn stats_report_the_counters() {
-        let mut out = [0i64; 12];
+        let mut out = [0i64; 13];
         // SAFETY: valid out.
-        assert_eq!(unsafe { ffi_memory_stats(out.as_mut_ptr(), 12) }, 0);
+        assert_eq!(unsafe { ffi_memory_stats(out.as_mut_ptr(), 13) }, 0);
         assert!(out[11] >= 0, "requests stopped at their deadline");
+        assert!(out[12] >= 0, "term n-gram indexes");
         assert!(out[1] >= out[0].min(0));
         assert!(out[7] > 0, "the query caches have a budget");
     }

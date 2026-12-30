@@ -26,7 +26,6 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::{BufRead as _, Write as _};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::time::Duration;
 
 use extended_grammar::{query, sim, Ctx, Tokens};
 use lucene_facet::taxonomy::directory::DirectoryTaxonomyReader;
@@ -34,7 +33,7 @@ use lucene_grouping::Sort;
 use lucene_search::collector::{TopDocsCollector, TotalHits, TotalHitsRelation};
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::field_norms::FieldNorms;
-use lucene_search::index_searcher::{Escalation, IndexSearcher};
+use lucene_search::index_searcher::IndexSearcher;
 use lucene_search::knn_recall::knn_top_hits_exact;
 use lucene_search::knn_search::{knn_top_hits, KnnTarget};
 use lucene_search::multi_segment::{
@@ -44,8 +43,7 @@ use lucene_search::multi_segment::{
 };
 use lucene_search::similarities::Similarity;
 use lucene_search::top_field::{
-    search_sorted_escalating, search_sorted_min_score, FieldDoc, Selector, SortField, SortType,
-    TopFieldDocs,
+    search_sorted_min_score, FieldDoc, Selector, SortField, SortType, TopFieldDocs,
 };
 use lucene_search::vector_query::{
     byte_vector_similarity_clause, filter_bitsets, float_vector_similarity_clause,
@@ -483,26 +481,6 @@ fn sort(o: &Open<'_, '_>, q: &BooleanQuery, m: &[&str], out: &mut String) {
     path("request", &|after| request(after, &[]));
     if o.segments.len() > 1 {
         path("sliced", &|after| request(after, &halves(o.segments.len())));
-        path("escalating", &|after| {
-            let escalation = Escalation {
-                after: Duration::ZERO,
-                min_left: Duration::ZERO,
-                slices: || 2,
-                step: 1,
-            };
-            search_sorted_escalating(
-                o.segments,
-                readers,
-                q,
-                o.norms,
-                &keys,
-                (n, limit),
-                after,
-                None,
-                escalation,
-            )
-            .map_err(|e| lucene_search::Error::IllegalArgument(e.to_string()))
-        });
     }
 }
 

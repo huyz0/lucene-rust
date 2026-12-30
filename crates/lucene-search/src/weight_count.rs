@@ -382,10 +382,20 @@ const SCORER_LEAD_SHARE: i64 = 256;
 /// faster to at least 166.
 const TERM_POSTINGS_PER_LEAD_DOC: i64 = 128;
 
-/// How many times longer than a rare lead the other list of a two-term count
-/// under deletions must be before walking the lead with `advance` beats
-/// windows over both lists.
-const LEAD_RATIO: i32 = 16;
+/// A two-term count walks its lead with `advance` only while the lead holds
+/// fewer than one document in this many of the segment; past that, windows
+/// over both lists are cheaper, whatever the other list's length. Lucene
+/// leap-frogs any lead under one in 32 (`DenseConjunctionBulkScorer`'s
+/// threshold); swept on 1M and 10M documents, 1 to 32 segments, with and
+/// without deletions, 256 was within 3% of the best cut-off on average and
+/// 32 took up to 4x longer than windows for leads of 1% to 3%.
+const WALK_LEAD_SHARE: i64 = 256;
+
+/// Whether a two-term count walks a lead of `lead` documents in a segment
+/// of `max` documents instead of counting windows over both lists.
+fn walks_lead(lead: i32, max: i32) -> bool {
+    i64::from(lead) * WALK_LEAD_SHARE < i64::from(max)
+}
 
 /// Whether `bitmaps` bit sets over `max` documents fit [`COUNT_BITMAP_BYTES`].
 fn bitmaps_fit(max: i32, bitmaps: usize) -> bool {
@@ -467,6 +477,8 @@ thread_local! {
     /// Segments [`count_boolean`] answered for a segment count on this
     /// thread, for tests.
     pub(crate) static PLANNED_COUNTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Two-term counts that walked their lead instead of counting windows.
+    pub(crate) static WALKED_PAIRS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn is_multi_term(clause: &crate::query::Clause) -> bool {
@@ -1009,18 +1021,16 @@ pub(crate) fn count_boolean(
             let right_df = other_state.stats.doc_freq;
             // With a live mask, docFreq cannot supply either operand. A rare
             // list that bounds the matches leads; two rare ones are merged
-            // for their union. A dense operand makes windows cheaper.
+            // for their union. Past a rare lead, windows are cheaper.
             if let Some(live) = seg.live_docs {
-                // A rare lead pays one `advance` of the other list per
-                // document, which beats windows only when the other list is
-                // rare too or much longer than the lead.
-                let (lead, other) = match op {
-                    Op::And => (left_df.min(right_df), left_df.max(right_df)),
-                    Op::Or => (left_df.max(right_df), left_df.max(right_df)),
-                    Op::Exclude => (left_df, right_df),
+                let lead = match op {
+                    Op::And => left_df.min(right_df),
+                    Op::Or => left_df.max(right_df),
+                    Op::Exclude => left_df,
                 };
-                let rare = lead < max / 32 && (other < max / 32 || other / LEAD_RATIO >= lead);
-                if rare {
+                if walks_lead(lead, max) {
+                    #[cfg(test)]
+                    WALKED_PAIRS.with(|n| n.set(n.get() + 1));
                     let mut x = a.next_doc().map_err(pe)?;
                     let mut y = second_cursor.next_doc().map_err(pe)?;
                     let mut total = 0u64;
@@ -1061,9 +1071,11 @@ pub(crate) fn count_boolean(
                     }
                     return Ok(Some(total));
                 }
-            } else if left_df.min(right_df) < max / 32 {
+            } else if walks_lead(left_df.min(right_df), max) {
                 // Without deletions docFreq is exact. One intersection suffices
                 // even for union and difference. Always advance the lagging list.
+                #[cfg(test)]
+                WALKED_PAIRS.with(|n| n.set(n.get() + 1));
                 let mut x = a.next_doc().map_err(pe)?;
                 let mut y = second_cursor.next_doc().map_err(pe)?;
                 let mut common = 0u64;

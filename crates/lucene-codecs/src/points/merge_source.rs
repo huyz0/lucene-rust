@@ -1,11 +1,11 @@
 //! Where a merge's points come from: a source segment's tree, a leaf at a
 //! time, or points already gathered.
 
-use lucene_store::data_input::SliceInput;
+use lucene_store::data_input::{DataInput, SliceInput};
 
 use super::{
-    decode_leaf_pointers, read_leaf_block_into, seek_leaf_block, Error, LeafBuf, LeafSink,
-    PointsField, PointsReader, Result,
+    read_leaf_block_into, seek_leaf_block, walk_node, Error, LeafBuf, LeafSink, PointsField,
+    PointsReader, Result,
 };
 use crate::bkd_writer::SortedPoints;
 
@@ -202,8 +202,18 @@ impl PointsInput for PointsReaderSource<'_> {
     where
         Self: 'c;
 
-    fn cursor(&self, _: i32, _: usize) -> Result<LeafCursor<'_>> {
-        LeafCursor::open(self)
+    fn cursor(&self, field_number: i32, stride: usize) -> Result<LeafCursor<'_>> {
+        let cursor = LeafCursor::open(self)?;
+        // A source whose points are not the merged field's width would be
+        // cut into wrong-sized values.
+        if cursor.stride != stride {
+            return Err(Error::MergeSourceWidth {
+                field_number,
+                expected: stride,
+                actual: cursor.stride,
+            });
+        }
+        Ok(cursor)
     }
 }
 
@@ -253,6 +263,45 @@ impl PointsInput for PointsMergeSource {
             next: 0,
         })
     }
+}
+
+/// Walks the packed binary tree in `.kdi` and returns every leaf's `.kdd`
+/// file pointer, in left-to-right (in-order) order. See the module doc for
+/// why this never seeks: a leaf is a node whose id is `>= num_leaves`
+/// (`leafNodeOffset`), and the tree's root is node 1.
+pub(super) fn decode_leaf_pointers(inner_nodes: &[u8], field: &PointsField) -> Result<Vec<i64>> {
+    let mut input = SliceInput::new(inner_nodes);
+    let mut leaves = Vec::with_capacity(leaf_pointer_capacity(field.num_leaves, inner_nodes.len()));
+    // The root is always reached as if it were a "right" child of an
+    // implicit level 0 baseline of 0 -- `BKDReader`'s constructor calls
+    // `readNodeData(false)` for the root, which always reads one leading
+    // FP-delta vlong regardless of leaf-ness.
+    let root_fp = input.read_vlong()?;
+    walk_node(&mut input, 1, root_fp, field, &mut leaves)?;
+    Ok(leaves)
+}
+
+/// How many leaf pointers to reserve up front for a `.kdm` claiming
+/// `num_leaves` leaves against a `.kdi` slice of `inner_nodes_len` bytes.
+///
+/// `numLeaves` is a `.kdm` vint bounded only by `> 0`, and eight bytes per
+/// leaf of `i32::MAX` leaves is a 17 GB reservation -- an allocation failure,
+/// which **aborts**, and no `catch_unwind` at the FFI boundary can intercept
+/// an abort.
+///
+/// The packed index itself is the ceiling. Every leaf but the leftmost is
+/// reached through a right-child FP-delta vlong of at least one byte, and the
+/// root costs one such vlong too, so a `.kdi` slice of `b` bytes can describe
+/// at most `b + 1` leaves. That looser bound is used rather than the tighter
+/// `b / 2 + 1` (each of the `n - 1` inner nodes also costs a split-descriptor
+/// vint) so an off-by-one in the accounting can only cost a reallocation,
+/// never reject a real file: for a well-formed `.kdi` the `min` always picks
+/// `num_leaves` and the reservation is exactly what it was before.
+pub(super) fn leaf_pointer_capacity(num_leaves: i32, inner_nodes_len: usize) -> usize {
+    // `read_field_meta` rejects `num_leaves <= 0`, so the `max(0)` is only
+    // belt-and-braces for a hand-built `PointsField` in a test.
+    debug_assert!(num_leaves > 0);
+    (num_leaves.max(0) as usize).min(inner_nodes_len.saturating_add(1))
 }
 
 #[cfg(test)]

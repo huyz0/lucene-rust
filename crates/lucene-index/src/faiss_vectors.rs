@@ -223,6 +223,8 @@ pub(crate) fn write_stock(
 #[derive(Debug)]
 pub struct FaissReader {
     fields: HashMap<i32, FaissField>,
+    /// Read from the stock k-NN plugin's per-field files.
+    stock: bool,
 }
 
 impl FaissReader {
@@ -246,7 +248,10 @@ impl FaissReader {
             };
             fields.insert(number, FaissField::from_index(similarity(function), index)?);
         }
-        Ok(FaissReader { fields })
+        Ok(FaissReader {
+            fields,
+            stock: false,
+        })
     }
 
     /// Reads the per-field index files the stock k-NN plugin writes (`NativeEngines990KnnVectorsFormat`:
@@ -275,7 +280,17 @@ impl FaissReader {
                 FaissField::from_index(similarity(function), index)?,
             );
         }
-        Ok(FaissReader { fields })
+        Ok(FaissReader {
+            fields,
+            stock: true,
+        })
+    }
+
+    /// Whether the indexes are the stock k-NN plugin's per-field files, whose
+    /// reader walks an HNSW index with at least the `efSearch` it recorded
+    /// (the field's `ef_search`) unless a query names its own.
+    pub fn is_stock(&self) -> bool {
+        self.stock
     }
 
     /// The field `number`'s index, `None` when the instance holds none.

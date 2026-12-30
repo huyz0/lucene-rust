@@ -449,6 +449,9 @@ fn a_delete_made_during_a_merge_is_carried_onto_the_merged_segment() {
 #[path = "carry_tests.rs"]
 mod carry_tests;
 
+#[path = "carry_bench.rs"]
+mod carry_bench;
+
 /// A writer over `id`, `body`, `rank` and `score` (NUMERIC doc values),
 /// sorted by `rank` ascending, so a flush permutes its buffer and every
 /// private delete's limit has to go through the sort map.

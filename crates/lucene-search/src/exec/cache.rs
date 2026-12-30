@@ -36,10 +36,12 @@ use std::sync::{Arc, Mutex};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 use super::{exact_next, BoxScorer, Scorer, NO_MORE_DOCS};
-use crate::identity::Identity;
 use crate::query::Clause;
 use crate::query_cache::{CachingCost, QueryCachingPolicy, UsageTrackingPolicy};
 use crate::Result;
+use key::{clause_key, CacheKey, ClauseKey};
+
+mod key;
 
 /// Cached queries per segment (OpenSearch's node-wide
 /// `indices.queries.cache.count` is 10,000; Lucene's own default 1,000).
@@ -138,8 +140,7 @@ impl Entry {
             + 4 * size_of::<usize>()
             + 2 * (size_of::<(CacheKey, Entry)>() + 1);
         set.ram_bytes()
-            .saturating_add(key.text.len())
-            .saturating_add(key.functions.as_ref().map_or(0, |f| f.ram_bytes()))
+            .saturating_add(key.ram_bytes())
             .saturating_add(OVERHEAD)
     }
 }
@@ -454,35 +455,22 @@ impl std::fmt::Debug for SegmentQueryCache {
     }
 }
 
-/// A clause whose matches depend on a function: its debug text names the
-/// function without all the function depends on.
+/// A clause whose matches depend on a function, sampled by
+/// [`uncacheable_hash`] without reading the function's parameters.
 enum Function<'q> {
     Match(&'q crate::function::FunctionMatchQuery),
-    MinScore(&'q crate::function::FunctionScoreQuery, f32),
+    MinScore(&'q crate::function::FunctionScoreQuery),
     Covering(&'q crate::sandbox::search::covering::CoveringQuery),
     /// One whose key does not say all of it.
     Document(&'q crate::extended_query::DocumentClause),
 }
 
 impl Function<'_> {
-    fn identity(&self, id: &mut Identity) {
-        match self {
-            Function::Match(q) => id.num(0).shared(&q.filter).values(q.source.as_ref()),
-            Function::MinScore(q, min) => id.num(1).float(*min).values(q.source.as_ref()),
-            Function::Covering(q) => id.num(2).longs(q.minimum_number_match.as_ref()),
-            Function::Document(q) => {
-                id.num(3);
-                q.query.identity(id);
-                id
-            }
-        };
-    }
-
     /// A sample of it for the usage history, without its source's parameters.
     fn sample(&self) -> usize {
         match self {
             Function::Match(q) => Arc::as_ptr(&q.filter).cast::<()>().addr(),
-            Function::MinScore(q, _) => Arc::as_ptr(&q.source).cast::<()>().addr(),
+            Function::MinScore(q) => Arc::as_ptr(&q.source).cast::<()>().addr(),
             Function::Covering(q) => Arc::as_ptr(&q.minimum_number_match).cast::<()>().addr(),
             Function::Document(q) => Arc::as_ptr(&q.query).cast::<()>().addr(),
         }
@@ -508,8 +496,8 @@ fn visit_functions(clause: &Clause, limit: usize, visit: &mut impl FnMut(Functio
                 ExtendedQuery::FunctionMatch(q) => visit(Function::Match(q)),
                 // Without a minimum its matches are the wrapped query's.
                 ExtendedQuery::FunctionScore(q) => {
-                    if let Some(min) = q.min_score {
-                        visit(Function::MinScore(q, min));
+                    if q.min_score.is_some() {
+                        visit(Function::MinScore(q));
                     }
                 }
                 ExtendedQuery::Covering(q) => visit(Function::Covering(q)),
@@ -594,76 +582,7 @@ fn uncacheable_hash(clause: &Clause) -> u64 {
         return h.finish();
     }
     // Keep ordinary clauses' existing samples across eligibility changes.
-    clause_key(clause).hash
-}
-
-/// A clause's cache key: its formatted text and that text's hash, taken
-/// once when the key is made. Every segment's cache and the usage policy
-/// take the stored hash, so a search hashes each clause once, not once a
-/// segment (twice in the policy and once in the map).
-#[derive(Clone, Debug)]
-struct CacheKey {
-    text: Arc<str>,
-    hash: u64,
-    functions: Option<Arc<Identity>>,
-}
-
-impl CacheKey {
-    fn new(text: Arc<str>) -> Self {
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        text.hash(&mut h);
-        CacheKey {
-            text,
-            hash: h.finish(),
-            functions: None,
-        }
-    }
-
-    fn for_clause(clause: &Clause) -> Self {
-        let mut key = Self::new(format!("{clause:?}").into());
-        let mut functions = Identity::default();
-        visit_functions(clause, usize::MAX, &mut |f| f.identity(&mut functions));
-        if !functions.is_empty() {
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            (key.hash, &functions).hash(&mut h);
-            key.hash = h.finish();
-            key.functions = Some(Arc::new(functions));
-        }
-        key
-    }
-}
-
-impl From<&str> for CacheKey {
-    fn from(text: &str) -> Self {
-        CacheKey::new(text.into())
-    }
-}
-
-impl From<String> for CacheKey {
-    fn from(text: String) -> Self {
-        CacheKey::new(text.into())
-    }
-}
-
-impl std::ops::Deref for CacheKey {
-    type Target = str;
-    fn deref(&self) -> &str {
-        &self.text
-    }
-}
-
-impl PartialEq for CacheKey {
-    fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash && self.text == other.text && self.functions == other.functions
-    }
-}
-
-impl Eq for CacheKey {}
-
-impl Hash for CacheKey {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        state.write_u64(self.hash);
-    }
+    clause_key(clause).hash()
 }
 
 /// A hasher for keys that already carry their hash: it keeps the one
@@ -685,51 +604,6 @@ impl Hasher for PassThrough {
     fn write_u64(&mut self, n: u64) {
         self.0 = n;
     }
-}
-
-/// Formatted clause keys a thread keeps ([`clause_key`]).
-const KEY_MEMO: usize = 8;
-/// Bytes of key text a thread keeps. A worker thread outlives its requests,
-/// so one wide query must not stay behind on each of them.
-const KEY_MEMO_BYTES: usize = 4 << 20;
-
-thread_local! {
-    /// The last clauses a thread keyed, by address, with their keys: a
-    /// search asks every segment's cache about the same clauses.
-    static KEYS: std::cell::RefCell<Vec<(usize, Clause, CacheKey)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// `clause`'s debug text and function identities (`Query.equals` and `hashCode`
-/// for the cache's map). Formatted once per clause a search asks about,
-/// not once per segment: a clause at the same address and equal to one
-/// keyed before takes that key. Equal clauses format alike but for a float
-/// `0.0` against `-0.0`, which only boosts, tie breakers and constant
-/// scores carry: none changes what an unscored clause matches.
-fn clause_key(clause: &Clause) -> CacheKey {
-    let addr = std::ptr::from_ref(clause).addr();
-    let found = KEYS.with(|k| {
-        k.borrow()
-            .iter()
-            .find(|(a, c, _)| *a == addr && c == clause)
-            .map(|(_, _, key)| key.clone())
-    });
-    if let Some(key) = found {
-        return key;
-    }
-    let key = CacheKey::for_clause(clause);
-    if key.text.len() > KEY_MEMO_BYTES {
-        return key;
-    }
-    KEYS.with(|k| {
-        let mut k = k.borrow_mut();
-        let mut held: usize = k.iter().map(|(_, _, key)| key.text.len()).sum();
-        while k.len() >= KEY_MEMO || held.saturating_add(key.text.len()) > KEY_MEMO_BYTES {
-            held -= k.remove(0).2.text.len();
-        }
-        k.push((addr, clause.clone(), key.clone()));
-    });
-    key
 }
 
 /// What the policy is asked about: the clause's identity and shape.
@@ -972,7 +846,7 @@ impl SegmentQueryCache {
         let policy_key = PolicyKey {
             hash: key
                 .as_ref()
-                .map_or_else(|| uncacheable_hash(clause), |k| k.hash),
+                .map_or_else(|| uncacheable_hash(clause), ClauseKey::hash),
             costly,
             composite,
             never,
@@ -984,7 +858,17 @@ impl SegmentQueryCache {
             let Some(key) = key else {
                 return Ok(None);
             };
-            if let Some(entry) = inner.entries.get_mut(&key) {
+            let found = inner
+                .entries
+                .get_key_value(key.as_key())
+                .map(|(stored, _)| stored.clone());
+            // Found again by address: the clauses are compared once.
+            if let Some(entry) = found.and_then(|stored| {
+                if let ClauseKey::Kept(ours) = &key {
+                    key::adopt(clause, ours, &stored);
+                }
+                inner.entries.get_mut(&stored)
+            }) {
                 entry.last_used = now;
                 if entry.set.is_empty() {
                     return Ok(Some((CacheResult::Empty, entry.cost)));
@@ -1002,11 +886,14 @@ impl SegmentQueryCache {
         let result = build()?;
         match &result {
             Some((CacheResult::Hit(set), cost)) => {
-                self.insert_with_cost(key, Arc::clone(set), *cost, core)
+                self.insert_with_cost(key.into_owned(), Arc::clone(set), *cost, core)
             }
-            Some((CacheResult::Empty, _)) => {
-                self.insert_with_cost(key, Arc::new(CachedSet::Docs(Vec::new())), 0, core)
-            }
+            Some((CacheResult::Empty, _)) => self.insert_with_cost(
+                key.into_owned(),
+                Arc::new(CachedSet::Docs(Vec::new())),
+                0,
+                core,
+            ),
             None => {}
         }
         Ok(result)
