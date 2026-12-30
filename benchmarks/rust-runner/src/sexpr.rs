@@ -65,6 +65,19 @@ fn clause(field: &str, t: &mut Tokens) -> Clause {
         "pre" => Clause::Prefix(PrefixQuery::new(field, t.next().into_bytes())),
         "wc" => Clause::Wildcard(WildcardQuery::new(field, t.next().into_bytes())),
         "re" => Clause::Regexp(RegexpQuery::new(field, t.next())),
+        // `(tr lower upper)`: `TermRangeQuery`, both ends inclusive.
+        "tr" => {
+            use lucene_search::extended_query::{
+                ExtendedQuery, MultiTermQuery, MultiTermSource, RewriteMethod, TermRangeQuery,
+            };
+            let lower = t.next().into_bytes();
+            let upper = t.next().into_bytes();
+            let range = TermRangeQuery::new(field, Some(lower), Some(upper), true, true);
+            Clause::Extended(Box::new(ExtendedQuery::MultiTerm(MultiTermQuery::new(
+                MultiTermSource::TermRange(range),
+                RewriteMethod::default(),
+            ))))
+        }
         "ts" => {
             let mut terms = Vec::new();
             while t.peek() != ")" {
