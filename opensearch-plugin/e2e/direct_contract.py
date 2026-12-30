@@ -123,10 +123,84 @@ def check(plugin, stock, shards, accelerated=True):
     return errors
 
 
+def knn_cases():
+    """(label, URL suffix, body, whether a direct search answers it with the excludes processor off, and on)."""
+    text = {"match": {"t": "red"}}
+    yield "default _source", "", {"query": text}, False, True
+    yield "_source true", "", {"query": text, "_source": True}, False, False
+    yield "_source false", "", {"query": text, "_source": False}, True, True
+    yield "includes", "", {"query": text, "_source": {"includes": ["t", "n"]}}, True, True
+    yield "includes a vector", "", {"query": text, "_source": {"includes": ["v"]}}, False, False
+    yield "includes every field", "", {"query": text, "_source": {"includes": ["*"]}}, False, False
+    yield "excludes the vectors", "", {"query": text, "_source": {"excludes": ["v", "o.v"]}}, True, True
+    yield "excludes the object", "", {"query": text, "_source": {"excludes": ["v", "o"]}}, True, True
+    yield "excludes one vector", "", {"query": text, "_source": {"excludes": ["v"]}}, False, True
+    yield "excludes text", "", {"query": text, "_source": {"excludes": ["t"]}}, False, True
+    yield "URL includes", "&_source_includes=t", {"query": text}, True, True
+    yield "URL _source", "&_source=true", {"query": text}, False, False
+    yield "sorted", "", {"query": {"range": {"n": {"gte": 1}}}, "sort": ["n"], "_source": {"includes": ["n"]}}, True, True
+    yield "knn query", "", {"query": {"knn": {"v": {"vector": [0.5, 0.25, 0.0, 1.0], "k": 2}}}, "_source": {"includes": ["n"]}}, False, False
+
+
+def check_knn(plugin, stock, shards):
+    """An index.knn index whose vectors are stored as k-NN derived-source masks: a direct search
+    answers what the search action and stock answer, with k-NN's knn_default_excludes processor
+    off (the default) and on, and leaves the requests whose _source would show a vector."""
+    name = "/direct-contract-knn-" + uuid.uuid4().hex
+    vector = {"type": "knn_vector", "dimension": 4, "method": {"name": "hnsw", "engine": "lucene", "space_type": "l2"}}
+    mapping = {"properties": {"t": {"type": "text"}, "n": {"type": "long"}, "v": vector, "o": {"properties": {"v": vector}}}}
+    docs = [{"t": "red fox" if n % 2 else "blue dog", "n": n, "v": [n * 0.5, 0.25, 0.0, 1.0], "o": {"v": [0.0, n * 0.25, 0.5, 0.5]}}
+            for n in range(6)]
+    lines = [line for n, d in enumerate(docs) for line in (json.dumps({"index": {"_id": str(n)}}), json.dumps(d))]
+    factories = "cluster.search.enabled_system_generated_factories"
+    created, errors = [], []
+    try:
+        for node in (plugin, stock):
+            options = {"number_of_shards": shards, "number_of_replicas": 0, "index.knn": True,
+                       "index.knn.derived_source.enabled": True}
+            if node == plugin:
+                options["index.engine.accelerated"] = True
+                options["index.search.realtime.enabled"] = False
+            benchhttp.req(node, "PUT", name, {"settings": options, "mappings": mapping})
+            created.append(node)
+            bulk = benchhttp.req(node, "POST", name + "/_bulk?refresh=true", "\n".join(lines) + "\n", ndjson=True)
+            if bulk["errors"]:
+                raise AssertionError(bulk)
+
+        def counter():
+            return benchhttp.req(plugin, "GET", "/_plugins/accelerated/stats")["direct_searches"]
+
+        for excludes in (False, True):
+            for node in (plugin, stock):
+                benchhttp.req(node, "PUT", "/_cluster/settings",
+                              {"persistent": {factories: ["knn_default_excludes_factory"] if excludes else None}})
+            for label, suffix, body, off, on in knn_cases():
+                path = name + "/_search?request_cache=false" + suffix
+                try:
+                    direct, action = run_pair(benchhttp.for_thread(plugin).json, counter, path, body, on if excludes else off)
+                    baseline = benchhttp.req(stock, "POST", path, body)
+                    if "knn" in body["query"]:
+                        # Both graphs find the same two of six documents; scores differ in the last bits.
+                        got = [sorted(h["_id"] for h in r["hits"]["hits"]) for r in (direct, action, baseline)]
+                        if not got[0] == got[1] == got[2]:
+                            raise AssertionError(f"ids {got}")
+                    elif not answer(direct) == answer(action) == answer(baseline):
+                        raise AssertionError(f"candidate={answer(direct)} action={answer(action)} stock={answer(baseline)}")
+                except AssertionError as exc:
+                    errors.append(f"knn {shards} shard(s), excludes processor {'on' if excludes else 'off'}, {label}: {exc}")
+    finally:
+        for node in (plugin, stock):
+            benchhttp.req(node, "PUT", "/_cluster/settings", {"persistent": {factories: None}})
+        for node in created:
+            benchhttp.req(node, "DELETE", name)
+    return errors
+
+
 if __name__ == "__main__":
     failures = [error for shards in (1, 2) for error in check(sys.argv[1], sys.argv[2], shards)]
     failures.extend(check(sys.argv[1], sys.argv[2], 2, accelerated=False))
+    failures.extend(error for shards in (1, 2) for error in check_knn(sys.argv[1], sys.argv[2], shards))
     for error in failures:
         print(error)
-    print(f"direct search: {len(failures)} failures in {2 * (len(list(cases())) + 1) + 2} comparisons")
+    print(f"direct search: {len(failures)} failures in {2 * (len(list(cases())) + 1) + 2 + 4 * len(list(knn_cases()))} comparisons")
     sys.exit(bool(failures))

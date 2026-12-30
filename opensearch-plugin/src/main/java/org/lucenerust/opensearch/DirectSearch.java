@@ -47,11 +47,13 @@ import org.opensearch.search.sort.SortBuilder;
  *
  * <p>It is a request-level shortcut for what the search would anyway do natively. Anything else is left to
  * OpenSearch untouched: query-string parameters that could change the answer, an alias, wildcard or list that
- * resolves to several indices or has a filtered alias, an index that is not a single-shard accelerated index, one with realtime search, derived source, k-NN vectors (the k-NN source-excludes processor is part of its search), nested
+ * resolves to several indices or has a filtered alias, an index that is not a single-shard accelerated index, one with realtime search or derived source, nested
  * fields, per-index accelerated search off, a request past the index's {@code max_result_window} or {@code max_docvalue_fields_search}, a query-string value the search action refuses, a query the native encoder refuses (or a shape slower than Lucene's),
  * and every body feature other than {@code query}, {@code size}, {@code from}, {@code track_total_hits}, {@code
  * _source}, {@code min_score}, {@code search_after} and field, score, script or geo-distance {@code sort} keys with {@code from + size} up
- * to 100 (highlight, nested sorts ...), an index with a read block or a default search pipeline. A search with
+ * to 100 (highlight, nested sorts ...), an index with a read block or a default search pipeline. On an {@code index.knn} index it applies k-NN's
+ * {@code knn_default_excludes} processor itself and leaves k-NN and neural queries, and a {@code _source} that keeps
+ * vectors stored only as derived-source masks ({@link #knnSource}). A search with
  * aggregations the one native pass does not plan runs the shard's own query phase in process ({@link DirectQueryPhase}).
  *
  * <p>It is on by default ({@link #ENABLED}) and never on with the security plugin installed, which claims the node's one
@@ -164,7 +166,8 @@ final class DirectSearch {
             && settings.getNumberOfShards() == 1
             && org.lucenerust.opensearch.engine.AcceleratedEngineSupport.REALTIME_SEARCH.get(settings.getSettings()) == false
             && settings.isDerivedSourceEnabled() == false
-            && settings.getSettings().getAsBoolean("index.knn", false) == false
+            && (org.lucenerust.opensearch.knn.KnnSettings.KNN_INDEX.get(settings.getSettings()) == false
+                || AcceleratedSearchPlugin.stockKnnInstalled() == false)
             // A closed index's service, which a remote-store restore creates first, has no mappings.
             && service.mapperService() != null
             && service.mapperService().hasNested() == false;
@@ -313,6 +316,11 @@ final class DirectSearch {
         if (shape == null || DirectFields.supported(source, service.mapperService()) == false) {
             return null;
         }
+        KnnSource knn = knnSource(service.getMetadata(), source.query(), shape.fetch(), source.storedFields(), defaultExcludes(cluster.get()));
+        if (knn == null) {
+            return null;
+        }
+        DirectResponse.Shape output = new DirectResponse.Shape(knn.fetch(), shape.totalAsInt(), shape.ids());
         if (shape.totalAsInt() && source.trackTotalHitsUpTo() != Integer.MAX_VALUE) {
             return null;
         }
@@ -346,7 +354,7 @@ final class DirectSearch {
                     hits = hits.withFields(fields);
                 }
                 try (SourceLease lease = CoreAccess.lease()) {
-                    org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, window, hits, shape, lease);
+                    org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, window, hits, output, lease);
                     if (json == null) {
                         return false;
                     }
@@ -370,7 +378,7 @@ final class DirectSearch {
         if (DirectQueryPhase.ready() == false) {
             return null;
         }
-        org.opensearch.action.search.SearchRequest search = searchRequest(request, index, source);
+        org.opensearch.action.search.SearchRequest search = searchRequest(request, shard.indexSettings().getIndexMetadata(), source, defaultExcludes(cluster.get()));
         return new Job(search, task -> answerQueryPhase(request, index, shard, source, start, events, channel, task));
     }
 
@@ -380,7 +388,7 @@ final class DirectSearch {
         if (DirectQueryPhase.ready() == false) {
             return false;
         }
-        org.opensearch.action.search.SearchRequest search = searchRequest(request, index, source);
+        org.opensearch.action.search.SearchRequest search = searchRequest(request, shard.indexSettings().getIndexMetadata(), source, defaultExcludes(cluster.get()));
         org.opensearch.core.xcontent.XContentBuilder body = DirectQueryPhase.run(search, shard, task, channel, start);
         if (body == null) {
             return false;
@@ -391,19 +399,83 @@ final class DirectSearch {
         return true;
     }
 
-    /** The search request the search action would build from the REST request: the body, the URL's _source and request cache. */
-    private static org.opensearch.action.search.SearchRequest searchRequest(RestRequest request, String index, SearchSourceBuilder source) {
+    /**
+     * The search request the search action would build from the REST request: the body, the URL's _source and request
+     * cache, and on an {@code index.knn} index k-NN's {@code knn_default_excludes} processor where the search pipeline runs it.
+     */
+    private static org.opensearch.action.search.SearchRequest searchRequest(RestRequest request, org.opensearch.cluster.metadata.IndexMetadata index,
+                                                                            SearchSourceBuilder source, boolean defaultExcludes) {
         FetchSourceContext fetch = FetchSourceContext.parseFromRestRequest(request);
         if (fetch != null) {
             source.fetchSource(fetch);
         }
-        org.opensearch.action.search.SearchRequest search = new org.opensearch.action.search.SearchRequest(index).source(source);
+        if (defaultExcludes && org.lucenerust.opensearch.knn.KnnSettings.KNN_INDEX.get(index.getSettings())) {
+            source.fetchSource(org.lucenerust.opensearch.knn.search.processor.KNNSourceExcludesProcessor.defaultExcludes(source.fetchSource(), source.storedFields(), index));
+        }
+        org.opensearch.action.search.SearchRequest search = new org.opensearch.action.search.SearchRequest(index.getIndex().getName()).source(source);
         search.requestCache(request.paramAsBoolean("request_cache", search.requestCache()));
         String partial = request.param("allow_partial_search_results");
         if (partial != null) {
             search.allowPartialSearchResults(Boolean.parseBoolean(partial));
         }
         return search;
+    }
+
+    /** The {@code _source} a direct search returns, which may be none ({@code null} fetch: the whole {@code _source}). */
+    record KnnSource(FetchSourceContext fetch) {}
+
+    /**
+     * The {@code _source} a direct search on {@code index} returns for {@code fetch}: on an
+     * {@code index.knn} index, k-NN's {@code knn_default_excludes} processor applied to it where
+     * the search pipeline would run it ({@link #defaultExcludes}). Null when the search action answers instead: a k-NN, neural, nested or
+     * join query (the processor also rewrites inner hits), or a {@code _source} that would show
+     * vectors the stored {@code _source} holds only as masks (k-NN's derived source).
+     */
+    static KnnSource knnSource(org.opensearch.cluster.metadata.IndexMetadata index, org.opensearch.index.query.QueryBuilder query,
+                               FetchSourceContext fetch, org.opensearch.search.fetch.StoredFieldsContext stored, boolean defaultExcludes) {
+        org.opensearch.common.settings.Settings settings = index.getSettings();
+        if (org.lucenerust.opensearch.knn.KnnSettings.KNN_INDEX.get(settings) == false) {
+            return new KnnSource(fetch);
+        }
+        if (query != null && vectorOrInnerHitsQuery(query)) {
+            return null;
+        }
+        FetchSourceContext effective = defaultExcludes
+            ? org.lucenerust.opensearch.knn.search.processor.KNNSourceExcludesProcessor.defaultExcludes(fetch, stored, index)
+            : fetch;
+        java.util.Set<String> vectors = org.lucenerust.opensearch.knn.search.processor.KNNSourceExcludesProcessor.exposedVectorFields(index);
+        return org.lucenerust.opensearch.knn.DerivedSource.storedSourceServes(settings, vectors, effective) ? new KnnSource(effective) : null;
+    }
+
+    /**
+     * Whether the search pipeline runs k-NN's system-generated {@code knn_default_excludes} processor:
+     * {@code cluster.search.enabled_system_generated_factories} names it (none by default).
+     */
+    static boolean defaultExcludes(org.opensearch.cluster.service.ClusterService clusterService) {
+        if (clusterService == null) {
+            return false;
+        }
+        java.util.List<String> enabled = clusterService.getClusterSettings().get(org.opensearch.search.pipeline.SearchPipelineService.ENABLED_SYSTEM_GENERATED_FACTORIES_SETTING);
+        return enabled.contains("*") || enabled.contains(org.lucenerust.opensearch.knn.search.processor.KNNSourceExcludesProcessor.Factory.TYPE);
+    }
+
+    /** Whether {@code query} holds a k-NN or neural query (this plugin's ports), or one that can carry inner hits. */
+    private static boolean vectorOrInnerHitsQuery(org.opensearch.index.query.QueryBuilder query) {
+        boolean[] found = new boolean[1];
+        query.visit(new org.opensearch.index.query.QueryBuilderVisitor() {
+            @Override
+            public void accept(org.opensearch.index.query.QueryBuilder q) {
+                String type = q.getClass().getName();
+                found[0] |= type.startsWith("org.lucenerust.opensearch.knn.") || type.startsWith("org.lucenerust.opensearch.neural.")
+                    || q instanceof org.opensearch.index.query.NestedQueryBuilder || JoinQueries.isJoin(q);
+            }
+
+            @Override
+            public org.opensearch.index.query.QueryBuilderVisitor getChildVisitor(org.apache.lucene.search.BooleanClause.Occur occur) {
+                return this;
+            }
+        });
+        return found[0];
     }
 
     /** Runs the query (and sort) natively over the reader; null when the native engine does not answer it. */

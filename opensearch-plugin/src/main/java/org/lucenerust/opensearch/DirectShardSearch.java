@@ -234,6 +234,14 @@ final class DirectShardSearch implements ActionFilter {
         if (pipeline != null && pipeline.equals("_none") == false) {
             return decline(DirectFallback.PIPELINE);
         }
+        DirectSearch.KnnSource knn = DirectSearch.knnSource(meta, source.query(), source.fetchSource(), source.storedFields(), DirectSearch.defaultExcludes(clusterService));
+        if (knn == null) {
+            return decline(DirectFallback.REQUEST);
+        }
+        if (knn.fetch() != source.fetchSource()) {
+            // The search pipeline's k-NN excludes, on a copy: a search left to the search action is the caller's own.
+            source = source.shallowCopy().fetchSource(knn.fetch());
+        }
         DirectWindow window = DirectWindow.plan(source, meta.getSettings().getAsInt("index.max_result_window", 10_000));
         if (window == null) {
             return decline(DirectFallback.WINDOW);
@@ -296,11 +304,14 @@ final class DirectShardSearch implements ActionFilter {
         return plain.equals(source);
     }
 
+    /** Stock k-NN beside this plugin: its own codec and search processors serve {@code index.knn} indices. */
+    private static final boolean STOCK_KNN = AcceleratedSearchPlugin.stockKnnInstalled();
+
     private static boolean eligible(org.opensearch.common.settings.Settings settings) {
         return org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(settings)
             && org.lucenerust.opensearch.engine.AcceleratedEngineSupport.REALTIME_SEARCH.get(settings) == false
             && settings.getAsBoolean("index.derived_source.enabled", false) == false
-            && settings.getAsBoolean("index.knn", false) == false;
+            && (org.lucenerust.opensearch.knn.KnnSettings.KNN_INDEX.get(settings) == false || STOCK_KNN == false);
     }
 
     /** One shard's answer: its top hits, its total and whether that total is a lower bound. */

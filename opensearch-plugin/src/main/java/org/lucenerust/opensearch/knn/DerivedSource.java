@@ -146,6 +146,22 @@ public final class DerivedSource {
         return paths.length > 0 && dropped(source.getFilter(), paths);
     }
 
+    /**
+     * Whether a fetch that filters an index's stored {@code _source} bytes by {@code fetch}, as
+     * the plugin's direct search does, returns what the search action would: the index's vectors
+     * ({@code vectorPaths}) are stored whole, or {@code fetch} returns no {@code _source} or drops
+     * them, masks and all.
+     */
+    public static boolean storedSourceServes(Settings settings, java.util.Collection<String> vectorPaths, FetchSourceContext fetch) {
+        if (forIndex(settings) == false || vectorPaths.isEmpty() || fetch != null && fetch.fetchSource() == false) {
+            return true;
+        }
+        if (fetch == null || fetch.includes().length == 0 && fetch.excludes().length == 0) {
+            return false;
+        }
+        return dropped(fetch.getFilter(), vectorPaths.toArray(new String[0]));
+    }
+
     /** Whether {@code filter} drops each of {@code paths}, holding a number or an array, under objects or arrays of them. */
     public static boolean dropped(Function<Map<String, ?>, Map<String, Object>> filter, String[] paths) {
         for (String path : paths) {
