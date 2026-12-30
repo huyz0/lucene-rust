@@ -2072,7 +2072,7 @@ impl MultiPhraseQuery {
 /// no different from a `BooleanQuery`'s clauses in that respect, so the same
 /// closed enum is reused rather than introducing a second, parallel nesting
 /// mechanism.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct DisjunctionMaxQuery {
     pub disjuncts: Vec<Clause>,
     /// `tieBreakerMultiplier` in real Lucene's constructor. `f32` has no
@@ -2080,6 +2080,17 @@ pub struct DisjunctionMaxQuery {
     /// embeds it — derives `PartialEq` only, not `Eq`; see the note on
     /// `Clause`'s own derive list.
     pub tie_breaker: f32,
+}
+
+/// `DisjunctionMaxQuery.equals`: the tie breaker by `floatToIntBits`.
+impl PartialEq for DisjunctionMaxQuery {
+    fn eq(&self, o: &Self) -> bool {
+        let Self {
+            disjuncts,
+            tie_breaker,
+        } = self;
+        *disjuncts == o.disjuncts && crate::identity::same_f32(*tie_breaker, o.tie_breaker)
+    }
 }
 
 impl DisjunctionMaxQuery {
@@ -2106,10 +2117,18 @@ impl DisjunctionMaxQuery {
 /// Nests the same way `Clause::Boolean`/`Clause::DisjunctionMax` already do: the
 /// wrapped `inner` clause may itself be any `Clause` variant, including another
 /// `ConstantScore`/`Boost`, to arbitrary depth.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct ConstantScoreQuery {
     pub inner: Box<Clause>,
     pub score: f32,
+}
+
+/// `ConstantScoreQuery.equals`, the score compared by `floatToIntBits`.
+impl PartialEq for ConstantScoreQuery {
+    fn eq(&self, o: &Self) -> bool {
+        let Self { inner, score } = self;
+        *inner == o.inner && crate::identity::same_f32(*score, o.score)
+    }
 }
 
 impl ConstantScoreQuery {
@@ -2135,10 +2154,18 @@ impl ConstantScoreQuery {
 /// variant, including another `Boost`/`ConstantScore`, to arbitrary depth (e.g.
 /// `BoostQuery` wrapping a `ConstantScoreQuery` multiplies the constant score by
 /// `boost`, matching real Lucene's composition of the two).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct BoostQuery {
     pub inner: Box<Clause>,
     pub boost: f32,
+}
+
+/// `BoostQuery.equals`: the boost by `floatToIntBits`.
+impl PartialEq for BoostQuery {
+    fn eq(&self, o: &Self) -> bool {
+        let Self { inner, boost } = self;
+        *inner == o.inner && crate::identity::same_f32(*boost, o.boost)
+    }
 }
 
 impl BoostQuery {

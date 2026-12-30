@@ -14,6 +14,27 @@ use crate::function::ValueSource;
 use crate::query::Clause;
 use crate::values_source::{DoubleValuesSource, LongValuesSource};
 
+/// `Float.floatToIntBits`: the bits a query's `equals` and `hashCode`
+/// compare a float by. Every `NaN` is one value, and `0.0` and `-0.0` are
+/// two, where `==` says the opposite of both.
+pub fn java_bits(f: f32) -> u32 {
+    if f.is_nan() {
+        f32::NAN.to_bits()
+    } else {
+        f.to_bits()
+    }
+}
+
+/// Two floats equal as a query's `equals` compares them ([`java_bits`]).
+pub fn same_f32(a: f32, b: f32) -> bool {
+    java_bits(a) == java_bits(b)
+}
+
+/// Two float lists equal element by element as [`same_f32`] compares them.
+pub fn same_f32s(a: &[f32], b: &[f32]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_f32(*x, *y))
+}
+
 /// The parts of one source, appended by its `identity` method. Every source
 /// starts with its type ([`Identity::of_type`]), which fixes the parts that
 /// follow; a list writes its length first. So two different trees never
