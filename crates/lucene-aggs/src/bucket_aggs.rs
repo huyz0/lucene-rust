@@ -49,8 +49,6 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 
-use lucene_codecs::terms_dict::TermsDict;
-
 use crate::metric_aggs::{self, MetricState, Source, ValueKind, Values};
 use lucene_search::directory_reader::SegmentReader;
 
@@ -868,6 +866,10 @@ pub struct Globals<'g> {
     /// less what it made already): a pass whose buckets pass it stops with
     /// [`lucene_search::Error::TooManyBuckets`] instead of building them all.
     bucket_limit: usize,
+    /// OpenSearch's `search.max_aggregation_rewrite_filters`: the most
+    /// `date_histogram` buckets one segment's points walk may count
+    /// ([`count_from_points`]); 0 counts nothing from the points.
+    rewrite_filters: usize,
     /// The most buckets each nested aggregation may hold during a pass, those
     /// the build drops included ([`Globals::with_key_limit`]).
     key_limit: usize,
@@ -893,6 +895,7 @@ impl<'g> Globals<'g> {
             ords,
             missing: HashMap::new(),
             bucket_limit: usize::MAX,
+            rewrite_filters: DEFAULT_REWRITE_FILTERS,
             key_limit: usize::MAX,
             filter_stats: HashMap::new(),
         }
@@ -4068,8 +4071,11 @@ fn global_ord(map: &[i64], ord: i64) -> Result<i64> {
 mod ranges;
 use ranges::*;
 
+pub use point_visitors::DEFAULT_REWRITE_FILTERS;
 use point_visitors::*;
 mod point_visitors;
+mod term_lookup;
+use term_lookup::TermLookup;
 
 /// The points range a clause is: itself, or the index side of an `IndexOrDocValuesQuery` (what
 /// OpenSearch builds for a range on an indexed date or number; both sides match the same documents).
@@ -4152,6 +4158,7 @@ pub fn aggregate_tree_cached(
         ords: globals.ords,
         missing: resolve_missing(nodes, globals, readers)?,
         bucket_limit: globals.bucket_limit,
+        rewrite_filters: globals.rewrite_filters,
         key_limit: globals.key_limit,
         filter_stats: resolve_filter_stats(nodes, segments)?,
     };
@@ -4231,7 +4238,7 @@ pub fn aggregate_tree_cached(
                     let on_field =
                         matches!(n, AggNode::DateHistogram { field, .. } if *field == q.field);
                     match if on_field {
-                        count_from_points(n, seg, Some((q.min, q.max)))?
+                        count_from_points(n, seg, Some((q.min, q.max)), globals.rewrite_filters)?
                     } else {
                         None
                     } {
@@ -4370,7 +4377,8 @@ pub fn aggregate_tree_cached(
             let all = whole && scoring.is_none() && matches!(matched, Matches::All);
             if all && seg.live_docs.is_none() {
                 for ((n, s), l) in nodes.iter().zip(states.iter_mut()).zip(&mut leaves) {
-                    if let Some(counts) = count_from_points(n, seg, None)? {
+                    if let Some(counts) = count_from_points(n, seg, None, globals.rewrite_filters)?
+                    {
                         apply_counts(s, counts);
                         l.done = true;
                     }
@@ -4637,13 +4645,16 @@ pub fn aggregate_tree_cached(
     // few tree walks: only the others' documents are work worth handing
     // slices to other threads for. `countable_points` is the static test; a
     // segment `count_from_points` still declines at run time (more buckets
-    // than `MAX_POINT_BUCKETS`) is then scanned on this thread.
+    // than `search.max_aggregation_rewrite_filters`) is then scanned on this
+    // thread.
     let parallel =
         if scoring.is_none() && matches!(clause, lucene_search::query::Clause::MatchAllDocs(_)) {
             let scanned: u64 = segments
                 .iter()
                 .filter(|s| {
-                    s.live_docs.is_some() || nodes.iter().any(|n| countable_points(n, s).is_none())
+                    s.live_docs.is_some()
+                        || globals.rewrite_filters == 0
+                        || nodes.iter().any(|n| countable_points(n, s).is_none())
                 })
                 .map(|s| u64::try_from(s.max_doc.unwrap_or(i32::MAX)).unwrap_or(0))
                 .fold(0, u64::saturating_add);
@@ -4664,93 +4675,6 @@ pub fn aggregate_tree_cached(
         }
     }
     Ok(out)
-}
-
-/// A global ordinal's term, read from the first segment holding it.
-struct TermLookup<'r> {
-    readers: &'r [SegmentReader],
-    /// Per field, each segment's dictionary once opened (`None` inside: the
-    /// segment has none).
-    dicts: FastMap<String, Vec<Option<Option<TermsDict<'r>>>>>,
-}
-
-impl<'r> TermLookup<'r> {
-    fn new(readers: &'r [SegmentReader]) -> Self {
-        TermLookup {
-            readers,
-            dicts: FastMap::default(),
-        }
-    }
-
-    fn term(&mut self, global: &GlobalOrds, field: &str, g: i64) -> Result<Vec<u8>> {
-        self.with_term(global, field, g, <[u8]>::to_vec)
-    }
-
-    /// `f` of global ordinal `g`'s term as the field shows it (`lookupOrd`: masked, when the
-    /// field is), read in place. For everything that is emitted, hashed or compared the way
-    /// Lucene compares looked-up values.
-    fn with_term<T>(
-        &mut self,
-        global: &GlobalOrds,
-        field: &str,
-        g: i64,
-        f: impl FnOnce(&[u8]) -> T,
-    ) -> Result<T> {
-        self.read_term(global, field, g, false, f)
-    }
-
-    /// `f` of global ordinal `g`'s term as stored, whatever the mask: what `lookupTerm` and a
-    /// `TermsEnum` compare by. Never for emitting.
-    fn with_raw_term<T>(
-        &mut self,
-        global: &GlobalOrds,
-        field: &str,
-        g: i64,
-        f: impl FnOnce(&[u8]) -> T,
-    ) -> Result<T> {
-        self.read_term(global, field, g, true, f)
-    }
-
-    fn read_term<T>(
-        &mut self,
-        global: &GlobalOrds,
-        field: &str,
-        g: i64,
-        raw: bool,
-        f: impl FnOnce(&[u8]) -> T,
-    ) -> Result<T> {
-        let (Some(seg), Some(ord)) = (global.first_segment(g), global.first_segment_ord(g)) else {
-            return Err(lucene_search::Error::TermsAggType(format!(
-                "{field}: global ordinal {g} has no segment"
-            )));
-        };
-        let readers = self.readers;
-        if !self.dicts.contains_key(field) {
-            self.dicts.insert(field.to_string(), Vec::new());
-        }
-        let per_segment = self.dicts.get_mut(field).expect("just inserted");
-        if per_segment.len() <= seg {
-            per_segment.resize_with(seg + 1, || None);
-        }
-        let slot = &mut per_segment[seg];
-        if slot.is_none() {
-            *slot = Some(match readers.get(seg) {
-                Some(r) => lucene_search::global_ords::open_ords(r, field)?.1,
-                None => None,
-            });
-        }
-        let Some(Some(dict)) = slot.as_mut() else {
-            return Err(lucene_search::Error::TermsAggType(format!(
-                "{field}: segment {seg} has no dictionary"
-            )));
-        };
-        let to_error = |e| lucene_search::Error::from(lucene_codecs::doc_values::Error::from(e));
-        Ok(f(if raw {
-            dict.raw_term_at(ord).map_err(to_error)?
-        } else {
-            dict.lookup_ord(ord).map_err(to_error)?
-        }))
-    }
 }
 
 /// Each keyword `terms`' `missing` term looked up in its field's global
