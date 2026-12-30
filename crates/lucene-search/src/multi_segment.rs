@@ -1962,26 +1962,34 @@ pub(crate) fn maxscore_counting_split_at(
         let seg_norms = norms.get(i).copied().flatten();
         crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
     };
-    // One collector over the leaves in order: Lucene's `IndexSearcher`
-    // without an executor. Concurrency is the caller's to ask for.
-    let (hits, total) =
-        search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, search_leaf)?;
-    let total = match split {
-        None => total,
-        Some(SplitCount::Known(n)) => exact_total(n),
-        // The ranking ran under a threshold of 0 yet never pruned (it kept
-        // every match it met, as few as the queue holds) and visited every
-        // segment: its count is the total. Terms that seldom meet end here
-        // without walking the intersection twice.
-        Some(SplitCount::Count)
-            if total.relation == crate::collector::TotalHitsRelation::EqualTo
-                && !skipped.load(std::sync::atomic::Ordering::Relaxed) =>
-        {
-            total
-        }
-        Some(SplitCount::Count) => exact_total(count_split(segments, query)?),
+    let both_passes = || -> Result<(Vec<ScoreDoc>, TotalHits)> {
+        // One collector over the leaves in order: Lucene's `IndexSearcher`
+        // without an executor. Concurrency is the caller's to ask for.
+        let (hits, total) =
+            search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, search_leaf)?;
+        let total = match split {
+            None => total,
+            Some(SplitCount::Known(n)) => exact_total(n),
+            // The ranking ran under a threshold of 0 yet never pruned (it kept
+            // every match it met, as few as the queue holds) and visited every
+            // segment: its count is the total. Terms that seldom meet end here
+            // without walking the intersection twice.
+            Some(SplitCount::Count)
+                if total.relation == crate::collector::TotalHitsRelation::EqualTo
+                    && !skipped.load(std::sync::atomic::Ordering::Relaxed) =>
+            {
+                total
+            }
+            Some(SplitCount::Count) => exact_total(count_split(segments, query)?),
+        };
+        Ok((hits, total))
     };
-    Ok((hits, total))
+    // A range the ranking walked is walked again by the count, unless kept.
+    if split == Some(SplitCount::Count) && crate::exec::ranges::has_points_range(query) {
+        crate::exec::ranges::reusing_ranges(both_passes)
+    } else {
+        both_passes()
+    }
 }
 
 /// The one score every match of `q` gets when only constant-score clauses

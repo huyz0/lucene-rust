@@ -886,6 +886,8 @@ pub(crate) enum RangeDocs {
     Docs(Vec<i32>),
     /// The matching documents as a set of `maxDoc` bits, and how many.
     Bits(FixedBitSet, i64),
+    /// A set kept for another walk of the same range ([`reusing_ranges`]).
+    Shared(std::sync::Arc<super::cache::CachedSet>),
 }
 
 impl RangeDocs {
@@ -894,6 +896,10 @@ impl RangeDocs {
         match self {
             RangeDocs::Docs(d) => d.is_empty(),
             RangeDocs::Bits(_, n) => *n == 0,
+            RangeDocs::Shared(set) => match &**set {
+                super::cache::CachedSet::Bits { cardinality, .. } => *cardinality == 0,
+                super::cache::CachedSet::Docs(d) => d.is_empty(),
+            },
         }
     }
 
@@ -908,6 +914,7 @@ impl RangeDocs {
         };
         match self {
             RangeDocs::Bits(bits, n) => bits_scorer(bits, n),
+            RangeDocs::Shared(set) => Box::new(super::cache::CachedScorer::new(set)),
             RangeDocs::Docs(mut docs) => {
                 let len = usize::try_from(max_doc).unwrap_or(0);
                 if docs.len() > len / 128 {
@@ -952,14 +959,106 @@ pub(crate) fn range_docs(
     lower: &[u8],
     upper: &[u8],
 ) -> Result<RangeDocs> {
+    let key = RangeKey {
+        points: std::ptr::from_ref(points).addr(),
+        number,
+        max_doc,
+        lower: lower.to_vec(),
+        upper: upper.to_vec(),
+    };
+    let reuse = RANGE_REUSE.with_borrow_mut(|kept| {
+        let kept = kept.as_mut()?;
+        let at = kept.iter().position(|(k, _)| *k == key);
+        Some(at.map(|i| kept.swap_remove(i).1))
+    });
+    if let Some(Some(docs)) = reuse {
+        return Ok(docs);
+    }
     #[cfg(test)]
     RANGE_WALKS.with(|n| n.set(n.get() + 1));
-    if let Some(words) = dense_range_words(points, number, info, max_doc, lower, upper)? {
-        return Ok(bits_with_cardinality(words, max_doc as usize));
+    let docs = if let Some(words) = dense_range_words(points, number, info, max_doc, lower, upper)?
+    {
+        bits_with_cardinality(words, max_doc as usize)
+    } else {
+        RangeDocs::Docs(points.reader.range_query(number, lower, upper)?)
+    };
+    if reuse.is_none() {
+        return Ok(docs);
     }
-    Ok(RangeDocs::Docs(
-        points.reader.range_query(number, lower, upper)?,
-    ))
+    // Shared, not copied: the count may never come back for it.
+    let (docs, kept) = match docs {
+        RangeDocs::Bits(bits, cardinality) => {
+            let set = std::sync::Arc::new(super::cache::CachedSet::Bits { bits, cardinality });
+            (RangeDocs::Shared(set.clone()), RangeDocs::Shared(set))
+        }
+        RangeDocs::Docs(list) => (RangeDocs::Docs(list.clone()), RangeDocs::Docs(list)),
+        shared @ RangeDocs::Shared(_) => return Ok(shared),
+    };
+    RANGE_REUSE.with_borrow_mut(|k| {
+        if let Some(k) = k.as_mut() {
+            k.push((key, kept));
+        }
+    });
+    Ok(docs)
+}
+
+/// A walked range, told apart by segment points, field and bounds.
+#[derive(PartialEq, Eq)]
+struct RangeKey {
+    points: usize,
+    number: i32,
+    max_doc: i32,
+    lower: Vec<u8>,
+    upper: Vec<u8>,
+}
+
+std::thread_local! {
+    /// The ranges walked under [`reusing_ranges`], each kept for one more use.
+    static RANGE_REUSE: std::cell::RefCell<Option<Vec<(RangeKey, RangeDocs)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Whether `query` holds a point range anywhere.
+pub(crate) fn has_points_range(query: &crate::query::BooleanQuery) -> bool {
+    fn holds(c: &crate::query::Clause) -> bool {
+        match c {
+            crate::query::Clause::PointsRange(_) => true,
+            crate::query::Clause::Boolean(b) => has_points_range(b),
+            crate::query::Clause::Boost(b) => holds(&b.inner),
+            crate::query::Clause::ConstantScore(c) => holds(&c.inner),
+            _ => false,
+        }
+    }
+    query
+        .must
+        .iter()
+        .chain(&query.filter)
+        .chain(&query.should)
+        .chain(&query.must_not)
+        .any(holds)
+}
+
+/// Runs `f` with every point range it walks on this thread kept for one
+/// later walk of the same segment, field and bounds: a search whose exact
+/// total is counted apart from the ranking walks each range once, as
+/// Lucene's single pass does, instead of once per pass.
+pub(crate) fn reusing_ranges<T>(f: impl FnOnce() -> T) -> T {
+    struct Scope(bool);
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            if self.0 {
+                RANGE_REUSE.with_borrow_mut(|kept| *kept = None);
+            }
+        }
+    }
+    let _scope = Scope(RANGE_REUSE.with_borrow_mut(|kept| {
+        let outer = kept.is_none();
+        if outer {
+            *kept = Some(Vec::new());
+        }
+        outer
+    }));
+    f()
 }
 
 /// A small range supplies candidate IDs. The other clause must explicitly
@@ -1913,10 +2012,14 @@ pub(crate) fn point_in_set<'a>(
             keys: fixed_width_keys(set, q.bytes_per_dim),
             width: q.bytes_per_dim,
             next: 0,
-            docs: Vec::new(),
+            docs: DocIdBuilder::new(max_doc),
         };
         points.reader.intersect(number, &mut visitor)?;
-        visitor.docs
+        return Ok(constant(
+            visitor.docs.build().into_scorer(max_doc),
+            boost,
+            mode,
+        ));
     } else {
         // `SinglePointVisitor`: a walk per point.
         let mut docs = Vec::new();
@@ -1942,7 +2045,150 @@ struct MergePointVisitor<'q> {
     width: usize,
     /// `nextQueryPoint`: `points.len()` once exhausted.
     next: usize,
-    docs: Vec<i32>,
+    docs: DocIdBuilder,
+}
+
+/// `DocIdSetBuilder` over a BKD walk: doc ids in a list until they would
+/// pass `maxDoc / 128`, then bits set straight into a set of `maxDoc` bits,
+/// so a set matching much of the segment is never gathered as ids first.
+/// Like Java's, it upgrades on [`IntersectVisitor::grow`] as well as when
+/// the list itself passes the threshold.
+pub(crate) struct DocIdBuilder {
+    /// `maxDoc`.
+    len: usize,
+    /// `maxDoc >>> 7`, `DocIdSetBuilder.threshold`.
+    threshold: usize,
+    /// The ids while the builder is a list.
+    list: Vec<i32>,
+    /// The set's words once upgraded; empty before.
+    words: Vec<u64>,
+}
+
+impl DocIdBuilder {
+    pub(crate) fn new(max_doc: i32) -> Self {
+        let len = usize::try_from(max_doc).unwrap_or(0);
+        Self {
+            len,
+            threshold: len >> 7,
+            list: Vec::new(),
+            words: Vec::new(),
+        }
+    }
+
+    fn is_bits(&self) -> bool {
+        !self.words.is_empty()
+    }
+
+    /// `DocIdSetBuilder.grow(numDocs)`: switches to bits once the list and
+    /// `more` would pass the threshold.
+    fn grow(&mut self, more: usize) {
+        if self.is_bits() || self.len == 0 {
+            return;
+        }
+        if self.list.len().saturating_add(more) > self.threshold {
+            self.words = vec![0u64; lucene_util::fixed_bit_set::bits2words(self.len)];
+            lucene_util::fixed_bit_set::update_bits::<false>(&mut self.words, &self.list);
+            self.list = Vec::new();
+        } else {
+            self.list.reserve(more);
+        }
+    }
+
+    #[inline]
+    fn add(&mut self, doc: i32) {
+        if self.is_bits() {
+            let i = doc as u32 as usize;
+            if let Some(w) = self.words.get_mut(i >> 6) {
+                *w |= 1u64 << (i & 63);
+            }
+        } else {
+            self.list.push(doc);
+            if self.list.len() > self.threshold {
+                self.grow(0);
+            }
+        }
+    }
+
+    fn add_many(&mut self, docs: &[i32]) {
+        self.grow(docs.len());
+        if self.is_bits() {
+            lucene_util::fixed_bit_set::update_bits::<false>(&mut self.words, docs);
+        } else {
+            self.list.extend_from_slice(docs);
+        }
+    }
+
+    /// The ids `start..start + count`; `false` while the builder is a list,
+    /// so the caller hands them over as ids.
+    fn add_range(&mut self, start: i32, count: usize) -> bool {
+        self.grow(count);
+        if !self.is_bits() {
+            return false;
+        }
+        let from = usize::try_from(start).unwrap_or(usize::MAX).min(self.len);
+        let to = from.saturating_add(count).min(self.len);
+        if from < to {
+            let (fw, tw) = (from >> 6, (to - 1) >> 6);
+            let head = u64::MAX << (from & 63);
+            let tail = u64::MAX >> (63 - ((to - 1) & 63));
+            if fw == tw {
+                self.words[fw] |= head & tail;
+            } else {
+                self.words[fw] |= head;
+                self.words[fw + 1..tw].fill(u64::MAX);
+                self.words[tw] |= tail;
+            }
+        }
+        true
+    }
+
+    /// A leaf's ids as set bits of `words` from `base`
+    /// (`DocBaseBitSetIterator`), or'ed in as words when `base` is
+    /// word-aligned (`FixedBitSet.orRange`); `false` while the builder is a
+    /// list.
+    fn add_bitset(&mut self, words: &[u64], base: i32, count: usize) -> bool {
+        self.grow(count);
+        if !self.is_bits() {
+            return false;
+        }
+        let base = base as u32 as usize;
+        if base & 63 == 0 {
+            let at = base >> 6;
+            for (dst, &w) in self.words.iter_mut().skip(at).zip(words) {
+                *dst |= w;
+            }
+        } else {
+            for (i, &word) in words.iter().enumerate() {
+                let mut w = word;
+                while w != 0 {
+                    let d = base + i * 64 + w.trailing_zeros() as usize;
+                    if let Some(dst) = self.words.get_mut(d >> 6) {
+                        *dst |= 1u64 << (d & 63);
+                    }
+                    w &= w - 1;
+                }
+            }
+        }
+        true
+    }
+
+    /// The matches: a sorted list (`RangeDocs::Docs`, sorted by
+    /// [`RangeDocs::into_scorer`]) or the set and its cardinality.
+    pub(crate) fn build(mut self) -> RangeDocs {
+        if !self.is_bits() {
+            return RangeDocs::Docs(self.list);
+        }
+        if let Some(last) = self.words.last_mut() {
+            *last &= tail_mask(self.len);
+        }
+        bits_with_cardinality(self.words, self.len)
+    }
+
+    /// The ids gathered while still a list (tests).
+    #[cfg(test)]
+    fn list(&self) -> &[i32] {
+        &self.list
+    }
 }
 
 /// `packed`'s first `width` (4 or 8) bytes as an unsigned big-endian
@@ -2053,22 +2299,30 @@ impl IntersectVisitor for MergePointVisitor<'_> {
     }
 
     fn visit(&mut self, doc_id: i32) {
-        self.docs.push(doc_id);
+        self.docs.add(doc_id);
     }
 
     fn visit_many(&mut self, doc_ids: &[i32]) {
-        self.docs.extend_from_slice(doc_ids);
+        self.docs.add_many(doc_ids);
+    }
+
+    fn visit_range(&mut self, start: i32, count: usize) -> bool {
+        self.docs.add_range(start, count)
+    }
+
+    fn visit_bitset(&mut self, words: &[u64], base: i32, count: usize) -> bool {
+        self.docs.add_bitset(words, base, count)
     }
 
     fn visit_with_value(&mut self, doc_id: i32, packed_value: &[u8]) {
         if self.matches(packed_value) {
-            self.docs.push(doc_id);
+            self.docs.add(doc_id);
         }
     }
 
     fn visit_run(&mut self, doc_ids: &[i32], packed_value: &[u8]) {
         if self.matches(packed_value) {
-            self.docs.extend_from_slice(doc_ids);
+            self.docs.add_many(doc_ids);
         }
     }
 
@@ -2111,7 +2365,7 @@ impl IntersectVisitor for MergePointVisitor<'_> {
             for (&doc, &b) in docs.iter().zip(suffixes) {
                 let b = usize::from(b);
                 if mask[b >> 6] >> (b & 63) & 1 != 0 {
-                    self.docs.push(doc);
+                    self.docs.add(doc);
                 }
             }
         }
@@ -2119,7 +2373,7 @@ impl IntersectVisitor for MergePointVisitor<'_> {
     }
 
     fn grow(&mut self, count: usize) {
-        self.docs.reserve(count);
+        self.docs.grow(count);
     }
 }
 
@@ -2578,7 +2832,7 @@ mod tests {
             keys: fixed_width_keys(points, 8),
             width: 8,
             next: 0,
-            docs: Vec::new(),
+            docs: DocIdBuilder::new(i32::MAX),
         };
         let prefix = &key(0x0200)[..7];
         let suffixes = [0x00u8, 0x03, 0x03, 0x05, 0x07, 0xfe, 0xff];
@@ -2592,11 +2846,11 @@ mod tests {
             value.push(b);
             merged.visit_with_value(doc, &value);
         }
-        assert_eq!(masked.docs, [11, 12, 14, 16]);
-        assert_eq!(masked.docs, merged.docs);
+        assert_eq!(masked.docs.list(), [11, 12, 14, 16]);
+        assert_eq!(masked.docs.list(), merged.docs.list());
         // Values past the run still merge from where the mask left off.
         masked.visit_with_value(20, &key(0x0300));
-        assert_eq!(masked.docs.last(), Some(&20));
+        assert_eq!(masked.docs.list().last(), Some(&20));
         // A prefix that is not one byte short of the width, or byte-wise
         // points, take the point-by-point path.
         assert!(!visitor(&points).visit_doc_byte_suffixes(&docs, &prefix[1..], &suffixes));
@@ -2606,14 +2860,14 @@ mod tests {
             keys: None,
             width: 2,
             next: 0,
-            docs: Vec::new(),
+            docs: DocIdBuilder::new(i32::MAX),
         };
         assert!(!wide.visit_doc_byte_suffixes(&[1], &[1], &[2]));
         // A run of one value is tested once.
         let mut run = visitor(&points);
         run.visit_run(&[1, 2, 3], &key(0x0207));
         run.visit_run(&[4], &key(0x0208));
-        assert_eq!(run.docs, [1, 2, 3]);
+        assert_eq!(run.docs.list(), [1, 2, 3]);
     }
 
     #[test]
@@ -2624,7 +2878,7 @@ mod tests {
             keys: fixed_width_keys(&points, 1),
             width: 1,
             next: 0,
-            docs: Vec::new(),
+            docs: DocIdBuilder::new(i32::MAX),
         };
         assert!(v.keys.is_none(), "one-byte points compare as bytes");
         // Below every point, a single-valued cell of one point, a cell that
@@ -2641,7 +2895,7 @@ mod tests {
         v.visit_with_value(10, &[5]);
         assert_eq!(v.compare(&[10], &[11]), Relation::CellOutsideQuery);
         v.visit_with_value(11, &[12]);
-        assert_eq!(v.docs, vec![5, 6, 7, 9]);
+        assert_eq!(v.docs.list(), vec![5, 6, 7, 9]);
     }
 
     /// The integer keys of 4- and 8-byte points walk the set exactly as the
@@ -2677,19 +2931,74 @@ mod tests {
                     keys,
                     width,
                     next: 0,
-                    docs: Vec::new(),
+                    docs: DocIdBuilder::new(i32::MAX),
                 };
                 let rel: Vec<Relation> = cells.iter().map(|(a, b)| v.compare(a, b)).collect();
                 v.next = 0;
                 for (doc, value) in values.iter().enumerate() {
                     v.visit_with_value(doc as i32, value);
                 }
-                (rel, v.docs)
+                (rel, v.docs.list().to_vec())
             };
             let keys = fixed_width_keys(&points, width);
             assert!(keys.is_some(), "{width}");
             assert_eq!(run(keys), run(None), "{width}");
         }
+    }
+
+    /// The builder's matches as sorted, distinct ids.
+    fn ids(b: DocIdBuilder) -> Vec<i32> {
+        match b.build() {
+            RangeDocs::Docs(mut d) => {
+                d.sort_unstable();
+                d.dedup();
+                d
+            }
+            RangeDocs::Bits(bits, n) => {
+                let d: Vec<i32> = (0..bits.len())
+                    .filter(|&i| bits.get(i))
+                    .map(|i| i as i32)
+                    .collect();
+                assert_eq!(d.len() as i64, n);
+                d
+            }
+            RangeDocs::Shared(_) => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn doc_id_builder_upgrades_past_max_doc_over_128_and_keeps_every_id() {
+        // 1000 docs: threshold 7. Below it the ids stay a list.
+        let mut b = DocIdBuilder::new(1000);
+        assert!(!b.add_range(3, 4));
+        b.add_many(&[3, 4, 5, 6]);
+        assert!(!b.is_bits());
+        assert_eq!(ids(b), vec![3, 4, 5, 6]);
+        // A grow past the threshold moves the list into bits first.
+        let mut b = DocIdBuilder::new(1000);
+        b.add(999);
+        b.add(1);
+        assert!(b.add_range(60, 70));
+        assert!(b.is_bits());
+        b.add(500);
+        // Aligned and unaligned leaf sets.
+        assert!(b.add_bitset(&[0b1011, 1 << 63], 192, 4));
+        assert!(b.add_bitset(&[0b101], 301, 2));
+        let mut want: Vec<i32> = vec![1, 999, 500, 192, 193, 195, 319, 301, 303];
+        want.extend(60..130);
+        want.sort_unstable();
+        assert_eq!(ids(b), want);
+        // Adding one id at a time also upgrades, at the threshold.
+        let mut b = DocIdBuilder::new(1000);
+        for d in (0..16).rev() {
+            b.add(d * 3);
+        }
+        assert!(b.is_bits());
+        assert_eq!(ids(b), (0..16).map(|d| d * 3).collect::<Vec<_>>());
+        // A range ending on the last bit of the segment.
+        let mut b = DocIdBuilder::new(130);
+        assert!(b.add_range(0, 130));
+        assert_eq!(ids(b), (0..130).collect::<Vec<_>>());
     }
 }
 
