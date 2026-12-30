@@ -273,9 +273,36 @@ impl Directory for ByteBuffersDirectory {
     }
 }
 
-mod zeroed;
+/// The most bytes [`zeroed_bytes`] allocates at once: far past any memory,
+/// short of where an allocation of it would panic.
+const MOST: u64 = 0x4000_0000_0000_0000;
 
-pub use zeroed::zeroed_bytes;
+/// `len` zero bytes in one allocation, asked of the allocator as zeroed
+/// memory: a large one is fresh pages the kernel already zeroed, so no pass
+/// writes zeros over bytes about to be written. Fill them through
+/// [`Arc::get_mut`] (the allocation is not shared yet), then hand them to
+/// [`Directory::write_file`](crate::Directory::write_file). The whole of
+/// `len` is allocated now, so it must be within the caller's memory bound.
+///
+/// # Errors
+/// A `len` no allocation of this process can hold.
+pub fn zeroed_bytes(len: u64) -> Result<Arc<[u8]>> {
+    let len = usize::try_from(len)
+        .ok()
+        .filter(|_| len <= MOST)
+        .ok_or_else(|| {
+            Error::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{len} bytes do not fit in memory"),
+            ))
+        })?;
+    let zeroed = Arc::<[u8]>::new_zeroed_slice(len);
+    // SAFETY: `new_zeroed_slice` returns memory whose every byte is zero,
+    // and zero is a valid `u8`.
+    #[allow(unsafe_code)]
+    let bytes = unsafe { zeroed.assume_init() };
+    Ok(bytes)
+}
 
 #[cfg(test)]
 mod tests;
