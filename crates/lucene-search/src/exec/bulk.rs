@@ -1720,6 +1720,23 @@ fn prepare_masked_unit_scores(state: &MaxScore, legs: &mut [TermLeg<'_>]) {
     }
 }
 
+/// A filter this many times cheaper than the one scoring term leads it when
+/// every match is collected. Lucene's `ConjunctionDISI` lets any cheaper
+/// iterator lead; swept on 1M and 10M documents (1 to 32 segments, with and
+/// without deletions) that took 1.3x longer on average and up to 4.6x near
+/// equal costs, where the term's decoded batches win. 8 was within 5% of
+/// the best cut-off on average, 4 and 16 slightly behind.
+const FILTER_LEAD_RATIO: i64 = 8;
+
+/// A nested boolean or dismax keeps its own bulk scorer, filtered by
+/// membership, while the filter matches at least one document in this many
+/// of the clause's. Lucene leap-frogs whenever the filter is cheaper; swept
+/// as above, that took up to 2x longer where filter and clause cost about the
+/// same, and 8 up to 2x longer at three to eight times cheaper filters,
+/// where the leapfrog already wins. 4 was within 2.2% of the best cut-off on
+/// average and at most 1.4x off.
+const FILTERED_BULK_RATIO: i64 = 4;
+
 /// `BooleanWeight.bulkScorer`: `BooleanQuery.rewrite`'s single-clause
 /// unwrapping, then `BooleanScorerSupplier.booleanScorer()`, then
 /// `DefaultBulkScorer` over the scorer tree when that declines.
@@ -2000,7 +2017,7 @@ pub(crate) fn bulk_boolean_own<'a>(
             // postings: a filter matching far fewer documents leads instead.
             if mode == Mode::Complete
                 && !filter_scorer.two_phase()
-                && filter_scorer.cost().saturating_mul(8) < c.cost()
+                && filter_scorer.cost().saturating_mul(FILTER_LEAD_RATIO) < c.cost()
             {
                 return bulk_tree_of(
                     vec![c],
@@ -2044,12 +2061,12 @@ pub(crate) fn bulk_boolean_own<'a>(
             // A nested boolean or dismax and filters that are not terms: the
             // clause's own bulk scorer, filtered by membership -- when the
             // filter can answer it and matches at least one document in
-            // eight of the clause's (else the conjunction's leapfrog, which
+            // four of the clause's (else the conjunction's leapfrog, which
             // lets a sparse filter lead, reads less).
             let (c, clause) = must.pop().expect("one scoring clause");
             let inner_cost = c.cost();
             let filter_scorer = filter_of(std::mem::take(&mut filter));
-            let dense = filter_scorer.cost().saturating_mul(8) >= inner_cost;
+            let dense = filter_scorer.cost().saturating_mul(FILTERED_BULK_RATIO) >= inner_cost;
             if filter_scorer.two_phase() || filter_scorer.contains(0).is_none() || !dense {
                 return bulk_tree_of(
                     vec![c],
