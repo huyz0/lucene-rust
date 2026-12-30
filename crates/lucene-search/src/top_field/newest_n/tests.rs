@@ -495,3 +495,16 @@ fn the_first_sort_slice_only_intersects_single_valued_bounds() {
         assert_eq!(separate.filter[0], Clause::Boolean(Box::new(q.clone())));
     }
 }
+
+#[test]
+fn segment_ranges_tell_interleaved_values_from_ordered_ones() {
+    use super::overlap_interleaves as f;
+    // Uniform values: every segment spans the field.
+    assert!(f(&[(0.0, 100.0), (1.0, 99.0), (0.0, 98.0), (2.0, 100.0)]));
+    // Time order: neighbours touch, nothing else.
+    assert!(!f(&[(0.0, 10.0), (10.0, 20.0), (20.0, 30.0), (30.0, 40.0)]));
+    // Heavy tail: shared low values, maxima orders of magnitude apart.
+    assert!(!f(&[(4.0, 3e6), (4.0, 1.2e6), (9.0, 1.9e5), (25.0, 1.3e7)]));
+    // Two segments say nothing.
+    assert!(!f(&[(0.0, 100.0), (0.0, 100.0)]));
+}
