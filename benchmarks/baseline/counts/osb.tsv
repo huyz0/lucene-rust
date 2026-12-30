@@ -443,7 +443,7 @@ terms_scale/terms-k30k	18722688
 terms_scale/terms-zipf	18191092
 vectorsearch/filtered-queries-faiss-attributes	13136180
 vectorsearch/filtered-queries-faiss-restrictive	9736501
-vectorsearch/index	1227853121
+vectorsearch/index	1227919367
 vectorsearch/nested-queries-faiss	35839433
 vectorsearch/prod-queries-faiss-fp32	8679224
 vectorsearch/prod-queries-lucene-fp32	8841613
