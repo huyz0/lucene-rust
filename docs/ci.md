@@ -92,9 +92,10 @@ set is green, and merge after the full run passes on that head.
 
 ### Merge queue
 
-Mergify runs the queue (`.mergify.yml`). Queue a pull request whose light run
-passed with a comment whose first line is `@mergifyio queue` (`@mergifyio
-dequeue` takes it out). Mergify tests up to 5 queued pull requests together:
+Mergify runs the queue (`.mergify.yml`). Add the `queue` label to a pull
+request to queue it; it enters once its light run passed (a comment whose first
+line is `@mergifyio queue` does the same, and `@mergifyio dequeue` takes it
+out). Mergify tests up to 5 queued pull requests together:
 it pushes main plus the batch to `mergify/merge-queue/*` and opens a draft
 pull request for it, and that run is the full set. `queue-ok`, which only a
 batch run has, is what lets the batch merge; the pull requests are then
