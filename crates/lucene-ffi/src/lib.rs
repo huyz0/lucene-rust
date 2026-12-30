@@ -93,6 +93,7 @@ mod analysis_modules;
 mod arrow_jni;
 #[cfg(feature = "arrow")]
 mod arrow_source;
+mod capture;
 #[cfg(test)]
 mod engine_tests;
 pub(crate) mod engine_writer;

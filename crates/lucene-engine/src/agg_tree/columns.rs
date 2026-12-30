@@ -284,19 +284,31 @@ impl Columns {
                 let mut out = Vec::new();
                 let filtered;
                 let entries = if let Some(bits) = mask {
+                    // The matches only, in document order, as the collector
+                    // sees them: a word of the mask at a time, its set bits
+                    // lowest first, so a sparse query costs its matches and
+                    // a word test per 64 documents, not a visit per document.
                     let mut order = Vec::new();
                     let mut counts = vec![0_u64; col.keys.len()];
-                    for (doc, &ord) in col.ords.iter().enumerate() {
-                        if doc & 1023 == 0 {
+                    for (w, chunk) in bits.chunks(8).enumerate() {
+                        if w & 1023 == 0 {
                             lucene_util::memory::checkpoint().ok()?;
                             if lucene_util::memory::past_deadline() {
                                 return None;
                             }
                         }
-                        if bits[doc >> 3] & (1 << (doc & 7)) != 0 {
-                            let n = &mut counts[ord as usize];
+                        let mut word = [0u8; 8];
+                        word[..chunk.len()].copy_from_slice(chunk);
+                        let mut word = u64::from_le_bytes(word);
+                        while word != 0 {
+                            // ARITH: `w` < bits.len() / 8 and the bit < 64.
+                            #[allow(clippy::arithmetic_side_effects)]
+                            let doc = w * 64 + word.trailing_zeros() as usize;
+                            word &= word.wrapping_sub(1);
+                            let &ord = col.ords.get(doc)?;
+                            let n = counts.get_mut(usize::from(ord))?;
                             if *n == 0 {
-                                order.push(ord as usize)
+                                order.push(usize::from(ord))
                             }
                             *n = n.saturating_add(1);
                         }
@@ -805,6 +817,59 @@ mod tests {
             cols.collect(r, &pairs(Some(after)), 2, None).unwrap(),
             [0; 4]
         );
+    }
+
+    /// A mask over several words, the last one partial: only its set bits
+    /// count, in document order, exactly as a visit of every document would
+    /// count them.
+    #[test]
+    fn masked_counts_walk_only_the_set_bits() {
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+        const DOCS: usize = 300;
+        let key = |d: usize| ["c", "a", "e", "b", "d"][(d * 7 + d / 13) % 5];
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            for d in 0..DOCS {
+                let mut doc = Document::new();
+                doc.add(KeywordField::new("k", key(d), Store::No));
+                writer.add_fields_document(&doc).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = lucene_search::directory_reader::DirectoryReader::open(&dir).unwrap();
+        let r = &reader.segment_readers()[0];
+        let cols = Columns::default();
+        for pick in [
+            &(|d: usize| d % 3 == 0) as &dyn Fn(usize) -> bool,
+            &|d| d == 299 || d == 64 || d == 1,
+            &|d| d >= 250,
+            &|_| false,
+        ] {
+            let mut mask = vec![0u8; DOCS.div_ceil(8)];
+            let mut order: Vec<&str> = Vec::new();
+            let mut counts = HashMap::new();
+            for d in (0..DOCS).filter(|&d| pick(d)) {
+                mask[d >> 3] |= 1 << (d & 7);
+                if !order.contains(&key(d)) {
+                    order.push(key(d));
+                }
+                *counts.entry(key(d)).or_insert(0u64) += 1;
+            }
+            let mut want = Vec::new();
+            put_i32(&mut want, 1).unwrap();
+            put_u64(&mut want, counts.values().sum());
+            put_i32(&mut want, order.len()).unwrap();
+            for k in &order {
+                put_bytes(&mut want, k.as_bytes()).unwrap();
+                put_u64(&mut want, counts[k]);
+            }
+            assert_eq!(
+                cols.collect(r, &significant(true), 8, Some(&mask)).unwrap(),
+                want
+            );
+        }
     }
 
     #[test]

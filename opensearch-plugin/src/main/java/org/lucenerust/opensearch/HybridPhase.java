@@ -228,7 +228,7 @@ final class HybridPhase {
             return null;
         }
         byte[][] result = new byte[1][];
-        int rc = NativeSearch.aggregateTree(handle, blob, tree.blob(slices, NativeAggregations.bucketLimit(ctx)), false, result);
+        int rc = NativeSearch.aggregateTree(handle, blob, tree.blob(slices, NativeAggregations.bucketLimit(ctx), NativeAggregations.rewriteFilters(ctx)), false, result);
         if (rc != NativeBridge.OK) {
             NativeAggregations.checkBuckets(ctx, rc);
             NativeMemory.check(rc);

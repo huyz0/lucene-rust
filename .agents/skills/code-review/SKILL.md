@@ -38,6 +38,11 @@ ready.
   finishes an area states its benchmark ratio against Lucene and, if below
   1.0, why; optimisations cite the measurement that motivated them (see
   `rust-performance`).
+- **Java first, at scale, nothing else slower** (see `port-workflow`,
+  "Changing existing code"): the change follows Lucene's mechanism or a
+  number shows ours is better; every new constant is bracketed on 1 and 16
+  segments with deletes; the shapes the changed code reaches were measured
+  before and after, not only the case being fixed.
 - **Tests**: a new decoder ships with a fixture generator and a differential
   test (see `differential-testing`) *and* unit tests for its own error/
   boundary paths (see `test-coverage`); at least one negative/corruption
