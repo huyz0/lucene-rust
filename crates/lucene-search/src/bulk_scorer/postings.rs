@@ -302,11 +302,23 @@ impl<'a> PhrasePostings<'a> {
     }
 
     pub(crate) fn positions_into(&mut self, out: &mut Vec<i32>) -> Result<()> {
+        self.positions_until(out, i32::MAX)
+    }
+
+    /// [`Self::positions_into`] that may stop once a position past
+    /// `limit` is read.
+    pub(crate) fn positions_until(&mut self, out: &mut Vec<i32>, limit: i32) -> Result<()> {
         match self {
-            Self::Binary(c) => Ok(c.positions_into(out).map_err(blocktree::Error::Postings)?),
+            Self::Binary(c) => Ok(c
+                .positions_until(out, limit)
+                .map_err(blocktree::Error::Postings)?),
             Self::Text(c) => {
                 for _ in 0..c.postings().freq() {
-                    out.push(c.cursor.postings().next_position().map_err(text_error)?);
+                    let p = c.cursor.postings().next_position().map_err(text_error)?;
+                    out.push(p);
+                    if p > limit {
+                        break;
+                    }
                 }
                 Ok(())
             }

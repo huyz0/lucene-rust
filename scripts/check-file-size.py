@@ -23,7 +23,7 @@ LIMIT = 3000
 OVER = {
     "crates/lucene-index/src/index_writer.rs": 11422,
     "crates/lucene-aggs/src/bucket_aggs.rs": 5463,
-    "crates/lucene-codecs/src/postings.rs": 6758,
+    "crates/lucene-codecs/src/postings.rs": 6757,
     "crates/lucene-index/src/merge.rs": 4052,
     "crates/lucene-index/src/check_index.rs": 5588,
     "crates/lucene-codecs/src/doc_values.rs": 5617,
