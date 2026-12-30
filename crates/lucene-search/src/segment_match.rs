@@ -230,10 +230,67 @@ pub(crate) fn mark_matches(
     max_doc: Option<i32>,
     words: &mut [u64],
 ) -> Result<()> {
-    if !copy_constant_bits(&bulk, live, words) {
+    if !copy_constant_bits(&bulk, live, words) && !copy_runs(&mut bulk, live, words)? {
         exec::score_segment(&mut bulk, Mode::NoScores, live, &mut Marks(words), max_doc)?;
     }
     Ok(())
+}
+
+/// The shortest first run of consecutive matches that [`copy_runs`] takes
+/// a word at a time: `DenseConjunctionBulkScorer.WINDOW_SIZE / 2`, as the
+/// scored loop's own range path.
+const MARK_RUN_MIN: i32 = 2048;
+
+/// The marks of a bulk scorer whose matches come in runs (a range holding
+/// every document of the segment, or of its blocks: `docIDRunEnd`), each
+/// run's words set at once and and-ed with the live ones, as
+/// `DefaultBulkScorer` hands Java's collector a window's bit set masked by
+/// `LiveDocs.applyMask`, instead of one document a call. `false` (the
+/// scorer untouched past its first document) when the first run is short
+/// or the scorer is two-phase.
+fn copy_runs(
+    bulk: &mut exec::Bulk<'_>,
+    live: Option<&FixedBitSet>,
+    words: &mut [u64],
+) -> Result<bool> {
+    let exec::Bulk::Scorer(scorer, _) = bulk else {
+        return Ok(false);
+    };
+    if scorer.two_phase() {
+        return Ok(false);
+    }
+    let max = i32::try_from(words.len().saturating_mul(64)).unwrap_or(i32::MAX);
+    let mut doc = scorer.doc_id();
+    if doc < 0 {
+        doc = scorer.next_doc()?;
+    }
+    if doc >= max || scorer.doc_id_run_end().min(max).saturating_sub(doc) < MARK_RUN_MIN {
+        return Ok(false);
+    }
+    let live_words = live.map(FixedBitSet::words);
+    while doc < max {
+        let end = scorer.doc_id_run_end().min(max);
+        // ARITH: `0 <= doc < end <= max`, documents of `words`.
+        #[allow(clippy::arithmetic_side_effects, clippy::cast_sign_loss)]
+        {
+            let (from, to) = (doc as usize, end as usize);
+            let (first, last) = (from >> 6, (to - 1) >> 6);
+            for (i, word) in words.iter_mut().enumerate().take(last + 1).skip(first) {
+                let mut b = u64::MAX;
+                if i == first {
+                    b &= u64::MAX << (from & 63);
+                }
+                if i == last && to & 63 != 0 {
+                    b &= u64::MAX >> (64 - (to & 63));
+                }
+                // A word past the live set's is no live document's.
+                b &= live_words.map_or(u64::MAX, |lw| lw.get(i).copied().unwrap_or(0));
+                *word |= b;
+            }
+        }
+        doc = scorer.advance(end)?;
+    }
+    Ok(true)
 }
 
 /// The marks of a bulk scorer over a constant-scored bit set (a points range
