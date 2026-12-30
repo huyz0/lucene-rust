@@ -202,8 +202,18 @@ impl PointsInput for PointsReaderSource<'_> {
     where
         Self: 'c;
 
-    fn cursor(&self, _: i32, _: usize) -> Result<LeafCursor<'_>> {
-        LeafCursor::open(self)
+    fn cursor(&self, field_number: i32, stride: usize) -> Result<LeafCursor<'_>> {
+        let cursor = LeafCursor::open(self)?;
+        // A source whose points are not the merged field's width would be
+        // cut into wrong-sized values.
+        if cursor.stride != stride {
+            return Err(Error::MergeSourceWidth {
+                field_number,
+                expected: stride,
+                actual: cursor.stride,
+            });
+        }
+        Ok(cursor)
     }
 }
 

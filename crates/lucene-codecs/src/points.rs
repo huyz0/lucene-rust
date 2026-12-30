@@ -128,6 +128,16 @@ pub enum Error {
         stride: usize,
         actual: usize,
     },
+    /// A merge source whose points are not the merged field's
+    /// `num_dims * bytes_per_dim` bytes wide.
+    #[error(
+        "field {field_number}: merge source points are {actual} bytes wide, the merged field's are {expected}"
+    )]
+    MergeSourceWidth {
+        field_number: i32,
+        expected: usize,
+        actual: usize,
+    },
     #[error(
         "field {field_number}: num_index_dims ({num_index_dims}) must be between 1 and num_dims ({num_dims}) inclusive"
     )]

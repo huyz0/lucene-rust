@@ -3242,7 +3242,16 @@ impl FieldTerms {
         &'a self,
         pattern: &'a RegexpPattern,
     ) -> impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + 'a {
+        self.regexp_walk(pattern)
+    }
+
+    fn regexp_walk<'a>(&'a self, pattern: &'a RegexpPattern) -> RegexpIntersect<'a> {
         if let Some(compiled) = pattern.compiled() {
+            // `CompiledAutomaton.getTermsEnum`'s `ALL`: every term matches,
+            // so the field's own enum lists them with no automaton to step.
+            if compiled.all {
+                return RegexpIntersect::All(CompiledTermsEnum::All(self.iter()));
+            }
             // No literal prefix: the walk would visit the whole dictionary.
             // If the pattern forces some literal text, the n-gram index can
             // name the few terms containing it instead.
@@ -4421,6 +4430,7 @@ enum RegexpIntersect<'a> {
     Dfa(DfaIntersect<'a, std::sync::Arc<CompiledDfa>>),
     Lazy(Box<DfaIntersect<'a, LazyDfa>>),
     Ngram(NgramIntersect<'a>),
+    All(CompiledTermsEnum<'a>),
     TooComplex(Option<Error>),
 }
 
@@ -4432,6 +4442,7 @@ impl Iterator for RegexpIntersect<'_> {
             RegexpIntersect::Dfa(w) => w.next(),
             RegexpIntersect::Lazy(w) => w.next(),
             RegexpIntersect::Ngram(w) => w.next(),
+            RegexpIntersect::All(w) => w.next(),
             RegexpIntersect::TooComplex(e) => e.take().map(Err),
         }
     }

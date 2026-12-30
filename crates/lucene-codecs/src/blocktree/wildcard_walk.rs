@@ -10,8 +10,13 @@ pub(super) fn open<'a>(
     pattern: &'a WildcardPattern,
 ) -> WildcardIntersect<'a> {
     let prefix = pattern.literal_prefix();
-    // Every term of the range matches: no automaton needed.
     if pattern.is_bare_prefix() {
+        // `*` alone: `CompiledAutomaton`'s `ALL`, every term of the field
+        // listed by its own enum.
+        if prefix.is_empty() && pattern.to_dfa_cached().is_some_and(|c| c.all) {
+            return WildcardIntersect::All(CompiledTermsEnum::All(field.iter()));
+        }
+        // Every term of the range matches: no automaton needed.
         return WildcardIntersect::Prefix(Intersect::new(field, PrefixMatcher(pattern), prefix));
     }
     if prefix.is_empty() {
@@ -51,6 +56,7 @@ pub(super) enum WildcardIntersect<'a> {
     Walk(DfaIntersect<'a, Arc<CompiledDfa>>),
     Prefix(Intersect<'a, PrefixMatcher<'a>>),
     Scan(Intersect<'a, &'a WildcardPattern>),
+    All(CompiledTermsEnum<'a>),
     Ngram {
         field: &'a FieldTerms,
         index: Arc<crate::term_ngram::TermNgramIndex>,
@@ -67,6 +73,7 @@ impl Iterator for WildcardIntersect<'_> {
             WildcardIntersect::Walk(w) => w.next(),
             WildcardIntersect::Prefix(w) => w.next(),
             WildcardIntersect::Scan(w) => w.next(),
+            WildcardIntersect::All(w) => w.next(),
             WildcardIntersect::Ngram {
                 field,
                 index,

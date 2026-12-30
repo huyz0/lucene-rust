@@ -3381,6 +3381,10 @@ pub enum WriteError {
     /// the memory building a substring field's gram map takes.
     #[error("substring doc values: out of memory reserving {0} bytes to build a field")]
     OutOfMemory(u64),
+    /// A merged dictionary's terms did not match the count written before
+    /// them: a source segment is corrupt.
+    #[error("terms dictionary announced {announced} terms but {added} were added")]
+    TermsDictSize { announced: usize, added: usize },
 }
 
 pub type WriteResult<T> = std::result::Result<T, WriteError>;
