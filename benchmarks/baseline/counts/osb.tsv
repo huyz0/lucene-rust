@@ -178,7 +178,7 @@ http_logs/intra-percentile-ranks-agg	23561883
 http_logs/intra-percentiles-agg	23561578
 http_logs/intra-query-string	14633413
 http_logs/intra-significant-terms-agg	2549419
-http_logs/intra-span-near-query	5336445
+http_logs/intra-span-near-query	4794549
 http_logs/intra-stats-agg	3820289
 http_logs/intra-sum-agg	2513127
 http_logs/intra-terms-significant-terms-agg	79624

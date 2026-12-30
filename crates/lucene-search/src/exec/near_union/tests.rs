@@ -129,7 +129,12 @@ fn a_union_of_nears_reads_as_the_span_classes_do() {
                     .collect();
                 let mut target = 0;
                 loop {
-                    let doc = union.advance(target).unwrap();
+                    // A step of one is a walk.
+                    let doc = if step == 1 && target > 0 {
+                        union.next_doc().unwrap()
+                    } else {
+                        union.advance(target).unwrap()
+                    };
                     assert_eq!(doc, union.doc_id());
                     assert!(doc >= target);
                     // No match between the target and where it stopped.
@@ -167,6 +172,101 @@ fn a_union_of_nears_reads_as_the_span_classes_do() {
         .unwrap()
         .windows
         .is_some());
+}
+
+/// Led by a much rarer clause, the union jumps with its terms' cursors, as
+/// Lucene's spans do, and reads no window; jumping less than a postings block
+/// of its densest term, or walking its own documents, it reads windows and
+/// steps no cursor.
+#[test]
+fn windows_are_read_only_when_the_union_walks() {
+    let documents = documents();
+    type Field<'a> = (&'a str, &'a [(&'a str, i32)]);
+    let fields: Vec<[Field<'_>; 1]> = documents.iter().map(|d| [("f", &d[..])]).collect();
+    let segment: Vec<Doc<'_>> = fields.iter().map(|d| &d[..]).collect();
+    let (_dir, reader) = index(&[&segment]);
+    let opened = reader.open_segments().unwrap();
+    let segs = opened.as_open_segments();
+    let ctx = LeafContext {
+        fields: segs[0].fields,
+        doc_in: segs[0].doc_in,
+        pos_in: segs[0].pos_in,
+        pay_in: segs[0].pay_in,
+        live_docs: None,
+        points: None,
+        norms: None,
+        global: None,
+        max_doc: segs[0].max_doc,
+        cache: None,
+        reader: segs[0].reader,
+        similarity: None,
+    };
+    let q = SpanNode::or(vec![
+        near_of(&["a", "b"], 1, true),
+        near_of(&["b", "c"], 0, true),
+    ])
+    .unwrap();
+    let follow = |union: &mut NearUnion<'_>, targets: &[i32]| {
+        let mut hits = Vec::new();
+        for &target in targets {
+            if union.doc_id() < target
+                && union.advance(target).unwrap() == target
+                && union.matches().unwrap()
+            {
+                hits.push((target, union.sloppy_freq().unwrap()));
+            }
+        }
+        hits
+    };
+    let short = NearUnion::of(&ctx, &q, true)
+        .unwrap()
+        .unwrap()
+        .windows
+        .unwrap()
+        .short_jump;
+    assert!((100..2_000).contains(&short), "{short}");
+    // Matching documents, each more than `gap` after the one before.
+    let spaced = |gap: i32| {
+        let mut cursors = NearUnion::of(&ctx, &q, true).unwrap().unwrap();
+        cursors.windows = None;
+        let mut out: Vec<i32> = Vec::new();
+        while cursors.next_doc().unwrap() != NO_MORE_DOCS {
+            let doc = cursors.doc_id();
+            if cursors.matches().unwrap() && doc > out.last().map_or(-1, |&d| d) + gap {
+                out.push(doc);
+            }
+        }
+        out
+    };
+    // The second set jumps the 5,000 documents without any word once.
+    for (targets, loads, seeks) in [
+        (spaced(short), 0..=0, 1..=usize::MAX),
+        (spaced(97), 1..=3, 0..=1),
+    ] {
+        assert!(targets.len() > 5);
+        let mut cursors = NearUnion::of(&ctx, &q, true).unwrap().unwrap();
+        cursors.windows = None;
+        let expected = follow(&mut cursors, &targets);
+        assert_eq!(expected.len(), targets.len());
+        let mut union = NearUnion::of(&ctx, &q, true).unwrap().unwrap();
+        let got = CURSOR_SEEKS.check(seeks, || {
+            WINDOW_LOADS.check(loads, || follow(&mut union, &targets))
+        });
+        assert_eq!(got, expected);
+    }
+
+    let mut union = NearUnion::of(&ctx, &q, true).unwrap().unwrap();
+    // 12,000 documents with a gap of 5,000: at most one window per 4,096.
+    let walked = CURSOR_SEEKS.check(0..=0, || {
+        WINDOW_LOADS.check(1..=3, || {
+            let mut n = 0;
+            while union.next_doc().unwrap() != NO_MORE_DOCS {
+                n += usize::from(union.matches().unwrap());
+            }
+            n
+        })
+    });
+    assert!(walked > 100);
 }
 
 /// The queries the union leaves to the span classes.
