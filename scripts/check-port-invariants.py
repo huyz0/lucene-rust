@@ -1115,7 +1115,6 @@ RAW_TERM_APIS = re.compile(
 )
 RAW_TERM_ALLOWED = {
     "crates/lucene-aggs/src/bucket_aggs.rs": "binary search of a raw bound (missing, after) against raw terms; nothing is emitted",
-    "crates/lucene-aggs/src/bucket_aggs/term_lookup.rs": "raw terms only for the same binary searches of a raw bound (missing, after); emitted terms go through lookup_ord",
     "crates/lucene-search/src/exec/ranges.rs": "range and prefix comparison over raw terms, like a TermsEnum seek",
     "crates/lucene-search/src/global_ords.rs": "builds the ordinal map over raw terms; emitted keys come from lookup_ord",
     "crates/lucene-facet/src/sortedset.rs": "builds the ordinal map over raw terms; labels come from lookup_ord",

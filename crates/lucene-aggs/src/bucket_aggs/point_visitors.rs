@@ -442,6 +442,23 @@ pub(super) fn count_from_points(
     }
 }
 
+/// The points range a clause is: itself, or the index side of an `IndexOrDocValuesQuery` (what
+/// OpenSearch builds for a range on an indexed date or number; both sides match the same documents).
+pub(super) fn points_range_of(
+    clause: &lucene_search::query::Clause,
+) -> Option<&lucene_search::query::PointsRangeQuery> {
+    use lucene_search::extended_query::ExtendedQuery;
+    use lucene_search::query::Clause;
+    match clause {
+        Clause::PointsRange(q) => Some(q),
+        Clause::Extended(e) => match &**e {
+            ExtendedQuery::IndexOrDocValues(q) => points_range_of(&q.index_query),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Adds [`count_from_points`]' counts to the top-level state.
 pub(super) fn apply_counts(state: &mut State, counts: PointCounts) {
     match (state, counts) {
