@@ -281,7 +281,7 @@ const MOST: u64 = 0x4000_0000_0000_0000;
 /// memory: a large one is fresh pages the kernel already zeroed, so no pass
 /// writes zeros over bytes about to be written. Fill them through
 /// [`Arc::get_mut`] (the allocation is not shared yet), then hand them to
-/// [`Directory::write_file`](crate::Directory::write_file). The whole of
+/// [`Directory::write_file`]. The whole of
 /// `len` is allocated now, so it must be within the caller's memory bound.
 ///
 /// # Errors
