@@ -1,0 +1,24 @@
+# The Rust side of the Confluence-style bench (../README.md). Outside the
+# workspace so a bench build compiles only the crates it reads.
+[workspace]
+
+[package]
+name = "confluence-bench"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "confluence"
+path = "main.rs"
+
+[dependencies]
+lucene-search = { path = "../../../crates/lucene-search" }
+lucene-store = { path = "../../../crates/lucene-store" }
+lucene-aggs = { path = "../../../crates/lucene-aggs" }
+mimalloc = { version = "0.1.52", default-features = false, features = ["no_thp"] }
+
+[profile.release]
+debug = 1
+lto = "thin"
