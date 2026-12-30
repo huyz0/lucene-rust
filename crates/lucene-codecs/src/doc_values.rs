@@ -2125,6 +2125,41 @@ fn decode_varying_cached(
     Ok(entry.gcd.wrapping_mul(raw).wrapping_add(block.delta))
 }
 
+/// [`decode_value_cached`] with the packed read dispatched on the block's
+/// width ([`direct_reader::get_fast`]) before the generic formula.
+#[inline(always)]
+fn decode_value_cached_fast(
+    data: &[u8],
+    entry: &NumericEntry,
+    ordinal: i64,
+    cache: &mut Option<VaryingBlock>,
+    adaptive_cache: &mut Option<Box<AdaptiveBlock>>,
+) -> Result<i64> {
+    let (Some(shift), None) = (entry.block_shift, &entry.adaptive) else {
+        return decode_value_cached(data, entry, ordinal, cache, adaptive_cache);
+    };
+    let index = ordinal >> shift;
+    let block = match *cache {
+        Some(b) if b.index == index => b,
+        _ => {
+            let b = read_varying_block(data, entry, index)?;
+            *cache = Some(b);
+            b
+        }
+    };
+    if block.bits_per_value == 0 {
+        return Ok(block.delta);
+    }
+    let values = data.get(block.values_start..block.values_end);
+    let raw = values.and_then(|v| {
+        direct_reader::get_fast(v, block.bits_per_value, ordinal & low_bits_mask(shift))
+    });
+    match raw {
+        Some(raw) => Ok(entry.gcd.wrapping_mul(raw).wrapping_add(block.delta)),
+        None => decode_varying_cached(data, entry, shift, ordinal, cache),
+    }
+}
+
 /// [`decode_value`], with a varying-bits-per-value field's block header kept
 /// in `cache` so consecutive ordinals in one block skip the jump-table read.
 #[inline]

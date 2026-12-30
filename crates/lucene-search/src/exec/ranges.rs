@@ -92,6 +92,29 @@ impl Column<'_> {
         Ok(())
     }
 
+    /// Whether one of the values of the document of rank `rank` lies in
+    /// `lower..=upper` (`SortedNumericDocValuesRangeQuery`'s match).
+    fn any_in_range_at(&mut self, rank: i64, lower: i64, upper: i64) -> Result<bool> {
+        Ok(match self {
+            Column::Numeric(r) if r.entry().is_dense() => r
+                .value(i32::try_from(rank).unwrap_or(-1))?
+                .is_some_and(|v| v >= lower && v <= upper),
+            Column::Numeric(r) => {
+                let v = r.value_at_index(rank)?;
+                v >= lower && v <= upper
+            }
+            Column::Sorted(r) => r.any_in_range_at_rank(rank, lower, upper)?,
+        })
+    }
+
+    /// [`Self::any_in_range_at`] for the document `doc`.
+    fn any_in_range(&mut self, doc: i32, lower: i64, upper: i64) -> Result<bool> {
+        Ok(match self {
+            Column::Numeric(r) => r.value(doc)?.is_some_and(|v| v >= lower && v <= upper),
+            Column::Sorted(r) => r.any_in_range(doc, lower, upper)?,
+        })
+    }
+
     fn values(&mut self, doc: i32, out: &mut Vec<i64>) -> Result<()> {
         out.clear();
         match self {
@@ -108,8 +131,6 @@ impl Column<'_> {
 /// per document.
 pub(crate) struct DocValuesRangeCheck<'a> {
     column: Column<'a>,
-    single: bool,
-    buf: Vec<i64>,
     lower: i64,
     upper: i64,
 }
@@ -118,9 +139,7 @@ impl<'a> DocValuesRangeCheck<'a> {
     pub(crate) fn open(reader: &'a SegmentReader, q: &NumericDocValuesRangeQuery) -> Option<Self> {
         let values = Values::open(reader, &q.field)?;
         Some(Self {
-            single: values.is_single(),
             column: values.column(),
-            buf: Vec::new(),
             lower: q.lower,
             upper: q.upper,
         })
@@ -136,23 +155,7 @@ impl<'a> DocValuesRangeCheck<'a> {
                 let b = bits.trailing_zeros();
                 bits &= bits - 1;
                 let doc = base + (w as i32) * 64 + b as i32;
-                let keep = if self.single {
-                    match &mut self.column {
-                        Column::Numeric(r) => {
-                            r.value(doc)?.is_some_and(|v| v >= lower && v <= upper)
-                        }
-                        Column::Sorted(r) => {
-                            r.values(doc, &mut self.buf)?;
-                            self.buf.first().is_some_and(|&v| v >= lower && v <= upper)
-                        }
-                    }
-                } else {
-                    self.column.values(doc, &mut self.buf)?;
-                    self.buf
-                        .iter()
-                        .find(|&&v| v >= lower)
-                        .is_some_and(|&v| v <= upper)
-                };
+                let keep = self.column.any_in_range(doc, lower, upper)?;
                 if !keep {
                     *word &= !(1u64 << b);
                 }
@@ -627,14 +630,11 @@ pub(crate) fn numeric_range<'a>(
         let mut column = values.column();
         let mut buf = Vec::new();
         let check = move |doc: i32, presence: bool| -> Result<bool> {
-            column.values(doc, &mut buf)?;
             if presence {
+                column.values(doc, &mut buf)?;
                 return Ok(!buf.is_empty());
             }
-            Ok(buf
-                .iter()
-                .find(|&&v| v >= lower)
-                .is_some_and(|&v| v <= upper))
+            column.any_in_range(doc, lower, upper)
         };
         return Ok(constant(
             Box::new(SkipBlockRange::new(skipper, lower, upper, check)),
@@ -649,14 +649,7 @@ pub(crate) fn numeric_range<'a>(
     }
     .filter(|&(data, e)| NumericReader::new(data, e).has_window_stats());
     let mut column = values.column();
-    let mut buf = Vec::new();
-    let accept = move |rank: i64| -> Result<bool> {
-        column.values_at(rank, &mut buf)?;
-        Ok(buf
-            .iter()
-            .find(|&&v| v >= lower)
-            .is_some_and(|&v| v <= upper))
-    };
+    let accept = move |rank: i64| column.any_in_range_at(rank, lower, upper);
     if let Some((data, entry)) = zoned {
         return Ok(constant(
             Box::new(ZoneRange {
