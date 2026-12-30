@@ -555,12 +555,21 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
     /// [`crate::rescorer::rewrite_rescore_clauses`]; a vector-backed source
     /// needs the vectors, so such a query is rewritten by the caller with
     /// them first).
+    ///
+    /// Every search starts here, so the rewritten query's clauses are
+    /// counted here too (`IndexSearcher.rewrite` ends with its
+    /// `NumClausesCheckVisitor`), against the fixed
+    /// [`crate::extended_query::MAX_CLAUSE_COUNT`]: a host that raises its
+    /// own limit must not route searches through here.
     fn rewrite_rescore(&self, query: &BooleanQuery) -> Result<Option<BooleanQuery>> {
         if !crate::rescorer::has_rescore_clauses(query) {
+            crate::query_visitor::check_num_clauses(query)?;
             return Ok(None);
         }
         let ctx = crate::values_source::ValuesContext::new(self);
-        crate::rescorer::rewrite_rescore_clauses(query, &ctx)
+        let rewritten = crate::rescorer::rewrite_rescore_clauses(query, &ctx)?;
+        crate::query_visitor::check_num_clauses(rewritten.as_ref().unwrap_or(query))?;
+        Ok(rewritten)
     }
 
     /// `rewrite(query)`: the query as every search here scores it -- its
@@ -1094,5 +1103,32 @@ mod tests {
         assert_eq!(rewrite_structure(nested), flat);
         // nothing to rewrite
         assert_eq!(rewrite_structure(two.clone()), two);
+    }
+
+    /// Every search runs `IndexSearcher.rewrite`'s clause count over the
+    /// whole query, not only the builders that add clauses.
+    #[test]
+    fn every_search_counts_the_clauses_of_the_whole_tree() {
+        let terms = |field: &str| -> Vec<Clause> {
+            (0..600)
+                .map(|i| Clause::Term(TermQuery::new(field, format!("t{i}"))))
+                .collect()
+        };
+        let query = BooleanQuery::new().with_should([
+            Clause::from(BooleanQuery::new().with_should(terms("a"))),
+            Clause::from(BooleanQuery::new().with_should(terms("b"))),
+        ]);
+        let searcher = super::IndexSearcher::new(&[], &[]).unwrap();
+        let refused = |r: crate::Result<()>| {
+            assert_eq!(
+                r.unwrap_err().to_string(),
+                crate::extended_query::TOO_MANY_NESTED_CLAUSES
+            );
+        };
+        refused(searcher.search(&query, 10).map(drop));
+        refused(searcher.count(&query).map(drop));
+        refused(searcher.rewrite(&query).map(drop));
+        let small = BooleanQuery::new().with_should([Clause::Term(TermQuery::new("a", "x"))]);
+        assert_eq!(searcher.count(&small).unwrap(), 0);
     }
 }
