@@ -1557,13 +1557,28 @@ pub fn search_with<G: HnswGraphView, S: VectorScorer, C: KnnCollect + ?Sized>(
         let mut ords = [0i32; EXHAUSTIVE_BULK_SCORE_ORDS];
         let mut scores = [0.0f32; EXHAUSTIVE_BULK_SCORE_ORDS];
         let mut num_ords = 0usize;
-        for i in 0..num_vectors {
-            // `if (acceptedOrds == null || acceptedOrds.get(i))`: the
-            // early-termination check is *inside* it, so a run of rejected
-            // ordinals cannot end the scan.
-            if accept_ords.is_some_and(|b| !b.get(i as usize)) {
-                continue;
+        // `if (acceptedOrds == null || acceptedOrds.get(i))` over every
+        // ordinal, visited here a set bit at a time: a rejected ordinal does
+        // nothing in Java (the early-termination check is *inside* the `if`),
+        // so skipping whole zero words collects the same ordinals in the
+        // same order without probing each rejected one.
+        let end = usize::try_from(num_vectors).unwrap_or(0);
+        // `search` refuses a shorter set; this loop would stop at its end.
+        debug_assert!(accept_ords.is_none_or(|b| b.len() >= end));
+        let mut next = match accept_ords {
+            Some(bits) => bits.next_set_bit(0),
+            None => Some(0),
+        };
+        while let Some(at) = next.filter(|&o| o < end) {
+            // ARITH: `at < end <= i32::MAX`, so `at + 1` fits.
+            #[allow(clippy::arithmetic_side_effects)]
+            {
+                next = match accept_ords {
+                    Some(bits) => bits.next_set_bit(at + 1),
+                    None => Some(at + 1),
+                };
             }
+            let Ok(i) = i32::try_from(at) else { break };
             if collector.early_terminated() {
                 break;
             }
