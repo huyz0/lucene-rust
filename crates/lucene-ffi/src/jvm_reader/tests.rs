@@ -4444,3 +4444,122 @@ fn a_host_mask_with_an_unstable_length_fails_without_exposing_the_value() {
     assert!(matches!(err, lucene_store::Error::IllegalArgument(message)
         if message == "the mask of field customer answered two different lengths"));
 }
+
+/// A slices blob ([`lucene_engine::reader_search::decode_partitions`]): per
+/// slice its `(segment, min_doc, max_doc)` partitions.
+fn partitions_blob(slices: &[&[(i32, i32, i32)]]) -> Vec<u8> {
+    let mut b = (slices.len() as i32).to_le_bytes().to_vec();
+    for slice in slices {
+        b.extend_from_slice(&(slice.len() as i32).to_le_bytes());
+        for &(segment, min, max) in *slice {
+            for v in [segment, min, max] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+    }
+    b
+}
+
+fn run_sliced(
+    handle: u64,
+    blob: &[u8],
+    slices: &[u8],
+    top_n: usize,
+    limit: i64,
+) -> Result<Searched, i32> {
+    let mut docs = vec![0i32; top_n];
+    let mut scores = vec![0f32; top_n];
+    let (mut n, mut total, mut lower) = (0usize, 0i64, false);
+    let rc = unsafe {
+        ffi_jvm_reader_search_sliced(
+            handle,
+            blob.as_ptr(),
+            blob.len(),
+            slices.as_ptr(),
+            slices.len(),
+            top_n,
+            limit,
+            docs.as_mut_ptr(),
+            scores.as_mut_ptr(),
+            top_n,
+            &mut n,
+            &mut total,
+            &mut lower,
+        )
+    };
+    if rc != 0 {
+        return Err(rc);
+    }
+    Ok((
+        docs[..n]
+            .iter()
+            .copied()
+            .zip(scores[..n].iter().copied())
+            .collect(),
+        total,
+        lower,
+    ))
+}
+
+#[test]
+fn a_sliced_search_answers_as_the_sequential_one_and_refuses_bad_slices() {
+    let h = open();
+    const END: i32 = i32::MAX;
+    let queries = [
+        term_blob("body", "fox"),
+        bool_blob(
+            0,
+            &[
+                (
+                    lucene_engine::clauses::OCCUR_SHOULD,
+                    0,
+                    -1,
+                    0,
+                    "body",
+                    "fox",
+                ),
+                (
+                    lucene_engine::clauses::OCCUR_SHOULD,
+                    0,
+                    -1,
+                    0,
+                    "body",
+                    "dog",
+                ),
+            ],
+        ),
+    ];
+    let layouts = [
+        partitions_blob(&[&[(0, 0, END)], &[(1, 0, END)]]),
+        partitions_blob(&[&[(0, 0, 2), (1, 0, 1)], &[(0, 2, END), (1, 1, 4)]]),
+        partitions_blob(&[&[(1, 0, END), (0, 3, 4)], &[(0, 0, 3)]]),
+    ];
+    for q in &queries {
+        for limit in [i64::MAX, 1, 0] {
+            let want = run_limit(h, q, 10, limit).unwrap();
+            assert!(!want.0.is_empty());
+            for slices in &layouts {
+                let got = run_sliced(h, q, slices, 10, limit).unwrap();
+                assert_eq!(got.0, want.0, "limit {limit}");
+                if limit == i64::MAX {
+                    assert_eq!((got.1, got.2), (want.1, want.2));
+                }
+            }
+        }
+    }
+    let invalid = FfiStatus::InvalidArgument as i32;
+    for bad in [
+        partitions_blob(&[&[(0, 0, END)]]),            // segment 1 missing
+        partitions_blob(&[&[(0, 0, END), (1, 0, 2)]]), // segment 1 partly
+        partitions_blob(&[&[(0, 0, END)], &[(0, 0, END), (1, 0, END)]]), // segment 0 twice
+        partitions_blob(&[&[(0, 0, END), (2, 0, END), (1, 0, END)]]), // no segment 2
+        partitions_blob(&[&[(0, 0, 5), (1, 0, END)]]), // past maxDoc
+        [partitions_blob(&[&[(0, 0, END), (1, 0, END)]]), vec![0]].concat(), // trailing
+    ] {
+        assert_eq!(
+            run_sliced(h, &queries[0], &bad, 10, i64::MAX).err(),
+            Some(invalid)
+        );
+    }
+    assert_eq!(ffi_close_jvm_reader(h), 0);
+}

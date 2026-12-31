@@ -570,7 +570,11 @@ final class DirectSearch {
         long[] counts = new long[5];
         NativeMemory.queryStarted(0);
         if (sorted == null) {
-            int rc = NativeSearch.search(acquired.handle(), blob, room, countLimit, docs, scores, counts);
+            // Under concurrent segment search, a collector per slice OpenSearch would cut.
+            byte[] slices = room > 0 && source.minScore() == null && LiveDirectoryReader.find(reader) == null
+                ? SearchSlices.plan(cluster.get(), service.getIndexSettings().getSettings(), reader, source.query()) : null;
+            int rc = slices == null ? NativeSearch.search(acquired.handle(), blob, room, countLimit, docs, scores, counts)
+                : NativeScoreOutput.searchSliced(acquired.handle(), blob, slices, room, countLimit, docs, scores, counts);
             NativeMemory.check(rc);
             return rc == NativeBridge.OK ? new DirectResponse.Hits(docs, scores, counts, null, null) : null;
         }

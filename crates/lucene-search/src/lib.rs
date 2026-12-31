@@ -2202,6 +2202,65 @@ pub(crate) fn search_boolean_query_scored_segment<C: ScoringCollector>(
     )
 }
 
+/// [`search_boolean_query_scored_segment`] over the documents in `[from, to)`
+/// of the segment only: one `LeafReaderContextPartition` of a concurrent
+/// search, which `IndexSearcher.searchLeaf` scores with
+/// `BulkScorer.score(collector, acceptDocs, minDocId, maxDocId)`. Always the
+/// scorer tree: the single-shape shortcuts above stream a whole segment.
+pub(crate) fn search_boolean_query_scored_segment_range<C: ScoringCollector>(
+    seg: &multi_segment::OpenSegment<'_>,
+    query: &BooleanQuery,
+    norms: Option<&HashMap<String, FieldNorms<'_>>>,
+    global: Option<&GlobalStats>,
+    collector: &mut C,
+    from: i32,
+    to: i32,
+) -> Result<()> {
+    let ctx = exec::LeafContext {
+        fields: seg.fields,
+        doc_in: seg.doc_in,
+        pos_in: seg.pos_in,
+        pay_in: seg.pay_in,
+        live_docs: seg.live_docs,
+        points: seg.points,
+        norms,
+        global,
+        max_doc: seg.max_doc,
+        cache: seg.cache,
+        reader: seg.reader,
+        similarity: seg.similarity.filter(|_| global.is_some()),
+    };
+    let mode = exec::Mode::of(collector);
+    // A lone span query scores as a query of its own, finding each document
+    // as the collector asks (`SpanScorer`): `Clause::Span`'s route lists
+    // every match of the segment first, which each partition would repeat.
+    let lone_span = match (&query.must[..], &query.should[..]) {
+        ([Clause::Span(s)], []) if query.minimum_should_match == 0 => Some(s),
+        ([], [Clause::Span(s)]) if query.minimum_should_match <= 1 => Some(s),
+        _ => None,
+    }
+    .filter(|_| query.filter.is_empty() && query.must_not.is_empty());
+    let bulk = match lone_span {
+        Some(s) => {
+            require_span_positions(ctx.fields, s)?;
+            exec::spans::span_node(&ctx, &s.into(), 1.0, mode, true)?.map(exec::Bulk::scorer)
+        }
+        None => exec::bulk_boolean(&ctx, query, 1.0, mode)?,
+    };
+    if let Some(mut bulk) = bulk {
+        exec::score_segment_range(
+            &mut bulk,
+            mode,
+            seg.live_docs,
+            collector,
+            ctx.max_doc,
+            from,
+            to,
+        )?;
+    }
+    Ok(())
+}
+
 /// [`search_boolean_query_scored_segment`] under a similarity other than the
 /// default BM25 (`IndexSearcher.setSimilarity`): straight to the scorer tree,
 /// whose term and phrase clauses score through `similarity`'s

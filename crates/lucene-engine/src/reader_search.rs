@@ -33,6 +33,7 @@ use lucene_search::field_norms::FieldNorms;
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_search::similarities::{PerFieldSimilarity, Similarity};
+use lucene_search::slices::Partition;
 use lucene_search::top_field::{
     ChildConvert, CollapseKind, CollapseTopDocs, CollapseValue, FieldDoc, NestedSort, Selector,
     SortField, SortType,
@@ -1653,6 +1654,56 @@ pub fn search_sorted(
     ))
 }
 
+/// The concurrent-search slices of a scored search (`IndexSearcher.LeafSlice`
+/// with its `LeafReaderContextPartition`s): `count: i32`, then per slice
+/// `len: i32` and per partition `segment: i32`, `min_doc: i32`, `max_doc:
+/// i32` (exclusive; `i32::MAX` to the segment's end). Each segment must be
+/// covered exactly once, whole or by disjoint ranges
+/// ([`lucene_search::slices::partitions_cover`]). Little-endian, and trailing
+/// bytes are an error.
+pub fn decode_partitions(blob: &[u8], max_docs: &[i32]) -> Result<Vec<Vec<Partition>>, Status> {
+    let bad = |m: String| {
+        set_last_error(format!("slices blob: {m}"));
+        Status::InvalidArgument
+    };
+    let mut c = Cursor::new(blob);
+    let slice_count = usize::try_from(c.i32()?).map_err(|_| bad("negative slice count".into()))?;
+    if slice_count > MAX_SLICES {
+        return Err(bad(format!(
+            "{slice_count} slices, want at most {MAX_SLICES}"
+        )));
+    }
+    let mut slices = Vec::with_capacity(slice_count); // alloc-ok: slice_count is checked to be at most MAX_SLICES
+    let mut total = 0usize;
+    for _ in 0..slice_count {
+        let len = usize::try_from(c.i32()?).map_err(|_| bad("negative slice length".into()))?;
+        total = total.saturating_add(len);
+        if total > MAX_SLICED_SEGMENTS {
+            return Err(bad(format!("more than {MAX_SLICED_SEGMENTS} partitions")));
+        }
+        let mut slice = Vec::with_capacity(len); // alloc-ok: len is bounded by MAX_SLICED_SEGMENTS
+        for _ in 0..len {
+            let segment = usize::try_from(c.i32()?).map_err(|_| bad("negative segment".into()))?;
+            let (min_doc, max_doc) = (c.i32()?, c.i32()?);
+            slice.push(Partition {
+                segment,
+                min_doc,
+                max_doc,
+            });
+        }
+        slices.push(slice);
+    }
+    if c.pos() != blob.len() {
+        return Err(bad("trailing bytes".into()));
+    }
+    if !lucene_search::slices::partitions_cover(&slices, max_docs) {
+        return Err(bad(
+            "the slices do not cover every segment exactly once".into()
+        ));
+    }
+    Ok(slices)
+}
+
 /// The search behind `ffi_jvm_reader_search`, on an already-validated
 /// handle: the reader's segments with the JVM's live docs swapped in.
 pub fn search(
@@ -1661,6 +1712,21 @@ pub fn search(
     top_n: usize,
     count_limit: i64,
     sim: Option<&PerFieldSimilarity>,
+) -> Result<(Vec<ScoreDoc>, i64, bool), Status> {
+    search_sliced(h, query, top_n, count_limit, sim, None)
+}
+
+/// [`search`] with a concurrent search's slices (`ffi_jvm_reader_search_sliced`,
+/// [`decode_partitions`]): each slice collected by its own collector, as
+/// Lucene's `IndexSearcher` with an executor collects it. `None`, or one
+/// slice of whole segments, is the sequential search.
+pub fn search_sliced(
+    h: &JvmReaderHandle,
+    query: &JvmQuery,
+    top_n: usize,
+    count_limit: i64,
+    sim: Option<&PerFieldSimilarity>,
+    slices: Option<&[Vec<Partition>]>,
 ) -> Result<(Vec<ScoreDoc>, i64, bool), Status> {
     let mut opened = h.reader.open_segments().map_err(|e| {
         set_last_error(format!("opening segment postings: {e}"));
@@ -1688,8 +1754,42 @@ pub fn search(
     // it. `u64::MAX` (an exact count) disables pruning, as Java's
     // `Integer.MAX_VALUE` does; no count at all lets it prune at once.
     let threshold = hits_threshold(count_limit);
+    // One slice of whole segments is the sequential search.
+    let slices = slices.filter(|sl| {
+        sl.len() > 1
+            || sl.iter().flatten().any(|p| {
+                segments
+                    .get(p.segment)
+                    .is_some_and(|s| !p.is_whole(s.max_doc))
+            })
+    });
     let searched: Option<(Vec<ScoreDoc>, TotalHits)> = if top_n == 0 {
         None
+    } else if let Some(slices) = slices {
+        let owned_term;
+        let q: &BooleanQuery = match query {
+            JvmQuery::Boolean(q) => q,
+            JvmQuery::Term(t) => {
+                owned_term = BooleanQuery {
+                    must: vec![Clause::Term(t.clone())],
+                    ..Default::default()
+                };
+                &owned_term
+            }
+        };
+        let fields: Vec<String> = crate::clauses::norm_field_names(q);
+        let owned = h
+            .reader
+            .field_norms_by_field(&fields)
+            .map_err(|error| map_search_error(error.into()))?;
+        let norms: Vec<Option<&std::collections::HashMap<String, FieldNorms<'_>>>> =
+            owned.iter().map(|m| (!m.is_empty()).then_some(m)).collect();
+        Some(
+            lucene_search::multi_segment::search_boolean_query_sliced_counting_split(
+                &segments, q, &norms, top_n, threshold, slices,
+            )
+            .map_err(map_search_error)?,
+        )
     } else {
         Some(match query {
             JvmQuery::Term(q) => {

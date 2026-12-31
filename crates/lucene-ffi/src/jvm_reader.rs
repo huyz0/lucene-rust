@@ -514,6 +514,114 @@ pub unsafe extern "C" fn ffi_jvm_reader_search(
     rc
 }
 
+/// [`ffi_jvm_reader_search`] for a concurrent search: `slices` (`slices_len`
+/// bytes, [`lucene_engine::reader_search::decode_partitions`]) are the
+/// searcher's `LeafSlice`s, intra-segment partitions included, each collected
+/// by its own collector as Lucene's `IndexSearcher` with an executor collects
+/// it: their top hits merged by score then document, their totals summed (a
+/// lower bound when any slice's is). The other arguments and outputs are
+/// [`ffi_jvm_reader_search`]'s; a request with a `min_score` is refused.
+///
+/// # Safety
+/// [`ffi_jvm_reader_search`]'s, and `slices` valid for `slices_len` bytes.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn ffi_jvm_reader_search_sliced(
+    handle: u64,
+    query: *const u8,
+    query_len: usize,
+    slices: *const u8,
+    slices_len: usize,
+    top_n: usize,
+    count_limit: i64,
+    out_docs: *mut i32,
+    out_scores: *mut f32,
+    buf_len: usize,
+    out_hit_count: *mut usize,
+    out_total: *mut i64,
+    out_total_is_lower_bound: *mut bool,
+) -> i32 {
+    let rc = guard(|| {
+        if out_hit_count.is_null() || out_total.is_null() || out_total_is_lower_bound.is_null() {
+            return Err(FfiStatus::NullPointer);
+        }
+        if buf_len < top_n {
+            return Err(FfiStatus::BufferTooSmall);
+        }
+        if top_n > 0 && (out_docs.is_null() || out_scores.is_null()) {
+            return Err(FfiStatus::NullPointer);
+        }
+        // SAFETY: caller contract.
+        let blob = unsafe { bytes_from_raw(query, query_len)? };
+        // SAFETY: caller contract.
+        let slices = unsafe { bytes_from_raw(slices, slices_len)? };
+        let (query, min_score, sim) = decode_request(blob)?;
+        if min_score.is_some() {
+            set_last_error("ffi_jvm_reader_search_sliced: min_score is not sliced");
+            return Err(FfiStatus::InvalidArgument);
+        }
+        let sim = sim.as_ref();
+        let h = lookup(
+            handle,
+            "ffi_jvm_reader_search_sliced: unknown or already-closed handle",
+        )?;
+        let max_docs: Vec<i32> = h
+            .reader
+            .segment_readers()
+            .iter()
+            .map(|r| r.max_doc)
+            .collect();
+        let slices = lucene_engine::reader_search::decode_partitions(slices, &max_docs)?;
+        let query = similarity_checked(sim, lucene_engine::join::resolve(&h, query, sim))?;
+        let (hits, total, lower_bound) = similarity_checked(
+            sim,
+            lucene_engine::reader_search::search_sliced(
+                &h,
+                &query,
+                top_n,
+                count_limit,
+                sim,
+                Some(&slices),
+            ),
+        )?;
+        // SAFETY: caller contract; `hits.len() <= top_n <= buf_len`.
+        unsafe {
+            for (i, hit) in hits.iter().enumerate() {
+                *out_docs.add(i) = hit.doc_id;
+                *out_scores.add(i) = hit.score;
+            }
+            *out_hit_count = hits.len();
+            *out_total = total;
+            *out_total_is_lower_bound = lower_bound;
+        }
+        Ok(())
+    });
+    if crate::capture::on() {
+        use crate::capture::{bytes, read_out, record, Arg::*};
+        // SAFETY: the pointers are this call's own arguments and outputs, valid as
+        // its contract requires; the outputs are read only after it wrote them.
+        unsafe {
+            record(
+                "ffi_jvm_reader_search_sliced",
+                rc,
+                &[
+                    U(handle),
+                    B(bytes(query, query_len)),
+                    B(bytes(slices, slices_len)),
+                    U(top_n as u64),
+                    I(count_limit),
+                    U(buf_len as u64),
+                ],
+                &[
+                    read_out(out_total),
+                    read_out(out_hit_count as *const usize as *const i64),
+                ],
+            )
+        };
+    }
+    rc
+}
+
 /// `out_hit_count`, `out_total`, `out_total_is_lower_bound`, `out_terms_len`
 /// and `out_max_score` (the tracked max score, `NaN` untracked) for one write
 /// each.

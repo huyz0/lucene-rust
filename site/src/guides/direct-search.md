@@ -36,6 +36,10 @@ error:
     documents this measured 1.01-1.46x faster than the search action on 22 aggregation shapes (0.3-1 ms
     less per request). A request that fails there (for example `too_many_buckets_exception`) runs again on the
     search action, which reports the error.
+- Concurrent segment search is honoured: a scored search is cut into the slices OpenSearch would cut (mode
+  `all`, or `auto` for `span_near`/`span_term`, which allow intra-segment partitions), each collected on its
+  own thread with no buffered matches. On 1.8M documents in 15 segments, mode `all` ran 1.57x faster than
+  the single-threaded native search; cheap queries (1-3 ms) pay 0.2-0.5 ms for the fan-out, as stock does.
 - No `post_filter`, highlighting, script fields, `track_scores`, `terminate_after`, `timeout`, rescore or
   collapse, and the query string holds only the parameters that cannot change one shard's answer
   (`size`, `from`, `track_total_hits`, `_source*`, `preference`, `routing`, `typed_keys`, `request_cache` and similar).
