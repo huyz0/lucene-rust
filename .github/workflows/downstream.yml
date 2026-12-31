@@ -1,0 +1,61 @@
+# Outside consumers built against main (docs/public-api.md). Once a day, and by
+# hand: opensearch-serverless's main is type-checked with every lucene-rust
+# crate it uses patched to this checkout, so a removed or changed API it calls
+# shows up within a day, including method calls the contract's path list
+# cannot see. The job also lists paths the consumer names that the generated
+# contract does not have yet (regenerate it with scripts/api-contract.py).
+# A day with no commit on main skips the build.
+name: downstream
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: downstream
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
+jobs:
+  serverless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 50
+      - name: skip a day without commits
+        id: fresh
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] && [ -z "$(git log --since='25 hours ago' --format=%h -1)" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.fresh.outputs.run == 'true'
+        with:
+          repository: zeroio/opensearch-serverless
+          path: downstream/serverless
+      - name: paths the contract does not have yet
+        if: steps.fresh.outputs.run == 'true'
+        run: |
+          python3 scripts/api-contract.py --exempt crates/lucene-api-contract/serverless-exempt.txt \
+            check downstream/serverless crates/lucene-api-contract/tests/serverless_paths.rs \
+            | sed 's/^/::warning::/' || true
+      - uses: Swatinem/rust-cache@v2
+        if: steps.fresh.outputs.run == 'true'
+        with:
+          workspaces: downstream/serverless
+      - name: serverless main against lucene-rust main
+        if: steps.fresh.outputs.run == 'true'
+        working-directory: downstream/serverless
+        run: ../../scripts/downstream-check.sh . -q --workspace --all-targets --all-features

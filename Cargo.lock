@@ -2410,6 +2410,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucene-api-contract"
+version = "0.1.0"
+dependencies = [
+ "lucene-aggs",
+ "lucene-analysis",
+ "lucene-codecs",
+ "lucene-engine",
+ "lucene-expressions",
+ "lucene-faiss",
+ "lucene-highlighter",
+ "lucene-index",
+ "lucene-ivf",
+ "lucene-ml",
+ "lucene-painless",
+ "lucene-queryparser",
+ "lucene-search",
+ "lucene-store",
+ "lucene-suggest",
+ "lucene-util",
+ "lucene-vector-quant",
+]
+
+[[package]]
 name = "lucene-classification"
 version = "0.1.0"
 dependencies = [
