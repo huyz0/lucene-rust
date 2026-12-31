@@ -2018,6 +2018,14 @@ impl PendingPostings {
             .map_or(Ok(()), |f| f.block_terms_flat(base, out))
     }
 
+    /// Every term of field `number`, in no order.
+    pub(crate) fn field_terms(&self, number: i32) -> impl Iterator<Item = &[u8]> + '_ {
+        self.fields
+            .get(&number)
+            .into_iter()
+            .flat_map(|f| (0..f.runs.len() as u32).map(|id| f.terms.term(id)))
+    }
+
     /// Field `number`'s terms of document `doc`, in no particular order.
     #[cfg(test)]
     pub(crate) fn doc_terms(&self, number: i32, doc: i32) -> Vec<super::explicit::InvertedTerm> {
