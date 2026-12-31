@@ -393,10 +393,15 @@ fn dense_pair(
         let Some(terms) = ctx.fields.field(field) else {
             return Ok(false);
         };
-        if !terms
-            .try_seek_exact(term)?
-            .is_some_and(|t| dense(t.doc_freq))
+        // The statistics pass's seek when it made one here (`TermStates`).
+        let doc_freq = match ctx
+            .global
+            .and_then(|g| g.term_state(field, term, ctx.fields))
         {
+            Some(found) => found.map(|s| s.stats.doc_freq),
+            None => terms.try_seek_exact(term)?.map(|t| t.doc_freq),
+        };
+        if !doc_freq.is_some_and(&dense) {
             return Ok(false);
         }
     }
