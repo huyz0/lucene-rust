@@ -1,6 +1,6 @@
 //! Which `_id` terms a buffer may hold, readable without the buffer's lock.
 //!
-//! [`ConcurrentIndexWriter::live_id`] looks an ID up in every buffer. A slot's
+//! [`ConcurrentIndexWriter::live_id`](crate::concurrent_writer::ConcurrentIndexWriter::live_id) looks an ID up in every buffer. A slot's
 //! buffer is locked by the thread adding to it for the length of each add, so
 //! reading every slot under its lock made each lookup wait for every other
 //! writer. Each slot instead keeps a Bloom filter of the IDs added to it, as
