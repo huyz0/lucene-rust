@@ -19,12 +19,14 @@
 //!
 //! # What differs from Java
 //!
-//! Like [`super::extended`]'s phrase queries, the matches are resolved when
-//! the scorer is built rather than through a lazy `Spans` iterator: every
-//! document holding a leaf term is walked over its decoded positions
+//! The documents come from the leaves' cursors, but each document's spans are
+//! not a lazy `Spans` iterator: its decoded positions are walked
 //! ([`crate::span_leaf_positions`]) with the same `NearSpans*` walks
-//! ([`crate::near_spans`]) the matching path uses, and the scorer is a
-//! [`DocList`]. A span's sequence here keeps every span the Java iterator
+//! ([`crate::near_spans`]) the matching path uses. Like [`super::extended`]'s
+//! phrase queries, [`span`] resolves every match when the scorer is built (a
+//! [`DocList`]); [`span_walked`], for a query that is the whole search, finds
+//! them as the collector asks unless the segment is split into slices. A
+//! span's sequence here keeps every span the Java iterator
 //! emits, repeats included (the matching path's extents drop consecutive
 //! repeats, which `freq` must count). Two spans of a `SpanOrQuery` with the
 //! same start and end come out in clause order; Java's `SpanPositionQueue`
@@ -382,12 +384,13 @@ fn near_under_or(c: &Compiled, under: bool) -> bool {
 /// document (`DisiPriorityQueue`): one already past the document asked for
 /// is not moved, and only those on a document are read there. No two share
 /// a cursor ([`own_cursors`]).
-struct Branches<'c> {
-    clauses: Vec<Branch<'c>>,
+struct Branches {
+    clauses: Vec<Branch>,
 }
 
-struct Branch<'c> {
-    clause: &'c Compiled,
+struct Branch {
+    /// Its place among the disjunction's clauses.
+    clause: usize,
     /// Its cursors.
     cursors: Vec<usize>,
     /// [`ordered_term_leaves`] of it.
@@ -395,9 +398,9 @@ struct Branch<'c> {
     doc: i32,
 }
 
-impl<'c> Branches<'c> {
+impl Branches {
     /// `None` for a query that is not such a disjunction.
-    fn of(c: &'c Compiled) -> Option<Self> {
+    fn of(c: &Compiled) -> Option<Self> {
         fn cursors(c: &Compiled, out: &mut Vec<usize>) {
             match c {
                 Compiled::Term(i) => out.push(*i),
@@ -412,11 +415,12 @@ impl<'c> Branches<'c> {
         near_under_or(c, false).then(|| Branches {
             clauses: clauses
                 .iter()
-                .map(|clause| {
+                .enumerate()
+                .map(|(at, clause)| {
                     let mut own = Vec::new();
                     cursors(clause, &mut own);
                     Branch {
-                        clause,
+                        clause: at,
                         cursors: own,
                         ordered: ordered_term_leaves(clause),
                         doc: -1,
@@ -426,21 +430,31 @@ impl<'c> Branches<'c> {
         })
     }
 
-    /// [`approximate`] of the disjunction.
-    fn advance(&mut self, target: i32, sources: &mut [LeafPositions<'_>]) -> Result<i32> {
+    /// [`approximate`] of the disjunction `c` (the query [`Self::of`] was
+    /// built from).
+    fn advance(
+        &mut self,
+        c: &Compiled,
+        target: i32,
+        sources: &mut [LeafPositions<'_>],
+    ) -> Result<i32> {
+        let Compiled::Or(clauses) = c else {
+            return Ok(NO_MORE_DOCS);
+        };
         let mut min = NO_MORE_DOCS;
         for b in &mut self.clauses {
             if b.doc < target {
-                b.doc = approximate(b.clause, target, sources)?;
+                b.doc = approximate(&clauses[b.clause], target, sources)?;
             }
             min = min.min(b.doc);
         }
         Ok(min)
     }
 
-    /// [`freq_of`] the disjunction's spans in `doc`, which it is on.
+    /// [`freq_of`] the disjunction `c`'s spans in `doc`, which it is on.
     fn freq(
         &self,
+        c: &Compiled,
         doc: i32,
         sources: &mut [LeafPositions<'_>],
         pos: &mut [Vec<i32>],
@@ -458,9 +472,12 @@ impl<'c> Branches<'c> {
                 return Ok(ordered_terms_freq(clauses, *slop, pos));
             }
         }
+        let Compiled::Or(clauses) = c else {
+            return Ok(0.0);
+        };
         spans.clear();
         for b in here() {
-            emit(b.clause, pos, spans, scratch);
+            emit(&clauses[b.clause], pos, spans, scratch);
         }
         spans.sort_by_key(|&(s, e, _)| (s, e));
         Ok(freq_of(spans))
@@ -821,11 +838,36 @@ fn sloppy_freq(q: &SpanQuery, doc: &DocPositions) -> f32 {
 /// `SpanWeight.scorerSupplier(context)`: the documents of this segment `q`
 /// matches, with their scores when `mode` needs them, times `boost`
 /// (`createWeight`'s, which `buildSimWeight` hands the similarity).
+///
+/// The scorer is a [`DocList`] of every match, resolved up front.
 pub(crate) fn span<'a>(
     ctx: &LeafContext<'a>,
     q: &SpanQuery,
     boost: f32,
     mode: Mode,
+) -> Result<Option<BoxScorer<'a>>> {
+    span_scorer(ctx, q, boost, mode, false)
+}
+
+/// [`span`] for a query that is the whole search: a near the segment is
+/// split for ([`slices_of`]) is still resolved up front, its slices on the
+/// pool, but any other query is walked a document at a time as the collector
+/// asks, as Java's `SpanScorer` is, holding no list of matches.
+pub(crate) fn span_walked<'a>(
+    ctx: &LeafContext<'a>,
+    q: &SpanQuery,
+    boost: f32,
+    mode: Mode,
+) -> Result<Option<BoxScorer<'a>>> {
+    span_scorer(ctx, q, boost, mode, true)
+}
+
+fn span_scorer<'a>(
+    ctx: &LeafContext<'a>,
+    q: &SpanQuery,
+    boost: f32,
+    mode: Mode,
+    walked: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
     if let SpanQuery::SpanOr { .. } = q {
         crate::require_span_positions(ctx.fields, q)?;
@@ -834,8 +876,22 @@ pub(crate) fn span<'a>(
             return Ok(Some(scorer));
         }
     }
-    Ok(span_doc_scores(ctx, q, boost, mode.needs_scores())?
-        .map(|(docs, scores)| -> BoxScorer<'a> { Box::new(DocList::new(docs, scores)) }))
+    let Some(prepared) = prepare(ctx, q, boost, mode.needs_scores())? else {
+        return Ok(None);
+    };
+    if !walked || slices_of(ctx, q, &prepared).is_some() {
+        return Ok(collect_all(ctx, q, &prepared)?
+            .map(|(docs, scores)| -> BoxScorer<'a> { Box::new(DocList::new(docs, scores)) }));
+    }
+    let walk = DocWalk::open(ctx, q, &prepared)?;
+    let cost = walk.cost(ctx, &prepared)?;
+    Ok(Some(Box::new(SpanDocs {
+        walk,
+        scorer: prepared.scorer,
+        doc: -1,
+        freq: 0.0,
+        cost,
+    })))
 }
 
 /// [`span`]'s matches as ascending live documents and, when `needs_scores`,
@@ -846,6 +902,30 @@ pub(crate) fn span_doc_scores(
     boost: f32,
     needs_scores: bool,
 ) -> Result<Option<(Vec<i32>, Vec<f32>)>> {
+    match prepare(ctx, q, boost, needs_scores)? {
+        Some(prepared) => collect_all(ctx, q, &prepared),
+        None => Ok(None),
+    }
+}
+
+/// What a span query's scorer works out once per segment: its distinct
+/// leaves, their statistics and the similarity's scorer.
+struct Prepared<'a> {
+    leaves: Vec<crate::SpanLeafKey>,
+    term_stats: Vec<crate::similarities::TermStatistics>,
+    /// `None` when scores are not needed.
+    scorer: Option<std::sync::Arc<dyn crate::similarities::SimScorer>>,
+    field: String,
+    pos_in: &'a lucene_codecs::postings::PosInput<'a>,
+}
+
+/// `None` when nothing in this segment can match.
+fn prepare<'a>(
+    ctx: &LeafContext<'a>,
+    q: &SpanQuery,
+    boost: f32,
+    needs_scores: bool,
+) -> Result<Option<Prepared<'a>>> {
     let Some(field) = span_field(q) else {
         return Ok(None);
     };
@@ -903,108 +983,56 @@ pub(crate) fn span_doc_scores(
     let Some(pos_in) = ctx.pos_in else {
         return Err(crate::Error::MissingPosInput);
     };
-    // Dense positional conjunctions spend most of their time decoding
-    // independent blocks. Each worker seeks its own cursors and uses the
-    // same reader-wide statistics. Concatenate in document order.
-    let collect = |start: i32, end: i32| -> Result<(Vec<i32>, Vec<f32>)> {
-        let mut compiled = compile(q, &leaves);
-        let mut sources = Vec::with_capacity(leaves.len());
-        for leaf in own_cursors(&mut compiled, leaves.len()) {
-            let (f, t) = &leaves[leaf];
-            sources.push(LeafPositions::open(ctx, pos_in, f, t)?);
-        }
-        let mut norms = norms_cursor(ctx, field);
-        let (mut docs, mut scores) = (Vec::new(), Vec::new());
-        let mut pos: Vec<Vec<i32>> = vec![Vec::new(); sources.len()];
-        let mut spans = Vec::new();
-        let mut scratch = Scratch::default();
-        // A query of terms and ors of terms emits only width-0 spans.
-        let term_counts = term_counts(&compiled, sources.len());
-        // An in-order near of terms is scored straight from the positions.
-        let ordered_terms = ordered_term_leaves(&compiled);
-        let pair = unordered_pair(&compiled);
-        // BM25's two parts, read once: `Bm25Scorer.score` inline, the same
-        // expression, without a dynamic call per document.
-        let bm25 = scorer.as_ref().and_then(|s| s.bm25_parts());
-        let mut branches = Branches::of(&compiled);
-        let advance = |target: i32,
-                       sources: &mut Vec<LeafPositions<'_>>,
-                       branches: &mut Option<Branches<'_>>| {
-            match branches {
-                Some(b) => b.advance(target, sources),
-                None => approximate(&compiled, target, sources),
-            }
-        };
-        let mut doc = advance(start, &mut sources, &mut branches)?;
-        let mut remaining = 0usize;
-        while doc < end {
-            if remaining == 0 {
-                // Only the collector may truncate on timeout. A cached scorer must be complete.
-                lucene_util::memory::checkpoint()?;
-                remaining = 1024;
-            }
-            remaining = remaining.saturating_sub(1);
-            if ctx.live_docs.is_none_or(|live| live.get_doc(doc)) {
-                let freq = match (&term_counts, &branches) {
-                    // Every span is a term's, `width() == 0`: each adds exactly
-                    // 1 to the float sum, which is then the number of spans --
-                    // each leaf's frequency, times how often the query names it.
-                    (Some(counts), _) => {
-                        let mut n = 0u64;
-                        for (source, &times) in sources.iter().zip(counts) {
-                            n = n.saturating_add(source.freq_at(doc).saturating_mul(times));
-                        }
-                        n as f32
-                    }
-                    (None, Some(b)) => {
-                        b.freq(doc, &mut sources, &mut pos, &mut spans, &mut scratch)?
-                    }
-                    (None, None) => {
-                        for (buf, source) in pos.iter_mut().zip(&mut sources) {
-                            buf.clear();
-                            source.positions_at(doc, buf)?;
-                        }
-                        match (&ordered_terms, pair) {
-                            (Some((clauses, slop)), _) => ordered_terms_freq(clauses, *slop, &pos),
-                            (_, Some(pair)) => pair_freq(pair, &pos),
-                            _ => {
-                                spans.clear();
-                                emit(&compiled, &pos, &mut spans, &mut scratch);
-                                freq_of(&spans)
-                            }
-                        }
-                    }
-                };
-                if freq != 0.0 {
-                    docs.push(doc);
-                    if let Some(scorer) = &scorer {
-                        let norm = match norms.as_mut() {
-                            Some(n) => n.norm_long(doc)?.unwrap_or(1),
-                            None => 1,
-                        };
-                        scores.push(match bm25 {
-                            Some((w, cache)) => w - w / (1.0 + freq * cache[norm as u8 as usize]),
-                            None => scorer.score(freq, norm),
-                        });
-                    }
-                }
-            }
-            doc = advance(doc.saturating_add(1), &mut sources, &mut branches)?;
-        }
-        Ok((docs, scores))
-    };
-    let (docs, scores) = if let Some(max) = ctx.max_doc.filter(|&m| {
-        m >= 150_000
+    Ok(Some(Prepared {
+        leaves,
+        term_stats,
+        scorer,
+        field: field.to_owned(),
+        pos_in,
+    }))
+}
+
+/// Dense positional conjunctions spend most of their time decoding
+/// independent blocks: a top near whose every term is in at least
+/// [`SLICED_DOC_FREQ`] documents, in a segment whose `maxDoc` is in
+/// [`SLICED_MAX_DOC`], is resolved as [`SLICES`] ranges of documents at once,
+/// each with its own cursors and the same reader-wide statistics. `Some`
+/// with the segment's `maxDoc` then. The matches are held until the slices
+/// are joined, so a larger segment is walked on the caller's thread alone.
+fn slices_of(ctx: &LeafContext<'_>, q: &SpanQuery, p: &Prepared<'_>) -> Option<i32> {
+    ctx.max_doc.filter(|&m| {
+        SLICED_MAX_DOC.contains(&m)
             && matches!(q, SpanQuery::SpanNear { .. })
-            && term_stats.iter().all(|t| t.doc_freq >= 50000)
+            && p.term_stats.iter().all(|t| t.doc_freq >= SLICED_DOC_FREQ)
             && !super::profile::active()
-    }) {
-        let step = max / 3;
-        let parts = crate::slices::run_slices(&[vec![0], vec![1], vec![2]], |part| {
-            let i = part[0] as i32;
+    })
+}
+
+/// See [`slices_of`].
+pub(super) const SLICED_MAX_DOC: std::ops::RangeInclusive<i32> = 150_000..=2_000_000;
+/// See [`slices_of`].
+const SLICED_DOC_FREQ: i64 = 50_000;
+/// See [`slices_of`].
+const SLICES: i32 = 3;
+
+/// Every match of the segment, in [`SLICES`] parts when [`slices_of`] says
+/// so; `None` when there is none.
+fn collect_all(
+    ctx: &LeafContext<'_>,
+    q: &SpanQuery,
+    p: &Prepared<'_>,
+) -> Result<Option<(Vec<i32>, Vec<f32>)>> {
+    let collect = |start: i32, end: i32| -> Result<(Vec<i32>, Vec<f32>)> {
+        DocWalk::open(ctx, q, p)?.collect(start, end, p.scorer.as_deref())
+    };
+    let (docs, scores) = if let Some(max) = slices_of(ctx, q, p) {
+        let step = max / SLICES;
+        let parts: Vec<Vec<usize>> = (0..SLICES as usize).map(|i| vec![i]).collect();
+        let parts = crate::slices::run_slices(&parts, |part| {
+            let i = i32::try_from(part[0]).unwrap_or(0);
             collect(
                 i.saturating_mul(step),
-                if i == 2 {
+                if i == SLICES - 1 {
                     max
                 } else {
                     i.saturating_add(1).saturating_mul(step)
@@ -1026,6 +1054,283 @@ pub(crate) fn span_doc_scores(
         return Ok(None);
     }
     Ok(Some((docs, scores)))
+}
+
+/// A span query's documents one at a time: `SpanWeight`'s approximation over
+/// the leaves' cursors (`SpanTermQuery`'s `TermSpans`, each distinct leaf's
+/// positions read per document from a lazy cursor -- a pulsed singleton,
+/// with no `.doc` stream to walk, from its one decoded posting), confirmed
+/// by the document's spans. The cursors themselves are the approximation
+/// (`SpanNearQuery`'s conjunction, `SpanOrQuery`'s disjunction), so only the
+/// documents the query can match are visited and only their positions are
+/// decoded.
+struct DocWalk<'a> {
+    compiled: Compiled,
+    sources: Vec<LeafPositions<'a>>,
+    norms: Option<crate::field_norms::FieldNormsCursor<'a, 'a>>,
+    live_docs: Option<&'a lucene_util::fixed_bit_set::FixedBitSet>,
+    pos: Vec<Vec<i32>>,
+    spans: Vec<Emission>,
+    scratch: Scratch,
+    /// A query of terms and ors of terms emits only width-0 spans.
+    term_counts: Option<Vec<u64>>,
+    /// An in-order near of terms is scored straight from the positions.
+    ordered_terms: Option<(Vec<usize>, i64)>,
+    pair: Option<(UnitSpans, UnitSpans, i64)>,
+    branches: Option<Branches>,
+    /// BM25's two parts, read once: `Bm25Scorer.score` inline, the same
+    /// expression, without a dynamic call per document.
+    bm25: Option<(f32, Box<[f32; 256]>)>,
+    /// Documents left before the next memory checkpoint.
+    remaining: usize,
+    /// The leaf each cursor reads ([`own_cursors`]).
+    cursor_leaves: Vec<usize>,
+}
+
+impl<'a> DocWalk<'a> {
+    fn open(ctx: &LeafContext<'a>, q: &SpanQuery, p: &Prepared<'a>) -> Result<Self> {
+        let mut compiled = compile(q, &p.leaves);
+        let mut sources = Vec::with_capacity(p.leaves.len());
+        let cursor_leaves = own_cursors(&mut compiled, p.leaves.len());
+        for &leaf in &cursor_leaves {
+            let (f, t) = &p.leaves[leaf];
+            sources.push(LeafPositions::open(ctx, p.pos_in, f, t)?);
+        }
+        Ok(Self {
+            norms: if p.scorer.is_some() {
+                norms_cursor(ctx, &p.field)
+            } else {
+                None
+            },
+            live_docs: ctx.live_docs,
+            pos: vec![Vec::new(); sources.len()],
+            spans: Vec::new(),
+            scratch: Scratch::default(),
+            term_counts: term_counts(&compiled, sources.len()),
+            ordered_terms: ordered_term_leaves(&compiled),
+            pair: unordered_pair(&compiled),
+            branches: Branches::of(&compiled),
+            bm25: p
+                .scorer
+                .as_ref()
+                .and_then(|s| s.bm25_parts())
+                .map(|(w, cache)| (w, Box::new(*cache))),
+            remaining: 0,
+            cursor_leaves,
+            sources,
+            compiled,
+        })
+    }
+
+    /// `DocIdSetIterator.cost()` of the approximation in this segment: a
+    /// conjunction's cheapest clause, a disjunction's clauses summed, each
+    /// term by its `docFreq` here.
+    fn cost(&self, ctx: &LeafContext<'_>, p: &Prepared<'_>) -> Result<i64> {
+        let mut doc_freqs = Vec::with_capacity(p.leaves.len());
+        for (f, t) in &p.leaves {
+            doc_freqs.push(match ctx.fields.field(f) {
+                Some(terms) => terms
+                    .try_seek_exact(t)?
+                    .map_or(0, |s| i64::from(s.doc_freq)),
+                None => 0,
+            });
+        }
+        Ok(cost_of(&self.compiled, &|i| {
+            self.cursor_leaves
+                .get(i)
+                .and_then(|&leaf| doc_freqs.get(leaf))
+                .copied()
+                .unwrap_or(0)
+        }))
+    }
+
+    /// The approximation's first document at or after `target`.
+    #[inline]
+    fn advance(&mut self, target: i32) -> Result<i32> {
+        match &mut self.branches {
+            Some(b) => b.advance(&self.compiled, target, &mut self.sources),
+            None => approximate(&self.compiled, target, &mut self.sources),
+        }
+    }
+
+    /// The first live document at or after `target`, and before `end`, that
+    /// the query matches, with its frequency; a document at or past `end`
+    /// when there is none.
+    #[inline]
+    fn next_match(&mut self, target: i32, end: i32) -> Result<(i32, f32)> {
+        let mut doc = self.advance(target)?;
+        while doc < end {
+            if self.remaining == 0 {
+                // Only the collector may truncate on timeout. A cached scorer must be complete.
+                lucene_util::memory::checkpoint()?;
+                self.remaining = 1024;
+            }
+            self.remaining = self.remaining.saturating_sub(1);
+            if self.live_docs.is_none_or(|live| live.get_doc(doc)) {
+                let freq = self.freq(doc)?;
+                if freq != 0.0 {
+                    return Ok((doc, freq));
+                }
+            }
+            doc = self.advance(doc.saturating_add(1))?;
+        }
+        Ok((doc, 0.0))
+    }
+
+    /// Every match in `[start, end)` and, with a `scorer`, its score: the
+    /// loop of [`Self::next_match`] with the matches kept as they are found.
+    fn collect(
+        &mut self,
+        start: i32,
+        end: i32,
+        scorer: Option<&dyn crate::similarities::SimScorer>,
+    ) -> Result<(Vec<i32>, Vec<f32>)> {
+        let (mut docs, mut scores) = (Vec::new(), Vec::new());
+        let live_docs = self.live_docs;
+        let mut remaining = 0usize;
+        let mut doc = self.advance(start)?;
+        while doc < end {
+            if remaining == 0 {
+                // Only the collector may truncate on timeout. A cached scorer must be complete.
+                lucene_util::memory::checkpoint()?;
+                remaining = 1024;
+            }
+            remaining = remaining.saturating_sub(1);
+            if live_docs.is_none_or(|live| live.get_doc(doc)) {
+                let freq = self.freq(doc)?;
+                if freq != 0.0 {
+                    docs.push(doc);
+                    if let Some(scorer) = scorer {
+                        scores.push(self.score(scorer, doc, freq)?);
+                    }
+                }
+            }
+            doc = self.advance(doc.saturating_add(1))?;
+        }
+        Ok((docs, scores))
+    }
+
+    /// `SpanScorer.setFreqCurrentDoc` on `doc`, which the approximation is on.
+    #[inline]
+    fn freq(&mut self, doc: i32) -> Result<f32> {
+        Ok(match (&self.term_counts, &self.branches) {
+            // Every span is a term's, `width() == 0`: each adds exactly
+            // 1 to the float sum, which is then the number of spans --
+            // each leaf's frequency, times how often the query names it.
+            (Some(counts), _) => {
+                let mut n = 0u64;
+                for (source, &times) in self.sources.iter().zip(counts) {
+                    n = n.saturating_add(source.freq_at(doc).saturating_mul(times));
+                }
+                n as f32
+            }
+            (None, Some(b)) => b.freq(
+                &self.compiled,
+                doc,
+                &mut self.sources,
+                &mut self.pos,
+                &mut self.spans,
+                &mut self.scratch,
+            )?,
+            (None, None) => {
+                for (buf, source) in self.pos.iter_mut().zip(&mut self.sources) {
+                    buf.clear();
+                    source.positions_at(doc, buf)?;
+                }
+                match (&self.ordered_terms, self.pair) {
+                    (Some((clauses, slop)), _) => ordered_terms_freq(clauses, *slop, &self.pos),
+                    (_, Some(pair)) => pair_freq(pair, &self.pos),
+                    _ => {
+                        self.spans.clear();
+                        emit(
+                            &self.compiled,
+                            &self.pos,
+                            &mut self.spans,
+                            &mut self.scratch,
+                        );
+                        freq_of(&self.spans)
+                    }
+                }
+            }
+        })
+    }
+
+    /// `SpanScorer.scoreCurrentDoc()` of `doc` at `freq`.
+    #[inline]
+    fn score(
+        &mut self,
+        scorer: &dyn crate::similarities::SimScorer,
+        doc: i32,
+        freq: f32,
+    ) -> Result<f32> {
+        let norm = match self.norms.as_mut() {
+            Some(n) => n.norm_long(doc)?.unwrap_or(1),
+            None => 1,
+        };
+        Ok(match &self.bm25 {
+            Some((w, cache)) => w - w / (1.0 + freq * cache[norm as u8 as usize]),
+            None => scorer.score(freq, norm),
+        })
+    }
+}
+
+/// [`DocWalk::cost`] of `c`, `doc_freq(i)` being cursor `i`'s.
+fn cost_of(c: &Compiled, doc_freq: &dyn Fn(usize) -> i64) -> i64 {
+    match c {
+        Compiled::Term(i) => doc_freq(*i),
+        Compiled::Or(clauses) => clauses
+            .iter()
+            .map(|c| cost_of(c, doc_freq))
+            .fold(0, i64::saturating_add),
+        Compiled::Near { clauses, .. } => clauses
+            .iter()
+            .map(|c| cost_of(c, doc_freq))
+            .min()
+            .unwrap_or(0),
+    }
+}
+
+/// [`span`]'s scorer of a query walked a document at a time ([`DocWalk`]).
+struct SpanDocs<'a> {
+    walk: DocWalk<'a>,
+    scorer: Option<std::sync::Arc<dyn crate::similarities::SimScorer>>,
+    doc: i32,
+    freq: f32,
+    cost: i64,
+}
+
+impl SpanDocs<'_> {
+    fn to(&mut self, target: i32) -> Result<i32> {
+        let (doc, freq) = self.walk.next_match(target, NO_MORE_DOCS)?;
+        self.doc = doc;
+        self.freq = freq;
+        Ok(doc)
+    }
+}
+
+impl super::Scorer for SpanDocs<'_> {
+    fn doc_id(&self) -> i32 {
+        self.doc
+    }
+    fn next_doc(&mut self) -> Result<i32> {
+        self.to(self.doc.saturating_add(1))
+    }
+    fn advance(&mut self, target: i32) -> Result<i32> {
+        self.to(target)
+    }
+    fn cost(&self) -> i64 {
+        self.cost
+    }
+    fn score(&mut self) -> Result<f32> {
+        match &self.scorer {
+            Some(s) => self.walk.score(s.as_ref(), self.doc, self.freq),
+            None => Ok(0.0),
+        }
+    }
+    /// `getMaxScore`: unbounded, as Java's `SpanScorer`.
+    fn max_score(&mut self, _up_to: i32) -> Result<f32> {
+        Ok(f32::INFINITY)
+    }
 }
 
 /// [`span_doc_scores`] under the default BM25 over one segment's inputs,
