@@ -161,3 +161,46 @@ fn publish_hook_sees_only_files_still_listed() {
     assert_eq!(*seen.lock().unwrap(), vec![4]);
     assert_eq!(dir.remove_entry("kept"), Some(4));
 }
+
+#[test]
+fn zeroed_bytes_are_zero_unshared_and_refused_past_memory() {
+    let mut bytes = zeroed_bytes(5).unwrap();
+    assert_eq!(&*bytes, &[0; 5]);
+    Arc::get_mut(&mut bytes)
+        .expect("unshared")
+        .copy_from_slice(b"abcde");
+    assert_eq!(&*bytes, b"abcde");
+    assert!(zeroed_bytes(u64::MAX).is_err());
+    assert!(zeroed_bytes(0).unwrap().is_empty());
+}
+
+#[test]
+fn a_memory_directory_takes_the_bytes_without_a_copy() {
+    let dir = ByteBuffersDirectory::new();
+    assert!(dir.keeps_files_in_memory());
+    let bytes: Arc<[u8]> = Arc::from(&b"hello"[..]);
+    dir.write_file("f", Arc::clone(&bytes)).unwrap();
+    assert_eq!(dir.file_length("f").unwrap(), 5);
+    assert_eq!(&*dir.open("f").unwrap(), b"hello");
+    // Held, not copied: the directory shares the caller's allocation.
+    assert!(Arc::strong_count(&bytes) > 1);
+    assert!(
+        dir.write_file("f", bytes).is_err(),
+        "an existing name is refused"
+    );
+}
+
+#[test]
+fn a_directory_without_memory_files_writes_them_through_an_output() {
+    let tmp = std::env::temp_dir().join(format!("lucene-write-file-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let dir = crate::FsDirectory::open(&tmp);
+    assert!(!dir.keeps_files_in_memory());
+    dir.write_file("f", Arc::from(&b"abc"[..])).unwrap();
+    assert_eq!(dir.file_length("f").unwrap(), 3);
+    let boxed: Box<dyn Directory> = Box::new(ByteBuffersDirectory::new());
+    assert!(boxed.keeps_files_in_memory(), "a wrapper forwards it");
+    boxed.write_file("g", Arc::from(&b"xy"[..])).unwrap();
+    assert_eq!(boxed.file_length("g").unwrap(), 2);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
