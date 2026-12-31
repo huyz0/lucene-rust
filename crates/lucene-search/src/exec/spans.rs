@@ -345,9 +345,47 @@ fn compact_pair(q: &SpanNode) -> Option<crate::query::SpanQuery> {
     })
 }
 
-// Materializing every match pays off for dense, independently sliced pairs.
-// Keep the lazy scorer when another clause could skip most of the postings.
-fn dense_pair(ctx: &LeafContext<'_>, clauses: &[SpanNode]) -> Result<bool> {
+/// Whether the walk beats the span tree or [`NearUnion`] on a segment outside
+/// [`super::span::SLICED_MAX_DOC`]: a near each of whose clauses is in at
+/// least `1 / WALKED_DENSITY` of the documents -- a term by its `docFreq`, a
+/// disjunction of terms by its most frequent one's. With rarer clauses the
+/// lazy spans and the windows of [`NearUnion`] skip more than the walk saves
+/// per document.
+fn walk_pays(ctx: &LeafContext<'_>, q: &SpanNode, max_doc: i32) -> Result<bool> {
+    let SpanNode::Near { clauses, .. } = q else {
+        return Ok(false);
+    };
+    let dense = |df: i32| i64::from(df).saturating_mul(WALKED_DENSITY) >= i64::from(max_doc);
+    for clause in clauses {
+        let ok = match clause {
+            SpanNode::Or { clauses } => {
+                let mut any = false;
+                for c in clauses {
+                    any |= dense_pair(ctx, std::slice::from_ref(c), dense)?;
+                }
+                any
+            }
+            _ => dense_pair(ctx, std::slice::from_ref(clause), dense)?,
+        };
+        if !ok {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// See [`walk_pays`].
+const WALKED_DENSITY: i64 = 2;
+
+/// Whether every clause is a term whose `docFreq` passes `dense`.
+///
+/// Materializing every match pays off for dense, independently sliced pairs.
+/// Keep the lazy scorer when another clause could skip most of the postings.
+fn dense_pair(
+    ctx: &LeafContext<'_>,
+    clauses: &[SpanNode],
+    dense: impl Fn(i32) -> bool,
+) -> Result<bool> {
     for clause in clauses {
         let SpanNode::Term { field, term } = clause else {
             return Ok(false);
@@ -357,7 +395,7 @@ fn dense_pair(ctx: &LeafContext<'_>, clauses: &[SpanNode]) -> Result<bool> {
         };
         if !terms
             .try_seek_exact(term)?
-            .is_some_and(|t| t.doc_freq >= 50_000)
+            .is_some_and(|t| dense(t.doc_freq))
         {
             return Ok(false);
         }
@@ -397,24 +435,22 @@ pub(crate) fn span_node<'a>(
     top_level: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
     // A clause beside others may skip most documents: only a query of its own
-    // is scored whole.
-    if top_level
-        && mode.needs_scores()
-        && ctx
-            .max_doc
-            .is_some_and(|n| (150_000..=2_000_000).contains(&n))
-        && !super::profile::active()
-    {
+    // is walked document by document ([`super::span::span_walked`]).
+    if let (true, Some(max_doc)) = (
+        top_level && mode.needs_scores() && !super::profile::active(),
+        ctx.max_doc,
+    ) {
         let eligible = match q {
+            _ if !super::span::SLICED_MAX_DOC.contains(&max_doc) => walk_pays(ctx, q, max_doc)?,
             SpanNode::Near {
                 clauses,
                 in_order: true,
                 ..
-            } => clauses.len() == 2 && dense_pair(ctx, clauses)?,
+            } => clauses.len() == 2 && dense_pair(ctx, clauses, |df| df >= 50_000)?,
             _ => true,
         };
         if let Some(terms) = eligible.then(|| compact_pair(q)).flatten() {
-            return super::span::span(ctx, &terms, boost, mode);
+            return super::span::span_walked(ctx, &terms, boost, mode);
         }
     }
     require_payload_check_positions(ctx, q, mode)?;
