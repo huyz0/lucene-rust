@@ -905,7 +905,7 @@ fn gather(
                 let mut count = 0usize;
                 crate::exec::extended::visit_terms(seg.fields, &src, None, &mut |term, _| {
                     if let Some(occ) =
-                        ft.occurrences_for_doc(&term, seg.doc_in, pos_in, seg.pay_in, doc)?
+                        ft.occurrences_for_doc(term, seg.doc_in, pos_in, seg.pay_in, doc)?
                     {
                         // `count++ > maxExpansions`.
                         let before = count;
@@ -913,10 +913,10 @@ fn gather(
                         if before > *max_expansions {
                             return Err(Error::IllegalState(format!(
                                 "Automaton {} expanded to too many terms (limit {max_expansions})",
-                                String::from_utf8_lossy(&term)
+                                String::from_utf8_lossy(term)
                             )));
                         }
-                        found.push((term, occ.into()));
+                        found.push((term.to_vec(), occ.into()));
                     }
                     Ok(std::ops::ControlFlow::Continue(()))
                 })?;

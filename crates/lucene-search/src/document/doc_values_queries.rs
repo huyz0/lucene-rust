@@ -1279,10 +1279,15 @@ fn collect_terms_docs(
     for term in terms {
         if let Some(state) = field_terms.seek_term_state(term)? {
             total_doc_freq = total_doc_freq.saturating_add(i64::from(state.stats.doc_freq));
-            states.push((term.clone(), state));
+            states.push((term, state));
         }
     }
-    dense_term_alone(&mut states, &mut total_doc_freq, field_terms.doc_count);
+    dense_term_alone(
+        &mut states,
+        &mut total_doc_freq,
+        field_terms.doc_count,
+        |t| &t.1,
+    );
     if let (Some(doc_in), [(_, state)]) = (leaf.doc_in, states.as_slice()) {
         let mut docs = field_terms.lazy_postings_for(state, doc_in, PostingsFlags::DocsOnly)?;
         loop {
@@ -1297,7 +1302,8 @@ fn collect_terms_docs(
     }
     if let (Some(doc_in), Some(max_doc)) = (leaf.doc_in, leaf.max_doc) {
         if total_doc_freq >= i64::from(max_doc / 128) {
-            let words = union_words(field_terms, &states, doc_in, max_doc)?;
+            let only: Vec<_> = states.iter().map(|t| t.1).collect();
+            let words = union_words(field_terms, &only, doc_in, max_doc)?;
             let docs = FixedBitSet::from_words(words, usize::try_from(max_doc).unwrap_or(0));
             let mut next = docs.next_set_bit(0);
             while let Some(doc) = next {

@@ -10,7 +10,7 @@ use super::*;
 /// `need`-th match.
 pub(super) fn small_constant_score_union<C: ScoringCollector>(
     field_terms: &blocktree::FieldTerms,
-    terms: &[(Vec<u8>, blocktree::SeekedTerm)],
+    terms: &[blocktree::SeekedTerm],
     doc_in: &DocInput<'_>,
     live_docs: Option<&FixedBitSet>,
     need: u64,
@@ -20,7 +20,7 @@ pub(super) fn small_constant_score_union<C: ScoringCollector>(
     let pe = |e| -> Error { blocktree::Error::Postings(e).into() };
     // A single posting list already has distinct, ordered doc IDs.
     // Without deletions its doc frequency counts every remaining hit.
-    if let [(_, state)] = terms {
+    if let [state] = terms {
         if live_docs.is_none() && need > 1 {
             let mut cursor = field_terms.lazy_postings_for(
                 state,
@@ -44,7 +44,7 @@ pub(super) fn small_constant_score_union<C: ScoringCollector>(
     }
     let mut cursors = Vec::with_capacity(terms.len());
     let mut docs = Vec::with_capacity(terms.len());
-    for (_, seeked) in terms {
+    for seeked in terms {
         let mut c = field_terms.lazy_postings_for(
             seeked,
             doc_in,
@@ -142,11 +142,11 @@ pub(super) fn small_constant_score_union<C: ScoringCollector>(
 /// The cutoff union only cares about document order. Start with the
 /// longest posting list to avoid growing a large, mostly empty bitset
 /// for an early singleton. Skip this pass when the bitset fits in 32 KiB.
-pub(super) fn lead_with_frequent_term(terms: &mut [(Vec<u8>, blocktree::SeekedTerm)]) {
+pub(super) fn lead_with_frequent_term(terms: &mut [blocktree::SeekedTerm]) {
     if let Some((i, _)) = terms
         .iter()
         .enumerate()
-        .max_by_key(|(_, (_, s))| s.stats.doc_freq)
+        .max_by_key(|(_, s)| s.stats.doc_freq)
     {
         terms.swap(0, i);
     }
@@ -174,11 +174,11 @@ pub(super) fn retain_live(window: &mut [u64], live: &FixedBitSet, start_word: us
 /// the largest list, so for matches spread evenly that match lies within
 /// `need / largest` of the doc-id space. Terms opened by both are not
 /// counted; neither is the per-document cost of the collector, which both pay.
-pub(super) fn cutoff_union_pays(terms: &[(Vec<u8>, blocktree::SeekedTerm)], need: u64) -> bool {
+pub(super) fn cutoff_union_pays(terms: &[blocktree::SeekedTerm], need: u64) -> bool {
     let lazy = crate::exec::multi_term::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD;
     let mut dfs: Vec<u64> = terms
         .iter()
-        .map(|(_, s)| u64::try_from(s.stats.doc_freq).unwrap_or(0))
+        .map(|s| u64::try_from(s.stats.doc_freq).unwrap_or(0))
         .collect();
     if dfs.len() <= lazy {
         return false;

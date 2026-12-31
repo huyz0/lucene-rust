@@ -5646,7 +5646,7 @@ fn wildcard_counts_only_distinct_live_hits_after_the_queue_fills() {
     let mut broken = field.seek_term_state(b"abcd").unwrap().unwrap();
     broken.meta.doc_start_fp = u64::MAX;
     let other = field.seek_term_state(b"abce").unwrap().unwrap();
-    let terms = [(b"abcd".to_vec(), broken), (b"abce".to_vec(), other)];
+    let terms = [broken, other];
     for n in 1..=2 {
         let mut top = collector::TopDocsCollector::with_total_hits_threshold(1, 10_000);
         assert!(small_constant_score_union(
