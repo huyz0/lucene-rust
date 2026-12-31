@@ -15,6 +15,7 @@ impl ConcurrentIndexWriter<'_> {
     /// caller serializes writes to this ID, including delete tombstones.
     /// Slots can be visited separately: a flush moves a document only
     /// forward, from a slot to the flushing list and then to the reader.
+    /// A slot or buffer whose ID filter rules the ID out is not read.
     /// The caller consults the current internal reader on a miss, and
     /// refreshes it first on [`Error::LiveIdUnresolved`].
     pub fn live_id(
@@ -108,7 +109,16 @@ impl ConcurrentIndexWriter<'_> {
             }
             Ok(None)
         };
-        for slot in &self.slots {
+        let hash = super::id_filter::IdHash::of(uid);
+        for (slot, filter) in self.slots.iter().zip(&self.id_filters) {
+            // A slot is locked by its writer for each whole add: read it only
+            // when its filter allows the ID (see `id_filter`).
+            if !super::id_filter::read_lock(filter)
+                .as_ref()
+                .is_some_and(|f| f.may_hold(hash))
+            {
+                continue;
+            }
             let d = read_slot(slot);
             if let Some(hit) = find(&d.postings, &d.live, &d.explicit, Some(d.slice))? {
                 return Ok(Some(hit));
@@ -127,6 +137,9 @@ impl ConcurrentIndexWriter<'_> {
             .rev()
             .chain(live.retained.range(from..).rev().map(|(_, f)| f))
         {
+            if f.ids.as_ref().is_some_and(|ids| !ids.may_hold(hash)) {
+                continue;
+            }
             if let Some(hit) = find(&f.postings, &f.columns, &f.explicit, None)? {
                 return Ok(Some(hit));
             }

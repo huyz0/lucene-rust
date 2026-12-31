@@ -2,6 +2,7 @@
 //! norms, kept as the documents arrive: which fields each run of documents
 //! has, and their points packed per field.
 
+use lucene_util::fx_hash::FxHashMap;
 use std::collections::HashMap;
 
 use lucene_codecs::points::PackedPointsField;
@@ -34,10 +35,10 @@ impl Runs {
 
 #[derive(Debug, Clone, Default)]
 pub(in crate::concurrent_writer) struct ChunkFields {
-    present: HashMap<i32, Runs>,
-    points: HashMap<i32, PackedPointsField>,
+    present: FxHashMap<i32, Runs>,
+    points: FxHashMap<i32, PackedPointsField>,
     /// By field: the documents that have a norm for it.
-    normed: HashMap<i32, Runs>,
+    normed: FxHashMap<i32, Runs>,
     /// A document stores term vectors, or gave a point the field does not
     /// take: chunks are written from the documents.
     unsupported: bool,
