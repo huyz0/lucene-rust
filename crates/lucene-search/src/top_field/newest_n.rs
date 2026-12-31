@@ -246,6 +246,48 @@ struct Walk<'s, 'a> {
     cells: Vec<Option<Cell>>,
     taken: u64,
     worst: i128,
+    /// The [`good`] values inside `window` of every point leaf taken, kept
+    /// only for a query whose share of the values is known
+    /// ([`Walk::values_per_hit`]), while every taken cell was a point leaf
+    /// and they number at most [`LEAF_VALUES_MAX`]: a bound from them is
+    /// tighter than the taken leaves' worst (a leaf's lowest value can lie
+    /// far below its best). `None` otherwise.
+    values: Option<Vec<i128>>,
+    /// How many values the bound takes per wanted hit: the query's matches'
+    /// share of the values, inverted and doubled.
+    values_per_hit: u64,
+}
+
+/// The most point values [`Walk`] keeps to bound by the `k`-th best value
+/// (16 bytes each, 1 MiB): past it the bound is the taken leaves' worst, as
+/// before, and reading every taken leaf would cost about what the slice's
+/// own range does.
+const LEAF_VALUES_MAX: usize = 1 << 16;
+
+/// Collects a point leaf's values inside `window` as [`good`] values, and
+/// counts every value it visits.
+struct LeafValues<'k, 'v> {
+    key: &'k SortField,
+    bytes: usize,
+    window: (i128, i128),
+    visited: u64,
+    out: &'v mut Vec<i128>,
+}
+
+impl lucene_codecs::points::IntersectVisitor for LeafValues<'_, '_> {
+    fn compare(&mut self, _min: &[u8], _max: &[u8]) -> lucene_codecs::points::Relation {
+        lucene_codecs::points::Relation::CellCrossesQuery
+    }
+    fn visit(&mut self, _doc_id: i32) {}
+    fn visit_with_value(&mut self, _doc_id: i32, packed: &[u8]) {
+        if let Some(v) = packed.get(..self.bytes).and_then(unpack) {
+            self.visited = self.visited.saturating_add(1);
+            let g = good(self.key, v);
+            if self.window.0 <= g && g <= self.window.1 {
+                self.out.push(g);
+            }
+        }
+    }
 }
 
 impl<'s, 'a> Walk<'s, 'a> {
@@ -254,6 +296,7 @@ impl<'s, 'a> Walk<'s, 'a> {
         sources: &'s [Source<'a>],
         start: Vec<Cell>,
         window: (i128, i128),
+        values_per_hit: Option<u64>,
     ) -> Self {
         let mut w = Walk {
             key,
@@ -263,6 +306,8 @@ impl<'s, 'a> Walk<'s, 'a> {
             cells: Vec::new(),
             taken: 0,
             worst: i128::MAX,
+            values: values_per_hit.map(|_| Vec::new()),
+            values_per_hit: values_per_hit.unwrap_or(1),
         };
         for c in start {
             w.push(c);
@@ -319,6 +364,21 @@ impl<'s, 'a> Walk<'s, 'a> {
                             let size = u64::try_from(reader.point_tree_size(&node)?).unwrap_or(0);
                             self.taken = self.taken.saturating_add(size);
                             self.worst = self.worst.min(cell.worst);
+                            if let Some(out) = &mut self.values {
+                                let mut leaf = LeafValues {
+                                    key: self.key,
+                                    bytes,
+                                    window: self.window,
+                                    visited: 0,
+                                    out,
+                                };
+                                reader.visit_leaf(&node, &mut leaf)?;
+                                // A leaf whose values do not all decode, or
+                                // the cap passed: bound by the worst instead.
+                                if leaf.visited != size || leaf.out.len() > LEAF_VALUES_MAX {
+                                    self.values = None;
+                                }
+                            }
                         }
                     }
                 }
@@ -346,10 +406,27 @@ impl<'s, 'a> Walk<'s, 'a> {
                 CellKind::Block { count } => {
                     self.taken = self.taken.saturating_add(count);
                     self.worst = self.worst.min(cell.worst);
+                    self.values = None;
                 }
             }
         }
-        Ok(Some(self.worst))
+        let want = k.saturating_mul(self.values_per_hit);
+        Ok(Some(
+            self.kth_best(want)
+                .map_or(self.worst, |v| v.max(self.worst)),
+        ))
+    }
+
+    /// The `k`-th best taken point value: `k` values are at least as good.
+    /// `None` when fewer were kept.
+    fn kth_best(&mut self, k: u64) -> Option<i128> {
+        let values = self.values.as_mut()?;
+        let at = usize::try_from(k).ok()?.checked_sub(1)?;
+        if at >= values.len() {
+            return None;
+        }
+        let (_, v, _) = values.select_nth_unstable_by(at, |a, b| b.cmp(a));
+        Some(*v)
     }
 }
 
@@ -421,6 +498,17 @@ pub(super) fn search(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
     if !eligible(run) {
         return Ok(None);
     }
+    // Every slice and the total walk the query's own point ranges again;
+    // Lucene's one pass walks each once. Keep each for the next walk.
+    if crate::exec::ranges::has_points_range(run.query) {
+        crate::exec::ranges::reusing_ranges(|| slices(run))
+    } else {
+        slices(run)
+    }
+}
+
+/// [`search`] past its eligibility checks.
+fn slices(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
     let key = &run.sort[0];
     let (sources, points_cover) = sources(run, key)?;
     let (start, values) = roots(key, &sources)?;
@@ -467,7 +555,13 @@ pub(super) fn search(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
                 .is_some_and(|f| f.point_count == i64::from(f.doc_count)),
             _ => false,
         });
-    let mut walk = Walk::new(key, &sources, start, window);
+    let mut walk = Walk::new(
+        key,
+        &sources,
+        start,
+        window,
+        values_per_hit(run.query, matches, values),
+    );
     let mut hits: Vec<FieldDoc> = Vec::new();
     // The previous slice's bound, as the key's value.
     let mut prev: Option<i64> = None;
@@ -530,6 +624,26 @@ pub(super) fn search(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
         k = next.max(k.saturating_mul(2));
         prev = Some(tv);
     }
+}
+
+/// For a query of required terms and match-all clauses only, whose
+/// [`crate::slices::estimated_matches`] is its smallest term's document
+/// count: twice the values per match, so a slice bounded by that many values
+/// a wanted hit is expected to hold the hits twice over. `None` for any other
+/// query (an optional, prohibited or non-term clause), whose share of the
+/// values is unknown: the bound stays the taken leaves' worst.
+fn values_per_hit(query: &BooleanQuery, matches: u64, values: u64) -> Option<u64> {
+    let plain = query.should.is_empty()
+        && query.must_not.is_empty()
+        && query
+            .must
+            .iter()
+            .chain(&query.filter)
+            .all(|c| matches!(c, Clause::Term(_) | Clause::MatchAllDocs(_)));
+    if !plain || matches == 0 {
+        return None;
+    }
+    Some(values.div_ceil(matches).saturating_mul(2))
 }
 
 /// The rest of the range once the slices stop: the top `run.top_n` after

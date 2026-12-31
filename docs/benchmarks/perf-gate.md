@@ -298,9 +298,10 @@ ranking was measured to win. With at most 16 present terms it splits when:
 |---|---|---|
 | Dense list | the largest list covers at least 3/4 of the documents | the count walks dense blocks as bit sets and the low-weight list is skipped by the ranking |
 | Dominant list | the largest list holds at least half of the OR's postings and spans at least one 256-doc postings block per wanted hit in an average segment | the ranking has whole blocks of it to skip |
+| Balanced frequent lists | top 10 or fewer, and the lists other than the largest average at least `present^2 / 90` of the documents (2 terms 4.4%, 4 terms 18%, 8 terms 71%) | the count marks dense blocks; the ranking soon holds hits with every term and walks only the rarest list |
 
 Everything else is one pass: balanced lists, many short segments, a heap as
-large as the lists, more than 16 terms. A list on every document of a reader
+large as the lists, more than 16 terms, balanced lists at top 1,000. A list on every document of a reader
 without deletes still proves the total without a count. A required phrase,
 span or interval (`must` or `filter`, also nested) keeps one pass, because
 the count would walk the positional intersection again; an optional one keeps
@@ -321,8 +322,12 @@ The 192-case density sweep (16 tokens at 3, 10, 25, 50, 75 and 100% density,
 2-16 terms, balanced and one-dense-plus-filler, top 10 and 1,000, 1 segment and
 50 segments with 10% deleted, 2M documents) placed the dense boundary: 1/2
 gave 3.1% over best, 3/4 gave 2.5%, 7/8 gave 4.0%. A 17th term or more lost
-1.2-1.7x when split at 64 and 256 terms. The remaining worst case is four
-balanced lists at 50% density, top 10 (split 2x faster, one pass chosen).
+1.2-1.7x when split at 64 and 256 terms. Balanced lists at top 10 split from
+10% density at 2 terms, 25% at 4 and 75% at 8, and lose below 3%, 10% and 50%:
+the balanced rule fits that boundary and takes the rule from 2.5% to 1.9% over
+the per-case best across the sweep and the 158 corpus cases. Stack Overflow's
+OR of four frequent words (`and`, `it`, `with`, `like`, 22-62% of 503k posts)
+falls from 3.35 to 1.73 ms on one segment (Java 7.5 ms).
 
 To reproduce, stage the change and run
 `scripts/bench-validate.sh --base <main> --candidate new=INDEX --queries boolean
