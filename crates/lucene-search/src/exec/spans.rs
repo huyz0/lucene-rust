@@ -346,7 +346,7 @@ fn compact_pair(q: &SpanNode) -> Option<crate::query::SpanQuery> {
 }
 
 /// Whether the walk beats the span tree or [`NearUnion`] on a segment outside
-/// [`super::span::SLICED_MAX_DOC`]: a near each of whose clauses is in at
+/// [`super::span::WALKED_MAX_DOC`]: a near each of whose clauses is in at
 /// least `1 / WALKED_DENSITY` of the documents -- a term by its `docFreq`, a
 /// disjunction of terms by its most frequent one's. With rarer clauses the
 /// lazy spans and the windows of [`NearUnion`] skip more than the walk saves
@@ -379,8 +379,8 @@ const WALKED_DENSITY: i64 = 2;
 
 /// Whether every clause is a term whose `docFreq` passes `dense`.
 ///
-/// Materializing every match pays off for dense, independently sliced pairs.
-/// Keep the lazy scorer when another clause could skip most of the postings.
+/// The walk pays off for dense pairs. Keep the lazy spans when another
+/// clause could skip most of the postings.
 fn dense_pair(
     ctx: &LeafContext<'_>,
     clauses: &[SpanNode],
@@ -446,7 +446,7 @@ pub(crate) fn span_node<'a>(
         ctx.max_doc,
     ) {
         let eligible = match q {
-            _ if !super::span::SLICED_MAX_DOC.contains(&max_doc) => walk_pays(ctx, q, max_doc)?,
+            _ if !super::span::WALKED_MAX_DOC.contains(&max_doc) => walk_pays(ctx, q, max_doc)?,
             SpanNode::Near {
                 clauses,
                 in_order: true,

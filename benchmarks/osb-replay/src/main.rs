@@ -131,6 +131,21 @@ extern "C" {
         out_total: *mut i64,
         out_total_is_lower_bound: *mut bool,
     ) -> i32;
+    fn ffi_jvm_reader_search_sliced(
+        handle: u64,
+        query: *const u8,
+        query_len: usize,
+        slices: *const u8,
+        slices_len: usize,
+        top_n: usize,
+        count_limit: i64,
+        out_docs: *mut i32,
+        out_scores: *mut f32,
+        buf_len: usize,
+        out_hit_count: *mut usize,
+        out_total: *mut i64,
+        out_total_is_lower_bound: *mut bool,
+    ) -> i32;
     fn ffi_jvm_reader_search_sorted_alloc(
         handle: u64,
         query: *const u8,
@@ -949,6 +964,27 @@ fn run(r: &Rec, h: u64) -> (i32, i64) {
                     q.len(),
                     r.u(2) as usize,
                     r.i(3),
+                    docs.as_mut_ptr(),
+                    scores.as_mut_ptr(),
+                    n,
+                    &mut hits,
+                    &mut total,
+                    &mut lower,
+                );
+                (rc, total)
+            }
+            "ffi_jvm_reader_search_sliced" => {
+                let (q, sl, n) = (r.b(1), r.b(2), r.u(5) as usize);
+                let (mut docs, mut scores) = (vec![0i32; n], vec![0f32; n]);
+                let (mut hits, mut total, mut lower) = (0usize, 0i64, false);
+                let rc = ffi_jvm_reader_search_sliced(
+                    h,
+                    q.as_ptr(),
+                    q.len(),
+                    sl.as_ptr(),
+                    sl.len(),
+                    r.u(3) as usize,
+                    r.i(4),
                     docs.as_mut_ptr(),
                     scores.as_mut_ptr(),
                     n,

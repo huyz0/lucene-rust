@@ -89,6 +89,11 @@ final class DirectAggs {
         return true;
     }
 
+    /** The concurrent segment search mode in force: the index's, else the cluster's, else the node's. */
+    static String concurrentMode(Settings index, Settings cluster, Settings node) {
+        return firstMode(index, cluster, node);
+    }
+
     private static String firstMode(Settings... levels) {
         for (Settings s : levels) {
             String mode = s.get("index.search.concurrent_segment_search.mode", s.get("search.concurrent_segment_search.mode"));

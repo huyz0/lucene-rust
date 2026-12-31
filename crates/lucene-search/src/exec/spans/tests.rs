@@ -389,7 +389,7 @@ fn the_walk_outside_the_band_needs_every_clause_dense() {
     for seg in &segments {
         let ctx = LeafContext::for_spans(seg);
         let max_doc = seg.max_doc.unwrap();
-        assert!(!super::super::span::SLICED_MAX_DOC.contains(&max_doc));
+        assert!(!super::super::span::WALKED_MAX_DOC.contains(&max_doc));
         let terms = ctx.fields.field("body").unwrap();
         let df = |w: &str| {
             terms
