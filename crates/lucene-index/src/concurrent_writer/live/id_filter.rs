@@ -11,9 +11,12 @@
 //! A filter answers "maybe" for every ID it was given (no false negatives)
 //! and for under one in a thousand others. Each ID's bits lie in one 64-byte
 //! line (a blocked Bloom filter), so a test costs one cache miss per filter.
-//! It is a chain: when the newest filter reaches [`BITS_PER_ID`] bits per ID
+//! A buffer's first filter is sized for as many IDs as the slot's last
+//! buffer held, as `BloomFilteringPostingsFormat` sizes a segment's set from
+//! its document count, so a lookup usually tests one filter per buffer. It
+//! is a chain: when the newest filter reaches [`BITS_PER_ID`] bits per ID
 //! it holds, a filter twice its size is started in front of it, so a
-//! buffer of any size keeps that rate without being sized in advance.
+//! buffer of any size keeps that rate.
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
@@ -22,9 +25,11 @@ use lucene_util::string_helper::murmurhash3_x64_128_default;
 use crate::index_writer::pending_postings::PendingPostings;
 use crate::index_writer::{ExplicitDocument, IndexingConfig};
 
-/// The first filter's size in bits: 64 KiB, 21k IDs, so a buffer of a
-/// typical RAM budget needs a chain of a few filters at most.
+/// The least first filter's size in bits: 64 KiB, 21k IDs.
 const FIRST_BITS: usize = 1 << 19;
+/// The greatest first filter's size in bits: 16 MiB, 5.6M IDs; a buffer
+/// past that grows a chain.
+const MAX_FIRST_BITS: usize = 1 << 27;
 /// Bits per ID before a filter is full: with [`PROBES`] probes in a
 /// 512-bit line, a full filter answers "maybe" for under 0.1% of absent IDs.
 /// A false "maybe" reads the buffer, which may wait for its writer.
@@ -85,14 +90,29 @@ impl IdFilter {
             .wrapping_add((h.1 >> i.wrapping_mul(9)) & (LINE_BITS - 1))
     }
 
+    /// Sets `h`'s bits. Only the thread holding the filter's slot inserts
+    /// (see [`record`]), so each word is read and written back rather than
+    /// changed with a locked instruction per bit.
     fn insert(&self, h: IdHash) {
+        let mut masks = [0u64; (LINE_BITS / 64) as usize];
         for i in 0..PROBES {
-            let bit = self.bit(h, i);
-            // Release pairs with `holds`' acquire; the engine's per-ID lock
-            // also orders an add before a later lookup of the same ID.
-            self.words[(bit >> 6) as usize].fetch_or(1 << (bit & 63), Ordering::Release);
+            let bit = self.bit(h, i) & (LINE_BITS - 1);
+            masks[(bit >> 6) as usize] |= 1 << (bit & 63);
         }
-        self.added.fetch_add(1, Ordering::Relaxed);
+        let first = ((h.0 & self.lines).wrapping_mul(LINE_BITS) >> 6) as usize;
+        let line = self
+            .words
+            .get(first..first.saturating_add(masks.len()))
+            .unwrap_or_default();
+        for (word, mask) in line.iter().zip(masks) {
+            if mask != 0 {
+                // Release pairs with `holds`' acquire; the engine's per-ID
+                // lock also orders an add before a later lookup of the same ID.
+                word.store(word.load(Ordering::Relaxed) | mask, Ordering::Release);
+            }
+        }
+        self.added
+            .store(self.added.load(Ordering::Relaxed).saturating_add(1), Ordering::Relaxed);
     }
 
     fn holds(&self, h: IdHash) -> bool {
@@ -113,6 +133,17 @@ impl IdFilter {
             at = f.older.as_deref();
         }
         false
+    }
+
+    /// How many IDs the chain was given.
+    pub(crate) fn ids(&self) -> usize {
+        let mut n = 0usize;
+        let mut at = Some(self);
+        while let Some(f) = at {
+            n = n.saturating_add(f.added.load(Ordering::Relaxed));
+            at = f.older.as_deref();
+        }
+        n
     }
 
     /// The chain's heap.
@@ -173,19 +204,30 @@ pub(crate) fn write_lock(cell: &IdCell) -> RwLockWriteGuard<'_, Option<Arc<IdFil
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// The first filter's size for a buffer expected to hold `expected` IDs.
+fn first_bits(expected: usize) -> usize {
+    expected
+        .saturating_mul(BITS_PER_ID)
+        .checked_next_power_of_two()
+        .unwrap_or(MAX_FIRST_BITS)
+        .clamp(FIRST_BITS, MAX_FIRST_BITS)
+}
+
 /// Records `ids` in a slot's chain, starting a larger filter in front when
-/// the newest is full. Returns the bytes the chain grew by. The slot's lock
+/// the newest is full; an empty slot's first filter is sized for `expected`
+/// IDs. Returns the bytes the chain grew by. The slot's lock
 /// is held by the caller, so the chain changes only here and in the flush;
 /// bits are set under the cell's read lock, which lookups share.
-pub(crate) fn record(cell: &IdCell, ids: &AddedIds) -> usize {
+pub(crate) fn record(cell: &IdCell, ids: &AddedIds, expected: usize) -> usize {
     let mut grown = 0usize;
     let hashes = match ids {
         AddedIds::Known(hashes) => hashes.as_slice(),
         AddedIds::Unknown => {
             let mut chain = write_lock(cell);
             let head = chain.get_or_insert_with(|| {
-                grown = FIRST_BITS / 8;
-                Arc::new(IdFilter::with_bits(FIRST_BITS, None))
+                let bits = first_bits(expected);
+                grown = bits / 8;
+                Arc::new(IdFilter::with_bits(bits, None))
             });
             head.unknown.store(true, Ordering::Release);
             return grown;
@@ -200,7 +242,7 @@ pub(crate) fn record(cell: &IdCell, ids: &AddedIds) -> usize {
         let older = chain.take();
         let bits = older
             .as_ref()
-            .map_or(FIRST_BITS, |f| f.bits().saturating_mul(2));
+            .map_or_else(|| first_bits(expected), |f| f.bits().saturating_mul(2));
         grown = grown.saturating_add(bits / 8);
         let head = chain.insert(Arc::new(IdFilter::with_bits(bits, older)));
         head.insert(h);
@@ -221,6 +263,7 @@ mod tests {
             grown += record(
                 &chain,
                 &AddedIds::Known(batch.iter().map(|id| IdHash::of(id)).collect()),
+                0,
             );
         }
         let f = read_lock(&chain).clone().expect("recorded");
@@ -237,12 +280,28 @@ mod tests {
     }
 
     #[test]
+    fn a_buffer_sized_from_the_last_needs_one_filter() {
+        let chain = IdCell::default();
+        let ids: Vec<IdHash> = (0..200_000u32)
+            .map(|i| IdHash::of(&i.to_le_bytes()))
+            .collect();
+        let grown = record(&chain, &AddedIds::Known(ids.clone()), ids.len());
+        let f = read_lock(&chain).clone().expect("recorded");
+        assert!(f.older.is_none(), "one filter holds the expected IDs");
+        assert_eq!(grown, f.ram_bytes());
+        assert_eq!(f.ids(), ids.len());
+        assert!(ids.iter().all(|&h| f.may_hold(h)));
+        assert_eq!(first_bits(0), FIRST_BITS);
+        assert_eq!(first_bits(usize::MAX), MAX_FIRST_BITS);
+    }
+
+    #[test]
     fn unknown_ids_make_every_id_possible() {
         let chain = IdCell::default();
-        record(&chain, &AddedIds::Known(vec![IdHash::of(b"a")]));
+        record(&chain, &AddedIds::Known(vec![IdHash::of(b"a")]), 0);
         let f = read_lock(&chain).clone().expect("recorded");
         assert!(!f.may_hold(IdHash::of(b"b")));
-        record(&chain, &AddedIds::Unknown);
+        record(&chain, &AddedIds::Unknown, 0);
         assert!(f.may_hold(IdHash::of(b"b")));
     }
 }

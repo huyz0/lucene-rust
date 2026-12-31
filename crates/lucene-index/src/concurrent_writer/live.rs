@@ -1181,13 +1181,23 @@ pub struct LiveDocumentVectors {
 /// A buffered document's stored fields, in the order they were added.
 #[derive(Debug, Clone, Default)]
 pub(super) struct StoredArena {
-    bytes: Vec<u8>,
-    /// Document `d`'s fields end at `ends[d]`.
+    /// The fields, in blocks of at least [`STORED_BLOCK`] bytes, as
+    /// `ByteBlockPool` keeps a buffer's bytes: a block is never moved or
+    /// grown, so a buffer's bytes are written once and its pages zeroed once,
+    /// where one doubling vector copied them and touched twice the pages. A
+    /// document lies in one block.
+    blocks: Vec<Vec<u8>>,
+    /// Where each block starts, counted over the blocks before it.
+    starts: Vec<usize>,
+    /// Document `d`'s fields end at `ends[d]`, counted as `starts` are.
     ends: Vec<usize>,
     /// The documents read from their compressed chunk instead, by
     /// document: their range of `bytes` is empty.
     chunks: Vec<(usize, crate::index_writer::packed_fields::ChunkDocument)>,
 }
+
+/// The least block size: `ByteBlockPool.BYTE_BLOCK_SIZE`.
+const STORED_BLOCK: usize = 1 << 15;
 
 const LONG: u8 = 0;
 const INT: u8 = 1;
@@ -1197,8 +1207,38 @@ const BINARY: u8 = 4;
 const STRING: u8 = 5;
 
 impl StoredArena {
+    fn len(&self) -> usize {
+        self.ends.last().copied().unwrap_or(0)
+    }
+
     fn push(&mut self, fields: &[StoredField]) {
-        let out = &mut self.bytes;
+        let value = |v: &FieldValue| -> usize {
+            match v {
+                FieldValue::Long(_) | FieldValue::Double(_) => 8,
+                FieldValue::Int(_) | FieldValue::Float(_) => 4,
+                FieldValue::Binary(b) => b.len(),
+                FieldValue::String(s) => s.len(),
+                FieldValue::Shared(s) => s.len(),
+            }
+        };
+        // Number, tag and length before each value.
+        let need = fields
+            .iter()
+            .map(|f| value(&f.value).saturating_add(13))
+            .fold(0usize, usize::saturating_add);
+        let len = self.len();
+        if self
+            .blocks
+            .last()
+            .is_none_or(|b| b.capacity().saturating_sub(b.len()) < need)
+        {
+            self.blocks
+                .push(Vec::with_capacity(need.max(STORED_BLOCK)));
+            self.starts.push(len);
+        }
+        let Some(out) = self.blocks.last_mut() else {
+            return;
+        };
         for f in fields {
             out.extend_from_slice(&f.field_number.to_le_bytes());
             let (tag, bytes): (u8, &[u8]) = match &f.value {
@@ -1214,12 +1254,12 @@ impl StoredArena {
             out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
             out.extend_from_slice(bytes);
         }
-        self.ends.push(out.len());
+        self.ends.push(len.saturating_add(need));
     }
 
     fn push_chunk(&mut self, kept: crate::index_writer::packed_fields::ChunkDocument) {
         self.chunks.push((self.ends.len(), kept));
-        self.ends.push(self.bytes.len());
+        self.ends.push(self.len());
     }
 
     fn document(&self, doc: usize) -> Option<Vec<StoredField>> {
@@ -1228,7 +1268,13 @@ impl StoredArena {
             return self.chunks[at].1.document();
         }
         let start = doc.checked_sub(1).map_or(0, |p| self.ends[p]);
-        let mut r = self.bytes.get(start..end)?;
+        let mut r: &[u8] = if start == end {
+            &[]
+        } else {
+            let block = self.starts.partition_point(|&s| s <= start).checked_sub(1)?;
+            let base = self.starts[block];
+            self.blocks[block].get(start.checked_sub(base)?..end.checked_sub(base)?)?
+        };
         let mut out = Vec::new();
         let take = |n: usize, r: &mut &[u8]| -> Option<Vec<u8>> {
             let (head, rest) = r.split_at_checked(n)?;
@@ -1267,8 +1313,11 @@ impl StoredArena {
             .iter()
             .map(|(_, c)| c.chunk.ram_bytes().saturating_add(64))
             .fold(0usize, usize::saturating_add);
-        self.bytes
-            .capacity()
+        self.blocks
+            .iter()
+            .map(Vec::capacity)
+            .fold(self.blocks.capacity().saturating_mul(24), usize::saturating_add)
+            .saturating_add(self.starts.capacity().saturating_mul(8))
             .saturating_add(self.ends.capacity().saturating_mul(8))
             .saturating_add(chunks)
     }

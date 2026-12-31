@@ -379,6 +379,9 @@ pub struct ConcurrentIndexWriter<'d> {
     /// Per slot, the IDs its buffer was given while live search is on, read
     /// by [`Self::live_id`] without the slot's lock; `None` while it is empty.
     id_filters: Vec<live::id_filter::IdCell>,
+    /// Per slot, how many IDs its last flushed buffer's filter was given:
+    /// the next buffer's filter is sized for as many.
+    id_expected: Vec<AtomicUsize>,
     /// Where each slot's slice stands ([`EMPTY_SLOT`] while it is empty),
     /// readable without its lock, so the log can be trimmed.
     slices: Vec<AtomicUsize>,
@@ -663,6 +666,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             changed: Condvar::new(),
             slots: (0..slots).map(|_| RwLock::new(Dwpt::default())).collect(),
             id_filters: (0..slots).map(|_| RwLock::new(None)).collect(),
+            id_expected: (0..slots).map(|_| AtomicUsize::new(0)).collect(),
             id: NEXT_WRITER_ID.fetch_add(1, Ordering::Relaxed),
             slices: (0..slots).map(|_| AtomicUsize::new(EMPTY_SLOT)).collect(),
             log: Mutex::new(log),
@@ -1814,7 +1818,11 @@ impl<'d> ConcurrentIndexWriter<'d> {
             // Before the documents go in: a failed add only leaves the filter
             // an ID the buffer lacks, which costs a lookup a read of it.
             if self.live() {
-                let grown = live::id_filter::record(&self.id_filters[i], &ids);
+                let grown = live::id_filter::record(
+                    &self.id_filters[i],
+                    &ids,
+                    self.id_expected[i].load(Ordering::Relaxed),
+                );
                 dwpt.ram_bytes = dwpt.ram_bytes.saturating_add(grown);
             }
             let added = match fill(&mut dwpt) {
@@ -1990,7 +1998,9 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 // Taken while the flushing buffer goes in under the live
                 // lock, so a lookup that finds the slot's filter empty finds
                 // the buffer in the flushing list.
-                ids: live::id_filter::write_lock(&self.id_filters[i]).take(),
+                ids: live::id_filter::write_lock(&self.id_filters[i])
+                    .take()
+                    .inspect(|f| self.id_expected[i].store(f.ids(), Ordering::Relaxed)),
             };
             live.flushing.insert(ticket_no, flushing);
         }

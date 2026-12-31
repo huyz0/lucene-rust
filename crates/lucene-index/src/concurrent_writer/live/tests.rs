@@ -2268,7 +2268,7 @@ fn live_stored_values_preserve_float_bits_and_shared_strings() {
         matches!(values[2].value, FieldValue::Double(v) if v.to_bits() == 0x7ff8_0000_0000_0123)
     );
     assert!(matches!(&values[3].value, FieldValue::String(s) if s == "你好"));
-    arena.bytes[4] = u8::MAX;
+    arena.blocks[0][4] = u8::MAX;
     assert!(arena.document(0).is_none());
 }
 
@@ -2748,4 +2748,132 @@ fn live_id_finds_every_id_added_concurrently_through_flushes() {
             .unwrap()
             .is_some());
     }
+}
+
+/// What live search adds to indexing as an engine indexes (`--ignored
+/// --nocapture`, release): per document an ID lookup, then an add with a
+/// 400-byte source, version doc values, a keyword and 20 text terms, through
+/// flushes. Rounds alternate live off and on; set `LIVE_COST_THREADS` for
+/// concurrent writers.
+#[test]
+#[ignore]
+fn live_indexing_cost() {
+    let n: i64 = std::env::var("LIVE_COST_DOCS").map_or(300_000, |v| v.parse().unwrap());
+    let threads: usize = std::env::var("LIVE_COST_THREADS").map_or(1, |v| v.parse().unwrap());
+    let rounds: usize = std::env::var("LIVE_COST_ROUNDS").map_or(5, |v| v.parse().unwrap());
+    let mut ns = [Vec::new(), Vec::new()];
+    for _ in 0..rounds {
+        for live in [false, true] {
+            if std::env::var("LIVE_COST_ONLY").is_ok_and(|v| v != live.to_string()) {
+                continue;
+            }
+            let tmp = TempDir::new("live-indexing-cost");
+            let dir = FsDirectory::open(tmp.path());
+            let (w, f) = open_with(&dir, threads, live, 16.0);
+            let numbers: Vec<i32> = (0..3)
+                .map(|k| {
+                    w.register_field(
+                        FieldInfo::new(["_version", "_seq_no", "_primary_term"][k], 0)
+                            .with_doc_values(
+                                DocValuesType::Numeric,
+                                DocValuesSkipIndexType::None,
+                                -1,
+                            ),
+                    )
+                    .unwrap()
+                })
+                .collect();
+            let tag = w
+                .register_field(
+                    FieldInfo::new("tag", 0)
+                        .with_index_options(IndexOptions::Docs)
+                        .with_omit_norms(true)
+                        .with_doc_values(DocValuesType::SortedSet, DocValuesSkipIndexType::None, -1),
+                )
+                .unwrap();
+            let source = w
+                .register_field(FieldInfo::new("_source", 0))
+                .unwrap();
+            let make = |i: i64| {
+                let uid = format!("u{i}");
+                let words: Vec<String> = (0..20).map(|k| format!("t{:x}", (i * 31 + k * 7919) % 5000)).collect();
+                let mut terms: Vec<InvertedTerm> = Vec::new();
+                for (p, wd) in words.iter().enumerate() {
+                    terms.push(term(wd, &[p as i32]));
+                }
+                terms.sort_by(|a, b| a.term.cmp(&b.term));
+                terms.dedup_by(|a, b| {
+                    if a.term == b.term {
+                        b.positions.extend_from_slice(&a.positions);
+                        b.freq += a.freq;
+                        true
+                    } else {
+                        false
+                    }
+                });
+                let tag_value = format!("tag{}", i % 97);
+                let mut dv: Vec<StoredField> = numbers
+                    .iter()
+                    .zip([1, i, 1])
+                    .map(|(&n, v)| StoredField { field_number: n, value: FieldValue::Long(v) })
+                    .collect();
+                dv.push(StoredField { field_number: tag, value: FieldValue::Binary(tag_value.clone().into_bytes()) });
+                let body = words.join(" ");
+                let src = format!("{{\"body\":\"{body}\",\"pad\":\"{}\"}}", "x".repeat(400usize.saturating_sub(body.len())));
+                (
+                    uid.clone().into_bytes(),
+                    ExplicitDocument {
+                        stored: vec![
+                            StoredField { field_number: f.id, value: FieldValue::String(uid.clone()) },
+                            StoredField { field_number: source, value: FieldValue::Binary(src.into_bytes()) },
+                        ],
+                        fields: ExplicitFields {
+                            inverted: vec![
+                                InvertedField { field_number: f.id, terms: vec![term(&uid, &[])].into(), norm: None },
+                                InvertedField { field_number: f.body, terms: terms.into(), norm: Some(20) },
+                                InvertedField { field_number: tag, terms: vec![term(&tag_value, &[])].into(), norm: None },
+                            ],
+                            doc_values: dv,
+                            ..ExplicitFields::default()
+                        },
+                    },
+                )
+            };
+            let per = n / threads as i64;
+            let docs: Vec<Vec<(Vec<u8>, ExplicitDocument)>> = (0..threads as i64)
+                .map(|t| (t * per..(t + 1) * per).map(make).collect())
+                .collect();
+            let c0 = cpu_ticks();
+            let t0 = std::time::Instant::now();
+            std::thread::scope(|s| {
+                for chunk in docs {
+                    let w = &w;
+                    s.spawn(move || {
+                        for (uid, d) in chunk {
+                            if live {
+                                std::hint::black_box(w.live_id(&uid, false, None).unwrap());
+                            }
+                            w.add_explicit_documents(vec![d]).unwrap();
+                        }
+                    });
+                }
+            });
+            let _ = t0;
+            // CPU time, which a busy host's stolen time does not inflate.
+            ns[usize::from(live)].push((cpu_ticks() - c0) as f64 * 1e7 / (per * threads as i64) as f64);
+            if live {
+                println!("LIVECOST live_bytes={} ram_bytes={}", w.live_bytes(), w.ram_bytes_used());
+            }
+        }
+    }
+    // ns per document, one entry per round and mode.
+    let ratio: Vec<String> = ns[1].iter().zip(&ns[0]).map(|(a, b)| format!("{:.3}", a / b)).collect();
+    println!("LIVECOST off_ns={:?} on_ns={:?} ratio={ratio:?}", ns[0].iter().map(|v| v.round()).collect::<Vec<_>>(), ns[1].iter().map(|v| v.round()).collect::<Vec<_>>());
+}
+
+/// This process's user and system CPU time in clock ticks (10 ms).
+fn cpu_ticks() -> u64 {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+    let fields: Vec<&str> = stat.rsplit_once(')').unwrap().1.split_whitespace().collect();
+    fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap()
 }
