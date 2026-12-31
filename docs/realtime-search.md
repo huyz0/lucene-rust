@@ -95,6 +95,14 @@ then held once uncompressed only while it is being indexed. With 100 MB
 documents this cut realtime's extra peak RSS over realtime off from about
 0.08 GiB to 0.02 GiB.
 
+Once a buffer is published, its arena goes and its documents are read from
+the published segment's stored fields, which hold the same documents in the
+same order (not under an index sort, which realtime refuses; a segment that
+cannot be opened keeps the arena). Without this a bulk load with refresh off
+kept every flushed document's stored fields in memory until the next
+refresh: 1M documents peaked at 3.73 GB RSS against 3.0 GB with realtime
+off, 3.41 GB now.
+
 At zero staleness, `LiveSearchers` checks the writer's mutation counter and the
 identity of the base reader before opening a native view. `SharedLiveReader`
 keeps one result, including the case where the base reader already has every

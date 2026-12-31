@@ -125,7 +125,10 @@ overrides that routing, so a search forced onto a replica can miss unrefreshed w
   `index.highlight.accelerated_extended` lets native highlighting read realtime views.
 - Nested k-NN under realtime search is refused.
 - The buffers are memory: `breaker.indexing_buffers.limit` and `indices.memory.index_buffer_size`
-  bound them as for any indexing.
+  bound them as for any indexing. A buffer flushed between refreshes keeps its terms in memory
+  until the next refresh (its stored fields are read from the flushed segment), so a long bulk
+  load with `refresh_interval: -1` grows by about the size of its terms: 1M documents peaked
+  at 3.4 GB RSS against 3.0 GB with realtime off.
 
 A realtime `GET` by ID checks the latest write, even when a search reuses a view
 opened before that write. Realtime search leaves durability and replication policies unchanged.
