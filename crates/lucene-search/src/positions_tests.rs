@@ -768,3 +768,54 @@ fn a_count_of_terms_beside_positions_is_their_union() {
         );
     }
 }
+
+/// Nested unscored disjunctions beside terms (an unscored `combined_fields`
+/// is one) mark their members' blocks straight into the union's window,
+/// which starts on a word: the count is the union's whatever document the
+/// first match is, across windows.
+#[test]
+fn a_count_of_nested_disjunctions_is_their_union() {
+    let tokens: Vec<Vec<(&str, i32)>> = (0..13_000)
+        .map(|i| {
+            let mut t = vec![("x", 0)];
+            for (name, m) in [("a", 7), ("b", 11), ("c", 13), ("d", 5)] {
+                if i % m == 3 {
+                    t.push((name, 1));
+                }
+            }
+            t
+        })
+        .collect();
+    type Field<'a> = (&'a str, &'a [(&'a str, i32)]);
+    let fields: Vec<[Field<'_>; 1]> = tokens.iter().map(|t| [("f", t.as_slice())]).collect();
+    let docs: Vec<Doc<'_>> = fields.iter().map(|f| f.as_slice()).collect();
+    let (_dir, r) = index(&[&docs]);
+    let opened = r.open_segments().unwrap();
+    let seg = &opened.as_open_segments()[0];
+    let term = |t: &str| Clause::Term(crate::TermQuery::new("f", t.as_bytes().to_vec()));
+    let or = |a: &str, b: &str| {
+        Clause::Boolean(Box::new(
+            BooleanQuery::new().with_should([term(a), term(b)]),
+        ))
+    };
+    let want = |ms: &[i32]| {
+        (0..13_000)
+            .filter(|i| ms.iter().any(|m| i % m == 3))
+            .count() as u64
+    };
+    let q = BooleanQuery::new().with_should([or("a", "b"), or("c", "d")]);
+    assert_eq!(
+        crate::count_boolean_query_segment(seg, &q).unwrap(),
+        want(&[7, 11, 13, 5])
+    );
+    let q = BooleanQuery::new().with_should([term("d"), or("a", "b")]);
+    assert_eq!(
+        crate::count_boolean_query_segment(seg, &q).unwrap(),
+        want(&[5, 7, 11])
+    );
+    let q = BooleanQuery::new().with_should([or("a", "b"), term("c")]);
+    assert_eq!(
+        crate::count_boolean_query_segment(seg, &q).unwrap(),
+        want(&[7, 11, 13])
+    );
+}
