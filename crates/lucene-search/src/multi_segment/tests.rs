@@ -2504,7 +2504,7 @@ fn term_or_splits_only_when_one_list_is_dense_or_dominant() {
             let mut doc = Document::new();
             doc.add(TextField::new(
                 "body",
-                format!("all {head} t{}", i % 2048),
+                format!("all {head} t{} x{}", i % 2048, i % 3),
                 Store::No,
             ));
             writer.add_fields_document(&doc).unwrap();
@@ -2536,8 +2536,17 @@ fn term_or_splits_only_when_one_list_is_dense_or_dominant() {
         ("other", 9, 8000 / block + 1, 0),
         // Balanced lists, neither dense nor dominant: one pass.
         ("t5", 9, 10, 0),
+        // Balanced lists that are all frequent (a third of the documents
+        // each, over the 3^2/90 bound): split for a top 10, not past it.
+        ("x", 3, 10, 1),
+        ("x", 3, 11, 0),
     ] {
-        let q = or(head, width);
+        let q = if head == "x" {
+            BooleanQuery::new()
+                .with_should((0..width).map(|i| TQ::new("body", format!("x{i}").into_bytes())))
+        } else {
+            or(head, width)
+        };
         let expected = search_boolean_query_multi_segment(&segments, &q, &norms, top).unwrap();
         let counted = crate::count_boolean_query_segment(&segments[0], &q).unwrap();
         let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
