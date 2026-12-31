@@ -5060,3 +5060,68 @@ fn a_sparse_term_dismax_scores_as_the_scorer_tree_does() {
         assert_eq!(top.total_hits(), want.total_hits(), "{terms:?}");
     }
 }
+
+/// A required point range outside a segment's values (or on a field the
+/// segment has no points for) leaves the segment out before its other
+/// clauses are built, as Java's `BooleanWeight` stops at the range's null
+/// supplier; ranges that reach a segment, and prohibited ones, count as
+/// before.
+#[test]
+fn a_required_range_outside_a_segment_skips_it() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::index_searcher::IndexSearcher;
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery, TermQuery};
+    use lucene_index::document::{Document, LongPoint, Store, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for base in [0i64, 5_000] {
+            for i in 0..1_000 {
+                let mut d = Document::new();
+                d.add(StringField::new("k", "x", Store::No));
+                d.add(LongPoint::new("t", &[base + i]).unwrap());
+                w.add_fields_document(&d).unwrap();
+            }
+            w.commit().unwrap();
+        }
+    }
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut segs = opened.as_open_segments();
+    assert_eq!(segs.len(), 2);
+    for s in &mut segs {
+        s.cache = None;
+    }
+    let norms = vec![None; segs.len()];
+    let searcher = IndexSearcher::new(&segs, &norms).unwrap();
+    let term = || Clause::Term(TermQuery::new("k", "x"));
+    for (field, lo, hi, want) in [
+        ("t", 5_100, 5_200, 101),
+        ("t", 990, 5_009, 20),
+        ("t", 2_000, 3_000, 0),
+        ("t", 7_000, 6_000, 0),
+        ("none", 0, 10_000, 0),
+    ] {
+        let range = || Clause::PointsRange(PointsRangeQuery::new(field, lo, hi));
+        let filtered = BooleanQuery::new()
+            .with_must([term()])
+            .with_filter([range()]);
+        assert_eq!(
+            searcher.count(&filtered).unwrap(),
+            want,
+            "{field} {lo}..{hi}"
+        );
+        let scored = BooleanQuery::new().with_must([term(), range()]);
+        assert_eq!(searcher.count(&scored).unwrap(), want, "{field} {lo}..{hi}");
+        let hits = searcher.search(&filtered, 5).unwrap();
+        assert_eq!(hits.score_docs.len(), want.min(5) as usize);
+        let excluded = BooleanQuery::new()
+            .with_must([term()])
+            .with_must_not([range()]);
+        assert_eq!(searcher.count(&excluded).unwrap(), 2_000 - want);
+    }
+}
