@@ -631,6 +631,9 @@ pub struct TopDocsCollector {
     /// `LeafReaderContext.docBase`, needed only to translate this leaf's hits
     /// into the global doc-ID space [`Self::min_score_acc`] compares in.
     doc_base: i32,
+    /// The current leaf's `docBase`, which [`Self::min_score_acc`]'s threshold
+    /// is read against: `doc_base`, unless [`Self::enter_leaf`] moved it.
+    leaf_base: i32,
     /// The highest threshold this collector has already published into
     /// [`Self::min_score_acc`] -- Java's per-leaf `minCompetitiveScore`, which
     /// gates `updateMinCompetitiveScore`'s work. Without it the accumulator's
@@ -661,6 +664,7 @@ impl TopDocsCollector {
             after: None,
             min_score_acc: None,
             doc_base: 0,
+            leaf_base: 0,
             published_min: f32::NEG_INFINITY,
         }
     }
@@ -686,6 +690,7 @@ impl TopDocsCollector {
             after: None,
             min_score_acc: None,
             doc_base: 0,
+            leaf_base: 0,
             published_min: f32::NEG_INFINITY,
         }
     }
@@ -734,7 +739,21 @@ impl TopDocsCollector {
     pub fn with_shared_max_score(mut self, acc: Arc<MaxScoreAccumulator>, doc_base: i32) -> Self {
         self.min_score_acc = Some(acc);
         self.doc_base = doc_base;
+        self.leaf_base = doc_base;
         self
+    }
+
+    /// The leaf now collected, for a collector handed global doc ids (one
+    /// collector over a concurrent search's slice, each leaf seen through a
+    /// [`LeafCollector`], built with a `doc_base` of `0`): the
+    /// `context.docBase` that `TopScoreDocCollector`'s leaf collector reads
+    /// the shared [`MaxScoreAccumulator`] against.
+    pub fn enter_leaf(&mut self, doc_base: i32) {
+        self.leaf_base = doc_base;
+        // `setScorer`'s `updateGlobalMinCompetitiveScore`: a bar another
+        // slice published lets this leaf's scorer skip before this collector
+        // collects anything, so its count is a lower bound from here on.
+        self.note_shared_threshold();
     }
 
     /// `TopDocs.totalHits`: how many documents matched, and whether that count
@@ -902,7 +921,7 @@ impl TopDocsCollector {
         let global = self
             .min_score_acc
             .as_ref()
-            .and_then(|acc| acc.threshold_for(self.doc_base));
+            .and_then(|acc| acc.threshold_for(self.leaf_base));
         match (local, global) {
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
@@ -981,7 +1000,7 @@ impl TopDocsCollector {
             && self
                 .min_score_acc
                 .as_ref()
-                .is_some_and(|acc| acc.threshold_for(self.doc_base).is_some())
+                .is_some_and(|acc| acc.threshold_for(self.leaf_base).is_some())
         {
             self.total_hits_relation = TotalHitsRelation::GreaterThanOrEqualTo;
         }

@@ -2839,17 +2839,33 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
     collector: &mut C,
     max_doc: Option<i32>,
 ) -> Result<()> {
+    score_segment_range(bulk, mode, live_docs, collector, max_doc, 0, NO_MORE_DOCS)
+}
+
+/// [`score_segment`] over the documents in `[from, to)` only: one partition
+/// of a segment split across a concurrent search's slices
+/// (`IndexSearcher.searchLeaf` handing `minDocId`/`maxDocId` of a
+/// `LeafReaderContextPartition` to `BulkScorer.score`).
+pub(crate) fn score_segment_range<C: ScoringCollector + ?Sized>(
+    bulk: &mut Bulk<'_>,
+    mode: Mode,
+    live_docs: Option<&FixedBitSet>,
+    collector: &mut C,
+    max_doc: Option<i32>,
+    from: i32,
+    to: i32,
+) -> Result<()> {
     tell_max_doc(bulk, max_doc);
     // `AssertingBulkScorer`, under the test framework's asserting searcher:
     // the segment in random windows, each collector checked.
     #[cfg(any(test, feature = "asserting"))]
     if let Some(mut asserting) = super::asserting::AssertingBulk::installed(max_doc) {
         let collector: &mut dyn ScoringCollector = &mut AsDyn(collector);
-        asserting.score(bulk, mode, live_docs, collector, 0, NO_MORE_DOCS)?;
+        asserting.score(bulk, mode, live_docs, collector, from, to)?;
         return Ok(());
     }
     if !lucene_util::memory::in_scope() {
-        bulk.score(mode, live_docs, collector, 0, NO_MORE_DOCS)?;
+        bulk.score(mode, live_docs, collector, from, to)?;
         return Ok(());
     }
     // A request's segment in growing windows, as OpenSearch's
@@ -2864,8 +2880,8 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
     } else {
         CANCELLABLE_INITIAL_INTERVAL
     };
-    let mut min = 0;
-    while min != NO_MORE_DOCS {
+    let mut min = from;
+    while min < to {
         lucene_util::memory::checkpoint()?;
         if lucene_util::memory::past_deadline() {
             return Ok(());
@@ -2875,7 +2891,7 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
             live_docs,
             collector,
             min,
-            min.saturating_add(interval),
+            min.saturating_add(interval).min(to),
         )?;
         if fixed == 0 {
             interval = interval.saturating_mul(2).min(CANCELLABLE_MAX_INTERVAL);

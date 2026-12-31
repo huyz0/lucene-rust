@@ -15,6 +15,70 @@
 /// take a spawned job back, so the choice is made before spawning.
 pub const SEQUENTIAL_BELOW: u64 = 4_096;
 
+/// One part of a concurrent search's slice (`LeafReaderContextPartition`): a
+/// segment, by its index in the searcher's segments, and the documents
+/// `[min_doc, max_doc)` of it the slice scores. A whole segment is `0` to
+/// [`NO_MORE_DOCS`](lucene_codecs::postings::NO_MORE_DOCS), as Java's
+/// `createForEntireSegment` gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Partition {
+    pub segment: usize,
+    pub min_doc: i32,
+    pub max_doc: i32,
+}
+
+impl Partition {
+    /// All of segment `segment`.
+    pub fn whole(segment: usize) -> Self {
+        Self {
+            segment,
+            min_doc: 0,
+            max_doc: lucene_codecs::postings::NO_MORE_DOCS,
+        }
+    }
+
+    /// Whether this covers the whole of a segment of `max_doc` documents
+    /// (`None`: of unknown size, whole only from `0` to the end).
+    pub fn is_whole(&self, max_doc: Option<i32>) -> bool {
+        self.min_doc == 0
+            && (self.max_doc == lucene_codecs::postings::NO_MORE_DOCS
+                || max_doc.is_some_and(|m| self.max_doc >= m))
+    }
+}
+
+/// Whether `slices` cover each of `segments` segments exactly once: every
+/// segment's partitions in range, disjoint and together the whole of it, as
+/// `IndexSearcher.LeafSlice`s do. `max_docs[i]` is segment `i`'s `maxDoc`.
+pub fn partitions_cover(slices: &[Vec<Partition>], max_docs: &[i32]) -> bool {
+    let mut by_segment: Vec<Vec<(i32, i32)>> = vec![Vec::new(); max_docs.len()];
+    for p in slices.iter().flatten() {
+        let Some(parts) = by_segment.get_mut(p.segment) else {
+            return false;
+        };
+        let max = max_docs[p.segment];
+        let end = if p.max_doc == lucene_codecs::postings::NO_MORE_DOCS {
+            max
+        } else {
+            p.max_doc
+        };
+        if p.min_doc < 0 || p.min_doc > end || end > max {
+            return false;
+        }
+        parts.push((p.min_doc, end));
+    }
+    by_segment.iter_mut().zip(max_docs).all(|(parts, &max)| {
+        parts.sort_unstable();
+        let mut next = 0;
+        for &(lo, hi) in parts.iter() {
+            if lo != next {
+                return false;
+            }
+            next = hi;
+        }
+        next == max
+    })
+}
+
 /// Whether `slices` visit their segments last first, as OpenSearch's
 /// `ContextIndexSearcher` does on a time-series shard sorted by its timestamp
 /// ascending: the plugin hands each slice over in its visit order. `LeafSlice`
@@ -231,6 +295,39 @@ pub fn run_slices<T: Send>(slices: &[Vec<usize>], f: impl Fn(&[usize]) -> T + Sy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partitions_must_cover_every_segment_once() {
+        let whole = Partition::whole;
+        let part = |segment, min_doc, max_doc| Partition {
+            segment,
+            min_doc,
+            max_doc,
+        };
+        assert!(partitions_cover(
+            &[vec![whole(0)], vec![whole(1)]],
+            &[10, 5]
+        ));
+        assert!(partitions_cover(
+            &[vec![part(0, 0, 4), whole(1)], vec![part(0, 4, 10)]],
+            &[10, 5]
+        ));
+        // A segment missing, a gap, an overlap, past the end, twice whole.
+        assert!(!partitions_cover(&[vec![whole(0)]], &[10, 5]));
+        assert!(!partitions_cover(
+            &[vec![part(0, 0, 4), part(0, 5, 10)]],
+            &[10]
+        ));
+        assert!(!partitions_cover(
+            &[vec![part(0, 0, 6), part(0, 4, 10)]],
+            &[10]
+        ));
+        assert!(!partitions_cover(&[vec![part(0, 0, 11)]], &[10]));
+        assert!(!partitions_cover(&[vec![whole(0)], vec![whole(0)]], &[10]));
+        assert!(!partitions_cover(&[vec![whole(2)]], &[10]));
+        assert!(whole(0).is_whole(Some(10)) && part(0, 0, 10).is_whole(Some(10)));
+        assert!(!part(0, 0, 9).is_whole(Some(10)) && !part(0, 0, 10).is_whole(None));
+    }
 
     #[test]
     fn only_slices_that_all_run_downwards_visit_last_first() {

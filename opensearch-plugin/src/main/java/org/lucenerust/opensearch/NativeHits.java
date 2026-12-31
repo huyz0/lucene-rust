@@ -269,7 +269,13 @@ final class NativeHits {
             counts[1] = counted[0];
             counts[2] = counted[1];
         } else if (shortcutTerm != null || numDocs != 0 || (shortcut < 0 && countLimit != 0)) {
-            int rc = NativeSearch.scorePage(handle, blob, numDocs, countLimit, shortcutTerm, page);
+            // A concurrent search collects each of the searcher's slices separately, as Lucene's
+            // TopScoreDocCollectorManager does (min_score wraps that collector, and a realtime
+            // view's leaves are not the searcher's).
+            byte[] slices = numDocs > 0 && ctx.minimumScore() == null
+                && LiveDirectoryReader.find(ctx.searcher().getIndexReader()) == null ? NativeScoreOutput.slices(ctx) : null;
+            int rc = slices != null ? NativeScoreOutput.scorePageSliced(handle, blob, slices, numDocs, countLimit, shortcutTerm, page)
+                : NativeSearch.scorePage(handle, blob, numDocs, countLimit, shortcutTerm, page);
             if (rc != NativeBridge.OK) {
                 NativeMemory.check(rc);
                 stats.nativeError();
