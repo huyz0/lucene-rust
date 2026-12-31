@@ -188,8 +188,26 @@ This optimization affects search and fetch. It leaves the write path unchanged.
 ### Realtime search through the search action
 
 The following earlier comparison isolates view reuse. All configurations
-used the search action, including realtime off. Realtime queries still take
-that path. Use the direct search table above for eligible realtime-off requests.
+used the search action, including realtime off. Realtime queries now take the
+direct path too (see below).
+
+### Realtime with direct search
+
+Direct search reads the same view of the buffers as the search action. A plain
+query searches the view's postings beside the commit; a sort or aggregation
+reads the buffers written as segments. A query expanded or scored over the
+committed terms alone (`fuzzy`, a scoring multi-term rewrite, a blended
+`multi_match`) still goes to the search action, which gives Lucene the buffers
+first. Same benchmark, 500 documents per second replaced:
+
+| Realtime setting | Search action p50 / searches/s | Direct p50 / searches/s |
+|---|---:|---:|
+| `0ms` | 0.52-0.53 ms / 1,771-1,812 | 0.39-0.40 ms / 2,268-2,339 |
+| default | 0.58-0.59 ms / 1,605-1,631 | 0.40-0.44 ms / 2,117-2,225 |
+
+On a 1M-document index, 63 shapes: 1.46x faster than the search action with
+nothing buffered (now level with realtime off), 1.11-1.31x with 20,000
+documents buffered.
 
 | Configuration | Refreshed p50 / p95 / p99 (ms) | During writes p50 / p95 / p99 (ms) | During writes, searches/s |
 |---|---:|---:|---:|

@@ -37,8 +37,14 @@ per second, the accelerated engine served **1,972 searches/s at 0.46 ms median**
 and stock served **1,600 at 0.57 ms**. Each query matched 100 of 10,000
 documents and returned ten hits. See the [direct comparison](../reference/realtime-search.md#realtime-off-with-direct-search).
 
-Realtime queries use OpenSearch's search action. The earlier test below used
-that same path for realtime off to isolate the cost of realtime visibility.
+Realtime queries take the same direct path. With 500 documents per second replaced,
+realtime `0ms` served **2,268-2,339 searches/s at 0.39-0.40 ms median** against
+1,771-1,812 at 0.52-0.53 ms when realtime searches went through the search action.
+On a force-merged 1M-document index with nothing buffered, realtime searches now
+run as fast as realtime off (63 shapes, 1.14x; the search action made them 0.78x).
+
+The earlier test below used the search action for every mode, realtime off
+included, to isolate the cost of realtime visibility.
 
 | Engine and realtime setting | Median search | p95 search | Searches/s |
 |---|---:|---:|---:|
@@ -110,7 +116,9 @@ overrides that routing, so a search forced onto a replica can miss unrefreshed w
 
 - **Opt-in, fixed at creation.** It needs the accelerated engine and is refused together with an
   index sort (the flush would renumber buffered documents).
-- **Direct search is not used** on a realtime index ([Direct search](direct-search.md)).
+- [Direct search](direct-search.md) answers a realtime index over the same view of the buffers as
+  the search action. A query expanded or scored over the committed terms alone (`fuzzy`, a scoring
+  multi-term rewrite, a blended `multi_match`) goes to the search action instead.
 - A search the native engine cannot run (a `script` query, highlighting, `version`, `explain`, named queries (`_name`), inner
   hits, nested fields, a scoring multi-term rewrite) is answered by Lucene over a one-time copy of the
   view per leaf. It still sees buffered documents; it pays a chunk write and a copy per view.

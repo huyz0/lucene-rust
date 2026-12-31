@@ -42,6 +42,16 @@ final class SearchEligibility {
             && ctx.innerHits().getInnerHits().isEmpty() == false) return FallbackReason.FETCH_DOC_VALUES.key();
         // Nested k-NN hits are found over the view's own vectors, which keep no parent filter.
         if (ctx.mapperService().hasNested() && holdsKnnHits(ctx.query())) return FallbackReason.NESTED.key();
+        // The query as parsed too: a scoring rewrite expanded its terms already, maybe to nothing.
+        return readsReaderTerms(ctx.parsedQuery() == null ? null : ctx.parsedQuery().query(), ctx.query()) ? "multi_term" : null;
+    }
+
+    /**
+     * Whether any of {@code queries} (null ones skipped) was expanded or given term statistics over
+     * the reader's terms alone, so the buffered documents' terms are not in it: a multi-term query
+     * under a scoring rewrite, a fuzzy query, a blended {@code multi_match}.
+     */
+    static boolean readsReaderTerms(Query... queries) {
         boolean[] expands = new boolean[1];
         org.apache.lucene.search.QueryVisitor visitor = new org.apache.lucene.search.QueryVisitor() {
             @Override
@@ -71,12 +81,12 @@ final class SearchEligibility {
                 return this;
             }
         };
-        // The query as parsed too: a scoring rewrite expanded its terms already, maybe to nothing.
-        if (ctx.parsedQuery() != null) {
-            ctx.parsedQuery().query().visit(visitor);
+        for (Query q : queries) {
+            if (q != null) {
+                q.visit(visitor);
+            }
         }
-        ctx.query().visit(visitor);
-        return expands[0] ? "multi_term" : null;
+        return expands[0];
     }
 
     /** Whether {@code query} is or holds a {@link KnnHitsQuery}, under any wrapper. */
