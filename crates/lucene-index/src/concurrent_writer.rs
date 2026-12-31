@@ -119,7 +119,7 @@ use lucene_codecs::field_infos::FieldInfo;
 mod hot;
 mod live;
 mod streamed;
-mod tracking;
+pub(crate) mod tracking;
 pub(crate) use live::DocValuesRun;
 pub use live::{
     FieldTotals, KeywordRun, LeanSegment, LiveBuffer, LiveBufferField, LiveDocValue,
