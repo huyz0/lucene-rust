@@ -91,6 +91,7 @@ impl<'a> TermPostings<'a> {
         }
     }
 
+    #[inline]
     pub(crate) fn next_doc(&mut self) -> Result<i32> {
         match self {
             Self::Binary(c) => Ok(c.next_doc().map_err(blocktree::Error::Postings)?),
