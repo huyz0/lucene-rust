@@ -1310,9 +1310,38 @@ impl OrCost {
         let block = lucene_codecs::postings::BLOCK_SIZE as u64;
         let dominant =
             largest.saturating_mul(2) >= sum && per_segment >= (top_n as u64).saturating_mul(block);
-        (dense || dominant).then_some(SplitCount::Count)
+        (dense || dominant || Self::frequent(sum - largest, present, docs(true), top_n))
+            .then_some(SplitCount::Count)
+    }
+
+    /// Balanced lists that are all frequent: the other lists average at
+    /// least `present^2 / BALANCED_SPLIT_DENSITY_INVERSE` of the documents
+    /// (2 terms 4.4%, 4 terms 18%, 8 terms 71%, 16 never), for a ranking of
+    /// at most [`BALANCED_SPLIT_MAX_TOP`] hits. The count then marks dense
+    /// blocks and the ranking soon finds hits holding every term, so it
+    /// skips all but the rarest list; one pass scores every match.
+    fn frequent(rest: u64, present: u64, docs: Option<u64>, top_n: usize) -> bool {
+        let Some(docs) = docs.filter(|_| present >= 2 && top_n <= BALANCED_SPLIT_MAX_TOP) else {
+            return false;
+        };
+        let others = present - 1;
+        u128::from(rest) * u128::from(BALANCED_SPLIT_DENSITY_INVERSE)
+            >= u128::from(docs) * u128::from(others) * u128::from(present) * u128::from(present)
     }
 }
+
+/// [`OrCost::frequent`]'s density bound: the other lists' average share of
+/// the documents must reach `present^2` over this. Fitted on the 192-case
+/// density sweep (docs/benchmarks/perf-gate.md, "Exact term disjunctions"):
+/// split wins from 10% at 2 terms, 25% at 4 and 75% at 8 balanced lists, and
+/// loses below 3%, 10% and 50%.
+const BALANCED_SPLIT_DENSITY_INVERSE: u64 = 90;
+
+/// The most hits [`OrCost::frequent`] splits for. At 1,000 hits the
+/// balanced split measured slower up to 50% density at 4 terms (the
+/// ranking's heap holds many partial matches); only top 10 was measured
+/// to win.
+const BALANCED_SPLIT_MAX_TOP: usize = 10;
 
 /// The most present terms of a plain OR whose exact count may be split from
 /// its ranking ([`OrCost::plan`]). At 64 and 256 terms one pass measured up

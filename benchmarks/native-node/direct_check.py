@@ -2,8 +2,13 @@
 
 Use search.concurrent_segment_search.mode=none to exercise the aggregation cache.
 Both routes must return the same hits, totals, aggregations and shard outcomes.
+
+REALTIME=1 runs the same checks on realtime indices (index.search.realtime.enabled) whose writer holds
+buffered documents: after the force merge each index gets new documents, updates and deletes that no
+refresh publishes, so every search reads them through the view of the buffers.
 """
 import json
+import os
 import sys
 
 here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
@@ -13,7 +18,10 @@ import bench_nodes as bn  # noqa: E402
 from direct_contract import run_pair, valid_total  # noqa: E402
 
 bn.BASE = sys.argv[1]
+REALTIME = os.environ.get("REALTIME") == "1"
 ACC = {"index.engine.accelerated": True}
+if REALTIME:
+    ACC = {**ACC, "index.search.realtime.enabled": True, "index.refresh_interval": "-1"}
 
 
 def put(index, settings, mappings, docs, routing=None):
@@ -32,6 +40,23 @@ def put(index, settings, mappings, docs, routing=None):
     if bulk["errors"]:
         raise RuntimeError(f"bulk indexing failed for {index}")
     bn.req("POST", "/%s/_forcemerge?max_num_segments=1" % index)
+    if REALTIME:
+        buffer(index, docs, routing)
+
+
+def buffer(index, docs, routing=None):
+    """New documents, updates of a tenth of the committed ones and deletes of a twentieth, left in the writer's buffers."""
+    lines = []
+    meta = {"routing": routing} if routing else {}
+    for i, d in docs[::10]:
+        lines += [json.dumps({"index": {"_id": i, **meta}}), json.dumps({**d, "n": d.get("n", 0) + 7} if "n" in d else d)]
+    for i, d in docs[::17]:
+        lines += [json.dumps({"index": {"_id": "%s-new" % i, **meta}}), json.dumps(d)]
+    for i, _ in docs[3::20]:
+        lines.append(json.dumps({"delete": {"_id": i, **meta}}))
+    bulk = bn.req("POST", "/%s/_bulk" % index, ("\n".join(lines) + "\n").encode(), ndjson=True)
+    if bulk["errors"]:
+        raise RuntimeError(f"buffered writes failed for {index}")
 
 
 def direct():
@@ -67,7 +92,7 @@ for left_over in ("dcb", "dcr", "dcm", "dcn", "dco"):
         pass
 docs = [(i, {"tag": "t%d" % (i % 7), "n": i, "title": "word%d common" % (i % 13), "d": "2024-01-%02d" % (i % 28 + 1), "loc": {"lat": i % 90, "lon": i % 180}}) for i in range(1, 30001)]
 docs[0] = ('quo"te\\backé\n', docs[0][1])
-mapping = {"properties": {"tag": {"type": "keyword"}, "n": {"type": "long"}, "title": {"type": "text"}, "d": {"type": "date"}, "loc": {"type": "geo_point"}}}
+mapping = {"properties": {"tag": {"type": "keyword"}, "n": {"type": "long"}, "title": {"type": "text"}, "body": {"type": "text"}, "d": {"type": "date"}, "loc": {"type": "geo_point"}}}
 put("dc", {}, mapping, docs)
 ok = True
 def request_cache(index):
@@ -168,13 +193,14 @@ for label, path, body in [
     ("docvalue_fields", P, {"docvalue_fields": ["n", "tag"], "_source": False, "query": {"term": {"tag": "t3"}}}),
     ("stored_fields none with docvalue", P, {"stored_fields": "_none_", "docvalue_fields": ["n"], "query": {"term": {"tag": "t3"}}}),
     ("stored_fields unstored name", P, {"stored_fields": ["nothing"], "query": {"term": {"tag": "t3"}}}),
+    # Aggregations the one native pass does not plan run the shard's query phase in process (DirectQueryPhase).
+    ("URL overrides size-zero aggregation", P + "&size=2", {"size": 0, "aggs": {"s": {"stats": {"field": "n"}}}}),
+    ("aggregation", P, {"aggs": {"a": {"terms": {"field": "tag"}}}, "query": {"term": {"tag": "t3"}}}),
 ]:
     ok &= check(label, path, body, True)
 for label, path, body in [
     ("from + size above 100", P, {"from": 95, "size": 10, "query": {"term": {"tag": "t3"}}}),
     
-    ("URL overrides size-zero aggregation", P + "&size=2", {"size": 0, "aggs": {"s": {"stats": {"field": "n"}}}}),
-    ("aggregation", P, {"aggs": {"a": {"terms": {"field": "tag"}}}, "query": {"term": {"tag": "t3"}}}),
     ("size above 100", P, {"size": 101, "query": {"term": {"tag": "t3"}}}),
     ("highlight", P, {"highlight": {"fields": {"title": {}}}, "query": {"match": {"title": "word3"}}}),
     ("request param", "/dc/_search?request_cache=false&search_type=dfs_query_then_fetch", {"query": {"term": {"tag": "t3"}}}),
@@ -195,7 +221,8 @@ ok &= check("alias over two indices", "/dcboth/_search?request_cache=false", {"q
 put("dcr", {}, mapping, docs[:200], routing="r1")
 ok &= check("hits with _routing", "/dcr/_search?request_cache=false", {"query": {"match_all": {}}}, True)
 put("dcm", {"index.number_of_shards": 3}, mapping, docs[:300])
-ok &= check("three shards", "/dcm/_search?request_cache=false", {"query": {"match_all": {}}}, True)
+# Several shards are answered inside the search action (DirectShardSearch), which leaves realtime indices to it.
+ok &= check("three shards", "/dcm/_search?request_cache=false", {"query": {"match_all": {}}}, not REALTIME)
 put("dcn", {}, {"properties": {"c": {"type": "nested", "properties": {"x": {"type": "keyword"}}}}}, [(1, {"c": [{"x": "a"}]})])
 ok &= check("nested mapping", "/dcn/_search?request_cache=false", {"query": {"match_all": {}}}, False)
 put("dcb", {"index.blocks.read": True}, mapping, docs[:100])
@@ -207,6 +234,28 @@ else:
     print("ok   read-blocked index is refused as OpenSearch refuses it")
 put("dco", {"index.search.accelerated": False}, mapping, docs[:100])
 ok &= check("index with accelerated search off", "/dco/_search?request_cache=false", {"query": {"match_all": {}}}, False)
+if REALTIME:
+    # The buffered writes are seen: 30,000 committed, 1,765 new, 1,500 deleted.
+    total = bn.req("POST", P, {"size": 0, "track_total_hits": True, "query": {"match_all": {}}})["hits"]["total"]["value"]
+    seen = total == 30265
+    print("%-4s buffered writes visible to direct search (total %d)" % ("ok" if seen else "FAIL", total))
+    ok &= seen
+    bn.req("POST", "/dc/_bulk", (json.dumps({"index": {"_id": "rt-1"}}) + "\n" + json.dumps({"tag": "t3", "n": 7, "title": "word3 fresh"}) + "\n").encode(), ndjson=True)
+    for label, body, direct_expected in [
+        ("realtime fresh write", {"query": {"match": {"title": "fresh"}}}, True),
+        ("realtime prefix", {"query": {"prefix": {"tag": "t"}}}, True),
+        ("realtime wildcard", {"query": {"wildcard": {"title": "word1*"}}}, True),
+        ("realtime regexp", {"query": {"regexp": {"tag": "t[2-4]"}}}, True),
+        ("realtime terms", {"query": {"terms": {"tag": ["t1", "t5"]}}, "sort": [{"n": "desc"}]}, True),
+        ("realtime sort fresh first", {"sort": [{"n": "asc"}], "size": 20, "query": {"term": {"tag": "t3"}}}, True),
+        ("realtime stats", {"size": 0, "aggs": {"s": {"stats": {"field": "n"}}}, "query": {"term": {"tag": "t3"}}}, True),
+        ("realtime terms agg", {"size": 0, "aggs": {"t": {"terms": {"field": "tag"}}}}, True),
+        # Expanded or scored over the reader's terms alone: left to the search action, which gives Lucene the buffers.
+        ("realtime fuzzy", {"query": {"fuzzy": {"title": "word3x"}}}, False),
+        ("realtime prefix scoring rewrite", {"query": {"prefix": {"tag": {"value": "t", "rewrite": "scoring_boolean"}}}}, False),
+        ("realtime cross_fields", {"query": {"multi_match": {"query": "word3 common", "fields": ["title", "body"], "type": "cross_fields"}}}, False),
+    ]:
+        ok &= check(label, P, body, direct_expected)
 ok &= cache_check()
 print("ALL OK" if ok else "FAILURES")
 sys.exit(0 if ok else 1)

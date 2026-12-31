@@ -646,6 +646,9 @@ fn union_score<C: ScoringCollector + ?Sized>(
         if base >= max {
             return Ok(base);
         }
+        // Word-aligned, as `BooleanScorer`'s windows are, so a clause that
+        // marks its own matches (`fill_filter_bits`) writes the same words.
+        let base = base & !63;
         let end = base.saturating_add(WINDOW).min(max);
         for leg in legs.iter_mut() {
             // A decoded block at a time, as the single-term bulk scorer reads.
@@ -663,6 +666,14 @@ fn union_score<C: ScoringCollector + ?Sized>(
         }
         for other in others.iter_mut() {
             let two_phase = other.two_phase();
+            // A nested unscored disjunction (an unscored `combined_fields`
+            // is one) marks its members' blocks itself.
+            if !two_phase
+                && other.doc_id() < end
+                && other.fill_filter_bits(base, end, &mut words)?
+            {
+                continue;
+            }
             let mut doc = other.doc_id();
             while doc < end {
                 // ARITH: base <= doc < base + WINDOW.

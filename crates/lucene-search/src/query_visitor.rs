@@ -182,6 +182,14 @@ pub trait QueryVisitor {
     fn accept_field(&self, _field: &str) -> bool {
         true
     }
+    /// Whether this visitor reads the matcher of
+    /// [`Self::consume_terms_matching`]. Java hands it a `Supplier` that a
+    /// visitor which only counts never calls; one that answers `false` here
+    /// is given a matcher that was never built (a prefix or wildcard is not
+    /// compiled for it).
+    fn reads_matchers(&self) -> bool {
+        true
+    }
     /// `getSubVisitor(occur, parent)`: by default this visitor, except for a
     /// `MUST_NOT` clause, whose terms are not the query's.
     fn sub_visitor(&mut self, occur: Occur, _parent: &Clause) -> SubVisitor {
@@ -309,6 +317,18 @@ fn visit_source(source: &MultiTermSource, query: &Clause, visitor: &mut dyn Quer
     if !visitor.accept_field(source.field()) {
         return;
     }
+    // A prefix or wildcard automaton accepts at least one term, so Java's
+    // `CompiledAutomaton.visit` always consumes it once (`SINGLE` or a
+    // matcher); a visitor that never reads the matcher is told without one.
+    if !visitor.reads_matchers()
+        && matches!(
+            source,
+            MultiTermSource::Prefix(_) | MultiTermSource::Wildcard(_)
+        )
+    {
+        visitor.consume_terms_matching(query, source.field(), &Unbuilt);
+        return;
+    }
     let c = match source {
         MultiTermSource::Prefix(q) => {
             CompiledAutomaton::with_options(&prefix_automaton(&q.prefix), false, true, true).ok()
@@ -338,6 +358,17 @@ fn visit_source(source: &MultiTermSource, query: &Clause, visitor: &mut dyn Quer
         MultiTermSource::TermSet(_) => return visitor.visit_leaf(query),
     };
     visit_automaton(visitor, query, source.field(), c);
+}
+
+/// The matcher [`visit_source`] hands a visitor that does not read it
+/// ([`QueryVisitor::reads_matchers`]): Java's supplier, never called.
+struct Unbuilt;
+
+impl TermMatcher for Unbuilt {
+    fn matches(&self, _term: &[u8]) -> bool {
+        debug_assert!(false, "a visitor that reads no matchers read one");
+        false
+    }
 }
 
 /// `CompiledAutomaton.visit(visitor, parent, field)`: when the visitor
@@ -863,6 +894,9 @@ impl QueryVisitor for NumClausesCheck {
     }
     fn visit_leaf(&mut self, _query: &Clause) {
         self.count();
+    }
+    fn reads_matchers(&self) -> bool {
+        false
     }
     /// This visitor even for `MUST_NOT`, not the empty one.
     fn sub_visitor(&mut self, _occur: Occur, _parent: &Clause) -> SubVisitor {

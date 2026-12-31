@@ -472,6 +472,33 @@ fn points_range<'a>(
     ))))
 }
 
+/// Whether `clause` is a one-dimension point range none of the segment's
+/// values falls in: its field has no points here, or the range lies wholly
+/// outside the field's `[min, max]`. Only what [`points_range`] answers with
+/// `None` before reading a cell.
+fn range_misses_segment(ctx: &LeafContext<'_>, clause: &Clause) -> bool {
+    let Clause::PointsRange(q) = clause else {
+        return false;
+    };
+    let Some(points) = ctx.points else {
+        return false;
+    };
+    let Some(field_number) = points.field_number(&q.field) else {
+        return true;
+    };
+    let Some(field) = points.reader.field(field_number) else {
+        return true;
+    };
+    if field.num_dims != 1 || field.bytes_per_dim != 8 {
+        return false;
+    }
+    let min = crate::points_query::pack_i64(q.min);
+    let max = crate::points_query::pack_i64(q.max);
+    min > max
+        || max.as_slice() < field.min_packed_value.as_slice()
+        || min.as_slice() > field.max_packed_value.as_slice()
+}
+
 /// `FieldExistsQuery`'s scorer: a `ConstantScoreWeight` over the documents
 /// the field's source has a value for -- every document when the source is
 /// dense, the set read off its `IndexedDISI` otherwise, nothing when the
@@ -1050,6 +1077,18 @@ pub(crate) fn build_clauses<'a, 'q>(
     )>,
 > {
     use super::extended::{index_side, Supplier};
+    // `BooleanWeight.scorerSupplier` returns null at the first required
+    // clause without a supplier, and a point range outside the segment's
+    // values has none (`PointRangeQuery`); its other clauses' suppliers are
+    // lazy in Java, so nothing else is read. Ours build eagerly, so a
+    // disjoint range is checked before any clause is built.
+    if q.must
+        .iter()
+        .chain(&q.filter)
+        .any(|c| range_misses_segment(ctx, c))
+    {
+        return Ok(None);
+    }
     let written = q.must.len() + q.should.len();
     let child_top_level = top_level && written == 1;
     // (clause, mode, top level, required) per group, in order.
