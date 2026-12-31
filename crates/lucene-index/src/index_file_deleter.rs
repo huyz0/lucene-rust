@@ -606,17 +606,23 @@ impl<'d> IndexFileDeleter<'d> {
     ///
     /// This also reclaims abandoned `pending_segments_N` files after rollback.
     pub fn refresh(&mut self) -> Result<()> {
-        self.refresh_preserving(None)
+        self.refresh_preserving(None, None)
     }
 
-    /// Protect the active prepare file, which has no reference count.
-    pub(crate) fn refresh_preserving(&mut self, pending_commit: Option<&str>) -> Result<()> {
+    /// Protect the active prepare file, which has no reference count, and
+    /// the files of `merging`, a segment a merge is still writing.
+    pub(crate) fn refresh_preserving(
+        &mut self,
+        pending_commit: Option<&str>,
+        merging: Option<&str>,
+    ) -> Result<()> {
         let files = self.dir.list_all()?;
         let to_delete: Vec<String> = files
             .into_iter()
             .filter(|name| {
                 Some(name.as_str()) != pending_commit
                     && is_index_file_name(name)
+                    && (merging.is_none() || Some(parse_segment_name(name)) != merging)
                     && !self.exists(name)
             })
             .collect();
