@@ -1246,7 +1246,7 @@ impl MultiPhrasePrefixQuery {
                 }
                 let stopped = std::cell::Cell::new(false);
                 crate::exec::extended::visit_terms(segment.fields, &source, None, &mut |t, _| {
-                    if add(&t) {
+                    if add(t) {
                         stopped.set(true);
                         return Ok(std::ops::ControlFlow::Break(()));
                     }

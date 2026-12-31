@@ -475,7 +475,7 @@ fn multi_term_union(
     let Some(doc_in) = seg.doc_in else {
         return Ok(None);
     };
-    let Some((field, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, clause, true)?
+    let Some((field, terms, total_doc_freq)) = crate::expanded_states(seg.fields, clause, true)?
     else {
         return Ok(None);
     };
@@ -748,7 +748,7 @@ fn dense_boolean(
             i64,
         ),
         Term(&'a FieldTerms, SeekedTerm, &'a DocInput<'a>),
-        MultiTerm(&'a FieldTerms, Vec<(Vec<u8>, SeekedTerm)>, &'a DocInput<'a>),
+        MultiTerm(&'a FieldTerms, Vec<SeekedTerm>, &'a DocInput<'a>),
     }
     struct Planned<'a> {
         leg: Leg<'a>,
@@ -827,7 +827,7 @@ fn dense_boolean(
                     return Ok(None);
                 };
                 let Some((name, terms, total_doc_freq)) =
-                    crate::expanded_terms(seg.fields, c, true)?
+                    crate::expanded_states(seg.fields, c, true)?
                 else {
                     return Ok(None);
                 };

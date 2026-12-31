@@ -281,6 +281,29 @@ impl SeekedTerm {
     }
 }
 
+/// A multi-term walk as Java's `TermsEnum.next()` hands terms out: the bytes
+/// are the walk's own buffer, valid until the next call, so a caller that
+/// only needs each term's postings copies nothing.
+pub trait TermWalk {
+    /// The next matching term and its state; a corrupt block ends the walk
+    /// with an error.
+    fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>>;
+}
+
+/// `Iterator` over owned terms for a [`TermWalk`], for callers that keep them.
+macro_rules! owned_terms {
+    (impl<$($g:ident: $b:path),*> for $t:ty) => {
+        impl<$($g: $b),*> Iterator for $t {
+            type Item = Result<(Vec<u8>, SeekedTerm)>;
+
+            #[inline]
+            fn next(&mut self) -> Option<Self::Item> {
+                self.next_term().map(|r| r.map(|(term, s)| (term.to_vec(), s)))
+            }
+        }
+    };
+}
+
 /// `docFreq`/`totalTermFreq` for one found term — the entirety of what this
 /// slice can read back for a term (no postings/doc-ids).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3214,7 +3237,7 @@ impl FieldTerms {
     pub fn intersect_states<'a>(
         &'a self,
         pattern: &'a WildcardPattern,
-    ) -> impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + 'a {
+    ) -> impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + TermWalk + 'a {
         wildcard_walk::open(self, pattern)
     }
 
@@ -3261,7 +3284,7 @@ impl FieldTerms {
     pub fn regexp_intersect_states<'a>(
         &'a self,
         pattern: &'a RegexpPattern,
-    ) -> impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + 'a {
+    ) -> impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + TermWalk + 'a {
         wildcard_walk::open_regexp(self, pattern)
     }
 
@@ -3284,7 +3307,7 @@ impl FieldTerms {
         &'a self,
         pattern: &'a RegexpPattern,
         limit: usize,
-    ) -> Option<impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + 'a> {
+    ) -> Option<impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + TermWalk + 'a> {
         let (nfa, start, end) = pattern.to_nfa()?;
         // `ALL` semantics come from the eager automaton's totality check; a
         // total pattern is not what this entry point exists to test.
@@ -3740,6 +3763,9 @@ struct Intersect<'a, M: TermMatcher> {
     matcher: M,
     prefix: Vec<u8>,
     started: bool,
+    /// On the term last handed out, which the caller may still be reading:
+    /// the next call steps past it first.
+    yielded: bool,
     done: bool,
 }
 
@@ -3750,6 +3776,7 @@ impl<'a, M: TermMatcher> Intersect<'a, M> {
             matcher,
             prefix,
             started: false,
+            yielded: false,
             done: false,
         }
     }
@@ -3768,11 +3795,15 @@ impl<'a, M: TermMatcher> Intersect<'a, M> {
 
     /// The body of [`Iterator::next`], with the error channel Java's
     /// `IntersectTermsEnum.next()` has (it throws `IOException`).
-    fn next_result(&mut self) -> Result<Option<(Vec<u8>, SeekedTerm)>> {
+    fn next_result(&mut self) -> Result<Option<SeekedTerm>> {
         if self.done {
             return Ok(None);
         }
         if !self.started && !self.start()? {
+            self.done = true;
+            return Ok(None);
+        }
+        if std::mem::take(&mut self.yielded) && self.enum_.try_next_term()?.is_none() {
             self.done = true;
             return Ok(None);
         }
@@ -3797,7 +3828,6 @@ impl<'a, M: TermMatcher> Intersect<'a, M> {
                 return Ok(None);
             }
             if self.matcher.matches(term) {
-                let bytes = term.to_vec();
                 // Only now, for a term that is actually being handed out.
                 //
                 // `term()` was `Some`, so `try_stats()` cannot be `None` --
@@ -3812,10 +3842,8 @@ impl<'a, M: TermMatcher> Intersect<'a, M> {
                     self.done = true;
                     return Ok(None);
                 };
-                if self.enum_.try_next_term()?.is_none() {
-                    self.done = true;
-                }
-                return Ok(Some((bytes, seeked)));
+                self.yielded = true;
+                return Ok(Some(seeked));
             }
 
             if self.enum_.try_next_term()?.is_none() {
@@ -3826,7 +3854,7 @@ impl<'a, M: TermMatcher> Intersect<'a, M> {
     }
 }
 
-impl<M: TermMatcher> Iterator for Intersect<'_, M> {
+impl<M: TermMatcher> TermWalk for Intersect<'_, M> {
     /// A corrupt `.tim` block ends the walk **with an error**, as
     /// `IntersectTermsEnum.next()`'s `IOException` does, rather than by
     /// quietly reporting fewer matching terms: a truncated term expansion is a
@@ -3836,11 +3864,10 @@ impl<M: TermMatcher> Iterator for Intersect<'_, M> {
     /// Each match comes with its [`SeekedTerm`] -- the walk decoded the
     /// postings pointers anyway -- so a caller can open its postings with
     /// [`FieldTerms::lazy_postings_for`] instead of seeking the term again.
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+    #[inline]
+    fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self.next_result() {
-            Ok(Some(item)) => Some(Ok(item)),
+            Ok(Some(seeked)) => Some(Ok((self.enum_.term().unwrap_or_default(), seeked))),
             Ok(None) => None,
             Err(e) => {
                 // One error per walk: the cursor's frame stack is not
@@ -3852,6 +3879,7 @@ impl<M: TermMatcher> Iterator for Intersect<'_, M> {
         }
     }
 }
+owned_terms!(impl<M: TermMatcher> for Intersect<'_, M>);
 
 /// `IntersectTermsEnum`: the term dictionary walked in lockstep with a
 /// [`crate::automaton::ByteDfa`], block by block.
@@ -3982,7 +4010,7 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
     // so it stays `>= 0` while the walk runs; `prefix_length +
     // suffix_length` is bounded as in [`Frame::fill_term`].
     #[allow(clippy::arithmetic_side_effects)]
-    fn next_result(&mut self) -> Result<Option<(Vec<u8>, SeekedTerm)>> {
+    fn next_result(&mut self) -> Result<Option<SeekedTerm>> {
         if self.done {
             return Ok(None);
         }
@@ -4111,69 +4139,17 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
             f.fill_term(&mut self.terms.st.term);
             self.terms.st.on_term = true;
             let (stats, meta) = self.terms.ste().stats_and_meta()?;
-            return Ok(Some((
-                self.terms.st.term.get().to_vec(),
-                SeekedTerm { stats, meta },
-            )));
+            return Ok(Some(SeekedTerm { stats, meta }));
         }
     }
 }
 
-/// What [`FieldTerms::compiled_terms`] returns: `TermsEnum.EMPTY`, the
-/// field's own `TermsEnum`, a `SingleTermsEnum`, or the automaton walk.
-pub enum CompiledTermsEnum<'a> {
-    Empty,
-    All(TermsEnum<'a>),
-    /// The field and the one term, until it is looked up.
-    Single(Option<(&'a FieldTerms, &'a [u8])>),
-    Normal(Box<DfaIntersect<'a, crate::automaton::RunnableTermAutomaton<'a>>>),
-}
-
-impl Iterator for CompiledTermsEnum<'_> {
-    /// A corrupt block ends the enumeration with an error.
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            CompiledTermsEnum::Empty => None,
-            CompiledTermsEnum::All(te) => {
-                let term = match te.try_next_term() {
-                    Ok(Some(t)) => t.to_vec(),
-                    Ok(None) => return None,
-                    Err(e) => {
-                        *self = CompiledTermsEnum::Empty;
-                        return Some(Err(e));
-                    }
-                };
-                match te.try_seeked_term() {
-                    Ok(Some(s)) => Some(Ok((term, s))),
-                    Ok(None) => None,
-                    Err(e) => {
-                        *self = CompiledTermsEnum::Empty;
-                        Some(Err(e))
-                    }
-                }
-            }
-            CompiledTermsEnum::Single(pending) => {
-                let (field, term) = pending.take()?;
-                match field.seek_term_state(term) {
-                    Ok(Some(s)) => Some(Ok((term.to_vec(), s))),
-                    Ok(None) => None,
-                    Err(e) => Some(Err(e)),
-                }
-            }
-            CompiledTermsEnum::Normal(walk) => walk.next(),
-        }
-    }
-}
-
-impl<A: TermAutomaton> Iterator for DfaIntersect<'_, A> {
+impl<A: TermAutomaton> TermWalk for DfaIntersect<'_, A> {
     /// As [`Intersect`]'s: a corrupt block ends the walk with an error.
-    type Item = Result<(Vec<u8>, SeekedTerm)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+    #[inline]
+    fn next_term(&mut self) -> Option<Result<(&[u8], SeekedTerm)>> {
         match self.next_result() {
-            Ok(Some(item)) => Some(Ok(item)),
+            Ok(Some(seeked)) => Some(Ok((self.terms.st.term.get(), seeked))),
             Ok(None) => None,
             Err(e) => {
                 self.done = true;
@@ -4182,12 +4158,7 @@ impl<A: TermAutomaton> Iterator for DfaIntersect<'_, A> {
         }
     }
 }
-
-/// A lazy automaton ran out of states: the pattern is too complex to run,
-/// as `TooComplexToDeterminizeException` reports it in Lucene.
-fn too_complex() -> Error {
-    Error::Unsupported("regexp too complex to run: its automaton exceeded the lazy state budget")
-}
+owned_terms!(impl<A: TermAutomaton> for DfaIntersect<'_, A>);
 
 /// `Lucene103BlockTreeTermsReader.readBytesRef` -- the `.tmd`'s
 /// `minTerm`/`maxTerm`.
@@ -5098,6 +5069,8 @@ mod ahead;
 mod fields;
 mod fuzzy_walk;
 pub use fuzzy_walk::FuzzyIntersect;
+use wildcard_walk::too_complex;
+pub use wildcard_walk::CompiledTermsEnum;
 mod ngram;
 mod wildcard_walk;
 
