@@ -566,8 +566,7 @@ pub struct KnnByteVectorQuery {
     /// recall-targeted search ([`crate::knn_recall`]) sets it, scaling an
     /// HNSW search's `k` (its candidates) itself. Other leaves ignore it.
     pub search_effort: f32,
-    /// Unread for now: no Faiss index holds byte vectors. See
-    /// [`KnnFloatVectorQuery::native_ef_search`].
+    /// Unread: no Faiss index holds bytes ([`KnnFloatVectorQuery::native_ef_search`]).
     pub native_ef_search: Option<usize>,
 }
 
