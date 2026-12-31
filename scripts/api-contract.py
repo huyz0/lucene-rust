@@ -156,6 +156,18 @@ def named(text):
         re.findall(r"^    let _ = (\S+);", text, re.M))
 
 
+def still_defined(path):
+    """The path's last name is still declared in its crate's source."""
+    segs = path.split("::")
+    src = os.path.join(ROOT, "crates", segs[0].replace("_", "-"), "src")
+    pattern = re.compile(rf"\b(?:fn|struct|enum|trait|type|const|static|mod|union)\s+{re.escape(segs[-1])}\b"
+                         rf"|^\s*{re.escape(segs[-1])}\s*[({{,]|\bpub use [^;]*\b{re.escape(segs[-1])}\b", re.M)
+    for f in rust_files(src):
+        if pattern.search(open(f, encoding="utf-8", errors="replace").read()):
+            return True
+    return False
+
+
 def guard(base):
     """Paths may leave a generated module only through an exemption with a reason."""
     import subprocess
@@ -183,6 +195,8 @@ def guard(base):
             continue
         now = named(open(os.path.join(ROOT, rel)).read())
         for path in sorted(named(before) - now - allowed):
+            if still_defined(path):
+                continue  # the consumer stopped naming it; the item is still here
             problems.append(f"{rel}: {path} left the {consumer} contract without an exemption; "
                             "see docs/public-api.md")
     for p in problems:
