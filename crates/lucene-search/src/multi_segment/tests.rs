@@ -3059,3 +3059,285 @@ fn a_required_positional_clause_keeps_one_pass() {
     ));
     assert!(!has_positional(&BooleanQuery::new().with_must([term()])));
 }
+
+/// A concurrent search's slices -- whole segments, or segments split into
+/// partitions across slices -- return the hits the sequential search returns
+/// (same documents, same score bits), and an exact count the same total.
+#[test]
+fn sliced_search_returns_the_sequential_hits() {
+    use crate::query::{FuzzyQuery, PhraseQuery, PointsRangeQuery, PrefixQuery, SpanQuery};
+    use crate::slices::Partition;
+    use lucene_index::buffered_updates::Term;
+    use lucene_index::document::{Document, LongPoint, Store, StringField, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        let mut g = 0u64;
+        for docs in [9_000u64, 2_500, 600, 5_000] {
+            for _ in 0..docs {
+                let mut words = vec!["x"; 1 + (g % 5) as usize];
+                for (every, word) in [(3, "alpha"), (7, "beta"), (31, "gamma"), (2, "delta")] {
+                    if g.is_multiple_of(every) {
+                        words.extend(std::iter::repeat_n(word, 1 + (g % 3) as usize));
+                    }
+                }
+                if g.is_multiple_of(17) {
+                    words.extend(["quick", "brown", "fox"]);
+                }
+                let mut d = Document::new();
+                d.add(StringField::new("id", format!("{g}"), Store::No));
+                d.add(TextField::new("body", words.join(" "), Store::No));
+                d.add(LongPoint::new("day", &[(g % 64) as i64]).unwrap());
+                w.add_fields_document(&d).unwrap();
+                g += 1;
+            }
+            w.commit().unwrap();
+        }
+        let gone: Vec<Term> = (0..g)
+            .filter(|i| i.is_multiple_of(11))
+            .map(|i| Term::new("id", format!("{i}")))
+            .collect();
+        w.delete_documents_by_term(&gone).unwrap();
+        w.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    reader.disable_query_caching();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let segments = opened.as_open_segments();
+    assert!(segments.len() >= 3, "{} segments", segments.len());
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    let max_docs: Vec<i32> = segments.iter().map(|s| s.max_doc.unwrap()).collect();
+
+    // Each segment its own slice; every segment split in three across three
+    // slices (OpenSearch's force partitioning); and the two largest segments
+    // split in two beside whole ones (its balanced partitioning).
+    let per_segment: Vec<Vec<Partition>> = (0..segments.len())
+        .map(|i| vec![Partition::whole(i)])
+        .collect();
+    let mut forced: Vec<Vec<Partition>> = vec![Vec::new(); 3];
+    for (i, &max) in max_docs.iter().enumerate() {
+        let step = max / 3;
+        for (k, slice) in forced.iter_mut().enumerate() {
+            let k = k as i32;
+            slice.push(Partition {
+                segment: i,
+                min_doc: k * step,
+                max_doc: if k == 2 { max } else { (k + 1) * step },
+            });
+        }
+    }
+    let mut balanced: Vec<Vec<Partition>> = vec![Vec::new(), Vec::new()];
+    for (i, &max) in max_docs.iter().enumerate() {
+        if max >= 5_000 {
+            balanced[0].push(Partition {
+                segment: i,
+                min_doc: 0,
+                max_doc: max / 2,
+            });
+            balanced[1].push(Partition {
+                segment: i,
+                min_doc: max / 2,
+                max_doc: i32::MAX,
+            });
+        } else {
+            balanced[i % 2].push(Partition::whole(i));
+        }
+    }
+    for slices in [&per_segment, &forced, &balanced] {
+        assert!(crate::slices::partitions_cover(slices, &max_docs));
+    }
+
+    let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+    let queries = [
+        BooleanQuery {
+            must: vec![term("gamma")],
+            ..Default::default()
+        },
+        BooleanQuery::new().with_should([
+            TermQuery::new("body", "alpha"),
+            TermQuery::new("body", "beta"),
+            TermQuery::new("body", "gamma"),
+        ]),
+        BooleanQuery {
+            must: vec![term("alpha"), term("beta")],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![term("delta")],
+            should: vec![term("gamma"), term("beta")],
+            must_not: vec![term("alpha")],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![Clause::Phrase(PhraseQuery::new(
+                "body",
+                vec!["quick", "brown"],
+            ))],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![Clause::Span(SpanQuery::span_near(
+                [
+                    SpanQuery::span_term("body", "fox"),
+                    SpanQuery::span_term("body", "quick"),
+                ],
+                3,
+                false,
+            ))],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![Clause::Prefix(PrefixQuery::new("body", "gam"))],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![Clause::Fuzzy(
+                FuzzyQuery::new("body", "betta").with_max_edits(1),
+            )],
+            ..Default::default()
+        },
+        BooleanQuery {
+            minimum_should_match: 1,
+            filter: vec![Clause::PointsRange(PointsRangeQuery::new("day", 3, 40))],
+            ..BooleanQuery::new().with_should([
+                TermQuery::new("body", "beta"),
+                TermQuery::new("body", "gamma"),
+            ])
+        },
+    ];
+    for q in &queries {
+        for top in [1usize, 10, 250] {
+            let (want, want_total) = search_boolean_query_multi_segment_maxscore_counting(
+                &segments,
+                q,
+                &norms,
+                top,
+                u64::MAX,
+            )
+            .unwrap();
+            assert!(!want.is_empty() && want_total.value > top as u64, "{q:?}");
+            for slices in [&per_segment, &forced, &balanced] {
+                for threshold in [u64::MAX, 1_000, 0] {
+                    let (hits, total) = search_boolean_query_sliced_counting_split(
+                        &segments, q, &norms, top, threshold, slices,
+                    )
+                    .unwrap();
+                    assert_eq!(hits.len(), want.len(), "{q:?} top {top} {threshold}");
+                    for (a, b) in hits.iter().zip(&want) {
+                        assert_eq!(
+                            (a.doc_id, a.score.to_bits()),
+                            (b.doc_id, b.score.to_bits()),
+                            "{q:?} top {top} threshold {threshold} slices {slices:?}"
+                        );
+                    }
+                    if threshold == u64::MAX
+                        || total.relation == crate::collector::TotalHitsRelation::EqualTo
+                    {
+                        assert_eq!(total, want_total, "{q:?} top {top} threshold {threshold}");
+                    } else {
+                        assert!(total.value <= want_total.value, "{q:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn sliced_search_proves_a_total_once_for_the_index() {
+    // A term on every document of a reader without deletes proves an OR's
+    // exact total from the term statistics: the index's total, which the
+    // slices must not each report.
+    use crate::slices::Partition;
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for (g, docs) in [9_000u64, 3_000, 6_000].into_iter().enumerate() {
+            for i in 0..docs {
+                let body = if (i + g as u64).is_multiple_of(4) {
+                    "x alpha"
+                } else {
+                    "x"
+                };
+                let mut d = Document::new();
+                d.add(TextField::new("body", body, Store::No));
+                w.add_fields_document(&d).unwrap();
+            }
+            w.commit().unwrap();
+        }
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    reader.disable_query_caching();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    let max_docs: Vec<i32> = segments.iter().map(|s| s.max_doc.unwrap()).collect();
+    let docs: u64 = max_docs.iter().map(|&m| m as u64).sum();
+    let mut forced: Vec<Vec<Partition>> = vec![Vec::new(); 3];
+    for (i, &max) in max_docs.iter().enumerate() {
+        let step = max / 3;
+        for (k, slice) in forced.iter_mut().enumerate() {
+            let k = k as i32;
+            let end = if k == 2 { max } else { (k + 1) * step };
+            slice.push(Partition {
+                segment: i,
+                min_doc: k * step,
+                max_doc: end,
+            });
+        }
+    }
+    let per_segment: Vec<Vec<Partition>> = (0..segments.len())
+        .map(|i| vec![Partition::whole(i)])
+        .collect();
+    let q = BooleanQuery::new()
+        .with_should([TermQuery::new("body", "x"), TermQuery::new("body", "alpha")]);
+    for slices in [&per_segment, &forced] {
+        let (hits, total) =
+            search_boolean_query_sliced_counting_split(&segments, &q, &norms, 10, u64::MAX, slices)
+                .unwrap();
+        assert_eq!(hits.len(), 10);
+        assert_eq!(total, exact_total(docs), "{slices:?}");
+    }
+}
+
+#[test]
+fn a_slice_entered_under_another_slices_bar_counts_a_lower_bound() {
+    // Java's `setScorer` reads the shared bar and marks the count a lower
+    // bound when there is one: a slice whose scorer then skips everything
+    // must not report its (empty) count as exact.
+    use crate::collector::TotalHitsRelation;
+    use crate::slices::Partition;
+    let slices = vec![vec![Partition::whole(0)], vec![Partition::whole(1)]];
+    let relations = std::sync::Mutex::new(Vec::new());
+    let (hits, total) = search_slices_counting(&[0, 100], &slices, 2, 0, false, |parts, run| {
+        let first = parts[0].segment == 0;
+        let out = run(&mut |_, local| {
+            if first {
+                for doc in 0..10 {
+                    local.collect(doc, 5.0);
+                }
+            }
+            Ok(())
+        })?;
+        relations.lock().unwrap().push((first, out.1.relation));
+        Ok(out)
+    })
+    .unwrap();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(total.relation, TotalHitsRelation::GreaterThanOrEqualTo);
+    let relations = relations.into_inner().unwrap();
+    assert!(
+        relations.contains(&(false, TotalHitsRelation::GreaterThanOrEqualTo)),
+        "{relations:?}"
+    );
+}

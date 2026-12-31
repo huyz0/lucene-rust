@@ -67,8 +67,8 @@ mod wand;
 
 pub use build::LeafContext;
 pub(crate) use bulk::{
-    bulk_boolean, bulk_clause, score_segment, score_segment_below, score_segment_time_limited,
-    score_segment_with_deadline, Bulk,
+    bulk_boolean, bulk_clause, score_segment, score_segment_below, score_segment_range,
+    score_segment_time_limited, score_segment_with_deadline, Bulk,
 };
 
 use lucene_util::fixed_bit_set::FixedBitSet;
