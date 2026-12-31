@@ -9,20 +9,20 @@ use std::sync::Mutex;
 /// `TrackingDirectoryWrapper`. `IndexFileDeleter::refresh` would instead
 /// delete every unreferenced file, including another thread's segment in the
 /// middle of being written.
-pub(crate) struct TrackingDirectory<'a> {
+pub(super) struct TrackingDirectory<'a> {
     inner: &'a dyn Directory,
     created: Mutex<Vec<String>>,
 }
 
 impl<'a> TrackingDirectory<'a> {
-    pub(crate) fn new(inner: &'a dyn Directory) -> Self {
+    pub(super) fn new(inner: &'a dyn Directory) -> Self {
         TrackingDirectory {
             inner,
             created: Mutex::new(Vec::new()),
         }
     }
 
-    pub(crate) fn created(&self) -> Vec<String> {
+    pub(super) fn created(&self) -> Vec<String> {
         lock(&self.created).clone()
     }
 }
@@ -71,31 +71,8 @@ impl Directory for TrackingDirectory<'_> {
         self.inner.sync(names)
     }
 
-    fn create_temp_output(
-        &self,
-        prefix: &str,
-        suffix: &str,
-    ) -> lucene_store::Result<FsIndexOutput> {
-        self.inner.create_temp_output(prefix, suffix)
-    }
-
-    fn create_temp_output_with_estimate(
-        &self,
-        prefix: &str,
-        suffix: &str,
-        estimated_bytes: Option<u64>,
-    ) -> lucene_store::Result<FsIndexOutput> {
-        self.inner
-            .create_temp_output_with_estimate(prefix, suffix, estimated_bytes)
-    }
-
     fn rename(&self, source: &str, dest: &str) -> lucene_store::Result<()> {
-        self.inner.rename(source, dest)?;
-        let mut created = lock(&self.created);
-        if let Some(name) = created.iter_mut().find(|n| *n == source) {
-            *name = dest.to_string();
-        }
-        Ok(())
+        self.inner.rename(source, dest)
     }
 
     fn delete_file(&self, name: &str) -> lucene_store::Result<()> {
@@ -116,10 +93,6 @@ impl Directory for TrackingDirectory<'_> {
 
     fn pending_deletions(&self) -> lucene_store::Result<std::collections::BTreeSet<String>> {
         self.inner.pending_deletions()
-    }
-
-    fn fs_directory_path(&self) -> Option<&std::path::Path> {
-        self.inner.fs_directory_path()
     }
 }
 
@@ -159,9 +132,5 @@ fn creation_history_is_independent_of_current_directory_contents() {
     tracked.delete_file("b").unwrap();
     assert!(tracked.pending_deletions().unwrap().is_empty());
     assert!(dir.list_all().unwrap().is_empty());
-    assert_eq!(
-        tracked.created(),
-        ["b"],
-        "a renamed file is tracked by its new name"
-    );
+    assert_eq!(tracked.created(), ["a"]);
 }

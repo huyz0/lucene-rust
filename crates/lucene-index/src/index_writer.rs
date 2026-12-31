@@ -3791,7 +3791,7 @@ pub struct IndexWriter<'d> {
     in_flight: Option<(String, usize)>,
     /// The merge a [`IndexWriter::take_merge`] took and has not published,
     /// abandoned or cancelled yet.
-    taken_merge: Option<taken_merge::InFlightMerge>,
+    taken_merge: taken_merge::TakenMerges,
     /// Whether a buffer over its thresholds waits for the caller's
     /// [`IndexWriter::take_flush`] instead of flushing in the add.
     defer_flush: bool,
@@ -5338,7 +5338,7 @@ impl<'d> IndexWriter<'d> {
             pending_sort_map: Vec::new(),
             prepared_commit: None,
             in_flight: None,
-            taken_merge: None,
+            taken_merge: taken_merge::TakenMerges::default(),
             defer_flush: false,
             flush_wanted: false,
             // `IndexWriter`'s constructor calls `changed()` for an index it
@@ -6770,7 +6770,7 @@ impl IndexWriter<'_> {
             .prepared_commit
             .as_ref()
             .and_then(|infos| pending_segments_file_name(infos.generation));
-        let merging = self.taken_merge.as_ref().map(|m| m.merged_name.as_str());
+        let merging = self.taken_merge.merged_name();
         self.deleter
             .refresh_preserving(pending.as_deref(), merging)?;
         Ok(())
@@ -9554,7 +9554,7 @@ impl IndexWriter<'_> {
     /// `find_merges` proposes nothing further. Publication defers this work
     /// when doc-ID changes are queued so they reach the next commit.
     fn auto_merge(&mut self, trigger: merge_policy::MergeTrigger) -> Result<()> {
-        if self.taken_merge.is_some() {
+        if self.merge_in_flight() {
             return Ok(()); // its sources are taken; the next round sees them
         }
         if let Some(policy) = self.pluggable_merge_policy.clone() {
@@ -9743,7 +9743,7 @@ impl IndexWriter<'_> {
         if max_num_segments == 0 {
             return Err(Error::InvalidMaxNumSegments(max_num_segments));
         }
-        if self.taken_merge.is_some() {
+        if self.merge_in_flight() {
             return Err(Error::MergeInFlight("force_merge"));
         }
         let outer = std::mem::replace(

@@ -65,7 +65,7 @@ impl IndexWriter<'_> {
         if self.prepared_commit.is_some() {
             return Err(Error::PreparedCommitPending("maybe_merge"));
         }
-        if self.taken_merge.is_some() {
+        if self.merge_in_flight() {
             return Err(Error::MergeInFlight("maybe_merge"));
         }
         let by_caller = std::mem::replace(&mut self.merges_by_caller, true);

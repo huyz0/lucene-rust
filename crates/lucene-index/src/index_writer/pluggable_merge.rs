@@ -347,7 +347,7 @@ impl IndexWriter<'_> {
         trigger: MergeTrigger,
         merging: &HashSet<String>,
     ) -> Result<usize> {
-        if self.taken_merge.is_some() {
+        if self.merge_in_flight() {
             return Ok(0); // its sources are taken; the next round sees them
         }
         let Some((merges, deadline)) = self.full_flush_merges(trigger, merging)? else {

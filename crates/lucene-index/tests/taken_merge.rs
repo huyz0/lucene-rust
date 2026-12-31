@@ -209,50 +209,64 @@ fn stream(seed: u64) {
     let (mut taken, f) = open(&dir_a);
     let (mut inline, g) = open(&dir_b);
     let mut rng = Rng(seed | 1);
-    let mut in_flight: Option<(TakenMerge, u64)> = None;
     let mut published = 0;
-    for seq in 0..800i64 {
-        let row = rng.next(60) as u32;
-        index(&mut taken, &f, row, seq);
-        index(&mut inline, &g, row, seq);
-        if rng.next(19) == 0 {
-            taken.delete_documents_by_term(&[term_of(row)]).unwrap();
-            inline.delete_documents_by_term(&[term_of(row)]).unwrap();
-        }
-        if let Some((merge, left)) = in_flight.take() {
-            if left == 0 {
-                let ran = std::thread::scope(|s| s.spawn(|| merge.run(&dir_a)).join().unwrap())
-                    .map_err(|e| format!("{:?}", e.error()))
-                    .unwrap();
-                if taken.publish_merge(ran).unwrap() {
-                    published += 1;
+    std::thread::scope(|s| {
+        // The run goes on on its own thread while the writer takes
+        // operations, commits and sweeps; it is joined to be published.
+        type Run<'s> = std::thread::ScopedJoinHandle<
+            's,
+            Result<
+                lucene_index::index_writer::RanMerge,
+                Box<lucene_index::index_writer::FailedMerge>,
+            >,
+        >;
+        let mut in_flight: Option<(Run<'_>, u64)> = None;
+        for seq in 0..800i64 {
+            let row = rng.next(60) as u32;
+            index(&mut taken, &f, row, seq);
+            index(&mut inline, &g, row, seq);
+            if rng.next(19) == 0 {
+                taken.delete_documents_by_term(&[term_of(row)]).unwrap();
+                inline.delete_documents_by_term(&[term_of(row)]).unwrap();
+            }
+            if let Some((run, left)) = in_flight.take() {
+                if left == 0 {
+                    let ran = run
+                        .join()
+                        .unwrap()
+                        .map_err(|e| format!("{:?}", e.error()))
+                        .unwrap();
+                    if taken.publish_merge(ran).unwrap() {
+                        published += 1;
+                    }
+                    assert!(!taken.merge_in_flight());
+                } else {
+                    in_flight = Some((run, left - 1));
                 }
-                assert!(!taken.merge_in_flight());
-            } else {
-                in_flight = Some((merge, left - 1));
+            }
+            if rng.next(11) == 0 {
+                taken.commit().unwrap();
+                inline.commit().unwrap();
+                taken.delete_unused_files().unwrap();
+                assert_eq!(live(&dir_a), live(&dir_b), "seed {seed} at {seq}");
+                if in_flight.is_none() {
+                    if let Some(merge) = taken.take_merge(&policy()).unwrap() {
+                        assert!(taken.merge_in_flight());
+                        let dir = &dir_a;
+                        in_flight = Some((s.spawn(move || merge.run(dir)), rng.next(30)));
+                    }
+                }
             }
         }
-        if rng.next(11) == 0 {
-            // Commits and sweeps run while the merge is in flight.
-            taken.commit().unwrap();
-            inline.commit().unwrap();
-            taken.delete_unused_files().unwrap();
-            assert_eq!(live(&dir_a), live(&dir_b), "seed {seed} at {seq}");
-            if in_flight.is_none() {
-                if let Some(merge) = taken.take_merge(&policy()).unwrap() {
-                    assert!(taken.merge_in_flight());
-                    in_flight = Some((merge, rng.next(30)));
-                }
-            }
+        if let Some((run, _)) = in_flight {
+            let ran = run
+                .join()
+                .unwrap()
+                .map_err(|e| format!("{:?}", e.error()))
+                .unwrap();
+            taken.publish_merge(ran).unwrap();
         }
-    }
-    if let Some((merge, _)) = in_flight {
-        let ran = merge
-            .run(&dir_a)
-            .map_err(|e| format!("{:?}", e.error()))
-            .unwrap();
-        taken.publish_merge(ran).unwrap();
-    }
+    });
     taken.commit().unwrap();
     inline.commit().unwrap();
     assert_eq!(live(&dir_a), live(&dir_b), "seed {seed}");
@@ -583,4 +597,177 @@ fn a_taken_flush_and_a_taken_merge_publish_in_either_order() {
         assert_eq!(live(&dir), 14, "merge first: {merge_first}");
         check(&dir);
     }
+}
+
+#[test]
+fn a_lost_merge_is_cancelled_and_its_sources_merge_again() {
+    let tmp = TempDir::new("taken-merge-lost");
+    let dir = FsDirectory::open(&tmp);
+    let (mut w, f) = open(&dir);
+    segments(&mut w, &f, 0, 3, 5);
+    let merge = w.take_merge(&policy()).unwrap().unwrap();
+    let abort = merge.abort_handle();
+    drop(merge);
+    assert!(matches!(w.force_merge(1), Err(Error::MergeInFlight(_))));
+    w.cancel_merge();
+    assert!(abort.is_aborted());
+    assert!(!w.merge_in_flight());
+    w.cancel_merge(); // nothing in flight: a no-op
+    let merge = w.take_merge(&policy()).unwrap().unwrap();
+    let ran = merge
+        .run(&dir)
+        .map_err(|e| format!("{:?}", e.error()))
+        .unwrap();
+    assert!(w.publish_merge(ran).unwrap());
+    w.commit().unwrap();
+    assert_eq!(live(&dir), 15);
+    assert_eq!(segment_count(&dir), 1);
+}
+
+#[test]
+fn another_writers_merge_is_refused_and_its_files_left_to_discard() {
+    let (ta, tb) = (
+        TempDir::new("taken-merge-own-a"),
+        TempDir::new("taken-merge-own-b"),
+    );
+    let (da, db) = (FsDirectory::open(&ta), FsDirectory::open(&tb));
+    let (mut a, f) = open(&da);
+    let (mut b, g) = open(&db);
+    segments(&mut a, &f, 0, 3, 5);
+    segments(&mut b, &g, 0, 3, 5);
+    let from_b = b.take_merge(&policy()).unwrap().unwrap();
+    let name = from_b.merged_segment().to_string();
+    let from_a = a.take_merge(&policy()).unwrap().unwrap();
+    assert_eq!(name, from_a.merged_segment(), "both write _3");
+    let ran_b = from_b
+        .run(&db)
+        .map_err(|e| format!("{:?}", e.error()))
+        .unwrap();
+    // `a` refuses `b`'s merge and deletes nothing: the name is `a`'s too.
+    let ran_a = from_a
+        .run(&da)
+        .map_err(|e| format!("{:?}", e.error()))
+        .unwrap();
+    assert!(matches!(a.publish_merge(ran_b), Err(Error::MergeAborted)));
+    assert!(!segment_files(&db, &name).is_empty());
+    assert!(!segment_files(&da, &name).is_empty());
+    assert!(a.publish_merge(ran_a).unwrap());
+    a.commit().unwrap();
+    assert_eq!(live(&da), 15);
+    // `b` lost its merge: cancelled, and a second run of it discarded.
+    b.cancel_merge();
+    let again = b.take_merge(&policy()).unwrap().unwrap();
+    let again_name = again.merged_segment().to_string();
+    let ran = again
+        .run(&db)
+        .map_err(|e| format!("{:?}", e.error()))
+        .unwrap();
+    drop(b);
+    ran.discard(&db);
+    assert!(segment_files(&db, &again_name).is_empty());
+}
+
+#[test]
+fn close_cancels_the_taken_merge() {
+    let tmp = TempDir::new("taken-merge-close");
+    let dir = FsDirectory::open(&tmp);
+    let (mut w, f) = open(&dir);
+    segments(&mut w, &f, 0, 3, 5);
+    let merge = w.take_merge(&policy()).unwrap().unwrap();
+    let name = merge.merged_segment().to_string();
+    w.close().unwrap();
+    let failed = match merge.run(&dir) {
+        Ok(_) => panic!("closing aborts the merge"),
+        Err(failed) => failed,
+    };
+    assert!(matches!(failed.error(), Error::MergeAborted));
+    failed.discard(&dir);
+    assert!(segment_files(&dir, &name).is_empty());
+    assert_eq!(live(&dir), 15);
+}
+
+#[test]
+fn a_refused_admission_takes_nothing() {
+    let tmp = TempDir::new("taken-merge-admission");
+    let dir = FsDirectory::open(&tmp);
+    let (mut w, f) = open(&dir);
+    segments(&mut w, &f, 0, 3, 5);
+    let mut asked = Vec::new();
+    let none = w
+        .take_merge_with_admission(&policy(), |bytes, docs| {
+            asked.push((bytes, docs));
+            None::<()>
+        })
+        .unwrap();
+    assert!(none.is_none());
+    assert!(!w.merge_in_flight());
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].0 > 0);
+    assert_eq!(asked[0].1, 15);
+    let (merge, guard) = w
+        .take_merge_with_admission(&policy(), |_, _| Some("guard"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(guard, "guard");
+    let ran = merge
+        .run(&dir)
+        .map_err(|e| format!("{:?}", e.error()))
+        .unwrap();
+    assert!(w.publish_merge(ran).unwrap());
+}
+
+#[test]
+fn the_run_writes_the_compound_file() {
+    let tmp = TempDir::new("taken-merge-compound");
+    let dir = FsDirectory::open(&tmp);
+    let (mut w, f) = open(&dir);
+    w.set_merge_compound_file_settings(Some(
+        lucene_index::merge_policy::CompoundFileSettings::new(1.0, i64::MAX),
+    ));
+    segments(&mut w, &f, 0, 3, 5);
+    let merge = w.take_merge(&policy()).unwrap().unwrap();
+    let name = merge.merged_segment().to_string();
+    let ran = merge
+        .run(&dir)
+        .map_err(|e| format!("{:?}", e.error()))
+        .unwrap();
+    // Built by the run, before the publish takes the writer.
+    assert!(
+        dir.list_all().unwrap().contains(&format!("{name}.cfs")),
+        "{:?}",
+        segment_files(&dir, &name)
+    );
+    assert!(w.publish_merge(ran).unwrap());
+    w.commit().unwrap();
+    assert_eq!(live(&dir), 15);
+    check(&dir);
+}
+
+#[test]
+fn a_source_emptied_during_the_run_drops_the_merge() {
+    let tmp = TempDir::new("taken-merge-emptied");
+    let dir = FsDirectory::open(&tmp);
+    let (mut w, f) = open(&dir);
+    segments(&mut w, &f, 0, 3, 5);
+    let merge = w.take_merge(&policy()).unwrap().unwrap();
+    let name = merge.merged_segment().to_string();
+    // Every document of the first source goes while the merge runs.
+    for row in 0..5 {
+        w.delete_documents_by_term(&[term_of(row)]).unwrap();
+    }
+    w.commit().unwrap();
+    let ran = merge
+        .run(&dir)
+        .map_err(|e| format!("{:?}", e.error()))
+        .unwrap();
+    let published = w.publish_merge(ran).unwrap();
+    w.commit().unwrap();
+    assert_eq!(live(&dir), 10);
+    if !published {
+        assert!(
+            segment_files(&dir, &name).is_empty(),
+            "a dropped merge's files go"
+        );
+    }
+    check(&dir);
 }
