@@ -1,10 +1,11 @@
 //! `IndexWriter.maybeMerge()`, `flushNextBuffer()`, `close()` under
 //! `IndexWriterConfig.setCommitOnClose`, and `LiveIndexWriterConfig
-//! .setMergedSegmentWarmer`.
+//! .setMergedSegmentWarmer`, and [`MergeReport`], what a
+//! [`super::MergeListener`] hears about each merge.
 
 use std::sync::Arc;
 
-use super::{Error, IndexWriter, Result};
+use super::{Error, IndexWriter, MergeEvent, MergeListener, MergeTimes, Result};
 use crate::segment_infos::SegmentCommitInfo;
 use lucene_store::directory::Directory;
 
@@ -64,6 +65,9 @@ impl IndexWriter<'_> {
         if self.prepared_commit.is_some() {
             return Err(Error::PreparedCommitPending("maybe_merge"));
         }
+        if self.merge_in_flight() {
+            return Err(Error::MergeInFlight("maybe_merge"));
+        }
         let by_caller = std::mem::replace(&mut self.merges_by_caller, true);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(self)));
         self.merges_by_caller = by_caller;
@@ -99,7 +103,7 @@ impl IndexWriter<'_> {
         }
     }
 
-    fn admitted_merge_size(&self, group: &[String]) -> Result<(u64, u64)> {
+    pub(super) fn admitted_merge_size(&self, group: &[String]) -> Result<(u64, u64)> {
         use crate::index_file_deleter::IndexFileDeleter;
 
         let mut bytes = 0u64;
@@ -157,6 +161,8 @@ impl IndexWriter<'_> {
     /// finished nor rolled back: whoever prepared it has not decided yet, so
     /// closing does not publish it.
     pub fn close(mut self) -> Result<()> {
+        // A taken merge cannot be published into a closed writer.
+        self.cancel_taken_merge();
         if self.commit_on_close {
             if self.prepared_commit.is_some() {
                 return Err(Error::PreparedCommitPending("close"));
@@ -177,3 +183,69 @@ impl IndexWriter<'_> {
 
 #[cfg(test)]
 mod tests;
+
+/// One merge as its [`MergeListener`] hears it
+/// (`OpenSearchConcurrentMergeScheduler.doMerge`): `before_merge` when
+/// started, `after_merge` when finished -- with its pause times when it ran
+/// under a rate limiter -- and, should the merge unwind instead, `after_merge`
+/// as failed, so the listener never keeps a merge that ended.
+pub(crate) struct MergeReport {
+    listened: Option<(std::sync::Arc<dyn MergeListener>, MergeEvent)>,
+    progress: Option<std::sync::Arc<crate::merge_rate_limiter::OneMergeProgress>>,
+    started: std::time::Instant,
+}
+
+impl MergeReport {
+    pub(crate) fn start(
+        listened: Option<(std::sync::Arc<dyn MergeListener>, MergeEvent)>,
+        progress: Option<std::sync::Arc<crate::merge_rate_limiter::OneMergeProgress>>,
+    ) -> Self {
+        if let Some((listener, event)) = &listened {
+            listener.before_merge(event);
+        }
+        MergeReport {
+            listened,
+            progress,
+            started: std::time::Instant::now(),
+        }
+    }
+
+    /// The merge ended with `result`; an aborted merge is not a failure
+    /// (`MergeAbortedException`).
+    pub(crate) fn finish<T>(mut self, result: &Result<T>) {
+        let failure = result
+            .as_ref()
+            .err()
+            .filter(|e| !matches!(e, Error::MergeAborted));
+        self.send(failure);
+    }
+
+    fn send(&mut self, failure: Option<&Error>) {
+        let Some((listener, event)) = self.listened.take() else {
+            return;
+        };
+        let ms = |ns: u64| ns / 1_000_000;
+        let (stopped_ms, throttled_ms) = self.progress.as_ref().map_or((0, 0), |p| {
+            (
+                ms(p.pause_time_ns(crate::merge_rate_limiter::PauseReason::Stopped)),
+                ms(p.pause_time_ns(crate::merge_rate_limiter::PauseReason::Paused)),
+            )
+        });
+        let times = MergeTimes {
+            took_ms: u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            stopped_ms,
+            throttled_ms,
+        };
+        listener.after_merge(&event, times, failure);
+    }
+}
+
+impl Drop for MergeReport {
+    fn drop(&mut self) {
+        if self.listened.is_some() {
+            self.send(Some(&Error::MergeThreadPanicked(
+                "a merge panicked".to_string(),
+            )));
+        }
+    }
+}
