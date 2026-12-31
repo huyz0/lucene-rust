@@ -4130,3 +4130,78 @@ fn terms_enum_seek_exact_positions_like_seek_ceil_without_a_ceil_walk() {
     assert!(!it.try_seek_exact(b"ab").unwrap());
     assert_eq!(it.term(), None);
 }
+
+/// `try_seek_exact`, `try_seek_ceil` and `try_next_term` mixed on one enum
+/// over the multilevel fixture (floor, non-leaf and nested blocks), each
+/// checked against the sorted term list: an exact seek may leave the frames
+/// anywhere a later seek of either kind starts from.
+#[test]
+fn seek_exact_ceil_and_next_interleaved_agree_with_the_sorted_terms() {
+    let fields = multilevel_many();
+    let field = fields.field("many").unwrap();
+    let mut all = Vec::new();
+    let mut walk = field.iter();
+    while let Some(t) = walk.try_next_term().unwrap() {
+        all.push(t.to_vec());
+    }
+    let model: std::collections::BTreeSet<Vec<u8>> = all.iter().cloned().collect();
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut rand = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let mut it = field.iter();
+    // Where the enum stands, when it is positioned: the next() oracle.
+    let mut at: Option<Vec<u8>> = None;
+    for _ in 0..20_000 {
+        let base = all[rand(all.len())].clone();
+        let probe = match rand(4) {
+            0 => base,
+            1 => [base.as_slice(), b"a"].concat(),
+            2 => base[..base.len() - 1].to_vec(),
+            _ => {
+                let mut p = base;
+                let last = p.len() - 1;
+                p[last] = p[last].wrapping_add(1);
+                p
+            }
+        };
+        match rand(3) {
+            0 => {
+                let found = it.try_seek_exact(&probe).unwrap();
+                assert_eq!(found, model.contains(&probe), "exact {probe:?}");
+                at = found.then(|| probe.clone());
+                assert_eq!(it.term(), at.as_deref());
+            }
+            1 => {
+                let ceil = model.range(probe.clone()..).next().cloned();
+                let status = it.try_seek_ceil(&probe).unwrap();
+                let want = match &ceil {
+                    None => SeekStatus::End,
+                    Some(c) if *c == probe => SeekStatus::Found,
+                    Some(_) => SeekStatus::NotFound,
+                };
+                assert_eq!(status, want, "ceil {probe:?}");
+                assert_eq!(it.term(), ceil.as_deref());
+                at = ceil;
+            }
+            _ => {
+                // next() is defined only on a positioned enum.
+                if let Some(cur) = at.take() {
+                    let want = model
+                        .range((std::ops::Bound::Excluded(cur), std::ops::Bound::Unbounded))
+                        .next()
+                        .cloned();
+                    let got = it.try_next_term().unwrap().map(<[u8]>::to_vec);
+                    assert_eq!(got, want);
+                    at = got;
+                }
+            }
+        }
+        if at.is_some() {
+            assert!(it.try_stats().unwrap().is_some());
+        }
+    }
+}
