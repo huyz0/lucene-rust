@@ -61,7 +61,7 @@ applies to the stable items.
 | Check | Runs | Catches |
 |---|---|---|
 | `cargo test -p lucene-api-contract` | the gate, every PR that touches a crate a consumer uses, the merge queue | a stable path or pinned signature removed, moved or made private |
-| `scripts/api-contract.py guard` | `checks` job on PRs, the gate | a path dropped from a generated contract without an approved exemption |
+| `scripts/api-contract.py guard` | `checks` job on PRs, the gate | a path dropped from a generated contract, when its item is gone from our source, without an approved exemption (a path the consumer stopped naming passes) |
 | `downstream` workflow (nightly, and by hand) | the consumer's `main` type-checked against our `main` (`scripts/downstream-check.sh`) | method calls and anything else the path list misses; reports paths the contract does not have yet |
 | AGENTS.md invariant 11 | review | the judgment calls: what counts as behaviour a consumer relies on |
 
