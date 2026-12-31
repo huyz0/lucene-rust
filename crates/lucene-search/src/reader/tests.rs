@@ -2916,3 +2916,52 @@ fn automaton_state_cannot_seek_around_the_term_filter() {
     assert_eq!(filtered.next().unwrap(), Some(&b"fox"[..]));
     assert_eq!(filtered.next().unwrap(), None);
 }
+
+/// A segment's `seekExact` finds exactly the terms `seekCeil` lands on, with
+/// the same statistics, postings and next term, and leaves the enum
+/// unpositioned when it finds nothing.
+#[test]
+fn segment_seek_exact_agrees_with_seek_ceil() {
+    let r = fixture("multi");
+    let s = seg(&r, 0);
+    let t = s.terms("body").unwrap().unwrap();
+    let all = terms_of(&mut *t.iterator().unwrap());
+    assert_eq!(all.len(), 13);
+    let mut probes: Vec<Vec<u8>> = vec![b"".to_vec(), b"a".to_vec(), b"zzz".to_vec()];
+    for w in &all {
+        let w = w.as_bytes();
+        probes.push(w.to_vec());
+        probes.push([w, b"a"].concat());
+        probes.push(w[..w.len() - 1].to_vec());
+    }
+    for probe in &probes {
+        let mut ceil = t.iterator().unwrap();
+        let found = ceil.try_seek_ceil(probe).unwrap() == SeekStatus::Found;
+        let mut exact = t.iterator().unwrap();
+        assert_eq!(exact.try_seek_exact(probe).unwrap(), found, "{probe:?}");
+        if !found {
+            assert_eq!(exact.term(), None);
+            continue;
+        }
+        assert_eq!(exact.term(), Some(probe.as_slice()));
+        assert_eq!(exact.doc_freq().unwrap(), ceil.doc_freq().unwrap());
+        assert_eq!(
+            exact.total_term_freq().unwrap(),
+            ceil.total_term_freq().unwrap()
+        );
+        assert_eq!(
+            docs(&mut *exact.postings(PostingsFlags::Freqs).unwrap()),
+            docs(&mut *ceil.postings(PostingsFlags::Freqs).unwrap())
+        );
+        let after = ceil.next().unwrap().map(<[u8]>::to_vec);
+        assert_eq!(exact.next().unwrap().map(<[u8]>::to_vec), after);
+    }
+    // One enum seeks every term, newest first, as an id lookup over a
+    // reused enum would.
+    let mut te = t.iterator().unwrap();
+    for w in all.iter().rev() {
+        assert!(te.try_seek_exact(w.as_bytes()).unwrap());
+    }
+    assert!(!te.try_seek_exact(b"zzz").unwrap());
+    assert!(te.try_seek_exact(b"and").unwrap());
+}

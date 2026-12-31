@@ -2505,9 +2505,8 @@ impl<'a> TermsEnum<'a> {
         self.try_next().unwrap_or(None)
     }
 
-    /// `TermsEnum.seekCeil(BytesRef)`: position on the smallest term
-    /// `>= target` and report whether that was an exact match, a ceiling
-    /// match, or that no such term exists.
+    /// `TermsEnum.seekCeil(BytesRef)`: position on the smallest term `>= target`, and
+    /// say whether it is the target, a ceiling, or none (`seek_exact.rs` has seekExact).
     pub fn try_seek_ceil(&mut self, target: &[u8]) -> Result<SeekStatus> {
         #[cfg(test)]
         CEIL_SEEKS.set(CEIL_SEEKS.get().saturating_add(1));
@@ -5068,6 +5067,7 @@ pub fn open_shared(
 mod ahead;
 mod fields;
 mod fuzzy_walk;
+mod seek_exact;
 pub use fuzzy_walk::FuzzyIntersect;
 use wildcard_walk::too_complex;
 pub use wildcard_walk::CompiledTermsEnum;

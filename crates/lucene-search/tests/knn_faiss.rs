@@ -9,7 +9,7 @@ use lucene_codecs::field_infos::{
     FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
 };
 use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
-use lucene_codecs::stored_fields::{FieldValue, StoredField};
+use lucene_codecs::stored_fields::{Document, FieldValue, StoredField};
 use lucene_index::buffered_updates::Term;
 use lucene_index::concurrent_writer::ConcurrentIndexWriter;
 use lucene_index::index_writer::{
@@ -154,7 +154,11 @@ fn build(dir: &FsDirectory, format: KnnVectorsFormat) {
 }
 
 fn build_case(dir: &FsDirectory, format: KnnVectorsFormat, case: Case) {
-    let w = ConcurrentIndexWriter::new(writer(dir, format, case), 1).unwrap();
+    build_with(writer(dir, format, case), case);
+}
+
+fn build_with(w: IndexWriter<'_>, case: Case) {
+    let w = ConcurrentIndexWriter::new(w, 1).unwrap();
     for start in (0..DOCS).step_by(PER_SEGMENT) {
         let (docs, vectors): (Vec<_>, Vec<_>) =
             (start..start + PER_SEGMENT).map(|id| doc(case, id)).unzip();
@@ -338,6 +342,69 @@ fn the_stock_layout_writes_one_index_file_per_field_and_searches_it() {
     assert_eq!(stock, SEGMENTS);
     let r = recall(&dir, None, |_| true, |d| d as usize);
     assert!(r >= 0.9, "stock layout recall {r}");
+}
+
+/// The stock layout under `index.knn.advanced.approximate_threshold`: a
+/// flush or merge of fewer vectors than the threshold, or any under a
+/// negative one, writes no `.faiss` file, and its segment is searched
+/// exactly; a merge reaching the threshold writes one.
+#[test]
+fn the_stock_layout_skips_the_index_below_the_build_threshold() {
+    let format = KnnVectorsFormat::faiss_stock(false, 16, 100).unwrap();
+    let stock = |tmp: &TempDir| files_with(tmp, "faiss").len() + files_with(tmp, "faissc").len();
+    let tmp = TempDir::new("knn-faiss-threshold");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir, format, L2);
+    w.set_stock_faiss_build_threshold(PER_SEGMENT as i32 + 1);
+    assert_eq!(w.stock_faiss_build_threshold(), PER_SEGMENT as i32 + 1);
+    build_with(w, L2);
+    assert_eq!(stock(&tmp), 0, "no flush reached the threshold");
+    let reader = DirectoryReader::open(&dir).unwrap();
+    for seg in reader.segment_readers() {
+        assert!(seg.faiss_for(field_number(seg)).unwrap().is_none());
+    }
+    assert_eq!(recall(&dir, None, |_| true, |d| d as usize), 1.0);
+
+    for (threshold, files) in [(-1, 0), (DOCS as i32 + 1, 0), (DOCS as i32, 1)] {
+        let tmp = TempDir::new("knn-faiss-threshold-merge");
+        let dir = FsDirectory::open(&tmp);
+        let mut w = writer(&dir, format, L2);
+        w.set_stock_faiss_build_threshold(-1);
+        build_with(w, L2);
+        let mut w = writer(&dir, format, L2);
+        w.set_stock_faiss_build_threshold(threshold);
+        w.force_merge(1).unwrap();
+        w.commit().unwrap();
+        w.close().unwrap();
+        assert_eq!(stock(&tmp), files, "a merge of {DOCS} under {threshold}");
+        let r = recall(&dir, None, |_| true, |d| d as usize);
+        assert!(r >= if files == 0 { 1.0 } else { 0.9 }, "merged recall {r}");
+    }
+}
+
+/// A writer of plain (not explicit) documents follows the threshold too,
+/// and a change on the open writer applies to its next flush.
+#[test]
+fn a_plain_flush_follows_a_threshold_changed_on_the_open_writer() {
+    let tmp = TempDir::new("knn-faiss-threshold-plain");
+    let dir = FsDirectory::open(&tmp);
+    let v = FieldInfo::new("v", 0).with_vectors(DIM as i32, VectorEncoding::Float32, L2.similarity);
+    let mut w = IndexWriter::open(&dir, vec![v], "Lucene104", VERSION).unwrap();
+    w.add_vector_field("v").unwrap();
+    w.set_knn_vectors_format_for_field("v", KnnVectorsFormat::faiss_stock(false, 16, 100).unwrap());
+    w.set_merge_policy(None);
+    let stock = || files_with(&tmp, "faiss").len() + files_with(&tmp, "faissc").len();
+    for (threshold, files) in [(65, 0), (0, 1)] {
+        w.set_stock_faiss_build_threshold(threshold);
+        for id in 0..64 {
+            let doc = Document { fields: Vec::new() };
+            w.add_document_with_vectors(doc, vec![DocumentVector::float32("v", L2.vector(id))])
+                .unwrap();
+        }
+        w.commit().unwrap();
+        assert_eq!(stock(), files, "64 vectors flushed under {threshold}");
+    }
+    w.close().unwrap();
 }
 
 /// A stock `HNSW` mapped with `ef_search` records it in the index, as the

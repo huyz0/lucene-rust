@@ -511,3 +511,36 @@ fn the_clause_count_check_counts_the_whole_tree() {
         ))]);
     check_num_clauses(&one_less).unwrap();
 }
+
+/// The clause count never reads a prefix's or wildcard's matcher (Java's
+/// supplier is never called), yet counts each once whatever its automaton:
+/// a pattern of one term (`SINGLE`), an empty prefix (`ALL`) or a pattern.
+#[test]
+fn the_clause_count_takes_multi_terms_without_their_automata() {
+    use crate::extended_query::MAX_CLAUSE_COUNT;
+    use crate::query::{PrefixQuery, WildcardQuery};
+    let terms =
+        (0..MAX_CLAUSE_COUNT - 2).map(|i| Clause::Term(TermQuery::new("a", format!("t{i}"))));
+    let multi = [
+        Clause::Wildcard(WildcardQuery::new("f", "plain")),
+        Clause::Prefix(PrefixQuery::new("f", "")),
+        Clause::Wildcard(WildcardQuery::new("f", "a*b?")),
+    ];
+    // MAX - 2 terms and three multi-term clauses: MAX + 1 counted, passes.
+    let q = BooleanQuery::new()
+        .with_should(terms.clone())
+        .with_should(multi.clone());
+    check_num_clauses(&q).unwrap();
+    // One more of any of them: refused, as one more term would be.
+    for extra in multi {
+        let q = BooleanQuery::new()
+            .with_should(terms.clone())
+            .with_should([
+                Clause::Wildcard(WildcardQuery::new("f", "plain")),
+                Clause::Prefix(PrefixQuery::new("f", "")),
+                Clause::Wildcard(WildcardQuery::new("f", "a*b?")),
+            ])
+            .with_should([extra]);
+        assert!(check_num_clauses(&q).is_err());
+    }
+}
