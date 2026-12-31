@@ -701,6 +701,28 @@ pub trait Directory: Send + Sync {
         self.create_output(name)
     }
 
+    /// Whether this directory keeps its files as bytes in memory, so a
+    /// caller holding a file's finished bytes hands them over whole with
+    /// [`Directory::write_file`] instead of streaming them: not a Java
+    /// method. `false` by default; a pass-through wrapper forwards it.
+    fn keeps_files_in_memory(&self) -> bool {
+        false
+    }
+
+    /// A new file `name` holding `bytes`, readable at once: not a Java
+    /// method. A directory that keeps its files in memory takes the bytes as
+    /// they are, without a copy, so a caller that knows a file's length (a
+    /// restore of stored segment files) holds it once instead of growing a
+    /// buffer and copying it on close. The default writes them through
+    /// [`Directory::create_output`]. Refuses an existing `name`, as
+    /// `create_output` does. A pass-through wrapper forwards it; a wrapper
+    /// that changes the bytes it stores must not.
+    fn write_file(&self, name: &str, bytes: std::sync::Arc<[u8]>) -> Result<()> {
+        let mut out = self.create_output(name)?;
+        crate::data_output::DataOutput::write_bytes(&mut out, &bytes);
+        out.close().map(|_| ())
+    }
+
     /// Port of `Directory.createTempOutput(prefix, suffix, context)`: a new
     /// output under a fresh name built by [`temp_file_name`], never
     /// clobbering an existing file.
@@ -904,6 +926,12 @@ macro_rules! forward_directory {
             }
             fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
                 (**self).create_temp_output(prefix, suffix)
+            }
+            fn keeps_files_in_memory(&self) -> bool {
+                (**self).keeps_files_in_memory()
+            }
+            fn write_file(&self, name: &str, bytes: std::sync::Arc<[u8]>) -> Result<()> {
+                (**self).write_file(name, bytes)
             }
             fn create_output_with_estimate(
                 &self,
