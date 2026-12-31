@@ -2842,10 +2842,8 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
     score_segment_range(bulk, mode, live_docs, collector, max_doc, 0, NO_MORE_DOCS)
 }
 
-/// [`score_segment`] over the documents in `[from, to)` only: one partition
-/// of a segment split across a concurrent search's slices
-/// (`IndexSearcher.searchLeaf` handing `minDocId`/`maxDocId` of a
-/// `LeafReaderContextPartition` to `BulkScorer.score`).
+/// [`score_segment`] over `[from, to)` only: a `LeafReaderContextPartition`'s
+/// `minDocId`/`maxDocId`, as `IndexSearcher.searchLeaf` hands them on.
 pub(crate) fn score_segment_range<C: ScoringCollector + ?Sized>(
     bulk: &mut Bulk<'_>,
     mode: Mode,
