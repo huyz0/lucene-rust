@@ -53,6 +53,7 @@ members = [
     "crates/lucene-ffi",
     "crates/lucene-tools",
     "crates/lucene-test-framework",
+    "crates/lucene-api-contract",
 ]
 # A bare `cargo build`/`cargo test` at the root leaves the test framework out,
 # so its `test-support`/`test-util` features are not unified into the
@@ -105,6 +106,7 @@ default-members = [
     "crates/lucene-engine",
     "crates/lucene-ffi",
     "crates/lucene-tools",
+    "crates/lucene-api-contract",
 ]
 
 # The build the OpenSearch plugin ships (`gradle -p opensearch-plugin
