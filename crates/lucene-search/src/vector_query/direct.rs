@@ -40,6 +40,7 @@ fn run<Q: KnnQuery>(
             ivf_nprobes: query.ivf_nprobes(),
             exploration_slack: query.exploration_slack(),
             search_effort: query.search_effort(),
+            native_ef_search: query.native_ef_search(),
             ..LeafExtras::default()
         },
     };

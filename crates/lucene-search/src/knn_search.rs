@@ -65,6 +65,11 @@ pub struct KnnLeafQuery {
     /// The most hits a radial search of one segment may return over an IVF or
     /// disk HNSW index before it fails; see [`DEFAULT_RADIAL_CAP`].
     pub radial_cap: usize,
+    /// The `efSearch` a Faiss HNSW index is walked with, the k-NN plugin's
+    /// `method_parameters.ef_search`; `None` leaves it to the index
+    /// ([`KnnFloatVectorQuery::native_ef_search`]) and, for a radial search,
+    /// the plugin's default beam.
+    pub native_ef_search: Option<usize>,
 }
 
 /// The hits a radial search of one IVF or disk HNSW segment may return before
@@ -103,7 +108,14 @@ impl KnnLeafQuery {
             target,
             kind,
             radial_cap: DEFAULT_RADIAL_CAP,
+            native_ef_search: None,
         })
+    }
+
+    /// See [`Self::native_ef_search`].
+    pub fn with_native_ef_search(mut self, ef_search: Option<usize>) -> Self {
+        self.native_ef_search = ef_search;
+        self
     }
 
     /// This query failing, as a radial search over an IVF or disk HNSW index,
@@ -199,7 +211,8 @@ impl KnnLeafQuery {
         match (kind, &self.target) {
             (KnnLeafKind::TopK { k, ef_search }, KnnTarget::Float(t)) => {
                 let q = KnnFloatVectorQuery::new(self.field.clone(), t.clone(), k)?
-                    .with_ef_search(ef_search);
+                    .with_ef_search(ef_search)
+                    .with_native_ef_search(self.native_ef_search);
                 vector_query::search_knn_float_vector_query(&input, &q)
             }
             (KnnLeafKind::TopK { k, ef_search }, KnnTarget::Byte(t)) => {
@@ -217,7 +230,10 @@ impl KnnLeafQuery {
             }
             (KnnLeafKind::Radial { min_score }, KnnTarget::Float(t)) => {
                 if let (Some(GraphReader::Faiss(faiss)), None) = (&input.hnsw, input.filter) {
-                    if let Some(hits) = faiss_radial(faiss, &input, field_number, t, min_score)? {
+                    let beam = self.native_ef_search.unwrap_or(RADIAL_MIN_BEAM);
+                    if let Some(hits) =
+                        faiss_radial(faiss, &input, field_number, t, min_score, beam)?
+                    {
                         return Ok(hits);
                     }
                 }
@@ -251,8 +267,8 @@ impl KnnLeafQuery {
 }
 
 /// A radial search of a Faiss HNSW index as the stock plugin runs it: Faiss's
-/// range search, one walk of the plugin's default `ef_search` that returns
-/// the matches it reaches. Deleted documents are walked but not returned.
+/// range search, one walk of `beam` (the query's `ef_search`, else the
+/// plugin's default) that returns the matches it reaches. Deleted documents are walked but not returned.
 /// `None` for an index kind the range search does not cover.
 fn faiss_radial(
     faiss: &lucene_index::faiss_vectors::FaissReader,
@@ -260,12 +276,13 @@ fn faiss_radial(
     field_number: i32,
     target: &[f32],
     min_score: f32,
+    beam: usize,
 ) -> Result<Option<Vec<ScoreDoc>>> {
     let Some(field) = faiss.field(field_number) else {
         return Ok(None);
     };
     let params = lucene_faiss::SearchParams {
-        ef_search: Some(RADIAL_MIN_BEAM),
+        ef_search: Some(beam),
         nprobe: None,
     };
     let live = input.live_docs.map(|l| move |doc: i32| l.get_doc(doc));
@@ -687,6 +704,64 @@ pub fn knn_top_hits_nested_with(
     )
 }
 
+/// What [`knn_top_hits_options`] searches with beyond the query itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct KnnSearchOptions {
+    /// The clusters an IVF field probes in each segment; `0` probes the
+    /// depth each segment calibrated.
+    pub ivf_nprobes: usize,
+    /// [`KnnFloatVectorQuery::native_ef_search`].
+    pub native_ef_search: Option<usize>,
+}
+
+impl KnnSearchOptions {
+    /// See [`Self::ivf_nprobes`].
+    pub fn with_ivf_nprobes(mut self, nprobes: usize) -> Self {
+        self.ivf_nprobes = nprobes;
+        self
+    }
+
+    /// See [`Self::native_ef_search`].
+    pub fn with_native_ef_search(mut self, ef_search: Option<usize>) -> Self {
+        self.native_ef_search = ef_search;
+        self
+    }
+}
+
+/// [`knn_top_hits_with`], or [`knn_top_hits_nested_with`] when `nested`
+/// names the parents and whether to expand them, with `options`.
+///
+/// # Errors
+/// As [`knn_top_hits_nested`].
+#[allow(clippy::too_many_arguments)]
+pub fn knn_top_hits_options(
+    segments: &[OpenSegment<'_>],
+    field: &str,
+    target: &KnnTarget,
+    k: usize,
+    candidates: usize,
+    filter: Option<&Clause>,
+    nested: Option<(&dyn BitSetProducer, bool)>,
+    options: KnnSearchOptions,
+) -> Result<Vec<ScoreDoc>> {
+    top_hits(
+        segments,
+        field,
+        target,
+        k,
+        candidates,
+        filter,
+        nested,
+        options.ivf_nprobes,
+        &[],
+        Depth {
+            native_ef_search: options.native_ef_search,
+            ..Depth::AS_ASKED
+        },
+    )
+}
+
 /// What a grouped KNN search ([`knn_top_hits_grouped`]) groups by: a
 /// single-valued keyword or numeric doc-values field, read as field
 /// collapsing reads it (documents without a value form one group), and the
@@ -931,6 +1006,8 @@ pub(crate) struct Depth {
     /// [`KnnFloatVectorQuery::exploration_slack`] over the best `k`, for a
     /// graph walk of a non-nested search.
     pub(crate) exploration_slack: Option<f32>,
+    /// [`KnnFloatVectorQuery::native_ef_search`].
+    pub(crate) native_ef_search: Option<usize>,
 }
 
 impl Depth {
@@ -938,6 +1015,7 @@ impl Depth {
         effort: 1.0,
         exact: false,
         exploration_slack: None,
+        native_ef_search: None,
     };
 }
 
@@ -1036,7 +1114,8 @@ pub(crate) fn top_hits(
         (KnnTarget::Float(t), false) => {
             let mut q = KnnFloatVectorQuery::new(field, t.clone(), candidates)?
                 .with_ivf_nprobes(ivf_nprobes)
-                .with_search_effort(effort);
+                .with_search_effort(effort)
+                .with_native_ef_search(depth.native_ef_search);
             if let Some(slack) = depth.exploration_slack {
                 q = q.with_exploration_slack(k, slack)?;
             }
@@ -1053,7 +1132,8 @@ pub(crate) fn top_hits(
         (KnnTarget::Float(t), true) => {
             let q = KnnFloatVectorQuery::new(field, t.clone(), candidates)?
                 .with_ivf_nprobes(ivf_nprobes)
-                .with_search_effort(effort);
+                .with_search_effort(effort)
+                .with_native_ef_search(depth.native_ef_search);
             vector_query::search_diversifying_children_float_knn_multi_segment(&knn, &parents, &q)?
         }
         (KnnTarget::Byte(t), true) => {

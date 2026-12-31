@@ -17,7 +17,7 @@ use lucene_index::index_writer::{
 };
 use lucene_index::segment_info::LuceneVersion;
 use lucene_search::directory_reader::DirectoryReader;
-use lucene_search::knn_search::{knn_top_hits, KnnTarget};
+use lucene_search::knn_search::{knn_top_hits, knn_top_hits_options, KnnSearchOptions, KnnTarget};
 use lucene_search::query::{Clause, TermQuery};
 use lucene_store::FsDirectory;
 use lucene_util::test_support::TempDir;
@@ -519,6 +519,20 @@ fn a_stock_index_is_walked_with_the_ef_search_it_recorded() {
             let walked = scores(walked.iter().map(|h| (h.doc_id, h.score)).collect());
             let wide = at(&target, RECORDED as usize);
             assert_eq!(walked, wide, "segment {i} query {q}");
+            // A query naming its own `ef_search` is walked with it instead.
+            let named = knn_top_hits_options(
+                &segments[i..=i],
+                "v",
+                &KnnTarget::Float(target.clone()),
+                K,
+                K,
+                None,
+                None,
+                KnnSearchOptions::default().with_native_ef_search(Some(K)),
+            )
+            .unwrap();
+            let named = scores(named.iter().map(|h| (h.doc_id, h.score)).collect());
+            assert_eq!(named, at(&target, K), "segment {i} query {q}");
             if at(&target, K) != wide {
                 narrower += 1;
             }
@@ -712,7 +726,7 @@ fn a_radial_search_is_one_range_walk_of_the_graph() {
         .map(|id| (id, case.score(&target, &case.vector(id))))
         .collect();
     ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-    let radial = |min_score: f32, dir: &FsDirectory| {
+    let radial_at = |min_score: f32, dir: &FsDirectory, beam: Option<usize>| {
         let reader = DirectoryReader::open(dir).unwrap();
         let opened = reader.open_segments().unwrap();
         let query = KnnLeafQuery::new(
@@ -720,9 +734,11 @@ fn a_radial_search_is_one_range_walk_of_the_graph() {
             KnnTarget::Float(target.clone()),
             KnnLeafKind::Radial { min_score },
         )
-        .unwrap();
+        .unwrap()
+        .with_native_ef_search(beam);
         search_all(&opened.as_open_segments(), &query).unwrap()
     };
+    let radial = |min_score: f32, dir: &FsDirectory| radial_at(min_score, dir, None);
     for want in [5usize, 40, 300] {
         let min_score = ranked[want - 1].1;
         let hits = radial(min_score, &dir);
@@ -744,6 +760,14 @@ fn a_radial_search_is_one_range_walk_of_the_graph() {
     }
     let everything = radial(0.0, &dir);
     assert!(!everything.is_empty() && everything.len() < ranked.len());
+    // A query's own `ef_search` sizes the walk: a narrower one reaches fewer.
+    let narrow = radial_at(0.0, &dir, Some(16));
+    assert!(
+        narrow.len() < everything.len(),
+        "{} of {}",
+        narrow.len(),
+        everything.len()
+    );
     let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
     w.delete_documents_by_term(&[Term {
         field: "parity".into(),
