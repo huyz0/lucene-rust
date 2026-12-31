@@ -1349,6 +1349,7 @@ impl IndexingConfig {
                         buf.graphs,
                         buf.old_to_new,
                         &self.ivf_clusters,
+                        self.stock_faiss_build_threshold,
                         &segment_id,
                     )?
                 };

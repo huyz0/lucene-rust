@@ -52,6 +52,7 @@ pub(super) fn merge_vector_group(
     suffix: &str,
     partitions: Option<crate::ivf_vectors::Partitions<'_>>,
     ivf_models: &[(i32, std::sync::Arc<lucene_ivf::SharedModel>)],
+    stock_faiss_build_threshold: i32,
 ) -> Result<(GroupFiles, Vec<String>)> {
     let mut flat_writer =
         vectors::FlatVectorsWriter::new(merged_max_doc, merged_segment_id, suffix);
@@ -355,6 +356,7 @@ pub(super) fn merge_vector_group(
             merged_segment_name,
             format,
             &fields,
+            stock_faiss_build_threshold,
         )?);
     }
 
