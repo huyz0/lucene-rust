@@ -495,8 +495,10 @@ A request is answered directly when all of these hold, and otherwise goes to Ope
 - the URL is `/<index>/_search` where the index expression is a concrete name, or an alias, wildcard or list that
   resolves to exactly one index with no filtered alias on it (several indices, remote clusters and filtered aliases go
   to OpenSearch), with only the query-string parameters listed below;
-- the index is a one-shard accelerated-engine index with `index.search.accelerated` on, no realtime search, no derived
-  source and no nested fields;
+- the index is a one-shard accelerated-engine index with `index.search.accelerated` on, no derived
+  source and no nested fields (a realtime index is answered over the same view of the writer's buffers the search
+  action reads; a query expanded or scored over the reader's terms alone, such as `fuzzy`, a scoring multi-term
+  rewrite or a blended `multi_match`, goes to the search action, which gives Lucene the buffers first);
 - the index has no read block and no default search pipeline;
 - the body is only `query`, `size`, `from`, `track_total_hits`, `_source`, `min_score`, `search_after` (with `from` 0),
   `docvalue_fields` (named fields, not patterns, not `use_field_mapping`), `stored_fields` (`_none_`, or names that are not stored fields; not
