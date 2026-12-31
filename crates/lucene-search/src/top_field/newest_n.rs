@@ -339,7 +339,16 @@ impl<'s, 'a> Walk<'s, 'a> {
     /// values at least as good, over every walked segment; `None` when they
     /// hold fewer than `k` values.
     fn until(&mut self, k: u64) -> Result<Option<i128>> {
-        while self.taken < k {
+        let want = k.saturating_mul(self.values_per_hit);
+        // A rank past the cap is never read off the values: stop keeping them.
+        if usize::try_from(want).map_or(true, |w| w > LEAF_VALUES_MAX) {
+            self.values = None;
+        }
+        // Kept values bound at rank `want`: take leaves until they hold it.
+        // Past two values per hit, `k` values hold too few hits for the
+        // slice: take leaves until the kept values reach rank `want`.
+        let deep = self.values_per_hit > 2;
+        while self.taken < k || (deep && self.values.is_some() && self.taken < want) {
             let Some((_, i)) = self.heap.pop() else {
                 return Ok(None);
             };
@@ -410,7 +419,6 @@ impl<'s, 'a> Walk<'s, 'a> {
                 }
             }
         }
-        let want = k.saturating_mul(self.values_per_hit);
         Ok(Some(
             self.kth_best(want)
                 .map_or(self.worst, |v| v.max(self.worst)),
