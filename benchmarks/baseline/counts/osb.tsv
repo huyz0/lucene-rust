@@ -441,8 +441,8 @@ terms_scale/terms-k10k	5373289
 terms_scale/terms-k1k	636866
 terms_scale/terms-k30k	7631997
 terms_scale/terms-zipf	7520096
-vectorsearch/filtered-queries-faiss-attributes	13127153
-vectorsearch/filtered-queries-faiss-restrictive	9717353
+vectorsearch/filtered-queries-faiss-attributes	12619583
+vectorsearch/filtered-queries-faiss-restrictive	9090109
 vectorsearch/index	1228116585
 vectorsearch/nested-queries-faiss	35812032
 vectorsearch/prod-queries-faiss-fp32	8686681
