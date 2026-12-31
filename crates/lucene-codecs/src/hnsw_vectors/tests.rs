@@ -478,6 +478,63 @@ fn search_of_an_empty_field_or_zero_k_collects_nothing() {
     );
 }
 
+/// The exhaustive branch over a sparse accept set scores the accepted
+/// ordinals alone, in order, and finds their exact best: the rejected ones
+/// cost no visit.
+#[test]
+fn the_exhaustive_branch_visits_only_accepted_ordinals() {
+    let mut scorer = line(1000);
+    scorer.query = 500.3;
+    let mut accept = FixedBitSet::new(1000);
+    for ord in (0..1000).step_by(7) {
+        accept.set(ord);
+    }
+    let mut collector = KnnCollector::new(3, u64::MAX);
+    search_with::<OnHeapHnswGraph, _, _>(
+        &mut scorer,
+        None,
+        &mut collector,
+        SearchOptions {
+            accept_ords: Some(&accept),
+            ..opts()
+        },
+    )
+    .unwrap();
+    assert_eq!(collector.visited_count(), 143);
+    let got: Vec<i32> = collector.top_docs().into_iter().map(|(n, _)| n).collect();
+    assert_eq!(got, vec![497, 504, 490]);
+}
+
+/// A visit limit below the accepted count stops a sparse scan partway, at
+/// the batch that crosses it, across 64-bit words of the accept set.
+#[test]
+fn a_sparse_exhaustive_scan_stops_at_the_visit_limit() {
+    let mut scorer = line(1000);
+    scorer.query = 900.0;
+    let mut accept = FixedBitSet::new(1000);
+    for ord in (0..1000).step_by(3) {
+        accept.set(ord);
+    }
+    let (hits, early) = search::<OnHeapHnswGraph, _>(
+        &mut scorer,
+        None,
+        3,
+        100,
+        SearchOptions {
+            accept_ords: Some(&accept),
+            ..opts()
+        },
+    )
+    .unwrap();
+    assert!(early, "the visit limit is what stopped the scan");
+    // Two batches of 64 accepted ordinals (0, 3, ..., 381) were scored.
+    assert!(
+        hits.iter().all(|(n, _)| n % 3 == 0 && *n <= 381),
+        "{hits:?}"
+    );
+    assert_eq!(hits[0].0, 381);
+}
+
 #[test]
 fn the_exhaustive_branch_honours_the_visit_limit() {
     let mut scorer = line(500);

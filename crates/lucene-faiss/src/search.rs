@@ -54,13 +54,13 @@ impl Index {
                     (None, Some(_)) => true,
                     (_, None) => false,
                 };
-                let found = sub.search_inner(query, k, params, Some(&accept))?;
+                let found = sub.search_inner(query, k, params, Some(&accept), filter.is_some())?;
                 Ok(found
                     .into_iter()
                     .filter_map(|(ord, d)| translate(ord).map(|id| (id, d)))
                     .collect())
             }
-            other => other.search_inner(query, k, params, filter),
+            other => other.search_inner(query, k, params, filter, filter.is_some()),
         }
     }
 
@@ -115,17 +115,23 @@ impl Index {
         ))
     }
 
+    /// `prefilter`: the caller passed a filter (a query filter or only its
+    /// live documents), so an IVF scan tests `filter` before computing a
+    /// distance, as Faiss's scanners do with a selector (`use_sel`). Without
+    /// one, an id map's own translation check is asked only for a vector the
+    /// heap would take, as before.
     fn search_inner(
         &self,
         query: &[f32],
         k: usize,
         params: &SearchParams,
         filter: Option<Selector<'_>>,
+        prefilter: bool,
     ) -> Result<Vec<(i64, f32)>> {
         Ok(match self {
             Index::Flat(f) => search_flat(f, query, k, filter),
             Index::Hnsw { hnsw, storage } => search_hnsw(hnsw, storage, query, k, params, filter),
-            Index::IvfFlat(ivf) => search_ivf(ivf, query, k, params, filter),
+            Index::IvfFlat(ivf) => search_ivf(ivf, query, k, params, filter, prefilter),
             Index::Pq(p) => {
                 let scan = (0..p.len()).map(|i| (i as i64, p.dis_query(query, i)));
                 match p.metric {
@@ -134,10 +140,10 @@ impl Index {
                 }
             }
             Index::HnswPq { hnsw, storage } => search_hnsw(hnsw, storage, query, k, params, filter),
-            Index::IvfPq(ivf) => search_ivf_pq(ivf, query, k, params, filter),
+            Index::IvfPq(ivf) => search_ivf_pq(ivf, query, k, params, filter, prefilter),
             Index::Sq(f) => search_sq(f, query, k, filter),
             Index::HnswSq { hnsw, storage } => search_hnsw(hnsw, storage, query, k, params, filter),
-            Index::IvfSq(ivf) => search_ivf_sq(ivf, query, k, params, filter),
+            Index::IvfSq(ivf) => search_ivf_sq(ivf, query, k, params, filter, prefilter),
             Index::IdMap { .. } => {
                 return Err(Error::Unsupported("an id map inside an id map".into()))
             }
@@ -173,6 +179,7 @@ fn search_ivf(
     k: usize,
     params: &SearchParams,
     filter: Option<Selector<'_>>,
+    prefilter: bool,
 ) -> Vec<(i64, f32)> {
     let nprobe = params
         .nprobe
@@ -183,19 +190,24 @@ fn search_ivf(
         .filter_map(|(l, _)| usize::try_from(l).ok())
         .collect();
     match ivf.metric {
-        Metric::L2 => scan_lists::<Max>(ivf, &probes, q, k, filter),
-        Metric::InnerProduct => scan_lists::<Min>(ivf, &probes, q, k, filter),
+        Metric::L2 => scan_lists::<Max>(ivf, &probes, q, k, filter, prefilter),
+        Metric::InnerProduct => scan_lists::<Min>(ivf, &probes, q, k, filter, prefilter),
     }
 }
 
 /// Scans the probed lists in order, skipping the heap for any vector no
 /// nearer than the current `k`-th, and prefetching the next list's start.
+/// With `prefilter`, as Faiss's scanners do (`use_sel`), a vector the filter
+/// rejects is skipped before its distance is computed; otherwise `filter`
+/// (an id map's translation check) is asked only for a vector the heap
+/// would take.
 fn scan_lists<C: Order>(
     ivf: &IvfFlat,
     probes: &[usize],
     q: &[f32],
     k: usize,
     filter: Option<Selector<'_>>,
+    prefilter: bool,
 ) -> Vec<(i64, f32)> {
     let mut top = TopK::<C>::new(k);
     for (at, &l) in probes.iter().enumerate() {
@@ -207,8 +219,11 @@ fn scan_lists<C: Order>(
         }
         let list = &ivf.lists[l];
         for (code, &id) in list.codes.chunks_exact(ivf.d).zip(&list.ids) {
+            if prefilter && filter.is_some_and(|f| !f(id)) {
+                continue;
+            }
             let d = distance(ivf.metric, q, code);
-            if C::worse(top.threshold(), d) && filter.is_none_or(|f| f(id)) {
+            if C::worse(top.threshold(), d) && (prefilter || filter.is_none_or(|f| f(id))) {
                 top.add(d, id);
             }
         }
@@ -235,6 +250,7 @@ fn search_ivf_sq(
     k: usize,
     params: &SearchParams,
     filter: Option<Selector<'_>>,
+    prefilter: bool,
 ) -> Vec<(i64, f32)> {
     let nprobe = params
         .nprobe
@@ -245,8 +261,8 @@ fn search_ivf_sq(
         .filter_map(|(l, coarse)| usize::try_from(l).ok().map(|l| (l, coarse)))
         .collect();
     match ivf.metric {
-        Metric::L2 => scan_sq_lists::<Max>(ivf, &probes, q, k, filter),
-        Metric::InnerProduct => scan_sq_lists::<Min>(ivf, &probes, q, k, filter),
+        Metric::L2 => scan_sq_lists::<Max>(ivf, &probes, q, k, filter, prefilter),
+        Metric::InnerProduct => scan_sq_lists::<Min>(ivf, &probes, q, k, filter, prefilter),
     }
 }
 
@@ -260,6 +276,7 @@ fn scan_sq_lists<C: Order>(
     q: &[f32],
     k: usize,
     filter: Option<Selector<'_>>,
+    prefilter: bool,
 ) -> Vec<(i64, f32)> {
     let mut top = TopK::<C>::new(k);
     let mut residual = vec![0f32; q.len()];
@@ -276,8 +293,11 @@ fn scan_sq_lists<C: Order>(
             (false, _) => (q, 0.0),
         };
         for (code, &id) in list.codes.chunks_exact(ivf.d).zip(&list.ids) {
+            if prefilter && filter.is_some_and(|f| !f(id)) {
+                continue;
+            }
             let d = base + ivf.sq.distance(ivf.metric, query, code);
-            if C::worse(top.threshold(), d) && filter.is_none_or(|f| f(id)) {
+            if C::worse(top.threshold(), d) && (prefilter || filter.is_none_or(|f| f(id))) {
                 top.add(d, id);
             }
         }
@@ -291,6 +311,7 @@ fn search_ivf_pq(
     k: usize,
     params: &SearchParams,
     filter: Option<Selector<'_>>,
+    prefilter: bool,
 ) -> Vec<(i64, f32)> {
     let nprobe = params
         .nprobe
@@ -301,8 +322,8 @@ fn search_ivf_pq(
         .filter_map(|(l, coarse)| usize::try_from(l).ok().map(|l| (l, coarse)))
         .collect();
     match ivf.metric {
-        Metric::L2 => scan_pq_lists::<Max>(ivf, &probes, q, k, filter),
-        Metric::InnerProduct => scan_pq_lists::<Min>(ivf, &probes, q, k, filter),
+        Metric::L2 => scan_pq_lists::<Max>(ivf, &probes, q, k, filter, prefilter),
+        Metric::InnerProduct => scan_pq_lists::<Min>(ivf, &probes, q, k, filter, prefilter),
     }
 }
 
@@ -316,6 +337,7 @@ fn scan_pq_lists<C: Order>(
     q: &[f32],
     k: usize,
     filter: Option<Selector<'_>>,
+    prefilter: bool,
 ) -> Vec<(i64, f32)> {
     let mut top = TopK::<C>::new(k);
     let mut residual = vec![0f32; q.len()];
@@ -343,12 +365,15 @@ fn scan_pq_lists<C: Order>(
             table
         };
         for (code, &id) in list.codes.chunks_exact(ivf.pq.width()).zip(&list.ids) {
+            if prefilter && filter.is_some_and(|f| !f(id)) {
+                continue;
+            }
             let d = base
                 + match table {
                     Some(t) => ivf.pq.lookup(t, code),
                     None => ivf.pq.score(ivf.metric, query, code),
                 };
-            if C::worse(top.threshold(), d) && filter.is_none_or(|f| f(id)) {
+            if C::worse(top.threshold(), d) && (prefilter || filter.is_none_or(|f| f(id))) {
                 top.add(d, id);
             }
         }
