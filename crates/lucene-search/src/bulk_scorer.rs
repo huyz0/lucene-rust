@@ -949,6 +949,7 @@ impl<'a> TermLeg<'a> {
 
     /// `TermScorer.nextDoc` as the scorer tree runs it: through
     /// `ImpactsDISI` once a threshold is set, plainly before.
+    #[inline]
     pub(crate) fn tree_next_doc(&mut self) -> Result<i32> {
         if self.min_competitive > 0.0 {
             self.impacts_next_doc()
