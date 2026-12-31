@@ -392,7 +392,11 @@ fn expand(
         PhraseWildcardTerm::Term(_) => {}
         PhraseWildcardTerm::Multi(source, _) => {
             visit_terms(fields, source, Some(budget), &mut |t, seeked| {
-                out.push((t.to_vec(), seeked.stats.doc_freq, seeked.stats.total_term_freq));
+                out.push((
+                    t.to_vec(),
+                    seeked.stats.doc_freq,
+                    seeked.stats.total_term_freq,
+                ));
                 Ok(ControlFlow::Continue(()))
             })?;
         }

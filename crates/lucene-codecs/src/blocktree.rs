@@ -5069,8 +5069,8 @@ mod ahead;
 mod fields;
 mod fuzzy_walk;
 pub use fuzzy_walk::FuzzyIntersect;
-pub use wildcard_walk::CompiledTermsEnum;
 use wildcard_walk::too_complex;
+pub use wildcard_walk::CompiledTermsEnum;
 mod ngram;
 mod wildcard_walk;
 

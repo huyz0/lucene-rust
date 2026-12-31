@@ -690,8 +690,11 @@ pub(crate) fn union_words(
             continue;
         }
         if seeked.stats.doc_freq <= 1 {
-            let postings =
-                field_terms.postings_for_with_flags(seeked, Some(doc_in), PostingsFlags::DocsOnly)?;
+            let postings = field_terms.postings_for_with_flags(
+                seeked,
+                Some(doc_in),
+                PostingsFlags::DocsOnly,
+            )?;
             for &doc in &postings.docs {
                 if let Some(w) = words.get_mut(doc as usize >> 6) {
                     *w |= 1u64 << (doc & 63);
@@ -824,8 +827,11 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
             continue;
         }
         if seeked.stats.doc_freq <= 1 {
-            let postings =
-                field_terms.postings_for_with_flags(seeked, Some(doc_in), PostingsFlags::DocsOnly)?;
+            let postings = field_terms.postings_for_with_flags(
+                seeked,
+                Some(doc_in),
+                PostingsFlags::DocsOnly,
+            )?;
             for &doc in &postings.docs {
                 if let Some(w) = words.get_mut(doc as usize >> 6) {
                     *w |= 1u64 << (doc & 63);

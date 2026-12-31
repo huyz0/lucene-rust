@@ -957,8 +957,11 @@ fn expansion<T>(
                 return Ok(None);
             };
             let pattern = WildcardPattern::prefix(&q.prefix);
-            let (terms, df) =
-                collect_expansion(ft.intersect_states(&pattern), stop.then_some(ft.doc_count), &keep)?;
+            let (terms, df) = collect_expansion(
+                ft.intersect_states(&pattern),
+                stop.then_some(ft.doc_count),
+                &keep,
+            )?;
             (q.field.clone(), terms, df)
         }
         Clause::Wildcard(q) => {
@@ -966,8 +969,11 @@ fn expansion<T>(
                 return Ok(None);
             };
             let pattern = WildcardPattern::new(&q.pattern);
-            let (terms, df) =
-                collect_expansion(ft.intersect_states(&pattern), stop.then_some(ft.doc_count), &keep)?;
+            let (terms, df) = collect_expansion(
+                ft.intersect_states(&pattern),
+                stop.then_some(ft.doc_count),
+                &keep,
+            )?;
             (q.field.clone(), terms, df)
         }
         Clause::Regexp(q) => {

@@ -1282,7 +1282,12 @@ fn collect_terms_docs(
             states.push((term, state));
         }
     }
-    dense_term_alone(&mut states, &mut total_doc_freq, field_terms.doc_count, |t| &t.1);
+    dense_term_alone(
+        &mut states,
+        &mut total_doc_freq,
+        field_terms.doc_count,
+        |t| &t.1,
+    );
     if let (Some(doc_in), [(_, state)]) = (leaf.doc_in, states.as_slice()) {
         let mut docs = field_terms.lazy_postings_for(state, doc_in, PostingsFlags::DocsOnly)?;
         loop {

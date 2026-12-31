@@ -549,13 +549,19 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     if collector.constant_score_hits_needed() == Some(0) {
         return Ok(true);
     }
-    let Some((field, mut terms, mut total_doc_freq)) = expanded_states(fields, clause, true)? else {
+    let Some((field, mut terms, mut total_doc_freq)) = expanded_states(fields, clause, true)?
+    else {
         return Ok(false);
     };
     let Some(field_terms) = fields.field(&field) else {
         return Ok(false);
     };
-    exec::multi_term::dense_term_alone(&mut terms, &mut total_doc_freq, field_terms.doc_count, |s| s);
+    exec::multi_term::dense_term_alone(
+        &mut terms,
+        &mut total_doc_freq,
+        field_terms.doc_count,
+        |s| s,
+    );
     let Some(doc_in) = doc_in else {
         return Ok(false);
     };
