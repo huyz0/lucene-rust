@@ -1111,6 +1111,8 @@ pub(crate) struct IndexingConfig {
     /// `Lucene99HnswVectorsFormat(hnsw_m, hnsw_beam_width)` -- see
     /// [`IndexWriter::set_knn_vectors_format_for_field`].
     knn_vectors_formats: Vec<(String, per_field_knn_vectors::KnnVectorsFormat)>,
+    /// See [`IndexWriter::set_stock_faiss_build_threshold`].
+    stock_faiss_build_threshold: i32,
     /// `IndexWriterConfig.setCodec`: the per-field routing every field
     /// without a per-field setting of its own follows -- see
     /// [`IndexWriter::set_codec`]. `None` is `Lucene104Codec()`.
@@ -3091,6 +3093,7 @@ impl IndexingConfig {
                     buf.graphs,
                     buf.old_to_new,
                     &self.ivf_clusters,
+                    self.stock_faiss_build_threshold,
                     &segment_id,
                 )?
             })
@@ -5363,6 +5366,7 @@ impl<'d> IndexWriter<'d> {
                 zstd_dictionary_min_bytes:
                     lucene_codecs::stored_fields::ZSTD_PAGED_DICTIONARY_MIN_BYTES,
                 knn_vectors_formats: Vec::new(),
+                stock_faiss_build_threshold: 0,
                 codec: None,
                 reader_pool: std::sync::Arc::default(),
                 merging_updates: std::sync::Arc::default(),

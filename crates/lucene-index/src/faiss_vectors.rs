@@ -183,8 +183,19 @@ fn build(format: KnnVectorsFormat, field: &FaissBuildField<'_>) -> Result<FaissF
     )
 }
 
+/// Whether a stock-layout field of `count` vectors gets its `.faiss` file
+/// under the writer's build threshold
+/// ([`crate::index_writer::IndexWriter::set_stock_faiss_build_threshold`]):
+/// the stock k-NN plugin skips the file when the threshold is negative or
+/// above the count (`AbstractNativeEnginesKnnVectorsWriter
+/// .shouldSkipBuildingVectorDataStructure`). [`MIN_VECTORS`] still applies.
+fn stock_build(threshold: i32, count: usize) -> bool {
+    usize::try_from(threshold).is_ok_and(|threshold| count >= threshold)
+}
+
 /// Writes the stock k-NN plugin's index files of a stock-layout
-/// [`KnnVectorsFormat::Faiss`] instance into `dir`: for each indexed field,
+/// [`KnnVectorsFormat::Faiss`] instance into `dir`: for each indexed field
+/// of at least `threshold` vectors ([`stock_build`]),
 /// `<segment>_<version>_<field>.faiss`, the bytes `faiss::write_index`
 /// produces followed by a Lucene footer. Returns the files' names; none for
 /// another format.
@@ -196,12 +207,15 @@ pub(crate) fn write_stock(
     segment_name: &str,
     format: KnnVectorsFormat,
     fields: &[FaissBuildField<'_>],
+    threshold: i32,
 ) -> Result<Vec<String>> {
     if !format.faiss_is_stock() {
         return Ok(Vec::new());
     }
     let mut names = Vec::new();
-    for field in fields.iter().filter(|f| indexed(format, f)) {
+    let built =
+        |f: &&FaissBuildField<'_>| indexed(format, f) && stock_build(threshold, f.docs.len());
+    for field in fields.iter().filter(built) {
         let mut bytes = lucene_faiss::write_index(build(format, field)?.index());
         lucene_store::codec_util::write_footer(&mut bytes);
         let name = format!(
@@ -308,6 +322,14 @@ mod tests {
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/faiss");
         std::fs::read(root.join(name)).unwrap()
+    }
+
+    #[test]
+    fn a_stock_file_needs_a_non_negative_threshold_the_field_reaches() {
+        assert!(stock_build(0, 0));
+        assert!(stock_build(16, 16));
+        assert!(!stock_build(17, 16));
+        assert!(!stock_build(-1, usize::MAX));
     }
 
     #[test]
