@@ -287,6 +287,136 @@ fn sparse_missing_and_compound_span_clauses_keep_the_lazy_scorer() {
     let absent = SpanNode::term("body", "no-such-term");
     let choice = SpanNode::or(vec![cat.clone(), absent.clone()]).unwrap();
     for clause in [cat.clone(), missing, absent, choice] {
-        assert!(!dense_pair(&ctx, &[clause, cat.clone()]).unwrap());
+        assert!(!dense_pair(&ctx, &[clause, cat.clone()], |df| df >= 50_000).unwrap());
     }
+}
+
+/// Every live hit of `scorer` with its score bits, moving by
+/// `advance(doc + stride)` from each live hit and by one past a deleted
+/// document (a scorer may leave those to its collector).
+fn hits_of_live(
+    scorer: Option<BoxScorer<'_>>,
+    stride: i32,
+    live: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
+) -> Vec<(i32, u32)> {
+    let Some(mut scorer) = scorer else {
+        return Vec::new();
+    };
+    let mut hits = Vec::new();
+    let mut target = stride - 1;
+    loop {
+        let d = scorer.advance(target).unwrap();
+        let doc = crate::exec::confirm(scorer.as_mut(), d).unwrap();
+        if doc == NO_MORE_DOCS {
+            return hits;
+        }
+        if live.is_none_or(|l| l.get_doc(doc)) {
+            hits.push((doc, scorer.score().unwrap().to_bits()));
+            target = doc.saturating_add(stride);
+        } else {
+            target = doc.saturating_add(1);
+        }
+    }
+}
+
+/// The near pairs [`compact_pair`] takes, over the spans fixture's words.
+fn compact_shapes() -> Vec<SpanNode> {
+    let t = |w: &str| SpanNode::term("body", w);
+    let words = ["apple", "bank", "cat", "dog", "egg"];
+    let mut out = Vec::new();
+    for (i, a) in words.iter().enumerate() {
+        for b in &words[i..] {
+            for slop in [0, 1, 3, 8] {
+                for in_order in [false, true] {
+                    out.push(SpanNode::near(vec![t(a), t(b)], slop, in_order).unwrap());
+                }
+                let either = SpanNode::or(vec![t(a), t(b)]).unwrap();
+                for c in words {
+                    out.push(SpanNode::near(vec![either.clone(), t(c)], slop, false).unwrap());
+                    out.push(SpanNode::near(vec![t(c), either.clone()], slop, false).unwrap());
+                }
+                let other = SpanNode::or(vec![t("cat"), t("egg")]).unwrap();
+                out.push(SpanNode::near(vec![either.clone(), other], slop, false).unwrap());
+            }
+        }
+    }
+    out
+}
+
+/// The walk a query of its own takes ([`super::super::span::span_walked`])
+/// finds what the lazy spans and the materialized list find, on every
+/// segment, with deletions, by `next_doc` and by `advance`.
+#[test]
+fn walked_span_pairs_match_lazy_spans_and_the_materialized_list() {
+    let reader = reader();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let mut walked_any = false;
+    for seg in &segments {
+        let mut ctx = LeafContext::for_spans(seg);
+        ctx.live_docs = seg.live_docs;
+        for q in compact_shapes() {
+            let compact = compact_pair(&q).unwrap();
+            for stride in [1, 2, 5] {
+                let lazy = span_node(&ctx, &q, 2.0, Mode::Complete, false).unwrap();
+                let top = span_node(&ctx, &q, 2.0, Mode::Complete, true).unwrap();
+                let walked =
+                    super::super::span::span_walked(&ctx, &compact, 2.0, Mode::Complete).unwrap();
+                let listed = super::super::span::span(&ctx, &compact, 2.0, Mode::Complete).unwrap();
+                // The lazy spans leave deleted documents to the collector.
+                let hits = |s| hits_of_live(s, stride, seg.live_docs);
+                let expected = hits(lazy);
+                walked_any |= !expected.is_empty();
+                assert_eq!(hits(top), expected, "{q:?}");
+                assert_eq!(hits(walked), expected, "{q:?}");
+                assert_eq!(hits(listed), expected, "{q:?}");
+            }
+        }
+    }
+    assert!(walked_any);
+}
+
+/// Outside the sliced band the walk is taken only when every clause of the
+/// near -- a term, or a disjunction by its most frequent term -- is in at
+/// least half the segment's documents.
+#[test]
+fn the_walk_outside_the_band_needs_every_clause_dense() {
+    let reader = reader();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let t = |w: &str| SpanNode::term("body", w);
+    let (mut dense_seen, mut sparse_seen) = (false, false);
+    for seg in &segments {
+        let ctx = LeafContext::for_spans(seg);
+        let max_doc = seg.max_doc.unwrap();
+        assert!(!super::super::span::SLICED_MAX_DOC.contains(&max_doc));
+        let terms = ctx.fields.field("body").unwrap();
+        let df = |w: &str| {
+            terms
+                .try_seek_exact(w.as_bytes())
+                .unwrap()
+                .map_or(0, |s| s.doc_freq)
+        };
+        let dense = |w: &str| df(w) * 2 >= max_doc;
+        let words = ["apple", "bank", "cat", "dog", "egg", "nosuch"];
+        for a in words {
+            dense_seen |= dense(a);
+            sparse_seen |= !dense(a);
+            for b in words {
+                let pair = SpanNode::near(vec![t(a), t(b)], 2, false).unwrap();
+                assert_eq!(
+                    walk_pays(&ctx, &pair, max_doc).unwrap(),
+                    dense(a) && dense(b)
+                );
+                let either = SpanNode::or(vec![t(a), t("nosuch")]).unwrap();
+                let near = SpanNode::near(vec![either, t(b)], 2, false).unwrap();
+                assert_eq!(
+                    walk_pays(&ctx, &near, max_doc).unwrap(),
+                    dense(a) && dense(b)
+                );
+            }
+            assert!(!walk_pays(&ctx, &t(a), max_doc).unwrap());
+        }
+    }
+    assert!(dense_seen && sparse_seen);
 }
