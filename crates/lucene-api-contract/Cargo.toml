@@ -1,0 +1,39 @@
+[package]
+name = "lucene-api-contract"
+autotests = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The public API that known outside consumers call (docs/public-api.md). Every
+# crate is a dev-dependency with the features the consumer enables: the tests
+# compile against the APIs exactly as the outside crate does, so removing or
+# moving one of them fails the build.
+[dependencies]
+
+[dev-dependencies]
+lucene-util = { path = "../lucene-util", features = ["test-support"] }
+lucene-store = { path = "../lucene-store", features = ["test-util"] }
+lucene-codecs = { path = "../lucene-codecs" }
+lucene-index = { path = "../lucene-index" }
+lucene-search = { path = "../lucene-search" }
+lucene-expressions = { path = "../lucene-expressions" }
+lucene-analysis = { path = "../lucene-analysis" }
+lucene-aggs = { path = "../lucene-aggs" }
+lucene-ml = { path = "../lucene-ml" }
+lucene-highlighter = { path = "../lucene-highlighter" }
+lucene-queryparser = { path = "../lucene-queryparser" }
+lucene-faiss = { path = "../lucene-faiss" }
+lucene-vector-quant = { path = "../lucene-vector-quant" }
+lucene-ivf = { path = "../lucene-ivf" }
+lucene-painless = { path = "../lucene-painless" }
+lucene-suggest = { path = "../lucene-suggest" }
+lucene-engine = { path = "../lucene-engine", default-features = false }
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[lints]
+workspace = true

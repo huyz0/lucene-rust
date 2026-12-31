@@ -81,6 +81,9 @@ echo "gate: check-rules (every standing rule and skill claim is enforced or mark
 python3 scripts/check-rules.py
 python3 scripts/test-check-rules.py
 
+echo "gate: api-contract guard (outside consumers' paths leave only through an approved exemption)"
+python3 scripts/api-contract.py guard
+
 echo "gate: check-user-names (user-facing names never say rust)"
 python3 scripts/check-user-names.py
 
