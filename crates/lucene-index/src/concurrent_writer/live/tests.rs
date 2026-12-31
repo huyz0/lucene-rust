@@ -21,6 +21,7 @@ const VERSION: LuceneVersion = LuceneVersion {
     bugfix: 0,
 };
 
+#[derive(Clone)]
 struct Fields {
     id: i32,
     body: i32,
@@ -2664,4 +2665,87 @@ fn a_no_op_copies_from_a_document_with_every_field() {
         .iter()
         .any(|v| v.field_number == ids[0]));
     assert!(w.history_stub(&history(), &held(vec![partial])).is_none());
+}
+
+/// Registers the version fields `live_id` reads and returns a maker of
+/// root documents carrying them.
+fn versioned(w: &ConcurrentIndexWriter<'_>, f: &Fields) -> impl Fn(i64) -> ExplicitDocument {
+    let [version, seq, primary] = ["_version", "_seq_no", "_primary_term"].map(|name| {
+        w.register_field(FieldInfo::new(name, 0).with_doc_values(
+            DocValuesType::Numeric,
+            DocValuesSkipIndexType::None,
+            -1,
+        ))
+        .unwrap()
+    });
+    let f = f.clone();
+    move |i: i64| {
+        let mut d = doc(&f, i);
+        for (field_number, value) in [(version, 1), (seq, i), (primary, 1)] {
+            d.fields.doc_values.push(StoredField {
+                field_number,
+                value: FieldValue::Long(value),
+            });
+        }
+        d
+    }
+}
+
+#[test]
+fn live_id_skips_a_busy_slot_its_filter_rules_out() {
+    let tmp = TempDir::new("live-id-busy");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 2, true);
+    let make = versioned(&w, &f);
+    w.add_explicit_documents(vec![make(1)]).unwrap();
+    let busy = w
+        .slots
+        .iter()
+        .position(|s| read_slot(s).has_docs())
+        .expect("a slot holds d1");
+    // A writer adding to the slot holds its lock for the whole add.
+    let held = write_slot(&w.slots[busy]);
+    std::thread::scope(|s| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let w = &w;
+        s.spawn(move || tx.send(w.live_id(b"d2", false, None).unwrap()).unwrap());
+        let missed = rx.recv_timeout(std::time::Duration::from_secs(10));
+        drop(held);
+        assert_eq!(missed, Ok(None), "the lookup waited for the busy slot");
+    });
+    assert!(w.live_id(b"d1", false, None).unwrap().is_some());
+}
+
+#[test]
+fn live_id_finds_every_id_added_concurrently_through_flushes() {
+    let tmp = TempDir::new("live-id-concurrent");
+    let dir = FsDirectory::open(tmp.path());
+    // A small buffer, so slots flush while others add and look up.
+    let (w, f) = open_with(&dir, 4, true, 0.25);
+    let make = versioned(&w, &f);
+    std::thread::scope(|s| {
+        for t in 0..4i64 {
+            let (w, make) = (&w, &make);
+            s.spawn(move || {
+                for n in 0..3_000i64 {
+                    let i = n * 4 + t;
+                    w.add_explicit_documents(vec![make(i)]).unwrap();
+                    // As the engine does under the ID's lock: the add came first.
+                    let id = format!("d{i}");
+                    assert!(
+                        w.live_id(id.as_bytes(), false, None).unwrap().is_some(),
+                        "{id}"
+                    );
+                    let absent = format!("x{i}");
+                    assert_eq!(w.live_id(absent.as_bytes(), false, None).unwrap(), None);
+                }
+            });
+        }
+    });
+    for i in (0..12_000i64).step_by(997) {
+        assert!(w
+            .live_id(format!("d{i}").as_bytes(), false, None)
+            .unwrap()
+            .is_some());
+    }
 }

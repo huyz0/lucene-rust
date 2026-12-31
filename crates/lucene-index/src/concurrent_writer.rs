@@ -113,10 +113,12 @@ use crate::merge_rate_limiter::{MergeRateLimiter, OneMergeProgress};
 use crate::merge_scheduler::{MergeScheduler, MergeSource, PendingMerges, ScheduledMerge};
 use crate::segment_infos::SegmentCommitInfo;
 use crate::stall_control::DocumentsWriterStallControl;
+use live::id_filter::AddedIds;
 use lucene_codecs::field_infos::FieldInfo;
 
 mod hot;
 mod live;
+mod streamed;
 mod tracking;
 pub(crate) use live::DocValuesRun;
 pub use live::{
@@ -374,6 +376,9 @@ pub struct ConcurrentIndexWriter<'d> {
     /// Signalled when a segment publishes or the index changes.
     changed: Condvar,
     slots: Vec<RwLock<Dwpt>>,
+    /// Per slot, the IDs its buffer was given while live search is on, read
+    /// by [`Self::live_id`] without the slot's lock; `None` while it is empty.
+    id_filters: Vec<live::id_filter::IdCell>,
     /// Where each slot's slice stands ([`EMPTY_SLOT`] while it is empty),
     /// readable without its lock, so the log can be trimmed.
     slices: Vec<AtomicUsize>,
@@ -657,6 +662,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             live_flushes: Mutex::new(live),
             changed: Condvar::new(),
             slots: (0..slots).map(|_| RwLock::new(Dwpt::default())).collect(),
+            id_filters: (0..slots).map(|_| RwLock::new(None)).collect(),
             id: NEXT_WRITER_ID.fetch_add(1, Ordering::Relaxed),
             slices: (0..slots).map(|_| AtomicUsize::new(EMPTY_SLOT)).collect(),
             log: Mutex::new(log),
@@ -1379,7 +1385,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             cfg.check_document(&entry.doc)?;
         }
         let count = docs.len();
-        self.add_with(delete, None, count, false, |dwpt| {
+        self.add_with(delete, None, count, false, AddedIds::Unknown, |dwpt| {
             let before = dwpt.num_docs();
             for (k, entry) in docs.iter().enumerate() {
                 cfg.validate_document_vectors(before.saturating_add(k), &entry.vectors)?;
@@ -1616,8 +1622,9 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 }
                 fields
             });
+        let ids = live::id_filter::added_ids(self.live(), &cfg, &docs, adopt.as_ref());
         let live_cfg = Arc::clone(&cfg);
-        self.add_with(delete, partition, count, held, move |_| {
+        self.add_with(delete, partition, count, held, ids, move |_| {
             // Read with the slot held: live search is switched on with every
             // slot held, so a buffer keeps its columns from its first
             // document or not at all.
@@ -1738,52 +1745,6 @@ impl<'d> ConcurrentIndexWriter<'d> {
         })
     }
 
-    /// Brings `dwpt`'s charge for its streamed stored fields to their heap
-    /// now: returns what it grew by, and takes off what went to disk.
-    fn recharge_stored(dwpt: &mut Dwpt) -> usize {
-        let now = dwpt
-            .stored
-            .get_mut()
-            .as_ref()
-            .map_or(0, StreamedStored::ram_bytes);
-        let before = std::mem::replace(&mut dwpt.stored_charged, now);
-        if now < before {
-            dwpt.ram_bytes = dwpt.ram_bytes.saturating_sub(before.saturating_sub(now));
-        }
-        now.saturating_sub(before)
-    }
-
-    /// Moves a buffer's stored fields to the `.fdt` of a segment reserved
-    /// for it once they pass [`lucene_codecs::stored_fields::SPILL_BYTES`], so from then on
-    /// they go to disk as documents arrive (as Lucene's `StoredFieldsConsumer`
-    /// writes through the segment a `DocumentsWriterPerThread` names when it
-    /// starts) instead of waiting in memory for the flush and counting
-    /// against the RAM buffer. The file is pinned in the deleter until the
-    /// buffer's flush publishes or fails. Never waits for the control lock:
-    /// when it is busy (a commit syncing), the buffer stays in memory and
-    /// tries again with its next document.
-    fn move_stored_to_disk(&self, dwpt: &mut Dwpt) {
-        let Some(stored) = dwpt.stored.get_mut().as_mut() else {
-            return;
-        };
-        if !stored.wants_disk() {
-            return;
-        }
-        let Ok(mut core) = self.core.try_lock() else {
-            return;
-        };
-        let (name, id) = core.writer.reserve_segment();
-        let fdt = stored.fdt_name(&name);
-        core.writer.hold_new_files(std::slice::from_ref(&fdt));
-        drop(core);
-        match self.dir.create_output(&fdt) {
-            Ok(out) => stored.move_to_disk(out, name, id),
-            Err(_) => {
-                let _ = lock(&self.core).writer.release_files(&[fdt]);
-            }
-        }
-    }
-
     /// Empties every slot (`delete_all`, `rollback`), releasing the files
     /// their stored fields were writing.
     fn abort_slots(&self, slots: &mut [RwLockWriteGuard<'_, Dwpt>]) {
@@ -1816,6 +1777,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         partition: Option<Arc<str>>,
         count: usize,
         held: bool,
+        ids: AddedIds,
         check: impl FnOnce(&Dwpt) -> Result<Fill>,
     ) -> Result<SeqNo> {
         // BLOCK-GUARD: refused before anything is buffered, as
@@ -1848,6 +1810,12 @@ impl<'d> ConcurrentIndexWriter<'d> {
             }
             if count > 1 {
                 dwpt.has_blocks = true;
+            }
+            // Before the documents go in: a failed add only leaves the filter
+            // an ID the buffer lacks, which costs a lookup a read of it.
+            if self.live() {
+                let grown = live::id_filter::record(&self.id_filters[i], &ids);
+                dwpt.ram_bytes = dwpt.ram_bytes.saturating_add(grown);
             }
             let added = match fill(&mut dwpt) {
                 Ok(added) => added,
@@ -2019,6 +1987,10 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 vectors,
                 lean,
                 explicit: dwpt.explicit.snapshot(),
+                // Taken while the flushing buffer goes in under the live
+                // lock, so a lookup that finds the slot's filter empty finds
+                // the buffer in the flushing list.
+                ids: live::id_filter::write_lock(&self.id_filters[i]).take(),
             };
             live.flushing.insert(ticket_no, flushing);
         }
