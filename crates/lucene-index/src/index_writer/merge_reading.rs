@@ -661,6 +661,7 @@ impl IndexingConfig {
             lz4_high_compression_sources: opened.iter().map(|o| o.lz4_hc).collect(),
             zstd_dictionary_min_bytes: self.zstd_dictionary_min_bytes,
             knn_vectors_formats: self.knn_vectors_formats.clone(),
+            stock_faiss_build_threshold: self.stock_faiss_build_threshold,
             ivf_models: self.ivf_clusters.models(),
             codec: self.codec.clone(),
             reorder,

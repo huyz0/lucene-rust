@@ -120,7 +120,9 @@ fn searcher_manager_publishes_commits_to_concurrent_searchers() {
             std::thread::spawn(move || {
                 let mut last = 0;
                 let mut seen = 0usize;
-                while !stop.load(Ordering::SeqCst) {
+                // Each thread searches at least once, however late it is
+                // scheduled: the check below counts its searches.
+                loop {
                     let s = mgr.acquire().unwrap();
                     let n = num_docs(&s);
                     assert!(n >= last, "count went backwards: {n} < {last}");
@@ -130,6 +132,9 @@ fn searcher_manager_publishes_commits_to_concurrent_searchers() {
                     seen += 1;
                     // Some threads refresh too, non-blocking.
                     let _ = mgr.maybe_refresh().unwrap();
+                    if stop.load(Ordering::SeqCst) {
+                        break;
+                    }
                 }
                 (last, seen)
             })

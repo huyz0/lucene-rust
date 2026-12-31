@@ -51,6 +51,24 @@ impl IndexWriter<'_> {
         self.cfg.ivf_clusters.set_model(field, model.id());
     }
 
+    /// `index.knn.advanced.approximate_threshold` for the fields routed to
+    /// a stock-layout Faiss format ([`per_field_knn_vectors::KnnVectorsFormat::faiss_stock`]):
+    /// a flush or merge writes a field's `.faiss` file only when the
+    /// threshold is 0 or more and the field has at least that many vectors
+    /// (and [`crate::faiss_vectors::MIN_VECTORS`]), as the stock k-NN
+    /// plugin's `shouldSkipBuildingVectorDataStructure` decides; a negative
+    /// threshold writes none. A segment without the file is searched
+    /// exactly. Default 0. Flushes, and merges that start, after this call
+    /// use it; segments already written keep their files.
+    pub fn set_stock_faiss_build_threshold(&mut self, threshold: i32) {
+        std::sync::Arc::make_mut(&mut self.cfg).stock_faiss_build_threshold = threshold;
+    }
+
+    /// The threshold [`Self::set_stock_faiss_build_threshold`] set.
+    pub fn stock_faiss_build_threshold(&self) -> i32 {
+        self.cfg.stock_faiss_build_threshold
+    }
+
     /// Builds this flush's `.vec`/`.vemf`/`.vem`/`.vex` bytes for every field
     /// opted in through [`IndexWriter::set_vector_field`] --
     /// `Lucene99HnswVectorsWriter.flush`, whose two halves are
@@ -95,6 +113,7 @@ impl IndexWriter<'_> {
         graphs: &[BufferGraphField],
         old_to_new: Option<&[usize]>,
         clusters: &crate::ivf_vectors::ClusterSink,
+        stock_faiss_build_threshold: i32,
         segment_id: &[u8; ID_LENGTH],
     ) -> Result<Option<VectorsOutput>> {
         // Empty when no buffered document carries a vector (a buffer of
@@ -224,6 +243,7 @@ impl IndexWriter<'_> {
                 partitions,
                 configs,
                 &names,
+                stock_faiss_build_threshold,
             )?;
             for (number, name) in &names {
                 if group.field_numbers.contains(number) {
@@ -338,6 +358,7 @@ impl IndexWriter<'_> {
         partitions: Option<crate::ivf_vectors::Partitions<'_>>,
         configs: &[VectorFieldConfig],
         field_names: &[(i32, String)],
+        stock_faiss_build_threshold: i32,
     ) -> Result<GroupBuilt> {
         // `.vec` is written as it is encoded: the graph below reads it back
         // mapped, so the flush never holds the file besides the vectors.
@@ -471,6 +492,7 @@ impl IndexWriter<'_> {
                 segment_name,
                 format,
                 &fields,
+                stock_faiss_build_threshold,
             )?);
         }
 
@@ -650,6 +672,7 @@ fn cosine_ivf_normalizes_working_vectors_after_streaming_raw_values() {
         None,
         &[],
         &[],
+        0,
     )
     .unwrap();
     let FieldVectorData::Float32(values) = &fields[0].values else {
