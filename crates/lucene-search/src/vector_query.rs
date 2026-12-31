@@ -531,7 +531,7 @@ pub struct KnnFloatVectorQuery {
     /// The `efSearch` a Faiss HNSW index is walked with (the k-NN plugin's
     /// `method_parameters.ef_search`), at least the leaf's `k`. `None` leaves
     /// it to the index: a stock index's recorded `efSearch`, otherwise the
-    /// collector's size. Other formats ignore it.
+    /// collector's size. Other formats, and nested searches, ignore it.
     pub native_ef_search: Option<usize>,
 }
 
@@ -566,7 +566,8 @@ pub struct KnnByteVectorQuery {
     /// recall-targeted search ([`crate::knn_recall`]) sets it, scaling an
     /// HNSW search's `k` (its candidates) itself. Other leaves ignore it.
     pub search_effort: f32,
-    /// See [`KnnFloatVectorQuery::native_ef_search`].
+    /// Unread for now: no Faiss index holds byte vectors. See
+    /// [`KnnFloatVectorQuery::native_ef_search`].
     pub native_ef_search: Option<usize>,
 }
 

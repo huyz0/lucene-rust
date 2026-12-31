@@ -67,8 +67,8 @@ pub struct KnnLeafQuery {
     pub radial_cap: usize,
     /// The `efSearch` a Faiss HNSW index is walked with, the k-NN plugin's
     /// `method_parameters.ef_search`; `None` leaves it to the index
-    /// ([`KnnFloatVectorQuery::native_ef_search`]) and, for a radial search,
-    /// the plugin's default beam.
+    /// ([`KnnFloatVectorQuery::native_ef_search`]), at least the plugin's
+    /// default of 100 for a radial search. Float targets only.
     pub native_ef_search: Option<usize>,
 }
 
@@ -230,10 +230,14 @@ impl KnnLeafQuery {
             }
             (KnnLeafKind::Radial { min_score }, KnnTarget::Float(t)) => {
                 if let (Some(GraphReader::Faiss(faiss)), None) = (&input.hnsw, input.filter) {
-                    let beam = self.native_ef_search.unwrap_or(RADIAL_MIN_BEAM);
-                    if let Some(hits) =
-                        faiss_radial(faiss, &input, field_number, t, min_score, beam)?
-                    {
+                    if let Some(hits) = faiss_radial(
+                        faiss,
+                        &input,
+                        field_number,
+                        t,
+                        min_score,
+                        self.native_ef_search,
+                    )? {
                         return Ok(hits);
                     }
                 }
@@ -267,8 +271,9 @@ impl KnnLeafQuery {
 }
 
 /// A radial search of a Faiss HNSW index as the stock plugin runs it: Faiss's
-/// range search, one walk of `beam` (the query's `ef_search`, else the
-/// plugin's default) that returns the matches it reaches. Deleted documents are walked but not returned.
+/// range search, one walk of the query's `ef_search` (else the index's
+/// recorded `efSearch`, at least the plugin's default) that returns the
+/// matches it reaches. Deleted documents are walked but not returned.
 /// `None` for an index kind the range search does not cover.
 fn faiss_radial(
     faiss: &lucene_index::faiss_vectors::FaissReader,
@@ -276,11 +281,24 @@ fn faiss_radial(
     field_number: i32,
     target: &[f32],
     min_score: f32,
-    beam: usize,
+    named: Option<usize>,
 ) -> Result<Option<Vec<ScoreDoc>>> {
     let Some(field) = faiss.field(field_number) else {
         return Ok(None);
     };
+    // The plugin walks the query's `ef_search`, else the `efSearch` the index
+    // recorded. Lucene-rust's own stock-layout files record faiss's 16, so
+    // the walk is kept at the plugin's default of 100 at least.
+    let recorded = if faiss.is_stock() {
+        field
+            .index()
+            .recorded_ef_search()
+            .and_then(|ef| usize::try_from(ef).ok())
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let beam = named.unwrap_or(recorded.max(RADIAL_MIN_BEAM)).max(1);
     let params = lucene_faiss::SearchParams {
         ef_search: Some(beam),
         nprobe: None,

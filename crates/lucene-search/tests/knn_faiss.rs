@@ -476,6 +476,8 @@ fn a_compound_segment_keeps_the_stock_index_outside_the_archive() {
 /// which on a sparse `m = 4` graph differs from what it answers at `k`.
 #[test]
 fn a_stock_index_is_walked_with_the_ef_search_it_recorded() {
+    use lucene_search::document::search_all;
+    use lucene_search::knn_search::{KnnLeafKind, KnnLeafQuery};
     const RECORDED: i32 = 1_000;
     let tmp = TempDir::new("knn-faiss-stock-walk");
     let dir = FsDirectory::open(&tmp);
@@ -533,6 +535,18 @@ fn a_stock_index_is_walked_with_the_ef_search_it_recorded() {
             .unwrap();
             let named = scores(named.iter().map(|h| (h.doc_id, h.score)).collect());
             assert_eq!(named, at(&target, K), "segment {i} query {q}");
+            // The same through a leaf query.
+            let leaf = KnnLeafQuery::new(
+                "v",
+                KnnTarget::Float(target.clone()),
+                KnnLeafKind::TopK { k: K, ef_search: K },
+            )
+            .unwrap()
+            .with_native_ef_search(Some(K));
+            let leaf = search_all(&segments[i..=i], &leaf).unwrap();
+            let mut leaf: Vec<(i32, f32)> = leaf.iter().map(|h| (h.doc_id, h.score)).collect();
+            leaf.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+            assert_eq!(scores(leaf), at(&target, K), "leaf segment {i} query {q}");
             if at(&target, K) != wide {
                 narrower += 1;
             }
