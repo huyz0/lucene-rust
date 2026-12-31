@@ -25,8 +25,7 @@
 //! ([`crate::near_spans`]) the matching path uses. Like [`super::extended`]'s
 //! phrase queries, [`span`] resolves every match when the scorer is built (a
 //! [`DocList`]); [`span_walked`], for a query that is the whole search, finds
-//! them as the collector asks unless the segment is split into slices. A
-//! span's sequence here keeps every span the Java iterator
+//! them as the collector asks. A span's sequence here keeps every span the Java iterator
 //! emits, repeats included (the matching path's extents drop consecutive
 //! repeats, which `freq` must count). Two spans of a `SpanOrQuery` with the
 //! same start and end come out in clause order; Java's `SpanPositionQueue`
@@ -849,10 +848,10 @@ pub(crate) fn span<'a>(
     span_scorer(ctx, q, boost, mode, false)
 }
 
-/// [`span`] for a query that is the whole search: a near the segment is
-/// split for ([`slices_of`]) is still resolved up front, its slices on the
-/// pool, but any other query is walked a document at a time as the collector
-/// asks, as Java's `SpanScorer` is, holding no list of matches.
+/// [`span`] for a query that is the whole search: walked a document at a
+/// time as the collector asks, as Java's `SpanScorer` is, holding no list of
+/// matches. A concurrent search splits a segment into document ranges of
+/// its own (`LeafReaderContextPartition`), each walked by its own scorer.
 pub(crate) fn span_walked<'a>(
     ctx: &LeafContext<'a>,
     q: &SpanQuery,
@@ -879,7 +878,7 @@ fn span_scorer<'a>(
     let Some(prepared) = prepare(ctx, q, boost, mode.needs_scores())? else {
         return Ok(None);
     };
-    if !walked || slices_of(ctx, q, &prepared).is_some() {
+    if !walked {
         return Ok(collect_all(ctx, q, &prepared)?
             .map(|(docs, scores)| -> BoxScorer<'a> { Box::new(DocList::new(docs, scores)) }));
     }
@@ -909,10 +908,9 @@ pub(crate) fn span_doc_scores(
 }
 
 /// What a span query's scorer works out once per segment: its distinct
-/// leaves, their statistics and the similarity's scorer.
+/// leaves and the similarity's scorer.
 struct Prepared<'a> {
     leaves: Vec<crate::SpanLeafKey>,
-    term_stats: Vec<crate::similarities::TermStatistics>,
     /// `None` when scores are not needed.
     scorer: Option<std::sync::Arc<dyn crate::similarities::SimScorer>>,
     field: String,
@@ -985,71 +983,25 @@ fn prepare<'a>(
     };
     Ok(Some(Prepared {
         leaves,
-        term_stats,
         scorer,
         field: field.to_owned(),
         pos_in,
     }))
 }
 
-/// Dense positional conjunctions spend most of their time decoding
-/// independent blocks: a top near whose every term is in at least
-/// [`SLICED_DOC_FREQ`] documents, in a segment whose `maxDoc` is in
-/// [`SLICED_MAX_DOC`], is resolved as [`SLICES`] ranges of documents at once,
-/// each with its own cursors and the same reader-wide statistics. `Some`
-/// with the segment's `maxDoc` then. The matches are held until the slices
-/// are joined, so a larger segment is walked on the caller's thread alone.
-fn slices_of(ctx: &LeafContext<'_>, q: &SpanQuery, p: &Prepared<'_>) -> Option<i32> {
-    ctx.max_doc.filter(|&m| {
-        SLICED_MAX_DOC.contains(&m)
-            && matches!(q, SpanQuery::SpanNear { .. })
-            && p.term_stats.iter().all(|t| t.doc_freq >= SLICED_DOC_FREQ)
-            && !super::profile::active()
-    })
-}
+/// A query of its own that is a compact pair (`spans::compact_pair`) is
+/// walked ([`DocWalk`]) rather than run as the span tree in a segment of this
+/// many documents (an in-order pair only when dense); outside it, only when
+/// the walk pays ([`super::spans`]'s `walk_pays`).
+pub(super) const WALKED_MAX_DOC: std::ops::RangeInclusive<i32> = 150_000..=2_000_000;
 
-/// See [`slices_of`].
-pub(super) const SLICED_MAX_DOC: std::ops::RangeInclusive<i32> = 150_000..=2_000_000;
-/// See [`slices_of`].
-const SLICED_DOC_FREQ: i64 = 50_000;
-/// See [`slices_of`].
-const SLICES: i32 = 3;
-
-/// Every match of the segment, in [`SLICES`] parts when [`slices_of`] says
-/// so; `None` when there is none.
+/// Every match of the segment; `None` when there is none.
 fn collect_all(
     ctx: &LeafContext<'_>,
     q: &SpanQuery,
     p: &Prepared<'_>,
 ) -> Result<Option<(Vec<i32>, Vec<f32>)>> {
-    let collect = |start: i32, end: i32| -> Result<(Vec<i32>, Vec<f32>)> {
-        DocWalk::open(ctx, q, p)?.collect(start, end, p.scorer.as_deref())
-    };
-    let (docs, scores) = if let Some(max) = slices_of(ctx, q, p) {
-        let step = max / SLICES;
-        let parts: Vec<Vec<usize>> = (0..SLICES as usize).map(|i| vec![i]).collect();
-        let parts = crate::slices::run_slices(&parts, |part| {
-            let i = i32::try_from(part[0]).unwrap_or(0);
-            collect(
-                i.saturating_mul(step),
-                if i == SLICES - 1 {
-                    max
-                } else {
-                    i.saturating_add(1).saturating_mul(step)
-                },
-            )
-        });
-        let mut docs = Vec::new();
-        let mut scores = Vec::new();
-        for part in parts {
-            let (d, s) = part?;
-            docs.extend(d);
-            scores.extend(s);
-        }
-        (docs, scores)
-    } else {
-        collect(0, NO_MORE_DOCS)?
-    };
+    let (docs, scores) = DocWalk::open(ctx, q, p)?.collect(0, NO_MORE_DOCS, p.scorer.as_deref())?;
     if docs.is_empty() {
         return Ok(None);
     }

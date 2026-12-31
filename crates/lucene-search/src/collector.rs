@@ -628,8 +628,9 @@ pub struct TopDocsCollector {
     /// across every concurrently-searched leaf. `None` is Java's single-threaded
     /// case, where the collector's own queue is the only source.
     min_score_acc: Option<Arc<MaxScoreAccumulator>>,
-    /// `LeafReaderContext.docBase`, needed only to translate this leaf's hits
-    /// into the global doc-ID space [`Self::min_score_acc`] compares in.
+    /// The current leaf's `LeafReaderContext.docBase`, which
+    /// [`Self::min_score_acc`]'s threshold is read against: the one
+    /// [`Self::with_shared_max_score`] or [`Self::enter_leaf`] named last.
     doc_base: i32,
     /// The highest threshold this collector has already published into
     /// [`Self::min_score_acc`] -- Java's per-leaf `minCompetitiveScore`, which
@@ -735,6 +736,19 @@ impl TopDocsCollector {
         self.min_score_acc = Some(acc);
         self.doc_base = doc_base;
         self
+    }
+
+    /// The leaf now collected, for a collector handed global doc ids (one
+    /// collector over a concurrent search's slice, each leaf seen through a
+    /// [`LeafCollector`], built with a `doc_base` of `0`): the
+    /// `context.docBase` that `TopScoreDocCollector`'s leaf collector reads
+    /// the shared [`MaxScoreAccumulator`] against.
+    pub fn enter_leaf(&mut self, doc_base: i32) {
+        self.doc_base = doc_base;
+        // `setScorer`'s `updateGlobalMinCompetitiveScore`: a bar another
+        // slice published lets this leaf's scorer skip before this collector
+        // collects anything, so its count is a lower bound from here on.
+        self.note_shared_threshold();
     }
 
     /// `TopDocs.totalHits`: how many documents matched, and whether that count

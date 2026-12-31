@@ -106,9 +106,11 @@ use crate::query::{BooleanQuery, Clause, TermQuery};
 use crate::Result;
 
 mod merge_terms;
+mod sliced;
 mod term_set_plan;
 pub(crate) use merge_terms::merge_in;
 pub use merge_terms::merge_terms;
+pub use sliced::{search_boolean_query_sliced_counting_split, search_slices_counting, SliceRunner};
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -1928,6 +1930,27 @@ pub(crate) fn maxscore_counting_split_at(
     total_hits_threshold: u64,
     split_min_matches: u64,
 ) -> Result<(Vec<ScoreDoc>, TotalHits)> {
+    maxscore_counting_split_sliced(
+        segments,
+        query,
+        norms,
+        top_n,
+        total_hits_threshold,
+        split_min_matches,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn maxscore_counting_split_sliced(
+    segments: &[OpenSegment<'_>],
+    query: &BooleanQuery,
+    norms: &[Option<&HashMap<String, FieldNorms<'_>>>],
+    top_n: usize,
+    total_hits_threshold: u64,
+    split_min_matches: u64,
+    slices: Option<&[Vec<crate::slices::Partition>]>,
+) -> Result<(Vec<ScoreDoc>, TotalHits)> {
     debug_assert_eq!(
         segments.len(),
         norms.len(),
@@ -1937,8 +1960,11 @@ pub(crate) fn maxscore_counting_split_at(
     // A lone term runs as the term query it rewrites to -- one dictionary
     // seek per segment, reused by its scorer, and no segment visited at all
     // for a term that none of them holds. It scores BM25: under the
-    // searcher's own similarity the term runs as the scorer tree's.
-    if let Some(term) = lone_term(query).filter(|_| segments.iter().all(|s| s.similarity.is_none()))
+    // searcher's own similarity the term runs as the scorer tree's. A
+    // concurrent search's slices run it through the scorer tree, whose term
+    // bulk scorer reads any range of a segment.
+    if let Some(term) = lone_term(query)
+        .filter(|_| slices.is_none() && segments.iter().all(|s| s.similarity.is_none()))
     {
         let term_norms: Vec<Option<&FieldNorms<'_>>> = norms
             .iter()
@@ -1983,44 +2009,113 @@ pub(crate) fn maxscore_counting_split_at(
         .is_some()
         .then(|| constant_score_bound(query))
         .flatten();
-    let skipped = std::sync::atomic::AtomicBool::new(false);
-    let search_leaf = |i: usize, local: &mut LeafCollector<'_, TopDocsCollector>| {
+    let search_leaf = |part: crate::slices::Partition,
+                       skipped: &std::sync::atomic::AtomicBool,
+                       local: &mut LeafCollector<'_, TopDocsCollector>| {
         if constant.is_some_and(|max| local.pruning_threshold().is_some_and(|t| t >= max)) {
             skipped.store(true, std::sync::atomic::Ordering::Relaxed);
             return Ok(());
         }
-        let seg = &segments[i];
-        let seg_norms = norms.get(i).copied().flatten();
-        crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
+        let seg = &segments[part.segment];
+        let seg_norms = norms.get(part.segment).copied().flatten();
+        if part.is_whole(seg.max_doc) {
+            crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
+        } else {
+            crate::search_boolean_query_scored_segment_range(
+                seg,
+                query,
+                seg_norms,
+                Some(&global),
+                local,
+                part.min_doc,
+                part.max_doc,
+            )
+        }
     };
-    let both_passes = || -> Result<(Vec<ScoreDoc>, TotalHits)> {
-        // One collector over the leaves in order: Lucene's `IndexSearcher`
-        // without an executor. Concurrency is the caller's to ask for.
-        let (hits, total) =
-            search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, search_leaf)?;
-        let total = match split {
-            None => total,
+    // The total of one collector's ranking over `parts`, when it ran with a
+    // split count: its own count when it never pruned and visited every
+    // part whole, else the parts' segments counted (a segment split across
+    // slices by the slice holding its first documents).
+    let total_of = |ranked: TotalHits,
+                    skipped: &std::sync::atomic::AtomicBool,
+                    parts: &[crate::slices::Partition]|
+     -> Result<TotalHits> {
+        Ok(match split {
+            None => ranked,
             Some(SplitCount::Known(n)) => exact_total(n),
             // The ranking ran under a threshold of 0 yet never pruned (it kept
             // every match it met, as few as the queue holds) and visited every
             // segment: its count is the total. Terms that seldom meet end here
             // without walking the intersection twice.
             Some(SplitCount::Count)
-                if total.relation == crate::collector::TotalHitsRelation::EqualTo
-                    && !skipped.load(std::sync::atomic::Ordering::Relaxed) =>
+                if ranked.relation == crate::collector::TotalHitsRelation::EqualTo
+                    && !skipped.load(std::sync::atomic::Ordering::Relaxed)
+                    && parts
+                        .iter()
+                        .all(|p| p.is_whole(segments[p.segment].max_doc)) =>
             {
-                total
+                ranked
             }
-            Some(SplitCount::Count) => exact_total(count_split(segments, query)?),
-        };
-        Ok((hits, total))
+            Some(SplitCount::Count) => {
+                #[cfg(test)]
+                SPLIT_COUNTS.add(1);
+                let mut count = 0u64;
+                for p in parts.iter().filter(|p| p.min_doc == 0) {
+                    count = count.saturating_add(crate::count_boolean_query_segment(
+                        &segments[p.segment],
+                        query,
+                    )?);
+                }
+                exact_total(count)
+            }
+        })
     };
     // A range the ranking walked is walked again by the count, unless kept.
-    if split == Some(SplitCount::Count) && crate::exec::ranges::has_points_range(query) {
-        crate::exec::ranges::reusing_ranges(both_passes)
-    } else {
-        both_passes()
+    let keep_ranges =
+        split == Some(SplitCount::Count) && crate::exec::ranges::has_points_range(query);
+    fn on_this_thread<T>(keep_ranges: bool, f: impl FnOnce() -> T) -> T {
+        if keep_ranges {
+            crate::exec::ranges::reusing_ranges(f)
+        } else {
+            f()
+        }
     }
+    let Some(slices) = slices else {
+        let skipped = std::sync::atomic::AtomicBool::new(false);
+        let whole: Vec<crate::slices::Partition> = (0..segments.len())
+            .map(crate::slices::Partition::whole)
+            .collect();
+        return on_this_thread(keep_ranges, || {
+            // One collector over the leaves in order: Lucene's `IndexSearcher`
+            // without an executor. Concurrency is the caller's to ask for.
+            let (hits, total) =
+                search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, |i, local| {
+                    search_leaf(crate::slices::Partition::whole(i), &skipped, local)
+                })?;
+            Ok((hits, total_of(total, &skipped, &whole)?))
+        });
+    };
+    let parallel =
+        crate::slices::estimated_matches(segments, query) >= crate::slices::SEQUENTIAL_BELOW;
+    search_slices_counting(
+        &doc_bases,
+        slices,
+        top_n,
+        ranked_threshold,
+        parallel,
+        |parts, run| {
+            let skipped = std::sync::atomic::AtomicBool::new(false);
+            on_this_thread(keep_ranges, || {
+                let (hits, total) = run(&mut |part, local| search_leaf(part, &skipped, local))?;
+                Ok((hits, total_of(total, &skipped, parts)?))
+            })
+        },
+    )
+    // A total proved from the term statistics is the index's, not a slice's.
+    .map(|(hits, total)| match split {
+        Some(SplitCount::Known(n)) => (hits, exact_total(n)),
+        _ => (hits, total),
+    })
 }
 
 /// The one score every match of `q` gets when only constant-score clauses
