@@ -246,13 +246,14 @@ struct Walk<'s, 'a> {
     cells: Vec<Option<Cell>>,
     taken: u64,
     worst: i128,
-    /// The [`good`] values inside `window` of every point leaf taken, kept
-    /// only for a query whose share of the values is known
-    /// ([`Walk::values_per_hit`]), while every taken cell was a point leaf
-    /// and they number at most [`LEAF_VALUES_MAX`]: a bound from them is
-    /// tighter than the taken leaves' worst (a leaf's lowest value can lie
-    /// far below its best). `None` otherwise.
-    values: Option<Vec<i128>>,
+    /// The best value of any taken cell.
+    best: i128,
+    /// Every point leaf taken, kept only for a query whose share of the
+    /// values is known ([`Walk::values_per_hit`]) while every taken cell was
+    /// a point leaf: a bound at a rank of their values is tighter than the
+    /// taken leaves' worst (a leaf's lowest value can lie far below its
+    /// best). `None` otherwise.
+    leaves: Option<Vec<TakenLeaf>>,
     /// How many values the bound takes per wanted hit: the query's matches'
     /// share of the values, inverted and doubled.
     values_per_hit: u64,
@@ -264,6 +265,15 @@ struct Walk<'s, 'a> {
 /// own range does.
 const LEAF_VALUES_MAX: usize = 1 << 16;
 
+/// A point leaf [`Walk`] took: where it is, its [`good`] bounds and size.
+struct TakenLeaf {
+    seg: usize,
+    node: PointTreeNode,
+    best: i128,
+    worst: i128,
+    size: u64,
+}
+
 /// Collects a point leaf's values inside `window` as [`good`] values, and
 /// counts every value it visits.
 struct LeafValues<'k, 'v> {
@@ -271,6 +281,8 @@ struct LeafValues<'k, 'v> {
     bytes: usize,
     window: (i128, i128),
     visited: u64,
+    /// Values better than `window`.
+    above: u64,
     out: &'v mut Vec<i128>,
 }
 
@@ -283,7 +295,9 @@ impl lucene_codecs::points::IntersectVisitor for LeafValues<'_, '_> {
         if let Some(v) = packed.get(..self.bytes).and_then(unpack) {
             self.visited = self.visited.saturating_add(1);
             let g = good(self.key, v);
-            if self.window.0 <= g && g <= self.window.1 {
+            if g > self.window.1 {
+                self.above = self.above.saturating_add(1);
+            } else if self.window.0 <= g {
                 self.out.push(g);
             }
         }
@@ -306,7 +320,8 @@ impl<'s, 'a> Walk<'s, 'a> {
             cells: Vec::new(),
             taken: 0,
             worst: i128::MAX,
-            values: values_per_hit.map(|_| Vec::new()),
+            best: i128::MIN,
+            leaves: values_per_hit.map(|_| Vec::new()),
             values_per_hit: values_per_hit.unwrap_or(1),
         };
         for c in start {
@@ -342,13 +357,13 @@ impl<'s, 'a> Walk<'s, 'a> {
         let want = k.saturating_mul(self.values_per_hit);
         // A rank past the cap is never read off the values: stop keeping them.
         if usize::try_from(want).map_or(true, |w| w > LEAF_VALUES_MAX) {
-            self.values = None;
+            self.leaves = None;
         }
         // Kept values bound at rank `want`: take leaves until they hold it.
         // Past two values per hit, `k` values hold too few hits for the
         // slice: take leaves until the kept values reach rank `want`.
         let deep = self.values_per_hit > 2;
-        while self.taken < k || (deep && self.values.is_some() && self.taken < want) {
+        while self.taken < k || (deep && self.leaves.is_some() && self.taken < want) {
             let Some((_, i)) = self.heap.pop() else {
                 return Ok(None);
             };
@@ -373,20 +388,15 @@ impl<'s, 'a> Walk<'s, 'a> {
                             let size = u64::try_from(reader.point_tree_size(&node)?).unwrap_or(0);
                             self.taken = self.taken.saturating_add(size);
                             self.worst = self.worst.min(cell.worst);
-                            if let Some(out) = &mut self.values {
-                                let mut leaf = LeafValues {
-                                    key: self.key,
-                                    bytes,
-                                    window: self.window,
-                                    visited: 0,
-                                    out,
-                                };
-                                reader.visit_leaf(&node, &mut leaf)?;
-                                // A leaf whose values do not all decode, or
-                                // the cap passed: bound by the worst instead.
-                                if leaf.visited != size || leaf.out.len() > LEAF_VALUES_MAX {
-                                    self.values = None;
-                                }
+                            self.best = self.best.max(cell.best);
+                            if let Some(leaves) = &mut self.leaves {
+                                leaves.push(TakenLeaf {
+                                    seg,
+                                    node,
+                                    best: cell.best,
+                                    worst: cell.worst,
+                                    size,
+                                });
                             }
                         }
                     }
@@ -415,26 +425,96 @@ impl<'s, 'a> Walk<'s, 'a> {
                 CellKind::Block { count } => {
                     self.taken = self.taken.saturating_add(count);
                     self.worst = self.worst.min(cell.worst);
-                    self.values = None;
+                    self.best = self.best.max(cell.best);
+                    self.leaves = None;
                 }
             }
         }
         Ok(Some(
-            self.kth_best(want)
+            self.kth_best(want)?
+                // At the very best value the wanted hits are one run of ties,
+                // which a range reads in full: the worst's slice is cheaper.
+                .filter(|&v| v < self.best)
                 .map_or(self.worst, |v| v.max(self.worst)),
         ))
     }
 
-    /// The `k`-th best taken point value: `k` values are at least as good.
-    /// `None` when fewer were kept.
-    fn kth_best(&mut self, k: u64) -> Option<i128> {
-        let values = self.values.as_mut()?;
-        let at = usize::try_from(k).ok()?.checked_sub(1)?;
-        if at >= values.len() {
-            return None;
+    /// The `k`-th best value of the taken point leaves inside `window`
+    /// (`k` of them are at least as good), or a bound at most that good;
+    /// `None` when they hold fewer than `k` values or any is unknown.
+    ///
+    /// The leaves' own bounds settle it first: `lo` has `k` values of the
+    /// leaves at least that good below it, `hi` too few above it. Only the
+    /// leaves that straddle `[lo, hi]` are read, none when the two meet (a
+    /// run of equal values).
+    fn kth_best(&mut self, k: u64) -> Result<Option<i128>> {
+        let Some(leaves) = self.leaves.as_mut() else {
+            return Ok(None);
+        };
+        let total = leaves
+            .iter()
+            .map(|l| l.size)
+            .fold(0u64, u64::saturating_add);
+        let inside = leaves
+            .iter()
+            .all(|l| self.window.0 <= l.worst && l.best <= self.window.1);
+        if k == 0 || total < k || !inside {
+            // Values outside the window are no hits: not countable by size.
+            return Ok(None);
         }
+        let rank = |key: fn(&TakenLeaf) -> i128, leaves: &mut [TakenLeaf]| {
+            leaves.sort_unstable_by_key(|l| std::cmp::Reverse(key(l)));
+            let mut sum = 0u64;
+            leaves
+                .iter()
+                .find(|l| {
+                    sum = sum.saturating_add(l.size);
+                    sum >= k
+                })
+                .map_or(i128::MIN, key)
+        };
+        let lo = rank(|l| l.worst, leaves);
+        let hi = rank(|l| l.best, leaves);
+        // Settled, or a run of ties at the very best value (see `until`).
+        if lo >= hi || lo >= self.best {
+            return Ok(Some(lo));
+        }
+        let mut above = 0u64;
+        let mut values = Vec::new();
+        for l in leaves.iter() {
+            if l.worst > hi {
+                above = above.saturating_add(l.size);
+            } else if l.best >= lo {
+                let Some(Source::Points { reader, bytes, .. }) = self.sources.get(l.seg) else {
+                    return Ok(Some(lo));
+                };
+                let mut leaf = LeafValues {
+                    key: self.key,
+                    bytes: *bytes,
+                    window: (lo, hi),
+                    visited: 0,
+                    above: 0,
+                    out: &mut values,
+                };
+                reader.visit_leaf(&l.node, &mut leaf)?;
+                let (visited, over) = (leaf.visited, leaf.above);
+                if visited != l.size || values.len() > LEAF_VALUES_MAX {
+                    return Ok(Some(lo));
+                }
+                above = above.saturating_add(over);
+            }
+        }
+        // `lo` is a bound whenever the leaves read leave the rank unsettled.
+        let Some(at) = k
+            .checked_sub(above)
+            .and_then(|r| r.checked_sub(1))
+            .and_then(|r| usize::try_from(r).ok())
+            .filter(|&at| at < values.len())
+        else {
+            return Ok(Some(lo));
+        };
         let (_, v, _) = values.select_nth_unstable_by(at, |a, b| b.cmp(a));
-        Some(*v)
+        Ok(Some((*v).max(lo)))
     }
 }
 
@@ -568,7 +648,10 @@ fn slices(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
         &sources,
         start,
         window,
-        values_per_hit(run.query, matches, values),
+        // A doc-values slice reads every document whatever its bound, so a
+        // tighter bound only risks another slice: only a points range pays.
+        values_per_hit(run.query, matches, values)
+            .filter(|_| points_cover && key.ty == SortType::Long),
     );
     let mut hits: Vec<FieldDoc> = Vec::new();
     // The previous slice's bound, as the key's value.
