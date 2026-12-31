@@ -587,6 +587,81 @@ fn filters_and_deletions_hold() {
     assert!(r >= 0.9, "recall after deletes {r}");
 }
 
+/// A filter a graph walk would visit more vectors for than it passes is
+/// scanned exactly: half of 1,500 vectors searched for `k` candidates (a
+/// beam of 20, which the cost model before the scan rule walked) gives the
+/// exact top `k` on every query. One segment of 6,000 searched alike still
+/// walks the graph through the same filter, and keeps to it.
+#[test]
+fn a_filtered_graph_scans_when_the_walk_costs_more() {
+    let tmp = TempDir::new("knn-faiss-filter-scan");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, hnsw());
+    let even = Clause::Term(TermQuery::new("parity", b"even".to_vec()));
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    for q in 0..30 {
+        let target = L2.vector(1_000_000 + q);
+        let hits = knn_top_hits(
+            &segments,
+            "v",
+            &KnnTarget::Float(target.clone()),
+            K,
+            K,
+            Some(&even),
+        )
+        .unwrap();
+        let got: Vec<usize> = hits.iter().map(|h| h.doc_id as usize).collect();
+        assert_eq!(
+            got,
+            exact_top(L2, &target, K, |id| id.is_multiple_of(2)),
+            "query {q}"
+        );
+    }
+
+    let tmp = TempDir::new("knn-faiss-filter-walk");
+    let dir = FsDirectory::open(&tmp);
+    let w = ConcurrentIndexWriter::new(writer(&dir, hnsw(), L2), 1).unwrap();
+    let (docs, vectors): (Vec<_>, Vec<_>) = (0..6000).map(|id| doc(L2, id)).unzip();
+    w.add_explicit_documents_with_vectors_in(None, docs, vectors)
+        .unwrap();
+    w.commit().unwrap();
+    w.into_writer().unwrap().close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let mut found = 0;
+    for q in 0..30 {
+        let target = L2.vector(1_000_000 + q);
+        let hits = knn_top_hits(
+            &segments,
+            "v",
+            &KnnTarget::Float(target.clone()),
+            K,
+            K,
+            Some(&even),
+        )
+        .unwrap();
+        assert_eq!(hits.len(), K);
+        assert!(
+            hits.iter().all(|h| h.doc_id % 2 == 0),
+            "a hit the filter rejects"
+        );
+        let mut all: Vec<(usize, f32)> = (0..6000)
+            .filter(|id| id % 2 == 0)
+            .map(|id| (id, L2.score(&target, &L2.vector(id))))
+            .collect();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        found += hits
+            .iter()
+            .filter(|h| all[..K].iter().any(|&(id, _)| id == h.doc_id as usize))
+            .count();
+    }
+    let r = found as f64 / (30 * K) as f64;
+    assert!(r >= 0.9, "walked filtered recall {r}");
+}
+
 #[test]
 fn a_merge_rebuilds_the_index_over_the_merged_vectors() {
     for format in [
