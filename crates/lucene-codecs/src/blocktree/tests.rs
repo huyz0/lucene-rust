@@ -4082,3 +4082,51 @@ fn a_match_all_pattern_lists_every_term() {
         wildcard_walk::WildcardIntersect::All(_)
     ));
 }
+
+#[test]
+fn terms_enum_seek_exact_positions_like_seek_ceil_without_a_ceil_walk() {
+    let b = Builder::new();
+    let (tim, tip, tmd) = b.build(
+        IndexOptions::DocsAndFreqs,
+        &[("a", 1, 1), ("ab", 2, 3), ("b", 1, 1)],
+    );
+    let fis = FieldInfos {
+        fields: vec![field_info(0, "text", IndexOptions::DocsAndFreqs)],
+    };
+    let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
+    let field = fields.field("text").unwrap();
+
+    CEIL_SEEKS.set(0);
+    let mut it = field.iter();
+    assert!(it.try_seek_exact(b"ab").unwrap());
+    assert_eq!(
+        it.current(),
+        Some((
+            b"ab".as_slice(),
+            TermStats {
+                doc_freq: 2,
+                total_term_freq: 3
+            }
+        ))
+    );
+    // next() after seekExact continues past the found term.
+    assert_eq!(it.next().map(|(t, _)| t.to_vec()), Some(b"b".to_vec()));
+    // Between two terms, before the first, after the last: not found, and
+    // unpositioned.
+    for absent in [&b"aa"[..], b"", b"0", b"z", b"abc"] {
+        assert!(!it.try_seek_exact(absent).unwrap(), "{absent:?}");
+        assert_eq!(it.term(), None);
+    }
+    // The same enum seeks backwards and forwards again.
+    assert!(it.try_seek_exact(b"b").unwrap());
+    assert!(it.try_seek_exact(b"a").unwrap());
+    assert_eq!(it.term(), Some(&b"a"[..]));
+    assert_eq!(CEIL_SEEKS.get(), 0);
+
+    // A term the reader view hides is not found, as a field lookup hides it.
+    let hidden = fields.without_terms("text", [b"ab".to_vec()].into_iter().collect());
+    let mut it = hidden.field("text").unwrap().iter();
+    assert!(it.try_seek_exact(b"b").unwrap());
+    assert!(!it.try_seek_exact(b"ab").unwrap());
+    assert_eq!(it.term(), None);
+}

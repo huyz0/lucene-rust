@@ -1252,6 +1252,11 @@ impl TermsEnum for SegmentTermsEnum<'_> {
         self.fresh = false;
         Ok(self.te.try_seek_ceil(target)?)
     }
+    fn try_seek_exact(&mut self, target: &[u8]) -> Result<bool> {
+        self.pinned = None;
+        self.fresh = false;
+        Ok(self.te.try_seek_exact(target)?)
+    }
     fn doc_freq(&mut self) -> Result<i32> {
         Ok(self.stats()?.doc_freq)
     }
