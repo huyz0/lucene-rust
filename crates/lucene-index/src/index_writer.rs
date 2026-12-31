@@ -188,6 +188,9 @@ mod index_sort;
 mod inverted_terms;
 mod lazy_doc_values;
 mod lifecycle;
+pub(crate) use lifecycle::MergeReport;
+mod taken_merge;
+pub use taken_merge::{FailedMerge, MergeAbort, RanMerge, TakenMerge};
 #[cfg(test)]
 mod merge_integrity_tests;
 mod merge_reading;
@@ -534,6 +537,10 @@ pub enum Error {
     /// it first.
     #[error("{0}: a taken flush is not yet published or abandoned")]
     FlushInFlight(&'static str),
+    /// An operation a taken merge ([`IndexWriter::take_merge`]) conflicts
+    /// with; publish or abandon it first.
+    #[error("{0}: a taken merge is not yet published or abandoned")]
+    MergeInFlight(&'static str),
     /// An operation [`crate::concurrent_writer::ConcurrentIndexWriter`] does
     /// not offer; do it on the single-threaded writer
     /// ([`crate::concurrent_writer::ConcurrentIndexWriter::into_writer`]).
@@ -3671,72 +3678,6 @@ pub trait MergeListener: Send + Sync {
 
 static NEXT_MERGE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// One merge as its [`MergeListener`] hears it
-/// (`OpenSearchConcurrentMergeScheduler.doMerge`): `before_merge` when
-/// started, `after_merge` when finished -- with its pause times when it ran
-/// under a rate limiter -- and, should the merge unwind instead, `after_merge`
-/// as failed, so the listener never keeps a merge that ended.
-pub(crate) struct MergeReport {
-    listened: Option<(std::sync::Arc<dyn MergeListener>, MergeEvent)>,
-    progress: Option<std::sync::Arc<crate::merge_rate_limiter::OneMergeProgress>>,
-    started: std::time::Instant,
-}
-
-impl MergeReport {
-    pub(crate) fn start(
-        listened: Option<(std::sync::Arc<dyn MergeListener>, MergeEvent)>,
-        progress: Option<std::sync::Arc<crate::merge_rate_limiter::OneMergeProgress>>,
-    ) -> Self {
-        if let Some((listener, event)) = &listened {
-            listener.before_merge(event);
-        }
-        MergeReport {
-            listened,
-            progress,
-            started: std::time::Instant::now(),
-        }
-    }
-
-    /// The merge ended with `result`; an aborted merge is not a failure
-    /// (`MergeAbortedException`).
-    pub(crate) fn finish<T>(mut self, result: &Result<T>) {
-        let failure = result
-            .as_ref()
-            .err()
-            .filter(|e| !matches!(e, Error::MergeAborted));
-        self.send(failure);
-    }
-
-    fn send(&mut self, failure: Option<&Error>) {
-        let Some((listener, event)) = self.listened.take() else {
-            return;
-        };
-        let ms = |ns: u64| ns / 1_000_000;
-        let (stopped_ms, throttled_ms) = self.progress.as_ref().map_or((0, 0), |p| {
-            (
-                ms(p.pause_time_ns(crate::merge_rate_limiter::PauseReason::Stopped)),
-                ms(p.pause_time_ns(crate::merge_rate_limiter::PauseReason::Paused)),
-            )
-        });
-        let times = MergeTimes {
-            took_ms: u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            stopped_ms,
-            throttled_ms,
-        };
-        listener.after_merge(&event, times, failure);
-    }
-}
-
-impl Drop for MergeReport {
-    fn drop(&mut self) {
-        if self.listened.is_some() {
-            self.send(Some(&Error::MergeThreadPanicked(
-                "a merge panicked".to_string(),
-            )));
-        }
-    }
-}
-
 pub struct IndexWriter<'d> {
     dir: &'d dyn Directory,
     /// What every segment this writer builds is built with -- see
@@ -3848,6 +3789,9 @@ pub struct IndexWriter<'d> {
     /// The segment a [`IndexWriter::take_flush`] took and has not published
     /// or abandoned yet, and the buffer bytes it holds.
     in_flight: Option<(String, usize)>,
+    /// The merge a [`IndexWriter::take_merge`] took and has not published,
+    /// abandoned or cancelled yet.
+    taken_merge: taken_merge::TakenMerges,
     /// Whether a buffer over its thresholds waits for the caller's
     /// [`IndexWriter::take_flush`] instead of flushing in the add.
     defer_flush: bool,
@@ -5394,6 +5338,7 @@ impl<'d> IndexWriter<'d> {
             pending_sort_map: Vec::new(),
             prepared_commit: None,
             in_flight: None,
+            taken_merge: taken_merge::TakenMerges::default(),
             defer_flush: false,
             flush_wanted: false,
             // `IndexWriter`'s constructor calls `changed()` for an index it
@@ -6825,7 +6770,9 @@ impl IndexWriter<'_> {
             .prepared_commit
             .as_ref()
             .and_then(|infos| pending_segments_file_name(infos.generation));
-        self.deleter.refresh_preserving(pending.as_deref())?;
+        let merging = self.taken_merge.merged_name();
+        self.deleter
+            .refresh_preserving(pending.as_deref(), merging)?;
         Ok(())
     }
 
@@ -9607,6 +9554,9 @@ impl IndexWriter<'_> {
     /// `find_merges` proposes nothing further. Publication defers this work
     /// when doc-ID changes are queued so they reach the next commit.
     fn auto_merge(&mut self, trigger: merge_policy::MergeTrigger) -> Result<()> {
+        if self.merge_in_flight() {
+            return Ok(()); // its sources are taken; the next round sees them
+        }
         if let Some(policy) = self.pluggable_merge_policy.clone() {
             return self.auto_merge_pluggable(&policy, trigger);
         }
@@ -9792,6 +9742,9 @@ impl IndexWriter<'_> {
         self.write_pending_try_changes()?;
         if max_num_segments == 0 {
             return Err(Error::InvalidMaxNumSegments(max_num_segments));
+        }
+        if self.merge_in_flight() {
+            return Err(Error::MergeInFlight("force_merge"));
         }
         let outer = std::mem::replace(
             &mut self.merge_max_num_segments,
@@ -10663,6 +10616,7 @@ impl IndexWriter<'_> {
         // refused, and the sweep below may remove what it wrote.
         self.in_flight = None;
         self.flush_wanted = false;
+        self.cancel_taken_merge();
         self.discard_pending_try_changes();
         // `ReaderPool.dropAll()`: nothing opened for the discarded changes
         // survives the rollback.
@@ -10745,6 +10699,7 @@ impl IndexWriter<'_> {
         self.pending_explicit.clear();
         self.pending_postings.clear();
         (self.ram_bytes_used, self.in_flight) = (0, None); // aborts a taken flush, as Java's
+        self.cancel_taken_merge();
         self.pending_has_blocks = false;
         // Java's `deleteAll`: `docWriter.lockAndAbortAll()` (which clears the
         // delete queue) and `bufferedUpdatesStream.clear()`. Every buffered
