@@ -38,7 +38,7 @@ big5-8seg-del/intra-multi-terms-agg	3015001
 big5-8seg-del/intra-percentile-ranks-agg	2564258
 big5-8seg-del/intra-percentiles-agg	2564040
 big5-8seg-del/intra-post-filter-agg	382023
-big5-8seg-del/intra-query-string-on-message	1049871
+big5-8seg-del/intra-query-string-on-message	1085586
 big5-8seg-del/intra-search-after-agg	571126
 big5-8seg-del/intra-significant-terms-agg	126662
 big5-8seg-del/intra-span-near-agg	76023
@@ -47,13 +47,13 @@ big5-8seg-del/intra-sum-agg-with-total-hits	315221
 big5-8seg-del/intra-terms-stats-agg	1235437
 big5-8seg-del/intra-terms-top-hits-agg	2304724
 big5-8seg-del/intra-value-count-agg	916706
-big5-8seg-del/keyword-in-range	2691947
+big5-8seg-del/keyword-in-range	2606218
 big5-8seg-del/keyword-terms	1433051
 big5-8seg-del/keyword-terms-low-cardinality	1437236
 big5-8seg-del/match-all	42361
 big5-8seg-del/multi_terms-keyword	67431
 big5-8seg-del/prefix-count	9539252
-big5-8seg-del/query-string-on-message	1049871
+big5-8seg-del/query-string-on-message	1085586
 big5-8seg-del/query-string-on-message-filtered	25255
 big5-8seg-del/query-string-on-message-filtered-sorted-num	30124
 big5-8seg-del/range	50437
@@ -114,7 +114,7 @@ big5/intra-histogram-agg	3453395
 big5/intra-matrix-stats-agg	80567
 big5/intra-metrics-agg	3290986
 big5/intra-metrics-stats-agg	3381554
-big5/intra-min-score-agg	554448
+big5/intra-min-score-agg	577318
 big5/intra-multi-terms-agg	556919
 big5/intra-percentile-ranks-agg	21936581
 big5/intra-percentiles-agg	21936363
@@ -128,7 +128,7 @@ big5/intra-sum-agg-with-total-hits	2278699
 big5/intra-terms-stats-agg	7499967
 big5/intra-terms-top-hits-agg	13636317
 big5/intra-value-count-agg	928105
-big5/keyword-in-range	2695462
+big5/keyword-in-range	2609618
 big5/keyword-terms	133585
 big5/keyword-terms-low-cardinality	134476
 big5/match-all	43127
