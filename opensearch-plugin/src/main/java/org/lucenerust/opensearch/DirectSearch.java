@@ -47,7 +47,7 @@ import org.opensearch.search.sort.SortBuilder;
  *
  * <p>It is a request-level shortcut for what the search would anyway do natively. Anything else is left to
  * OpenSearch untouched: query-string parameters that could change the answer, an alias, wildcard or list that
- * resolves to several indices or has a filtered alias, an index that is not a single-shard accelerated index, one with realtime search or derived source, nested
+ * resolves to several indices or has a filtered alias, an index that is not a single-shard accelerated index, one with derived source, nested
  * fields, per-index accelerated search off, a request past the index's {@code max_result_window} or {@code max_docvalue_fields_search}, a query-string value the search action refuses, a query the native encoder refuses (or a shape slower than Lucene's),
  * and every body feature other than {@code query}, {@code size}, {@code from}, {@code track_total_hits}, {@code
  * _source}, {@code min_score}, {@code search_after} and field, score, script or geo-distance {@code sort} keys with {@code from + size} up
@@ -164,7 +164,6 @@ final class DirectSearch {
         org.opensearch.index.IndexSettings settings = service.getIndexSettings();
         return org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(settings.getSettings())
             && settings.getNumberOfShards() == 1
-            && org.lucenerust.opensearch.engine.AcceleratedEngineSupport.REALTIME_SEARCH.get(settings.getSettings()) == false
             && settings.isDerivedSourceEnabled() == false
             && (org.lucenerust.opensearch.knn.KnnSettings.KNN_INDEX.get(settings.getSettings()) == false
                 || AcceleratedSearchPlugin.stockKnnInstalled() == false)
@@ -330,7 +329,7 @@ final class DirectSearch {
             return null;
         }
         return new Job(new org.opensearch.action.search.SearchRequest(index).source(source), task -> {
-            try (Engine.Searcher searcher = shard.acquireSearcher("direct_search")) {
+            try (Engine.Searcher searcher = acquireSearcher(shard)) {
                 long queryStart = System.nanoTime();
                 DirectResponse.Hits hits = DirectRequestCache.eligible(service, source, request, window.room())
                     ? DirectRequestCache.answer(
@@ -367,6 +366,33 @@ final class DirectSearch {
                 }
             }
         });
+    }
+
+    /**
+     * The shard's searcher. On a realtime index it comes from a searcher supplier, as the search action's does, so it also
+     * reads the writer's buffered documents; a searcher taken on its own reads what the last refresh published.
+     */
+    private static Engine.Searcher acquireSearcher(IndexShard shard) {
+        if (org.lucenerust.opensearch.engine.AcceleratedEngineSupport.REALTIME_SEARCH.get(shard.indexSettings().getSettings()) == false) {
+            return shard.acquireSearcher("direct_search");
+        }
+        Engine.SearcherSupplier supplier = shard.acquireSearcherSupplier();
+        Engine.Searcher searcher = null;
+        try {
+            searcher = supplier.acquireSearcher("direct_search");
+            Engine.Searcher acquired = searcher;
+            return new Engine.Searcher(
+                acquired.source(),
+                acquired.getDirectoryReader(),
+                acquired.getSimilarity(),
+                acquired.getQueryCache(),
+                acquired.getQueryCachingPolicy(),
+                () -> org.opensearch.common.lease.Releasables.close(acquired, supplier)
+            );
+        } catch (RuntimeException e) {
+            org.opensearch.common.lease.Releasables.closeWhileHandlingException(searcher, supplier);
+            throw e;
+        }
     }
 
     /** The response body, reading a derived-source index's vectors as stored (masked) since the request drops them. */
@@ -535,6 +561,12 @@ final class DirectSearch {
             // Named queries report matched_queries per hit, which the fetch phase adds.
             return null;
         }
+        // A realtime index's searcher also reads the writer's buffered documents, numbered after the reader's.
+        LiveDirectoryReader live = LiveDirectoryReader.find(reader);
+        if (live != null && SearchEligibility.readsReaderTerms(built, query)) {
+            // Expanded or scored over the reader's terms alone: the search action gives Lucene the buffers first.
+            return null;
+        }
         SortAndFormats sorted = source.sorts() == null ? null : SortBuilder.buildSort(source.sorts(), context).orElse(null);
         if (sorted != null && SearchFlags.of(service.getIndexSettings()).nativeApproximate() == false
             && SortEncoder.usesReducedNumericSort(sorted.sort)) {
@@ -562,23 +594,76 @@ final class DirectSearch {
             blob = QueryEncoder.withMinScore(blob, source.minScore());
         }
         blob = similarities.prefix(blob);
-        if (source.aggregations() != null) {
-            return aggregated(acquired.handle(), blob, service, reader, source, countLimit, params);
-        }
+        long handle = acquired.handle();
         int[] docs = new int[Math.max(room, 1)];
         float[] scores = new float[Math.max(room, 1)];
         long[] counts = new long[5];
-        NativeMemory.queryStarted(0);
-        if (sorted == null) {
-            // Under concurrent segment search, a collector per slice OpenSearch would cut.
-            byte[] slices = room > 0 && source.minScore() == null && LiveDirectoryReader.find(reader) == null
-                ? SearchSlices.plan(cluster.get(), service.getIndexSettings().getSettings(), reader, source.query()) : null;
-            int rc = slices == null ? NativeSearch.search(acquired.handle(), blob, room, countLimit, docs, scores, counts)
-                : NativeScoreOutput.searchSliced(acquired.handle(), blob, slices, room, countLimit, docs, scores, counts);
-            NativeMemory.check(rc);
-            return rc == NativeBridge.OK ? new DirectResponse.Hits(docs, scores, counts, null, null) : null;
+        if (live != null) {
+            long[] whole = new long[1];
+            DirectResponse.Hits plain = searchBuffers(live, handle, blob, source, sorted != null, room, countLimit, docs, scores, counts, whole);
+            if (plain != null || whole[0] == 0) {
+                return plain;
+            }
+            // The view owns it and closes it with the searcher.
+            handle = whole[0];
         }
-        return sortedHits(acquired.handle(), blob, sorted, sortBlob.blob(), room, countLimit, docs, counts);
+        DirectResponse.Hits hits;
+        if (source.aggregations() != null) {
+            hits = aggregated(handle, blob, service, reader, source, countLimit, params);
+        } else if (sorted == null) {
+            NativeMemory.queryStarted(0);
+            // Under concurrent segment search, a collector per slice OpenSearch would cut.
+            byte[] slices = room > 0 && source.minScore() == null && live == null
+                ? SearchSlices.plan(cluster.get(), service.getIndexSettings().getSettings(), reader, source.query()) : null;
+            int rc = slices == null ? NativeSearch.search(handle, blob, room, countLimit, docs, scores, counts)
+                : NativeScoreOutput.searchSliced(handle, blob, slices, room, countLimit, docs, scores, counts);
+            NativeMemory.check(rc);
+            hits = rc == NativeBridge.OK ? new DirectResponse.Hits(docs, scores, counts, null, null) : null;
+        } else {
+            NativeMemory.queryStarted(0);
+            hits = sortedHits(handle, blob, sorted, sortBlob.blob(), room, countLimit, docs, counts);
+        }
+        if (live != null && hits != null) {
+            stats.liveQuery();
+        }
+        return hits;
+    }
+
+    /**
+     * A search over the commit and {@code live}'s buffered documents: a plain scored one answered from the view's own
+     * postings, as the query phase answers it; anything else gets in {@code whole[0]} a reader of the commit and the
+     * buffers written as segments after it, which the caller searches. Null with {@code whole[0]} 0 leaves the request
+     * to the search action.
+     */
+    private DirectResponse.Hits searchBuffers(LiveDirectoryReader live, long handle, byte[] blob, SearchSourceBuilder source, boolean sorted,
+                                              int room, long countLimit, int[] docs, float[] scores, long[] counts, long[] whole) {
+        if (source.aggregations() != null && (source.minScore() != null || source.sorts() != null)) {
+            // The aggregations' pass declines these anyway (aggregated): no buffers written for nothing.
+            return null;
+        }
+        NativeMemory.queryStarted(0);
+        if (source.aggregations() == null && sorted == false && source.minScore() == null) {
+            int rc = NativeLive.searchLive(handle, live.view().id(), blob, room, countLimit, docs, scores, counts);
+            NativeMemory.check(rc);
+            if (rc != NativeBridge.OK) {
+                return null;
+            }
+            if (counts[3] == 1) {
+                counts[3] = 0;
+                stats.liveQuery();
+                return new DirectResponse.Hits(docs, scores, counts, null, null);
+            }
+        }
+        long start = System.nanoTime();
+        int rc = NativeLive.liveViewReader(handle, live.view().id(), blob, null, null, whole);
+        NativeMemory.check(rc);
+        if (rc != NativeBridge.OK) {
+            // A buffer was taken for a flush since the view opened: the search action answers.
+            whole[0] = 0;
+            return null;
+        }
+        stats.liveReaderTime(System.nanoTime() - start);
+        return null;
     }
 
     /** The aggregations' pass over the query: no hits (size 0), the total it counted, the aggregations as written. */

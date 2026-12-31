@@ -2,6 +2,7 @@
 //! chunk of its documents is written from slices of them rather than from
 //! the documents decoded one by one.
 
+use lucene_util::fx_hash::FxHashMap;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -48,7 +49,7 @@ enum Column {
 /// Distinct byte strings, numbered as first seen.
 #[derive(Debug, Clone, Default)]
 struct Terms {
-    ids: HashMap<Arc<[u8]>, u32>,
+    ids: FxHashMap<Arc<[u8]>, u32>,
     list: TermList,
     bytes: usize,
 }
@@ -382,7 +383,7 @@ impl Column {
             } => Column::Terms {
                 set: *set,
                 terms: Terms {
-                    ids: HashMap::new(),
+                    ids: FxHashMap::default(),
                     list: terms.list.clone(),
                     bytes: 0,
                 },
@@ -604,7 +605,7 @@ impl DocValuesRun {
                     from = end;
                 }
             }
-            Column::Terms { terms, .. } => terms.ids = HashMap::new(),
+            Column::Terms { terms, .. } => terms.ids = FxHashMap::default(),
             Column::Numeric { .. } | Column::Binary { .. } => {}
         }
     }
@@ -686,7 +687,7 @@ impl DocValuesRun {
 /// Every doc-values field's column.
 #[derive(Debug, Clone, Default)]
 pub(in crate::concurrent_writer) struct DocValuesColumns {
-    columns: HashMap<i32, Column>,
+    columns: FxHashMap<i32, Column>,
     /// A value no column takes: chunks are written from the documents,
     /// which report it, and nothing more is kept.
     refused: bool,
@@ -708,7 +709,7 @@ impl DocValuesColumns {
     /// Stops keeping columns: the buffer's chunks are decoded.
     pub(in crate::concurrent_writer) fn refuse(&mut self) {
         self.refused = true;
-        self.columns = HashMap::new();
+        self.columns = FxHashMap::default();
     }
 
     /// Adds document `doc`'s values; `kind` gives a field's type.

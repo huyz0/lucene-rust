@@ -21,7 +21,7 @@ error:
 - `/<index>/_search` on a concrete index, or an alias, wildcard or list that resolves to exactly one
   index with no filtered alias. Several indices, remote clusters and filtered aliases go to OpenSearch.
 - The index is a **single-shard** accelerated-engine index with `index.search.accelerated` on, no
-  realtime search, no derived source and no nested fields, no read block and no default search
+  derived source and no nested fields, no read block and no default search
   pipeline.
 - The body holds only `query`, `size`, `from`, `track_total_hits`, `_source`, `min_score`, `search_after`,
   `docvalue_fields`, `stored_fields` and a `sort` of fields, `_score`, scripts or geo distance (not

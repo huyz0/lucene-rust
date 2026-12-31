@@ -273,6 +273,16 @@ impl Index {
         }
     }
 
+    /// Whether the index is a graph over float vectors (`IndexHNSWFlat`,
+    /// alone or under an id map).
+    pub fn is_float_hnsw(&self) -> bool {
+        match self {
+            Index::IdMap { sub, .. } => sub.is_float_hnsw(),
+            Index::Hnsw { .. } => true,
+            _ => false,
+        }
+    }
+
     /// Whether a search ranks approximate product codes.
     pub fn uses_pq(&self) -> bool {
         match self {

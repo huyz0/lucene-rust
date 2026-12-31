@@ -206,3 +206,22 @@ for factory in ["HNSW16,PQ8", "IVF64,PQ8x8", "IVF64,PQ8x4"]:
 scripts/docker-test.sh cargo run --release -p lucene-faiss --example pq_bench -- \
   HNSW16_PQ8.idx IVF64_PQ8x8.idx IVF64_PQ8x4.idx
 ```
+
+## Filtered searches (2026-12-31)
+
+GloVe-100, first 500k vectors (normalised, l2), one segment, `HNSW16` (efConstruction 100) and `IVF1024,Flat`, one core, k 10, 100 candidates. Unfiltered, the same Faiss files searched by Faiss 1.16 (C++, AVX-512) and by ours match: IVF nprobe 8/32/128 211/744/2,580 µs vs 254/741/2,614 µs, HNSW ef 64/100/256 191/279/759 µs vs 216/322/759 µs, equal recall. Filtered searches had three gaps, each fixed:
+
+| Case | Before | After | Reference |
+|---|---:|---:|---|
+| HNSW, range filter 0.1% (exact scan) | 437 µs | 96 µs | lucene field 81 µs |
+| HNSW, range filter 1% (exact scan) | 661 µs | 311 µs | lucene field 270 µs |
+| HNSW, range filter 5% | 4.1 ms, recall 0.93 (walk) | 1.9 ms, recall 1.0 (scan) | lucene field 1.3 ms, 1.0 |
+| HNSW, range filter 10% | 4.3 ms, recall 0.93 (walk) | 2.4 ms, recall 1.0 (scan) | lucene field 2.1 ms, 0.92 |
+| IVF nprobe 32, 5% filter | 866 µs | 397 µs | Faiss C++ 294 µs |
+
+- The exact scan went through Java's graphless exhaustive branch, which tests every ordinal of the segment; it now steps through the accepted ordinals (same ordinals, same order).
+- A filtered walk costs about 4.6 µs per `efSearch` slot at every filter from 5% to 50% (the beam grows as the filter narrows, up to 8x), the scan about 38 ns per passing vector, so they cross near a 15% filter. `FAISS_WALK_SLOT_COST` 8 scans when `ln(size) * efSearch * 8` exceeds the passing count. At 4 the 10% filter would walk (3.5 ms against a 1.9 ms scan), at 16 a 20% filter would scan (3.8 ms against a 2.4 ms walk).
+- The IVF scan computed every distance before the filter test; like Faiss (`use_sel`) it now tests the filter first, and only when the caller filters, so unfiltered searches are unchanged (interleaved medians 235/235 µs at nprobe 8, 844/810 µs at 32).
+- Our IVF training (`kmeans::train`) leaves lists as balanced as Faiss's on this data: imbalance 1.44 vs 1.42, the same vectors scanned per probe.
+
+Tools (Faiss-file bench, filtered engine bench, HTTP driver) and raw results are kept outside the repository with the run.

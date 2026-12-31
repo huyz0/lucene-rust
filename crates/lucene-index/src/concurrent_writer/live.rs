@@ -237,7 +237,7 @@ pub(super) struct LiveColumns {
     /// Names the buffer from its first document on; `0` while it holds
     /// none.
     pub(super) id: u64,
-    norms: HashMap<i32, NormColumn>,
+    norms: lucene_util::fx_hash::FxHashMap<i32, NormColumn>,
     deletes: Deletes,
     stored: StoredArena,
     doc_values: doc_values::DocValuesColumns,
@@ -755,6 +755,8 @@ pub(super) struct Flushing {
     /// back in its `_source` ([`ConcurrentIndexWriter::live_document_vectors`]);
     /// empty when no document has one.
     pub(super) vectors: Vec<Vec<crate::index_writer::DocumentVector>>,
+    /// The IDs its slot recorded ([`id_filter`]); `None` reads it for every ID.
+    pub(super) ids: Option<Arc<id_filter::IdFilter>>,
 }
 
 /// What a chunk without postings is written from, copied out of its
@@ -1372,6 +1374,11 @@ impl ConcurrentIndexWriter<'_> {
             .slots
             .iter()
             .map(|s| read_slot(s).live.ram_bytes())
+            .chain(self.id_filters.iter().map(|f| {
+                id_filter::read_lock(f)
+                    .as_ref()
+                    .map_or(0, |i| i.ram_bytes())
+            }))
             .fold(0usize, usize::saturating_add);
         let live = self.live_flushes();
         let retained = live
@@ -1389,6 +1396,7 @@ impl ConcurrentIndexWriter<'_> {
                     .ram_bytes()
                     .saturating_add(f.explicit.ram_bytes())
                     .saturating_add(vectors_bytes(&f.vectors))
+                    .saturating_add(f.ids.as_ref().map_or(0, |i| i.ram_bytes()))
             })
             .fold(retained, usize::saturating_add)
             .saturating_add(live.history_bytes)
@@ -2459,6 +2467,7 @@ fn decode_chunks() -> bool {
 }
 
 mod doc_values;
+pub(super) mod id_filter;
 mod lookup;
 mod version_buffer;
 pub(crate) use doc_values::DocValuesRun;
