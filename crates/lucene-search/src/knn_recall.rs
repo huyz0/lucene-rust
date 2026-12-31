@@ -524,12 +524,14 @@ pub fn check_sample(
             effort: 1.0,
             exact: true,
             exploration_slack: None,
+            ..Depth::AS_ASKED
         })?;
         let at = |level: usize| {
             run(Depth {
                 effort: effort(level),
                 exact: false,
                 exploration_slack,
+                ..Depth::AS_ASKED
             })
         };
         let level = search.level;
@@ -592,6 +594,7 @@ pub fn knn_top_hits_at_effort(
             effort,
             exact: false,
             exploration_slack,
+            ..Depth::AS_ASKED
         },
     )
 }
@@ -625,6 +628,7 @@ pub fn knn_top_hits_exact(
             effort: 1.0,
             exact: true,
             exploration_slack: None,
+            ..Depth::AS_ASKED
         },
     )
 }
