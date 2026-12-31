@@ -5060,3 +5060,150 @@ fn a_sparse_term_dismax_scores_as_the_scorer_tree_does() {
         assert_eq!(top.total_hits(), want.total_hits(), "{terms:?}");
     }
 }
+
+/// Scoring terms beside range filters keep the term conjunction, the ranges
+/// tested as bit sets: every match, score bit and total is the scorer
+/// tree's (`ConjunctionScorer`), with deletions, both when collecting every
+/// match and when the collector prunes, and whichever clause is cheapest.
+#[test]
+fn terms_with_bit_set_filters_score_as_the_scorer_tree_does() {
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery, TermQuery};
+    use lucene_index::document::{Document, LongPoint, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    const DOCS: i64 = 40_000;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        w.set_ram_buffer_size_mb(1024.0).unwrap();
+        for i in 0..DOCS {
+            let mut d = Document::new();
+            // `ts` follows the doc id, so a range is one run with gaps
+            // around it; `num` scatters.
+            d.add(LongPoint::new("ts", &[i]).unwrap());
+            d.add(LongPoint::new("num", &[(i * 7919) % DOCS]).unwrap());
+            let mut body = String::from(if i % 5 == 0 { "one" } else { "two" });
+            if i % 3 == 0 {
+                body.push_str(" common");
+            }
+            if i % 97 == 0 {
+                body.push_str(" rare");
+            }
+            // The best scores come late, after the collector's threshold.
+            if i >= 30_000 && i % 2 == 0 {
+                body.push_str(" one two common");
+            }
+            body.push_str(&" pad".repeat((i % 4) as usize));
+            d.add(TextField::new("body", body, Store::No));
+            w.add_fields_document(&d).unwrap();
+        }
+        w.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let segs = opened.as_open_segments();
+    assert_eq!(segs.len(), 1);
+    let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(DOCS as usize);
+    live.set_range(0, DOCS as usize);
+    for doc in (0..live.len()).step_by(11) {
+        live.clear(doc);
+    }
+    let ctx = super::LeafContext {
+        norms: Some(&norms[0]),
+        live_docs: Some(&live),
+        ..super::LeafContext::for_spans(&segs[0])
+    };
+    let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+    let range = |f: &str, lo: i64, hi: i64| Clause::PointsRange(PointsRangeQuery::new(f, lo, hi));
+    let cases: Vec<(Vec<Clause>, Vec<Clause>, &str)> = vec![
+        // Disjoint terms: nothing matches, the filter skips the lead.
+        (
+            vec![term("one"), term("two")],
+            vec![range("ts", 10_000, 30_000)],
+            "conjunction",
+        ),
+        (
+            vec![term("rare"), term("common")],
+            vec![range("ts", 5_000, 35_000)],
+            "conjunction",
+        ),
+        (
+            vec![term("common"), term("two")],
+            vec![range("ts", 20_000, 21_000)],
+            "conjunction",
+        ),
+        (
+            vec![term("one"), term("common")],
+            vec![range("ts", 1_000, 39_000), range("num", 0, DOCS / 3)],
+            "conjunction",
+        ),
+        (
+            vec![term("two"), term("common")],
+            vec![range("num", DOCS / 4, DOCS / 2)],
+            "conjunction",
+        ),
+        // A filter matching nothing, and one matching everything.
+        (
+            vec![term("two"), term("common")],
+            vec![range("ts", DOCS, DOCS + 5)],
+            "conjunction",
+        ),
+        // A range holding every document removes nothing: it is left out,
+        // alone or beside a bit set.
+        (
+            vec![term("pad"), term("two")],
+            vec![range("ts", 0, DOCS)],
+            "conjunction",
+        ),
+        (
+            vec![term("one"), term("two")],
+            vec![range("ts", 0, DOCS), range("ts", 30_000, 34_000)],
+            "conjunction",
+        ),
+    ];
+    for (must, filter, kind) in cases {
+        let q = BooleanQuery {
+            must: must.clone(),
+            filter: filter.clone(),
+            ..Default::default()
+        };
+        for (mode, n, threshold) in [
+            (Mode::Complete, DOCS as usize, u64::MAX),
+            (Mode::TopScores, 10, 10),
+            (Mode::TopScores, 1000, 1000),
+        ] {
+            let mut top = TopDocsCollector::with_total_hits_threshold(n, threshold);
+            // A filter matching nothing leaves no scorer at all.
+            if let Some(mut bulk) = super::bulk::bulk_boolean(&ctx, &q, 1.0, mode).unwrap() {
+                assert_eq!(bulk.kind(), kind, "{q:?}");
+                bulk.score(mode, Some(&live), &mut top, 0, NO_MORE_DOCS)
+                    .unwrap();
+            }
+            let clause = Clause::Boolean(Box::new(q.clone()));
+            let mut want = TopDocsCollector::with_total_hits_threshold(n, u64::MAX);
+            if let Some(mut scorer) =
+                super::build::build(&ctx, &clause, 1.0, Mode::Complete, false).unwrap()
+            {
+                let mut doc = scorer.next_doc().unwrap();
+                while doc != NO_MORE_DOCS {
+                    if live.get_doc(doc) {
+                        want.collect(doc, scorer.score().unwrap());
+                    }
+                    doc = scorer.next_doc().unwrap();
+                }
+            }
+            let hits = |c: &TopDocsCollector| {
+                c.top_docs()
+                    .iter()
+                    .map(|d| (d.doc_id, d.score.to_bits()))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(hits(&top), hits(&want), "{q:?} {mode:?}");
+            if mode == Mode::Complete {
+                assert_eq!(top.total_hits(), want.total_hits(), "{q:?}");
+            }
+        }
+    }
+}

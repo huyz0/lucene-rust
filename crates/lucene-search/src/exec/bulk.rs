@@ -208,9 +208,13 @@ impl<'a> Bulk<'a> {
             Bulk::Scorer(s, _) => s.cost(),
             Bulk::Term(leg, _) => leg.cost,
             Bulk::BitFilteredTerm(leg, _, cost) => leg.cost.min(*cost),
-            Bulk::Conjunction(legs, _)
-            | Bulk::ReqOpt(legs, _, _)
-            | Bulk::DenseConjunction(legs) => min(legs.iter().map(|l| l.cost)),
+            // `ConjunctionBulkScorer.cost()`: its lead's, the filters included.
+            Bulk::Conjunction(legs, state) => {
+                min(legs.iter().map(|l| l.cost)).min(state.filters_cost())
+            }
+            Bulk::ReqOpt(legs, _, _) | Bulk::DenseConjunction(legs) => {
+                min(legs.iter().map(|l| l.cost))
+            }
             Bulk::FilteredTerm(leg, filter, _) | Bulk::TwoPhaseTerm(leg, filter, _) => {
                 leg.cost.min(filter.cost())
             }
@@ -332,7 +336,7 @@ impl<'a> Bulk<'a> {
                 )
             }
             Bulk::ScorerConjunction(scorers, state) => {
-                state.score(scorers, live_docs, collector, min, max)
+                state.score_unfiltered(scorers, live_docs, collector, min, max)
             }
             Bulk::Disjunction(legs, filter, state) => {
                 let filter = filter.as_deref_mut().map(|f| f as &mut dyn super::Scorer);
@@ -1805,6 +1809,36 @@ const FILTER_LEAD_RATIO: i64 = 8;
 /// average and at most 1.4x off.
 const FILTERED_BULK_RATIO: i64 = 4;
 
+/// Every filter's bit set, when each is a scorer the query cache or a range
+/// walk answered as a [`CachedSet::Bits`](super::cache::CachedSet::Bits),
+/// leaving out filters that match the whole segment.
+fn bit_set_filters(
+    filter: &[(Child<'_>, &Clause)],
+    max_doc: i32,
+) -> Option<Vec<(std::sync::Arc<super::cache::CachedSet>, i64)>> {
+    let mut sets = Vec::with_capacity(filter.len());
+    for (c, _) in filter {
+        let Child::Scorer(s) = c else { return None };
+        if let Some((set, _)) = s.constant_bits() {
+            sets.push((set, s.cost()));
+        } else if !matches_whole_segment(s.as_ref(), max_doc) {
+            return None;
+        }
+    }
+    Some(sets)
+}
+
+/// An unpositioned single-phase filter whose first run of matches covers
+/// the whole segment (a range holding every value, `DocIdSetIterator.all`):
+/// it removes nothing from a conjunction, as `BooleanQuery.rewrite` drops a
+/// `MatchAllDocsQuery` filter beside a required clause.
+fn matches_whole_segment<S: super::Scorer + ?Sized>(s: &S, max_doc: i32) -> bool {
+    !s.two_phase()
+        && s.doc_id() == -1
+        && s.cost() >= i64::from(max_doc)
+        && s.doc_id_run_end() >= max_doc
+}
+
 /// `BooleanWeight.bulkScorer`: `BooleanQuery.rewrite`'s single-clause
 /// unwrapping, then `BooleanScorerSupplier.booleanScorer()`, then
 /// `DefaultBulkScorer` over the scorer tree when that declines.
@@ -2155,6 +2189,24 @@ pub(crate) fn bulk_boolean_own<'a>(
                 Some(inner) => Some(Bulk::Filtered(Box::new(inner), filter_scorer)),
                 None => return Ok(None),
             }
+        } else if let Some(sets) =
+            (mode.needs_scores() && must.len() > 1 && all_legs(&must) && !filter.is_empty())
+                .then(|| bit_set_filters(&filter, segment_max_doc(ctx)))
+                .flatten()
+        {
+            // Scoring terms and filters that are bit sets (a range, a cached
+            // filter): `BlockMaxConjunctionBulkScorer` or, collecting every
+            // match, `ConjunctionBulkScorer` -- the terms keep the term
+            // conjunction's static dispatch and the filters are bit tests,
+            // where Lucene's constant-0 scorers are clauses like the others.
+            filter.clear();
+            let mut legs: Vec<TermLeg<'a>> = std::mem::take(&mut must)
+                .into_iter()
+                .map(|(c, _)| c.into_leg())
+                .collect();
+            legs.sort_by_key(|l| l.cost);
+            let state = ConjunctionBulk::new(legs.len(), segment_max_doc(ctx)).with_filters(sets);
+            Some(Bulk::Conjunction(legs, state))
         } else if mode.needs_scores() && must.len() > 1 {
             // `BlockMaxConjunctionBulkScorer` over any clauses, when none is
             // two-phase: the filters join it as constant-0 scorers.
