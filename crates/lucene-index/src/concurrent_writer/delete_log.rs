@@ -24,7 +24,7 @@ pub(super) struct DeleteLog {
     pub(super) base: usize,
     pub(super) nodes: VecDeque<Arc<DeleteNode>>,
     /// The absolute position up to which the control plane has buffered the
-    /// log for the published segments ([`ConcurrentIndexWriter::hand_over`]).
+    /// log for the published segments ([`super::ConcurrentIndexWriter::hand_over`]).
     pub(super) handed: usize,
     /// The next operation's sequence number, handed out under this lock so
     /// the numbers follow the log's order (`DocumentsWriterDeleteQueue`'s
