@@ -65,6 +65,7 @@ impl ConcurrentIndexWriter<'_> {
         let mut find = |postings: &PendingPostings,
                         columns: &LiveColumns,
                         fields: &PackedFields,
+                        published: Option<&super::published_stored::PublishedStored>,
                         slice: Option<usize>| {
             let Some(terms) = postings.live_field(id.number) else {
                 return Ok(None);
@@ -103,7 +104,9 @@ impl ConcurrentIndexWriter<'_> {
                 {
                     continue;
                 }
-                if let Some(hit) = columns.root(&cfg, fields, doc, at, source)? {
+                if let Some(hit) =
+                    columns.root(&cfg, fields, doc, at, source.then_some(published))?
+                {
                     return Ok(Some(hit));
                 }
             }
@@ -120,7 +123,7 @@ impl ConcurrentIndexWriter<'_> {
                 continue;
             }
             let d = read_slot(slot);
-            if let Some(hit) = find(&d.postings, &d.live, &d.explicit, Some(d.slice))? {
+            if let Some(hit) = find(&d.postings, &d.live, &d.explicit, None, Some(d.slice))? {
                 return Ok(Some(hit));
             }
         }
@@ -140,7 +143,13 @@ impl ConcurrentIndexWriter<'_> {
             if f.ids.as_ref().is_some_and(|ids| !ids.may_hold(hash)) {
                 continue;
             }
-            if let Some(hit) = find(&f.postings, &f.columns, &f.explicit, None)? {
+            if let Some(hit) = find(
+                &f.postings,
+                &f.columns,
+                &f.explicit,
+                f.published_stored.as_deref(),
+                None,
+            )? {
                 return Ok(Some(hit));
             }
         }
@@ -155,7 +164,8 @@ impl LiveColumns {
         fields: &PackedFields,
         doc: i32,
         at: usize,
-        source: bool,
+        // Read the source: from `Some` published segment, else the copy.
+        source: Option<Option<&super::published_stored::PublishedStored>>,
     ) -> Result<Option<LiveId>> {
         let field = |name| cfg.field_by_name(name).map(|f| f.number);
         let names = ["_version", "_seq_no", "_primary_term"];
@@ -171,9 +181,13 @@ impl LiveColumns {
         let [Some(version), Some(seq_no), Some(primary_term)] = values else {
             return Ok(None);
         };
-        let source = if source {
+        let source = if let Some(published) = source {
             let n = field("_source");
-            self.stored.document(at).and_then(|stored| {
+            let stored = match published {
+                Some(p) => Some(p.document(doc)?),
+                None => self.stored.document(at),
+            };
+            stored.and_then(|stored| {
                 stored.into_iter().find_map(|v| match v.value {
                     FieldValue::Binary(bytes) if Some(v.field_number) == n => Some(bytes),
                     _ => None,

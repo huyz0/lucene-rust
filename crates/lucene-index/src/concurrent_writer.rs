@@ -1991,6 +1991,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 // lock, so a lookup that finds the slot's filter empty finds
                 // the buffer in the flushing list.
                 ids: live::id_filter::write_lock(&self.id_filters[i]).take(),
+                published_stored: None,
             };
             live.flushing.insert(ticket_no, flushing);
         }
@@ -2302,9 +2303,13 @@ impl<'d> ConcurrentIndexWriter<'d> {
             Some(sci) => core.writer.hold_segment(sci).unwrap_or_default(),
             None => Vec::new(),
         };
+        let stored = segment
+            .as_ref()
+            .filter(|_| published && !held.is_empty())
+            .and_then(|sci| live::open_published_stored(self.dir, &self.cfg(), sci, doc_count));
         let unpinned = {
             let mut live = self.live_flushes();
-            live.finish(ticket_no, published, segment, held);
+            live.finish(ticket_no, published, segment, held, stored);
             live.take_unpinned()
         };
         self.unpin_with(&mut core.writer, unpinned);
