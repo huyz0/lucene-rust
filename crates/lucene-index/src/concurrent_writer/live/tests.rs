@@ -737,6 +737,133 @@ fn a_published_buffer_reads_stored_fields_from_its_segment() {
     }
 }
 
+/// Once published, a buffer's terms are read from its segment: a view reads
+/// the same documents, occurrences, offsets, payloads and statistics as from
+/// the buffer, a pattern the same terms, and a delete issued after the
+/// publish, or an ID lookup, finds the same documents.
+#[test]
+fn a_published_buffer_reads_its_terms_from_its_segment() {
+    for compound in [false, true] {
+        let tmp = TempDir::new("live-published-terms");
+        let dir = FsDirectory::open(tmp.path());
+        let (w, f) = open(&dir, 1, true);
+        w.with_writer(|iw| iw.set_use_compound_file(compound));
+        let txt = w
+            .register_field(
+                FieldInfo::new("txt", 0)
+                    .with_index_options(IndexOptions::DocsAndFreqsAndPositionsAndOffsets),
+            )
+            .unwrap();
+        let primary = ["_version", "_seq_no", "_primary_term"].map(|name| {
+            w.register_field(FieldInfo::new(name, 0).with_doc_values(
+                DocValuesType::Numeric,
+                DocValuesSkipIndexType::None,
+                -1,
+            ))
+            .unwrap()
+        });
+        let start = w.with_writer(|iw| iw.segment_infos().version);
+        for i in 0..400i64 {
+            let mut d = doc(&f, i);
+            for (n, v) in primary.iter().zip([1, i, 1]) {
+                d.fields.doc_values.push(StoredField {
+                    field_number: *n,
+                    value: FieldValue::Long(v),
+                });
+            }
+            let mut terms = Vec::new();
+            for k in 0..(1 + i % 4) {
+                let word = format!("w{}", (i * 7 + k * 13) % 50);
+                let at = i32::try_from(k * 3).unwrap();
+                let mut t = term(&word, &[at, at + 1]);
+                t.offsets = vec![(at * 5, at * 5 + 4), (at * 5 + 6, at * 5 + 9)];
+                if i % 5 == 0 {
+                    t.payloads = vec![format!("p{i}").into_bytes(), Vec::new()];
+                }
+                terms.push(t);
+            }
+            terms.sort_by(|a, b| a.term.cmp(&b.term));
+            terms.dedup_by(|a, b| a.term == b.term);
+            d.fields.inverted.push(InvertedField {
+                field_number: txt,
+                terms: terms.into(),
+                norm: Some(2),
+            });
+            w.add_explicit_documents(vec![d]).unwrap();
+        }
+        w.delete_documents_by_term(&[id(3)]).unwrap();
+        let words: Vec<String> = (0..52).map(|n| format!("w{n}")).collect();
+        let request = |positions: bool| LiveRequest {
+            fields: vec![
+                LiveFieldRequest {
+                    field: "txt".to_string(),
+                    terms: words.iter().map(|w| w.as_bytes().to_vec()).collect(),
+                    positions,
+                    patterns: Vec::new(),
+                },
+                LiveFieldRequest {
+                    field: "body".to_string(),
+                    terms: vec![b"rare".to_vec(), b"absent".to_vec()],
+                    positions,
+                    patterns: vec![LivePattern::Wildcard(
+                        lucene_codecs::wildcard::WildcardPattern::prefix(b"comm"),
+                    )],
+                },
+                LiveFieldRequest {
+                    field: "_id".to_string(),
+                    terms: vec![b"d1".to_vec(), b"d399".to_vec()],
+                    positions,
+                    patterns: vec![LivePattern::Wildcard(
+                        lucene_codecs::wildcard::WildcardPattern::prefix(b"d2"),
+                    )],
+                },
+            ],
+        };
+        let read = |view: &LiveView, positions: bool| {
+            let snap = w.live_view_snapshot(view, &request(positions)).unwrap();
+            format!("{:?}", snap.buffers)
+        };
+        let before = w.open_live_view(Some(start)).unwrap();
+        let expected = [read(&before, false), read(&before, true)];
+        let snap = w.live_view_snapshot(&before, &request(true)).unwrap();
+        let payloads: Vec<u8> = snap.buffers[0].fields[0]
+            .terms
+            .iter()
+            .flat_map(|t| t.payload_bytes.clone())
+            .collect();
+        assert!(payloads.windows(4).any(|p| p == b"p395"), "payloads read");
+        flush(&w);
+        {
+            let live = w.live_flushes();
+            let f = live.retained.values().next().unwrap();
+            assert!(f.published_terms.is_some(), "compound {compound}");
+            assert!(f.postings.bytes() > 0, "kept while a view writes chunks");
+        }
+        let after = w.open_live_view(Some(start)).unwrap();
+        for (positions, want) in [false, true].into_iter().zip(&expected) {
+            assert_eq!(&read(&before, positions), want, "compound {compound}");
+            assert_eq!(&read(&after, positions), want, "compound {compound}");
+        }
+        // Issued after the publish: resolved against the segment's terms.
+        w.delete_documents_by_term(&[id(5)]).unwrap();
+        w.update_doc_values(id(6), &[soft_delete(6)]).unwrap();
+        let later = w.open_live_view(Some(start)).unwrap();
+        let snap = w
+            .live_view_snapshot(&later, &body(false, &["common"]))
+            .unwrap();
+        assert_eq!(deleted_ids(&snap), [vec![3, 5, 6]], "compound {compound}");
+        let hit = w.live_id(b"d7", false, Some(start)).unwrap().unwrap();
+        assert_eq!(hit.seq_no, 7);
+        assert!(w.live_id(b"d5", false, Some(start)).unwrap().is_none());
+        for v in [&before, &after, &later] {
+            w.close_live_view(v);
+        }
+        let live = w.live_flushes();
+        let f = live.retained.values().next().unwrap();
+        assert_eq!(f.postings.bytes(), 0, "gone with the last view");
+    }
+}
+
 /// A view holds its buffers' documents and deletes as of its opening, and
 /// its stored fields, through a flush, a publish and a release, until it is
 /// closed.
@@ -2607,8 +2734,8 @@ fn a_second_close_of_a_view_does_nothing() {
     assert!(w.live_flushes().retained.is_empty());
 }
 
-/// Once a flush gives its charge back, the columns a view keeps for chunks
-/// are live search's to report.
+/// Once a flush gives its charge back, the columns and postings a view keeps
+/// for chunks are live search's to report, and go when it closes.
 #[test]
 fn published_chunk_columns_are_counted() {
     let tmp = TempDir::new("live-chunk-bytes");
@@ -2616,18 +2743,32 @@ fn published_chunk_columns_are_counted() {
     let w = columns_writer(&dir);
     let view = w.open_live_view(None).unwrap();
     flush(&w);
-    let columns = || {
+    let postings = || {
         w.live_flushes()
             .retained
             .values()
-            .map(|f| f.columns.chunk_ram_bytes())
+            .map(|f| f.postings.bytes())
             .sum::<usize>()
+    };
+    let columns = || {
+        let chunks: usize = w
+            .live_flushes()
+            .retained
+            .values()
+            .map(|f| f.columns.chunk_ram_bytes())
+            .sum();
+        chunks + postings()
     };
     let (bytes, kept) = (w.live_bytes(), columns());
     w.close_live_view(&view);
     let freed = kept - columns();
     assert!(freed > 0);
     assert_eq!(bytes - w.live_bytes(), freed);
+    assert_eq!(
+        postings(),
+        0,
+        "its segment's postings are read in their place"
+    );
 }
 
 /// A range past the buffer's end is refused before anything is sized by it.
@@ -2830,4 +2971,39 @@ fn live_id_finds_every_id_added_concurrently_through_flushes() {
             .unwrap()
             .is_some());
     }
+}
+
+/// An ID lookup reads the log entries naming its ID and every entry by
+/// anything else, in log order, and none once they are trimmed or cleared.
+#[test]
+fn an_id_lookup_reads_only_the_log_entries_that_can_reach_it() {
+    use crate::concurrent_writer::DeleteLog;
+    let mut log = DeleteLog::default();
+    log.push(DeleteNode::terms(vec![id(1)]));
+    log.index_by_id();
+    log.push(DeleteNode::terms(vec![id(2)]));
+    log.push(DeleteNode::DocValuesUpdates(vec![soft_delete(1)]));
+    log.push(DeleteNode::terms(vec![Term::new("body", b"rare".to_vec())]));
+    log.push(DeleteNode::terms(vec![id(1), id(2)]));
+    log.push(DeleteNode::Queries(Vec::new()));
+    let positions = |log: &DeleteLog, from, i: i64| {
+        let want = log.since_for_id(from, format!("d{i}").as_bytes());
+        want.iter()
+            .map(|n| log.nodes.iter().position(|m| Arc::ptr_eq(m, n)).unwrap() + log.base)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(positions(&log, 0, 1), [0, 2, 3, 4]);
+    assert_eq!(positions(&log, 0, 2), [1, 3, 4]);
+    assert_eq!(positions(&log, 2, 2), [3, 4]);
+    assert_eq!(positions(&log, 0, 3), [3]);
+    log.pop_front();
+    log.pop_front();
+    assert_eq!(positions(&log, 0, 1), [2, 3, 4]);
+    assert_eq!(positions(&log, 0, 2), [3, 4]);
+    log.clear_to(log.end());
+    assert!(log.since_for_id(0, b"d1").is_empty());
+    log.push(DeleteNode::terms(vec![id(1)]));
+    assert_eq!(positions(&log, 0, 1), [6]);
+    let without = DeleteLog::default();
+    assert!(without.since_for_id(0, b"d1").is_empty());
 }

@@ -4512,7 +4512,7 @@ fn is_foreign_postings_group(suffix: &str) -> bool {
     per_field_postings::is_foreign_format(per_field_postings::format_of_suffix(suffix))
 }
 
-fn postings_file_base(seg_files: &[String], segment_name: &str) -> (String, String) {
+pub(crate) fn postings_file_base(seg_files: &[String], segment_name: &str) -> (String, String) {
     let prefix = format!("{segment_name}_");
     seg_files
         .iter()
