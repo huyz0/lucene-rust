@@ -177,7 +177,7 @@ impl VersionBuffer {
             })
             .collect();
         let source = Source {
-            postings: &self.postings,
+            terms: Terms::Buffer(&self.postings),
             published_stored: None,
             columns: &self.columns,
             explicit: &self.explicit,

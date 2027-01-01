@@ -81,7 +81,7 @@
 //! per segment; that is the cost the update benchmark pays. The merge policy's
 //! segment statistics are read from disk under the control lock too.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::ops::DerefMut;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -116,10 +116,12 @@ use crate::stall_control::DocumentsWriterStallControl;
 use live::id_filter::AddedIds;
 use lucene_codecs::field_infos::FieldInfo;
 
+mod delete_log;
 mod hot;
 mod live;
 mod streamed;
 mod tracking;
+use delete_log::DeleteLog;
 pub(crate) use live::DocValuesRun;
 pub use live::{
     FieldTotals, KeywordRun, LeanSegment, LiveBuffer, LiveBufferField, LiveDocValue,
@@ -213,56 +215,6 @@ impl Dwpt {
         let n = self.num_docs();
         self.docs.resize_with(n, Document::default);
         self.stored_docs = 0;
-    }
-}
-
-/// Every delete issued, for the buffers to read their slices of and for the
-/// published segments -- `DocumentsWriterDeleteQueue`, whose global buffer
-/// likewise sits behind its own lock rather than `IndexWriter`'s. Entries
-/// every buffer has applied and the control plane has taken are dropped from
-/// the front.
-///
-/// The lock is held only to append an entry or to copy out the pointers a
-/// reader has not seen; applying them happens after it is released. Java's
-/// queue is a lock-free linked list its slices walk for the same reason:
-/// every update appends and every add reads, so anything done under the
-/// shared lock is paid by all indexing threads at once.
-#[derive(Default)]
-struct DeleteLog {
-    /// The absolute position of `nodes[0]`.
-    base: usize,
-    nodes: VecDeque<Arc<DeleteNode>>,
-    /// The absolute position up to which the control plane has buffered the
-    /// log for the published segments ([`ConcurrentIndexWriter::hand_over`]).
-    handed: usize,
-    /// The next operation's sequence number, handed out under this lock so
-    /// the numbers follow the log's order (`DocumentsWriterDeleteQueue`'s
-    /// `nextSeqNo`, taken inside its `add` and `updateSlice`).
-    next_seq: SeqNo,
-    /// The RAM of the entries the control plane has not taken yet -- what
-    /// the published segments' next packet will hold, the delete queue's
-    /// `ramBytesUsed()` the flush policy weighs (`getDeleteBytesUsed`).
-    unhanded_bytes: usize,
-}
-
-impl DeleteLog {
-    fn end(&self) -> usize {
-        self.base.saturating_add(self.nodes.len())
-    }
-
-    fn take_seq(&mut self) -> SeqNo {
-        let seq = self.next_seq;
-        self.next_seq = seq.saturating_add(1);
-        seq
-    }
-
-    /// The entries from absolute position `from` on.
-    fn since(&self, from: usize) -> Vec<Arc<DeleteNode>> {
-        self.nodes
-            .iter()
-            .skip(from.max(self.base).saturating_sub(self.base))
-            .cloned()
-            .collect()
     }
 }
 
@@ -1127,8 +1079,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let (seq_no, end) = {
             let mut log = lock(&self.log);
             let end = log.end();
-            log.nodes.clear();
-            log.base = end;
+            log.clear_to(end);
             log.handed = end;
             log.unhanded_bytes = 0;
             (log.take_seq(), end)
@@ -1179,7 +1130,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let bytes = node.ram_bytes();
         let (seq_no, delete_bytes) = {
             let mut log = lock(&self.log);
-            log.nodes.push_back(Arc::new(node));
+            log.push(node);
             log.unhanded_bytes = log.unhanded_bytes.saturating_add(bytes);
             let seq_no = log.take_seq();
             self.trim(&mut log);
@@ -1208,8 +1159,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             .unwrap_or(EMPTY_SLOT)
             .min(log.handed);
         while log.base < applied && !log.nodes.is_empty() {
-            log.nodes.pop_front();
-            log.base = log.base.saturating_add(1);
+            log.pop_front();
         }
     }
 
@@ -1241,7 +1191,12 @@ impl<'d> ConcurrentIndexWriter<'d> {
             buffer_node(&mut dwpt.private, node, limit);
         }
         if self.live() && !nodes.is_empty() {
-            dwpt.live.apply(nodes, limit, &dwpt.postings, &self.cfg());
+            dwpt.live.apply(
+                nodes,
+                limit,
+                live::Terms::Buffer(&dwpt.postings),
+                &self.cfg(),
+            );
         }
         dwpt.slice = end;
         self.slices[i].store(end, Ordering::Release);
@@ -1847,7 +1802,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 let mut log = lock(&self.log);
                 if let Some(node) = delete {
                     log.unhanded_bytes = log.unhanded_bytes.saturating_add(node.ram_bytes());
-                    log.nodes.push_back(Arc::new(node));
+                    log.push(node);
                 }
                 let seq_no = log.take_seq();
                 // A slot that held nothing has nothing an entry could reach.
@@ -1992,6 +1947,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 // the buffer in the flushing list.
                 ids: live::id_filter::write_lock(&self.id_filters[i]).take(),
                 published_stored: None,
+                published_terms: None,
             };
             live.flushing.insert(ticket_no, flushing);
         }
@@ -2307,9 +2263,17 @@ impl<'d> ConcurrentIndexWriter<'d> {
             .as_ref()
             .filter(|_| published && !held.is_empty())
             .and_then(|sci| live::open_published_stored(self.dir, &self.cfg(), sci, doc_count));
+        let terms = stored.as_ref().and(segment.as_ref()).and_then(|sci| {
+            let postings = self
+                .live_flushes()
+                .flushing
+                .get(&ticket_no)
+                .map(|f| Arc::clone(&f.postings))?;
+            live::open_published_terms(self.dir, sci, doc_count, &postings)
+        });
         let unpinned = {
             let mut live = self.live_flushes();
-            live.finish(ticket_no, published, segment, held, stored);
+            live.finish(ticket_no, published, segment, held, stored, terms);
             live.take_unpinned()
         };
         self.unpin_with(&mut core.writer, unpinned);
@@ -2736,8 +2700,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let end = {
             let mut log = lock(&self.log);
             let end = log.end();
-            log.nodes.clear();
-            log.base = end;
+            log.clear_to(end);
             log.handed = end;
             log.unhanded_bytes = 0;
             end
