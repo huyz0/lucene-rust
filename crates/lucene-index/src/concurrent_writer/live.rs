@@ -9,7 +9,8 @@
 //! applies the deletes issued since the buffer's last add. A buffer taken
 //! for a flush stays readable after its segment is published, until
 //! [`ConcurrentIndexWriter::release_live`] says no reader lacks that segment
-//! any more: a reader of an older commit gets it from the buffer. The
+//! any more: a reader of an older commit gets it from the buffer, its stored
+//! fields from the segment, the buffer's copy of them gone on publish. The
 //! deletes issued meanwhile reach it as they reach the published segments.
 //!
 //! A searcher opens a [`LiveView`]: each buffer's document count and
@@ -597,6 +598,24 @@ impl LiveColumns {
             )
     }
 
+    /// Whether `published` reads the first and last of the buffer's
+    /// `max_doc` documents as the copy does: a codec writing stored fields
+    /// of its own that read back otherwise keeps the copy.
+    fn stored_matches(&self, published: &published_stored::PublishedStored, max_doc: i32) -> bool {
+        let last = max_doc.saturating_sub(1);
+        [0, last].into_iter().all(|d| {
+            usize::try_from(d)
+                .ok()
+                .and_then(|at| self.stored.document(at))
+                == published.document(d).ok()
+        })
+    }
+
+    /// Lets the stored-fields copy go: the published segment holds them.
+    fn drop_stored(&mut self) {
+        self.stored = StoredArena::default();
+    }
+
     /// What the columns kept only for writing chunks hold.
     pub(super) fn chunk_ram_bytes(&self) -> usize {
         self.doc_values
@@ -757,6 +776,9 @@ pub(super) struct Flushing {
     pub(super) vectors: Vec<Vec<crate::index_writer::DocumentVector>>,
     /// The IDs its slot recorded ([`id_filter`]); `None` reads it for every ID.
     pub(super) ids: Option<Arc<id_filter::IdFilter>>,
+    /// Once published: the segment's stored fields, read in place of the
+    /// copy in `columns`, which then goes. `None` keeps the copy.
+    pub(super) published_stored: Option<Arc<published_stored::PublishedStored>>,
 }
 
 /// What a chunk without postings is written from, copied out of its
@@ -848,6 +870,7 @@ impl LiveFlushes {
         published: bool,
         segment: Option<crate::segment_infos::SegmentCommitInfo>,
         held_files: Vec<String>,
+        stored: Option<Arc<published_stored::PublishedStored>>,
     ) {
         if let Some(mut f) = self.flushing.remove(&ticket) {
             // A published buffer is read as its segment by views to come.
@@ -857,6 +880,10 @@ impl LiveFlushes {
             if published {
                 f.segment = segment;
                 f.held_files = held_files;
+                if let Some(p) = stored.filter(|p| f.columns.stored_matches(p, f.max_doc)) {
+                    f.columns.drop_stored();
+                    f.published_stored = Some(p);
+                }
                 self.retained.insert(self.published, f);
                 self.published = self.published.saturating_add(1);
                 return;
@@ -1002,6 +1029,7 @@ impl LiveFlushes {
     fn find(&self, id: u64) -> Option<Source<'_>> {
         self.buffers().find(|f| f.columns.id == id).map(|f| Source {
             postings: &f.postings,
+            published_stored: f.published_stored.as_ref(),
             columns: &f.columns,
             explicit: &f.explicit,
             vectors: &f.vectors,
@@ -1030,6 +1058,25 @@ impl LiveFlushes {
     pub(super) fn buffers_mut(&mut self) -> impl Iterator<Item = &mut Flushing> {
         self.flushing.values_mut().chain(self.retained.values_mut())
     }
+}
+
+/// The stored fields of `sci`, the segment a buffer of `max_doc` documents
+/// was just published as, for live search to read in place of the buffer's
+/// copy. `None` keeps the copy: under an index sort, which renumbers the
+/// documents, and when the segment's stored fields cannot be opened.
+pub(super) fn open_published_stored(
+    dir: &dyn lucene_store::Directory,
+    cfg: &IndexingConfig,
+    sci: &crate::segment_infos::SegmentCommitInfo,
+    max_doc: usize,
+) -> Option<Arc<published_stored::PublishedStored>> {
+    if cfg.sorts_documents() {
+        return None;
+    }
+    let max_doc = i32::try_from(max_doc).ok()?;
+    published_stored::PublishedStored::open(dir, sci, max_doc)
+        .ok()
+        .map(Arc::new)
 }
 
 /// The terms `nodes` delete by, in order: hard deletes, and soft deletes
@@ -1277,6 +1324,8 @@ impl StoredArena {
 /// Where a buffer is: its postings and columns.
 struct Source<'a> {
     postings: &'a PendingPostings,
+    /// Where a published buffer's stored fields are read, its copy gone.
+    published_stored: Option<&'a Arc<published_stored::PublishedStored>>,
     columns: &'a LiveColumns,
     explicit: &'a PackedFields,
     /// Each document's vectors; shorter than `num_docs` (empty) past the
@@ -1500,6 +1549,7 @@ impl ConcurrentIndexWriter<'_> {
             let max_doc = i32::try_from(dwpt.num_docs()).unwrap_or(i32::MAX);
             let source = Source {
                 postings: &dwpt.postings,
+                published_stored: None,
                 columns: &dwpt.live,
                 explicit: &dwpt.explicit,
                 vectors: &dwpt.vectors,
@@ -1515,6 +1565,7 @@ impl ConcurrentIndexWriter<'_> {
         for (f, chunks) in flushing.chain(published) {
             let source = Source {
                 postings: &f.postings,
+                published_stored: f.published_stored.as_ref(),
                 columns: &f.columns,
                 explicit: &f.explicit,
                 vectors: &f.vectors,
@@ -1992,6 +2043,7 @@ impl ConcurrentIndexWriter<'_> {
         if let Some(d) = self.slot_of(id) {
             return f(Some(&Source {
                 postings: &d.postings,
+                published_stored: None,
                 columns: &d.live,
                 explicit: &d.explicit,
                 vectors: &d.vectors,
@@ -2095,8 +2147,17 @@ impl ConcurrentIndexWriter<'_> {
             return Err(missing());
         }
         let doc = usize::try_from(doc).map_err(|_| missing())?;
-        self.with_buffer(b.id, |s| s.and_then(|s| s.columns.stored.document(doc)))
-            .ok_or_else(missing)
+        // A published segment is read with the live lock free.
+        let read = self.with_buffer(b.id, |s| {
+            s.map(|s| match s.published_stored {
+                Some(p) => Err(Arc::clone(p)),
+                None => Ok(s.columns.stored.document(doc)),
+            })
+        });
+        match read.ok_or_else(missing)? {
+            Ok(fields) => fields.ok_or_else(missing),
+            Err(published) => published.document(i32::try_from(doc).map_err(|_| missing())?),
+        }
     }
 
     /// The vectors of document `doc` of `view`'s buffer `buffer`, and those
@@ -2469,6 +2530,7 @@ fn decode_chunks() -> bool {
 mod doc_values;
 pub(super) mod id_filter;
 mod lookup;
+mod published_stored;
 mod version_buffer;
 pub(crate) use doc_values::DocValuesRun;
 pub use doc_values::KeywordRun;

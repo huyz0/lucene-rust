@@ -655,6 +655,88 @@ fn a_big_document_is_read_from_its_compressed_chunk() {
     w.close_live_view(&view);
 }
 
+/// A published buffer lets its stored-fields copy go and reads its
+/// documents from the segment, compound or not, the same as before; a
+/// lookup reads its `_source` there too.
+#[test]
+fn a_published_buffer_reads_stored_fields_from_its_segment() {
+    for compound in [false, true] {
+        let tmp = TempDir::new("live-published-stored");
+        let dir = FsDirectory::open(tmp.path());
+        let (w, f) = open(&dir, 1, true);
+        w.with_writer(|iw| iw.set_use_compound_file(compound));
+        let source = w.register_field(FieldInfo::new("_source", 0)).unwrap();
+        let primary = ["_version", "_seq_no", "_primary_term"].map(|name| {
+            w.register_field(FieldInfo::new(name, 0).with_doc_values(
+                DocValuesType::Numeric,
+                DocValuesSkipIndexType::None,
+                -1,
+            ))
+            .unwrap()
+        });
+        let start = w.with_writer(|iw| iw.segment_infos().version);
+        let body = |i: i64| format!("{{\"n\":{i},\"pad\":\"{}\"}}", "x".repeat(200));
+        for i in 0..300 {
+            let mut d = doc(&f, i);
+            d.stored.push(StoredField {
+                field_number: source,
+                value: FieldValue::Binary(body(i).into_bytes()),
+            });
+            for (n, v) in primary.iter().zip([1, i, 1]) {
+                d.fields.doc_values.push(StoredField {
+                    field_number: *n,
+                    value: FieldValue::Long(v),
+                });
+            }
+            w.add_explicit_documents(vec![d]).unwrap();
+        }
+        let before = w.open_live_view(Some(start)).unwrap();
+        let read = |view: &LiveView, doc| w.live_document(view, 0, doc).unwrap();
+        let expected: Vec<_> = (0..300).map(|d| read(&before, d)).collect();
+        let buffered = w.live_bytes();
+        flush(&w);
+        {
+            let live = w.live_flushes();
+            let f = live.retained.values().next().unwrap();
+            assert!(f.published_stored.is_some(), "compound {compound}");
+            assert_eq!(f.columns.stored.ram_bytes(), 0);
+        }
+        assert!(
+            w.live_bytes() < buffered - 300 * 200,
+            "{} live bytes after publish, {buffered} before",
+            w.live_bytes()
+        );
+        let after = w.open_live_view(Some(start)).unwrap();
+        for (d, fields) in (0..300).zip(&expected) {
+            assert_eq!(&read(&before, d), fields, "doc {d}, compound {compound}");
+            assert_eq!(&read(&after, d), fields, "doc {d}, compound {compound}");
+        }
+        assert!(w.live_document(&after, 0, 300).is_err());
+        {
+            let live = w.live_flushes();
+            let sci = live
+                .retained
+                .values()
+                .next()
+                .unwrap()
+                .segment
+                .clone()
+                .unwrap();
+            assert!(super::published_stored::PublishedStored::open(&dir, &sci, 299).is_err());
+            let p = super::published_stored::PublishedStored::open(&dir, &sci, 300).unwrap();
+            assert!(
+                !LiveColumns::default().stored_matches(&p, 300),
+                "an empty copy differs"
+            );
+        }
+        let hit = w.live_id(b"d7", true, Some(start)).unwrap().unwrap();
+        assert_eq!(hit.source.unwrap(), body(7).into_bytes());
+        assert_eq!(hit.seq_no, 7);
+        w.close_live_view(&before);
+        w.close_live_view(&after);
+    }
+}
+
 /// A view holds its buffers' documents and deletes as of its opening, and
 /// its stored fields, through a flush, a publish and a release, until it is
 /// closed.
