@@ -1,0 +1,169 @@
+idx,mask,variant,method,calls,mean_us,median_us,mean_saved_us,median_saved_us,wins
+fts,0,Baseline,RolesInjector$InjectedRoleMapper.map,2.0,11.213,11.888,0.0,0.0,0
+fts,0,Baseline,AdminDNs.isAdmin,6.0,33.994,36.196,0.0,0.0,0
+fts,0,Baseline,NettyRequest.getHeaders,6.0,3.998,3.901,0.0,0.0,0
+fts,0,Baseline,SecurityFilter.attachSourceFieldContext,1.0,5.838,5.764,0.0,0.0,0
+fts,0,Baseline,SecurityRestFilter.restPathMatches,2.0,8.904,9.042,0.0,0.0,0
+fts,0,Baseline,SystemIndexAccessEvaluator.evaluate,1.0,5.728,5.553,0.0,0.0,0
+fts,0,Baseline,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,13.494,14.007,0.0,0.0,0
+fts,1,Request DN reuse,RolesInjector$InjectedRoleMapper.map,2.0,11.409,11.437,-0.196,-0.114,4
+fts,1,Request DN reuse,AdminDNs.isAdmin,6.0,6.11,6.428,27.884,29.253,8
+fts,1,Request DN reuse,NettyRequest.getHeaders,6.0,3.896,4.205,0.103,0.121,5
+fts,1,Request DN reuse,SecurityFilter.attachSourceFieldContext,1.0,6.236,6.361,-0.398,0.198,5
+fts,1,Request DN reuse,SecurityRestFilter.restPathMatches,2.0,9.545,10.864,-0.641,0.178,4
+fts,1,Request DN reuse,SystemIndexAccessEvaluator.evaluate,1.0,6.77,7.412,-1.042,-0.791,2
+fts,1,Request DN reuse,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,15.263,16.033,-1.769,-1.974,1
+fts,2,Plain username fast path,RolesInjector$InjectedRoleMapper.map,2.0,11.196,12.001,0.017,-0.007,4
+fts,2,Plain username fast path,AdminDNs.isAdmin,6.0,0.431,0.408,33.562,35.774,8
+fts,2,Plain username fast path,NettyRequest.getHeaders,6.0,3.402,3.396,0.596,0.485,4
+fts,2,Plain username fast path,SecurityFilter.attachSourceFieldContext,1.0,5.508,5.947,0.33,0.516,5
+fts,2,Plain username fast path,SecurityRestFilter.restPathMatches,2.0,7.884,7.797,1.021,1.231,6
+fts,2,Plain username fast path,SystemIndexAccessEvaluator.evaluate,1.0,5.227,5.759,0.501,0.526,6
+fts,2,Plain username fast path,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,13.118,12.94,0.377,-0.198,4
+fts,4,Header snapshot,RolesInjector$InjectedRoleMapper.map,2.0,11.358,11.659,-0.145,-0.419,4
+fts,4,Header snapshot,AdminDNs.isAdmin,6.0,33.706,32.17,0.288,0.457,4
+fts,4,Header snapshot,NettyRequest.getHeaders,6.0,1.522,1.449,2.477,2.248,8
+fts,4,Header snapshot,SecurityFilter.attachSourceFieldContext,1.0,5.415,5.462,0.423,0.612,6
+fts,4,Header snapshot,SecurityRestFilter.restPathMatches,2.0,8.071,8.049,0.833,0.26,4
+fts,4,Header snapshot,SystemIndexAccessEvaluator.evaluate,1.0,5.247,4.706,0.481,0.251,6
+fts,4,Header snapshot,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,12.565,12.005,0.93,1.075,5
+fts,8,Precompiled REST patterns,RolesInjector$InjectedRoleMapper.map,2.0,11.595,11.6,-0.382,-0.627,4
+fts,8,Precompiled REST patterns,AdminDNs.isAdmin,6.0,35.983,37.534,-1.989,-1.071,4
+fts,8,Precompiled REST patterns,NettyRequest.getHeaders,6.0,4.141,4.396,-0.142,-0.578,3
+fts,8,Precompiled REST patterns,SecurityFilter.attachSourceFieldContext,1.0,6.739,7.196,-0.902,-0.542,3
+fts,8,Precompiled REST patterns,SecurityRestFilter.restPathMatches,2.0,5.042,5.1,3.862,3.784,8
+fts,8,Precompiled REST patterns,SystemIndexAccessEvaluator.evaluate,1.0,6.343,5.877,-0.616,-0.075,4
+fts,8,Precompiled REST patterns,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,16.41,15.369,-2.915,-1.52,3
+fts,16,Wildcard iteration,RolesInjector$InjectedRoleMapper.map,2.0,5.338,5.263,5.875,6.925,8
+fts,16,Wildcard iteration,AdminDNs.isAdmin,6.0,34.359,33.883,-0.366,-1.228,3
+fts,16,Wildcard iteration,NettyRequest.getHeaders,6.0,4.072,3.76,-0.074,-0.133,4
+fts,16,Wildcard iteration,SecurityFilter.attachSourceFieldContext,1.0,6.319,5.91,-0.481,-0.218,3
+fts,16,Wildcard iteration,SecurityRestFilter.restPathMatches,2.0,9.577,9.665,-0.672,-0.679,2
+fts,16,Wildcard iteration,SystemIndexAccessEvaluator.evaluate,1.0,6.208,6.124,-0.48,-0.042,4
+fts,16,Wildcard iteration,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,14.237,13.563,-0.742,-0.523,2
+fts,32,Request role mapping,RolesInjector$InjectedRoleMapper.map,2.0,6.137,5.748,5.075,5.485,8
+fts,32,Request role mapping,AdminDNs.isAdmin,6.0,33.766,35.664,0.228,-0.132,4
+fts,32,Request role mapping,NettyRequest.getHeaders,6.0,3.397,3.205,0.601,0.307,5
+fts,32,Request role mapping,SecurityFilter.attachSourceFieldContext,1.0,5.623,5.392,0.215,0.798,5
+fts,32,Request role mapping,SecurityRestFilter.restPathMatches,2.0,8.058,7.95,0.846,0.875,5
+fts,32,Request role mapping,SystemIndexAccessEvaluator.evaluate,1.0,5.49,5.357,0.238,0.27,4
+fts,32,Request role mapping,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,13.127,12.258,0.367,0.095,4
+fts,64,Empty DLS allowlist,RolesInjector$InjectedRoleMapper.map,2.0,11.595,11.185,-0.383,0.168,5
+fts,64,Empty DLS allowlist,AdminDNs.isAdmin,6.0,34.943,34.958,-0.949,-3.281,3
+fts,64,Empty DLS allowlist,NettyRequest.getHeaders,6.0,3.84,3.904,0.158,-0.231,3
+fts,64,Empty DLS allowlist,SecurityFilter.attachSourceFieldContext,1.0,5.964,5.645,-0.126,-0.659,3
+fts,64,Empty DLS allowlist,SecurityRestFilter.restPathMatches,2.0,9.381,8.958,-0.477,-1.353,2
+fts,64,Empty DLS allowlist,SystemIndexAccessEvaluator.evaluate,1.0,6.017,5.988,-0.29,-0.832,3
+fts,64,Empty DLS allowlist,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,6.4,6.579,7.094,7.172,8
+fts,128,Default source serialization,RolesInjector$InjectedRoleMapper.map,2.0,11.895,11.055,-0.682,0.044,4
+fts,128,Default source serialization,AdminDNs.isAdmin,6.0,34.158,34.146,-0.164,0.32,4
+fts,128,Default source serialization,NettyRequest.getHeaders,6.0,3.768,3.948,0.23,0.68,5
+fts,128,Default source serialization,SecurityFilter.attachSourceFieldContext,1.0,0.398,0.373,5.44,5.281,8
+fts,128,Default source serialization,SecurityRestFilter.restPathMatches,2.0,9.626,9.2,-0.722,0.2,4
+fts,128,Default source serialization,SystemIndexAccessEvaluator.evaluate,1.0,6.33,6.61,-0.603,-0.245,4
+fts,128,Default source serialization,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,14.987,14.458,-1.492,-0.322,4
+fts,256,System index reuse,RolesInjector$InjectedRoleMapper.map,2.0,11.898,12.785,-0.686,-0.706,2
+fts,256,System index reuse,AdminDNs.isAdmin,6.0,36.077,38.241,-2.083,-0.743,2
+fts,256,System index reuse,NettyRequest.getHeaders,6.0,3.769,4.013,0.23,0.105,4
+fts,256,System index reuse,SecurityFilter.attachSourceFieldContext,1.0,6.85,6.262,-1.012,-0.608,2
+fts,256,System index reuse,SecurityRestFilter.restPathMatches,2.0,9.08,9.297,-0.176,0.4,5
+fts,256,System index reuse,SystemIndexAccessEvaluator.evaluate,1.0,3.783,3.13,1.945,2.054,8
+fts,256,System index reuse,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,14.402,13.661,-0.908,0.077,5
+fts,511,All nine,RolesInjector$InjectedRoleMapper.map,2.0,4.027,4.065,7.185,7.598,8
+fts,511,All nine,AdminDNs.isAdmin,6.0,1.492,1.373,32.501,34.739,8
+fts,511,All nine,NettyRequest.getHeaders,6.0,1.809,1.756,2.189,1.932,8
+fts,511,All nine,SecurityFilter.attachSourceFieldContext,1.0,0.441,0.377,5.397,5.374,8
+fts,511,All nine,SecurityRestFilter.restPathMatches,2.0,4.651,4.719,4.253,4.453,8
+fts,511,All nine,SystemIndexAccessEvaluator.evaluate,1.0,4.394,3.983,1.333,1.23,6
+fts,511,All nine,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,6.595,6.225,6.9,7.451,8
+fts,510,All except DN reuse,RolesInjector$InjectedRoleMapper.map,2.0,3.279,3.122,7.934,8.558,8
+fts,510,All except DN reuse,AdminDNs.isAdmin,6.0,0.383,0.374,33.61,35.83,8
+fts,510,All except DN reuse,NettyRequest.getHeaders,6.0,1.475,1.518,2.524,2.215,8
+fts,510,All except DN reuse,SecurityFilter.attachSourceFieldContext,1.0,0.303,0.302,5.534,5.424,8
+fts,510,All except DN reuse,SecurityRestFilter.restPathMatches,2.0,3.706,3.478,5.199,5.445,8
+fts,510,All except DN reuse,SystemIndexAccessEvaluator.evaluate,1.0,3.672,3.011,2.056,1.946,8
+fts,510,All except DN reuse,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,5.006,5.397,8.489,8.297,8
+vec,0,Baseline,RolesInjector$InjectedRoleMapper.map,2.0,13.202,13.762,0.0,0.0,0
+vec,0,Baseline,AdminDNs.isAdmin,6.0,35.477,35.473,0.0,0.0,0
+vec,0,Baseline,NettyRequest.getHeaders,6.0,3.722,3.698,0.0,0.0,0
+vec,0,Baseline,SecurityFilter.attachSourceFieldContext,1.0,6.335,6.256,0.0,0.0,0
+vec,0,Baseline,SecurityRestFilter.restPathMatches,2.0,9.209,9.6,0.0,0.0,0
+vec,0,Baseline,SystemIndexAccessEvaluator.evaluate,1.0,6.377,5.575,0.0,0.0,0
+vec,0,Baseline,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,15.107,14.832,0.0,0.0,0
+vec,1,Request DN reuse,RolesInjector$InjectedRoleMapper.map,2.0,12.845,12.551,0.357,-0.148,4
+vec,1,Request DN reuse,AdminDNs.isAdmin,6.0,17.385,16.856,18.093,19.364,8
+vec,1,Request DN reuse,NettyRequest.getHeaders,6.0,4.107,3.966,-0.385,-0.508,3
+vec,1,Request DN reuse,SecurityFilter.attachSourceFieldContext,1.0,6.679,6.501,-0.345,0.04,4
+vec,1,Request DN reuse,SecurityRestFilter.restPathMatches,2.0,9.195,8.335,0.014,1.023,5
+vec,1,Request DN reuse,SystemIndexAccessEvaluator.evaluate,1.0,6.303,6.203,0.074,0.476,5
+vec,1,Request DN reuse,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,15.345,15.344,-0.237,0.489,4
+vec,2,Plain username fast path,RolesInjector$InjectedRoleMapper.map,2.0,11.746,12.264,1.456,1.354,7
+vec,2,Plain username fast path,AdminDNs.isAdmin,6.0,0.517,0.505,34.96,34.948,8
+vec,2,Plain username fast path,NettyRequest.getHeaders,6.0,4.594,4.321,-0.871,-0.444,3
+vec,2,Plain username fast path,SecurityFilter.attachSourceFieldContext,1.0,6.171,6.007,0.163,-0.133,4
+vec,2,Plain username fast path,SecurityRestFilter.restPathMatches,2.0,8.158,8.624,1.051,1.485,5
+vec,2,Plain username fast path,SystemIndexAccessEvaluator.evaluate,1.0,5.377,5.367,1.0,0.697,7
+vec,2,Plain username fast path,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,14.268,14.034,0.839,0.247,6
+vec,4,Header snapshot,RolesInjector$InjectedRoleMapper.map,2.0,11.794,11.314,1.408,0.943,6
+vec,4,Header snapshot,AdminDNs.isAdmin,6.0,40.588,33.508,-5.111,0.95,4
+vec,4,Header snapshot,NettyRequest.getHeaders,6.0,1.707,1.496,2.016,1.962,8
+vec,4,Header snapshot,SecurityFilter.attachSourceFieldContext,1.0,6.028,5.313,0.306,0.06,4
+vec,4,Header snapshot,SecurityRestFilter.restPathMatches,2.0,8.369,7.517,0.84,1.141,6
+vec,4,Header snapshot,SystemIndexAccessEvaluator.evaluate,1.0,5.357,5.175,1.02,1.136,6
+vec,4,Header snapshot,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,14.667,13.719,0.441,1.32,5
+vec,8,Precompiled REST patterns,RolesInjector$InjectedRoleMapper.map,2.0,13.39,11.479,-0.188,1.474,5
+vec,8,Precompiled REST patterns,AdminDNs.isAdmin,6.0,34.228,34.17,1.249,0.463,4
+vec,8,Precompiled REST patterns,NettyRequest.getHeaders,6.0,4.337,3.97,-0.614,0.082,5
+vec,8,Precompiled REST patterns,SecurityFilter.attachSourceFieldContext,1.0,7.062,6.523,-0.727,-0.148,3
+vec,8,Precompiled REST patterns,SecurityRestFilter.restPathMatches,2.0,4.759,4.873,4.45,5.015,8
+vec,8,Precompiled REST patterns,SystemIndexAccessEvaluator.evaluate,1.0,6.004,5.465,0.373,0.5,6
+vec,8,Precompiled REST patterns,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,15.399,15.632,-0.291,0.117,4
+vec,16,Wildcard iteration,RolesInjector$InjectedRoleMapper.map,2.0,5.869,4.968,7.333,7.296,8
+vec,16,Wildcard iteration,AdminDNs.isAdmin,6.0,40.829,32.802,-5.351,1.608,5
+vec,16,Wildcard iteration,NettyRequest.getHeaders,6.0,4.086,3.705,-0.364,-0.233,4
+vec,16,Wildcard iteration,SecurityFilter.attachSourceFieldContext,1.002,7.566,5.392,-1.231,0.473,5
+vec,16,Wildcard iteration,SecurityRestFilter.restPathMatches,2.0,9.879,8.043,-0.67,0.325,5
+vec,16,Wildcard iteration,SystemIndexAccessEvaluator.evaluate,1.0,6.623,5.5,-0.246,0.075,5
+vec,16,Wildcard iteration,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,16.015,14.952,-0.908,-0.835,3
+vec,32,Request role mapping,RolesInjector$InjectedRoleMapper.map,2.0,14.837,15.373,-1.635,-1.987,2
+vec,32,Request role mapping,AdminDNs.isAdmin,6.0,34.301,32.56,1.176,1.059,5
+vec,32,Request role mapping,NettyRequest.getHeaders,6.0,3.653,3.599,0.069,-0.188,4
+vec,32,Request role mapping,SecurityFilter.attachSourceFieldContext,1.0,6.245,5.945,0.09,0.271,5
+vec,32,Request role mapping,SecurityRestFilter.restPathMatches,2.0,9.012,8.286,0.196,0.339,5
+vec,32,Request role mapping,SystemIndexAccessEvaluator.evaluate,1.0,5.593,5.513,0.784,0.892,6
+vec,32,Request role mapping,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,14.476,14.232,0.631,0.885,5
+vec,64,Empty DLS allowlist,RolesInjector$InjectedRoleMapper.map,2.0,12.754,12.074,0.448,0.45,4
+vec,64,Empty DLS allowlist,AdminDNs.isAdmin,6.0,34.8,35.919,0.677,0.351,4
+vec,64,Empty DLS allowlist,NettyRequest.getHeaders,6.0,3.922,3.888,-0.2,-0.008,4
+vec,64,Empty DLS allowlist,SecurityFilter.attachSourceFieldContext,1.0,6.661,7.398,-0.327,0.438,5
+vec,64,Empty DLS allowlist,SecurityRestFilter.restPathMatches,2.0,9.13,8.996,0.079,1.428,5
+vec,64,Empty DLS allowlist,SystemIndexAccessEvaluator.evaluate,1.0,6.506,6.254,-0.129,-0.274,4
+vec,64,Empty DLS allowlist,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,6.748,7.247,8.359,8.444,8
+vec,128,Default source serialization,RolesInjector$InjectedRoleMapper.map,2.0,12.041,11.23,1.161,1.136,5
+vec,128,Default source serialization,AdminDNs.isAdmin,6.0,33.821,32.499,1.656,3.848,5
+vec,128,Default source serialization,NettyRequest.getHeaders,6.0,3.725,3.902,-0.003,-0.204,4
+vec,128,Default source serialization,SecurityFilter.attachSourceFieldContext,1.0,0.629,0.392,5.706,5.328,8
+vec,128,Default source serialization,SecurityRestFilter.restPathMatches,2.0,8.379,7.557,0.83,0.767,4
+vec,128,Default source serialization,SystemIndexAccessEvaluator.evaluate,1.0,5.941,5.162,0.436,0.803,6
+vec,128,Default source serialization,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,15.071,14.522,0.036,0.275,4
+vec,256,System index reuse,RolesInjector$InjectedRoleMapper.map,2.0,12.369,12.518,0.832,1.337,6
+vec,256,System index reuse,AdminDNs.isAdmin,6.0,35.822,34.28,-0.345,-0.393,3
+vec,256,System index reuse,NettyRequest.getHeaders,6.0,4.256,4.261,-0.534,-0.199,1
+vec,256,System index reuse,SecurityFilter.attachSourceFieldContext,1.0,6.815,6.939,-0.48,-0.188,3
+vec,256,System index reuse,SecurityRestFilter.restPathMatches,2.0,9.414,10.056,-0.205,-0.204,4
+vec,256,System index reuse,SystemIndexAccessEvaluator.evaluate,1.0,4.364,4.013,2.013,1.727,8
+vec,256,System index reuse,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,15.548,16.292,-0.441,-0.676,4
+vec,511,All nine,RolesInjector$InjectedRoleMapper.map,2.0,7.244,7.54,5.958,6.649,8
+vec,511,All nine,AdminDNs.isAdmin,6.0,3.274,3.307,32.203,32.149,8
+vec,511,All nine,NettyRequest.getHeaders,6.0,2.207,2.185,1.516,1.429,8
+vec,511,All nine,SecurityFilter.attachSourceFieldContext,1.002,0.489,0.345,5.846,5.336,8
+vec,511,All nine,SecurityRestFilter.restPathMatches,2.0,4.65,4.515,4.559,4.685,8
+vec,511,All nine,SystemIndexAccessEvaluator.evaluate,1.0,4.875,4.13,1.502,1.334,8
+vec,511,All nine,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,6.576,6.353,8.532,8.537,8
+vec,510,All except DN reuse,RolesInjector$InjectedRoleMapper.map,2.0,8.433,9.18,4.769,5.351,7
+vec,510,All except DN reuse,AdminDNs.isAdmin,6.0,0.49,0.478,34.987,35.002,8
+vec,510,All except DN reuse,NettyRequest.getHeaders,6.0,1.72,1.808,2.003,2.335,8
+vec,510,All except DN reuse,SecurityFilter.attachSourceFieldContext,1.0,0.291,0.294,6.043,6.009,8
+vec,510,All except DN reuse,SecurityRestFilter.restPathMatches,2.0,4.501,4.406,4.708,4.631,8
+vec,510,All except DN reuse,SystemIndexAccessEvaluator.evaluate,1.0,4.524,4.07,1.854,1.765,8
+vec,510,All except DN reuse,DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,1.0,6.505,6.551,8.602,9.121,8

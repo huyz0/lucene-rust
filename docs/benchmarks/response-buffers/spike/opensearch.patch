@@ -1,0 +1,209 @@
+diff --git a/libs/core/src/main/java/org/opensearch/core/common/bytes/DirectResponseBytes.java b/libs/core/src/main/java/org/opensearch/core/common/bytes/DirectResponseBytes.java
+index eb31a3b2..0c456de7 100644
+--- a/libs/core/src/main/java/org/opensearch/core/common/bytes/DirectResponseBytes.java
++++ b/libs/core/src/main/java/org/opensearch/core/common/bytes/DirectResponseBytes.java
+@@ -35,6 +35,11 @@ public abstract class DirectResponseBytes extends AbstractBytesReference {
+         length = size;
+     }
+ 
++    /** True only for immutable stored source whose NIO slices own their JVM allocation. */
++    public boolean isStableSource() {
++        return false;
++    }
++
+     public abstract void retainTransport();
+ 
+     public abstract void releaseTransport();
+diff --git a/modules/transport-netty4/src/main/java/org/opensearch/http/netty4/Netty4HttpServerTransport.java b/modules/transport-netty4/src/main/java/org/opensearch/http/netty4/Netty4HttpServerTransport.java
+index 813351a4..964d6d5e 100644
+--- a/modules/transport-netty4/src/main/java/org/opensearch/http/netty4/Netty4HttpServerTransport.java
++++ b/modules/transport-netty4/src/main/java/org/opensearch/http/netty4/Netty4HttpServerTransport.java
+@@ -283,7 +283,8 @@ public class Netty4HttpServerTransport extends AbstractHttpServerTransport {
+ 
+             // Set the allocators for both the server channel and the child channels created
+             serverBootstrap.option(ChannelOption.ALLOCATOR, NettyAllocator.getAllocator());
+-            serverBootstrap.childOption(ChannelOption.ALLOCATOR, NettyAllocator.getAllocator());
++            serverBootstrap.childOption(ChannelOption.ALLOCATOR, Boolean.getBoolean("accelerated.spike.socket")
++                ? io.netty.buffer.PooledByteBufAllocator.DEFAULT : NettyAllocator.getAllocator());
+ 
+             serverBootstrap.childHandler(configureServerChannelHandler());
+             serverBootstrap.handler(new ServerChannelExceptionHandler(this));
+diff --git a/modules/transport-netty4/src/main/java/org/opensearch/transport/CopyBytesSocketChannel.java b/modules/transport-netty4/src/main/java/org/opensearch/transport/CopyBytesSocketChannel.java
+index e84849bd..ab08639e 100644
+--- a/modules/transport-netty4/src/main/java/org/opensearch/transport/CopyBytesSocketChannel.java
++++ b/modules/transport-netty4/src/main/java/org/opensearch/transport/CopyBytesSocketChannel.java
+@@ -74,6 +74,7 @@ import static io.netty.channel.internal.ChannelUtils.MAX_BYTES_PER_GATHERING_WRI
+ @SuppressForbidden(reason = "Channel#write")
+ public class CopyBytesSocketChannel extends Netty4NioSocketChannel {
+ 
++    private static final boolean DIRECT_IO = Boolean.getBoolean("accelerated.spike.socket");
+     private static final int MAX_BYTES_PER_WRITE = StrictMath.toIntExact(
+         ByteSizeValue.parseBytesSizeValue(System.getProperty("opensearch.transport.buffer.size", "1m"), "opensearch.transport.buffer.size")
+             .getBytes()
+@@ -148,6 +149,10 @@ public class CopyBytesSocketChannel extends Netty4NioSocketChannel {
+         final RecvByteBufAllocator.Handle allocHandle = unsafe().recvBufAllocHandle();
+         int writeableBytes = Math.min(byteBuf.writableBytes(), MAX_BYTES_PER_WRITE);
+         allocHandle.attemptedBytesRead(writeableBytes);
++        if (DIRECT_IO && byteBuf.isDirect() && byteBuf.nioBufferCount() == 1) {
++            // Netty advances the writer index only for a successful read.
++            return byteBuf.writeBytes(javaChannel(), writeableBytes);
++        }
+         ByteBuffer ioBuffer = getIoBuffer();
+         ioBuffer.limit(writeableBytes);
+         int bytesRead = readFromSocketChannel(javaChannel(), ioBuffer);
+@@ -189,6 +194,9 @@ public class CopyBytesSocketChannel extends Netty4NioSocketChannel {
+ 
+     // Permit a small HTTP header alongside direct payloads. Bound any JDK temporary heap-to-direct staging.
+     static boolean canGatherDirect(ByteBuffer[] buffers, int count) {
++        if (DIRECT_IO && count == 1 && buffers[0].isDirect()) {
++            return true;
++        }
+         int heap = 0;
+         boolean largeDirect = false;
+         for (int i = 0; i < count; i++) {
+diff --git a/server/src/main/java/org/opensearch/common/xcontent/XContentHelper.java b/server/src/main/java/org/opensearch/common/xcontent/XContentHelper.java
+index 33cae19a..07f5c249 100644
+--- a/server/src/main/java/org/opensearch/common/xcontent/XContentHelper.java
++++ b/server/src/main/java/org/opensearch/common/xcontent/XContentHelper.java
+@@ -38,6 +38,7 @@ import org.opensearch.common.collect.Tuple;
+ import org.opensearch.common.xcontent.json.JsonXContentGenerator;
+ import org.opensearch.core.common.bytes.BytesArray;
+ import org.opensearch.core.common.bytes.BytesReference;
++import org.opensearch.core.common.bytes.DirectResponseBytes;
+ import org.opensearch.core.compress.Compressor;
+ import org.opensearch.core.compress.CompressorRegistry;
+ import org.opensearch.core.xcontent.DeprecationHandler;
+@@ -450,7 +451,7 @@ public class XContentHelper {
+      */
+     @Deprecated
+     public static void writeRawField(String field, BytesReference source, XContentBuilder builder, Params params) throws IOException {
+-        if (source instanceof StoredSource
++        if ((source instanceof StoredSource || (source instanceof DirectResponseBytes direct && direct.isStableSource()))
+             && source.length() > 0
+             && source.get(0) == '{'
+             && builder.generator() instanceof JsonXContentGenerator json
+diff --git a/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java b/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
+index 3f48512b..5d275502 100644
+--- a/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
++++ b/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
+@@ -38,6 +38,7 @@ import org.opensearch.common.bytes.StoredSource;
+ import org.opensearch.core.common.Strings;
+ import org.opensearch.core.common.bytes.BytesArray;
+ import org.opensearch.core.common.bytes.BytesReference;
++import org.opensearch.core.common.bytes.DirectResponseBytes;
+ import org.opensearch.index.mapper.IdFieldMapper;
+ import org.opensearch.index.mapper.IgnoredFieldMapper;
+ import org.opensearch.index.mapper.MappedFieldType;
+@@ -154,6 +155,17 @@ public class FieldsVisitor extends StoredFieldVisitor {
+         }
+     }
+ 
++    /** Accept only a retired JVM allocation, with the same exact-visitor restrictions as ownedBinaryField. */
++    public boolean acceptDirectSource(FieldInfo fieldInfo, BytesReference value) {
++        if (sourceFieldName.equals(fieldInfo.name)
++            && value instanceof DirectResponseBytes direct
++            && direct.isStableSource()) {
++            source = value;
++            return true;
++        }
++        return false;
++    }
++
+     public void binaryField(FieldInfo fieldInfo, BytesRef value) {
+         if (sourceFieldName.equals(fieldInfo.name)) {
+             source = new BytesArray(value);
+diff --git a/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java b/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java
+index 81b5b06d..c78f4929 100644
+--- a/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java
++++ b/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java
+@@ -12,13 +12,16 @@ import org.opensearch.common.io.stream.BytesStreamOutput;
+ import org.opensearch.common.xcontent.json.JsonXContentGenerator;
+ import org.opensearch.core.common.bytes.BytesReference;
+ import org.opensearch.core.common.bytes.CompositeBytesReference;
++import org.opensearch.core.common.bytes.DirectResponseBytes;
+ import org.opensearch.core.common.io.stream.BytesStream;
+ 
+ import java.io.IOException;
++import java.nio.ByteBuffer;
+ import java.util.ArrayList;
+ 
+ /** Writes framing to channel pages and interleaves owned source slices when the builder closes. */
+ final class SourceResponseOutput extends BytesStream implements JsonXContentGenerator.RawFieldOutput {
++    private static final boolean DIRECT = Boolean.getBoolean("accelerated.spike.direct");
+     private record Part(int position, BytesReference source) {}
+ 
+     private final BytesStreamOutput output;
+@@ -32,7 +35,7 @@ final class SourceResponseOutput extends BytesStream implements JsonXContentGene
+     @Override
+     public boolean canAppend(int length) {
+         // Bound the number of components for a single response. Later fields take the ordinary copy path.
+-        return length >= 1024 && (parts == null || parts.size() < 256);
++        return length >= (DIRECT ? 1 : 1024) && (parts == null || parts.size() < 256);
+     }
+ 
+     @Override
+@@ -80,6 +83,13 @@ final class SourceResponseOutput extends BytesStream implements JsonXContentGene
+         }
+         // Fail before building a response whose total length overflows an int.
+         Math.addExact(framing.length(), retained);
++        if (DIRECT && framing.length() <= 65536 && parts.stream().allMatch(p ->
++            p.source instanceof DirectResponseBytes source && source.isStableSource() && source.componentCount() == 1)) {
++            ByteBuffer metadata = allocateMetadata(framing.length());
++            if (metadata != null) {
++                return directResponse(framing, metadata);
++            }
++        }
+         // Slice only now, after the final grow of the channel buffer.
+         ArrayList<BytesReference> result = new ArrayList<>(2 * parts.size() + 1);
+         int from = 0;
+@@ -95,4 +105,50 @@ final class SourceResponseOutput extends BytesStream implements JsonXContentGene
+         }
+         return CompositeBytesReference.of(result.toArray(BytesReference[]::new));
+     }
++
++    private static final java.util.concurrent.atomic.AtomicLong METADATA = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.lang.ref.Cleaner CLEANER = DIRECT ? java.lang.ref.Cleaner.create() : null;
++
++    private static ByteBuffer allocateMetadata(int size) {
++        if (METADATA.addAndGet(size) > (16L << 20)) {
++            METADATA.addAndGet(-size);
++            return null;
++        }
++        try {
++            ByteBuffer owner = ByteBuffer.allocateDirect(size);
++            CLEANER.register(owner, () -> METADATA.addAndGet(-size));
++            return owner;
++        } catch (Throwable failure) {
++            METADATA.addAndGet(-size);
++            throw failure;
++        }
++    }
++
++    private BytesReference directResponse(BytesReference framing, ByteBuffer metadata) {
++        // Retire one copy of the metadata, then interleave views of the unchanged source buffers.
++        for (ByteBuffer bytes : BytesReference.toByteBuffers(framing)) {
++            metadata.put(bytes);
++        }
++        metadata.flip();
++        ArrayList<ByteBuffer> buffers = new ArrayList<>(2 * parts.size() + 1);
++        int from = 0;
++        for (Part part : parts) {
++            if (part.position > from) {
++                buffers.add(metadata.slice(from, part.position - from));
++            }
++            buffers.add(((DirectResponseBytes) part.source).component(0));
++            from = part.position;
++        }
++        if (from < metadata.limit()) {
++            buffers.add(metadata.slice(from, metadata.limit() - from));
++        }
++        return new DirectResponseBytes(buffers.toArray(ByteBuffer[]::new)) {
++            // Each component holds its JVM allocation until the last view is unreachable.
++            @Override
++            public void retainTransport() {}
++
++            @Override
++            public void releaseTransport() {}
++        };
++    }
+ }

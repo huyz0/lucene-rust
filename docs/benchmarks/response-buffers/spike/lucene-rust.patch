@@ -1,0 +1,379 @@
+diff --git a/crates/lucene-engine/src/fetch.rs b/crates/lucene-engine/src/fetch.rs
+index 0845b993b..ede4c1086 100644
+--- a/crates/lucene-engine/src/fetch.rs
++++ b/crates/lucene-engine/src/fetch.rs
+@@ -107,6 +107,9 @@ pub fn document_blob_with(
+ /// fetch phase reads `_source`, so its bytes are neither copied into the frame nor sent over.
+ pub const SKIP_SOURCE: u32 = 1;
+ 
++/// A batch consumer wants the complete derived source in the existing binary frame.
++pub const INLINE_SOURCE: u32 = 2;
++
+ thread_local! {
+     /// A filtered `_source`, before it is written to the blob.
+     static FILTERED: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+@@ -176,10 +179,12 @@ pub fn encode_document_filtered<T: Output>(
+     let reader = segment_reader(h, segment, WHAT)?;
+     check_doc(reader, doc, WHAT)?;
+     out.extend_from_slice(&0i32.to_le_bytes());
++    let derived = reader.derived_source_number();
++    let inline = flags == INLINE_SOURCE && filter.is_none() && derived.is_some();
+     let mut blob = Blob {
+         out,
+         count: 0,
+-        derived_source: reader.derived_source_number(),
++        derived_source: if inline { None } else { derived },
+         skip: (flags & SKIP_SOURCE != 0)
+             .then(|| {
+                 reader
+@@ -196,7 +201,12 @@ pub fn encode_document_filtered<T: Output>(
+                 .map(|fi| (fi.number, Arc::clone(f)))
+         }),
+     };
+-    let stored = reader.visit_stored_document(doc, &mut blob).map_err(|e| {
++    let stored = if inline {
++        reader.visit_source_document(doc, &mut blob)
++    } else {
++        reader.visit_stored_document(doc, &mut blob)
++    }
++    .map_err(|e| {
+         set_last_error(format!("reading stored fields: {e}"));
+         Status::Decode
+     })?;
+diff --git a/crates/lucene-engine/src/fetch/tests.rs b/crates/lucene-engine/src/fetch/tests.rs
+index 25f36ce16..df1d74cb7 100644
+--- a/crates/lucene-engine/src/fetch/tests.rs
++++ b/crates/lucene-engine/src/fetch/tests.rs
+@@ -99,6 +99,13 @@ fn derived_source_does_not_leak_across_documents_in_a_segment() {
+         source_blob(&reader, 0, 0, true).unwrap(),
+         br#"{"v":[1.0,2.0]}"#
+     );
++    let inline = encode_document(&reader, 0, 0, INLINE_SOURCE, Vec::new()).unwrap();
++    assert_eq!(inline[8], BINARY);
++    assert_eq!(&inline[13..], source_blob(&reader, 0, 0, true).unwrap());
++    let lazy = encode_document(&reader, 0, 0, 0, Vec::new()).unwrap();
++    assert_eq!(lazy[8], DERIVED_SOURCE);
++    let skip = encode_document(&reader, 0, 0, INLINE_SOURCE | SKIP_SOURCE, Vec::new()).unwrap();
++    assert_eq!(skip, [0; 4]);
+     for inject in [false, true] {
+         assert_eq!(source_blob(&reader, 0, 1, inject), Err(Status::Decode));
+         assert!(crate::status::last_error().contains("document 1 stores no _source"));
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/CoreAccess.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/CoreAccess.java
+index ff82f7041..ee0df62ef 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/CoreAccess.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/CoreAccess.java
+@@ -26,6 +26,7 @@ final class CoreAccess {
+ 
+     private static final OwnedSource OWNED = OwnedSource.link();
+     static final boolean DIRECT = hasDirectResponseClass();
++    static final OwnedSource.Direct DIRECT_SOURCE = DIRECT ? OwnedSource.Direct.link() : null;
+     static final boolean STORED = OWNED != null;
+ 
+     static void initialize() {
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectResponse.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectResponse.java
+index 38757c5b4..6b950b045 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectResponse.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectResponse.java
+@@ -129,6 +129,9 @@ final class DirectResponse {
+         int idLength = -1;
+         byte[] source = BytesRef.EMPTY_BYTES;
+         int sourceLength = -1;
++        // Set only for unfiltered, local hits whose batch storage is retired after this read.
++        boolean retainBatch;
++        BytesReference batchSource;
+         SourceLease lease;
+         java.nio.ByteBuffer nativeSource;
+         String routing;
+@@ -147,6 +150,7 @@ final class DirectResponse {
+             idLength = -1;
+             sourceLength = -1;
+             nativeSource = null;
++            batchSource = null;
+             routing = null;
+             ignored.clear();
+         }
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java
+index 6abc36437..8d240cc41 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java
+@@ -777,8 +777,26 @@ final class DirectShardSearch implements ActionFilter {
+         FetchSourceContext fetch = source.fetchSource();
+         boolean wantSource = fetch == null || fetch.fetchSource();
+         boolean asStored = DirectSearch.vectorsAsStored(localSettings(results));
++        boolean batch = !asStored && NativeDocumentBatch.LOCAL && n == 1 && results.get(0).fetched == null
++            && hits.length >= 2 && hits.length <= 256
++            && (fetch == null || (fetch.includes().length == 0 && fetch.excludes().length == 0));
++        if (batch) NativeStoredFieldsReader.fetchStarted(false, !wantSource);
+         try {
+-            for (int h = 0; h < hits.length; h++) {
++            // Visit in segment order through the authorized reader. Keep the score order in the response.
++            long[] order = null;
++            if (batch) {
++                order = new long[hits.length];
++                for (int i = 0; i < hits.length; i++) {
++                    order[i] = ((long) merged.scoreDocs[i].doc << 32) | i;
++                }
++                java.util.Arrays.sort(order);
++                int[] docs = new int[hits.length];
++                for (int i = 0; i < hits.length; i++) docs[i] = (int) (order[i] >>> 32);
++                NativeStoredFieldsReader.prefetch(results.get(0).searcher.getIndexReader(), docs, 0, docs.length,
++                    Thread.currentThread()::isInterrupted);
++            }
++            for (int pos = 0; pos < hits.length; pos++) {
++                int h = batch ? (int) order[pos] : pos;
+                 ScoreDoc d = merged.scoreDocs[h];
+                 int shard = original[d.shardIndex];
+                 ShardHits s = results.get(shard);
+@@ -791,6 +809,7 @@ final class DirectShardSearch implements ActionFilter {
+                     }
+                     if (visitor == null) {
+                         visitor = new DirectResponse.HitFields(wantSource);
++                        visitor.retainBatch = batch && wantSource;
+                     }
+                     long fetchStart = System.nanoTime();
+                     hit = localHit(stored[shard], visitor, d, fetch, wantSource, s.formats);
+@@ -809,7 +828,7 @@ final class DirectShardSearch implements ActionFilter {
+                 }
+             }
+         } finally {
+-            DirectSearch.vectorsRead(asStored);
++            DirectSearch.vectorsRead(asStored || batch);
+         }
+         return hits;
+     }
+@@ -871,7 +890,8 @@ final class DirectShardSearch implements ActionFilter {
+             return null;
+         }
+         return hit(d.doc, Uid.decodeId(visitor.id, 0, visitor.idLength), visitor.routing, visitor.ignored,
+-            wantSource ? sourceBytes(visitor.source, visitor.sourceLength, fetch) : null, d, sortFormats);
++            visitor.batchSource != null ? visitor.batchSource : wantSource ? sourceBytes(visitor.source, visitor.sourceLength, fetch) : null,
++            d, sortFormats);
+     }
+ 
+     private static SearchHit hit(int doc, String id, String routing, List<String> ignored, BytesReference source, ScoreDoc d, DocValueFormat[] sortFormats) {
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
+index 1ff07f45d..a6abf38f8 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
+@@ -17,10 +17,53 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
+ import static java.lang.foreign.ValueLayout.JAVA_LONG;
+ 
+ /** Lazy fetch only. A plan belongs to one outer fetch phase and one exact leaf wrapper.
+- * No native pointer survives a downcall. The visitor borrows the heap buffer synchronously, unless
++ * No pointer into Rust-owned storage survives a downcall. The visitor borrows the batch synchronously, unless
+  * its read keeps the frame: then the buffer is never refilled and stays with what kept it.
+  */
+ final class NativeDocumentBatch {
++    static final boolean LOCAL = Boolean.getBoolean("accelerated.spike.batch");
++    private static final boolean INLINE = Boolean.getBoolean("accelerated.spike.inline");
++    // Matches lucene_engine::fetch::INLINE_SOURCE. Older readers keep returning deferred markers.
++    private static final int INLINE_SOURCE = 2;
++    private static final boolean DIRECT = CoreAccess.DIRECT && Boolean.getBoolean("accelerated.spike.direct");
++    private static final java.util.concurrent.atomic.AtomicLong LIVE = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.lang.ref.Cleaner CLEANER = DIRECT ? java.lang.ref.Cleaner.create() : null;
++
++    // Java owns these buffers. Never lend scratch or return an exposed frame to a pool.
++    private static ByteBuffer allocateDirect(int capacity) {
++        if (LIVE.addAndGet(capacity) > (128L << 20)) {
++            LIVE.addAndGet(-capacity);
++            return null;
++        }
++        try {
++            ByteBuffer owner = ByteBuffer.allocateDirect(capacity);
++            CLEANER.register(owner, () -> LIVE.addAndGet(-capacity));
++            return owner;
++        } catch (Throwable failure) {
++            LIVE.addAndGet(-capacity);
++            throw failure;
++        }
++    }
++
++    static org.opensearch.core.common.bytes.BytesReference source(ByteBuffer slice) {
++        if (slice.hasArray()) {
++            return new org.opensearch.core.common.bytes.BytesArray(slice.array(), slice.arrayOffset(), slice.remaining());
++        }
++        return Direct.source(slice);
++    }
++
++    // Keep the optional superclass out of the verifier's path on stock OpenSearch.
++    private static final class Direct {
++        static org.opensearch.core.common.bytes.BytesReference source(ByteBuffer slice) {
++            return new org.opensearch.core.common.bytes.DirectResponseBytes(new ByteBuffer[] { slice }) {
++                // The read-only NIO slices themselves keep their JVM allocation reachable.
++                public boolean isStableSource() { return true; }
++                public void retainTransport() {}
++                public void releaseTransport() {}
++            };
++        }
++    }
++
+     // Frame limits shared with jvm_fetch.rs.
+     private static final int FETCH_BATCH_DOCS = 32;
+     private static final int FETCH_BATCH_BYTES = 65536;
+@@ -50,6 +93,7 @@ final class NativeDocumentBatch {
+     private int end;
+     private int offset;
+     private boolean busy;
++    private boolean localSource;
+     private boolean charged;
+     /** A read failed or the frame was invalid: the rest of this fetch reads one document at a time, not retrying the batch. */
+     private boolean refused;
+@@ -121,6 +165,7 @@ final class NativeDocumentBatch {
+             batch.ids = batch.small;
+             batch.active = -1;
+             batch.charged = false;
++            batch.localSource = false;
+             batch.refused = false;
+             batch.oversized = 0;
+             batch.skipSource = false;
+@@ -172,6 +217,10 @@ final class NativeDocumentBatch {
+             return batch.sourceFilter != null;
+         }
+ 
++        void localSource(boolean enabled) {
++            batch.localSource = enabled;
++        }
++
+         /** Whether this cursor still reads for the calling thread's running fetch phase. */
+         boolean current() {
+             return thread == Thread.currentThread() && batch.generation == generation && batch.busy == false && batch.refused == false;
+@@ -271,17 +320,24 @@ final class NativeDocumentBatch {
+         int count = Math.min(FETCH_BATCH_DOCS, starts[active + 1] - next);
+         try (NativeCall.Scratch scratch = NativeCall.Scratch.open()) {
+             MemorySegment docs = scratch.alloc((long) count * Integer.BYTES);
+-            MemorySegment bytes = scratch.alloc(FETCH_BATCH_BYTES);
++            // Bound one allocation to the native frame limit. Oversized hits use the ordinary reader.
++            ByteBuffer direct = DIRECT && localSource && keep && !skipSource && sourceFilter == null
++                ? allocateDirect(Math.min(FETCH_BATCH_BYTES, Math.max(16384, 1536 * count))) : null;
++            MemorySegment bytes = direct == null ? scratch.alloc(FETCH_BATCH_BYTES) : MemorySegment.ofBuffer(direct);
+             MemorySegment filter = MemorySegment.NULL;
+             if (sourceFilter != null) {
+                 filter = scratch.alloc(sourceFilter.length);
+                 MemorySegment.copy(sourceFilter, 0, filter, ValueLayout.JAVA_BYTE, 0, sourceFilter.length);
+             }
+             MemorySegment.copy(ids, next, docs, JAVA_INT, 0, count);
++            int flags = skipSource ? NativeCall.SKIP_SOURCE : 0;
++            if (INLINE && !skipSource && sourceFilter == null && !NativeStoredFieldsReader.vectorsDropped()) {
++                flags = INLINE_SOURCE;
++            }
+             int rc;
+             try {
+-                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, skipSource ? NativeCall.SKIP_SOURCE : 0,
+-                    filter, (long) (sourceFilter == null ? 0 : sourceFilter.length), bytes, (long) FETCH_BATCH_BYTES);
++                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, flags,
++                    filter, (long) (sourceFilter == null ? 0 : sourceFilter.length), bytes, bytes.byteSize());
+             } catch (Throwable t) {
+                 throw NativeCall.rethrow(t);
+             }
+@@ -301,12 +357,15 @@ final class NativeDocumentBatch {
+             int used = Integer.BYTES;
+             for (int i = 0; i < frames; i++) {
+                 int length = bytes.get(WORD, used);
+-                if (length < Integer.BYTES || length > FETCH_BATCH_BYTES - used - Integer.BYTES) {
++                if (length < Integer.BYTES || length > bytes.byteSize() - used - Integer.BYTES) {
+                     return refuse();
+                 }
+                 used += Integer.BYTES + length;
+             }
+-            if (keep) {
++            if (direct != null) {
++                buffer = direct.order(ByteOrder.LITTLE_ENDIAN);
++                lent = true;
++            } else if (keep) {
+                 // The hits keep their values: an array of their own, sized to these frames, as
+                 // each hit would have copied its values anyway.
+                 buffer = ByteBuffer.allocate(used).order(ByteOrder.LITTLE_ENDIAN);
+@@ -317,7 +376,9 @@ final class NativeDocumentBatch {
+                 int capacity = Math.max(4096, Integer.highestOneBit(used - 1) << 1);
+                 buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
+             }
+-            MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
++            if (direct == null) {
++                MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
++            }
+             oversized = 0;
+             offset = Integer.BYTES;
+             end = next + frames;
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+index 1eab0b29e..e12405244 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+@@ -647,7 +647,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+                         return false;
+                     }
+                     checked = v;
+-                    keep = keepsBytes(v);
++                    keep = keepsBytes(v) || v instanceof DirectResponse.HitFields hit && hit.retainBatch;
+                 }
+                 Tally t = tally;
+                 boolean timed = (++t.tick % TIME_EVERY) == 0;
+@@ -657,6 +657,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+                 visitor = v;
+                 boolean done;
+                 try {
++                    c.localSource(keep && (v instanceof DirectResponse.HitFields || CoreAccess.DIRECT_SOURCE != null));
+                     done = c.read(h, ord, docID, keep, this);
+                 } finally {
+                     visitor = null;
+@@ -1119,7 +1120,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+         ValueLoader values,
+         boolean lend
+     ) throws IOException {
+-        FieldsVisitor fields = lend && b.hasArray() ? (FieldsVisitor) visitor : null;
++        FieldsVisitor fields = lend && b.hasArray() && visitor instanceof FieldsVisitor fv ? fv : null;
+         b.order(ByteOrder.LITTLE_ENDIAN);
+         int n = b.getInt();
+         for (int i = 0; i < n; i++) {
+@@ -1165,7 +1166,17 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+                     b.position(b.position() + len);
+                 }
+                 case BINARY -> {
+-                    if (yes && len >= 8192 && visitor instanceof DirectResponse.HitFields hit && hit.lease != null
++                    if (yes && lend && visitor instanceof DirectResponse.HitFields target && target.retainBatch
++                        && "_source".equals(fi.name) && len > 0) {
++                        target.batchSource = NativeDocumentBatch.source(b.slice(b.position(), len));
++                        target.sourceLength = len;
++                    } else if (yes && lend && b.isDirect() && "_source".equals(fi.name) && len > 0
++                        && keepsBytes(visitor) && CoreAccess.DIRECT_SOURCE != null) {
++                        var view = NativeDocumentBatch.source(b.slice(b.position(), len));
++                        if (!CoreAccess.DIRECT_SOURCE.accept((FieldsVisitor) visitor, fi, view)) {
++                            visitor.binaryField(fi, binary(b, b.position(), len));
++                        }
++                    } else if (yes && len >= 8192 && visitor instanceof DirectResponse.HitFields hit && hit.lease != null
+                         && "_source".equals(fi.name) && hit.lease.owns(b)) {
+                         hit.nativeSource = b.slice(b.position(), len);
+                         hit.sourceLength = len;
+diff --git a/opensearch-plugin/src/optional/java/org/lucenerust/opensearch/OwnedSource.java b/opensearch-plugin/src/optional/java/org/lucenerust/opensearch/OwnedSource.java
+index 409078ca3..c7df0daa5 100644
+--- a/opensearch-plugin/src/optional/java/org/lucenerust/opensearch/OwnedSource.java
++++ b/opensearch-plugin/src/optional/java/org/lucenerust/opensearch/OwnedSource.java
+@@ -11,6 +11,18 @@ import org.opensearch.index.fieldvisitor.FieldsVisitor;
+ interface OwnedSource {
+     void accept(FieldsVisitor visitor, FieldInfo field, BytesRef value);
+ 
++    interface Direct {
++        boolean accept(FieldsVisitor visitor, FieldInfo field, org.opensearch.core.common.bytes.BytesReference source);
++
++        static Direct link() {
++            try {
++                return FieldsVisitor::acceptDirectSource;
++            } catch (NoSuchMethodError missing) {
++                return null;
++            }
++        }
++    }
++
+     static OwnedSource link() {
+         try {
+             return FieldsVisitor::ownedBinaryField;
+diff --git a/opensearch-plugin/src/optional/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java b/opensearch-plugin/src/optional/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
+index b7972bb6b..4217d54b0 100644
+--- a/opensearch-plugin/src/optional/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
++++ b/opensearch-plugin/src/optional/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
+@@ -8,5 +8,6 @@ import org.apache.lucene.util.BytesRef;
+ 
+ /** Compile-only signature. OpenSearch supplies the actual visitor at runtime. */
+ public abstract class FieldsVisitor {
++    public abstract boolean acceptDirectSource(FieldInfo field, org.opensearch.core.common.bytes.BytesReference value);
+     public abstract void ownedBinaryField(FieldInfo field, BytesRef value);
+ }

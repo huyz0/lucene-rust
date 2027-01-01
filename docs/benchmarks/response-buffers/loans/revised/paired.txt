@@ -1,0 +1,8 @@
+{'mode': 'off', 'size': 10, 'requests': 8192, 'mean_us': 536.646, 'p50_us': 509.387, 'p95_us': 680.681, 'p99_us': 1001.567, 'server_us': 315.39, 'heap_KiB': 121.417, 'replay_us': 0.657}
+{'mode': 'on', 'size': 10, 'requests': 8192, 'mean_us': 552.715, 'p50_us': 517.669, 'p95_us': 716.419, 'p99_us': 1271.845, 'server_us': 316.327, 'heap_KiB': 127.505, 'replay_us': 0.0}
+change % {'mean_us': 2.99, 'p50_us': 1.63, 'p95_us': 5.25, 'server_us': 0.3, 'heap_KiB': 5.01}
+wins 5 delta us 16.07 95% paired bootstrap -3.98 36.88
+{'mode': 'off', 'size': 100, 'requests': 8192, 'mean_us': 1239.335, 'p50_us': 1213.678, 'p95_us': 1395.161, 'p99_us': 1704.697, 'server_us': 954.622, 'heap_KiB': 279.898, 'replay_us': 4.289}
+{'mode': 'on', 'size': 100, 'requests': 8192, 'mean_us': 1247.085, 'p50_us': 1207.904, 'p95_us': 1395.632, 'p99_us': 1759.19, 'server_us': 947.625, 'heap_KiB': 345.415, 'replay_us': 0.0}
+change % {'mean_us': 0.63, 'p50_us': -0.48, 'p95_us': 0.03, 'server_us': -0.73, 'heap_KiB': 23.41}
+wins 8 delta us 7.75 95% paired bootstrap -15.46 33.32

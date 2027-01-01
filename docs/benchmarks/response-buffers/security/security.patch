@@ -1,0 +1,340 @@
+diff --git a/src/main/java/org/opensearch/security/SearchTrial.java b/src/main/java/org/opensearch/security/SearchTrial.java
+new file mode 100644
+index 0000000..e03e81e
+--- /dev/null
++++ b/src/main/java/org/opensearch/security/SearchTrial.java
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++package org.opensearch.security;
++
++/** Local experiments. Default to unmodified behavior. */
++public final class SearchTrial {
++    private SearchTrial() {}
++    private static final int MASK = Integer.getInteger("security.search_trial", 0);
++
++    public static boolean on(int bit) {
++        return (MASK & bit) != 0;
++    }
++
++    public static void count(int index) {
++        // Instrumented only by the benchmark harness.
++    }
++}
+diff --git a/src/main/java/org/opensearch/security/auth/BackendRegistry.java b/src/main/java/org/opensearch/security/auth/BackendRegistry.java
+index 9ec72bf..e530443 100644
+--- a/src/main/java/org/opensearch/security/auth/BackendRegistry.java
++++ b/src/main/java/org/opensearch/security/auth/BackendRegistry.java
+@@ -162,6 +162,7 @@ public class BackendRegistry {
+         final ClusterInfoHolder clusterInfoHolder
+     ) {
+         this.adminDns = adminDns;
++        if (adminDns != null && threadPool != null) adminDns.bindRequestContext(threadPool.getThreadContext());
+         this.opensearchSettings = settings;
+         this.xffResolver = xffResolver;
+         this.auditLog = auditLog;
+diff --git a/src/main/java/org/opensearch/security/auth/RolesInjector.java b/src/main/java/org/opensearch/security/auth/RolesInjector.java
+index a6b8deb..ec475bd 100644
+--- a/src/main/java/org/opensearch/security/auth/RolesInjector.java
++++ b/src/main/java/org/opensearch/security/auth/RolesInjector.java
+@@ -122,7 +122,9 @@ final public class RolesInjector {
+                 mappedRoles = user.getSecurityRoles();
+             } else {
+                 // No injected user => use default role mapping
+-                mappedRoles = defaultRoleMapper.map(user, caller);
++                mappedRoles = org.opensearch.security.SearchTrial.on(32) && defaultRoleMapper.getClass() == org.opensearch.security.privileges.ConfigurableRoleMapper.class
++                    ? ((org.opensearch.security.privileges.ConfigurableRoleMapper) defaultRoleMapper).mapInRequest(user, caller, threadContext)
++                    : defaultRoleMapper.map(user, caller);
+             }
+ 
+             String injectedRolesValidationString = threadContext.getTransient(
+diff --git a/src/main/java/org/opensearch/security/configuration/AdminDNs.java b/src/main/java/org/opensearch/security/configuration/AdminDNs.java
+index cdbbf85..e2b6460 100644
+--- a/src/main/java/org/opensearch/security/configuration/AdminDNs.java
++++ b/src/main/java/org/opensearch/security/configuration/AdminDNs.java
+@@ -119,8 +119,32 @@ public class AdminDNs {
+         return null;
+     }
+ 
++    private volatile org.opensearch.common.util.concurrent.ThreadContext requestContext;
++    private record CheckedName(AdminDNs owner, String name, boolean matches) {}
++
++    public void bindRequestContext(org.opensearch.common.util.concurrent.ThreadContext context) {
++        requestContext = context;
++    }
++
++    private boolean matchesUserName(String name) {
++        var context = requestContext;
++        if (context == null || name == null || !org.opensearch.security.SearchTrial.on(1)) return isAdminDN(name);
++        String key = "_security_trial_dn";
++        CheckedName previous = context.getTransient(key);
++        if (previous != null) {
++            if (previous.owner == this && previous.name.equals(name)) {
++                org.opensearch.security.SearchTrial.count(0);
++                return previous.matches;
++            }
++            return isAdminDN(name);
++        }
++        boolean result = isAdminDN(name);
++        context.putTransient(key, new CheckedName(this, name, result));
++        return result;
++    }
++
+     public boolean isAdmin(User user) {
+-        if (isAdminDN(user.getName())) {
++        if (matchesUserName(user.getName())) {
+             return true;
+         }
+ 
+@@ -135,6 +159,13 @@ public class AdminDNs {
+ 
+         if (dn == null) return false;
+ 
++        // A nonempty LDAP DN must contain an attribute/value separator.
++        // Preserve the valid empty name and the independent injected-user check.
++        if (org.opensearch.security.SearchTrial.on(2) && !dn.isEmpty() && dn.indexOf('=') < 0) {
++            org.opensearch.security.SearchTrial.count(1);
++            return false;
++        }
++        org.opensearch.security.SearchTrial.count(9);
+         try {
+             return isAdminDN(new LdapName(dn));
+         } catch (InvalidNameException e) {
+diff --git a/src/main/java/org/opensearch/security/filter/NettyRequest.java b/src/main/java/org/opensearch/security/filter/NettyRequest.java
+index c827ddc..b561464 100644
+--- a/src/main/java/org/opensearch/security/filter/NettyRequest.java
++++ b/src/main/java/org/opensearch/security/filter/NettyRequest.java
+@@ -46,10 +46,22 @@ public class NettyRequest implements SecurityRequest {
+         this.underlyingChannel = channel;
+     }
+ 
++    private volatile Map<String, List<String>> requestHeaders;
++
+     @Override
+     public Map<String, List<String>> getHeaders() {
++        boolean reuse = org.opensearch.security.SearchTrial.on(4);
++        if (reuse && requestHeaders != null) {
++            org.opensearch.security.SearchTrial.count(2);
++            return requestHeaders;
++        }
+         final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+         underlyingRequest.headers().forEach(h -> headers.put(h.getKey(), List.of(h.getValue())));
++        if (reuse) {
++            var view = java.util.Collections.unmodifiableMap(headers);
++            requestHeaders = view;
++            return view;
++        }
+         return headers;
+     }
+ 
+diff --git a/src/main/java/org/opensearch/security/filter/SecurityFilter.java b/src/main/java/org/opensearch/security/filter/SecurityFilter.java
+index 2854e2b..efdcfb6 100644
+--- a/src/main/java/org/opensearch/security/filter/SecurityFilter.java
++++ b/src/main/java/org/opensearch/security/filter/SecurityFilter.java
+@@ -563,11 +563,25 @@ public class SecurityFilter implements ActionFilter {
+         return user != null && adminDns.isAdmin(user);
+     }
+ 
++    private static volatile String emptySourceHeader;
++
++    private static String sourceHeader(SearchRequest request) {
++        SourceFieldsContext source = new SourceFieldsContext(request);
++        if (org.opensearch.security.SearchTrial.on(128) && source.isFetchSource() && source.getIncludes() != null && source.getIncludes().length == 0
++            && source.getExcludes() != null && source.getExcludes().length == 0 && source.getIncludes() == source.getExcludes()) {
++            String header = emptySourceHeader;
++            if (header == null) emptySourceHeader = header = Base64Helper.serializeObject(source);
++            org.opensearch.security.SearchTrial.count(7);
++            return header;
++        }
++        return Base64Helper.serializeObject(source);
++    }
++
+     private void attachSourceFieldContext(ActionRequest request) {
+         final ThreadContext threadContext = threadPool.getThreadContext();
+         if (request instanceof SearchRequest && SourceFieldsContext.isNeeded((SearchRequest) request)) {
+             if (threadContext.getHeader("_opendistro_security_source_field_context") == null) {
+-                final String serializedSourceFieldContext = Base64Helper.serializeObject(new SourceFieldsContext((SearchRequest) request));
++                final String serializedSourceFieldContext = sourceHeader((SearchRequest) request);
+                 threadContext.putHeader("_opendistro_security_source_field_context", serializedSourceFieldContext);
+             }
+         } else if (request instanceof GetRequest && SourceFieldsContext.isNeeded((GetRequest) request)) {
+diff --git a/src/main/java/org/opensearch/security/filter/SecurityRestFilter.java b/src/main/java/org/opensearch/security/filter/SecurityRestFilter.java
+index bb66b96..092572b 100644
+--- a/src/main/java/org/opensearch/security/filter/SecurityRestFilter.java
++++ b/src/main/java/org/opensearch/security/filter/SecurityRestFilter.java
+@@ -398,10 +398,23 @@ public class SecurityRestFilter {
+      * @param handlerPath The path from the {@link RestHandler.Route}
+      * @return true if the request path matches the route
+      */
++    private static final Pattern LEADING_SLASH = Pattern.compile("^/+");
++    private static final Pattern TRAILING_SLASH = Pattern.compile("/+$");
++
++    private static String trimPath(String path) {
++        return TRAILING_SLASH.matcher(LEADING_SLASH.matcher(path).replaceAll("")).replaceAll("");
++    }
++
+     private boolean restPathMatches(String requestPath, String handlerPath) {
++        if (org.opensearch.security.SearchTrial.on(8)) {
++            org.opensearch.security.SearchTrial.count(3);
++            requestPath = trimPath(requestPath);
++            handlerPath = trimPath(handlerPath);
++        } else {
+         // Trim leading and trailing slashes
+         requestPath = requestPath.replaceAll("^/+", "").replaceAll("/+$", "");
+         handlerPath = handlerPath.replaceAll("^/+", "").replaceAll("/+$", "");
++        }
+         // Check exact match
+         if (handlerPath.equals(requestPath)) {
+             return true;
+diff --git a/src/main/java/org/opensearch/security/privileges/ConfigurableRoleMapper.java b/src/main/java/org/opensearch/security/privileges/ConfigurableRoleMapper.java
+index b678705..2e1ce52 100644
+--- a/src/main/java/org/opensearch/security/privileges/ConfigurableRoleMapper.java
++++ b/src/main/java/org/opensearch/security/privileges/ConfigurableRoleMapper.java
+@@ -63,6 +63,24 @@ public class ConfigurableRoleMapper implements RoleMapper {
+         this(configurationRepository, ResolutionMode.fromSettings(settings));
+     }
+ 
++    private record Mapping(CompiledConfiguration generation, User user, TransportAddress caller, ImmutableSet<String> roles) {}
++
++    public ImmutableSet<String> mapInRequest(User user, TransportAddress caller, org.opensearch.common.util.concurrent.ThreadContext tc) {
++        CompiledConfiguration generation = activeConfiguration.get();
++        if (generation == null || user == null || user.getClass() != User.class
++            || generation.hostResolverMode == HostResolverMode.IP_HOSTNAME_LOOKUP) return map(user, caller);
++        String key = "_security_trial_mapping";
++        Mapping cached = tc.getTransient(key);
++        // Identity is intentional. User.equals alone does not cover the effective roles.
++        if (cached != null && cached.generation == generation && cached.user == user && cached.caller == caller) {
++            org.opensearch.security.SearchTrial.count(5);
++            return cached.roles;
++        }
++        var roles = generation.map(user, caller);
++        if (cached == null) tc.putTransient(key, new Mapping(generation, user, caller, roles));
++        return roles;
++    }
++
+     @Override
+     public ImmutableSet<String> map(User user, TransportAddress caller) {
+         CompiledConfiguration activeConfiguration = this.activeConfiguration.get();
+diff --git a/src/main/java/org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.java b/src/main/java/org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.java
+index 001c262..24694c0 100644
+--- a/src/main/java/org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.java
++++ b/src/main/java/org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.java
+@@ -291,7 +291,9 @@ public class PrivilegesEvaluatorImpl implements PrivilegesEvaluator {
+             mappedRoles = ImmutableSet.of();
+             actionPrivileges = this.tokenIdToActionPrivileges.getOrDefault(user.getName(), ActionPrivileges.EMPTY);
+         } else {
+-            mappedRoles = this.roleMapper.map(user, caller);
++            mappedRoles = org.opensearch.security.SearchTrial.on(32) && roleMapper.getClass() == org.opensearch.security.privileges.ConfigurableRoleMapper.class
++                ? ((org.opensearch.security.privileges.ConfigurableRoleMapper) roleMapper).mapInRequest(user, caller, threadContext)
++                : this.roleMapper.map(user, caller);
+             actionPrivileges = this.actionPrivileges.get();
+         }
+         return new PrivilegesEvaluationContext(
+diff --git a/src/main/java/org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.java b/src/main/java/org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.java
+index e68c8f3..a79202a 100644
+--- a/src/main/java/org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.java
++++ b/src/main/java/org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.java
+@@ -137,7 +137,10 @@ public class SystemIndexAccessEvaluator {
+         final ActionPrivileges actionPrivileges,
+         final User user
+     ) {
++        Set<String> resolvedOnce = org.opensearch.security.SearchTrial.on(256) ? getAllSystemIndices(requestedResolved) : null;
++        if (resolvedOnce != null) org.opensearch.security.SearchTrial.count(8);
+         PrivilegesEvaluatorResponse presponse = evaluateSystemIndicesAccess(
++            resolvedOnce,
+             action,
+             requestedResolved,
+             request,
+@@ -152,7 +155,7 @@ public class SystemIndexAccessEvaluator {
+ 
+         if (requestedResolved.isLocalAll()
+             || requestedResolved.getAllIndices().contains(securityIndex)
+-            || requestContainsAnySystemIndices(requestedResolved)) {
++            || (resolvedOnce != null ? !resolvedOnce.isEmpty() : requestContainsAnySystemIndices(requestedResolved))) {
+ 
+             if (request instanceof SearchRequest) {
+                 ((SearchRequest) request).requestCache(Boolean.FALSE);
+@@ -225,10 +228,10 @@ public class SystemIndexAccessEvaluator {
+      * @param requestedResolved The resolved object of the request, which contains the list of indices from the original request.
+      * @return true if the request contains any regular indices, false otherwise.
+      */
+-    private boolean requestContainsAnyRegularIndices(final Resolved requestedResolved) {
++    private boolean requestContainsAnyRegularIndices(final Resolved requestedResolved, Set<String> resolvedOnce) {
+         Set<String> allIndices = requestedResolved.getAllIndices();
+ 
+-        Set<String> allSystemIndices = getAllSystemIndices(requestedResolved);
++        Set<String> allSystemIndices = resolvedOnce != null ? resolvedOnce : getAllSystemIndices(requestedResolved);
+         List<String> allProtectedSystemIndices = getAllProtectedSystemIndices(requestedResolved);
+ 
+         return allIndices.stream().anyMatch(index -> !allSystemIndices.contains(index) && !allProtectedSystemIndices.contains(index));
+@@ -270,6 +273,7 @@ public class SystemIndexAccessEvaluator {
+      * @param user this user's permissions will be looked up
+      */
+     private PrivilegesEvaluatorResponse evaluateSystemIndicesAccess(
++        Set<String> resolvedOnce,
+         final String action,
+         final Resolved requestedResolved,
+         final ActionRequest request,
+@@ -279,8 +283,8 @@ public class SystemIndexAccessEvaluator {
+         final User user
+     ) {
+         // Perform access check is system index permissions are enabled
+-        boolean containsSystemIndex = requestContainsAnySystemIndices(requestedResolved);
+-        boolean containsRegularIndex = requestContainsAnyRegularIndices(requestedResolved);
++        boolean containsSystemIndex = resolvedOnce != null ? !resolvedOnce.isEmpty() : requestContainsAnySystemIndices(requestedResolved);
++        boolean containsRegularIndex = requestContainsAnyRegularIndices(requestedResolved, resolvedOnce);
+         boolean serviceAccountUser = user.isServiceAccount();
+ 
+         // Calculate plugin-related information once for reuse
+diff --git a/src/main/java/org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.java b/src/main/java/org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.java
+index 2e357ad..9268e13 100644
+--- a/src/main/java/org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.java
++++ b/src/main/java/org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.java
+@@ -67,6 +67,11 @@ public class DlsRequestHeadersUtil {
+     ) {
+         final var allowedDlsRequestHeaders = getDlsRequestHeaderSettings(settings);
+ 
++        if (org.opensearch.security.SearchTrial.on(64) && allowedDlsRequestHeaders.isEmpty()) {
++            org.opensearch.security.SearchTrial.count(6);
++            threadContext.putTransient(OPENSEARCH_SECURITY_DLS_REQUEST_HEADERS, List.of());
++            return;
++        }
+         final Map<String, List<String>> rawDlsRequestHeaders = securityRequestChannel.getHeaders() == null
+             ? Map.of()
+             : securityRequestChannel.getHeaders()
+diff --git a/src/main/java/org/opensearch/security/support/WildcardMatcher.java b/src/main/java/org/opensearch/security/support/WildcardMatcher.java
+index dcae955..7caeae4 100644
+--- a/src/main/java/org/opensearch/security/support/WildcardMatcher.java
++++ b/src/main/java/org/opensearch/security/support/WildcardMatcher.java
+@@ -270,6 +270,10 @@ public abstract class WildcardMatcher implements Predicate<String> {
+     }
+ 
+     public boolean matchAny(Collection<String> candidates) {
++        if (org.opensearch.security.SearchTrial.on(16)) {
++            for (String candidate : candidates) if (test(candidate)) return true;
++            return false;
++        }
+         return matchAny(candidates.stream());
+     }
+ 
+@@ -397,10 +401,22 @@ public abstract class WildcardMatcher implements Predicate<String> {
+     }
+ 
+     public static List<String> getAllMatchingPatterns(final Collection<WildcardMatcher> matchers, final String candidate) {
++        if (org.opensearch.security.SearchTrial.on(16)) {
++            org.opensearch.security.SearchTrial.count(4);
++            List<String> matches = new java.util.ArrayList<>();
++            for (var matcher : matchers) if (matcher.test(candidate)) matches.add(Objects.toString(matcher));
++            return matches;
++        }
+         return matchers.stream().filter(p -> p.test(candidate)).map(Objects::toString).collect(Collectors.toList());
+     }
+ 
+     public static List<String> getAllMatchingPatterns(final Collection<WildcardMatcher> pattern, final Collection<String> candidates) {
++        if (org.opensearch.security.SearchTrial.on(16)) {
++            org.opensearch.security.SearchTrial.count(4);
++            List<String> matches = new java.util.ArrayList<>();
++            for (var matcher : pattern) if (matcher.matchAny(candidates)) matches.add(Objects.toString(matcher));
++            return matches;
++        }
+         return pattern.stream().filter(p -> p.matchAny(candidates)).map(Objects::toString).collect(Collectors.toList());
+     }

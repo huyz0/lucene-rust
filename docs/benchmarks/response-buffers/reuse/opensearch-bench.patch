@@ -1,0 +1,253 @@
+--- a/server/src/main/java/org/opensearch/common/io/stream/BytesStreamOutput.java
++++ b/server/src/main/java/org/opensearch/common/io/stream/BytesStreamOutput.java
+@@ -60,6 +60,18 @@
+     @Nullable
+     protected ByteArray bytes;
+     protected int count;
++    public void writeFrame(java.lang.foreign.MemorySegment source) {
++        ensureCapacity((long)count+source.byteSize());
++        BytesRef dest=new BytesRef();
++        for(long p=0;p<source.byteSize();) {
++            int length=(int)Math.min(source.byteSize()-p,PageCacheRecycler.BYTE_PAGE_SIZE-count%PageCacheRecycler.BYTE_PAGE_SIZE);
++            if(bytes.get(count,length,dest))throw new IllegalStateException("unexpected page copy");
++            org.opensearch.Variants.place(dest,source.asSlice(p,length));
++            count+=length;
++            p+=length;
++        }
++    }
++
+ 
+     /**
+      * Create a non recycling {@link BytesStreamOutput} with an initial capacity of 0.
+--- a/modules/transport-netty4/src/main/java/org/opensearch/transport/CopyBytesSocketChannel.java
++++ b/modules/transport-netty4/src/main/java/org/opensearch/transport/CopyBytesSocketChannel.java
+@@ -113,6 +113,7 @@
+                 // Gathering writes advance the original NIO positions, including on a partial write.
+                 // Do not also call setWrittenBytes here. The outbound queue owns all views until removal.
+                 int attempted = Math.toIntExact(in.nioBufferSize());
++                org.opensearch.Probe.end(System.nanoTime(), 1034);
+                 int written = Math.toIntExact(javaChannel().write(nioBuffers, 0, nioBufferCnt));
+                 if (written == 0) {
+                     incompleteWrite(true);
+@@ -125,6 +126,7 @@
+                 // Zero length buffers are not added to nioBuffers by ChannelOutboundBuffer, so there is no need
+                 // to check if the total size of all the buffers is non-zero.
+                 ByteBuffer ioBuffer = getIoBuffer();
++                org.opensearch.Probe.end(System.nanoTime(), 1035);
+                 copyBytes(nioBuffers, nioBufferCnt, ioBuffer);
+                 ioBuffer.flip();
+ 
+@@ -151,6 +153,7 @@
+         allocHandle.attemptedBytesRead(writeableBytes);
+         if (DIRECT_IO && byteBuf.isDirect() && byteBuf.nioBufferCount() == 1) {
+             // Netty advances the writer index only for a successful read.
++            org.opensearch.Probe.end(System.nanoTime(), 1033);
+             return byteBuf.writeBytes(javaChannel(), writeableBytes);
+         }
+         ByteBuffer ioBuffer = getIoBuffer();
+--- a/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
++++ b/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
+@@ -148,7 +148,7 @@
+      * FieldsVisitor or CustomFieldsVisitor: it bypasses any subclass override of binaryField.
+      */
+     public void ownedBinaryField(FieldInfo fieldInfo, BytesRef value) {
+-        if (sourceFieldName.equals(fieldInfo.name) && value.length >= 1024) {
++        if (sourceFieldName.equals(fieldInfo.name) && (value.length >= 1024 || org.opensearch.Variants.mode()>=3)) {
+             source = new StoredSource(value);
+         } else {
+             binaryField(fieldInfo, value);
+--- a/modules/transport-netty4/src/main/java/org/opensearch/http/netty4/Netty4HttpResponse.java
++++ b/modules/transport-netty4/src/main/java/org/opensearch/http/netty4/Netty4HttpResponse.java
+@@ -33,6 +33,11 @@
+ package org.opensearch.http.netty4;
+ 
+ import org.opensearch.core.common.bytes.BytesReference;
++import io.netty.buffer.ByteBuf;
++import java.nio.ByteBuffer;
++import java.io.IOException;
++import org.apache.lucene.util.BytesRef;
++import org.apache.lucene.util.BytesRefIterator;
+ import org.opensearch.core.rest.RestStatus;
+ import org.opensearch.http.PendingHttpResponse;
+ import org.opensearch.transport.netty4.Netty4Utils;
+@@ -45,9 +50,65 @@
+ public class Netty4HttpResponse extends DefaultFullHttpResponse implements PendingHttpResponse {
+ 
+     private final HttpHeaders requestHeaders;
++    private static final java.util.concurrent.ConcurrentHashMap<Integer,java.util.concurrent.ArrayBlockingQueue<ByteBuffer>> bins=new java.util.concurrent.ConcurrentHashMap<>();
++    static {
++        org.opensearch.Variants.acquire=size->{
++            if(org.opensearch.Variants.mode()==11) {
++                int cap=Math.max(1024,Integer.highestOneBit(size-1)<<1);
++                var q=bins.computeIfAbsent(cap,n->new java.util.concurrent.ArrayBlockingQueue<>(64));
++                ByteBuffer ready=q.poll();
++                if(ready==null)org.opensearch.Variants.tick(8);
++                ByteBuffer slot=ready==null ? ByteBuffer.allocateDirect(cap) : ready.clear();
++                return new org.opensearch.Variants.Loan(slot.limit(size).slice(),()->q.offer(slot));
++            }
++            ByteBuf buf=io.netty.buffer.PooledByteBufAllocator.DEFAULT.directBuffer(size,size);
++            try {return new org.opensearch.Variants.Loan(buf.nioBuffer(0,size),buf::release);}
++            catch(Throwable t){buf.release();throw t;}
++        };
++    }
++
++    static ByteBuf body(BytesReference content) {
++        org.opensearch.Variants.sample();
++        int m=org.opensearch.Variants.mode();
++        if((m==5||m==6) && content.length()>0 && content.length()<=65536) return pack(content,m);
++        return Netty4Utils.toByteBuf(content);
++    }
++    // Materialize only at the HTTP handoff. Netty owns this reference until deallocation.
++    private static final java.util.concurrent.ArrayBlockingQueue<ByteBuffer> pool =
++        new java.util.concurrent.ArrayBlockingQueue<>(64);
++    private static ByteBuf pack(BytesReference reference, int mode) {
++        int size=reference.length();
++        ByteBuf dst;
++        if(mode==5) {
++            dst=io.netty.buffer.PooledByteBufAllocator.DEFAULT.directBuffer(size,size);
++            org.opensearch.Variants.tick(5);
++        } else {
++            ByteBuffer ready=pool.poll();
++            if(ready==null) org.opensearch.Variants.tick(8);
++            ByteBuffer slot=ready==null ? ByteBuffer.allocateDirect(65536) : ready.clear();
++            dst=new io.netty.buffer.UnpooledDirectByteBuf(io.netty.buffer.UnpooledByteBufAllocator.DEFAULT,slot,65536) {
++                @Override protected void deallocate() {
++                    super.deallocate();
++                    pool.offer(slot);
++                    org.opensearch.Variants.tick(7);
++                }
++            }.clear();
++            org.opensearch.Variants.tick(6);
++        }
++        boolean ok=false;
++        try {
++            BytesRefIterator it=reference.iterator();
++            for(BytesRef b;(b=it.next())!=null;) dst.writeBytes(b.bytes,b.offset,b.length);
++            if(dst.readableBytes()!=size)throw new IllegalStateException();
++            ok=true;
++            return dst;
++        } catch(IOException e){throw new java.io.UncheckedIOException(e);}
++        finally{ if(!ok)dst.release(); }
++    }
++
+ 
+     Netty4HttpResponse(HttpHeaders requestHeaders, HttpVersion version, RestStatus status, BytesReference content) {
+-        super(version, HttpResponseStatus.valueOf(status.getStatus()), Netty4Utils.toByteBuf(content));
++        super(version, HttpResponseStatus.valueOf(status.getStatus()), body(content));
+         this.requestHeaders = requestHeaders;
+     }
+ 
+--- a/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java
++++ b/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java
+@@ -35,12 +35,29 @@
+     @Override
+     public boolean canAppend(int length) {
+         // Bound the number of components for a single response. Later fields take the ordinary copy path.
+-        return length >= (DIRECT ? 1 : 1024) && (parts == null || parts.size() < 256);
++        return length >= (org.opensearch.Variants.mode()>=3 ? 1 : 1024) && (parts == null || parts.size() < 256);
+     }
+ 
+     @Override
+     public void appendRaw(BytesReference value) {
++        int m=org.opensearch.Variants.mode();
++        if(m==12 && value instanceof DirectResponseBytes d && d.componentCount()==1) {
++            output.writeFrame(java.lang.foreign.MemorySegment.ofBuffer(d.component(0)));
++            return;
++        }
++        if(m==13 && value instanceof org.opensearch.common.bytes.StoredSource) {
++            var b=value.toBytesRef();
++            output.writeFrame(java.lang.foreign.MemorySegment.ofArray(b.bytes).asSlice(b.offset,b.length));
++            return;
++        }
++        if(m==4 || m==7 || m==14 || (m==8 && value.length()<1024)) {
++            var b=value.toBytesRef();
++            output.writeBytes(b.bytes,b.offset,b.length);
++            org.opensearch.Variants.tick(4);
++            return;
++        }
+         if (parts == null) {
++            org.opensearch.Variants.tick(3);
+             parts = new ArrayList<>();
+         }
+         retained = Math.addExact(retained, value.length());
+@@ -110,6 +127,7 @@
+     private static final java.lang.ref.Cleaner CLEANER = DIRECT ? java.lang.ref.Cleaner.create() : null;
+ 
+     private static ByteBuffer allocateMetadata(int size) {
++        if(org.opensearch.Variants.mode()>=10 && size>0) return org.opensearch.Variants.pooled(size);
+         if (METADATA.addAndGet(size) > (16L << 20)) {
+             METADATA.addAndGet(-size);
+             return null;
+@@ -125,6 +143,7 @@
+     }
+ 
+     private BytesReference directResponse(BytesReference framing, ByteBuffer metadata) {
++        org.opensearch.Probe.end(System.nanoTime(), 1030);
+         // Retire one copy of the metadata, then interleave views of the unchanged source buffers.
+         for (ByteBuffer bytes : BytesReference.toByteBuffers(framing)) {
+             metadata.put(bytes);
+@@ -145,10 +164,10 @@
+         return new DirectResponseBytes(buffers.toArray(ByteBuffer[]::new)) {
+             // Each component holds its JVM allocation until the last view is unreachable.
+             @Override
+-            public void retainTransport() {}
++            public void retainTransport() { org.opensearch.Probe.end(System.nanoTime(), 1031); }
+ 
+             @Override
+-            public void releaseTransport() {}
++            public void releaseTransport() { org.opensearch.Probe.end(System.nanoTime(), 1032); }
+         };
+     }
+ }
+--- /dev/null
++++ b/server/src/main/java/org/opensearch/Variants.java
+@@ -0,0 +1,49 @@
++package org.opensearch;
++public final class Variants {
++    // Test node only. The driver changes mode between quiescent blocks.
++    public static int mode() { return (int)(long) Probe.LONG.getVolatile(Probe.data, 60000); }
++    public static void sample() { if ((long)Probe.LONG.getVolatile(Probe.data,60008)==1L) { var bean=java.lang.management.ManagementFactory.getPlatformMXBean(com.sun.management.ThreadMXBean.class); Probe.LONG.setVolatile(Probe.data,60016,bean.getTotalThreadAllocatedBytes()); Probe.LONG.setVolatile(Probe.data,60008,0L); } }
++    public static void tick(int i) { Probe.end(System.nanoTime(), 1100+i); }
++    public record Loan(java.nio.ByteBuffer buffer,Runnable release) implements AutoCloseable {
++        public void close() {release.run();}
++    }
++    public static volatile java.util.function.IntFunction<Loan> acquire;
++    private static final java.util.concurrent.atomic.AtomicLong outstanding=new java.util.concurrent.atomic.AtomicLong();
++    public static java.nio.ByteBuffer pooled(int size) {
++        var factory=acquire;
++        if(factory==null)return null;
++        if(outstanding.addAndGet(size)>(128L<<20)) {
++            outstanding.addAndGet(-size);
++            tick(15);
++            return null;
++        }
++        Loan loan;
++        try {loan=factory.apply(size);}catch(Throwable e){outstanding.addAndGet(-size);throw e;}
++        boolean registered=false;
++        try {
++            var scope=java.lang.foreign.Arena.ofAuto();
++            var mem=java.lang.foreign.MemorySegment.ofBuffer(loan.buffer()).reinterpret(scope,unused->{
++                loan.close();
++                outstanding.addAndGet(-size);
++                tick(12);
++            });
++            registered=true;
++            tick(11);
++            return mem.asByteBuffer();
++        } finally {if(!registered){loan.close();outstanding.addAndGet(-size);}}
++    }
++    static class Page {
++        static final java.lang.invoke.MethodHandle COPY=java.lang.foreign.Linker.nativeLinker().downcallHandle(
++            java.lang.foreign.SymbolLookup.libraryLookup("/workspace/run/reuse/libpage.so",java.lang.foreign.Arena.global()).find("copy_frame").orElseThrow(),
++            java.lang.foreign.FunctionDescriptor.ofVoid(java.lang.foreign.ValueLayout.ADDRESS,java.lang.foreign.ValueLayout.ADDRESS,java.lang.foreign.ValueLayout.JAVA_LONG),
++            java.lang.foreign.Linker.Option.critical(true));
++    }
++    public static void place(org.apache.lucene.util.BytesRef dst,java.lang.foreign.MemorySegment src) {
++        long len=src.byteSize();
++        if(len!=dst.length||len>65536)throw new IllegalArgumentException();
++        var target=java.lang.foreign.MemorySegment.ofArray(dst.bytes).asSlice(dst.offset,len);
++        try {Page.COPY.invokeExact(target,src,len);}
++        catch(Throwable t){throw new IllegalStateException(t);}
++        tick(13);
++    }
++}

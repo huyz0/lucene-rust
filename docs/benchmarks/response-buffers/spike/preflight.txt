@@ -1,0 +1,4 @@
+preflight: FAIL: only 16 GB free where docker keeps its disk (/home/agent); need 25.
+  A build that fills the drive kills rustc and then the engine. Free space
+  first (docker builder prune; compact the virtual disk; delete old
+  worktrees' target dirs), or lower MIN_FREE_GB knowingly.

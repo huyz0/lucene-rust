@@ -1,0 +1,63 @@
+   Compiling lucene-util v0.1.0 (/workspace/run/batch/rust/crates/lucene-util)
+   Compiling lucene-analysis v0.1.0 (/workspace/run/batch/rust/crates/lucene-analysis)
+   Compiling lucene-store v0.1.0 (/workspace/run/batch/rust/crates/lucene-store)
+   Compiling lucene-vector-quant v0.1.0 (/workspace/run/batch/rust/crates/lucene-vector-quant)
+   Compiling lucene-ivf v0.1.0 (/workspace/run/batch/rust/crates/lucene-ivf)
+   Compiling lucene-codecs v0.1.0 (/workspace/run/batch/rust/crates/lucene-codecs)
+   Compiling lucene-spatial3d v0.1.0 (/workspace/run/batch/rust/crates/lucene-spatial3d)
+   Compiling lucene-faiss v0.1.0 (/workspace/run/batch/rust/crates/lucene-faiss)
+   Compiling lucene-spatial4j v0.1.0 (/workspace/run/batch/rust/crates/lucene-spatial4j)
+   Compiling lucene-analysis-nori v0.1.0 (/workspace/run/batch/rust/crates/lucene-analysis-nori)
+   Compiling lucene-painless v0.1.0 (/workspace/run/batch/rust/crates/lucene-painless)
+   Compiling lucene-disk-hnsw v0.1.0 (/workspace/run/batch/rust/crates/lucene-disk-hnsw)
+   Compiling lucene-index v0.1.0 (/workspace/run/batch/rust/crates/lucene-index)
+   Compiling lucene-search v0.1.0 (/workspace/run/batch/rust/crates/lucene-search)
+   Compiling lucene-analysis-icu v0.1.0 (/workspace/run/batch/rust/crates/lucene-analysis-icu)
+   Compiling lucene-analysis-kuromoji v0.1.0 (/workspace/run/batch/rust/crates/lucene-analysis-kuromoji)
+   Compiling lucene-analysis-morfologik v0.1.0 (/workspace/run/batch/rust/crates/lucene-analysis-morfologik)
+   Compiling lucene-aggs v0.1.0 (/workspace/run/batch/rust/crates/lucene-aggs)
+   Compiling lucene-facet v0.1.0 (/workspace/run/batch/rust/crates/lucene-facet)
+   Compiling lucene-sandbox v0.1.0 (/workspace/run/batch/rust/crates/lucene-sandbox)
+   Compiling lucene-sql v0.1.0 (/workspace/run/batch/rust/crates/lucene-sql)
+   Compiling lucene-pattern-text v0.1.0 (/workspace/run/batch/rust/crates/lucene-pattern-text)
+   Compiling lucene-misc v0.1.0 (/workspace/run/batch/rust/crates/lucene-misc)
+   Compiling lucene-tensor v0.1.0 (/workspace/run/batch/rust/crates/lucene-tensor)
+   Compiling lucene-sparse v0.1.0 (/workspace/run/batch/rust/crates/lucene-sparse)
+   Compiling lucene-expressions v0.1.0 (/workspace/run/batch/rust/crates/lucene-expressions)
+   Compiling lucene-analysis-stempel v0.1.0 (/workspace/run/batch/rust/crates/lucene-analysis-stempel)
+   Compiling lucene-analysis-phonetic v0.1.0 (/workspace/run/batch/rust/crates/lucene-analysis-phonetic)
+   Compiling lucene-analysis-smartcn v0.1.0 (/workspace/run/batch/rust/crates/lucene-analysis-smartcn)
+   Compiling lucene-engine v0.1.0 (/workspace/run/batch/rust/crates/lucene-engine)
+   Compiling lucene-highlighter v0.1.0 (/workspace/run/batch/rust/crates/lucene-highlighter)
+   Compiling lucene-store-crypto v0.1.0 (/workspace/run/batch/rust/crates/lucene-store-crypto)
+   Compiling lucene-ml v0.1.0 (/workspace/run/batch/rust/crates/lucene-ml)
+   Compiling lucene-ffi v0.1.0 (/workspace/run/batch/rust/crates/lucene-ffi)
+    Finished `release` profile [optimized] target(s) in 4m 29s
+     Running unittests src/lib.rs (target/release/build/lucene-ffi/750d007b32818fd8/out/lucene_ffi-750d007b32818fd8)
+
+running 2 tests
+test jvm_fetch::tests::batch_matches_single_documents_and_publishes_only_complete_frames ... ok
+test jvm_fetch::tests::batch_owned_returns_complete_frames_or_clears_outputs ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.01s
+
+    Finished `release` profile [optimized] target(s) in 0.49s
+     Running unittests src/lib.rs (target/release/build/lucene-ffi/750d007b32818fd8/out/lucene_ffi-750d007b32818fd8)
+
+running 14 tests
+test jvm_fetch::tests::a_document_with_more_fields_than_an_i32_counts_is_refused ... ok
+test jvm_fetch::tests::a_filtered_source_leaves_out_what_the_filter_drops ... ok
+test jvm_fetch::tests::a_document_comes_back_with_its_stored_fields ... ok
+test jvm_fetch::tests::a_segment_without_stored_fields_files_is_refused_not_empty ... ok
+test jvm_fetch::tests::a_document_that_does_not_decode_is_a_decode_error ... ok
+test jvm_fetch::tests::a_skipped_field_is_left_out_of_the_blob_and_the_others_keep_their_order ... ok
+test jvm_fetch::tests::every_value_type_encodes_as_documented ... ok
+test jvm_fetch::tests::batch_owned_returns_complete_frames_or_clears_outputs ... ok
+test jvm_fetch::tests::prefetching_documents_checks_its_arguments_and_reads_the_same_documents ... ok
+test jvm_fetch::tests::prefilter_drops_members_or_keeps_the_source ... ok
+test jvm_fetch::tests::stored_documents_come_back_as_the_segment_reader_reads_them ... ok
+test jvm_fetch::tests::a_documents_doc_values_come_back_as_its_leaf_reads_them ... ok
+test jvm_fetch::tests::batch_matches_single_documents_and_publishes_only_complete_frames ... ok
+test jvm_fetch::tests::large_values_are_deferred_and_read_on_their_own ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 317 filtered out; finished in 0.05s

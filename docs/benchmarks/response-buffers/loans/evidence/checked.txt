@@ -1,0 +1,6 @@
+mixed sizes and restricted term 10
+mixed sizes and restricted knn 6
+source disabled and excluded passed
+before stress live 0
+120 connections incl 40 early closes; materialized/composed/closed [103, 103, 110]
+after stress live 0

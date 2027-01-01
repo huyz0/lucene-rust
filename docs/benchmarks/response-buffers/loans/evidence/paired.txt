@@ -1,0 +1,73 @@
+dict_keys(['_b'])
+['reader-TEMP'] TLSv1.3
+GET 403
+POST 403
+10 c134af4dbdaaf927648bcb1cc041b78240199c32dea4ae298c60d5331e17ca36
+100 dd6dc02a5c60a63201522b3f3aa97ff244da5437c2d3f35f397f4a9533e8a03e
+validated 0
+warm
+10 0 531 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 0 576 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 0 1305 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 0 1376 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 1 1379 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 1 1283 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 1 561 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 1 515 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 2 1253 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 2 1355 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 2 520 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 2 504 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 3 496 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 3 499 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 3 1278 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 3 1235 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 4 502 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 4 560 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 4 1279 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 4 1242 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 5 1394 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 5 1365 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 5 618 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 5 541 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 6 1346 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 6 1426 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 6 619 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 6 561 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 7 555 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 7 578 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 7 1348 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 7 1277 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 8 594 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 8 595 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 8 1294 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 8 1275 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 9 1317 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 9 1285 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 9 700 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 9 626 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 10 1384 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 10 1444 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 10 626 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 10 648 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 11 640 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 11 662 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 11 1405 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 11 1325 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 12 623 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 12 700 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 12 1559 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 12 1482 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 13 1562 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 13 1571 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 13 769 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 13 780 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 14 1359 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 14 1463 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 14 551 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 14 588 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 15 584 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 15 609 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 15 1556 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 15 1477 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+end live 0

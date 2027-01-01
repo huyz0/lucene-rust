@@ -1,0 +1,25 @@
+dict_keys(['_b'])
+['reader-TEMP'] TLSv1.3
+GET 403
+POST 403
+10 c134af4dbdaaf927648bcb1cc041b78240199c32dea4ae298c60d5331e17ca36
+100 dd6dc02a5c60a63201522b3f3aa97ff244da5437c2d3f35f397f4a9533e8a03e
+validated 0
+warm
+10 0 727 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 0 1557 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 1 1756 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 1 719 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 2 572 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 2 1301 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 3 1385 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 3 655 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 4 748 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 4 1374 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 5 1426 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 5 609 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+10 6 572 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+100 6 1298 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+100 7 1358 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'copy.NativeStoredFieldsReader.replay': 51200, 'server': 512}
+10 7 545 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'copy.NativeStoredFieldsReader.replay': 5120, 'server': 512}
+end live 0

@@ -1,0 +1,107 @@
+diff --git a/crates/lucene-ffi/src/jvm_fetch/tests.rs b/crates/lucene-ffi/src/jvm_fetch/tests.rs
+index f04e14f..f9717ea 100644
+--- a/crates/lucene-ffi/src/jvm_fetch/tests.rs
++++ b/crates/lucene-ffi/src/jvm_fetch/tests.rs
+@@ -734,3 +734,43 @@ fn prefilter_drops_members_or_keeps_the_source() {
+     };
+     assert_eq!(rc, FfiStatus::NullPointer.code());
+ }
++
++#[test]
++fn batch_owned_returns_complete_frames_or_clears_outputs() {
++    let h = crate::jvm_reader::tests::open_bwc("10.4.0");
++    let one = document_blob(h, 0, 0).unwrap();
++    let call = |docs: &[i32]| {
++        let mut ptr = std::ptr::dangling_mut::<u8>();
++        let mut len = usize::MAX;
++        // SAFETY: inputs are live and the two output slots are disjoint.
++        let rc = unsafe {
++            ffi_jvm_reader_page_alloc(h, 0, docs.as_ptr(), docs.len(), &mut ptr, &mut len)
++        };
++        (rc, ptr, len)
++    };
++    for n in [1, 10, 100, 256] {
++        let (rc, ptr, len) = call(&vec![0; n]);
++        assert_eq!(rc, 0);
++        assert!(!ptr.is_null());
++        assert_eq!(len, n * (4 + one.len()));
++        // SAFETY: the returned allocation is valid for len bytes until released.
++        let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
++        let mut pos = 0;
++        for _ in 0..n {
++            assert_eq!(i32_at(bytes, &mut pos) as usize, one.len());
++            assert_eq!(&bytes[pos..pos + one.len()], one.as_slice());
++            pos += one.len();
++        }
++        assert_eq!(pos, len);
++        // SAFETY: this page is released exactly once after the last read.
++        unsafe { crate::ffm_bridge::ffi_jvm_free_bytes(ptr, len) };
++    }
++    for docs in [&[][..], &[0; 257], &[0, -1]] {
++        let (rc, ptr, len) = call(docs);
++        assert_ne!(rc, 0);
++        assert!(ptr.is_null());
++        assert_eq!(len, 0);
++    }
++    crate::jvm_reader::ffi_close_jvm_reader(h);
++    assert_ne!(call(&[0]).0, 0);
++}
+diff --git a/crates/lucene-ffi/src/jvm_fetch.rs b/crates/lucene-ffi/src/jvm_fetch.rs
+index 8ae684d..dcb1b1f 100644
+--- a/crates/lucene-ffi/src/jvm_fetch.rs
++++ b/crates/lucene-ffi/src/jvm_fetch.rs
+@@ -337,3 +337,54 @@ pub unsafe extern "C" fn ffi_source_prefilter(
+ 
+ #[cfg(test)]
+ mod tests;
++
++/// Return a page as one owned buffer of length-prefixed document frames.
++///
++/// # Safety
++/// docs must point to count readable i32 values. Both outputs must be valid
++/// for one write, separate from each other and the input. Free once via ffi_jvm_free_bytes.
++#[no_mangle]
++pub unsafe extern "C" fn ffi_jvm_reader_page_alloc(
++    handle: u64, segment: i32, docs: *const i32, count: usize,
++    out_ptr: *mut *mut u8, out_len: *mut usize,
++) -> i32 {
++    crate::error::guard(|| {
++        // SAFETY: caller guarantees valid output slots.
++        unsafe { crate::ffm_bridge::clear_out(out_ptr, out_len)? };
++        if docs.is_null() || !(1..=256).contains(&count) {
++            return Err(FfiStatus::InvalidArgument);
++        }
++        const MAX: usize = 16 << 20;
++        let reader = handle!(handle, "ffi_jvm_reader_page_alloc")?;
++        // SAFETY: the caller holds an aligned array for this call.
++        let ids = unsafe { std::slice::from_raw_parts(docs, count) };
++        struct Frame<'a> { page: &'a mut Vec<u8>, start: usize, overflow: bool }
++        impl lucene_engine::fetch::Output for Frame<'_> {
++            fn extend_from_slice(&mut self, bytes: &[u8]) {
++                if bytes.len() > MAX - self.page.len() { self.overflow = true; }
++                if !self.overflow { self.page.extend_from_slice(bytes); }
++            }
++            fn patch(&mut self, n: i32) {
++                if !self.overflow { self.page[self.start..self.start+4].copy_from_slice(&n.to_le_bytes()); }
++            }
++        }
++        let mut page = Vec::with_capacity(1024);
++        for (i,&doc) in ids.iter().enumerate() {
++            lucene_util::memory::checkpoint().map_err(|e| lucene_engine::memory::exceeded(&e))?;
++            let offset = page.len();
++            if offset > MAX - 8 { return Err(FfiStatus::BufferTooSmall); }
++            page.extend_from_slice(&[0;4]);
++            let start = offset + 4;
++            let frame = lucene_engine::fetch::encode_document_filtered(
++                &reader, segment, doc, 0, None, Frame { page: &mut page, start, overflow: false },
++            )?;
++            if frame.overflow { return Err(FfiStatus::BufferTooSmall); }
++            let size = page.len()-start;
++            page[offset..start].copy_from_slice(&(size as u32).to_le_bytes());
++            if i == 0 { page.reserve_exact((page.len()+12).saturating_mul(count).min(MAX)-page.len()); }
++        }
++        // SAFETY: validated output slots. Only the complete page is transferred.
++        unsafe { crate::ffm_bridge::give(page, out_ptr, out_len) };
++        Ok(())
++    })
++}

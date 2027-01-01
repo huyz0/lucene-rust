@@ -1,0 +1,124 @@
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectResponse.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectResponse.java
+@@ -131,7 +131,7 @@
+         int sourceLength = -1;
+         // Set only for unfiltered, local hits whose batch storage is retired after this read.
+         boolean retainBatch;
+-        BytesReference batchSource;
++        BytesReference batchSource; byte[] batchId; int batchIdOffset;
+         SourceLease lease;
+         java.nio.ByteBuffer nativeSource;
+         String routing;
+@@ -150,7 +150,7 @@
+             idLength = -1;
+             sourceLength = -1;
+             nativeSource = null;
+-            batchSource = null;
++            batchSource = null; batchId = null; batchIdOffset = 0;
+             routing = null;
+             ignored.clear();
+         }
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java
+@@ -777,7 +777,7 @@
+         FetchSourceContext fetch = source.fetchSource();
+         boolean wantSource = fetch == null || fetch.fetchSource();
+         boolean asStored = DirectSearch.vectorsAsStored(localSettings(results));
+-        boolean batch = !asStored && NativeDocumentBatch.LOCAL && n == 1 && results.get(0).fetched == null
++        boolean batch = !asStored && NativeDocumentBatch.LOCAL && org.opensearch.Variants.mode() != 0 && n == 1 && results.get(0).fetched == null
+             && hits.length >= 2 && hits.length <= 256
+             && (fetch == null || (fetch.includes().length == 0 && fetch.excludes().length == 0));
+         if (batch) NativeStoredFieldsReader.fetchStarted(false, !wantSource);
+@@ -889,7 +889,7 @@
+         if (visitor.idLength < 0 || wantSource && visitor.sourceLength < 0) {
+             return null;
+         }
+-        return hit(d.doc, Uid.decodeId(visitor.id, 0, visitor.idLength), visitor.routing, visitor.ignored,
++        return hit(d.doc, Uid.decodeId(visitor.batchId==null ? visitor.id : visitor.batchId,visitor.batchIdOffset,visitor.idLength), visitor.routing, visitor.ignored,
+             visitor.batchSource != null ? visitor.batchSource : wantSource ? sourceBytes(visitor.source, visitor.sourceLength, fetch) : null,
+             d, sortFormats);
+     }
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
+@@ -31,6 +31,7 @@
+ 
+     // Java owns these buffers. Never lend scratch or return an exposed frame to a pool.
+     private static ByteBuffer allocateDirect(int capacity) {
++        if(org.opensearch.Variants.mode()>=10)return org.opensearch.Variants.pooled(capacity);
+         if (LIVE.addAndGet(capacity) > (128L << 20)) {
+             LIVE.addAndGet(-capacity);
+             return null;
+@@ -318,12 +319,14 @@
+             charged = true;
+         }
+         int count = Math.min(FETCH_BATCH_DOCS, starts[active + 1] - next);
+-        try (NativeCall.Scratch scratch = NativeCall.Scratch.open()) {
++        try (NativeCall.Scratch scratch = NativeCall.Scratch.open();
++             var temp=org.opensearch.Variants.mode()==14 && org.opensearch.Variants.acquire!=null ? org.opensearch.Variants.acquire.apply(FETCH_BATCH_BYTES):null) {
++            if(temp!=null)org.opensearch.Variants.tick(14);
+             MemorySegment docs = scratch.alloc((long) count * Integer.BYTES);
+             // Bound one allocation to the native frame limit. Oversized hits use the ordinary reader.
+-            ByteBuffer direct = DIRECT && localSource && keep && !skipSource && sourceFilter == null
++            ByteBuffer direct = DIRECT && (org.opensearch.Variants.mode()>=9 && org.opensearch.Variants.mode()<=12) && localSource && keep && !skipSource && sourceFilter == null
+                 ? allocateDirect(Math.min(FETCH_BATCH_BYTES, Math.max(16384, 1536 * count))) : null;
+-            MemorySegment bytes = direct == null ? scratch.alloc(FETCH_BATCH_BYTES) : MemorySegment.ofBuffer(direct);
++            MemorySegment bytes = temp!=null ? MemorySegment.ofBuffer(temp.buffer()) : direct == null ? scratch.alloc(FETCH_BATCH_BYTES) : MemorySegment.ofBuffer(direct);
+             MemorySegment filter = MemorySegment.NULL;
+             if (sourceFilter != null) {
+                 filter = scratch.alloc(sourceFilter.length);
+@@ -331,7 +334,7 @@
+             }
+             MemorySegment.copy(ids, next, docs, JAVA_INT, 0, count);
+             int flags = skipSource ? NativeCall.SKIP_SOURCE : 0;
+-            if (INLINE && !skipSource && sourceFilter == null && !NativeStoredFieldsReader.vectorsDropped()) {
++            if (INLINE && org.opensearch.Variants.mode() != 0 && !skipSource && sourceFilter == null && !NativeStoredFieldsReader.vectorsDropped()) {
+                 flags = INLINE_SOURCE;
+             }
+             int rc;
+@@ -377,7 +380,8 @@
+                 buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
+             }
+             if (direct == null) {
+-                MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
++                if(org.opensearch.Variants.mode()==7) HeapCopy.transfer(buffer.array(),bytes,used);
++                else MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
+             }
+             oversized = 0;
+             offset = Integer.BYTES;
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+@@ -1168,8 +1168,16 @@
+                 case BINARY -> {
+                     if (yes && lend && visitor instanceof DirectResponse.HitFields target && target.retainBatch
+                         && "_source".equals(fi.name) && len > 0) {
+-                        target.batchSource = NativeDocumentBatch.source(b.slice(b.position(), len));
++                        int mode=org.opensearch.Variants.mode();
++                        if(mode>=2 && b.hasArray()) {
++                            int start=b.arrayOffset()+b.position();
++                            target.batchSource=mode==2 ? new org.opensearch.core.common.bytes.BytesArray(b.array(),start,len)
++                                : new org.opensearch.common.bytes.StoredSource(new BytesRef(b.array(),start,len));
++                        } else target.batchSource = NativeDocumentBatch.source(b.slice(b.position(), len));
+                         target.sourceLength = len;
++                    } else if(yes && lend && b.hasArray() && "_id".equals(fi.name)
++                        && visitor instanceof DirectResponse.HitFields hit && hit.retainBatch && org.opensearch.Variants.mode()>=2) {
++                        hit.batchId=b.array(); hit.batchIdOffset=b.arrayOffset()+b.position(); hit.idLength=len;
+                     } else if (yes && lend && b.isDirect() && "_source".equals(fi.name) && len > 0
+                         && keepsBytes(visitor) && CoreAccess.DIRECT_SOURCE != null) {
+                         var view = NativeDocumentBatch.source(b.slice(b.position(), len));
+--- /dev/null
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/HeapCopy.java
+@@ -0,0 +1,14 @@
++package org.lucenerust.opensearch;
++import java.lang.foreign.*;
++import java.lang.invoke.MethodHandle;
++final class HeapCopy {
++    static final MethodHandle COPY = Linker.nativeLinker().downcallHandle(
++        SymbolLookup.libraryLookup("/workspace/run/reuse/libbulk.so",Arena.global()).find("copy_frame").orElseThrow(),
++        FunctionDescriptor.ofVoid(ValueLayout.ADDRESS,ValueLayout.ADDRESS,ValueLayout.JAVA_LONG),
++        Linker.Option.critical(true));
++    static void transfer(byte[] dst, MemorySegment src, int len) {
++        if (len<0 || len>65536 || len>dst.length || len>src.byteSize()) throw new IllegalArgumentException();
++        try { COPY.invokeExact(MemorySegment.ofArray(dst),src,(long)len); }
++        catch(Throwable t){throw NativeCall.rethrow(t);}
++    }
++}

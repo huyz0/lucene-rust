@@ -1,0 +1,1161 @@
+component,nearest recognized frame,samples
+Native,<lucene_vector_quant::rabitq::ExRabitqQueryScorer as lucene_vector_quant::QueryScorer>::score,1698
+Native,<lucene_index::hnsw_quant_vectors::CodeScorer as lucene_codecs::hnsw::VectorScorer>::prefetch,433
+Native,"<lucene_codecs::hnsw::HnswGraphSearcher>::search_level::<lucene_codecs::hnsw_vectors::OffHeapHnswGraph, lucene_index::hnsw_quant_vectors::CodeScorer, lucene_codecs::hnsw::KnnCollector>",419
+Security,org/opensearch/security/configuration/AdminDNs.isAdminDN,334
+Native,<lucene_codecs::hnsw_vectors::OffHeapHnswGraph as lucene_codecs::hnsw::HnswGraphView>::neighbors_into,330
+Context,org/opensearch/common/util/concurrent/SizeBlockingQueue.offer,271
+Native,lucene_analysis::java_float::shortest,254
+Native,lucene_analysis::attributes::push_java_float_string,230
+Netty/TLS,org/opensearch/transport/CopyBytesSocketChannel.writeToSocketChannel,204
+Native,lucene_codecs::direct_monotonic::get,190
+Native,<lucene_codecs::hnsw_vectors::OffHeapHnswGraph as lucene_codecs::hnsw::HnswGraphView>::prefetch_neighbors,162
+Netty/TLS,sun/security/ssl/SSLSessionImpl.getPeerCertificates,145
+Native,lucene_codecs::lz4::decompress_slice,135
+Native,lucene_util::simd::float_avx512::square_distance_f32,131
+Native,<lucene_util::fixed_bit_set::FixedBitSet>::new,123
+Netty/TLS,io/netty/channel/nio/NioIoHandler.select,117
+Native,<lucene_codecs::stored_fields::StoredFieldsReader>::chunk_header_at,112
+Netty/TLS,io/netty/channel/nio/NioIoHandler.wakeup,107
+Context,org/opensearch/common/util/concurrent/SizeBlockingQueue.take,101
+Native,<lucene_util::ternary_long_heap::TernaryLongHeap>::down_heap,79
+Native,lucene_util::lz4_fast::decode_common,79
+Native,lucene_analysis::attributes::push_digits,74
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.nextToken,73
+Netty/TLS,org/opensearch/transport/CopyBytesSocketChannel.readFromSocketChannel,73
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putTransient,68
+Context,org/opensearch/common/util/concurrent/ThreadContext.newStoredContext,68
+Remaining core,org/opensearch/indices/breaker/HierarchyCircuitBreakerService.realMemoryUsage,65
+Native,<lucene_store::data_input::SliceInput as lucene_store::data_input::DataInput>::read_group_vints,63
+Context,org/opensearch/common/settings/Setting$ListKey.match,61
+Native,lucene_codecs::stored_fields::read_bulk_ints_into,59
+Native,<lucene_util::ternary_long_heap::TernaryLongHeap>::push,53
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.getResourceUsageMetricsForThread,53
+Native,<lucene_codecs::vectors::FloatVectorScorer as lucene_codecs::hnsw::VectorScorer>::prefetch,51
+Security,org/opensearch/security/filter/SecurityRestFilter.restPathMatches,48
+Native,<lucene_search::directory_reader::SegmentReader>::flat_vectors_reader_for,42
+Native,lucene_search::derived_source::inject,41
+REST,org/opensearch/rest/RestRequest.parseContentType,40
+Netty/TLS,sun/security/ssl/SSLCipher$T13GcmReadCipherGenerator$GcmReadCipher.decrypt,39
+Native,<lucene_codecs::hnsw::KnnCollector as lucene_codecs::hnsw::KnnCollect>::early_terminated,35
+Native,<lucene_index::hnsw_quant_vectors::CodeScorer as lucene_codecs::hnsw::VectorScorer>::score,35
+Fetch,org/opensearch/index/fieldvisitor/FieldsVisitor.reset,32
+Security,org/opensearch/security/support/WildcardMatcher.getAllMatchingPatterns,31
+Context,org/opensearch/common/settings/AbstractScopedSettings.getRaw,31
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeNumberField,30
+Accelerated,org/lucenerust/opensearch/KnnEncoder.writeInt,30
+Netty/TLS,sun/security/ssl/SSLCipher$T13GcmWriteCipherGenerator$GcmWriteCipher.encrypt,30
+Context,org/opensearch/common/settings/Setting.exists,29
+Security,org/opensearch/security/support/WildcardMatcher.matchAny,28
+Security,org/opensearch/security/support/Base64Helper.serializeObject,27
+Lucene,org/apache/lucene/index/StoredFieldVisitor.binaryField,27
+Native,lucene_search::derived_source::float_text,27
+Remaining core,org/opensearch/cluster/metadata/ResolvedIndices$Local$Concrete.of,26
+Context,org/opensearch/common/util/concurrent/ThreadContext.getTransient,25
+Other,java/lang/String.compareTo,25
+Context,org/opensearch/common/settings/Setting.match,25
+Context,org/opensearch/common/settings/Setting$AffixKey.match,25
+Coordination,org/opensearch/action/search/SearchProgressListener.buildSearchShards,24
+Native,"<lucene_codecs::hnsw::HnswGraphSearcher>::find_best_entry_point::<lucene_codecs::hnsw_vectors::OffHeapHnswGraph, lucene_index::hnsw_quant_vectors::CodeScorer, lucene_codecs::hnsw::KnnCollector>",23
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.doFloatValue,22
+Coordination,org/opensearch/action/search/SearchPhaseController.reducedQueryPhase,22
+Remaining core,org/opensearch/index/IndexService.getShardOrNull,22
+Remaining core,org/opensearch/indices/SystemIndexRegistry.matchesSystemIndexPattern,22
+Context,org/opensearch/common/util/concurrent/ThreadContext.lambda$propagateTransients$0,22
+REST,org/opensearch/common/xcontent/json/JsonXContent.createGenerator,22
+Native,lucene_codecs::hnsw::check_neighbors,22
+Context,org/opensearch/common/settings/Setting.get,21
+Native,"<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<alloc::vec::Vec<lucene_search::collector::ScoreDoc>>>::initialize<<std::sync::once_lock::OnceLock<alloc::vec::Vec<lucene_search::collector::ScoreDoc>>>::get_or_init<<lucene_search::collector::TopDocsCollector>::top_docs::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}",21
+Security,org/opensearch/security/filter/NettyRequest.lambda$getHeaders$0,20
+REST,org/opensearch/rest/RestRequest.param,20
+Context,org/opensearch/common/util/concurrent/ConcurrentHashMapLong.get,20
+Native,"lucene_search::vector_query::leaf_results_rescored::<lucene_index::hnsw_quant_vectors::CodeScorer, lucene_search::vector_query::search_leaf::{closure#1}>",20
+Native,<lucene_search::collector::TopDocsCollector>::collect_counted,20
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putSingleHeader,19
+Context,org/opensearch/common/util/concurrent/ConcurrentHashMapLong.put,19
+Netty/TLS,io/netty/channel/nio/NioIoHandler.run,18
+Remaining core,org/opensearch/common/unit/TimeValue.parseTimeValue,18
+Lucene,org/apache/lucene/index/IndexReader.registerParentReader,17
+Accelerated,org/lucenerust/opensearch/knn/KnnHitsQuery.of,16
+Security,org/opensearch/security/support/HTTPHelper.containsBadHeader,16
+Context,org/opensearch/common/settings/Settings.get,16
+Fetch,org/opensearch/search/fetch/FetchPhase.execute,16
+Lucene,org/apache/lucene/index/IndexReader.<init>,16
+Context,org/opensearch/common/util/concurrent/ConcurrentHashMapLong.remove,16
+Security,org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,15
+Coordination,org/opensearch/tasks/TaskThreadContextStatePropagator.transients,15
+Security,org/opensearch/security/ssl/util/SSLRequestHelper.containsBadHeader,15
+REST,org/opensearch/core/xcontent/AbstractObjectParser.lambda$declareFloatArray$0,15
+Security,org/opensearch/security/user/AuthCredentials.<init>,14
+Search,org/opensearch/search/backpressure/SearchBackpressureService.onTaskCompleted,14
+REST,org/opensearch/common/xcontent/json/JsonXContent.createParser,14
+Remaining core,org/opensearch/common/transport/PortsRange.ports,14
+Security,org/opensearch/security/support/HTTPHelper.extractCredentials,14
+REST,org/opensearch/http/netty4/Netty4HttpRequest$HttpHeadersMap.entrySet,14
+Remaining core,org/opensearch/core/compress/CompressorRegistry.compressor,14
+Native,<lucene_codecs::hnsw::KnnCollector as lucene_codecs::hnsw::KnnCollect>::min_competitive_similarity,14
+Native,"core::slice::sort::shared::smallsort::small_sort_network::<lucene_search::collector::ScoreDoc, <[lucene_search::collector::ScoreDoc]>::sort_unstable_by<lucene_search::vector_query::faiss_leaf::faiss_leaf_results::{closure#5}>::{closure#0}>",14
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.concreteResolvedIndices,13
+Remaining core,org/opensearch/common/util/io/IOUtils.close,13
+Native,<lucene_codecs::stored_fields::StoredFieldsReader>::decompress_range,13
+Context,org/opensearch/common/util/concurrent/ThreadContext.getHeader,13
+REST,org/opensearch/core/xcontent/MediaTypeRegistry.mediaTypeFromBytes,13
+Native,<lucene_search::derived_source::Scanner>::object,13
+Security,org/opensearch/security/privileges/ConfigurableRoleMapper$CompiledConfiguration.map,13
+Remaining core,org/opensearch/wlm/WorkloadGroupService.onTaskCompleted,13
+Context,org/opensearch/common/settings/Settings$FilteredMap.size,13
+Netty/TLS,io/netty/util/ResourceLeakDetector$TraceRecord.<init>,12
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.sendSearchResponse,12
+Native,<lucene_search::directory_reader::SegmentReader>::knn_vectors_for,12
+Native,lucene_engine::knn::decode,12
+Security,org/opensearch/security/filter/SecurityRestFilter.authorizeRequest,12
+Security,org/opensearch/security/compliance/ComplianceConfig.readHistoryEnabledForIndex,12
+Coordination,org/opensearch/tasks/Task.startThreadResourceTracking,11
+Fetch,org/opensearch/index/fieldvisitor/FieldsVisitor.needsField,11
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider.resolveTo,11
+Context,org/opensearch/common/settings/Setting.innerGetRaw,11
+Native,lucene_codecs::compression::decompress_preset,11
+Remaining core,org/opensearch/index/mapper/Uid.decodeBase64Id,11
+Remaining core,org/opensearch/common/Glob.globMatch,11
+Context,org/opensearch/common/util/concurrent/ThreadContext.getResponseHeaders,11
+Security,org/opensearch/security/filter/SecurityRestUtils.shouldSkipAuthentication,10
+Fetch,org/opensearch/search/fetch/FetchPhase.loadStoredFields,10
+Native,<lucene_codecs::field_infos::VectorSimilarityFunction>::score,10
+Accelerated,org/lucenerust/opensearch/LiveDirectoryReader.find,10
+Lucene,org/apache/lucene/store/ByteBuffersDataInput.<init>,10
+Security,org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.lambda$extractAndStoreDlsRequestHeaders$0,10
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.read,10
+Remaining core,org/opensearch/telemetry/tracing/attributes/Attributes.addAttribute,10
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.evaluate,10
+Accelerated,org/lucenerust/opensearch/knn/KnnTopVectorQuery.hashCode,9
+Native,lucene_engine::queries::decode_knn_target,9
+Security,org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.getAllSystemIndices,9
+Native,"core::slice::sort::unstable::quicksort::quicksort::<(i32, f32), <[(i32, f32)]>::sort_unstable_by<lucene_search::vector_query::leaf_results_rescored<lucene_index::hnsw_quant_vectors::CodeScorer, lucene_search::vector_query::search_leaf::{closure#1}>::{closure#5}>::{closure#0}>",9
+Coordination,org/opensearch/action/search/TransportSearchAction.executeSearch,9
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader.prefetch,9
+Native,core::ptr::drop_glue::<lucene_codecs::hnsw::HnswGraphSearcher>,9
+Native,<lucene_search::directory_reader::SegmentVectors as lucene_search::derived_source::VectorSource>::float_vector,9
+Native,<lucene_codecs::vectors::FloatVectorValues>::vector,9
+Search,org/opensearch/search/DefaultSearchContext$$Lambda.0x0000000025b2c000.accept,9
+Accelerated,org/lucenerust/opensearch/NativeMemory.chargeHeap,9
+Accelerated,org/lucenerust/opensearch/NativeScoreOutput.searchInto,9
+Remaining core,org/opensearch/cluster/metadata/ResolvedIndices$Local$Concrete.namesOfConcreteIndicesAsArray,9
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.fireChannelReadComplete,9
+Security,org/opensearch/security/support/WildcardMatcher$Exact.test,9
+Netty/TLS,io/netty/util/internal/RefCnt$VarHandleRefCnt.init,9
+Coordination,org/opensearch/action/ActionModule$DynamicActionRegistry.get,9
+Accelerated,org/lucenerust/opensearch/NativeCall.lend,9
+Native,<lucene_codecs::hnsw::KnnCollector as lucene_codecs::hnsw::KnnCollect>::collect,9
+Netty/TLS,io/netty/buffer/PooledHeapByteBuf.setBytes,9
+Coordination,org/opensearch/action/search/SearchPhaseController.getHits,9
+Search,org/opensearch/search/backpressure/trackers/TaskResourceUsageTrackers.all,9
+Search,org/opensearch/search/query/QueryPhase.executeInternal,9
+Remaining core,org/opensearch/common/path/PathTrie.retrieve,8
+Lucene,org/apache/lucene/index/IndexReader.hashCode,8
+Accelerated,org/lucenerust/opensearch/NativeSearch.knn,8
+Fetch,org/opensearch/search/fetch/FetchPhase.getProcessors,8
+Native,<lucene_index::hnsw_quant_vectors::HnswCodesReader>::field,8
+Remaining core,org/opensearch/Probe.end,8
+Coordination,org/opensearch/action/search/SearchPhaseName.valueOf,8
+Context,org/opensearch/common/util/concurrent/ThreadContext.getHeaders,8
+Native,<alloc::raw_vec::RawVec<lucene_search::document::geo::nearest::Cell>>::grow_one,8
+REST,org/opensearch/rest/RestRequest.unconsumedParams,8
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.write,8
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.fireChannelRead,8
+Native,<lucene_codecs::stored_fields::StoredFieldsReader>::read_chunk_header,8
+Security,org/opensearch/security/filter/NettyRequestChannel.<init>,8
+Coordination,org/opensearch/action/search/SearchPhase.getSearchPhaseNameOptional,8
+Remaining core,org/opensearch/core/ParseField.match,8
+Accelerated,org/lucenerust/opensearch/NativeReaders.maskedFields,8
+Native,<lucene_search::directory_reader::SegmentReader>::scalar_quantized_for,8
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.close,8
+Native,<lucene_store::directory::Input as core::ops::deref::Deref>::deref,8
+REST,org/opensearch/rest/AbstractRestChannel.newBuilder,8
+Native,lucene_search::knn_search::top_hits,8
+Native,<lucene_codecs::hnsw::KnnCollector>::top_docs,8
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader.binary,8
+Native,<lucene_codecs::hnsw::NeighborQueue>::add,8
+Native,<lucene_search::exec::bulk::Bulk>::score::<lucene_search::collector::LeafCollector<lucene_search::collector::TopDocsCollector>>,8
+Native,<lucene_util::ternary_long_heap::TernaryLongHeap>::new,8
+Security,org/opensearch/security/filter/SecurityRequest$$Lambda.0x0000000025adec00.apply,8
+Coordination,org/opensearch/action/search/SearchRequestContext.<init>,7
+Netty/TLS,sun/security/ssl/SSLEngineOutputRecord.encode,7
+Native,<lucene_search::directory_reader::DirectoryReader>::open_segments,7
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.currentToken,7
+Native,lucene_codecs::stored_fields::visit_document,7
+Context,org/opensearch/common/util/concurrent/AbstractRunnable.run,7
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.convertToken,7
+Native,lucene_ffi::error::guard::<lucene_ffi::memory::ffi_memory_scope_end::{closure#0}>,7
+Remaining core,org/opensearch/common/util/BigArrays$ByteArrayWrapper.set,7
+Netty/TLS,io/netty/util/internal/PlatformDependent.hashCodeAscii,7
+Netty/TLS,io/netty/util/internal/InternalThreadLocalMap.slowGet,7
+Remaining core,org/opensearch/common/util/FeatureFlags$FeatureFlagsImpl.isEnabled,7
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.getThreadsWorkingOnTask,7
+Security,org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.getDlsRequestHeaderSettings,7
+Context,org/opensearch/common/settings/Settings.names,7
+Remaining core,org/opensearch/common/path/PathTrie$TrieNode.retrieve,7
+Lucene,org/apache/lucene/store/ByteBuffersDataInput.readBytes,7
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeString,7
+Native,"<alloc::vec::Vec<lucene_search::multi_segment::OpenSegment> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<lucene_search::multi_segment::OpenSegment, core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<lucene_search::directory_reader::SegmentReader>>, <lucene_search::directory_reader::OpenedSegments>::as_open_segments::{closure#0}>>>::from_iter",7
+Native,<lucene_search::extended_query::DocAndScoreQuery>::segment,7
+Context,org/opensearch/common/settings/Settings$PrefixedSecureSettings.getSettingNames,7
+Security,org/opensearch/security/ssl/util/SSLRequestHelper.getSSLInfo,7
+REST,org/opensearch/rest/RestController.tryAllHandlers,7
+Native,<lucene_codecs::hnsw_vectors::HnswVectorsReader>::graph,7
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider.resolveIndexPatterns,7
+Remaining core,org/opensearch/indices/breaker/HierarchyCircuitBreakerService.memoryUsed,6
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$WildcardExpressionResolver.aliasOrIndexExists,6
+REST,org/opensearch/common/xcontent/XContentType$4.detectedXContent,6
+Native,<lucene_search::derived_source::Scanner>::string,6
+Native,<lucene_codecs::postings::PostingsFormat>::of_header,6
+Native,"<hashbrown::map::HashMap<i64, alloc::rcs::arc::Weak<lucene_util::memory::Scope>, std::hash::random::RandomState>>::insert",6
+Native,lucene_engine::queries::decode,6
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.resolveExpressions,6
+REST,org/opensearch/core/xcontent/MediaTypeRegistry.fromMediaType,6
+Remaining core,org/opensearch/common/util/io/Streams.copy,6
+Search,org/opensearch/search/pipeline/PipelinedRequest.transformSearchPhaseResults,6
+Search,org/opensearch/search/SearchHit.<init>,6
+Native,core::ptr::drop_glue::<lucene_store::error::Error>,6
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeFieldName,6
+Accelerated,org/lucenerust/opensearch/NativeMemory.begin,6
+Native,<lucene_util::ternary_long_heap::TernaryLongHeap>::insert_with_overflow,6
+Context,org/opensearch/common/settings/Setting$SimpleKey.toString,6
+Security,org/opensearch/security/filter/SecurityFilter.apply0,6
+Netty/TLS,io/netty/handler/codec/MessageToMessageDecoder.channelRead,6
+Native,<lucene_codecs::stored_fields::StoredFieldsReader>::visit_document,6
+Native,<lucene_search::extended_query::DocAndScoreQuery>::new,6
+Security,org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.requestContainsAnyRegularIndices,6
+Remaining core,org/opensearch/cluster/routing/OperationRouting.searchShards,6
+Native,lucene_search::vector_query::search_leaf,6
+Search,org/opensearch/search/pipeline/PipelinedRequest.transformResponseListener,6
+Accelerated,org/lucenerust/opensearch/NativeCall$Scratch.open,5
+Native,lucene_engine::status::begin_call,5
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeStartObject,5
+Native,<lucene_search::query::BooleanQuery>::rewrite,5
+Native,lucene_codecs::stored_fields::header_pool::take,5
+Coordination,org/opensearch/action/search/TransportSearchAction.buildPerIndexAliasFilter,5
+Search,org/opensearch/search/DefaultSearchContext.<init>,5
+Accelerated,org/lucenerust/opensearch/QueryEncoder.encodeRoot,5
+Context,org/opensearch/common/settings/Setting.lambda$listSetting$4,5
+Accelerated,org/lucenerust/opensearch/NativeReaders.viewOf,5
+Accelerated,org/lucenerust/opensearch/knn/KnnHitsQuery.ofSorted,5
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeStringField,5
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.refreshResourceStats,5
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.<init>,5
+Netty/TLS,io/netty/util/ReferenceCountUtil.touch,5
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges.getRestriction,5
+Context,org/opensearch/common/settings/Settings$FilteredMap$1.iterator,5
+Search,org/opensearch/search/internal/ContextIndexSearcher.slices,5
+Accelerated,org/lucenerust/opensearch/NativeMemory$Scope.close,5
+Lucene,org/apache/lucene/index/FilterLeafReader.maxDoc,5
+Native,lucene_store::data_input::group_vints_default::<lucene_store::data_input::SliceInput>,5
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.writeTaskResourceUsage,5
+Native,<lucene_search::vector_query::LeafGraph>::search::<lucene_index::hnsw_quant_vectors::CodeScorer>,5
+Native,lucene_engine::registry::lookup_jvm_reader,5
+Native,lucene_ffi::error::guard::<lucene_ffi::jvm_knn::ffi_jvm_reader_knn::{closure#0}>,5
+Accelerated,org/lucenerust/opensearch/NativeReaders.hasForeignWrapper,5
+Coordination,org/opensearch/action/search/SearchRequestOperationsCompositeListenerFactory.buildCompositeListener,5
+Remaining core,org/opensearch/cluster/metadata/Metadata.index,5
+Netty/TLS,io/netty/util/internal/shaded/org/jctools/queues/varhandle/VarHandleQueueUtil.lvRefElement,5
+Native,lucene_search::vector_query::leaf_graph,5
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putResponseHeaders,5
+Remaining core,org/opensearch/cluster/routing/OperationRouting$$Lambda.0x0000000025b04800.accept,5
+Remaining core,org/opensearch/cluster/metadata/ResolvedIndices$Local.namesOfIndices,5
+Native,lucene_codecs::compression::read_compressed_length,5
+Native,lucene_search::vector_query::knn_multi_segment_with::<lucene_search::vector_query::KnnFloatVectorQuery>,5
+Netty/TLS,io/netty/buffer/PooledByteBuf._internalNioBuffer,5
+Native,lucene_codecs::compression::take_scratch,5
+Native,<lucene_search::directory_reader::SegmentReader>::ivf_for,5
+REST,org/opensearch/core/xcontent/ObjectParser.parse,5
+Accelerated,org/lucenerust/opensearch/DirectShardSearch.eligible,5
+Remaining core,org/opensearch/indices/breaker/HierarchyCircuitBreakerService.getBreaker,5
+Accelerated,org/lucenerust/opensearch/KnnEncoder.target,5
+Search,org/opensearch/search/pipeline/Pipeline.<init>,5
+Context,org/opensearch/common/util/concurrent/ThreadContext.lambda$newStoredContext$0,5
+Native,lucene_ffi::error::guard::<lucene_ffi::memory::ffi_memory_scope_begin::{closure#0}>,5
+REST,org/opensearch/core/xcontent/ObjectParser$FieldParser.assertSupports,5
+Context,org/opensearch/threadpool/TaskAwareRunnable.doRun,4
+Context,org/opensearch/common/settings/Setting$Validator.settings,4
+REST,org/opensearch/rest/BaseRestHandler.handleRequest,4
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$Context.<init>,4
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer.resolveMatchingAliases,4
+Coordination,org/opensearch/action/search/SearchRequestOperationsListener$CompositeListener.onPhaseEnd,4
+Native,lucene_search::vector_query::plan_leaves::<lucene_search::vector_query::KnnFloatVectorQuery>,4
+Lucene,org/apache/lucene/search/IndexSearcher$LeafSlice.<init>,4
+Native,"<std::sync::once_lock::OnceLock<alloc::vec::Vec<lucene_search::collector::ScoreDoc>>>::initialize::<<std::sync::once_lock::OnceLock<alloc::vec::Vec<lucene_search::collector::ScoreDoc>>>::get_or_init<<lucene_search::collector::TopDocsCollector>::top_docs::{closure#0}>::{closure#0}, !>",4
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.getAll,4
+Accelerated,org/lucenerust/opensearch/knn/KnnTarget.hashCode,4
+Search,org/opensearch/search/SearchHit.toInnerXContent,4
+REST,org/opensearch/http/HttpPipeliningAggregator.write,4
+Netty/TLS,io/netty/buffer/PooledHeapByteBuf$1.newObject,4
+REST,org/opensearch/http/netty4/Netty4HttpRequest$HttpHeadersMap.get,4
+Lucene,org/apache/lucene/index/FilterDirectoryReader$SubReaderWrapper.wrap,4
+Security,org/opensearch/security/user/ThreadContextUserInfo.setUserInfoInThreadContext,4
+REST,org/opensearch/rest/RestUtils.decodeQueryString,4
+Context,org/opensearch/common/util/concurrent/ThreadContext.propagateTransients,4
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.names,4
+Remaining core,org/opensearch/common/TimeBasedUUIDGenerator.getBase64UUID,4
+Native,lucene_search::exec::build::term_leg,4
+Remaining core,org/opensearch/cluster/node/DiscoveryNodes.getLocalNode,4
+Native,<lucene_codecs::vectors::FloatVectorValues>::scorer,4
+Accelerated,org/lucenerust/opensearch/NativeReaders.byLoader,4
+Fetch,org/opensearch/index/fieldvisitor/FieldsVisitor.binaryField,4
+Search,org/opensearch/search/internal/ReaderContext.addOnClose,4
+Native,core::ptr::drop_glue::<lucene_search::exec::leaf::DocList>,4
+Search,org/opensearch/index/query/QueryShardContext.<init>,4
+Context,org/opensearch/common/settings/Setting.getProperties,4
+Search,org/opensearch/search/pipeline/SystemGeneratedPipelineWithMetrics$ProcessorLists.<init>,4
+Lucene,org/apache/lucene/index/CompositeReaderContext$Builder.build,4
+Native,"<lucene_engine::status::CALL_SHARDS::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<core::cell::RefCell<alloc::vec::Vec<alloc::rcs::arc::Arc<str>>>>>,)>>::call_once",4
+Native,lucene_engine::knn::search_at,4
+Security,org/opensearch/security/configuration/DlsFlsValveImpl.invoke,4
+Netty/TLS,io/netty/buffer/AbstractDerivedByteBuf.touch,4
+Netty/TLS,io/netty/util/AsciiString.contentEqualsIgnoreCase,4
+Security,org/opensearch/security/ssl/transport/SecuritySSLRequestHandler.<init>,4
+Security,org/opensearch/security/privileges/actionlevel/RoleBasedActionPrivileges$IndexPrivileges.providesPrivilege,4
+Native,"<alloc::vec::Vec<(alloc::string::String, alloc::vec::Vec<u8>, lucene_search::global_stats::OwnFreqs)>>::extend_trusted::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<(alloc::string::String, alloc::vec::Vec<u8>)>, lucene_search::multi_segment::reader_stats::walk_clause::{closure#1}>>",4
+Coordination,org/opensearch/action/search/SearchRequestOperationsCompositeListenerFactory$$Lambda.0x0000000025798400.test,4
+Native,ffi_jvm_set_last_error,4
+REST,org/opensearch/core/xcontent/NamedXContentRegistry.parseNamedObject,4
+Native,"<alloc::vec::Vec<(lucene_search::vector_query::LeafHits, bool)> as alloc::vec::spec_from_iter::SpecFromIter<(lucene_search::vector_query::LeafHits, bool), core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::slice::iter::Iter<usize>, lucene_search::vector_query::run_leaves<lucene_search::vector_query::KnnFloatVectorQuery>::{closure#3}>, core::result::Result<!, lucene_search::Error>>>>::from_iter",4
+Native,lucene_codecs::hnsw_vectors::walks_graph,4
+Lucene,org/apache/lucene/index/BaseCompositeReader.<init>,4
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer.isAllWithNoRemote,4
+Native,core::ptr::drop_glue::<lucene_codecs::hnsw_vectors::OffHeapHnswGraph>,4
+Search,org/opensearch/search/lookup/SearchLookup.source,4
+Native,lucene_search::multi_segment::reader_stats,4
+REST,org/opensearch/rest/RestController.getValidHandlerMethodSet,4
+Accelerated,org/lucenerust/opensearch/NativeDocumentBatch$Cursor.read,4
+Security,org/opensearch/security/support/WildcardMatcher$2.getMatchAny,4
+Coordination,org/opensearch/action/search/QueryPhaseResultConsumer.checkCancellation,4
+Accelerated,org/lucenerust/opensearch/join/JoinRequestFilter.everyDataNodeRuns,4
+Lucene,org/apache/lucene/index/CompositeReader.getContext,4
+Coordination,org/opensearch/action/search/SearchRequestContext.recordPhaseResourceUsage,4
+Native,"<core::iter::adapters::GenericShunt<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter<lucene_search::directory_reader::SegmentReader>>, <lucene_search::directory_reader::DirectoryReader>::field_norms_by_field::{closure#0}>, core::result::Result<!, lucene_search::directory_reader::Error>> as core::iter::traits::iterator::Iterator>::next",4
+Native,lucene_ffi::error::guard::<lucene_ffi::jvm_reader::ffi_jvm_reader_search::{closure#0}>,4
+Native,<lucene_search::directory_reader::SegmentReader>::hnsw_codes_for,4
+Native,lucene_search::multi_segment::merge_multi_segment_scored::<lucene_search::vector_query::merge_leaves::{closure#1}>,4
+Native,"lucene_util::memory::with_scope::<(), lucene_util::memory::checkpoint::{closure#0}>",4
+Native,<alloc::vec::Vec<lucene_search::vector_query::ResolvedField> as core::ops::drop::Drop>::drop,4
+Context,org/opensearch/common/settings/Setting$GroupKey.match,4
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.<init>,4
+Security,org/opensearch/security/auth/BackendRegistry.authenticate,4
+Native,<lucene_search::global_stats::GlobalStats>::new,4
+Remaining core,org/opensearch/core/action/ActionListener$1.onResponse,4
+Security,org/opensearch/security/support/Base64Helper$SafeObjectOutputStream.<init>,4
+Security,org/opensearch/security/OpenSearchSecurityPlugin$4.onPreQueryPhase,4
+Netty/TLS,io/netty/handler/codec/CodecOutputList.recycle,3
+Native,<lucene_engine::fetch::SourceOnly as lucene_codecs::stored_fields::visitor::StoredFieldVisitor>::binary_field,3
+Accelerated,org/lucenerust/opensearch/knn/KnnQueryBuilder.floats,3
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.executeNextPhase,3
+Accelerated,org/lucenerust/opensearch/NativeReaders.acquireBase,3
+Context,org/opensearch/common/util/concurrent/ThreadContext.putTransient,3
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.indexAliases,3
+Search,org/opensearch/search/pipeline/SearchPipelineService.resolvePipeline,3
+Context,org/opensearch/common/util/concurrent/ThreadContext.putHeader,3
+Native,lucene_search::exec::bulk::bulk_boolean_own,3
+Search,org/opensearch/search/internal/SearchContext.<init>,3
+Netty/TLS,io/netty/channel/nio/NioIoHandler.processSelectedKeysPlain,3
+Native,lucene_util::cpu::features,3
+Native,"<alloc::vec::Vec<&lucene_search::query::Clause>>::extend_trusted::<core::iter::adapters::chain::Chain<core::iter::adapters::chain::Chain<core::iter::adapters::chain::Chain<core::slice::iter::Iter<lucene_search::query::Clause>, core::slice::iter::Iter<lucene_search::query::Clause>>, core::slice::iter::Iter<lucene_search::query::Clause>>, core::slice::iter::Iter<lucene_search::query::Clause>>>",3
+Netty/TLS,io/netty/util/AsciiString.toString,3
+Lucene,org/apache/lucene/index/IndexReader.reportCloseToParentReaders,3
+Native,<alloc::vec::Vec<core::option::Option<lucene_search::points_query::PointsInput>> as core::ops::drop::Drop>::drop,3
+Accelerated,org/lucenerust/opensearch/KnnEncoder.topHits,3
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.addIndex,3
+Netty/TLS,io/netty/util/internal/TypeParameterMatcher$ReflectiveMatcher.match,3
+Remaining core,org/opensearch/wlm/WorkloadGroupsStateAccessor.getWorkloadGroupState,3
+Accelerated,org/lucenerust/opensearch/join/JoinQueries.holds,3
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader.replay,3
+Search,org/opensearch/search/internal/ContextIndexSearcher$MutableQueryTimeout.add,3
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges$StatefulRules.covers,3
+Search,org/opensearch/search/DefaultSearchContext.highlight,3
+Accelerated,org/lucenerust/opensearch/knn/KnnHitsQuery$$Lambda.0x0000000025bdb000.compare,3
+Native,"<alloc::vec::Vec<lucene_search::collector::ScoreDoc> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<lucene_search::collector::ScoreDoc, core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<i64>, <lucene_search::collector::HitQueue>::decode>>>::from_iter",3
+Native,core::ptr::drop_glue::<lucene_search::query::Clause>,3
+Netty/TLS,io/netty/buffer/AbstractByteBuf.readerIndex,3
+Accelerated,org/lucenerust/opensearch/NativeDocumentBatch.visit,3
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.<init>,3
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.readHeaders,3
+Security,org/opensearch/security/auditlog/impl/AbstractAuditLog.checkTransportFilter,3
+Native,"<hashbrown::raw::RawTable<(u64, alloc::rcs::arc::Arc<lucene_ffi::jvm_sql::Cached>)>>::remove_entry::<hashbrown::map::equivalent_key<u64, u64, alloc::rcs::arc::Arc<lucene_ffi::jvm_sql::Cached>>::{closure#0}>",3
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000002431c800.apply,3
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.taskExecutionStartedOnThread,3
+Coordination,org/opensearch/action/search/ExpandSearchPhase.run,3
+Coordination,org/opensearch/tasks/Task.getTotalResourceUtilization,3
+REST,org/opensearch/rest/RestController.dispatchRequest,3
+Native,lucene_codecs::compression::decompress,3
+Accelerated,org/lucenerust/opensearch/knn/KnnHitsMemo.put,3
+Coordination,org/opensearch/tasks/TaskManager.unregister,3
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader$Leaf.lambda$derivedSource$0,3
+REST,org/opensearch/rest/RestUtils.decodingNeeded,3
+Native,<lucene_codecs::vectors::FloatVectorScorer as lucene_codecs::hnsw::VectorScorer>::score,3
+Accelerated,org/lucenerust/opensearch/NativeLimits.memoryScopeEnd,3
+Netty/TLS,io/netty/buffer/AbstractReferenceCountedByteBuf.touch,3
+REST,org/opensearch/core/xcontent/XContentBuilder.generatorInstance,3
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putRequest,3
+Coordination,org/opensearch/transport/client/support/AbstractClient.<init>,3
+Netty/TLS,io/netty/handler/ssl/SslHandler.wrap,3
+Context,org/opensearch/common/util/concurrent/AtomicArray.asList,3
+Coordination,org/opensearch/tasks/Task.<init>,3
+Security,org/opensearch/security/filter/SecurityRestFilter$AuthczRestHandler.lambda$handleRequest$1,3
+Remaining core,org/opensearch/index/shard/SearchOperationListener.onNewReaderContext,3
+Lucene,org/apache/lucene/index/SegmentReader.maxDoc,3
+Accelerated,org/lucenerust/opensearch/LiveLeafReader.unwrap,3
+Native,lucene_search::exec::build::build_unchecked,3
+Security,org/opensearch/security/auth/BackendRegistry.authcz,3
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000002431cc00.apply,3
+Lucene,org/apache/lucene/search/IndexSearcher$LeafReaderContextPartition.createForEntireSegment,3
+Native,<lucene_search::directory_reader::SegmentReader>::visit_run,3
+Context,org/opensearch/common/settings/Setting$Validator.validate,3
+Remaining core,org/opensearch/core/common/io/stream/StreamOutput.writeString,3
+Native,lucene_engine::reader_search::search,3
+Netty/TLS,io/netty/buffer/ByteBuf.<init>,3
+Netty/TLS,io/netty/handler/codec/http/HttpObjectEncoder.encodeHeaders,3
+REST,org/opensearch/rest/RestRequest$Method.valueOf,3
+Netty/TLS,sun/security/ssl/SSLEngineInputRecord.bytesInCompletePacket,3
+REST,org/opensearch/rest/RestUtils.addParam,3
+REST,org/opensearch/http/DefaultRestChannel.addCustomHeaders,3
+Context,org/opensearch/common/util/concurrent/ThreadContext$$Lambda.0x0000000024b2f000.close,3
+Security,org/opensearch/security/privileges/dlsfls/DocumentPrivileges.unrestricted,3
+Native,<lucene_util::fixed_bit_set::FixedBitSet>::clear_range,3
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.readByte,3
+Search,org/opensearch/index/search/stats/ShardSearchStats.onFetchPhase,3
+Accelerated,org/lucenerust/opensearch/NativeLimits.memoryScopeBegin,3
+Netty/TLS,sun/security/ssl/SSLSessionImpl.getPacketBufferSize,3
+Native,lucene_ffi::error::guard::<lucene_ffi::ffm_bridge::ffi_jvm_reader_derived_source_alloc::{closure#0}>,3
+Native,"core::slice::sort::shared::pivot::median3_rec::<lucene_search::knn_search::MergedHit, <[lucene_search::knn_search::MergedHit]>::sort_unstable_by<<lucene_util::group_top::GroupTop<lucene_search::knn_search::MergedHit>>::into_sorted::{closure#1}>::{closure#0}>",3
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpContent.release,3
+Native,"<lucene_codecs::compression::SCRATCH::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<core::cell::Cell<alloc::vec::Vec<u8>>>>,)>>::call_once",3
+Security,org/opensearch/security/filter/SecurityRestFilter$AuthczRestHandler.handleRequest,3
+Native,<lucene_codecs::hnsw::HnswGraphSearcher>::prepare_scratch_state,3
+Native,lucene_engine::fetch::segment_reader,3
+Remaining core,org/opensearch/cluster/metadata/ResolvedIndices$Local$Concrete$$Lambda.0x0000000025958400.apply,3
+Fetch,org/opensearch/search/fetch/subphase/MatchedQueriesPhase.getProcessor,3
+Netty/TLS,io/netty/handler/codec/http/HttpHeaderValidationUtil.verifyValidHeaderValueCharSequence,3
+Netty/TLS,io/netty/handler/codec/http/DefaultFullHttpResponse.touch,3
+Security,org/opensearch/security/transport/SecurityInterceptor.shouldCopyHeader,3
+Netty/TLS,io/netty/util/concurrent/SystemTicker.nanoTime,3
+Netty/TLS,io/netty/util/internal/RefCnt$VarHandleRefCnt.isLiveNonVolatile,2
+Coordination,org/opensearch/action/search/SearchTransportService.getPendingSearchRequests,2
+Accelerated,org/lucenerust/opensearch/knn/KnnTopVectorQuery.field,2
+Netty/TLS,io/netty/handler/codec/HeadersUtils$1.get,2
+Remaining core,org/opensearch/common/recycler/DequeRecycler.obtain,2
+Context,org/opensearch/common/settings/Setting$$Lambda.0x00000000245fbc00.validate,2
+Netty/TLS,io/netty/handler/codec/HeadersUtils$DelegatingNameSet.iterator,2
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpRequest.<init>,2
+Coordination,org/opensearch/transport/RemoteClusterService.groupIndices,2
+Coordination,org/opensearch/action/search/TransportSearchAction$$Lambda.0x0000000025b05000.apply,2
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onPreQueryPhase,2
+Search,org/opensearch/search/backpressure/settings/SearchBackpressureSettings.getMode,2
+Remaining core,org/opensearch/common/io/stream/BytesStreamOutput.ensureCapacity,2
+Native,lucene_search::multi_segment::merge_terms::merge_clause,2
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader$Leaf.derivedSource,2
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.getTaskResourceUsageFromThreadContext,2
+Native,"<alloc::vec::Vec<&lucene_search::query::Clause>>::extend_trusted::<core::iter::adapters::chain::Chain<core::slice::iter::Iter<lucene_search::query::Clause>, core::slice::iter::Iter<lucene_search::query::Clause>>>",2
+Remaining core,org/opensearch/common/network/NetworkAddress.format,2
+Native,<lucene_engine::fetch::SourceOnly as lucene_codecs::stored_fields::visitor::StoredFieldVisitor>::document_size,2
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.inRoot,2
+Native,lucene_search::join::query_time::has_late_joins,2
+REST,org/opensearch/rest/action/search/RestSearchAction.routes,2
+REST,org/opensearch/rest/RestController.getAllRestMethodHandlers,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.dataStreamNames,2
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.findContextOutbound,2
+Lucene,org/apache/lucene/index/FilterDirectoryReader.doClose,2
+Netty/TLS,io/netty/handler/codec/http/HttpContentDecoder.decode,2
+Native,lucene_search::search_boolean_query_scored_segment::<lucene_search::collector::LeafCollector<lucene_search::collector::TopDocsCollector>>,2
+Remaining core,org/opensearch/common/SetOnce.get,2
+Search,org/opensearch/index/query/Rewriteable.rewriteAndFetch,2
+Remaining core,org/opensearch/core/common/io/stream/StreamInput.readVInt,2
+Accelerated,org/lucenerust/opensearch/NativeReaders.acquireView,2
+Lucene,org/apache/lucene/index/CompositeReaderContext.create,2
+Native,<lucene_search::derived_source::InjectingVisitor as lucene_codecs::stored_fields::visitor::StoredFieldVisitor>::needs_field,2
+Context,org/opensearch/common/settings/Setting$$Lambda.0x0000000024b4f000.apply,2
+Native,lucene_vector_quant::rotation::fwht,2
+Netty/TLS,io/netty/handler/codec/http/HttpObjectEncoder.encodeFullHttpMessage,2
+Security,org/opensearch/security/privileges/actionlevel/RoleBasedActionPrivileges$IndexPrivileges.checkWildcardIndexPrivilegesOnWellKnownActions,2
+Netty/TLS,io/netty/handler/codec/http/HttpContentDecompressor.newContentDecoder,2
+Native,<lucene_search::query::Clause>::rewrite,2
+Coordination,org/opensearch/action/search/SearchRequestOperationsListener.onPhaseEnd,2
+REST,org/opensearch/common/xcontent/XContentType$2.detectedXContent,2
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putPersistent,2
+Netty/TLS,io/netty/util/concurrent/DefaultPromise.addListener,2
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.splitHeader,2
+Native,lucene_util::simd::nibble_luts_avx2,2
+Accelerated,org/lucenerust/opensearch/NativeCall$Scratch.bytes,2
+Native,lucene_search::multi_segment::maxscore_counting_split_at,2
+Context,org/opensearch/common/settings/Setting$IntegerParser.apply,2
+Remaining core,org/opensearch/core/common/io/stream/StreamInput.readString,2
+Security,org/opensearch/security/filter/SecurityRequest$$Lambda.0x0000000025ade800.apply,2
+Netty/TLS,io/netty/buffer/PooledHeapByteBuf.hasArray,2
+Netty/TLS,io/netty/buffer/AbstractByteBuf.writeBytes,2
+Native,<lucene_engine::fetch::Blob<lucene_ffi::jvm_fetch::ffi_jvm_reader_documents::{closure#0}::Sink> as lucene_codecs::stored_fields::visitor::StoredFieldVisitor>::needs_field,2
+Accelerated,org/lucenerust/opensearch/DirectSearch$2.accept,2
+Remaining core,org/opensearch/index/IndexService.newQueryShardContext,2
+Netty/TLS,io/netty/util/internal/PlatformDependent.hashCodeAsciiSanitizeInt,2
+Remaining core,org/opensearch/common/util/AbstractArray.<init>,2
+Search,org/opensearch/search/query/QueryCollectorContextSpecRegistry.getQueryCollectorContextSpec,2
+Netty/TLS,io/netty/util/Recycler$UnguardedLocalPool.getWith,2
+Search,org/opensearch/search/SearchService.executeQueryPhase,2
+Security,org/opensearch/security/privileges/actionlevel/RuntimeOptimizedActionPrivileges$StaticIndexPrivileges.finalizeResult,2
+Coordination,org/opensearch/action/search/TransportSearchAction.mergeShardsIterators,2
+Lucene,org/apache/lucene/index/SegmentReader.numDocs,2
+REST,org/opensearch/rest/action/search/RestSearchAction.prepareRequest,2
+REST,org/opensearch/rest/RestRequest.hasParam,2
+Native,<lucene_util::memory::Scope>::past_deadline,2
+Netty/TLS,io/netty/handler/codec/http/HttpObjectAggregator$AggregatedFullHttpMessage.release,2
+Native,lucene_codecs::stored_fields::header_pool::give,2
+Netty/TLS,io/netty/util/internal/shaded/org/jctools/queues/varhandle/VarHandleQueueUtil.soRefElement,2
+Security,org/opensearch/security/auth/BackendRegistry.isBlocked,2
+Context,org/opensearch/common/settings/Setting$SimpleKey.hashCode,2
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader$Leaf$BatchReads.bind,2
+Netty/TLS,io/netty/handler/codec/http/DefaultFullHttpResponse.<init>,2
+Native,lucene_search::multi_segment::merge_terms::boolean,2
+REST,org/opensearch/rest/action/RestCancellableNodeClient$CloseListener.unregisterTask,2
+Lucene,org/apache/lucene/search/IndexSearcher.<init>,2
+Coordination,org/opensearch/action/search/SearchRequestStats.onPhaseEnd,2
+REST,org/opensearch/rest/RestController.lambda$getAllRestMethodHandlers$1,2
+Search,org/opensearch/search/SearchService$$Lambda.0x0000000025b19000.close,2
+Netty/TLS,io/netty/buffer/PoolThreadCache$MemoryRegionCache.allocate,2
+REST,org/opensearch/http/AbstractHttpServerTransport.handleIncomingRequest,2
+Native,<lucene_search::directory_reader::stored_files::StoredFiles>::reader_for,2
+Netty/TLS,io/netty/channel/ChannelOutboundBuffer.incrementPendingOutboundBytes,2
+REST,org/opensearch/core/xcontent/MediaTypeRegistry.xContentType,2
+Security,org/opensearch/security/support/WildcardMatcher.getMatchAny,2
+Lucene,org/apache/lucene/index/IndexReader.ensureOpen,2
+Accelerated,org/lucenerust/opensearch/AcceleratedSearchPlugin$3.onPreFetchPhase,2
+Accelerated,org/lucenerust/opensearch/knn/KnnQueryBuilder.validate,2
+Native,<lucene_codecs::vectors::ByteVectorValues>::ord_to_doc,2
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.startTracking,2
+Security,org/opensearch/security/support/GuardedSearchOperationWrapper$InnerSearchOperationListener.onQueryPhase,2
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.reset,2
+Security,org/opensearch/security/configuration/CompatConfig.restAuthEnabled,2
+Native,core::ptr::drop_glue::<lucene_search::directory_reader::OpenedSegments>,2
+Remaining core,org/opensearch/common/network/InetAddresses.toAddrString,2
+Netty/TLS,io/netty/handler/ssl/SslHandler.unwrap,2
+Security,org/opensearch/security/support/WildcardMatcher$$Lambda.0x0000000025af9800.test,2
+Security,org/opensearch/security/privileges/dlsfls/FieldPrivileges.unrestricted,2
+Security,org/opensearch/security/configuration/DlsFlsValveImpl.isApplicable,2
+Native,lucene_engine::clauses::clause_field_names,2
+REST,org/opensearch/core/common/bytes/BytesReference.bytes,2
+Coordination,org/opensearch/action/search/SearchShardIterator.<init>,2
+Native,<lucene_search::global_stats::GlobalStats>::set_functions,2
+Context,org/opensearch/common/settings/Setting$LongParser.apply,2
+Remaining core,org/opensearch/index/shard/IndexShard$NonClosingReaderWrapper.doClose,2
+Native,lucene_search::query::dedup_clauses,2
+Search,org/opensearch/search/internal/ContextIndexSearcher.close,2
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.readBytes,2
+Security,org/opensearch/security/privileges/actionlevel/RoleBasedActionPrivileges.currentStatefulIndexPrivileges,2
+Native,core::ptr::drop_glue::<lucene_engine::knn::Request>,2
+Native,<lucene_search::collector::TopDocsCollector>::sift,2
+Netty/TLS,io/netty/channel/AbstractCoalescingBufferQueue.remove,2
+Accelerated,org/lucenerust/opensearch/NativeDocumentBatch.clear,2
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.executor,2
+Security,org/opensearch/security/support/SecurityUtils.escapePipe,2
+Search,org/opensearch/index/search/stats/ShardSearchStats.onPreQueryPhase,2
+Accelerated,org/lucenerust/opensearch/NativeDocumentBatch.cursor,2
+Coordination,org/opensearch/action/search/SearchPhase.recordAndRun,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$DateMathExpressionResolver.resolve,2
+REST,org/opensearch/rest/action/RestActionListener.onResponse,2
+Security,org/opensearch/security/filter/SecurityFilter.apply,2
+Security,org/opensearch/security/OpenSearchSecurityPlugin$5$2.sendRequest,2
+Remaining core,org/opensearch/index/engine/Engine$Searcher.close,2
+Security,org/opensearch/security/ssl/http/netty/Netty4HttpRequestHeaderVerifier.channelRead0,2
+Coordination,org/opensearch/action/search/SearchPhaseController.mergeTopDocs,2
+Search,org/opensearch/index/search/stats/ShardSearchStats.onNewReaderContext,2
+Remaining core,org/opensearch/common/metrics/CounterMetric.inc,2
+Accelerated,org/lucenerust/opensearch/NativeReaders.peek,2
+Search,org/opensearch/search/SearchService.createSearchContext,2
+Accelerated,org/lucenerust/opensearch/painless/PainlessScore.beginRequest,2
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.get,2
+Remaining core,org/opensearch/indices/SystemIndexRegistry$$Lambda.0x0000000025991800.test,2
+Netty/TLS,io/netty/handler/codec/DecoderResult.isSuccess,2
+Native,lucene_search::multi_segment::search_leaves_shared_counting::<lucene_search::multi_segment::maxscore_counting_split_at::{closure#4}>,2
+Accelerated,org/lucenerust/opensearch/NativeProfile.phases,2
+Coordination,org/opensearch/action/support/IndicesOptions.hashCode,2
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeBooleanField,2
+Security,org/opensearch/security/filter/SecurityRestFilter.checkAndAuthenticateRequest,2
+Remaining core,org/opensearch/common/util/PageCacheRecycler.bytePage,2
+Native,lucene_search::knn_search::open_leaf,2
+Accelerated,org/lucenerust/opensearch/NativeHits.searchNative,2
+Fetch,org/opensearch/search/fetch/FetchPhase$DocIdToIndex.compareTo,2
+Native,"core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter<usize>, lucene_search::vector_query::run_leaves<lucene_search::vector_query::KnnFloatVectorQuery>::{closure#3}>, (lucene_search::vector_query::LeafHits, bool), core::result::Result<!, lucene_search::Error>, <core::result::Result<alloc::vec::Vec<(lucene_search::vector_query::LeafHits, bool)>, lucene_search::Error> as core::iter::traits::collect::FromIterator<core::result::Result<(lucene_search::vector_query::LeafHits, bool), lucene_search::Error>>>::from_iter<core::iter::adapters::map::Map<core::slice::iter::Iter<usize>, lucene_search::vector_query::run_leaves<lucene_search::vector_query::KnnFloatVectorQuery>::{closure#3}>>::{closure#0}, alloc::vec::Vec<(lucene_search::vector_query::LeafHits, bool)>>",2
+Accelerated,org/lucenerust/opensearch/SearchEligibility.ineligible,2
+Netty/TLS,io/netty/util/internal/shaded/org/jctools/queues/varhandle/unpadded/MpscVarHandleUnpaddedArrayQueueConsumerIndexField.soConsumerIndex,2
+Search,org/opensearch/index/search/stats/ShardSearchStats.onFreeReaderContext,2
+Remaining core,org/opensearch/common/unit/MemorySizeValue.parseBytesSizeValueOrRatio,2
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onNewReaderContext,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$WildcardExpressionResolver.innerResolve,2
+Context,org/opensearch/common/util/concurrent/ThreadContext.getPersistent,2
+Other,java/util/concurrent/locks/AbstractQueuedSynchronizer.acquire,2
+Search,org/opensearch/search/internal/MaxTargetSliceSupplier.distributePartitions,2
+REST,org/opensearch/rest/RestUtils.decodeComponent,2
+Remaining core,org/opensearch/common/compress/DeflateCompressor.isCompressed,2
+Coordination,org/opensearch/action/support/TransportAction$RequestFilterChain.proceed,2
+Fetch,org/opensearch/search/fetch/FetchPhase.prepareNonNestedHitContext,2
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.isClusterPerm,2
+Netty/TLS,io/netty/util/AsciiString.hashCode,2
+Accelerated,org/lucenerust/opensearch/DirectShardSearch.apply,2
+Native,<lucene_engine::fetch::Blob<lucene_ffi::jvm_fetch::ffi_jvm_reader_documents::{closure#0}::Sink>>::bytes,2
+Netty/TLS,io/netty/handler/codec/http/HttpRequestDecoder.isHost,2
+Netty/TLS,sun/security/ssl/SSLEngineImpl.unwrap,2
+Lucene,org/apache/lucene/index/ReaderUtil.subIndex,2
+Remaining core,org/opensearch/index/cache/IndexCache.bitsetFilterCache,2
+Lucene,org/apache/lucene/index/FilterLeafReader.getDelegate,2
+Remaining core,org/opensearch/core/index/shard/ShardId.toString,2
+Native,"<core::iter::adapters::flatten::FlatMap<core::slice::iter::Iter<lucene_search::function::FunctionSource>, alloc::vec::Vec<&lucene_search::query::Clause>, lucene_search::multi_segment::reader_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",2
+Native,<alloc::vec::Vec<lucene_search::collector::ScoreDoc>>::retain::<lucene_search::vector_query::knn_multi_segment_with<lucene_search::vector_query::KnnByteVectorQuery>::{closure#1}>,2
+Search,org/opensearch/search/pipeline/PipelinedRequest$$Lambda.0x000000002579fc00.accept,2
+Remaining core,org/opensearch/common/Booleans.parseBoolean,2
+Coordination,org/opensearch/tasks/Task.stopThreadResourceTracking,2
+REST,org/opensearch/core/xcontent/AbstractObjectParser.parseArray,2
+Search,org/opensearch/search/internal/ReaderContext.putInContext,2
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.decode,2
+Remaining core,org/opensearch/cluster/node/DiscoveryNode.getId,2
+Native,lucene_store::data_input::slice_vlong_slow,2
+Coordination,org/opensearch/action/search/SearchRequestContext.updatePhaseTookMap,2
+Security,org/opensearch/security/support/HTTPHelper$$Lambda.0x0000000025adbc00.test,2
+Context,org/opensearch/common/settings/Setting.isDeprecated,2
+Coordination,org/opensearch/action/search/SearchProgressListener$$Lambda.0x0000000025b74800.apply,2
+Native,"core::slice::sort::shared::smallsort::insertion_sort_shift_left::<(i32, f32), <[(i32, f32)]>::sort_unstable_by_key<i32, lucene_engine::queries::decode::{closure#21}>::{closure#0}>",2
+Native,lucene_search::exec::profile::profiled::<lucene_search::exec::build::build::{closure#0}>,2
+Netty/TLS,io/netty/buffer/PoolArena.lock,2
+REST,org/opensearch/rest/AbstractRestChannel.<init>,2
+Native,<lucene_codecs::vectors::FlatVectorsReader>::raw_values,2
+Native,<lucene_search::collector::TopDocsCollector>::note_threshold_published,2
+Netty/TLS,io/netty/channel/DefaultChannelPipeline.context0,2
+Coordination,org/opensearch/tasks/Task.decrementResourceTrackingThreads,2
+Accelerated,org/lucenerust/opensearch/QueryEncoder.node,2
+Remaining core,org/opensearch/core/common/Strings.splitStringByCommaToArray,2
+Native,lucene_search::exec::bulk::score_segment::<lucene_search::collector::LeafCollector<lucene_search::collector::TopDocsCollector>>,2
+Accelerated,org/lucenerust/opensearch/NativeSearch$ScorePage.<init>,2
+Native,lucene_engine::fetch::source_blob,2
+Coordination,org/opensearch/action/search/QueryPhaseResultConsumer.<init>,2
+Remaining core,org/opensearch/core/common/io/stream/StreamInput.wrap,2
+Accelerated,org/lucenerust/opensearch/NativeDocumentBatch.fill,2
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction$$Lambda.0x0000000025b71400.run,2
+Coordination,org/opensearch/tasks/TaskCancellationMonitoringService.onTaskCompleted,2
+Security,org/opensearch/security/OpenSearchSecurityPlugin$4.onNewReaderContext,2
+Coordination,org/opensearch/action/search/SearchTransportService$ConnectionCountingHandler$$Lambda.0x0000000025b14800.apply,2
+Security,org/opensearch/security/filter/SecurityFilter.attachSourceFieldContext,2
+Security,org/opensearch/security/privileges/PrivilegesConfiguration.dlsFlsProcessedConfig,2
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.close,2
+Security,org/opensearch/security/configuration/DlsFlsValveImpl.handleSearchContext,2
+Native,lucene_engine::query_blob::decode_query,2
+Search,org/opensearch/search/internal/MaxTargetSliceSupplier$GroupWithSegmentTracking.hasSegment,2
+Search,org/opensearch/search/lookup/SearchLookup$$Lambda.0x0000000025bef800.apply,2
+Other,jint_fill,2
+Remaining core,org/opensearch/cluster/routing/OperationRouting.computeTargetedShards,2
+Security,org/opensearch/security/privileges/PrivilegesEvaluationContext.getResolvedIndices,2
+Netty/TLS,io/netty/util/concurrent/DefaultPromise.isDone,2
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider$AlreadyResolvedKey.hashCode,2
+Accelerated,org/lucenerust/opensearch/NodeRegistry.encode,2
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.flush,2
+Remaining core,org/opensearch/core/common/io/stream/StreamOutput.write,2
+Coordination,org/opensearch/tasks/TaskManager.register,2
+Remaining core,org/opensearch/common/util/BigArrays.overSize,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x0000000024363000.apply,1
+Security,org/opensearch/security/privileges/PrivilegesEvaluationContext.getIndicesLookup,1
+Native,"<[(i32, f32)]>::sort_unstable_by_key::<i32, lucene_engine::queries::decode::{closure#21}>",1
+Remaining core,org/opensearch/cluster/metadata/IndexMetadata.getState,1
+Native,lucene_search::multi_segment::plan_exact_count,1
+Native,<lucene_codecs::hnsw::KnnCollector>::new,1
+Coordination,org/opensearch/action/search/TransportSearchAction.executeLocalSearch,1
+Coordination,org/opensearch/action/search/SearchPhaseController$$Lambda.0x0000000025b73800.test,1
+Accelerated,org/lucenerust/opensearch/knn/KnnHitsMemo$Kept.put,1
+Search,org/opensearch/search/SearchHit.shard,1
+Netty/TLS,sun/security/ssl/ProtocolVersion.isNegotiable,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider.<init>,1
+Native,lucene_store::paged_input::may_fetch,1
+Remaining core,org/opensearch/indices/breaker/HierarchyCircuitBreakerService.checkParentLimit,1
+Security,org/opensearch/security/auditlog/impl/AbstractAuditLog.checkRestFilter,1
+Lucene,org/apache/lucene/util/CharsRef.toString,1
+Fetch,org/opensearch/search/fetch/subphase/FetchDocValuesPhase.getProcessor,1
+Netty/TLS,io/netty/buffer/PoolArena.tcacheAllocateNormal,1
+Coordination,org/opensearch/action/search/SearchProgressListener.notifyListShards,1
+Accelerated,org/lucenerust/opensearch/NativeCall.owned,1
+REST,org/opensearch/rest/RestRequest.header,1
+Context,org/opensearch/common/settings/Settings.<init>,1
+Security,org/opensearch/security/privileges/TenantPrivileges.hasTenantPrivilege,1
+Security,org/opensearch/security/filter/SecurityRestFilter$AuthczRestHandler.lambda$handleRequest$0,1
+Native,"core::ptr::drop_glue::<(&lucene_search::directory_reader::SegmentReader, core::option::Option<lucene_search::knn_search::LeafVectors>)>",1
+Netty/TLS,org/opensearch/transport/CopyBytesSocketChannel.copyBytes,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesInterceptor.replaceDashboardsIndex,1
+Remaining core,org/opensearch/common/unit/TimeValue.getStringRep,1
+Security,org/opensearch/security/privileges/dlsfls/DlsFlsBaseContext.getPrivilegesEvaluationContext,1
+Search,org/opensearch/search/query/ConcurrentQueryPhaseSearcher.aggregationProcessor,1
+Remaining core,org/opensearch/indices/IndicesService.getSearchResponseStatusStats,1
+Remaining core,org/opensearch/cluster/routing/IndexShardRoutingTable.rankShardsAndUpdateStats,1
+Security,org/opensearch/security/filter/SecurityRequestFactory.from,1
+Native,<lucene_engine::fetch::Blob<lucene_ffi::jvm_fetch::ffi_jvm_reader_documents::{closure#0}::Sink> as lucene_codecs::stored_fields::visitor::StoredFieldVisitor>::binary_field,1
+Coordination,org/opensearch/action/search/QueryPhaseResultConsumer$PendingReduces.sortBuffer,1
+Native,<lucene_search::exec::leaf::DocList as lucene_search::exec::Scorer>::doc_id,1
+Netty/TLS,io/netty/channel/DefaultChannelPipeline.newPromise,1
+Netty/TLS,io/netty/util/internal/shaded/org/jctools/queues/varhandle/unpadded/MpscVarHandleUnpaddedArrayQueueConsumerIndexField.lvConsumerIndex,1
+REST,org/opensearch/core/xcontent/XContentParser$Token$1.isValue,1
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onQueryPhase,1
+Netty/TLS,io/netty/buffer/PooledByteBuf.internalNioBuffer,1
+REST,org/opensearch/http/netty4/Netty4HttpPipeliningHandler.write,1
+Native,<lucene_search::vector_query::KnnFloatVectorQuery>::new::<&str>,1
+Native,<lucene_codecs::vectors::FlatVectorsReader>::field,1
+Lucene,org/apache/lucene/search/IndexSearcher$LeafSlice.entireSegments,1
+Coordination,org/opensearch/tasks/Task.updateThreadResourceStats,1
+Lucene,org/apache/lucene/index/SegmentReader.getLiveDocs,1
+Accelerated,org/lucenerust/opensearch/knn/KnnHitsQuery.docBases,1
+Lucene,org/apache/lucene/index/SegmentInfo.maxDoc,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer.resolveRequest,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder$HeaderParser.parse,1
+Native,<lucene_index::hnsw_quant_vectors::CodesFieldReader>::check_matches,1
+Native,<lucene_search::directory_reader::OpenedSegments>::as_open_segments,1
+Coordination,org/opensearch/transport/client/support/AbstractClient$Admin.<init>,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer.isLocalAll,1
+Netty/TLS,io/netty/util/Recycler$LocalPool.canAllocatePooled,1
+Remaining core,org/opensearch/core/action/ActionListener.wrap,1
+Netty/TLS,io/netty/handler/codec/CodecOutputList.insert,1
+Search,org/opensearch/search/pipeline/SystemGeneratedPipelineWithMetrics.generateProcessors,1
+Accelerated,org/lucenerust/opensearch/engine/EngineFetchLayer.under,1
+Native,core::ptr::drop_glue::<lucene_search::query::BooleanQuery>,1
+Other,C2 Runtime rethrow,1
+Remaining core,org/opensearch/core/compress/NoneCompressor.isCompressed,1
+Netty/TLS,io/netty/handler/codec/http/DefaultLastHttpContent.touch,1
+Remaining core,org/opensearch/common/breaker/ChildMemoryCircuitBreaker.addEstimateBytesAndMaybeBreak,1
+Netty/TLS,io/netty/buffer/ByteBufUtil.writeAsciiCharSequence,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x0000000024a25800.apply,1
+Remaining core,org/opensearch/index/mapper/DerivedFieldResolverFactory.createResolver,1
+Other,CodeHeap::find_blob,1
+Remaining core,org/opensearch/telemetry/tracing/SpanBuilder.splitUri,1
+Coordination,org/opensearch/action/ActionType.hashCode,1
+Coordination,org/opensearch/action/search/FetchSearchPhase$1.doRun,1
+Security,org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil$$Lambda.0x0000000025af6c00.test,1
+Netty/TLS,io/netty/handler/ssl/SslHandler.setHandshakeSuccessUnwrapMarkReentry,1
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onPreFetchPhase,1
+Lucene,org/apache/lucene/index/CompositeReaderContext.<init>,1
+Accelerated,org/lucenerust/opensearch/NativeDocumentBatch$Cursor.current,1
+Native,lucene_search::exec::extended::bulk_rewrite,1
+Native,lucene_engine::fetch::encode_document_filtered::<lucene_ffi::jvm_fetch::ffi_jvm_reader_documents::{closure#0}::Sink>,1
+Netty/TLS,io/netty/util/internal/PlatformDependent.isJfrEnabled,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider.provide,1
+Security,org/opensearch/security/support/WildcardMatcher$$Lambda.0x0000000025af9000.test,1
+Remaining core,org/opensearch/cluster/block/ClusterBlocks.globalBlocked,1
+Coordination,org/opensearch/transport/netty4/Netty4TcpChannel$$Lambda.0x0000000025b03c00.operationComplete,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.newPromise,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext$WriteTask.newInstance,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.skipContext,1
+Accelerated,org/lucenerust/opensearch/DocValuesEncoder.node,1
+Native,"<std::thread::local::LocalKey<core::cell::RefCell<alloc::string::String>>>::with::<lucene_engine::status::set_last_error<alloc::borrow::Cow<str>>::{closure#1}, ()>",1
+Native,<lucene_vector_quant::rabitq::ExRabitqQuantizer as lucene_vector_quant::Quantizer>::query_scorer,1
+Accelerated,org/lucenerust/opensearch/NativeProfile.finishAggregations,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader$Shared.handle,1
+Remaining core,org/opensearch/common/util/AbstractArray.close,1
+Netty/TLS,io/netty/util/concurrent/SingleThreadEventExecutor.hasTasks,1
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onFreeReaderContext,1
+Remaining core,org/opensearch/common/util/BigArrays.newByteArray,1
+Coordination,org/opensearch/action/search/TransportSearchAction.extractRequestedIndices,1
+Native,"alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<lucene_search::query::Clause>, <lucene_search::query::Clause>::rewrite>, lucene_search::query::Clause>",1
+Lucene,org/apache/lucene/search/IndexSearcher.getIndexReader,1
+Security,org/opensearch/security/ssl/http/netty/Netty4ConditionalDecompressor.newContentDecoder,1
+Netty/TLS,io/netty/channel/ChannelOutboundBuffer.decrementPendingOutboundBytes,1
+REST,org/opensearch/rest/RestRequest.lambda$unconsumedParams$0,1
+Security,org/opensearch/security/configuration/DlsFlsFilterLeafReader.numDocs,1
+Netty/TLS,io/netty/channel/SimpleChannelInboundHandler.acceptInboundMessage,1
+Coordination,org/opensearch/action/search/FetchSearchPhase$1.<init>,1
+Other,java/lang/System.identityHashCode,1
+Netty/TLS,io/netty/handler/ssl/SslHandler.read,1
+Native,core::ptr::drop_glue::<lucene_codecs::stored_fields::StoredFieldsReader>,1
+Search,org/opensearch/search/DefaultSearchContext.collapse,1
+Native,lucene_search::exec::build::build_led,1
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeStartArray,1
+Security,org/opensearch/security/support/HeaderHelper.getSafeFromHeader,1
+Netty/TLS,io/netty/handler/codec/MessageAggregator.acceptInboundMessage,1
+Netty/TLS,sun/security/ssl/SSLEngineInputRecord.decodeInputRecord,1
+Security,org/opensearch/security/auth/AuthDomain.isChallenge,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader$1.wrap,1
+Search,org/opensearch/search/DefaultSearchContext.evaluateConcurrentSearchMode,1
+Netty/TLS,io/netty/channel/nio/NioIoOps.isIncludedIn,1
+Netty/TLS,io/netty/buffer/AllocateBufferEvent.isEventEnabled,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader.unwrapLeaf,1
+Native,<lucene_codecs::vectors::DocToOrdCursor>::ordinal,1
+Lucene,org/apache/lucene/index/FilterDirectoryReader.getDelegate,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.isSystemIndexAccessAllowed,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder$LineParser.parse,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider$$Lambda.0x0000000025afb000.apply,1
+Coordination,org/opensearch/tasks/TaskManager.lambda$registerChildNode$0,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader$Shared.<init>,1
+Remaining core,org/opensearch/wlm/WorkloadManagementSettings.getWlmMode,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.splitHeaderName,1
+Search,org/opensearch/search/DefaultSearchContext.aggregations,1
+Search,org/opensearch/search/DefaultSearchContext.indexShard,1
+Accelerated,org/lucenerust/opensearch/knn/KnnHitsQuery.docs,1
+Coordination,org/opensearch/tasks/Task.getResourceStats,1
+Coordination,org/opensearch/action/search/FetchSearchPhase.innerRun,1
+Native,lucene_util::simd::float_avx512::cosine_parts_f32,1
+Netty/TLS,io/netty/handler/codec/HeadersUtils$StringEntry.getKey,1
+Accelerated,org/lucenerust/opensearch/join/JoinQueries.holdsJoin,1
+Coordination,org/opensearch/action/ActionRunnable.lambda$supply$0,1
+Netty/TLS,io/netty/buffer/PoolChunk.free,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.equals,1
+Security,org/opensearch/security/filter/NettyRequest$CheckedAccessMap.get,1
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.lambda$performPhaseOnShard$2,1
+Search,org/opensearch/search/DefaultSearchContext.queryResult,1
+Security,org/opensearch/security/http/XFFResolver.resolve,1
+Native,lucene_ffi::error::guard::<lucene_ffi::jvm_fetch::ffi_jvm_reader_prefetch_documents::{closure#0}>,1
+Native,<lucene_search::derived_source::Scanner>::skip_value,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000002430a400.apply,1
+REST,org/opensearch/core/common/bytes/BytesArray.get,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext$WriteTask.decrementPendingOutboundBytes,1
+Netty/TLS,io/netty/handler/codec/http/HttpHeadersEncoder.encoderHeader,1
+Other,ExceptionBlob,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.isValidTokenChar,1
+Accelerated,org/lucenerust/opensearch/ExtendedEncoder.lambda$static$12,1
+Accelerated,org/lucenerust/opensearch/NativeCall.fail,1
+Netty/TLS,io/netty/buffer/SizeClasses.size2SizeIdx,1
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.buildShardSearchRequest,1
+Netty/TLS,io/netty/handler/codec/ByteToMessageDecoder.fireChannelRead,1
+Coordination,org/opensearch/tasks/CancellableTask.<init>,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.createContext,1
+Netty/TLS,io/netty/handler/codec/http/HttpHeadersEncoder.writeAscii,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.lambda$dataStreamNames$0,1
+Coordination,org/opensearch/action/search/SearchProgressListener$$Lambda.0x0000000025b0e800.apply,1
+Native,"alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<alloc::vec::into_iter::IntoIter<lucene_search::multi_segment::OpenSegment>, core::slice::iter::Iter<core::option::Option<lucene_util::fixed_bit_set::FixedBitSet>>>, lucene_engine::knn::with_segments<alloc::vec::Vec<lucene_search::collector::ScoreDoc>, lucene_engine::knn::search_at::{closure#0}>::{closure#2}>, lucene_search::multi_segment::OpenSegment>",1
+Search,org/opensearch/search/DefaultSearchContext.evaluateRequestShouldUseConcurrentSearch,1
+Remaining core,org/opensearch/cluster/node/DiscoveryNodes.nodeExists,1
+Coordination,org/opensearch/transport/RequestHandlerRegistry.processMessageReceived,1
+REST,org/opensearch/http/DefaultRestChannel.<init>,1
+Native,lucene_util::memory::process_check,1
+Search,org/opensearch/search/backpressure/trackers/TaskResourceUsageTrackers$TaskResourceUsageTracker.update,1
+Coordination,org/opensearch/tasks/Task.getActiveThreadResourceInfo,1
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeEndRaw,1
+Native,lucene_search::multi_segment::visit_reader_rewrites,1
+Netty/TLS,io/netty/util/concurrent/DefaultPromise.addListener0,1
+REST,org/opensearch/http/HttpPipelinedRequest.protocolVersion,1
+Other,java/util/concurrent/locks/AbstractQueuedSynchronizer.compareAndSetState,1
+Remaining core,org/opensearch/common/util/MovingAverage.record,1
+Remaining core,org/opensearch/cluster/metadata/IndexAbstraction$Index.getParentDataStream,1
+REST,org/opensearch/http/netty4/Netty4HttpRequest.release,1
+Native,<lucene_search::directory_reader::stored_files::StoredFiles>::reader,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.isOWS,1
+Remaining core,org/opensearch/ratelimitting/admissioncontrol/AdmissionControlService.applyTransportAdmissionControl,1
+Netty/TLS,io/netty/handler/codec/ByteToMessageDecoder.callDecode,1
+Fetch,org/opensearch/search/fetch/subphase/FetchSourcePhase.containsFilters,1
+Other,java/util/concurrent/ThreadPoolExecutor$Worker.lock,1
+Accelerated,org/lucenerust/opensearch/NativeReaders.engine,1
+Security,org/opensearch/security/filter/SecurityRequest.lambda$header$0,1
+Native,"lucene_codecs::hnsw_vectors::search::<lucene_codecs::hnsw_vectors::OffHeapHnswGraph, lucene_index::hnsw_quant_vectors::CodeScorer>",1
+Netty/TLS,sun/security/ssl/SSLTransport.decode,1
+Fetch,org/opensearch/search/fetch/subphase/ScriptFieldsContext.fields,1
+Native,"<lucene_store::data_input::SliceInput as lucene_codecs::stored_fields::DocInput>::with_window::<i64, lucene_codecs::stored_fields::visit_fields<lucene_store::data_input::SliceInput>::{closure#0}>",1
+Accelerated,org/lucenerust/opensearch/engine/EngineFetchLayer.lambda$under$0,1
+Native,<lucene_util::memory::Scope>::timed_out,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectEncoder.write,1
+Context,org/opensearch/common/util/concurrent/ThreadContext.stashContext,1
+Remaining core,org/opensearch/common/breaker/ChildMemoryCircuitBreaker.addWithoutBreaking,1
+Netty/TLS,io/netty/handler/codec/http/HttpResponseStatus.codeClass,1
+Netty/TLS,io/netty/buffer/AbstractReferenceCountedByteBuf.<init>,1
+Context,org/opensearch/common/util/concurrent/AtomicArray.set,1
+Netty/TLS,io/netty/buffer/PooledByteBuf.<init>,1
+Coordination,org/opensearch/action/search/TransportSearchAction.lambda$executeSearch$0,1
+Security,org/opensearch/security/privileges/dlsfls/FieldPrivileges$FlsRule.isAllowAll,1
+Remaining core,org/opensearch/concurrency/ActionConcurrencyLimiterRegistry.tryAcquire,1
+Native,lucene_store::read_failures::set_checked,1
+Accelerated,org/lucenerust/opensearch/knn/KnnQueryBuilder.target,1
+Native,lucene_engine::knn::search,1
+Remaining core,org/opensearch/core/common/text/Text.toXContent,1
+Context,org/opensearch/common/util/concurrent/AbstractRefCounted.tryIncRef,1
+Coordination,org/opensearch/tasks/Task.lambda$startThreadResourceTracking$0,1
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.add0,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext$WriteTask.init,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectAggregator$AggregatedFullHttpMessage.setTrailingHeaders,1
+Netty/TLS,io/netty/buffer/PoolThreadCache.cache,1
+Netty/TLS,sun/security/ssl/Authenticator$TLS13Authenticator.acquireAuthenticationBytes,1
+Security,org/opensearch/security/privileges/PrivilegesEvaluationContext.<init>,1
+Accelerated,org/lucenerust/opensearch/SearchStats.nativeMemory,1
+Fetch,org/opensearch/search/fetch/subphase/FetchVersionPhase.getProcessor,1
+Netty/TLS,io/netty/util/internal/InternalThreadLocalMap.get,1
+Netty/TLS,io/netty/handler/codec/CodecOutputList$CodecOutputLists.getOrCreate,1
+Fetch,org/opensearch/search/fetch/subphase/ExplainPhase.getProcessor,1
+Netty/TLS,io/netty/handler/ssl/SslHandler.channelReadComplete,1
+Native,lucene_search::multi_segment::rewrite_points_ranges::boolean_may_change,1
+Netty/TLS,io/netty/util/ResourceLeakDetector.track0,1
+Security,org/opensearch/security/support/HTTPHelper$$Lambda.0x0000000025adc400.test,1
+Security,org/opensearch/security/configuration/SecurityFlsDlsIndexSearcherWrapper.dlsFlsWrap,1
+Accelerated,org/lucenerust/opensearch/NativeCall.lendOwned,1
+Native,"<alloc::vec::Vec<f32> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<f32, core::iter::adapters::map::Map<core::slice::iter::Iter<f32>, lucene_search::exec::extended::doc_and_score::{closure#1}>>>::from_iter",1
+Remaining core,org/opensearch/common/lucene/index/SequentialStoredFieldsLeafReader.<init>,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.alloc,1
+Accelerated,org/lucenerust/opensearch/KnnEncoder.writeString,1
+Lucene,org/apache/lucene/index/IndexReader.notifyReaderClosedListeners,1
+Security,org/opensearch/security/transport/SecurityInterceptor.createHeaderMap,1
+Remaining core,org/opensearch/core/common/text/Text.hasString,1
+Native,<lucene_codecs::vectors::RawVectorValues>::ord_to_doc,1
+Native,<lucene_vector_quant::rabitq::ExRabitqQueryScorer as lucene_vector_quant::QueryScorer>::set_prepared_centroid,1
+Security,org/opensearch/security/filter/SecurityRestFilter$$Lambda.0x0000000025af8400.test,1
+Netty/TLS,io/netty/channel/DefaultChannelPipeline$HeadContext.channelRead,1
+Netty/TLS,io/netty/buffer/PooledHeapByteBuf.arrayOffset,1
+Search,org/opensearch/search/SearchService.createAndPutReaderContext,1
+Netty/TLS,io/netty/buffer/UnpooledHeapByteBuf.setBytes,1
+Netty/TLS,io/netty/util/internal/ObjectUtil.checkPositiveOrZero,1
+Remaining core,org/opensearch/common/regex/Regex.simpleMatch,1
+Context,org/opensearch/common/settings/Settings.getByPrefix,1
+Netty/TLS,io/netty/handler/codec/DefaultHeaders$HeaderEntry.getKey,1
+Native,<lucene_codecs::postings::DocInput>::validated,1
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.isEmpty,1
+Remaining core,org/opensearch/cluster/routing/GroupShardsIterator.sortAndCreate,1
+Native,lucene_search::multi_segment::merge_terms::merge_terms,1
+Lucene,org/apache/lucene/index/IndexReader.leaves,1
+Native,<lucene_engine::query_blob::Cursor>::u8,1
+Netty/TLS,io/netty/util/ReferenceCountUtil.release,1
+Native,lucene_util::memory::fold,1
+REST,org/opensearch/rest/BytesRestResponse.<init>,1
+Native,lucene_engine::clauses::min_score_field_names,1
+Lucene,org/apache/lucene/index/IndexReader.decRef,1
+Accelerated,org/lucenerust/opensearch/knn/KnnQueryBuilder.fromXContent,1
+Accelerated,org/lucenerust/opensearch/AcceleratedQueryPhaseSearcher.searchPlain,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.validateToken,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader.getReaderCacheHelper,1
+Search,org/opensearch/search/DefaultSearchContext.getPartitionStrategy,1
+Security,org/opensearch/security/user/AuthCredentials.equals,1
+Native,core::ptr::drop_glue::<lucene_engine::query_blob::JvmQuery>,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.checkFilteredAliases,1
+Accelerated,org/lucenerust/opensearch/knn/KnnQueryBuilder.defaultEfSearch,1
+REST,org/opensearch/core/xcontent/ObjectParser.lambda$new$0,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x0000000024365c00.apply,1
+Security,org/opensearch/security/configuration/DlsFlsFilterLeafReader$DlsFlsSubReaderWrapper.wrap,1
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putHeaders,1
+Netty/TLS,io/netty/util/AsciiString.b2c,1
+Coordination,org/opensearch/action/search/TransportSearchAction.doExecute,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.query,1
+Coordination,org/opensearch/action/support/TransportAction$1.onResponse,1
+Netty/TLS,io/netty/handler/timeout/IdleStateHandler.channelRead,1
+Fetch,org/opensearch/search/fetch/FetchPhase.lambda$execute$1,1
+Accelerated,org/lucenerust/opensearch/knn/KnnTopVectorQuery.k,1
+Netty/TLS,sun/security/ssl/SSLEngineImpl.isInboundDone,1
+Netty/TLS,sun/security/ssl/OutputRecord.t13Encrypt,1
+Netty/TLS,io/netty/buffer/PoolChunk.initBufWithSubpage,1
+Security,org/opensearch/security/filter/SecurityRequest.header,1
+Netty/TLS,io/netty/util/internal/PlatformDependent.hasUnsafe,1
+Coordination,org/opensearch/action/search/SearchRequestOperationsListener$CompositeListener.onRequestStart,1
+Netty/TLS,io/netty/util/internal/PlatformDependent.hashCodeAsciiSafe,1
+Netty/TLS,io/netty/util/concurrent/SingleThreadEventExecutor.reportActiveIoTime,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.resolveSearchRouting,1
+Native,<lucene_search::directory_reader::SegmentReader>::disk_hnsw_for,1
+Netty/TLS,sun/security/ssl/ProtocolVersion.useTLS11PlusSpec,1
+Other,C1 Runtime slow_subtype_check_blob,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.isRemoved,1
+Native,<lucene_search::directory_reader::SegmentReader>::visit_source_document,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader.sourceFilter,1
+Context,org/opensearch/common/util/concurrent/ThreadContext$ContextPreservingAbstractRunnable.onAfter,1
+Coordination,org/opensearch/action/support/IndicesOptions.fromOptions,1
+Native,<lucene_search::directory_reader::SegmentReader>::faiss_for,1
+Netty/TLS,io/netty/buffer/PoolThreadCache$MemoryRegionCache$1.newObject,1
+REST,org/opensearch/core/xcontent/XContentBuilder.field,1
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.getTokenLocation,1
+Security,org/opensearch/security/transport/SecurityRequestHandler.resolveActionClass,1
+Coordination,org/opensearch/action/search/SearchRequestStats.onPhaseStart,1
+Coordination,org/opensearch/action/search/SearchRequestOperationsListener$CompositeListener.onRequestEnd,1
+Search,org/opensearch/search/backpressure/trackers/HeapUsageTracker.update,1
+Accelerated,org/lucenerust/opensearch/knn/KnnVectors.checkFloats,1
+Netty/TLS,io/netty/channel/ChannelOutboundBuffer.clearNioBuffers,1
+Search,org/opensearch/search/aggregations/ConcurrentAggregationProcessor.postProcess,1
+Accelerated,org/lucenerust/opensearch/NodeRegistry$Row.when,1
+Native,ffi_jvm_reader_prefetch_documents,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.isExplicitAllPattern,1
+Remaining core,org/opensearch/common/ExponentiallyWeightedMovingAverage.addValue,1
+Coordination,org/opensearch/tasks/TaskManager$CancellableTaskHolder.registerChildNode,1
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpHeaders.<init>,1
+Native,<lucene_search::directory_reader::SegmentReader>::visit_stored_document,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader$Leaf$$Lambda.0x0000000025be8c00.read,1
+Lucene,org/apache/lucene/search/Query.<init>,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$Resolved.<init>,1
+Netty/TLS,io/netty/buffer/PooledByteBuf.capacity,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectEncoder.encodeContentNonChunk,1
+Netty/TLS,io/netty/buffer/PoolChunk.allocateRun,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x0000000024367800.validate,1
+Coordination,org/opensearch/action/search/QueryPhaseResultConsumer$PendingReduces.consumeTopDocs,1
+Accelerated,org/lucenerust/opensearch/knn/KnnQueryBuilder.doToQuery,1
+Security,org/opensearch/security/util/ParentChildrenQueryDetector.hasParentOrChildQuery,1
+Fetch,org/opensearch/search/fetch/FetchPhase.lambda$execute$3,1
+REST,org/opensearch/http/netty4/Netty4HttpRequestCreator.decode,1
+Search,org/opensearch/search/SearchService.executeFetchPhase,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.rewrite,1
+Accelerated,org/lucenerust/opensearch/NodeRegistry.lambda$addWhen$0,1
+Coordination,org/opensearch/tasks/TaskManager.registerCancellableTask,1
+Coordination,org/opensearch/action/search/SearchRequest.createTask,1
+REST,org/opensearch/rest/RestRequest.<init>,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader.deferPrefetch,1
+Lucene,org/apache/lucene/index/FilterLeafReader.getLiveDocs,1
+REST,org/opensearch/http/netty4/Netty4HttpRequest.<init>,1
+Coordination,org/opensearch/transport/netty4/Netty4Utils.toBytesReference,1
+Accelerated,org/lucenerust/opensearch/NativeDocumentBatch.plan,1
+Context,org/opensearch/threadpool/ThreadPool.executor,1
+Native,<lucene_util::memory::Scope>::used,1
+Accelerated,org/lucenerust/opensearch/SearchStats.directFallback,1
+Accelerated,org/lucenerust/opensearch/join/JoinRequestFilter.wrap,1
+REST,org/opensearch/rest/action/RestCancellableNodeClient.doExecute,1
+Context,org/opensearch/common/util/concurrent/AtomicArray.<init>,1
+Coordination,org/opensearch/action/search/FetchSearchPhase.run,1
+Coordination,org/opensearch/action/support/TransportAction$$Lambda.0x000000002578ac00.close,1
+Security,org/opensearch/security/support/HTTPHelper$$Lambda.0x0000000025adc000.apply,1
+Native,<lucene_search::derived_source::InjectingVisitor as lucene_codecs::stored_fields::visitor::StoredFieldVisitor>::binary_field,1
+Netty/TLS,io/netty/handler/codec/http/HttpRequestDecoder.isContentLength,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.splitInitialLine,1
+Context,org/opensearch/common/settings/Settings.getGroupsInternal,1
+Netty/TLS,io/netty/handler/codec/http/HttpMethod.name,1
+Netty/TLS,io/netty/channel/DefaultChannelPipeline.touch,1
+Security,org/opensearch/security/auth/BackendRegistry$$Lambda.0x0000000025ade000.apply,1
+Native,"<lucene_engine::status::LAST_ERROR::{K#0}::{closure#0} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<core::cell::RefCell<alloc::string::String>>>,)>>::call_once",1
+Accelerated,org/lucenerust/opensearch/engine/AcceleratedEngineSupport.servedByRust,1
+Accelerated,org/lucenerust/opensearch/SearchFlags.of,1
+Native,<lucene_engine::query_blob::Cursor>::bytes,1
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.addObject,1
+Security,org/opensearch/security/configuration/DlsFlsFilterLeafReader.getDlsFlsVisitor,1
+Native,<alloc::vec::into_iter::IntoIter<lucene_search::query::Clause> as core::ops::drop::Drop>::drop,1
+Netty/TLS,sun/security/ssl/OutputRecord.encrypt,1
+Netty/TLS,sun/security/ssl/SSLEngineImpl.decode,1
+Security,org/opensearch/security/filter/NettyRequest.lambda$new$0,1
+REST,org/opensearch/core/xcontent/XContentParser$Token$8.isValue,1
+Netty/TLS,io/netty/buffer/PooledByteBuf.deallocate,1
+Netty/TLS,io/netty/handler/codec/HeadersUtils$StringIterator.next,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.normalizeAndGetContentLength,1
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.flush,1
+Netty/TLS,io/netty/util/concurrent/PromiseCombiner$1.operationComplete,1
+Coordination,org/opensearch/tasks/TaskManager$CancellableTaskHolder$$Lambda.0x0000000025b70c00.apply,1
+Native,<alloc::rcs::arc::Arc<lucene_util::memory::Scope>>::drop_slow,1
+Security,org/opensearch/security/compliance/ComplianceConfig.isEnabled,1
+Accelerated,org/lucenerust/opensearch/NativeCall$Scratch.close,1
+Remaining core,org/opensearch/index/shard/SearchOperationListener.onQueryPhase,1
+Search,org/opensearch/search/query/QuerySearchResult.hasSearchContext,1
+Coordination,org/opensearch/action/search/SearchRequestStats.onRequestStart,1
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.stopTracking,1
+Native,<lucene_search::directory_reader::SegmentReader>::prefetch_stored_documents,1
+Search,org/opensearch/search/SearchService$$Lambda.0x0000000024c3e400.validate,1
+Netty/TLS,io/netty/buffer/AbstractByteBuf.setCharSequence0,1
+Native,<lucene_util::memory::Scope>::granted,1
+Lucene,org/apache/lucene/store/ByteBuffersDataInput$$Lambda.0x00000000256fd800.apply,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader.sorted,1
+Netty/TLS,io/netty/util/concurrent/SingleThreadEventExecutor.inEventLoop,1
+Netty/TLS,io/netty/buffer/PooledHeapByteBuf.isDirect,1
+Netty/TLS,io/netty/handler/codec/http/HttpRequestDecoder.isContentType,1
+Accelerated,org/lucenerust/opensearch/KnnEncoder.node,1
+Fetch,org/opensearch/search/fetch/subphase/FetchFieldsPhase.getProcessor,1
+Security,org/opensearch/security/filter/NettyRequest.params,1
+Remaining core,org/opensearch/index/SearchSlowLog.onFetchPhase,1
+Native,lucene_store::read_failures::epoch,1
+Search,org/opensearch/search/SearchService$$Lambda.0x0000000024c3e000.validate,1
+Search,org/opensearch/search/DefaultSearchContext.evaluateAutoMode,1
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.addReleasable,1
+Context,org/opensearch/common/util/concurrent/ThreadContext$ContextPreservingAbstractRunnable.doRun,1
+Search,org/opensearch/search/internal/MaxTargetSliceSupplier$GroupWithSegmentTracking.addPartition,1
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.onPhaseEnd,1
+Remaining core,org/opensearch/common/SetOnce.<init>,1
+Native,"<alloc::vec::Vec<lucene_search::query::Clause> as alloc::vec::spec_extend::SpecExtend<lucene_search::query::Clause, alloc::vec::into_iter::IntoIter<lucene_search::query::Clause>>>::spec_extend",1
+Coordination,org/opensearch/tasks/TaskManager$CancellableTaskHolder.unregisterChildNode,1
+Netty/TLS,io/netty/handler/codec/MessageAggregator.decode,1
+Netty/TLS,sun/security/ssl/SSLEngineOutputRecord$HandshakeFragment.isEmpty,1
+Other,java/util/concurrent/ThreadPoolExecutor.getTask,1
+Remaining core,org/opensearch/core/tasks/resourcetracker/ResourceUsageInfo.<init>,1
+Netty/TLS,io/netty/util/concurrent/DefaultPromise.setValue0,1
+Search,org/opensearch/search/internal/ShardSearchRequest.shardId,1
+REST,org/opensearch/rest/action/search/RestSearchAction.parseSearchRequest,1
+Accelerated,org/lucenerust/opensearch/join/JoinRequestFilter.remote,1
+Netty/TLS,io/netty/buffer/PoolChunk.decrementPinnedMemory,1
+Coordination,org/opensearch/action/search/QueryPhaseResultConsumer$PendingReduces.consumeResult,1
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.newHeaderEntry,1
+Security,org/opensearch/security/auth/UserInjector.getInjectedUser,1
+Remaining core,org/opensearch/common/io/stream/WriteableBase64.encode,1
+Search,org/opensearch/search/DefaultSearchContext.getProfilers,1
+Search,org/opensearch/search/pipeline/SystemGeneratedPipelineWithMetrics.<init>,1
+Netty/TLS,io/netty/buffer/PoolThreadCache$MemoryRegionCache.add,1
+Context,org/opensearch/common/settings/Settings$PrefixedSecureSettings.<init>,1
+Lucene,org/apache/lucene/index/FilterLeafReader.numDocs,1
+Native,core::ptr::drop_glue::<core::option::Option<lucene_search::similarities::PerFieldSimilarity>>,1
+Accelerated,org/lucenerust/opensearch/NativeStoredFieldsReader$Leaf$BatchReads.read,1
+Coordination,org/opensearch/transport/client/node/NodeClient.executeLocally,1
+Context,org/opensearch/common/settings/Setting.parseableStringToList,1
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges.hasRestrictedRulesWithIndexWildcard,1
+Netty/TLS,sun/security/ssl/SSLSessionImpl.getLocalCertificates,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.parseXContent,1
+Native,<lucene_codecs::vectors::FloatVectorValues>::doc_to_ord,1
+Remaining core,org/opensearch/common/io/stream/WriteableBase64.decode,1
+Remaining core,org/opensearch/core/common/util/CollectionUtils.rotate,1
+Coordination,org/opensearch/tasks/Task$$Lambda.0x0000000025b13c00.apply,1
+Remaining core,org/opensearch/common/util/BigArrays.grow,1
+Accelerated,org/lucenerust/opensearch/NativeCall$Scratch.ints,1
+Remaining core,org/opensearch/index/shard/IndexShard.isSearchIdle,1
+Search,org/opensearch/search/internal/ReaderContext$1.<init>,1
+Remaining core,org/opensearch/core/tasks/resourcetracker/ResourceUsageInfo.updateResourceUsageInfo,1
+Security,org/opensearch/security/privileges/PrivilegesEvaluatorResponse.getCreateIndexRequestBuilder,1
+Context,org/opensearch/common/settings/Settings$$Lambda.0x0000000024520800.test,1
+REST,org/opensearch/core/xcontent/XContentBuilder.endObject,1
+Remaining core,org/opensearch/cluster/service/ClusterApplierService.state,1
+Netty/TLS,io/netty/buffer/CompositeByteBuf.newComponent,1
+Security,org/opensearch/security/configuration/DlsFlsValveImpl$$Lambda.0x0000000025b02800.test,1
+Native,<lucene_search::directory_reader::SegmentReader>::postings_inputs,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.findNonSPLenient,1
+Remaining core,org/opensearch/core/index/Index.hashCode,1
+Security,org/opensearch/security/filter/NettyRequest$CheckedAccessMap.<init>,1
+Fetch,org/opensearch/search/fetch/subphase/InnerHitsContext.<init>,1
+Netty/TLS,io/netty/channel/AbstractCoalescingBufferQueue.add,1
+Search,org/opensearch/search/SearchSortValues.toXContent,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.access$002,1
+Coordination,org/opensearch/action/search/SearchResponseSections.<init>,1
+Native,<lucene_index::hnsw_quant_vectors::HnswCodesReader>::scorer,1
+Native,lucene_util::simd::residual_stats_scalar,1
+Search,org/opensearch/search/internal/ReaderContext.lambda$markAsUsed$0,1
+Security,org/opensearch/security/user/AuthCredentials.hashCode,1
+Coordination,org/opensearch/transport/TransportService.sendRequestAsync,1
+Remaining core,org/opensearch/cluster/block/ClusterBlocks.indicesBlockedException,1
+Netty/TLS,io/netty/util/Recycler.get,1
+Native,"<std::thread::local::LocalKey<core::cell::Cell<alloc::vec::Vec<u8>>>>::with::<<lucene_codecs::compression::Scratch as core::ops::drop::Drop>::drop::{closure#0}, ()>",1
+Netty/TLS,io/netty/buffer/PoolArena.unlock,1
+Search,org/opensearch/search/pipeline/PipelinedRequest.getPipelines,1
+Native,ffi_jvm_reader_documents,1
+Coordination,org/opensearch/action/search/SearchTransportService$ConnectionCountingHandler.lambda$handleResponse$0,1
+Netty/TLS,io/netty/channel/ChannelOutboundBuffer$Entry$1.newObject,1
+Accelerated,org/lucenerust/opensearch/knn/KnnHitsMemo.readerContext,1
+REST,org/opensearch/http/DefaultRestChannel.sendResponse,1
+Native,lucene_search::multi_segment::merge_terms::share_a_term,1
+Netty/TLS,sun/security/ssl/SSLEngineImpl.encode,1
+Remaining core,org/opensearch/index/mapper/FieldTypeLookup.get,1
+Security,org/opensearch/security/support/GuardedSearchOperationWrapper$InnerSearchOperationListener.onNewReaderContext,1
+Context,org/opensearch/common/settings/Setting.getKey,1
+Netty/TLS,io/netty/handler/codec/HeadersUtils$DelegatingNameSet.size,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$WildcardExpressionResolver.resolve,1
+Search,org/opensearch/index/query/QueryShardContext.newFetchLookup,1
+Netty/TLS,io/netty/handler/ssl/SslHandler.flush,1
+REST,org/opensearch/http/HttpTracer.maybeTraceRequest,1
+Coordination,org/opensearch/transport/NettyByteBufSizer.decode,1
+Native,lucene_search::vector_query::checks::check_finite,1
+Remaining core,org/opensearch/compress/ZstdCompressor.isCompressed,1
+Netty/TLS,io/netty/handler/ssl/SslHandler$SslEngineType$3.unwrap,1
+Netty/TLS,io/netty/util/internal/LongLongHashMap.get,1
+Accelerated,org/lucenerust/opensearch/DirectShardSearch.plan,1
+Context,org/opensearch/common/util/concurrent/ThreadContext$$Lambda.0x0000000025726400.<init>,1
+Accelerated,org/lucenerust/opensearch/NativeSearch.prefetchDocuments,1
+Search,org/opensearch/search/deciders/ConcurrentSearchVisitor.accept,1
+Native,lucene_search::function::rewrite_queries,1
+Coordination,org/opensearch/transport/Transport$RequestHandlers.getHandler,1
+Native,<lucene_util::ternary_long_heap::TernaryLongHeap>::pop,1
+REST,org/opensearch/rest/RestRequest$$Lambda.0x0000000025afe000.test,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.validateAsciiStringToken,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.isWhitespace,1
+Context,org/opensearch/common/settings/Setting.lambda$boolSetting$1,1
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.<init>,1
+Native,core::ptr::drop_glue::<lucene_search::exec::bulk::Bulk>,1
+Context,org/opensearch/common/settings/Settings.lambda$getByPrefix$0,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.isSuggestOnly,1
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.taskExecutionFinishedOnThread,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext$WriteTask$1.newObject,1
+Remaining core,org/opensearch/index/engine/Engine$SearcherSupplier.close,1
+Search,org/opensearch/search/internal/ShardSearchContextId.getId,1
+Native,lucene_search::exec::build::child_led,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.langAsciiString,1
+Coordination,org/opensearch/action/search/SearchIndexPruningService.activeShardGroups,1
+Security,org/opensearch/security/configuration/AdminDNs.isAdmin,1
+Native,<alloc::raw_vec::RawVec<lucene_search::document::feature::FeatureHit>>::grow_one,1
+Context,org/opensearch/common/settings/Setting$ListSetting$$Lambda.0x000000002430fc00.apply,1
+Netty/TLS,io/netty/channel/nio/NioIoOps.eventOf,1
+Coordination,org/opensearch/tasks/CancellableTask.isCancelled,1
+REST,org/opensearch/http/netty4/Netty4HttpRequest$HttpHeadersMap$$Lambda.0x0000000025af6400.apply,1
+REST,org/opensearch/core/xcontent/XContentParser$Token$7.isValue,1
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges.isUnrestricted,1
+Native,lucene_search::exec::extended::collect_terms,1

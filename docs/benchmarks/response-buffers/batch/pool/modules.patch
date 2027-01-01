@@ -1,0 +1,38 @@
+diff --git a/modules/transport-netty4/src/main/java/org/opensearch/transport/Netty4ModulePlugin.java b/modules/transport-netty4/src/main/java/org/opensearch/transport/Netty4ModulePlugin.java
+index a196573..da72da4 100644
+--- a/modules/transport-netty4/src/main/java/org/opensearch/transport/Netty4ModulePlugin.java
++++ b/modules/transport-netty4/src/main/java/org/opensearch/transport/Netty4ModulePlugin.java
+@@ -68,6 +68,33 @@ import java.util.function.Supplier;
+ import static org.opensearch.http.HttpTransportSettings.SETTING_HTTP_HTTP3_ENABLED;
+ 
+ public class Netty4ModulePlugin extends Plugin implements NetworkPlugin {
++    // Benchmark only. The allocator is local to this module. It has one
++    // direct arena with 8 MiB chunks and no thread caches.
++    private static final class PagePool {
++        static final io.netty.buffer.PooledByteBufAllocator POOL =
++            new io.netty.buffer.PooledByteBufAllocator(true, 0, 1, 8192, 10, 0, 0, false);
++        static final java.util.concurrent.atomic.AtomicLong LAST = new java.util.concurrent.atomic.AtomicLong();
++    }
++    static {
++        org.opensearch.LoanMode.acquire = size -> {
++            var buf = PagePool.POOL.directBuffer(size,size);
++            try {
++                if (!PagePool.POOL.isDirectBufferPooled() || !buf.isDirect() || buf.nioBufferCount() != 1)
++                    throw new IllegalStateException("need a contiguous pooled direct buffer");
++                var view = buf.nioBuffer(0,size);
++                long address = java.lang.foreign.MemorySegment.ofBuffer(view).address();
++                if (PagePool.LAST.getAndSet(address) == address) org.opensearch.Probe.end(System.nanoTime(),1207);
++                return new org.opensearch.LoanMode.Loan(view, () -> {
++                    buf.release();
++                    org.opensearch.Probe.end(System.nanoTime(),1206);
++                });
++            } catch (Throwable failure) {
++                buf.release();
++                throw failure;
++            }
++        };
++    }
++
+ 
+     public static final String NETTY_TRANSPORT_NAME = "netty4";
+     public static final String NETTY_SECURE_TRANSPORT_NAME = "netty4-secure";

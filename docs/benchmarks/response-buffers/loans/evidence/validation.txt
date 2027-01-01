@@ -1,0 +1,11 @@
+mixed sizes and restricted term 10
+mixed sizes and restricted knn 6
+source disabled and excluded passed
+before stress live 0
+120 connections incl 40 early closes; materialized/composed/closed [100, 100, 100]
+after stress live 296848
+Traceback (most recent call last):
+  File "/workspace/run/loans/check.py", line 70, in <module>
+    assert c.stats()['native_source_live']==0
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

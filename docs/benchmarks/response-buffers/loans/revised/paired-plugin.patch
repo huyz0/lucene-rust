@@ -1,0 +1,156 @@
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java
+index 6abc364..48037fc 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/DirectShardSearch.java
+@@ -316,6 +316,7 @@ final class DirectShardSearch implements ActionFilter {
+ 
+     /** One shard's answer: its top hits, its total and whether that total is a lower bound. */
+     private static final class ShardHits {
++        SourceLease.Group localLoan;
+         final int shardIndex;
+         final ShardId shardId;
+         final String node;
+@@ -652,6 +653,7 @@ final class DirectShardSearch implements ActionFilter {
+     @SuppressWarnings("try")
+     private void finish(Plan plan, Task task, AtomicReferenceArray<ShardHits> results, DirectFallback reason, RuntimeException stopped,
+                         ActionListener<SearchResponse> listener, Runnable leave) {
++        boolean delivered = false;
+         try {
+             // The outcome first, then exactly one of: a response, a failure, or the search action.
+             SearchResponse response = null;
+@@ -682,11 +684,13 @@ final class DirectShardSearch implements ActionFilter {
+                 long took = System.nanoTime() - plan.start();
+                 stats.directSearch();
+                 stats.nativeTime(took);
++                delivered = true;
+                 listener.onResponse(response);
+             }
+         } finally {
+             for (int i = 0; i < results.length(); i++) {
+                 ShardHits s = results.get(i);
++                if (!delivered && s != null && s.localLoan != null) s.localLoan.cleanup.clean();
+                 if (s != null && s.searcher != null) {
+                     DirectCompletion.release(s.searcher);
+                 }
+@@ -777,6 +781,12 @@ final class DirectShardSearch implements ActionFilter {
+         FetchSourceContext fetch = source.fetchSource();
+         boolean wantSource = fetch == null || fetch.fetchSource();
+         boolean asStored = DirectSearch.vectorsAsStored(localSettings(results));
++        org.opensearch.LoanMode.sample();
++        SourceLease.Group group = org.opensearch.LoanMode.enabled() && !asStored && n == 1 && results.get(0).fetched == null && wantSource
++            && hits.length > 0 && hits.length <= 256 && CoreAccess.DIRECT
++            && (fetch == null || fetch.includes().length == 0 && fetch.excludes().length == 0)
++            ? new SourceLease.Group() : null;
++        if (group != null) results.get(0).localLoan = group;
+         try {
+             for (int h = 0; h < hits.length; h++) {
+                 ScoreDoc d = merged.scoreDocs[h];
+@@ -793,7 +803,17 @@ final class DirectShardSearch implements ActionFilter {
+                         visitor = new DirectResponse.HitFields(wantSource);
+                     }
+                     long fetchStart = System.nanoTime();
+-                    hit = localHit(stored[shard], visitor, d, fetch, wantSource, s.formats);
++                    if (group != null) {
++                        visitor.reset();
++                        visitor.lease = group.loan;
++                        stored[shard].document(d.doc, visitor);
++                        if (visitor.idLength < 0 || visitor.sourceLength < 0) return null;
++                        BytesReference ref = visitor.nativeSource == null ? sourceBytes(visitor.source, visitor.sourceLength, fetch)
++                            : new org.opensearch.rest.LeasedSource(group, visitor.nativeSource);
++                        hit = hit(d.doc, Uid.decodeId(visitor.id, 0, visitor.idLength), visitor.routing, visitor.ignored, ref, d, s.formats);
++                    } else {
++                        hit = localHit(stored[shard], visitor, d, fetch, wantSource, s.formats);
++                    }
+                     fetchNanos[shard] += System.nanoTime() - fetchStart;
+                     if (hit == null) {
+                         return null;
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+index 1eab0b2..3111fde 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+@@ -819,7 +819,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+                 replay(fieldInfos, bytes, visitor, source, values);
+             };
+             int rc;
+-            if (lease != null && !skipSource && DirectDocs.limit > 0 && lease.cached(in.getReaderCacheHelper(), docID, replayDoc)) {
++            if (lease != null && !lease.local && !skipSource && DirectDocs.limit > 0 && lease.cached(in.getReaderCacheHelper(), docID, replayDoc)) {
+                 rc = NativeBridge.OK;
+             } else {
+                 int flags = skipSource ? NativeCall.SKIP_SOURCE : 0;
+@@ -1078,7 +1078,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+         ReplayScratch scratch = REPLAY_SCRATCH.get();
+         // Large sources go straight from the borrowed native view to their final heap array.
+         boolean sourceVisitor = visitor instanceof SourceNeed ? CoreAccess.DIRECT && n >= 8192 : CoreAccess.STORED && keepsBytes(visitor);
+-        if (n <= SCRATCH_BYTES && scratch.busy == false && (n < 1024 || !sourceVisitor)) {
++        if (!(visitor instanceof DirectResponse.HitFields hit && hit.lease != null && hit.lease.local) && n <= SCRATCH_BYTES && scratch.busy == false && (n < 1024 || !sourceVisitor)) {
+             // A small document is copied into the thread's buffer and read from the heap: reading it in place
+             // took a direct buffer per document and, for each binary value, a view of it and a few more objects.
+             scratch.busy = true;
+@@ -1165,7 +1165,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+                     b.position(b.position() + len);
+                 }
+                 case BINARY -> {
+-                    if (yes && len >= 8192 && visitor instanceof DirectResponse.HitFields hit && hit.lease != null
++                    if (yes && visitor instanceof DirectResponse.HitFields hit && hit.lease != null && (len >= 8192 || hit.lease.local && len > 0)
+                         && "_source".equals(fi.name) && hit.lease.owns(b)) {
+                         hit.nativeSource = b.slice(b.position(), len);
+                         hit.sourceLength = len;
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/SourceLease.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/SourceLease.java
+index afa058d..47b573f 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/SourceLease.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/SourceLease.java
+@@ -27,7 +27,24 @@ final class SourceLease implements AutoCloseable {
+     private final ArrayList<ByteBuffer> sources = new ArrayList<>();
+     private final ArrayList<Integer> offsets = new ArrayList<>();
+     private long bytes;
+-    private boolean transferred;
++    private volatile boolean transferred;
++    boolean local;
++    private static final java.lang.ref.Cleaner CLEANER = java.lang.ref.Cleaner.create();
++    static final class Group implements org.opensearch.rest.LeasedSource.Owner {
++        final SourceLease loan = new SourceLease();
++        final java.lang.ref.Cleaner.Cleanable cleanup;
++        Group() {
++            loan.local = true;
++            cleanup = CLEANER.register(this, loan::close);
++        }
++        public void add(int offset, ByteBuffer part) { loan.source(offset, part); }
++        public org.opensearch.core.common.bytes.BytesReference compose(byte[] framing, int length) {
++            var result = loan.finish(framing, length);
++            if (result instanceof DirectResponseBytes) loan.transfer();
++            cleanup.clean();
++            return result;
++        }
++    }
+ 
+     private boolean reserve(long n) {
+         long old;
+@@ -54,7 +71,7 @@ final class SourceLease implements AutoCloseable {
+                 var entry = new DirectDocs.Entry(owned);
+                 adopted = true;
+                 share(entry, use, reader);
+-            } else if (owned.byteSize() >= 8192 && reserve(owned.byteSize())) {
++            } else if ((local || owned.byteSize() >= 8192) && reserve(owned.byteSize())) {
+                 if (arena == null) arena = Arena.ofShared();
+                 MemorySegment scoped = owned.reinterpret(arena, ignored -> free(owned));
+                 adopted = true;
+@@ -164,6 +181,11 @@ final class SourceLease implements AutoCloseable {
+         }
+ 
+         private final long payload;
++        @Override
++        public org.apache.lucene.util.BytesRefIterator iterator() {
++            org.opensearch.Probe.end(System.nanoTime(), 1200);
++            return super.iterator();
++        }
+         private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
+ 
+         Body(ByteBuffer[] parts, long payload) {
+@@ -201,6 +223,7 @@ final class SourceLease implements AutoCloseable {
+         if (refs.decrementAndGet() == 0) {
+             try {
+                 if (arena != null) arena.close();
++                if (local) org.opensearch.Probe.end(System.nanoTime(), 1202);
+             } finally {
+                 LIVE.addAndGet(-bytes);
+             }

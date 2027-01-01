@@ -1,0 +1,82 @@
+diff --git a/server/src/main/java/org/opensearch/common/xcontent/XContentHelper.java b/server/src/main/java/org/opensearch/common/xcontent/XContentHelper.java
+index 33cae19..25d3c8e 100644
+--- a/server/src/main/java/org/opensearch/common/xcontent/XContentHelper.java
++++ b/server/src/main/java/org/opensearch/common/xcontent/XContentHelper.java
+@@ -450,7 +450,7 @@ public class XContentHelper {
+      */
+     @Deprecated
+     public static void writeRawField(String field, BytesReference source, XContentBuilder builder, Params params) throws IOException {
+-        if (source instanceof StoredSource
++        if ((source instanceof StoredSource || source instanceof org.opensearch.rest.LeasedSource)
+             && source.length() > 0
+             && source.get(0) == '{'
+             && builder.generator() instanceof JsonXContentGenerator json
+diff --git a/server/src/main/java/org/opensearch/rest/LeasedSource.java b/server/src/main/java/org/opensearch/rest/LeasedSource.java
+new file mode 100644
+index 0000000..88685af
+--- /dev/null
++++ b/server/src/main/java/org/opensearch/rest/LeasedSource.java
+@@ -0,0 +1,31 @@
++package org.opensearch.rest;
++
++import java.nio.ByteBuffer;
++import org.opensearch.core.common.bytes.AbstractBytesReference;
++import org.opensearch.core.common.bytes.BytesReference;
++import org.opensearch.core.common.bytes.BytesArray;
++import org.apache.lucene.util.BytesRef;
++
++/** Local search result backed by a bounded, request-owned allocation. */
++public final class LeasedSource extends AbstractBytesReference {
++    public interface Owner {
++        void add(int offset, ByteBuffer part);
++        BytesReference compose(byte[] framing, int length);
++    }
++    final Owner owner;
++    private final ByteBuffer bytes;
++    public LeasedSource(Owner owner, ByteBuffer bytes) {
++        this.owner = owner;
++        this.bytes = bytes.asReadOnlyBuffer();
++    }
++    ByteBuffer buffer() { return bytes.duplicate(); }
++    public int length() { return bytes.remaining(); }
++    public byte get(int i) { return bytes.get(i); }
++    public long ramBytesUsed() { return length(); }
++    public BytesRef toBytesRef() {
++        byte[] copy = new byte[length()];
++        buffer().get(copy);
++        return new BytesRef(copy);
++    }
++    public BytesReference slice(int from, int size) { return new BytesArray(toBytesRef()).slice(from,size); }
++}
+diff --git a/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java b/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java
+index 81b5b06..157e31c 100644
+--- a/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java
++++ b/server/src/main/java/org/opensearch/rest/SourceResponseOutput.java
+@@ -32,7 +32,7 @@ final class SourceResponseOutput extends BytesStream implements JsonXContentGene
+     @Override
+     public boolean canAppend(int length) {
+         // Bound the number of components for a single response. Later fields take the ordinary copy path.
+-        return length >= 1024 && (parts == null || parts.size() < 256);
++        return length >= 1 && (parts == null || parts.size() < 256);
+     }
+ 
+     @Override
+@@ -80,6 +80,18 @@ final class SourceResponseOutput extends BytesStream implements JsonXContentGene
+         }
+         // Fail before building a response whose total length overflows an int.
+         Math.addExact(framing.length(), retained);
++        if (parts.get(0).source instanceof LeasedSource first && framing.length() <= 65536) {
++            var owner = first.owner;
++            boolean same = true;
++            for (Part p : parts) {
++                if (!(p.source instanceof LeasedSource part) || part.owner != owner) same = false;
++            }
++            if (same) {
++                for (Part p : parts) owner.add(p.position, ((LeasedSource) p.source).buffer());
++                org.opensearch.Probe.end(System.nanoTime(), 1201);
++                return owner.compose(BytesReference.toBytes(framing), framing.length());
++            }
++        }
+         // Slice only now, after the final grow of the channel buffer.
+         ArrayList<BytesReference> result = new ArrayList<>(2 * parts.size() + 1);
+         int from = 0;

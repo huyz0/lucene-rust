@@ -1,0 +1,156 @@
+{
+  "fts": {
+    "cpu": 437.30852661132815,
+    "total": 3920,
+    "native": 1056,
+    "other": 23,
+    "parts": [
+      [
+        "Netty, sockets and TLS",
+        786
+      ],
+      [
+        "OpenSearch Security",
+        638
+      ],
+      [
+        "Queues, context and settings",
+        512
+      ],
+      [
+        "REST and JSON",
+        262
+      ],
+      [
+        "Other OpenSearch core",
+        252
+      ],
+      [
+        "Accelerated plugin",
+        215
+      ],
+      [
+        "Java Lucene",
+        76
+      ],
+      [
+        "Coordination and tasks",
+        74
+      ],
+      [
+        "Search and query parsing",
+        26
+      ]
+    ],
+    "server": 328.3297238769531,
+    "client": 557.6152659505208,
+    "calls": 111.61579093424479,
+    "down": 25,
+    "detail": "1 score \u00b7 10 document reads \u00b7 10 releases \u00b7 4 memory scope calls",
+    "copies": 15,
+    "copytime": 1.2536412760416666
+  },
+  "vec": {
+    "cpu": 1155.8163006998698,
+    "total": 10708,
+    "native": 5636,
+    "other": 37,
+    "parts": [
+      [
+        "Netty, sockets and TLS",
+        1083
+      ],
+      [
+        "Queues, context and settings",
+        1025
+      ],
+      [
+        "OpenSearch Security",
+        871
+      ],
+      [
+        "Other OpenSearch core",
+        518
+      ],
+      [
+        "REST and JSON",
+        457
+      ],
+      [
+        "Coordination and tasks",
+        353
+      ],
+      [
+        "Accelerated plugin",
+        310
+      ],
+      [
+        "Search and query parsing",
+        174
+      ],
+      [
+        "Java Lucene",
+        147
+      ],
+      [
+        "Fetch",
+        97
+      ]
+    ],
+    "server": 1053.2258793945311,
+    "client": 1335.1835811360677,
+    "calls": 613.204491780599,
+    "down": 29,
+    "detail": "1 k-NN \u00b7 1 score \u00b7 1 prefetch \u00b7 1 batch read \u00b7 10 individual reads \u00b7 10 releases \u00b7 4 memory scope calls \u00b7 1 error-state write",
+    "copies": 10,
+    "copytime": 1.0379480794270834
+  },
+  "os": {
+    "cpu": 672.7302757161458,
+    "total": 6318,
+    "native": 0,
+    "other": 23,
+    "parts": [
+      [
+        "Java Lucene",
+        2688
+      ],
+      [
+        "Netty, sockets and TLS",
+        906
+      ],
+      [
+        "OpenSearch Security",
+        793
+      ],
+      [
+        "Queues, context and settings",
+        706
+      ],
+      [
+        "Other OpenSearch core",
+        396
+      ],
+      [
+        "Coordination and tasks",
+        328
+      ],
+      [
+        "REST and JSON",
+        293
+      ],
+      [
+        "Search and query parsing",
+        112
+      ],
+      [
+        "Fetch",
+        73
+      ]
+    ],
+    "server": 563.5185938313803,
+    "client": 823.8165365397135,
+    "query": 56.20651611328125,
+    "fetch": 232.25366951497395
+  }
+}

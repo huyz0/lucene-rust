@@ -1,0 +1,25 @@
+dict_keys(['_b'])
+['reader-TEMP'] TLSv1.3
+GET 403
+POST 403
+10 c134af4dbdaaf927648bcb1cc041b78240199c32dea4ae298c60d5331e17ca36
+100 dd6dc02a5c60a63201522b3f3aa97ff244da5437c2d3f35f397f4a9533e8a03e
+validated 0
+warm
+10 0 745 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 0 1418 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 511}
+100 1 1485 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 1 624 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 2 711 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 2 1392 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 3 1313 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 3 603 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 4 572 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 4 1288 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 5 1379 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 511}
+10 5 579 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 6 726 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 6 1537 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+100 7 1389 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 51200} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+10 7 585 {'accelerated_queries': 512, 'direct_searches': 512, 'accelerated_fetches': 5120} {'server': 512, 'materialized': 512, 'composed': 512, 'closed': 512}
+end live 0

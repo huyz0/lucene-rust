@@ -1,0 +1,910 @@
+component,nearest recognized frame,samples
+Lucene,org/apache/lucene/util/compress/LZ4.decompress,652
+Lucene,org/apache/lucene/store/NIOFSDirectory$NIOFSIndexInput.readInternal,405
+Lucene,org/apache/lucene/store/BufferedIndexInput.readBytes,355
+Lucene,org/apache/lucene/store/BufferedIndexInput.readShort,347
+Context,org/opensearch/common/util/concurrent/SizeBlockingQueue.offer,246
+Security,org/opensearch/security/configuration/AdminDNs.isAdminDN,238
+Lucene,org/apache/lucene/store/BufferedIndexInput.readByte,210
+Netty/TLS,org/opensearch/transport/CopyBytesSocketChannel.writeToSocketChannel,188
+Netty/TLS,sun/security/ssl/SSLSessionImpl.getPeerCertificates,115
+Netty/TLS,io/netty/channel/nio/NioIoHandler.wakeup,100
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput.readByte,93
+Netty/TLS,io/netty/channel/nio/NioIoHandler.select,92
+Context,org/opensearch/common/util/concurrent/SizeBlockingQueue.take,73
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putTransient,60
+Lucene,org/apache/lucene/search/similarities/BM25Similarity$BM25Scorer$1.score,54
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.getResourceUsageMetricsForThread,53
+Netty/TLS,org/opensearch/transport/CopyBytesSocketChannel.readFromSocketChannel,52
+Context,org/opensearch/common/util/concurrent/ThreadContext.newStoredContext,47
+Security,org/opensearch/security/filter/SecurityRestFilter.restPathMatches,38
+Lucene,org/apache/lucene/search/BatchScoreBulkScorer.score,38
+REST,org/opensearch/rest/RestRequest.parseContentType,35
+Remaining core,org/opensearch/indices/breaker/HierarchyCircuitBreakerService.realMemoryUsage,34
+Netty/TLS,sun/security/ssl/SSLCipher$T13GcmReadCipherGenerator$GcmReadCipher.decrypt,34
+Context,org/opensearch/common/util/concurrent/ThreadContext.getTransient,32
+Lucene,org/apache/lucene/util/ArrayUtil.growNoCopy,31
+Lucene,org/apache/lucene/internal/vectorization/PanamaVectorUtilSupport.findNextGEQ,29
+Security,org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.extractAndStoreDlsRequestHeaders,28
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeNumberField,28
+Security,org/opensearch/security/support/WildcardMatcher.getAllMatchingPatterns,27
+REST,org/opensearch/rest/RestRequest.param,25
+Fetch,org/opensearch/index/fieldvisitor/FieldsVisitor.needsField,25
+Security,org/opensearch/security/user/AuthCredentials.<init>,24
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.nextToken,24
+Netty/TLS,sun/security/ssl/SSLCipher$T13GcmWriteCipherGenerator$GcmWriteCipher.encrypt,23
+Security,org/opensearch/security/filter/NettyRequest.lambda$getHeaders$0,21
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput.readBytes,21
+Remaining core,org/opensearch/index/IndexService.getShardOrNull,20
+Security,org/opensearch/security/support/WildcardMatcher.matchAny,19
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putSingleHeader,18
+Security,org/opensearch/security/support/Base64Helper.serializeObject,18
+Lucene,org/apache/lucene/search/MaxScoreCache.computeMaxScore,17
+Lucene,org/apache/lucene/codecs/lucene90/compressing/Lucene90CompressingStoredFieldsReader$BlockState.doReset,17
+Coordination,org/opensearch/action/search/SearchProgressListener.buildSearchShards,17
+Security,org/opensearch/security/support/HTTPHelper.extractCredentials,17
+Remaining core,org/opensearch/indices/SystemIndexRegistry.matchesSystemIndexPattern,16
+Security,org/opensearch/security/support/HTTPHelper.containsBadHeader,16
+Lucene,org/apache/lucene/codecs/lucene90/LZ4WithPresetDictCompressionMode$LZ4WithPresetDictDecompressor.decompress,16
+Context,org/opensearch/common/util/concurrent/ConcurrentHashMapLong.get,16
+Lucene,org/apache/lucene/index/IndexReader.registerParentReader,15
+REST,org/opensearch/http/netty4/Netty4HttpRequest$HttpHeadersMap.entrySet,15
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.read,14
+Context,org/opensearch/common/settings/Setting.get,14
+Context,org/opensearch/common/util/concurrent/ThreadContext.stashContext,14
+Security,org/opensearch/security/ssl/util/SSLRequestHelper.getSSLInfo,14
+Context,org/opensearch/common/util/concurrent/ConcurrentHashMapLong.put,14
+REST,org/opensearch/core/xcontent/MediaTypeRegistry.mediaTypeFromBytes,13
+REST,org/opensearch/common/xcontent/json/JsonXContent.createGenerator,13
+Remaining core,org/opensearch/common/util/io/IOUtils.close,13
+Context,org/opensearch/common/util/concurrent/ThreadContext.lambda$propagateTransients$0,13
+Coordination,org/opensearch/action/search/SearchRequestOperationsCompositeListenerFactory.buildCompositeListener,13
+Security,org/opensearch/security/filter/NettyRequestChannel.<init>,13
+Netty/TLS,io/netty/util/ReferenceCountUtil.touch,13
+Lucene,org/apache/lucene/store/BufferedIndexInput.refill,12
+Search,org/opensearch/search/lookup/SearchLookup.source,12
+Fetch,org/opensearch/search/fetch/FetchPhase.execute,12
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer.isAllWithNoRemote,12
+Lucene,org/apache/lucene/index/StoredFieldVisitor.binaryField,12
+Remaining core,org/opensearch/cluster/metadata/ResolvedIndices$Local$Concrete.of,11
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.nextPostings,11
+Remaining core,org/opensearch/wlm/WorkloadGroupService.onTaskCompleted,11
+Security,org/opensearch/security/filter/SecurityFilter.apply0,11
+Lucene,org/apache/lucene/internal/vectorization/MemorySegmentPostingDecodingUtil.splitInts,11
+Netty/TLS,io/netty/channel/nio/NioIoHandler.run,11
+Fetch,org/opensearch/index/fieldvisitor/FieldsVisitor.reset,11
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.prefixSum,11
+Context,org/opensearch/common/settings/Settings.get,11
+Context,org/opensearch/common/util/concurrent/ThreadContext.propagateTransients,11
+REST,org/opensearch/rest/AbstractRestChannel.newBuilder,11
+REST,org/opensearch/rest/RestController.getValidHandlerMethodSet,10
+Coordination,org/opensearch/action/search/SearchPhaseController.reducedQueryPhase,10
+Coordination,org/opensearch/action/search/SearchPhase.getSearchPhaseNameOptional,10
+Security,org/opensearch/security/filter/SecurityRestFilter.authorizeRequest,10
+Lucene,org/apache/lucene/search/TermScorer.nextDocsAndScores,10
+Lucene,org/apache/lucene/store/DataInput.readVInt,10
+Coordination,org/opensearch/transport/client/support/AbstractClient.<init>,9
+Coordination,org/opensearch/tasks/Task.startThreadResourceTracking,9
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.readImpacts,9
+Remaining core,org/opensearch/index/mapper/Uid.decodeBase64Id,9
+Remaining core,org/opensearch/common/unit/TimeValue.parseTimeValue,9
+Search,org/opensearch/search/internal/ContextIndexSearcher.search,9
+Context,org/opensearch/common/util/concurrent/ThreadContext.getResponseHeaders,9
+Remaining core,org/opensearch/cluster/routing/OperationRouting$$Lambda.0x000000000f9c7000.accept,9
+Coordination,org/opensearch/tasks/TaskThreadContextStatePropagator.transients,9
+Search,org/opensearch/search/internal/ContextIndexSearcher$MutableQueryTimeout.checkCancelled,8
+Remaining core,org/opensearch/common/path/PathTrie$TrieNode.retrieve,8
+Coordination,org/opensearch/action/search/TransportSearchAction.executeSearch,8
+Context,org/opensearch/common/settings/Settings$PrefixedSecureSettings.getSettingNames,8
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.dataStreamNames,8
+Security,org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.lambda$extractAndStoreDlsRequestHeaders$0,8
+Security,org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.getAllSystemIndices,8
+Remaining core,org/opensearch/common/io/stream/WriteableBase64.decode,8
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putPersistent,8
+Netty/TLS,io/netty/buffer/PooledHeapByteBuf.setBytes,8
+Lucene,org/apache/lucene/store/BufferedIndexInput.readLongs,8
+Netty/TLS,io/netty/util/ResourceLeakDetector$TraceRecord.<init>,8
+Context,org/opensearch/common/util/concurrent/ThreadContext.getHeader,8
+Search,org/opensearch/search/query/QueryPhase.executeInternal,8
+Security,org/opensearch/security/privileges/ConfigurableRoleMapper$CompiledConfiguration.map,8
+Security,org/opensearch/security/filter/SecurityRestUtils.shouldSkipAuthentication,8
+Context,org/opensearch/common/settings/Settings$FilteredMap.size,7
+Security,org/opensearch/security/auth/BackendRegistry.authcz,7
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putResponseHeaders,7
+REST,org/opensearch/core/xcontent/XContentBuilder.generatorInstance,7
+Coordination,org/opensearch/action/ActionModule$DynamicActionRegistry.get,7
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.getThreadsWorkingOnTask,7
+Security,org/opensearch/security/compliance/ComplianceConfig.readHistoryEnabledForIndex,7
+Remaining core,org/opensearch/core/compress/CompressorRegistry.compressor,7
+Context,org/opensearch/common/settings/AbstractScopedSettings.getRaw,7
+Lucene,org/apache/lucene/codecs/lucene90/compressing/StoredFieldsInts.readInts16,7
+Lucene,org/apache/lucene/store/IndexInput.getFullSliceDescription,7
+Security,org/opensearch/security/ssl/util/SSLRequestHelper.containsBadHeader,7
+Remaining core,org/opensearch/cluster/metadata/ResolvedIndices$Local$Concrete.namesOfConcreteIndicesAsArray,7
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.evaluate,7
+REST,org/opensearch/http/DefaultRestChannel.addCustomHeaders,7
+Security,org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil.getDlsRequestHeaderSettings,7
+Netty/TLS,sun/security/ssl/SSLEngineOutputRecord.encode,7
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.sendSearchResponse,6
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput.readShort,6
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput.readInts,6
+Security,org/opensearch/security/auth/BackendRegistry$$Lambda.0x000000000f8df400.apply,6
+Lucene,org/apache/lucene/util/packed/DirectMonotonicReader.getInstance,6
+Lucene,org/apache/lucene/search/DocAndFloatFeatureBuffer.growNoCopy,6
+Lucene,org/apache/lucene/store/ByteArrayDataInput.readByte,6
+Security,org/opensearch/security/filter/SecurityRequest$$Lambda.0x000000000f8e0000.apply,6
+Context,org/opensearch/common/util/concurrent/ThreadContext.lambda$newStoredContext$0,6
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.getNode,6
+Context,org/opensearch/common/util/concurrent/ThreadContext.getHeaders,6
+Remaining core,org/opensearch/common/transport/PortsRange.ports,6
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.concreteResolvedIndices,6
+Lucene,org/apache/lucene/index/CompositeReaderContext$Builder.build,5
+Remaining core,org/opensearch/common/TimeBasedUUIDGenerator.getBase64UUID,5
+Security,org/opensearch/security/support/HTTPHelper$$Lambda.0x000000000f8dd400.apply,5
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeStringField,5
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.createContext,5
+Lucene,org/apache/lucene/util/TernaryLongHeap.downHeap,5
+Coordination,org/opensearch/tasks/Task.getTotalResourceUtilization,5
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeFieldName,5
+Netty/TLS,io/netty/util/AsciiString.contentEqualsIgnoreCase,5
+Context,org/opensearch/common/settings/AbstractScopedSettings.get,5
+Fetch,org/opensearch/search/fetch/FetchPhase.getProcessors,5
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeString,5
+Security,org/opensearch/security/filter/SecurityRestFilter$AuthczRestHandler.handleRequest,5
+REST,org/opensearch/core/xcontent/MediaTypeRegistry.xContentType,5
+Netty/TLS,org/opensearch/transport/CopyBytesSocketChannel.copyBytes,5
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer.resolveMatchingAliases,5
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges$StatefulRules.covers,5
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onQueryPhase,5
+Coordination,org/opensearch/action/search/SearchTransportService$ConnectionCountingHandler.handleResponse,5
+Lucene,org/apache/lucene/search/similarities/BM25Similarity.idfExplain,5
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.onPhaseEnd,5
+Security,org/opensearch/security/user/ThreadContextUserInfo.setUserInfoInThreadContext,5
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.names,5
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider.resolveIndexPatterns,5
+Lucene,org/apache/lucene/util/ArrayUtil.grow,5
+Remaining core,org/opensearch/core/ParseField.match,5
+Context,org/opensearch/common/settings/Setting.innerGetRaw,5
+Security,org/opensearch/security/support/WildcardMatcher.getMatchAny,5
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onNewReaderContext,5
+Netty/TLS,io/netty/buffer/AbstractByteBuf.readableBytes,5
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnumFrame.decodeMetaData,5
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.writeTaskResourceUsage,5
+REST,org/opensearch/rest/BaseRestHandler.handleRequest,5
+Security,org/opensearch/security/transport/SecurityInterceptor.shouldCopyHeader,5
+Coordination,org/opensearch/action/search/SearchRequestOperationsCompositeListenerFactory$$Lambda.0x000000000f62d400.test,5
+Lucene,org/apache/lucene/util/ArrayUtil.growExact,4
+Coordination,org/opensearch/action/search/SearchPhaseName.valueOf,4
+Lucene,org/apache/lucene/util/ArrayUtil.oversize,4
+Lucene,org/apache/lucene/index/FieldInfos.fieldInfo,4
+Lucene,org/apache/lucene/search/MaxScoreCache.getMaxScoreForLevel,4
+Lucene,org/apache/lucene/search/TopScoreDocCollector.topDocsSize,4
+Context,org/opensearch/common/util/concurrent/ThreadContext$ContextPreservingAbstractRunnable.doRun,4
+Lucene,org/apache/lucene/index/NumericDocValues.longValues,4
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.getFrame,4
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.fireChannelRead,4
+Netty/TLS,io/netty/buffer/ByteBufUtil.writeAsciiCharSequence,4
+Security,org/opensearch/security/support/WildcardMatcher$Exact.test,4
+Other,jint_fill,4
+Search,org/opensearch/search/backpressure/SearchBackpressureService.onTaskCompleted,4
+Coordination,org/opensearch/action/search/SearchRequestContext.recordPhaseResourceUsage,4
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.getAll,4
+Security,org/opensearch/security/configuration/CompatConfig.restAuthEnabled,4
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.<init>,4
+Security,org/opensearch/security/filter/SecurityRequest.lambda$header$0,4
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.splitHeader,4
+REST,org/opensearch/http/netty4/Netty4HttpPipeliningHandler.write,4
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeEndObject,4
+Lucene,org/apache/lucene/index/FilterLeafReader.maxDoc,4
+Coordination,org/opensearch/action/search/SearchTransportService.getPendingSearchRequests,4
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.fireChannelReadComplete,4
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.write,4
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.get,4
+Coordination,org/opensearch/action/search/SearchPhaseController.getHits,4
+Security,org/opensearch/security/support/WildcardMatcher$2.getMatchAny,4
+Search,org/opensearch/search/DefaultSearchContext.<init>,4
+Netty/TLS,io/netty/util/AsciiString.toString,4
+Lucene,org/apache/lucene/codecs/lucene90/compressing/Lucene90CompressingStoredFieldsReader.document,4
+Remaining core,org/opensearch/common/network/NetworkAddress.format,4
+Remaining core,org/opensearch/cluster/node/DiscoveryNodes.getLocalNode,4
+Context,org/opensearch/common/settings/Settings.names,4
+Search,org/opensearch/search/pipeline/SystemGeneratedPipelineWithMetrics.evaluateConflicts,4
+Remaining core,org/opensearch/cluster/metadata/Metadata.index,4
+Other,java/util/concurrent/ThreadPoolExecutor.runWorker,4
+Security,org/opensearch/security/auth/BackendRegistry.authenticate,4
+Lucene,org/apache/lucene/util/GroupVIntUtil.readGroupVInt,4
+Lucene,org/apache/lucene/index/SegmentReader.maxDoc,4
+Coordination,org/opensearch/action/search/SearchRequestStats.onPhaseEnd,4
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnumFrame.scanToTermLeaf,4
+Security,org/opensearch/security/privileges/actionlevel/RoleBasedActionPrivileges$IndexPrivileges.checkWildcardIndexPrivilegesOnWellKnownActions,4
+Lucene,org/apache/lucene/index/IndexReader.<init>,4
+Security,org/opensearch/security/ssl/transport/SecuritySSLRequestHandler.<init>,4
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum$1.getDocIdUpTo,3
+Lucene,org/apache/lucene/codecs/lucene90/compressing/Lucene90CompressingStoredFieldsReader$BlockState.document,3
+Netty/TLS,io/netty/util/internal/RefCnt$VarHandleRefCnt.isLiveNonVolatile,3
+Security,org/opensearch/security/support/GuardedSearchOperationWrapper$InnerSearchOperationListener.onNewReaderContext,3
+Lucene,org/apache/lucene/util/packed/DirectReader.getInstance,3
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.close,3
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.<init>,3
+Netty/TLS,sun/security/ssl/SSLEngineImpl.getSession,3
+Remaining core,org/opensearch/Probe.end,3
+Security,org/opensearch/security/privileges/actionlevel/RuntimeOptimizedActionPrivileges$StaticIndexPrivileges.checkPrivilegeWithIndexPatternOnWellKnownActions,3
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putHeaders,3
+Context,org/opensearch/common/settings/Setting.exists,3
+Security,org/opensearch/security/OpenSearchSecurityPlugin.isActionTraceEnabled,3
+Other,I2C/C2I adapters,3
+Security,org/opensearch/security/privileges/actionlevel/RuntimeOptimizedActionPrivileges.hasIndexPrivilege,3
+Remaining core,org/opensearch/common/Booleans.parseBoolean,3
+Remaining core,org/opensearch/common/SetOnce.get,3
+Search,org/opensearch/search/backpressure/trackers/TaskResourceUsageTrackers$TaskResourceUsageTracker.update,3
+Lucene,org/apache/lucene/search/MaxScoreCache.getSkipLevel,3
+Remaining core,org/opensearch/indices/breaker/HierarchyCircuitBreakerService.memoryUsed,3
+Lucene,org/apache/lucene/util/packed/DirectMonotonicReader.get,3
+REST,org/opensearch/core/xcontent/MediaType.removeVersionInMediaType,3
+Search,org/opensearch/index/query/QueryShardContext.<init>,3
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.advance,3
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.decodeTerm,3
+REST,org/opensearch/core/xcontent/NamedXContentRegistry.parseNamedObject,3
+REST,org/opensearch/rest/RestRequest.unconsumedParams,3
+Lucene,org/apache/lucene/index/IndexOptions.subsumes,3
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder$HeaderParser.parse,3
+Security,org/opensearch/security/user/User.getName,3
+Remaining core,org/opensearch/common/network/InetAddresses.toAddrString,3
+Remaining core,org/opensearch/common/util/AbstractArray.close,3
+Security,org/opensearch/security/transport/SecurityRequestHandler.resolveActionClass,3
+Remaining core,org/opensearch/core/tasks/resourcetracker/ResourceUsageInfo.<init>,3
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putRequest,3
+Remaining core,org/opensearch/telemetry/tracing/attributes/Attributes.addAttribute,3
+Lucene,org/apache/lucene/codecs/lucene104/ForUtil.decode7,3
+Netty/TLS,io/netty/buffer/AbstractReferenceCountedByteBuf.touch,3
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.inRoot,3
+Coordination,org/opensearch/tasks/TaskManager.register,3
+Other,java/lang/String.compareTo,3
+Netty/TLS,io/netty/handler/codec/http/HttpHeaderValidationUtil.verifyValidHeaderValueCharSequence,3
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.isClusterPerm,3
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges.isUnrestricted,3
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.prepareSeekExact,3
+Coordination,org/opensearch/action/search/SearchShardTask.supportsResourceTracking,3
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpContent.release,3
+Remaining core,org/opensearch/core/common/io/stream/StreamInput.wrap,3
+Search,org/opensearch/search/pipeline/PipelinedRequest.transformSearchPhaseResults,3
+Remaining core,org/opensearch/core/common/io/stream/StreamInput.readString,3
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.executeNextPhase,3
+REST,org/opensearch/rest/RestUtils.decodeQueryString,3
+Security,org/opensearch/security/support/WildcardMatcher.isExact,3
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.onPhaseDone,3
+REST,org/opensearch/common/xcontent/json/JsonXContent.createParser,3
+Security,org/opensearch/security/support/WildcardMatcher$$Lambda.0x000000000f8fd400.apply,3
+Context,org/opensearch/common/settings/Setting.getProperties,3
+REST,org/opensearch/rest/RestController.lambda$getAllRestMethodHandlers$1,3
+Search,org/opensearch/search/builder/SearchSourceBuilder.parseXContent,3
+Fetch,org/opensearch/index/fieldvisitor/FieldsVisitor.binaryField,3
+Netty/TLS,org/opensearch/transport/CopyBytesSocketChannel.getIoBuffer,3
+Lucene,org/apache/lucene/internal/vectorization/PostingDecodingUtil.splitInts,3
+Remaining core,org/opensearch/common/path/PathTrie.retrieve,3
+Lucene,org/apache/lucene/index/BaseCompositeReader.<init>,3
+Netty/TLS,io/netty/channel/nio/NioIoHandler.processSelectedKeysPlain,3
+Netty/TLS,io/netty/buffer/AbstractByteBuf.setCharSequence0,3
+Remaining core,org/opensearch/index/mapper/FieldTypeLookup.get,3
+Context,org/opensearch/common/util/concurrent/ThreadContext$$Lambda.0x000000000f5c5400.close,3
+Security,org/opensearch/security/privileges/PrivilegesConfiguration.dlsFlsProcessedConfig,3
+Coordination,org/opensearch/action/search/SearchPhase.recordAndRun,3
+Coordination,org/opensearch/action/search/SearchRequestContext.updatePhaseTookMap,3
+Lucene,org/apache/lucene/util/FixedBitSet.<init>,3
+Netty/TLS,sun/security/ssl/SSLEngineImpl.writeRecord,3
+Search,org/opensearch/search/builder/SearchSourceBuilder.aggregations,3
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.reset,3
+Remaining core,org/opensearch/common/io/stream/BytesStreamOutput.writeBytes,3
+Security,org/opensearch/security/user/AuthCredentials.equals,3
+Remaining core,org/opensearch/common/util/FeatureFlags$FeatureFlagsImpl.isEnabled,3
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput$SingleSegmentImpl.readLong,2
+Coordination,org/opensearch/tasks/Task.<init>,2
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges.getRestriction,2
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.writeStartObject,2
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider.resolveTo,2
+Search,org/opensearch/search/SearchService$$Lambda.0x000000000eb8a400.validate,2
+Security,org/opensearch/security/filter/NettyRequest.getHeaders,2
+Remaining core,org/opensearch/index/SearchSlowLog.onFetchPhase,2
+Coordination,org/opensearch/tasks/TaskManager$$Lambda.0x000000000f9d7800.<init>,2
+Netty/TLS,io/netty/channel/AbstractCoalescingBufferQueue.add,2
+REST,org/opensearch/rest/RestUtils.decodingNeeded,2
+Search,org/opensearch/search/DefaultSearchContext.evaluateRequestShouldUseConcurrentSearch,2
+Lucene,org/apache/lucene/codecs/lucene104/ForUtil.decode,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.indexAliases,2
+Lucene,org/apache/lucene/index/TermStates.<init>,2
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer.isLocalAll,2
+Lucene,org/apache/lucene/util/BytesRef.compareTo,2
+Coordination,org/opensearch/action/search/SearchRequest.pointInTimeBuilder,2
+Remaining core,org/opensearch/core/common/text/Text.toXContent,2
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/TrieReader.load,2
+REST,org/opensearch/rest/RestMethodHandlers.getHandler,2
+Context,org/opensearch/common/util/concurrent/TimedRunnable.doRun,2
+Security,org/opensearch/security/privileges/ConfigurableRoleMapper.map,2
+Coordination,org/opensearch/tasks/TaskManager$CancellableTaskHolder$$Lambda.0x000000000fa17000.apply,2
+Remaining core,org/opensearch/core/action/ActionListener$1.onResponse,2
+Netty/TLS,io/netty/util/concurrent/DefaultPromise.setValue0,2
+Lucene,org/apache/lucene/search/MaxScoreCache.ensureCacheSize,2
+Lucene,org/apache/lucene/search/Query.<init>,2
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onPreFetchPhase,2
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext$WriteTask.init,2
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.executor,2
+Coordination,org/opensearch/tasks/TaskCancellationMonitoringService.onTaskCompleted,2
+Netty/TLS,io/netty/util/internal/PlatformDependent.hashCodeAsciiCompute,2
+Netty/TLS,io/netty/buffer/AbstractByteBuf.readerIndex,2
+Remaining core,org/opensearch/core/index/shard/ShardId.toString,2
+Netty/TLS,io/netty/handler/ssl/JdkAlpnSslEngine.unwrap,2
+Netty/TLS,io/netty/buffer/PoolChunk.decrementPinnedMemory,2
+Remaining core,org/opensearch/index/engine/Engine$Searcher.close,2
+Remaining core,org/opensearch/cluster/service/ClusterApplierService.state,2
+REST,org/opensearch/http/AbstractHttpServerTransport.incomingRequest,2
+Netty/TLS,io/netty/buffer/PoolChunk.allocateRun,2
+Netty/TLS,io/netty/handler/codec/http/HttpRequestDecoder.isContentLength,2
+Security,org/opensearch/security/configuration/DlsFlsFilterLeafReader$DlsFlsSubReaderWrapper.wrap,2
+Security,org/opensearch/security/configuration/DlsFlsValveImpl.invoke,2
+Netty/TLS,io/netty/buffer/PoolArena.free,2
+Remaining core,org/opensearch/cluster/block/ClusterBlocks.indexBlockedException,2
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput$SingleSegmentImpl.getFilePointer,2
+REST,org/opensearch/rest/action/RestStatusToXContentListener.buildResponse,2
+Lucene,org/apache/lucene/util/packed/DirectMonotonicReader.getBounds,2
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.decode,2
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.buildShardSearchRequest,2
+Remaining core,org/opensearch/index/shard/SearchOperationListener.onPreQueryPhase,2
+Remaining core,org/opensearch/cluster/routing/IndexShardRoutingTable.activeInitializingShardsRankedIt,2
+REST,org/opensearch/common/xcontent/json/JsonXContentGenerator.<init>,2
+Other,java/util/concurrent/ThreadPoolExecutor.getTask,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.resolveSearchRouting,2
+Coordination,org/opensearch/action/search/SearchRequestStats.onRequestStart,2
+Netty/TLS,io/netty/handler/codec/MessageAggregator.decode,2
+Netty/TLS,io/netty/util/concurrent/SystemTicker.nanoTime,2
+Netty/TLS,io/netty/channel/ChannelHandlerAdapter.isSharable,2
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.docID,2
+Lucene,org/apache/lucene/index/TermStates.build,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$WildcardExpressionResolver.isEmptyOrTrivialWildcard,2
+Lucene,org/apache/lucene/util/ArrayUtil.copyOfSubArray,2
+Lucene,org/apache/lucene/index/FreqAndNormBuffer.growNoCopy,2
+Netty/TLS,io/netty/handler/ssl/SslHandler.write,2
+Security,org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.evaluateSystemIndicesAccess,2
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider$$Lambda.0x000000000f90d800.apply,2
+Coordination,org/opensearch/action/search/SearchRequestOperationsListener.onPhaseEnd,2
+Coordination,org/opensearch/tasks/TaskManager$CancellableTaskHolder.registerChildNode,2
+Coordination,org/opensearch/action/search/SearchTask.supportsResourceTracking,2
+Security,org/opensearch/security/privileges/dlsfls/FieldMasking$FieldMaskingExpression.getAlgoName,2
+REST,org/opensearch/core/xcontent/XContentBuilder.field,2
+Netty/TLS,io/netty/util/internal/shaded/org/jctools/queues/varhandle/VarHandleQueueUtil.lvRefElement,2
+Coordination,org/opensearch/action/search/SearchRequestOperationsListener.onRequestStart,2
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/TrieReader.loadLeafNode,2
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges.getParents,2
+Coordination,org/opensearch/action/search/TransportSearchAction$$Lambda.0x000000000f637400.accept,2
+Coordination,org/opensearch/action/search/SearchRequest.createTask,2
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.doAdvanceShallow,2
+Security,org/opensearch/security/privileges/PrivilegesConfiguration.privilegesEvaluator,2
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000000e367800.validate,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$DateMathExpressionResolver.resolve,2
+Remaining core,org/opensearch/common/io/stream/BytesStreamOutput.writeByte,2
+Netty/TLS,io/netty/util/internal/shaded/org/jctools/queues/varhandle/BaseMpscLinkedVarHandleArrayQueueConsumerFields.soConsumerIndex,2
+Remaining core,org/opensearch/common/recycler/Recyclers$2.slot,2
+Coordination,org/opensearch/action/search/SearchRequestOperationsListener.onRequestEnd,2
+Netty/TLS,io/netty/buffer/PoolThreadCache$MemoryRegionCache.allocate,2
+Coordination,org/opensearch/action/search/QueryPhaseResultConsumer$PendingReduces.consumeTopDocs,2
+REST,org/opensearch/common/xcontent/XContentType$1.detectedXContent,2
+Netty/TLS,io/netty/buffer/AbstractReferenceCountedByteBuf.isAccessible,2
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.taskExecutionStartedOnThread,2
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnumFrame.loadBlock,2
+Remaining core,org/opensearch/core/common/unit/ByteSizeUnit$1.toBytes,2
+Remaining core,org/opensearch/common/unit/MemorySizeValue.parseBytesSizeValueOrRatio,2
+Lucene,org/apache/lucene/index/FilterDirectoryReader$SubReaderWrapper.wrap,2
+Remaining core,org/opensearch/core/action/ActionListener$$Lambda.0x000000000e794400.accept,2
+Lucene,org/apache/lucene/store/ByteArrayDataInput.readBytes,2
+Coordination,org/opensearch/action/search/SearchRequestContext.<init>,2
+Search,org/opensearch/search/internal/ContextIndexSearcher$MutableQueryTimeout.add,2
+Security,org/opensearch/security/auth/AuthDomain.getHttpAuthenticator,2
+Context,org/opensearch/common/settings/Setting$IntegerParser.apply,2
+Netty/TLS,io/netty/util/internal/shaded/org/jctools/queues/varhandle/unpadded/MpscVarHandleUnpaddedArrayQueueConsumerIndexField.soConsumerIndex,2
+Netty/TLS,io/netty/util/internal/InternalThreadLocalMap.slowGet,2
+Netty/TLS,io/netty/handler/codec/CodecOutputList.size,2
+Lucene,org/apache/lucene/index/IndexReader.hashCode,2
+Security,org/opensearch/security/support/WildcardMatcher$$Lambda.0x000000000f8fc800.test,2
+Security,org/opensearch/security/privileges/PrivilegesEvaluatorResponse.isAllowed,2
+Remaining core,org/opensearch/cluster/routing/OperationRouting.searchShards,2
+Netty/TLS,io/netty/handler/ssl/SslHandler.unwrap,2
+REST,org/opensearch/core/common/bytes/BytesArray.get,2
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.findContextOutbound,2
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000000e363000.apply,2
+Fetch,org/opensearch/search/fetch/subphase/FetchFieldsPhase.getProcessor,2
+REST,org/opensearch/core/xcontent/XContentParser$Token$7.isValue,2
+Search,org/opensearch/search/DefaultSearchContext.getProfilers,2
+Fetch,org/opensearch/search/fetch/FetchPhase.loadStoredFields,2
+Netty/TLS,io/netty/util/internal/TypeParameterMatcher$ReflectiveMatcher.match,2
+Lucene,org/apache/lucene/store/ByteArrayDataInput.reset,2
+Coordination,org/opensearch/action/search/SearchPhaseController$ReducedQueryPhase.<init>,2
+Coordination,org/opensearch/transport/TransportService.sendRequest,2
+Security,org/opensearch/security/support/WildcardMatcher$$Lambda.0x000000000f8fd000.test,2
+Netty/TLS,io/netty/buffer/SizeClasses.size2SizeIdx,2
+Netty/TLS,io/netty/buffer/UnpooledSlicedByteBuf.capacity,2
+Fetch,org/opensearch/search/fetch/FetchPhase.lambda$execute$3,2
+Remaining core,org/opensearch/indices/breaker/HierarchyCircuitBreakerService.getBreaker,2
+Netty/TLS,io/netty/handler/codec/http/HttpContentDecoder.decode,2
+Security,org/opensearch/security/user/User.setAuthenticatedBy,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.addIndex,2
+Coordination,org/opensearch/action/search/TransportSearchAction.createSearchAsyncAction,2
+Security,org/opensearch/security/filter/NettyRequest$CheckedAccessMap.<init>,2
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput$SingleSegmentImpl.readInt,2
+Coordination,org/opensearch/transport/TransportService$3.getNode,2
+Netty/TLS,io/netty/buffer/PoolChunk.initBufWithSubpage,2
+Lucene,org/apache/lucene/search/Explanation.<init>,2
+Coordination,org/opensearch/tasks/TaskManager$CancellableTaskHolder.unregisterChildNode,2
+Remaining core,org/opensearch/cluster/node/DiscoveryNode.hashCode,2
+REST,org/opensearch/http/HttpPipeliningAggregator.write,2
+Search,org/opensearch/index/query/QueryShardContext.getStarTreeQueryContext,2
+Context,org/opensearch/common/settings/Setting$Validator.settings,2
+Coordination,org/opensearch/action/search/SearchShardIterator$$Lambda.0x000000000f9c7c00.apply,2
+Coordination,org/opensearch/tasks/Task.addResourceTrackingCompletionListener,2
+Security,org/opensearch/security/support/SecurityUtils.escapePipe,2
+Coordination,org/opensearch/action/support/TransportAction$RequestFilterChain.proceed,2
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnumFrame.scanToFloorFrame,2
+Netty/TLS,io/netty/util/ResourceLeakDetector$DefaultResourceLeak.close,2
+Lucene,org/apache/lucene/search/IndexSearcher$LeafReaderContextPartition.createForEntireSegment,2
+Lucene,org/apache/lucene/util/TernaryLongHeap.<init>,2
+Remaining core,org/opensearch/cluster/routing/RoutingTable.index,2
+Lucene,org/apache/lucene/search/similarities/BM25Similarity$BM25Scorer.doScore,2
+Search,org/opensearch/search/lookup/SearchLookup.<init>,2
+Remaining core,org/opensearch/ratelimitting/admissioncontrol/AdmissionControlService$$Lambda.0x000000000f786400.accept,2
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.<init>,2
+Lucene,org/apache/lucene/internal/vectorization/MemorySegmentPostingDecodingUtil.shift,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$WildcardExpressionResolver.innerResolve,2
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer$ResolvedIndicesProvider.provide,2
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$$Lambda.0x000000000f931000.apply,2
+Security,org/opensearch/security/configuration/ClusterInfoHolder.hasNode,2
+Security,org/opensearch/security/ssl/transport/SecuritySSLRequestHandler.messageReceivedDecorate,2
+REST,org/opensearch/http/netty4/Netty4HttpRequest$HttpHeadersMap.get,2
+Remaining core,org/opensearch/cluster/routing/OperationRouting.computeTargetedShards,2
+Security,org/opensearch/security/configuration/DlsFlsValveImpl$$Lambda.0x000000000f911400.test,2
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum$1.readImpacts,2
+Security,org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator.requestContainsAnyRegularIndices,2
+Coordination,org/opensearch/action/search/SearchShardIterator.<init>,2
+Security,org/opensearch/security/privileges/TenantPrivileges.hasTenantPrivilege,2
+Lucene,org/apache/lucene/codecs/lucene90/compressing/StoredFieldsInts.readInts,2
+REST,org/opensearch/common/xcontent/XContentType$4.detectedXContent,2
+Netty/TLS,sun/security/ssl/SSLEngineImpl.isOutboundDone,2
+Remaining core,org/opensearch/cluster/metadata/ResolvedIndices$Local.namesOfIndices,2
+Coordination,org/opensearch/action/search/TransportSearchAction$OriginalIndicesAndSearchContextId.<init>,2
+Security,org/opensearch/security/privileges/dlsfls/DlsFlsBaseContext.config,2
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/FieldReader.newReader,1
+Remaining core,org/opensearch/common/Glob.globMatch,1
+Context,org/opensearch/common/util/concurrent/ThreadContext.putHeader,1
+Lucene,org/apache/lucene/codecs/lucene90/compressing/FieldsIndexReader.clone,1
+Context,org/opensearch/threadpool/ThreadPool.relativeTimeInNanos,1
+Context,org/opensearch/common/settings/Setting$LongParser.apply,1
+Netty/TLS,io/netty/channel/DefaultChannelPipeline$TailContext.channelReadComplete,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.suggest,1
+Coordination,org/opensearch/action/search/TransportSearchAction$$Lambda.0x000000000f9cd800.test,1
+Netty/TLS,io/netty/buffer/AbstractReferenceCountedByteBuf.<init>,1
+Netty/TLS,io/netty/channel/DefaultChannelPromise.<init>,1
+Remaining core,org/opensearch/common/recycler/DequeRecycler.obtain,1
+REST,org/opensearch/common/xcontent/XContentType$2.detectedXContent,1
+Lucene,org/apache/lucene/store/DataInput.readVLong,1
+Security,org/opensearch/security/user/User.isServiceAccount,1
+Netty/TLS,io/netty/buffer/PoolThreadCache.allocateNormal,1
+Search,org/opensearch/search/internal/ExitableDirectoryReader$ExitableTerms.iterator,1
+Netty/TLS,sun/security/ssl/SSLSessionImpl.getProtocol,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnumFrame.prefetchBlock,1
+Context,org/opensearch/common/util/concurrent/QueueResizableOpenSearchThreadPoolExecutor.afterExecute,1
+Context,org/opensearch/common/util/concurrent/ConcurrentHashMapLong.remove,1
+Netty/TLS,io/netty/buffer/AbstractByteBuf.writableBytes,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.resolveExpressions,1
+Lucene,org/apache/lucene/util/packed/DirectReader$DirectPackedReader16.get,1
+Remaining core,org/opensearch/indices/SystemIndexRegistry.lambda$matchesSystemIndexPattern$0,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/IndexResolverReplacer.getOrReplaceAllIndices,1
+Remaining core,org/opensearch/core/index/Index.hashCode,1
+Netty/TLS,io/netty/handler/codec/HeadersUtils$StringIterator.next,1
+Lucene,org/apache/lucene/util/NumericUtils.floatToSortableInt,1
+Search,org/opensearch/search/query/QueryPhaseSearcherWrapper.searchWith,1
+Netty/TLS,org/opensearch/transport/CopyBytesSocketChannel.setWrittenBytes,1
+Netty/TLS,io/netty/handler/codec/http/DefaultFullHttpResponse.release,1
+Lucene,org/apache/lucene/store/ByteArrayDataInput.readVLong,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectEncoder.encodeContentNonChunk,1
+Netty/TLS,io/netty/buffer/CompositeByteBuf.addComponent0,1
+Coordination,org/opensearch/action/search/SearchRequestOperationsListener$CompositeListener.onRequestStart,1
+Coordination,org/opensearch/action/admin/indices/stats/AbstractStatusStats.add,1
+Security,org/opensearch/security/auditlog/impl/AuditLogImpl.logIndexEvent,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.splitInitialLine,1
+Fetch,org/opensearch/search/fetch/subphase/FetchSourceContext.includes,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/TrieReader.lookupChild,1
+Netty/TLS,sun/security/ssl/SSLEngineInputRecord.decodeInputRecord,1
+Remaining core,org/opensearch/common/breaker/ChildMemoryCircuitBreaker.addWithoutBreaking,1
+Netty/TLS,sun/security/ssl/SSLSessionImpl.getPacketBufferSize,1
+Lucene,org/apache/lucene/util/UnicodeUtil.UTF16toUTF8,1
+Coordination,org/opensearch/transport/TransportService$$Lambda.0x000000000f228800.sendRequest,1
+Coordination,org/opensearch/action/search/TransportSearchAction$$Lambda.0x000000000f63c000.accept,1
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.onShardResult,1
+Remaining core,org/opensearch/common/collect/Tuple.v1,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.slice,1
+Context,org/opensearch/threadpool/ThreadPool.executor,1
+Search,org/opensearch/search/query/TopDocsCollectorContext$SimpleTopDocsCollectorContext.lambda$new$3,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectEncoder.writePromiseCombiner,1
+Security,org/opensearch/security/privileges/dlsfls/AbstractRuleBasedPrivileges.collectRules,1
+Coordination,org/opensearch/tasks/CancellableTask.<init>,1
+Remaining core,org/opensearch/ratelimitting/admissioncontrol/controllers/IoBasedAdmissionController.apply,1
+Search,org/opensearch/search/DefaultSearchContext.evaluateAutoMode,1
+Remaining core,org/opensearch/core/ParseField.getPreferredName,1
+Netty/TLS,io/netty/handler/codec/http/HttpVersion.majorVersion,1
+Context,org/opensearch/common/util/concurrent/ThreadContext.putTransient,1
+Lucene,org/apache/lucene/search/Explanation.match,1
+Search,org/opensearch/search/pipeline/PipelinedRequest.lambda$transformResponseListener$0,1
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.isTaskResourceTrackingEnabled,1
+REST,org/opensearch/rest/RestHandler.allowSystemIndexAccessByDefault,1
+Lucene,org/apache/lucene/codecs/lucene104/ForUtil.<init>,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.readHeaders,1
+Search,org/opensearch/search/internal/ReaderContext.putInContext,1
+Lucene,org/apache/lucene/codecs/lucene90/Lucene90NormsProducer$2.longValue,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.concreteIndexNames,1
+Security,org/opensearch/security/auth/UserInjector.getInjectedUser,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder$HeaderParser.reset,1
+Netty/TLS,io/netty/buffer/AbstractUnpooledSlicedByteBuf.arrayOffset,1
+Netty/TLS,io/netty/handler/codec/http/HttpVersion.compareTo,1
+Context,org/opensearch/common/util/concurrent/ThreadContext.lambda$stashContext$0,1
+Remaining core,org/opensearch/index/shard/SearchOperationListener.onSliceExecution,1
+Lucene,org/apache/lucene/index/IndexReader.decRef,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver.isExplicitAllPattern,1
+Coordination,org/opensearch/transport/netty4/Netty4TcpChannel.addPromise,1
+Remaining core,org/opensearch/common/io/Streams$FlushOnCloseOutputStream.writeBytes,1
+Security,org/opensearch/security/auth/BackendRegistry.impersonate,1
+Security,org/opensearch/security/transport/SecurityInterceptor.lambda$createHeaderMap$0,1
+Remaining core,org/opensearch/common/path/PathTrie$TrieMatchingMode.values,1
+Lucene,org/apache/lucene/search/similarities/BM25Similarity.idf,1
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.newTermState,1
+Netty/TLS,io/netty/handler/codec/HeadersUtils$StringEntry.getKey,1
+Lucene,org/apache/lucene/util/TernaryLongHeap.get,1
+Remaining core,org/opensearch/index/engine/Engine.acquireSearcherSupplier,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/TrieBuilder$ChildSaveStrategy.byCode,1
+Netty/TLS,io/netty/util/concurrent/FastThreadLocal.get,1
+Security,org/opensearch/security/auth/RolesInjector$InjectedRoleMapper.map,1
+Lucene,org/apache/lucene/util/TernaryLongHeap.size,1
+Security,org/opensearch/security/ssl/http/netty/ValidatingDispatcher.dispatchRequest,1
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.skipLevel0To,1
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.stopTracking,1
+Remaining core,org/opensearch/cluster/block/ClusterBlocks.blocksForIndex,1
+Netty/TLS,io/netty/handler/codec/http/HttpRequestDecoder.isHost,1
+Remaining core,org/opensearch/common/util/BigArrays.adjustBreaker,1
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.convertToken,1
+Netty/TLS,io/netty/util/internal/PlatformDependent.hasUnsafe,1
+Remaining core,org/opensearch/core/tasks/resourcetracker/ResourceUsageInfo$ResourceStatsInfo.getTotalValue,1
+Security,org/opensearch/security/user/User.getRequestedTenant,1
+Remaining core,org/opensearch/telemetry/tracing/SpanBuilder$$Lambda.0x000000000f8edc00.accept,1
+Netty/TLS,io/netty/channel/AbstractCoalescingBufferQueue.remove,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.addCurrentMessage,1
+Search,org/opensearch/search/lookup/SearchLookup$$Lambda.0x000000000fa14400.apply,1
+Context,org/opensearch/common/settings/Setting$SimpleKey.toString,1
+Netty/TLS,io/netty/handler/codec/HeadersUtils$1.size,1
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.skipLevel1To,1
+Lucene,org/apache/lucene/util/packed/DirectReader$DirectPackedReader8.get,1
+Lucene,org/apache/lucene/search/IndexSearcher.collectionStatistics,1
+Remaining core,org/opensearch/core/common/io/stream/StreamInput.<init>,1
+Remaining core,org/opensearch/common/util/BigArrays.resize,1
+Remaining core,org/opensearch/core/rest/RestStatus.status,1
+Security,org/opensearch/security/ssl/util/SSLRequestHelper$$Lambda.0x000000000f8ddc00.apply,1
+Other,java/util/concurrent/locks/AbstractQueuedSynchronizer.release,1
+Search,org/opensearch/search/DefaultSearchContext.isCancelled,1
+Security,org/opensearch/security/configuration/DlsFlsFilterLeafReader.isAllowed,1
+Netty/TLS,io/netty/util/Recycler$UnguardedLocalPool.getWith,1
+Security,org/opensearch/security/privileges/actionlevel/RoleBasedActionPrivileges.currentStatefulIndexPrivileges,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.isValidTokenChar,1
+Remaining core,org/opensearch/cluster/node/DiscoveryNode.getId,1
+Netty/TLS,io/netty/channel/DelegatingChannelPromiseNotifier.operationComplete,1
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.currentName,1
+Netty/TLS,io/netty/handler/codec/CodecOutputList.recycle,1
+Netty/TLS,io/netty/buffer/AbstractByteBuf.skipBytes,1
+Fetch,org/opensearch/search/fetch/subphase/FetchScorePhase.getProcessor,1
+Lucene,org/apache/lucene/store/IndexInput.randomAccessSlice,1
+Remaining core,org/opensearch/common/lucene/index/OpenSearchDirectoryReader.getOpenSearchDirectoryReader,1
+Security,org/opensearch/security/transport/TransportIdentityContext.propagate,1
+Security,org/opensearch/security/transport/SecurityInterceptor.addActionTrace,1
+Lucene,org/apache/lucene/search/IndexSearcher$LeafSlice.<init>,1
+Netty/TLS,io/netty/channel/ChannelDuplexHandler.flush,1
+Security,org/opensearch/security/filter/NettyRequest.getSSLEngine,1
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpHeaders.<init>,1
+Coordination,org/opensearch/action/ActionType.hashCode,1
+Coordination,org/opensearch/action/search/SearchTransportService$ConnectionCountingHandler$$Lambda.0x000000000f9d7000.apply,1
+Netty/TLS,io/netty/util/Recycler.get,1
+Coordination,org/opensearch/action/search/SearchShardIterator.skip,1
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput$SingleSegmentImpl.clone,1
+REST,org/opensearch/http/DefaultRestChannel.sendResponse,1
+Coordination,org/opensearch/action/search/SearchTransportService$ConnectionCountingHandler$$Lambda.0x000000000fa19400.apply,1
+Security,org/opensearch/security/util/ParentChildrenQueryDetector.hasParentOrChildQuery,1
+Remaining core,org/opensearch/ratelimitting/admissioncontrol/AdmissionControlService.applyTransportAdmissionControl,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext$WriteTask.decrementPendingOutboundBytes,1
+Context,org/opensearch/common/util/concurrent/OpenSearchThreadPoolExecutor.execute,1
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpContent.content,1
+Lucene,org/apache/lucene/util/TernaryLongHeap.updateTop,1
+Netty/TLS,io/netty/util/AsciiString.b2c,1
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum$1.getImpacts,1
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.refillFullBlock,1
+Netty/TLS,io/netty/util/concurrent/DefaultPromise.notifyListenersNow,1
+Lucene,org/apache/lucene/index/ReaderUtil.subIndex,1
+Coordination,org/opensearch/action/search/SearchRequestContext.getSearchRequestOperationsListener,1
+REST,org/opensearch/http/netty4/Netty4HttpRequest.createResponse,1
+Fetch,org/opensearch/search/fetch/subphase/FetchSourceContext.fromXContent,1
+Netty/TLS,io/netty/handler/codec/MessageToMessageDecoder.channelRead,1
+Coordination,org/opensearch/action/support/IndicesOptions.fromOptions,1
+Search,org/opensearch/index/search/stats/ShardSearchStats.onFreeReaderContext,1
+Remaining core,org/opensearch/core/tasks/resourcetracker/TaskResourceInfo.<init>,1
+REST,org/opensearch/core/xcontent/MediaTypeRegistry.fromMediaType,1
+Netty/TLS,io/netty/util/internal/LongLongHashMap.put,1
+Lucene,org/apache/lucene/search/MaxScoreCache.advanceShallow,1
+Remaining core,org/opensearch/common/collect/CopyOnWriteHashMap$EntryIterator.next,1
+Coordination,org/opensearch/action/ActionRequest.getShouldStoreResult,1
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpObject.decoderResult,1
+Remaining core,org/opensearch/common/recycler/Recyclers$1.obtain,1
+Coordination,org/opensearch/action/search/TransportSearchAction.resolveIndices,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000000e31c800.apply,1
+Remaining core,org/opensearch/core/tasks/resourcetracker/ThreadResourceInfo.<init>,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$Context.<init>,1
+REST,org/opensearch/rest/RestController.getAllRestMethodHandlers,1
+Lucene,org/apache/lucene/search/ScoreMode.needsScores,1
+Netty/TLS,io/netty/buffer/AbstractByteBuf.ensureWritable,1
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.ensureCanReadBytes,1
+Security,org/opensearch/security/filter/SecurityRestFilter$AuthczRestHandler.lambda$handleRequest$0,1
+Remaining core,org/opensearch/index/shard/SearchOperationListener.onFetchPhase,1
+Coordination,org/opensearch/action/search/TransportSearchAction.asyncSearchExecutor,1
+Lucene,org/apache/lucene/codecs/lucene104/ForUtil.expand8,1
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.readBytes,1
+Remaining core,org/opensearch/common/util/BigArrays.newByteArray,1
+Netty/TLS,io/netty/buffer/AbstractByteBuf.checkIndexBounds,1
+Netty/TLS,io/netty/channel/DefaultChannelPipeline$HeadContext.channelRead,1
+Search,org/opensearch/search/SearchHit.shard,1
+Security,org/opensearch/security/support/HTTPHelper$$Lambda.0x000000000f8dd800.test,1
+Other,OopMapStream::find_next,1
+Other,java/lang/Thread.getAndClearInterrupt,1
+Remaining core,org/opensearch/cluster/metadata/IndexMetadata.getSettings,1
+Other,CodeHeap::find_blob,1
+Coordination,org/opensearch/action/search/TransportSearchAction.lambda$buildRewriteListener$0,1
+REST,org/opensearch/rest/action/search/RestSearchAction.parseSearchSource,1
+Search,org/opensearch/search/DefaultSearchContext.queryResult,1
+Remaining core,org/opensearch/telemetry/tracing/SpanBuilder.buildSpanAttributes,1
+Netty/TLS,io/netty/util/concurrent/DefaultPromise.notifyListener0,1
+Netty/TLS,sun/security/ssl/SSLSessionImpl.getLocalCertificates,1
+Security,org/opensearch/security/auth/BackendRegistry.isBlocked,1
+Context,org/opensearch/common/settings/Setting$MemorySizeValueParser.apply,1
+Netty/TLS,io/netty/util/internal/RefCnt$VarHandleRefCnt.release0,1
+Lucene,org/apache/lucene/search/MaxScoreCache.getSkipUpTo,1
+Netty/TLS,io/netty/util/concurrent/PromiseCombiner$1.operationComplete,1
+Security,org/opensearch/security/filter/NettyRequestChannel.getQueuedResponse,1
+Remaining core,org/opensearch/cluster/metadata/ResolvedIndices$Local$Concrete$$Lambda.0x000000000f769800.apply,1
+Security,org/opensearch/security/support/WildcardMatcher$PrefixMatcher.test,1
+Netty/TLS,io/netty/buffer/PoolArena.allocate,1
+Netty/TLS,io/netty/buffer/PooledByteBufAllocator.newHeapBuffer,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.validateAsciiStringToken,1
+Context,org/opensearch/threadpool/TaskAwareRunnable.doRun,1
+Netty/TLS,io/netty/util/ResourceLeakDetector.track0,1
+Security,org/opensearch/security/privileges/actionlevel/RoleBasedActionPrivileges$StatefulIndexPrivileges.providesPrivilege,1
+REST,org/opensearch/rest/RestRequest.header,1
+Context,org/opensearch/common/settings/Settings$FilteredMap$1$1.hasNext,1
+Security,org/opensearch/security/configuration/DlsFlsFilterLeafReader.terms,1
+Netty/TLS,io/netty/buffer/AbstractByteBuf.writeBytes,1
+Lucene,org/apache/lucene/search/SimpleScorable.score,1
+Search,org/opensearch/index/query/ParsedQuery.namedFilters,1
+Coordination,org/opensearch/action/search/SearchIndexPruningService.activeShardGroups,1
+Fetch,org/opensearch/search/fetch/subphase/ScriptFieldsPhase.getProcessor,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.<init>,1
+Security,org/opensearch/security/privileges/dlsfls/FieldPrivileges.unrestricted,1
+REST,org/opensearch/rest/RestController$ResourceHandlingHttpChannel.sendResponse,1
+Coordination,org/opensearch/action/search/SearchQueryThenFetchAsyncAction.<init>,1
+Remaining core,org/opensearch/cluster/block/ClusterBlocks.indexBlockedRaiseException,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/FieldReader.iterator,1
+Context,org/opensearch/common/settings/Settings.keySet,1
+Search,org/opensearch/search/pipeline/PipelineProcessingContext.getProcessorExecutionDetails,1
+Search,org/opensearch/search/query/QueryCollectorContext.createQueryCollector,1
+Security,org/opensearch/security/auditlog/impl/AbstractAuditLog.checkRestFilter,1
+Netty/TLS,io/netty/channel/AbstractChannelHandlerContext.invokeHandler,1
+Lucene,org/apache/lucene/util/BytesRefBuilder.<init>,1
+Security,org/opensearch/security/securityconf/impl/AllowlistingSettings.checkRequestIsAllowed,1
+Context,org/opensearch/common/util/concurrent/ThreadContext$$Lambda.0x000000000ea3a000.close,1
+Coordination,org/opensearch/transport/RemoteClusterService.groupIndices,1
+Coordination,org/opensearch/action/search/SearchRequest.getOrCreateAbsoluteStartMillis,1
+Remaining core,org/opensearch/common/util/MovingAverage.record,1
+Security,org/opensearch/security/filter/NettyRequest.params,1
+Remaining core,org/opensearch/common/io/stream/WriteableBase64.encode,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectAggregator.newContinueResponse,1
+Netty/TLS,io/netty/buffer/PoolSubpage.lock,1
+Lucene,org/apache/lucene/search/TopScoreDocCollector$1.collectCompetitiveHit,1
+Security,org/opensearch/security/auth/AuthDomain.getBackend,1
+Lucene,org/apache/lucene/codecs/lucene104/Lucene104PostingsReader$BlockPostingsEnum.getImpacts,1
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.refreshResourceStats,1
+Coordination,org/opensearch/action/search/TransportSearchAction.buildPerIndexAliasFilter,1
+Lucene,org/apache/lucene/codecs/lucene104/ForUtil.decode8,1
+Netty/TLS,io/netty/util/concurrent/EventExecutor.inEventLoop,1
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput$SingleSegmentImpl.slice,1
+Remaining core,org/opensearch/index/shard/SearchOperationListener$CompositeListener.onPreQueryPhase,1
+Fetch,org/opensearch/search/fetch/FetchPhase.prepareHitContext,1
+Search,org/opensearch/search/internal/ContextIndexSearcher$$Lambda.0x000000000f9fec00.apply,1
+Netty/TLS,io/netty/channel/ChannelOutboundBuffer.decrementPendingOutboundBytes,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.validateCharSequenceToken,1
+Remaining core,org/opensearch/common/metrics/CounterMetric.inc,1
+Coordination,org/opensearch/action/search/SearchRequest.validate,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.searchPipelineSource,1
+Netty/TLS,io/netty/handler/codec/http/HttpMethod.valueOf,1
+Security,org/opensearch/security/transport/TransportIdentityContext.restoreOrigin,1
+Netty/TLS,io/netty/buffer/AbstractUnpooledSlicedByteBuf.array,1
+Search,org/opensearch/search/builder/SearchSourceBuilder.highlighter,1
+Coordination,org/opensearch/transport/netty4/Netty4Utils.toBytesReference,1
+Coordination,org/opensearch/tasks/Task$$Lambda.0x000000000f9da400.apply,1
+Context,org/opensearch/common/util/concurrent/ThreadContext.wrapRestorable,1
+Other,C1 Runtime slow_subtype_check_blob,1
+Netty/TLS,io/netty/buffer/PoolChunk.allocate,1
+Search,org/opensearch/search/SearchService.executeFetchPhase,1
+Fetch,org/opensearch/search/fetch/FetchPhase$DocIdToIndex.compareTo,1
+Coordination,org/opensearch/transport/NettyByteBufSizer.decode,1
+Remaining core,org/opensearch/index/engine/Engine$1$$Lambda.0x000000000f7b2800.close,1
+Netty/TLS,sun/security/ssl/Authenticator.sequenceNumber,1
+Remaining core,org/opensearch/core/tasks/resourcetracker/ResourceUsageInfo.updateResourceUsageInfo,1
+Context,org/opensearch/common/settings/AbstractScopedSettings.getOrNull,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.lambda$getIOBooleanSupplier$1,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000000eab0000.apply,1
+Search,org/opensearch/search/pipeline/SystemGeneratedPipelineWithMetrics$ProcessorLists.<init>,1
+Netty/TLS,io/netty/handler/codec/MessageAggregator.channelReadComplete,1
+Coordination,org/opensearch/action/support/ActionRequestMetadata.resolvedIndices,1
+Netty/TLS,io/netty/handler/codec/http/DefaultLastHttpContent.touch,1
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpHeadersFactory.isCombiningHeaders,1
+Coordination,org/opensearch/tasks/CancellableTask.isCancelled,1
+Lucene,org/apache/lucene/index/IndexReader.reportCloseToParentReaders,1
+Search,org/opensearch/search/query/QueryPhase.searchWithCollector,1
+Remaining core,org/opensearch/cluster/block/ClusterBlocks.indicesBlockedException,1
+Security,org/opensearch/security/privileges/actionlevel/RoleBasedActionPrivileges$IndexPrivileges.providesPrivilege,1
+Security,org/opensearch/security/configuration/AdminDNs.isAdmin,1
+Coordination,org/opensearch/action/support/TransportAction$1$$Lambda.0x000000000f767800.close,1
+Remaining core,org/opensearch/common/util/CachedSupplier.get,1
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.close,1
+Security,org/opensearch/security/filter/NettyAttribute.popFrom,1
+Netty/TLS,io/netty/buffer/PoolThreadCache.add,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$$Lambda.0x000000000f931400.test,1
+Remaining core,org/opensearch/cluster/ClusterState.metadata,1
+Lucene,org/apache/lucene/store/MemorySegmentIndexInput.buildSlice,1
+Other,java/util/concurrent/ThreadPoolExecutor$Worker.tryRelease,1
+Netty/TLS,io/netty/handler/codec/http/DefaultFullHttpResponse.touch,1
+Remaining core,org/opensearch/cluster/routing/OperationRouting$$Lambda.0x000000000f9c6c00.apply,1
+Netty/TLS,io/netty/buffer/AbstractByteBuf.isOutOfBoundsTrustedCapacity,1
+Netty/TLS,sun/security/ssl/SSLEngineImpl.readRecord,1
+Security,org/opensearch/security/ssl/http/netty/Netty4ConditionalDecompressor.newContentDecoder,1
+Netty/TLS,sun/security/ssl/SSLEngineImpl.getWantClientAuth,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000000e30e800.validate,1
+Remaining core,org/opensearch/common/regex/Regex.simpleMatch,1
+Search,org/opensearch/search/query/TopDocsCollectorContext$SimpleTopDocsCollectorContext.<init>,1
+Security,org/opensearch/security/auditlog/impl/AbstractAuditLog.checkTransportFilter,1
+Netty/TLS,io/netty/handler/codec/http/DefaultHttpMessage.protocolVersion,1
+Netty/TLS,io/netty/channel/socket/nio/NioSocketChannel.javaChannel,1
+Remaining core,org/opensearch/index/mapper/DefaultDerivedFieldResolver.<init>,1
+Netty/TLS,io/netty/handler/codec/HeadersUtils$1.get,1
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.currentToken,1
+Coordination,org/opensearch/action/search/ArraySearchPhaseResults.<init>,1
+REST,org/opensearch/http/netty4/Netty4HttpResponseCreator.encode,1
+Security,org/opensearch/security/filter/DelegatingRestHandler.supportsStreaming,1
+Search,org/opensearch/search/pipeline/PipelinedRequest.transformResponseListener,1
+Security,org/opensearch/security/OpenSearchSecurityPlugin.access$500,1
+Search,org/opensearch/search/backpressure/trackers/TaskResourceUsageTrackers.all,1
+Search,org/opensearch/search/DefaultSearchContext.aggregations,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.isWhitespace,1
+Netty/TLS,io/netty/handler/codec/DefaultHeaders$HeaderEntry.getValue,1
+Remaining core,org/opensearch/telemetry/tracing/SpanBuilder.splitUri,1
+Search,org/opensearch/search/backpressure/trackers/HeapUsageTracker.update,1
+Remaining core,org/opensearch/common/util/io/Streams.copy,1
+Coordination,org/opensearch/action/search/TransportSearchAction.extractRequestedIndices,1
+Netty/TLS,io/netty/util/internal/shaded/org/jctools/queues/varhandle/VarHandleQueueUtil.soRefElement,1
+Netty/TLS,io/netty/handler/ssl/SslHandlerCoalescingBufferQueue.attemptCopyToCumulation,1
+Coordination,org/opensearch/tasks/TaskManager.lambda$registerChildNode$0,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.normalizeAndGetContentLength,1
+Context,org/opensearch/common/settings/Settings$FilteredMap$1.iterator,1
+Netty/TLS,io/netty/util/AsciiStringUtil.isUpperCase,1
+REST,org/opensearch/rest/RestController.dispatchRequest,1
+Netty/TLS,io/netty/util/ResourceLeakDetector$DefaultResourceLeak.<init>,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.checkDocAllowListHeader,1
+Search,org/opensearch/search/SearchService.createSearchContext,1
+Netty/TLS,io/netty/buffer/PooledByteBuf._internalNioBuffer,1
+Coordination,org/opensearch/tasks/TaskManager.registerChildNode,1
+Remaining core,org/opensearch/common/ExponentiallyWeightedMovingAverage.addValue,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectEncoder.write,1
+Netty/TLS,sun/security/ssl/SSLEngineImpl.isInboundDone,1
+Remaining core,org/opensearch/core/common/text/Text.hasString,1
+Lucene,org/apache/lucene/codecs/lucene104/ForUtil.decode1,1
+REST,org/opensearch/rest/RestController.tryAllHandlers,1
+Search,org/opensearch/search/internal/ShardSearchRequest.createTask,1
+Remaining core,org/opensearch/common/util/BigArrays$ByteArrayWrapper.set,1
+REST,org/opensearch/common/xcontent/json/JsonXContentParser.charBuffer,1
+Remaining core,org/opensearch/cluster/routing/OperationRouting.shardRoutings,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/PrivilegesEvaluatorImpl.checkFilteredAliases,1
+Remaining core,org/opensearch/core/compress/NoneCompressor.isCompressed,1
+Context,org/opensearch/common/settings/Settings$FilteredMap.entrySet,1
+Coordination,org/opensearch/tasks/TaskResourceTrackingService.isCurrentThreadWorkingOnTask,1
+Netty/TLS,io/netty/channel/DefaultChannelPipeline.context0,1
+Coordination,org/opensearch/tasks/TaskManager$1.innerOnResponse,1
+Netty/TLS,io/netty/handler/codec/MessageToMessageEncoder.write,1
+Coordination,org/opensearch/action/search/SearchTransportService$$Lambda.0x000000000f3cb800.messageReceived,1
+Coordination,org/opensearch/tasks/Task.getTotalResourceStats,1
+Search,org/opensearch/search/SearchHit.toInnerXContent,1
+Remaining core,org/opensearch/common/util/AbstractArray.<init>,1
+Other,CompLevel CompilationPolicy::transition_from_full_profile<CallPredicate>,1
+Netty/TLS,io/netty/handler/codec/DefaultHeaders.fromObject,1
+Security,org/opensearch/security/support/HeaderHelper.isDirectRequest,1
+Lucene,org/apache/lucene/search/IndexSearcher.<init>,1
+Coordination,org/opensearch/action/search/AbstractSearchAsyncAction.executePhase,1
+Lucene,org/apache/lucene/search/TopScoreDocCollector$1.updateMinCompetitiveScore,1
+Netty/TLS,io/netty/buffer/ByteBufUtil.firstIndexOf,1
+Netty/TLS,io/netty/channel/nio/NioIoHandler.processSelectedKeys,1
+Search,org/opensearch/search/SearchService$SearchOperationListenerExecutor.close,1
+Netty/TLS,io/netty/util/AsciiString$1.equals,1
+Fetch,org/opensearch/search/fetch/FetchPhase.lambda$execute$1,1
+Search,org/opensearch/index/query/QueryCoordinatorContext.convertToShardContext,1
+Search,org/opensearch/search/pipeline/PipelinedRequest$$Lambda.0x000000000f636000.accept,1
+Remaining core,org/opensearch/index/engine/Engine$SearcherSupplier.acquireSearcher,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.docFreq,1
+Netty/TLS,io/netty/util/concurrent/SingleThreadEventExecutor.hasTasks,1
+Remaining core,org/opensearch/core/common/io/stream/InputStreamStreamInput.readByte,1
+Context,org/opensearch/common/util/concurrent/ThreadContext$ThreadContextStruct.putResponse,1
+Netty/TLS,io/netty/util/ReferenceCountUtil.release,1
+Netty/TLS,io/netty/handler/codec/MessageAggregator.acceptInboundMessage,1
+Lucene,org/apache/lucene/search/ReferenceManager.release,1
+Netty/TLS,io/netty/buffer/CompositeByteBuf.capacity,1
+Coordination,org/opensearch/action/search/TransportSearchAction$$Lambda.0x000000000f62e000.asyncSearchAction,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnumFrame.<init>,1
+Netty/TLS,io/netty/channel/SimpleChannelInboundHandler.channelRead,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.initIndexInput,1
+Netty/TLS,io/netty/util/DefaultAttributeMap.attr,1
+Lucene,org/apache/lucene/store/BufferedIndexInput.resolvePositionInBuffer,1
+Coordination,org/opensearch/tasks/TaskManager.unregister,1
+Coordination,org/opensearch/action/search/SearchRequestStats.onPhaseStart,1
+Lucene,org/apache/lucene/search/MaxScoreCache.getMaxScoreForLevelZero,1
+Coordination,org/opensearch/action/search/SearchTaskRequestOperationsListener.onRequestEnd,1
+Lucene,org/apache/lucene/index/FilterLeafReader.getLiveDocs,1
+Netty/TLS,io/netty/util/concurrent/DefaultPromise.setUncancellable,1
+Netty/TLS,io/netty/handler/ssl/SslHandler.wrap,1
+REST,org/opensearch/rest/action/RestCancellableNodeClient$CloseListener.unregisterTask,1
+Remaining core,org/opensearch/common/recycler/DequeRecycler$DV.close,1
+Remaining core,org/opensearch/core/common/Strings.hasLength,1
+Coordination,org/opensearch/action/search/SearchProgressListener$$Lambda.0x000000000fa1a400.test,1
+Search,org/opensearch/index/query/TermQueryBuilder.fromXContent,1
+Netty/TLS,io/netty/handler/codec/http/HttpUtil.isEncodingSafeStartLineToken,1
+Security,org/opensearch/security/privileges/PrivilegesEvaluationContext.getIndicesLookup,1
+Lucene,org/apache/lucene/search/similarities/BM25Similarity$BM25Scorer$1.<init>,1
+Lucene,org/apache/lucene/index/IndexReader.close,1
+Search,org/opensearch/search/DefaultSearchContext.sort,1
+Fetch,org/opensearch/search/fetch/subphase/FetchDocValuesPhase.getProcessor,1
+Netty/TLS,io/netty/util/ResourceLeakDetector$TraceRecord.access$100,1
+Security,org/opensearch/security/privileges/dlsfls/DlsRequestHeadersUtil$$Lambda.0x000000000f8fa800.test,1
+Netty/TLS,io/netty/buffer/CompositeByteBuf.addComponent,1
+REST,org/opensearch/rest/RestRequest.paramAsTime,1
+Security,org/opensearch/security/privileges/PrivilegesEvaluationContext.<init>,1
+Context,org/opensearch/common/settings/Settings.getGroups,1
+Lucene,org/apache/lucene/util/BytesRef.<init>,1
+Lucene,org/apache/lucene/index/FilterDirectoryReader.doClose,1
+Remaining core,org/opensearch/cluster/metadata/IndexNameExpressionResolver$WildcardExpressionResolver.aliasOrIndexExists,1
+Lucene,org/apache/lucene/store/ByteArrayDataInput.<init>,1
+Security,org/opensearch/security/privileges/actionlevel/legacy/SystemIndexAccessEvaluator$$Lambda.0x000000000f8fe800.test,1
+Netty/TLS,sun/security/ssl/SSLTransport.decode,1
+Fetch,org/opensearch/index/fieldvisitor/FieldsVisitor.fields,1
+Context,org/opensearch/common/settings/Setting$$Lambda.0x000000000e5fbc00.validate,1
+Fetch,org/opensearch/search/fetch/FetchPhase.prepareNonNestedHitContext,1
+Lucene,org/apache/lucene/codecs/lucene104/ForUtil.decode2,1
+Search,org/opensearch/search/SearchService.shortcutDocIdsToLoad,1
+Coordination,org/opensearch/action/search/SearchIndexPruningService.doPrune,1
+Security,org/opensearch/security/filter/OpenSearchRequestChannel.<init>,1
+Lucene,org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.pushFrame,1
+REST,org/opensearch/rest/action/search/RestSearchAction.prepareRequest,1
+Context,org/opensearch/common/util/concurrent/AbstractRunnable.run,1
+Context,org/opensearch/common/settings/Setting$SimpleKey.hashCode,1
+Netty/TLS,io/netty/buffer/PoolThreadCache.cache,1
+Remaining core,org/opensearch/node/ResponseCollectorService.addNodeStatistics,1
+Netty/TLS,io/netty/handler/codec/http/HttpObjectDecoder.langAsciiString,1
+Context,org/opensearch/common/util/concurrent/OpenSearchThreadPoolExecutor.wrapRunnable,1
+Security,org/opensearch/security/user/AuthCredentials.hashCode,1
+Coordination,org/opensearch/action/search/FetchSearchPhase.innerRun,1
+REST,org/opensearch/rest/RestRequest$Method.valueOf,1
+Remaining core,org/opensearch/cluster/metadata/IndexAbstraction$Index.getParentDataStream,1
+Fetch,org/opensearch/search/fetch/subphase/MatchedQueriesPhase.getProcessor,1
+Netty/TLS,io/netty/buffer/AbstractReferenceCountedByteBuf.handleRelease,1
+Security,org/opensearch/security/privileges/dlsfls/DlsFlsBaseContext.getPrivilegesEvaluationContext,1
+Netty/TLS,io/netty/util/AsciiString.hashCode,1
+Lucene,org/apache/lucene/codecs/lucene90/Lucene90NormsProducer.getNorms,1
+REST,org/opensearch/http/DefaultRestChannel.<init>,1
+REST,org/opensearch/rest/RestHandler.canTripCircuitBreaker,1
+Coordination,org/opensearch/tasks/Task.updateThreadResourceStats,1
+Remaining core,org/opensearch/cluster/routing/GroupShardsIterator.totalSizeWith1ForEmpty,1
+Lucene,org/apache/lucene/codecs/lucene90/compressing/FieldsIndexReader.<init>,1
