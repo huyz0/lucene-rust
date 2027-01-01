@@ -81,7 +81,7 @@
 //! per segment; that is the cost the update benchmark pays. The merge policy's
 //! segment statistics are read from disk under the control lock too.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::ops::DerefMut;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -116,10 +116,12 @@ use crate::stall_control::DocumentsWriterStallControl;
 use live::id_filter::AddedIds;
 use lucene_codecs::field_infos::FieldInfo;
 
+mod delete_log;
 mod hot;
 mod live;
 mod streamed;
 mod tracking;
+use delete_log::DeleteLog;
 pub(crate) use live::DocValuesRun;
 pub use live::{
     FieldTotals, KeywordRun, LeanSegment, LiveBuffer, LiveBufferField, LiveDocValue,
@@ -213,192 +215,6 @@ impl Dwpt {
         let n = self.num_docs();
         self.docs.resize_with(n, Document::default);
         self.stored_docs = 0;
-    }
-}
-
-/// Every delete issued, for the buffers to read their slices of and for the
-/// published segments -- `DocumentsWriterDeleteQueue`, whose global buffer
-/// likewise sits behind its own lock rather than `IndexWriter`'s. Entries
-/// every buffer has applied and the control plane has taken are dropped from
-/// the front.
-///
-/// The lock is held only to append an entry or to copy out the pointers a
-/// reader has not seen; applying them happens after it is released. Java's
-/// queue is a lock-free linked list its slices walk for the same reason:
-/// every update appends and every add reads, so anything done under the
-/// shared lock is paid by all indexing threads at once.
-#[derive(Default)]
-struct DeleteLog {
-    /// The absolute position of `nodes[0]`.
-    base: usize,
-    nodes: VecDeque<Arc<DeleteNode>>,
-    /// The absolute position up to which the control plane has buffered the
-    /// log for the published segments ([`ConcurrentIndexWriter::hand_over`]).
-    handed: usize,
-    /// The next operation's sequence number, handed out under this lock so
-    /// the numbers follow the log's order (`DocumentsWriterDeleteQueue`'s
-    /// `nextSeqNo`, taken inside its `add` and `updateSlice`).
-    next_seq: SeqNo,
-    /// The RAM of the entries the control plane has not taken yet -- what
-    /// the published segments' next packet will hold, the delete queue's
-    /// `ramBytesUsed()` the flush policy weighs (`getDeleteBytesUsed`).
-    unhanded_bytes: usize,
-    /// With live search on: where the entries are, by the `_id` they name.
-    by_id: Option<IdPositions>,
-}
-
-/// The positions of a [`DeleteLog`]'s entries: those by `_id` terms alone
-/// under each ID's hash, every other one apart. An ID lookup reads only the
-/// entries under its ID and the others, not every entry the published
-/// segments have not taken yet: with refresh off those are every update
-/// since the last flush.
-#[derive(Default)]
-struct IdPositions {
-    by_id: lucene_util::fx_hash::FxHashMap<u64, Vec<usize>>,
-    others: VecDeque<usize>,
-}
-
-impl IdPositions {
-    fn hash(id: &[u8]) -> u64 {
-        use std::hash::BuildHasher;
-        lucene_util::fx_hash::FxBuildHasher::default().hash_one(id)
-    }
-
-    /// The `_id`s `node` deletes or updates by, or `None` when it reaches
-    /// documents by anything else.
-    fn ids(node: &DeleteNode) -> Option<Vec<&[u8]>> {
-        match node {
-            DeleteNode::Terms(terms) => terms
-                .iter()
-                .map(|t| (t.field == "_id").then_some(&t.bytes[..]))
-                .collect(),
-            DeleteNode::DocValuesUpdates(updates) => updates
-                .iter()
-                .map(|u| (u.term().field == "_id").then_some(&u.term().bytes[..]))
-                .collect(),
-            DeleteNode::Queries(queries) => queries.is_empty().then(Vec::new),
-        }
-    }
-
-    fn add(&mut self, at: usize, node: &DeleteNode) {
-        match Self::ids(node) {
-            Some(ids) => {
-                for id in ids {
-                    let list = self.by_id.entry(Self::hash(id)).or_default();
-                    if list.last() != Some(&at) {
-                        list.push(at);
-                    }
-                }
-            }
-            None => self.others.push_back(at),
-        }
-    }
-
-    fn remove(&mut self, at: usize, node: &DeleteNode) {
-        match Self::ids(node) {
-            Some(ids) => {
-                for id in ids {
-                    let key = Self::hash(id);
-                    if let Some(list) = self.by_id.get_mut(&key) {
-                        list.retain(|&p| p != at);
-                        if list.is_empty() {
-                            self.by_id.remove(&key);
-                        }
-                    }
-                }
-            }
-            None => {
-                if self.others.front() == Some(&at) {
-                    self.others.pop_front();
-                }
-            }
-        }
-    }
-}
-
-impl DeleteLog {
-    fn end(&self) -> usize {
-        self.base.saturating_add(self.nodes.len())
-    }
-
-    fn push(&mut self, node: DeleteNode) {
-        let at = self.end();
-        if let Some(ix) = &mut self.by_id {
-            ix.add(at, &node);
-        }
-        self.nodes.push_back(Arc::new(node));
-    }
-
-    fn pop_front(&mut self) {
-        if let Some(node) = self.nodes.pop_front() {
-            if let Some(ix) = &mut self.by_id {
-                ix.remove(self.base, &node);
-            }
-            self.base = self.base.saturating_add(1);
-        }
-    }
-
-    /// Drops every entry: the log goes on from `end`.
-    fn clear_to(&mut self, end: usize) {
-        self.nodes.clear();
-        self.base = end;
-        if let Some(ix) = &mut self.by_id {
-            *ix = IdPositions::default();
-        }
-    }
-
-    /// The entries from absolute position `from` on that can reach a
-    /// document whose `_id` is `id`: all of them without live search, else
-    /// those that name `id` and those by anything but `_id` terms. An
-    /// OpenSearch document has one `_id`, so an entry naming only other IDs
-    /// cannot reach it.
-    fn since_for_id(&self, from: usize, id: &[u8]) -> Vec<Arc<DeleteNode>> {
-        let Some(ix) = &self.by_id else {
-            return self.since(from);
-        };
-        let from = from.max(self.base);
-        let named = ix
-            .by_id
-            .get(&IdPositions::hash(id))
-            .map_or(&[][..], |l| &l[..]);
-        let mut at: Vec<usize> = named
-            .iter()
-            .chain(&ix.others)
-            .copied()
-            .filter(|&p| p >= from)
-            .collect();
-        if at.is_empty() {
-            return Vec::new();
-        }
-        at.sort_unstable();
-        at.dedup();
-        at.into_iter()
-            .filter_map(|p| self.nodes.get(p.checked_sub(self.base)?).cloned())
-            .collect()
-    }
-
-    /// Starts keeping [`Self::by_id`], over the entries there are.
-    fn index_by_id(&mut self) {
-        let mut ix = IdPositions::default();
-        for (i, node) in self.nodes.iter().enumerate() {
-            ix.add(self.base.saturating_add(i), node);
-        }
-        self.by_id = Some(ix);
-    }
-
-    fn take_seq(&mut self) -> SeqNo {
-        let seq = self.next_seq;
-        self.next_seq = seq.saturating_add(1);
-        seq
-    }
-
-    /// The entries from absolute position `from` on.
-    fn since(&self, from: usize) -> Vec<Arc<DeleteNode>> {
-        self.nodes
-            .iter()
-            .skip(from.max(self.base).saturating_sub(self.base))
-            .cloned()
-            .collect()
     }
 }
 
