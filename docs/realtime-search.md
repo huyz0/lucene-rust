@@ -95,13 +95,25 @@ then held once uncompressed only while it is being indexed. With 100 MB
 documents this cut realtime's extra peak RSS over realtime off from about
 0.08 GiB to 0.02 GiB.
 
-Once a buffer is published, its arena goes and its documents are read from
-the published segment's stored fields, which hold the same documents in the
-same order (not under an index sort, which realtime refuses; a segment that
-cannot be opened keeps the arena). Without this a bulk load with refresh off
-kept every flushed document's stored fields in memory until the next
-refresh: 1M documents peaked at 3.73 GB RSS against 3.0 GB with realtime
-off, 3.41 GB now.
+Once a buffer is published, its arena and its postings go: its documents
+are read from the published segment's stored fields, and its terms from the
+segment's dictionary and postings, which hold the same documents in the same
+order (not under an index sort, which realtime refuses). The field
+statistics stay the buffer's. A segment that cannot be opened, or whose
+fields' term counts and document frequencies differ from the buffer's, keeps
+the buffer's copy; so does a segment of more than one postings format. The
+postings stay while a view still writes chunks from them. Deletes handed
+over later resolve against the segment, skipping a buffer whose `_id` filter
+rules the ID out. Without this a bulk load with refresh off kept every
+flushed buffer in memory until the next refresh: 1M documents peaked at
+3.73 GB RSS against 3.0 GB with realtime off, 3.1 GB now.
+
+An ID lookup reads only the deletes not yet handed over that name its ID, or
+that reach documents by anything but `_id` (an OpenSearch document has one
+`_id`): the log keeps their positions by ID hash. It used to resolve all of
+them, every update since the last flush with refresh off, so updating
+already loaded IDs slowed down as the load went on: 20k updates of a 1M load
+took 20-31 s, now 1.0 s (realtime off: 200k in 5.3 s, realtime now 8.3 s).
 
 At zero staleness, `LiveSearchers` checks the writer's mutation counter and the
 identity of the base reader before opening a native view. `SharedLiveReader`

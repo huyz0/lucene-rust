@@ -62,23 +62,25 @@ impl ConcurrentIndexWriter<'_> {
             }
         }
         let mut docs = Vec::new();
-        let mut find = |postings: &PendingPostings,
+        let mut find = |terms: Terms<'_>,
                         columns: &LiveColumns,
                         fields: &PackedFields,
                         published: Option<&super::published_stored::PublishedStored>,
                         slice: Option<usize>| {
-            let Some(terms) = postings.live_field(id.number) else {
-                return Ok(None);
-            };
             docs.clear();
-            terms.live_docs_of(uid, 0..i32::MAX, &mut docs);
+            if terms
+                .docs_of(id.number, uid, 0..i32::MAX, &mut docs)
+                .is_err()
+            {
+                return Err(Error::LiveIdUnresolved);
+            }
             if docs.is_empty() {
                 return Ok(None);
             }
             // Apply only on a hit. The normal case is an empty tail.
             let tail = {
                 let log = lock(&self.log);
-                log.since(slice.unwrap_or(log.handed))
+                log.since_for_id(slice.unwrap_or(log.handed), uid)
             };
             let mut pending = Deletes::default();
             if !tail.is_empty() {
@@ -89,7 +91,7 @@ impl ConcurrentIndexWriter<'_> {
                     }
                 }
             }
-            pending.apply(&tail, i32::MAX, postings, &cfg);
+            pending.apply(&tail, i32::MAX, terms, &cfg);
             if pending.by_query || columns.deletes.by_query {
                 return Err(Error::LiveIdUnresolved);
             }
@@ -123,7 +125,13 @@ impl ConcurrentIndexWriter<'_> {
                 continue;
             }
             let d = read_slot(slot);
-            if let Some(hit) = find(&d.postings, &d.live, &d.explicit, None, Some(d.slice))? {
+            if let Some(hit) = find(
+                Terms::Buffer(&d.postings),
+                &d.live,
+                &d.explicit,
+                None,
+                Some(d.slice),
+            )? {
                 return Ok(Some(hit));
             }
         }
@@ -144,7 +152,7 @@ impl ConcurrentIndexWriter<'_> {
                 continue;
             }
             if let Some(hit) = find(
-                &f.postings,
+                f.terms(),
                 &f.columns,
                 &f.explicit,
                 f.published_stored.as_deref(),

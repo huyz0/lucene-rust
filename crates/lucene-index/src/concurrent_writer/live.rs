@@ -574,10 +574,10 @@ impl LiveColumns {
         &mut self,
         nodes: &[Arc<DeleteNode>],
         limit: i32,
-        postings: &PendingPostings,
+        terms: Terms<'_>,
         cfg: &IndexingConfig,
     ) {
-        self.deletes.apply(nodes, limit, postings, cfg);
+        self.deletes.apply(nodes, limit, terms, cfg);
     }
 
     /// What the columns hold beyond the RAM buffer's charge: not the
@@ -626,22 +626,25 @@ impl LiveColumns {
 
 impl Deletes {
     /// Applies delete-log entries to the buffer's first `limit` documents,
-    /// resolving each term against `postings`.
+    /// resolving each term against `terms`.
     fn apply(
         &mut self,
         nodes: &[Arc<DeleteNode>],
         limit: i32,
-        postings: &PendingPostings,
+        terms: Terms<'_>,
         cfg: &IndexingConfig,
     ) {
         let mut docs = Vec::new();
+        // A published segment's postings that fail to decode leave the
+        // deletes unresolved: as a delete by query, the buffer is then not
+        // read.
+        let failed = std::cell::Cell::new(false);
         let matching = |field: &str, bytes: &[u8], docs: &mut Vec<(i32, i32)>| {
             docs.clear();
-            if let Some(runs) = cfg
-                .field_by_name(field)
-                .and_then(|f| postings.live_field(f.number))
-            {
-                runs.live_docs_of(bytes, 0..limit, docs);
+            if let Some(f) = cfg.field_by_name(field) {
+                if terms.docs_of(f.number, bytes, 0..limit, docs).is_err() {
+                    failed.set(true);
+                }
             }
             docs.iter()
                 .filter_map(|&(d, _)| usize::try_from(d).ok())
@@ -673,6 +676,7 @@ impl Deletes {
                 }
             }
         }
+        self.by_query |= failed.get();
     }
 
     /// The deleted documents below `max_doc`, ascending.
@@ -779,6 +783,9 @@ pub(super) struct Flushing {
     /// Once published: the segment's stored fields, read in place of the
     /// copy in `columns`, which then goes. `None` keeps the copy.
     pub(super) published_stored: Option<Arc<published_stored::PublishedStored>>,
+    /// Once published: the segment's terms and postings, read in place of
+    /// `postings`, which then go (once no view writes chunks from them).
+    pub(super) published_terms: Option<Arc<published_terms::PublishedTerms>>,
 }
 
 /// What a chunk without postings is written from, copied out of its
@@ -798,10 +805,125 @@ struct Copied {
 }
 
 impl Flushing {
-    /// Frees what chunks of the buffer were written from.
+    /// Frees what chunks of the buffer were written from, and its postings
+    /// once its segment's are read in their place.
     fn drop_lean(&mut self) {
         self.columns.drop_chunk_columns();
         self.lean = None;
+        if self.published_terms.is_some() {
+            self.postings = Arc::default();
+        }
+    }
+
+    /// Where its terms are read.
+    fn terms(&self) -> Terms<'_> {
+        Terms::of(
+            self.published_terms.as_deref(),
+            self.ids.as_deref(),
+            &self.postings,
+        )
+    }
+}
+
+/// Where a buffer's terms are read: its own postings, or once it is
+/// published, its segment's, an `_id` its ID filter rules out not looked up
+/// there.
+#[derive(Clone, Copy)]
+pub(super) enum Terms<'a> {
+    Buffer(&'a PendingPostings),
+    Published(
+        &'a published_terms::PublishedTerms,
+        Option<&'a id_filter::IdFilter>,
+    ),
+}
+
+impl<'a> Terms<'a> {
+    fn of(
+        published: Option<&'a published_terms::PublishedTerms>,
+        ids: Option<&'a id_filter::IdFilter>,
+        postings: &'a PendingPostings,
+    ) -> Self {
+        published.map_or(Terms::Buffer(postings), |p| Terms::Published(p, ids))
+    }
+
+    /// Every field's statistics, by field number.
+    fn stats_all(self) -> HashMap<i32, LiveFieldStats> {
+        match self {
+            Terms::Buffer(p) => p.live_stats_all(),
+            Terms::Published(p, _) => p.stats_all(),
+        }
+    }
+
+    /// Whether some document gave field `number` a term.
+    fn has_field(self, number: i32) -> bool {
+        match self {
+            Terms::Buffer(p) => p.live_field(number).is_some(),
+            Terms::Published(p, _) => p.has_field(number),
+        }
+    }
+
+    /// `term`'s `(doc, freq)` pairs in `range` onto `out`
+    /// ([`crate::index_writer::pending_postings::FieldRuns::live_docs_of`]).
+    fn docs_of(
+        self,
+        number: i32,
+        term: &[u8],
+        range: std::ops::Range<i32>,
+        out: &mut Vec<(i32, i32)>,
+    ) -> Result<()> {
+        match self {
+            Terms::Buffer(p) => {
+                if let Some(runs) = p.live_field(number) {
+                    runs.live_docs_of(term, range, out);
+                }
+                Ok(())
+            }
+            Terms::Published(p, ids) => {
+                let ruled_out = || ids.is_some_and(|f| !f.may_hold(id_filter::IdHash::of(term)));
+                if p.is_id(number) && ruled_out() {
+                    return Ok(());
+                }
+                p.docs_of(number, term, range, out)
+            }
+        }
+    }
+
+    /// Field `number`'s terms that `matches` takes, in no order.
+    fn matching(
+        self,
+        number: i32,
+        matches: impl Fn(&[u8]) -> bool,
+    ) -> Vec<std::borrow::Cow<'a, [u8]>> {
+        match self {
+            Terms::Buffer(p) => p.live_field(number).map_or_else(Vec::new, |runs| {
+                runs.live_matching(matches)
+                    .into_iter()
+                    .map(std::borrow::Cow::Borrowed)
+                    .collect()
+            }),
+            Terms::Published(p, _) => p
+                .matching(number, matches)
+                .into_iter()
+                .map(std::borrow::Cow::Owned)
+                .collect(),
+        }
+    }
+
+    /// See [`crate::index_writer::pending_postings::FieldRuns::live_term`].
+    fn term(
+        self,
+        number: i32,
+        term: &[u8],
+        positions: bool,
+        docs: std::ops::Range<i32>,
+    ) -> Result<Option<LiveTerm>> {
+        match self {
+            Terms::Buffer(p) => match p.live_field(number) {
+                Some(runs) => runs.live_term(term, positions, docs),
+                None => Ok(None),
+            },
+            Terms::Published(p, _) => p.term(number, term, positions, docs),
+        }
     }
 }
 
@@ -871,9 +993,13 @@ impl LiveFlushes {
         segment: Option<crate::segment_infos::SegmentCommitInfo>,
         held_files: Vec<String>,
         stored: Option<Arc<published_stored::PublishedStored>>,
+        terms: Option<Arc<published_terms::PublishedTerms>>,
     ) {
         if let Some(mut f) = self.flushing.remove(&ticket) {
             // A published buffer is read as its segment by views to come.
+            if published {
+                f.published_terms = terms;
+            }
             if !published || !self.lean_pins.contains_key(&f.columns.id) {
                 f.drop_lean();
             }
@@ -1028,7 +1154,7 @@ impl LiveFlushes {
     /// Buffer `id`, if it is being flushed or kept after its publish.
     fn find(&self, id: u64) -> Option<Source<'_>> {
         self.buffers().find(|f| f.columns.id == id).map(|f| Source {
-            postings: &f.postings,
+            terms: f.terms(),
             published_stored: f.published_stored.as_ref(),
             columns: &f.columns,
             explicit: &f.explicit,
@@ -1076,6 +1202,25 @@ pub(super) fn open_published_stored(
     let max_doc = i32::try_from(max_doc).ok()?;
     published_stored::PublishedStored::open(dir, sci, max_doc)
         .ok()
+        .map(Arc::new)
+}
+
+/// The terms and postings of `sci`, the segment a buffer of `max_doc`
+/// documents holding `postings` was just published as, for live search to
+/// read in place of them. `None` keeps them: when the segment's postings are
+/// written by more than one format, or cannot be opened, or disagree with
+/// the buffer's. Only asked for where the stored fields are read from the
+/// segment, so never under an index sort.
+pub(super) fn open_published_terms(
+    dir: &dyn lucene_store::Directory,
+    sci: &crate::segment_infos::SegmentCommitInfo,
+    max_doc: usize,
+    postings: &PendingPostings,
+) -> Option<Arc<published_terms::PublishedTerms>> {
+    let max_doc = i32::try_from(max_doc).ok()?;
+    published_terms::PublishedTerms::open(dir, sci, max_doc, postings)
+        .ok()
+        .flatten()
         .map(Arc::new)
 }
 
@@ -1323,7 +1468,7 @@ impl StoredArena {
 
 /// Where a buffer is: its postings and columns.
 struct Source<'a> {
-    postings: &'a PendingPostings,
+    terms: Terms<'a>,
     /// Where a published buffer's stored fields are read, its copy gone.
     published_stored: Option<&'a Arc<published_stored::PublishedStored>>,
     columns: &'a LiveColumns,
@@ -1380,7 +1525,8 @@ impl ConcurrentIndexWriter<'_> {
         if !nodes.is_empty() && live.buffers_mut().next().is_some() {
             let cfg = core.writer.shared_config();
             for f in live.buffers_mut() {
-                f.columns.apply(nodes, f.max_doc, &f.postings, &cfg);
+                let terms = Terms::of(f.published_terms.as_deref(), f.ids.as_deref(), &f.postings);
+                f.columns.apply(nodes, f.max_doc, terms, &cfg);
             }
         }
     }
@@ -1398,7 +1544,11 @@ impl ConcurrentIndexWriter<'_> {
         // Locked before the log, as `hand_over` holds it: a delete handed
         // over meanwhile is either before `handed` or kept in the history.
         let mut live = self.live_flushes();
-        let handed = lock(&self.log).handed;
+        let handed = {
+            let mut log = lock(&self.log);
+            log.index_by_id();
+            log.handed
+        };
         live.keep_history(handed);
         drop(live);
         self.live.store(true, Ordering::Release);
@@ -1548,7 +1698,7 @@ impl ConcurrentIndexWriter<'_> {
             }
             let max_doc = i32::try_from(dwpt.num_docs()).unwrap_or(i32::MAX);
             let source = Source {
-                postings: &dwpt.postings,
+                terms: Terms::Buffer(&dwpt.postings),
                 published_stored: None,
                 columns: &dwpt.live,
                 explicit: &dwpt.explicit,
@@ -1564,7 +1714,7 @@ impl ConcurrentIndexWriter<'_> {
         let flushing = live.flushing.values().map(|f| (f, f.lean.is_some()));
         for (f, chunks) in flushing.chain(published) {
             let source = Source {
-                postings: &f.postings,
+                terms: f.terms(),
                 published_stored: f.published_stored.as_ref(),
                 columns: &f.columns,
                 explicit: &f.explicit,
@@ -2042,7 +2192,7 @@ impl ConcurrentIndexWriter<'_> {
     fn with_buffer<T>(&self, id: u64, f: impl Fn(Option<&Source<'_>>) -> T) -> T {
         if let Some(d) = self.slot_of(id) {
             return f(Some(&Source {
-                postings: &d.postings,
+                terms: Terms::Buffer(&d.postings),
                 published_stored: None,
                 columns: &d.live,
                 explicit: &d.explicit,
@@ -2316,7 +2466,7 @@ fn view_buffer(
         &source.columns.deletes
     } else {
         let mut d = source.columns.deletes.clone();
-        d.apply(tail, max_doc, source.postings, cfg);
+        d.apply(tail, max_doc, source.terms, cfg);
         with_tail = d;
         &with_tail
     };
@@ -2331,7 +2481,7 @@ fn view_buffer(
         deleted: deletes.docs(max_doc),
         in_slot: false,
         chunks: false,
-        stats: source.postings.live_stats_all(),
+        stats: source.terms.stats_all(),
         bounds: source.columns.chunk.all_bounds().clone(),
         vector_graphs: source
             .columns
@@ -2379,26 +2529,34 @@ fn read_buffer(
     let max = usize::try_from(view.max_doc).unwrap_or(0);
     let mut fields = Vec::new();
     for w in wanted {
-        let (Some(runs), Some(stats)) = (
-            source.postings.live_field(w.info.number),
-            view.stats.get(&w.info.number),
-        ) else {
+        let number = w.info.number;
+        let Some(stats) = view
+            .stats
+            .get(&number)
+            .filter(|_| source.terms.has_field(number))
+        else {
             continue;
         };
-        let matched: Vec<&[u8]>;
-        let names: &[&[u8]] = if w.patterns.is_empty() {
-            &w.terms
-        } else {
-            let mut all = w.terms.clone();
-            all.extend(runs.live_matching(|t| w.patterns.iter().any(|p| p.matches(t))));
-            all.sort_unstable();
-            all.dedup();
-            matched = all;
-            &matched
-        };
+        let mut names: Vec<std::borrow::Cow<'_, [u8]>> = w
+            .terms
+            .iter()
+            .map(|&t| std::borrow::Cow::Borrowed(t))
+            .collect();
+        if !w.patterns.is_empty() {
+            names.extend(
+                source
+                    .terms
+                    .matching(number, |t| w.patterns.iter().any(|p| p.matches(t))),
+            );
+            names.sort_unstable();
+            names.dedup();
+        }
         let mut terms = Vec::new();
-        for &t in names {
-            if let Some(mut p) = runs.live_term(t, w.positions, from..view.max_doc)? {
+        for t in &names {
+            if let Some(mut p) = source
+                .terms
+                .term(number, t, w.positions, from..view.max_doc)?
+            {
                 if !p.docs.is_empty() {
                     if !stats.payloads {
                         // The first payload came after the view.
@@ -2531,6 +2689,7 @@ mod doc_values;
 pub(super) mod id_filter;
 mod lookup;
 mod published_stored;
+mod published_terms;
 mod version_buffer;
 pub(crate) use doc_values::DocValuesRun;
 pub use doc_values::KeywordRun;

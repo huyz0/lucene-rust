@@ -243,11 +243,147 @@ struct DeleteLog {
     /// the published segments' next packet will hold, the delete queue's
     /// `ramBytesUsed()` the flush policy weighs (`getDeleteBytesUsed`).
     unhanded_bytes: usize,
+    /// With live search on: where the entries are, by the `_id` they name.
+    by_id: Option<IdPositions>,
+}
+
+/// The positions of a [`DeleteLog`]'s entries: those by `_id` terms alone
+/// under each ID's hash, every other one apart. An ID lookup reads only the
+/// entries under its ID and the others, not every entry the published
+/// segments have not taken yet: with refresh off those are every update
+/// since the last flush.
+#[derive(Default)]
+struct IdPositions {
+    by_id: lucene_util::fx_hash::FxHashMap<u64, Vec<usize>>,
+    others: VecDeque<usize>,
+}
+
+impl IdPositions {
+    fn hash(id: &[u8]) -> u64 {
+        use std::hash::BuildHasher;
+        lucene_util::fx_hash::FxBuildHasher::default().hash_one(id)
+    }
+
+    /// The `_id`s `node` deletes or updates by, or `None` when it reaches
+    /// documents by anything else.
+    fn ids(node: &DeleteNode) -> Option<Vec<&[u8]>> {
+        match node {
+            DeleteNode::Terms(terms) => terms
+                .iter()
+                .map(|t| (t.field == "_id").then_some(&t.bytes[..]))
+                .collect(),
+            DeleteNode::DocValuesUpdates(updates) => updates
+                .iter()
+                .map(|u| (u.term().field == "_id").then_some(&u.term().bytes[..]))
+                .collect(),
+            DeleteNode::Queries(queries) => queries.is_empty().then(Vec::new),
+        }
+    }
+
+    fn add(&mut self, at: usize, node: &DeleteNode) {
+        match Self::ids(node) {
+            Some(ids) => {
+                for id in ids {
+                    let list = self.by_id.entry(Self::hash(id)).or_default();
+                    if list.last() != Some(&at) {
+                        list.push(at);
+                    }
+                }
+            }
+            None => self.others.push_back(at),
+        }
+    }
+
+    fn remove(&mut self, at: usize, node: &DeleteNode) {
+        match Self::ids(node) {
+            Some(ids) => {
+                for id in ids {
+                    let key = Self::hash(id);
+                    if let Some(list) = self.by_id.get_mut(&key) {
+                        list.retain(|&p| p != at);
+                        if list.is_empty() {
+                            self.by_id.remove(&key);
+                        }
+                    }
+                }
+            }
+            None => {
+                if self.others.front() == Some(&at) {
+                    self.others.pop_front();
+                }
+            }
+        }
+    }
 }
 
 impl DeleteLog {
     fn end(&self) -> usize {
         self.base.saturating_add(self.nodes.len())
+    }
+
+    fn push(&mut self, node: DeleteNode) {
+        let at = self.end();
+        if let Some(ix) = &mut self.by_id {
+            ix.add(at, &node);
+        }
+        self.nodes.push_back(Arc::new(node));
+    }
+
+    fn pop_front(&mut self) {
+        if let Some(node) = self.nodes.pop_front() {
+            if let Some(ix) = &mut self.by_id {
+                ix.remove(self.base, &node);
+            }
+            self.base = self.base.saturating_add(1);
+        }
+    }
+
+    /// Drops every entry: the log goes on from `end`.
+    fn clear_to(&mut self, end: usize) {
+        self.nodes.clear();
+        self.base = end;
+        if let Some(ix) = &mut self.by_id {
+            *ix = IdPositions::default();
+        }
+    }
+
+    /// The entries from absolute position `from` on that can reach a
+    /// document whose `_id` is `id`: all of them without live search, else
+    /// those that name `id` and those by anything but `_id` terms. An
+    /// OpenSearch document has one `_id`, so an entry naming only other IDs
+    /// cannot reach it.
+    fn since_for_id(&self, from: usize, id: &[u8]) -> Vec<Arc<DeleteNode>> {
+        let Some(ix) = &self.by_id else {
+            return self.since(from);
+        };
+        let from = from.max(self.base);
+        let named = ix
+            .by_id
+            .get(&IdPositions::hash(id))
+            .map_or(&[][..], |l| &l[..]);
+        let mut at: Vec<usize> = named
+            .iter()
+            .chain(&ix.others)
+            .copied()
+            .filter(|&p| p >= from)
+            .collect();
+        if at.is_empty() {
+            return Vec::new();
+        }
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter()
+            .filter_map(|p| self.nodes.get(p.checked_sub(self.base)?).cloned())
+            .collect()
+    }
+
+    /// Starts keeping [`Self::by_id`], over the entries there are.
+    fn index_by_id(&mut self) {
+        let mut ix = IdPositions::default();
+        for (i, node) in self.nodes.iter().enumerate() {
+            ix.add(self.base.saturating_add(i), node);
+        }
+        self.by_id = Some(ix);
     }
 
     fn take_seq(&mut self) -> SeqNo {
@@ -1127,8 +1263,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let (seq_no, end) = {
             let mut log = lock(&self.log);
             let end = log.end();
-            log.nodes.clear();
-            log.base = end;
+            log.clear_to(end);
             log.handed = end;
             log.unhanded_bytes = 0;
             (log.take_seq(), end)
@@ -1179,7 +1314,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let bytes = node.ram_bytes();
         let (seq_no, delete_bytes) = {
             let mut log = lock(&self.log);
-            log.nodes.push_back(Arc::new(node));
+            log.push(node);
             log.unhanded_bytes = log.unhanded_bytes.saturating_add(bytes);
             let seq_no = log.take_seq();
             self.trim(&mut log);
@@ -1208,8 +1343,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             .unwrap_or(EMPTY_SLOT)
             .min(log.handed);
         while log.base < applied && !log.nodes.is_empty() {
-            log.nodes.pop_front();
-            log.base = log.base.saturating_add(1);
+            log.pop_front();
         }
     }
 
@@ -1241,7 +1375,12 @@ impl<'d> ConcurrentIndexWriter<'d> {
             buffer_node(&mut dwpt.private, node, limit);
         }
         if self.live() && !nodes.is_empty() {
-            dwpt.live.apply(nodes, limit, &dwpt.postings, &self.cfg());
+            dwpt.live.apply(
+                nodes,
+                limit,
+                live::Terms::Buffer(&dwpt.postings),
+                &self.cfg(),
+            );
         }
         dwpt.slice = end;
         self.slices[i].store(end, Ordering::Release);
@@ -1847,7 +1986,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 let mut log = lock(&self.log);
                 if let Some(node) = delete {
                     log.unhanded_bytes = log.unhanded_bytes.saturating_add(node.ram_bytes());
-                    log.nodes.push_back(Arc::new(node));
+                    log.push(node);
                 }
                 let seq_no = log.take_seq();
                 // A slot that held nothing has nothing an entry could reach.
@@ -1992,6 +2131,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 // the buffer in the flushing list.
                 ids: live::id_filter::write_lock(&self.id_filters[i]).take(),
                 published_stored: None,
+                published_terms: None,
             };
             live.flushing.insert(ticket_no, flushing);
         }
@@ -2307,9 +2447,17 @@ impl<'d> ConcurrentIndexWriter<'d> {
             .as_ref()
             .filter(|_| published && !held.is_empty())
             .and_then(|sci| live::open_published_stored(self.dir, &self.cfg(), sci, doc_count));
+        let terms = stored.as_ref().and(segment.as_ref()).and_then(|sci| {
+            let postings = self
+                .live_flushes()
+                .flushing
+                .get(&ticket_no)
+                .map(|f| Arc::clone(&f.postings))?;
+            live::open_published_terms(self.dir, sci, doc_count, &postings)
+        });
         let unpinned = {
             let mut live = self.live_flushes();
-            live.finish(ticket_no, published, segment, held, stored);
+            live.finish(ticket_no, published, segment, held, stored, terms);
             live.take_unpinned()
         };
         self.unpin_with(&mut core.writer, unpinned);
@@ -2736,8 +2884,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let end = {
             let mut log = lock(&self.log);
             let end = log.end();
-            log.nodes.clear();
-            log.base = end;
+            log.clear_to(end);
             log.handed = end;
             log.unhanded_bytes = 0;
             end
