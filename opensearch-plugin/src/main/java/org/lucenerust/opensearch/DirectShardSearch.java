@@ -895,7 +895,7 @@ final class DirectShardSearch implements ActionFilter {
 
     private static BytesReference sourceBytes(DirectResponse.HitFields visitor, FetchSourceContext fetch) throws IOException {
         if (fetch == null || fetch.includes().length == 0 && fetch.excludes().length == 0) {
-            return new BytesArray(visitor.takeSource());
+            return CoreAccess.shardSource(visitor.takeSource());
         }
         byte[] bytes = visitor.source;
         int length = visitor.sourceLength;
