@@ -115,6 +115,7 @@ mod ml_torch;
 mod purge;
 mod raw;
 mod registry;
+mod security;
 mod sparse_writer;
 mod store;
 mod thai_break;
