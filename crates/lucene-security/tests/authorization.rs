@@ -120,3 +120,25 @@ fn revocation_wins_over_old_or_replayed_updates() {
         ..REQUEST
     }));
 }
+
+#[test]
+fn index_grants_are_explicit_and_do_not_confer_read_access() {
+    let p = Policies::new(policy(1, RULE));
+    assert!(!p.permits_index(Realm::Basic, "alice", "logs", "a1", 1));
+    let writer = format!(r#"{{"generation":2,"grants":[],"index_grants":[{RULE}]}}"#);
+    p.publish(Policy::parse(writer.as_bytes()).unwrap())
+        .unwrap();
+    assert!(!p.permits(Search {
+        generation: 2,
+        ..REQUEST
+    }));
+    assert!(p.permits_index(Realm::Basic, "alice", "logs", "a1", 2));
+    assert!(!p.permits_index(Realm::Proxy, "alice", "logs", "a1", 2));
+    assert!(!p.permits_index(Realm::Basic, "alice", "logs", "a1", 1));
+    assert!(!p.permits_index(Realm::Basic, "alice", "logs", "a2", 2));
+    assert!(!p.permits_index(Realm::Basic, "alice", "other", "a1", 2));
+    assert!(Policy::parse(writer.replace("logs", "*").as_bytes()).is_err());
+    assert!(Policy::parse(writer.replace("index_grants", "bulk").as_bytes()).is_err());
+    p.publish(policy(3, RULE)).unwrap();
+    assert!(!p.permits_index(Realm::Basic, "alice", "logs", "a1", 3));
+}

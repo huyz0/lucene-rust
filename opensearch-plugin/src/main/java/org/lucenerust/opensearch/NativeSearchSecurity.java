@@ -112,8 +112,16 @@ final class NativeSearchSecurity implements AutoCloseable {
 
         /** The identity for this call is fixed by the successful authentication that created the subject. */
         boolean permits(String index, String uuid, long generation, boolean shard) {
+            return check(shard ? 5 : 4, index, uuid, generation);
+        }
+
+        boolean permitsIndex(String index, String uuid, long generation) {
+            return check(6, index, uuid, generation);
+        }
+
+        private boolean check(int operation, String index, String uuid, long generation) {
             if (index.indexOf(0) >= 0 || uuid.indexOf(0) >= 0 || generation <= 0) return false;
-            return apply(shard ? 5 : 4, generation, (user + '\0' + index + '\0' + uuid).getBytes(StandardCharsets.UTF_8));
+            return apply(operation, generation, (user + '\0' + index + '\0' + uuid).getBytes(StandardCharsets.UTF_8));
         }
     }
 
