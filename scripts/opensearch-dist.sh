@@ -29,6 +29,11 @@ for module in core math common-sgd common-libsvm clustering-core clustering-kmea
 done
 REST_CLIENT="opensearch-rest-client-${VERSION}.jar"
 complete=true
+# Test oracle only. These jars stay outside the Acc plugin bundle.
+SECURITY_TEST=(opensearch-security-${VERSION}.0.jar guava-33.7.1-jre.jar jackson-annotations-2.22.jar ldaptive-1.2.3.jar)
+for jar in "${SECURITY_TEST[@]}"; do
+    [[ -f "$OUT/security-test/$jar" ]] || complete=false
+done
 GRPC="modules/transport-grpc"
 [[ -f "$OUT/$GRPC/transport-grpc-spi-${VERSION}.jar" ]] || complete=false
 compgen -G "$OUT/$GRPC/grpc-api-*.jar" > /dev/null || complete=false
@@ -60,6 +65,10 @@ PY
     mkdir -p "$OUT/$GRPC"
     cp "$src/$GRPC/transport-grpc-spi-${VERSION}.jar" "$src/$GRPC"/grpc-api-*.jar "$src/$GRPC"/protobufs-*.jar "$OUT/$GRPC/"
     # Shared libraries for the identity codec, JSONPath and training. No stock plugin classes.
+    mkdir -p "$OUT/security-test"
+    for jar in "${SECURITY_TEST[@]}"; do
+        cp "$src/plugins/opensearch-security/$jar" "$OUT/security-test/"
+    done
     mkdir -p "$OUT/shared"
     mkdir -p "$OUT/compile-only"
     cp "$src/plugins/opensearch-ml/$REST_CLIENT" "$OUT/compile-only/"

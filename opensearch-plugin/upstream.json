@@ -9,6 +9,14 @@
   },
   "forks": [
     {
+      "name": "security",
+      "plugin_dir": "../../opensearch/security",
+      "repo": "opensearch-project/security",
+      "tag": "3.9.0.0",
+      "commit": "3193d192d048a60fc8e63b3d172a7eb3dc9148a0",
+      "roots": ["src/main/java/org/opensearch/security"]
+    },
+    {
       "name": "neural-search",
       "plugin_dir": "neural",
       "repo": "opensearch-project/neural-search",

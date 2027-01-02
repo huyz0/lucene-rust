@@ -128,6 +128,7 @@ RENAMES = {
 
 # Constants with no Rust counterpart, and why.
 JAVA_ONLY = {
+    ("Base64Helper.java", "MAX_BYTES"): "bound on Java object streams in the Security 3.9 user codec",
     ("SemanticHighlightingConstants.java", "DEFAULT_MAX_INFERENCE_BATCH_SIZE"): "HighlightContextBuilder slices inference requests in Java before dispatch",
     ("SemanticHighlightingConstants.java", "DEFAULT_NO_MATCH_SIZE"): "SemanticHighlighter chooses unmatched text fragments in Java after inference",
     ("GenerativeQAParameters.java", "SIZE_NULL_VALUE"): "unset context size in the Java generative QA request",
