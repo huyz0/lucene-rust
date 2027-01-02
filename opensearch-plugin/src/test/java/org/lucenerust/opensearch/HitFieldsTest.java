@@ -31,12 +31,27 @@ public class HitFieldsTest {
             java.util.Arrays.fill(original, (byte) 42);
             visitor.binaryField(SOURCE, new StoredFieldDataInput(new ByteArrayDataInput(original)));
             byte[] filled = visitor.source;
-            assertSame(filled, visitor.takeSource());
+            var hit = CoreAccess.shardSource(visitor.takeSource());
+            assertSame(filled, hit.toBytesRef().bytes);
+            assertEquals(size, hit.length());
             assertThrows(IllegalStateException.class, visitor::takeSource);
             visitor.reset();
             visitor.binaryField(SOURCE, new StoredFieldDataInput(new ByteArrayDataInput(new byte[size])));
             assertArrayEquals(original, filled);
             assertArrayEquals(new byte[size], visitor.takeSource());
+        }
+    }
+
+    @Test
+    public void transferIsEnabledOnlyOnCoresThatSupportIt() throws Exception {
+        byte[] data = new byte[4096];
+        var source = CoreAccess.shardSource(data);
+        assertSame(data, source.toBytesRef().bytes);
+        try {
+            var owned = source.getClass().getMethod("isTransportOwned");
+            assertEquals(Boolean.TRUE, owned.invoke(source));
+        } catch (NoSuchMethodException stock) {
+            assertNull(ShardSource.link());
         }
     }
 
