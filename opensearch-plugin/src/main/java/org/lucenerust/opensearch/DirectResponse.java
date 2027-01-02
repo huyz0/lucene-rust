@@ -143,6 +143,15 @@ final class DirectResponse {
             return wantSource;
         }
 
+        /** A shard hit outlives this visitor. Detach its exact array before the next read. */
+        byte[] takeSource() {
+            if (sourceLength < 0 || nativeSource != null) throw new IllegalStateException("no heap source");
+            byte[] result = source.length == sourceLength ? source : java.util.Arrays.copyOf(source, sourceLength);
+            source = BytesRef.EMPTY_BYTES;
+            sourceLength = -1;
+            return result;
+        }
+
         void reset() {
             idLength = -1;
             sourceLength = -1;
