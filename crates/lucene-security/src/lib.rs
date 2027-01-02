@@ -3,6 +3,7 @@
 //! The caller verifies the principal and resolves the concrete index under the
 //! current cluster state. A client-supplied name or header is not an identity.
 #![forbid(unsafe_code)]
+pub mod identity;
 
 use serde::de::{value::MapAccessDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
