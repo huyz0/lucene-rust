@@ -14,7 +14,7 @@ LAYERS = (
     "search",
     "aggs classification expressions facet grouping highlighter misc monitor mvcc pattern-text "
     "queryparser replicator sandbox sparse spatial-extras sql suggest tensor",
-    "engine tools test-framework search-integration",
+    "engine security tools test-framework search-integration",
     "ffi api-contract",
 )
 LEVEL = {"lucene-" + name: level for level, group in enumerate(LAYERS) for name in group.split()}
