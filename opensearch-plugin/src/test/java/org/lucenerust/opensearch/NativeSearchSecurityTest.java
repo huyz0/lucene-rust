@@ -68,6 +68,7 @@ public class NativeSearchSecurityTest {
             assertNull(service.fromProxy(fingerprint, "alice,bob"));
             subject = service.fromProxy(fingerprint, "alice");
             assertTrue(subject.permits("logs", "abc", 1, true));
+            assertFalse(subject.permitsIndex("logs", "abc", 1));
             assertFalse(subject.permits("logs\0", "abc", 1, true));
             assertFalse(subject.permits("logs", "abc", 0, true));
             assertFalse(service.publish(policy("proxy")));
@@ -75,6 +76,12 @@ public class NativeSearchSecurityTest {
             assertTrue(service.publish(bytes("{\"generation\":2,\"grants\":[]}")));
             assertFalse(subject.permits("logs", "abc", 1, true));
             assertFalse(subject.permits("logs", "abc", 2, true));
+            assertTrue(service.publish(bytes("""
+                {"generation":3,"grants":[],"index_grants":[{"realm":"proxy","user":"alice","index":"logs","uuid":"abc"}]}
+                """)));
+            assertTrue(subject.permitsIndex("logs", "abc", 3));
+            assertFalse(subject.permitsIndex("logs", "other", 3));
+            assertFalse(subject.permits("logs", "abc", 3, false));
         }
         assertFalse(subject.permits("logs", "abc", 1, false));
     }

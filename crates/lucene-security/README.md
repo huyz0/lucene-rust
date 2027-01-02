@@ -14,10 +14,13 @@ alone enables no access. An example policy is
 ```
 
 Both `basic` and `proxy` are supported. They are separate identity domains.
-Every grant permits full reads through the search and accelerated shard actions
+Each entry in `grants` permits full reads through the search and accelerated shard actions
 only. Wildcard patterns, document and field restrictions, masking, extra keys,
-duplicate keys and duplicate grants are rejected. An empty grant list revokes
-all access. A generation is a positive integer that fits in a signed Java long.
+duplicate keys and duplicate grants are rejected. An optional `index_grants` list uses the same shape for
+explicit index and create operations on existing concrete indices. It grants
+no reads. An omitted list grants no writes. Validate all items in a bulk before
+dispatch. Updates, deletes, automatic index creation and pipelines are outside
+this contract. Empty lists revoke both permissions. A generation is a positive integer that fits in a signed Java long.
 
 An adapter must authenticate the caller, limit input before parsing, validate
 the request shape and supply the local concrete index name and UUID. Exclude

@@ -104,7 +104,8 @@ pub unsafe extern "C" fn ffi_security_open(
 }
 
 /// Verify decoded Basic credentials (1), a TLS peer digest and asserted user (2),
-/// publish a policy (3), or check a coordinator (4) or shard (5) search. Search
+/// publish a policy (3), or check a coordinator (4) or shard (5) search,
+/// or an individual index/create operation (6). Authorization
 /// input is user, concrete name and UUID separated by NUL. Only 0 means success.
 ///
 /// # Safety
@@ -136,29 +137,36 @@ pub unsafe extern "C" fn ffi_security_apply(
                 proxy.authenticate(peer, text(user)?).is_some()
             }
             (3, _) => entry.policies.publish(parse(data)?).is_ok(),
-            (4 | 5, auth) => {
+            (4..=6, auth) => {
                 let mut fields = text(data)?.split('\0');
                 let (Some(user), Some(index), Some(uuid), None) =
                     (fields.next(), fields.next(), fields.next(), fields.next())
                 else {
                     return Err(FfiStatus::InvalidArgument);
                 };
-                entry.policies.permits(Search {
-                    realm: match auth {
-                        Auth::Basic(basic) if basic.user() == user => Realm::Basic,
-                        Auth::Basic(_) => return Err(FfiStatus::InvalidArgument),
-                        Auth::Proxy(_) => Realm::Proxy,
-                    },
-                    user,
-                    index,
-                    uuid,
-                    generation,
-                    action: if operation == 4 {
-                        "indices:data/read/search"
-                    } else {
-                        "indices:data/read/search[accelerated/direct]"
-                    },
-                })
+                let realm = match auth {
+                    Auth::Basic(basic) if basic.user() == user => Realm::Basic,
+                    Auth::Basic(_) => return Err(FfiStatus::InvalidArgument),
+                    Auth::Proxy(_) => Realm::Proxy,
+                };
+                if operation == 6 {
+                    entry
+                        .policies
+                        .permits_index(realm, user, index, uuid, generation)
+                } else {
+                    entry.policies.permits(Search {
+                        realm,
+                        user,
+                        index,
+                        uuid,
+                        generation,
+                        action: if operation == 4 {
+                            "indices:data/read/search"
+                        } else {
+                            "indices:data/read/search[accelerated/direct]"
+                        },
+                    })
+                }
             }
             _ => false,
         };
@@ -252,6 +260,7 @@ mod tests {
         assert!(apply(handle, 2, &[&[2; 32][..], b"alice"].concat()));
         assert!(!apply(handle, 4, b"alice\0logs"));
         assert!(!apply(handle, 4, b"alice\0logs\0abc\0"));
+        assert!(!apply(handle, 6, request));
         assert!(apply(handle, 4, request));
         assert!(apply(handle, 5, request));
         assert!(!apply(handle, 3, POLICY));

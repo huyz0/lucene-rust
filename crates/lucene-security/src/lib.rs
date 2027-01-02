@@ -1,4 +1,4 @@
-//! Read-only authorization for authenticated search requests.
+//! Exact-index authorization for authenticated search and indexing requests.
 //!
 //! The caller verifies the principal and resolves the concrete index under the
 //! current cluster state. A client-supplied name or header is not an identity.
@@ -32,6 +32,8 @@ struct Grant {
 struct Document {
     generation: NonZeroU64,
     grants: Vec<Object<Grant>>,
+    #[serde(default)]
+    index_grants: Vec<Object<Grant>>,
 }
 
 // Serde also accepts positional arrays for structs. Require named fields,
@@ -70,6 +72,7 @@ fn realm<'de, D: Deserializer<'de>>(d: D) -> Result<Realm, D::Error> {
 pub struct Policy {
     generation: NonZeroU64,
     grants: Vec<Grant>,
+    index_grants: Vec<Grant>,
 }
 
 /// Errors never contain policy content, usernames or request bytes.
@@ -83,12 +86,23 @@ pub enum PolicyError {
 impl Policy {
     /// Reject the complete update on any error, including unsupported restrictions.
     pub fn parse(json: &[u8]) -> Result<Self, PolicyError> {
-        let Object(Document { generation, grants }) =
-            serde_json::from_slice(json).map_err(|_| PolicyError::Invalid)?;
-        let mut grants: Vec<_> = grants.into_iter().map(|Object(grant)| grant).collect();
+        let Object(Document {
+            generation,
+            grants,
+            index_grants,
+        }) = serde_json::from_slice(json).map_err(|_| PolicyError::Invalid)?;
         if generation.get() > i64::MAX as u64 {
             return Err(PolicyError::Invalid);
         }
+        Ok(Self {
+            generation,
+            grants: Self::validate(grants)?,
+            index_grants: Self::validate(index_grants)?,
+        })
+    }
+
+    fn validate(entries: Vec<Object<Grant>>) -> Result<Vec<Grant>, PolicyError> {
+        let mut grants: Vec<_> = entries.into_iter().map(|Object(grant)| grant).collect();
         grants.sort_unstable();
         if grants.windows(2).any(|pair| pair[0] == pair[1]) {
             return Err(PolicyError::Invalid);
@@ -104,7 +118,7 @@ impl Policy {
                 return Err(PolicyError::Invalid);
             }
         }
-        Ok(Self { generation, grants })
+        Ok(grants)
     }
 }
 
@@ -147,16 +161,46 @@ impl Policies {
 
     /// Unrecognized actions, missing grants and a poisoned lock all deny access.
     pub fn permits(&self, request: Search<'_>) -> bool {
+        matches!(
+            request.action,
+            "indices:data/read/search" | "indices:data/read/search[accelerated/direct]"
+        ) && self.contains(
+            request.realm,
+            request.user,
+            request.index,
+            request.uuid,
+            request.generation,
+            |p| &p.grants,
+        )
+    }
+
+    /// Only for a validated index/create item. There is no blanket bulk grant.
+    /// Resolve every target and check the entire batch before submitting any item.
+    pub fn permits_index(
+        &self,
+        realm: Realm,
+        user: &str,
+        index: &str,
+        uuid: &str,
+        generation: u64,
+    ) -> bool {
+        self.contains(realm, user, index, uuid, generation, |p| &p.index_grants)
+    }
+
+    fn contains(
+        &self,
+        realm: Realm,
+        user: &str,
+        index: &str,
+        uuid: &str,
+        generation: u64,
+        grants: fn(&Policy) -> &[Grant],
+    ) -> bool {
         let Ok(current) = self.0.read() else {
             return false;
         };
-        current.generation.get() == request.generation
-            && matches!(
-                request.action,
-                "indices:data/read/search" | "indices:data/read/search[accelerated/direct]"
-            )
-            && current
-                .grants
+        current.generation.get() == generation
+            && grants(&current)
                 .binary_search_by(|grant| {
                     (
                         grant.realm,
@@ -164,12 +208,7 @@ impl Policies {
                         grant.index.as_str(),
                         grant.uuid.as_str(),
                     )
-                        .cmp(&(
-                            request.realm,
-                            request.user,
-                            request.index,
-                            request.uuid,
-                        ))
+                        .cmp(&(realm, user, index, uuid))
                 })
                 .is_ok()
     }
