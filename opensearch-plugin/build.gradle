@@ -310,6 +310,7 @@ def encryptedStoreTest = tasks.register('encryptedStoreTest', JavaExec) {
 // NativeSelfTest's checks differential against Lucene's own IndexSearcher on the real library;
 // Rust's float kernels always fuse multiply-adds, so Lucene's scalar FMA is forced on.
 tasks.named('test') {
+    systemProperty 'tests.security.release', file("${opensearchLib}/../security-test").absolutePath
     // Native libraries and data packs may change at the same paths.
     outputs.upToDateWhen { false }
     useJUnit()

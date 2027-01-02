@@ -81,7 +81,7 @@ def main() -> None:
     for fork in manifest["forks"]:
         if args.fork and fork["name"] != args.fork:
             continue
-        files = [f for f in sorted((SRC / fork["plugin_dir"]).rglob("*.java")) if MARKER in f.read_text()[:400]]
+        files = [f for f in sorted((SRC / fork["plugin_dir"]).rglob("*.java")) if MARKER in f.read_text()[:1200]]
         with concurrent.futures.ThreadPoolExecutor(16) as pool:
             rows = list(pool.map(lambda f: compare(fork, f), files))
         report.append({"fork": fork["name"], "repo": fork["repo"], "tag": fork["tag"], "files": rows})
