@@ -871,7 +871,7 @@ final class DirectShardSearch implements ActionFilter {
             return null;
         }
         return hit(d.doc, Uid.decodeId(visitor.id, 0, visitor.idLength), visitor.routing, visitor.ignored,
-            wantSource ? sourceBytes(visitor.source, visitor.sourceLength, fetch) : null, d, sortFormats);
+            wantSource ? sourceBytes(visitor, fetch) : null, d, sortFormats);
     }
 
     private static SearchHit hit(int doc, String id, String routing, List<String> ignored, BytesReference source, ScoreDoc d, DocValueFormat[] sortFormats) {
@@ -893,10 +893,12 @@ final class DirectShardSearch implements ActionFilter {
         return hit;
     }
 
-    private static BytesReference sourceBytes(byte[] bytes, int length, FetchSourceContext fetch) throws IOException {
+    private static BytesReference sourceBytes(DirectResponse.HitFields visitor, FetchSourceContext fetch) throws IOException {
         if (fetch == null || fetch.includes().length == 0 && fetch.excludes().length == 0) {
-            return new BytesArray(java.util.Arrays.copyOf(bytes, length));
+            return new BytesArray(visitor.takeSource());
         }
+        byte[] bytes = visitor.source;
+        int length = visitor.sourceLength;
         // What the filter is sure to drop, dropped natively first: the filter returns the same from what is left.
         byte[] kept = NativeSourceFilter.prefilter(NativeStoredFieldsReader.sourceFilter(fetch.includes(), fetch.excludes()), bytes, 0, length);
         BytesArray source = kept == null ? new BytesArray(bytes, 0, length) : new BytesArray(kept);
