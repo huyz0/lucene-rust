@@ -18,6 +18,7 @@ lucene-engine = { path = "../lucene-engine", default-features = false, features 
 # module with feature `fips` (build with `--no-default-features`, see
 # scripts/build-fips.sh).
 lucene-store-crypto = { path = "../lucene-store-crypto", default-features = false }
+lucene-security = { path = "../lucene-security", default-features = false }
 zeroize = "1"
 # The plugin library's allocator (feature `mimalloc`, which the plugin build
 # turns on). Indexing runs on many JVM threads; glibc's malloc gives each its
@@ -71,8 +72,8 @@ default = [
 ]
 # The encrypted store's crypto: AWS-LC (`crypto`, default) or AWS-LC's FIPS
 # 140-3 module (`fips`, with `--no-default-features`). Exactly one.
-crypto = ["lucene-store-crypto/aws-lc", "lucene-ml/aws-lc"]
-fips = ["lucene-store-crypto/fips", "lucene-ml/fips"]
+crypto = ["lucene-security/aws-lc", "lucene-store-crypto/aws-lc", "lucene-ml/aws-lc"]
+fips = ["lucene-security/fips", "lucene-store-crypto/fips", "lucene-ml/fips"]
 analysis-icu = ["lucene-engine/analysis-icu"]
 mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys"]
 analysis-kuromoji = ["lucene-engine/analysis-kuromoji"]

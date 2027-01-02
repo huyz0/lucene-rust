@@ -38,6 +38,8 @@ pub enum RegistryTag {
     ArrowTable = 18,
     /// An IPC stream leased to a JVM search worker.
     SqlStream = 19,
+    /// One authenticated search policy per plugin instance.
+    Security = 20,
 }
 
 /// The cap on simultaneously open handles in one registry: the 24-bit index

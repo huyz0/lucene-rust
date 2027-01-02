@@ -2560,6 +2560,7 @@ dependencies = [
  "lucene-pattern-text",
  "lucene-sandbox",
  "lucene-search",
+ "lucene-security",
  "lucene-sparse",
  "lucene-sql",
  "lucene-store",
@@ -2800,8 +2801,10 @@ dependencies = [
 name = "lucene-security"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
