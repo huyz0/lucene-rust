@@ -2797,6 +2797,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucene-security"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lucene-sparse"
 version = "0.1.0"
 dependencies = [
